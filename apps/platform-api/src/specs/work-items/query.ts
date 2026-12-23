@@ -33,6 +33,7 @@ import {
   type WorkItemViewQuery,
 } from '@nexgile/platform-client'
 import { viewableProjectCondition } from '../authz.ts'
+import { countOpenRequests, waitsForRequest } from '../project-requests/links.ts'
 import { resolvePhaseFilter } from './phase-filters.ts'
 import { itemJson, linkJson, readItemsByIds, type LinkRow } from './records.ts'
 import { isUuid, uuidArray } from './rules.ts'
@@ -165,7 +166,8 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
   if (f.blocked !== undefined) {
     and(tx.fragment`${f.blocked} = (w.status = 'blocked' or exists (
       select 1 from work_item_dependencies d join work_items o on o.id = d.waits_for_id and o.org_id = d.org_id
-      where d.org_id = w.org_id and d.item_id = w.id and o.status not in ('done', 'canceled')))`)
+      where d.org_id = w.org_id and d.item_id = w.id and o.status not in ('done', 'canceled'))
+      or ${waitsForRequest(tx, tx.fragment`w.id`)})`)
   }
   if (f.due) {
     if (f.due === 'overdue') and(tx.fragment`(w.due_date < ${scope.today}::date and w.status not in ('done', 'canceled'))`)
@@ -326,6 +328,8 @@ export function projectItem(item: WorkItem & Partial<Pick<WorkItemListItem, 'pul
     out.statusId = item.statusId
     out.statusName = item.statusName ?? null
   }
+  // JSY-2: which of the columns a Jira ticket sets, so that a table or a board offers no change of them
+  if (item.ticket) out.ticket = item.ticket
   return out as WorkItemListItem
 }
 
@@ -338,13 +342,16 @@ export async function queryItems(tx: OrgTx, scope: QueryScope, query: WorkItemQu
   const byId = new Map(rows.map((r) => [r.id, r]))
   const prs = q.fields?.includes('pullRequests') ? await pullRequestsOf(tx, ids) : null
   const waits = q.fields?.includes('waitsFor') ? await waitsForOf(tx, ids) : null
+  // SGN-5: the open requests to other projects it waits for come with the items it waits for
+  const requests = waits ? await countOpenRequests(tx, ids) : null
   const items: WorkItemListItem[] = []
   for (const id of ids) {
     const row = byId.get(id)
     // an item deleted between the two reads is left out of the page
     if (!row) continue
     const item = { ...itemJson(row), ...(prs ? { pullRequests: prs.get(id) ?? [] } : {}), ...(waits ? { waitsFor: waits.get(id) ?? [] } : {}) }
-    items.push(projectItem(item, q.fields))
+    const open = requests?.get(id)
+    items.push(open ? { ...projectItem(item, q.fields), openRequests: open } : projectItem(item, q.fields))
   }
   return { items, nextCursor }
 }

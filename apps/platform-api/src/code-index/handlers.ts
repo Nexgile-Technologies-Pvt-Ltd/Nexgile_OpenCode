@@ -33,7 +33,7 @@ import { WithStatus } from '../http/bind-routes.ts'
 import { codeIndexEnvOf } from './env.ts'
 import { REFRESH_JOB, REFRESH_MAX_ATTEMPTS } from './push-events.ts'
 import { freshIndexRows } from './status.ts'
-import { indexRows, type IndexRow } from './store.ts'
+import { answeredLeftOut, indexRows, type IndexRow } from './store.ts'
 
 type Routes = typeof ROUTES
 
@@ -54,11 +54,14 @@ export function repositoryJson(row: IndexRow): CodeIndexRepository {
     fileCount: s?.fileCount ?? 0,
     chunkCount: s?.chunkCount ?? 0,
     symbolCount: s?.symbolCount ?? 0,
+    fileTotal: s?.fileTotal ?? null,
     truncated: s?.truncated ?? false,
+    areas: s?.areas ?? [],
     commit: row.commit,
     pendingCommit: row.pendingCommit,
     pendingPushes: row.pendingCommit ? Math.max(1, row.pendingPushes) : 0,
-    leftOut: s?.leftOut ?? null,
+    leftOut: answeredLeftOut(s?.leftOut),
+    ...(s && s.submodules.length > 0 ? { submodules: s.submodules } : {}),
     lastError: s?.lastError ? { code: s.lastError.code, message: s.lastError.message, at: iso(s.lastError.at) ?? new Date(0).toISOString() } : null,
     indexedAt: iso(s?.updatedAt ?? null),
     updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,

@@ -13,12 +13,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, Bot, Building2, CheckCheck, CreditCard, FileText, Inbox, Shield, UserRound, type LucideIcon } from 'lucide-react'
+import { useGuestOrgs } from '../guest/orgs'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
-import { notificationTypeInfo, subjectOf, titleKeyOf, type NotificationCategory } from './catalogue'
+import { detailOf, notificationTypeInfo, subjectOf, titleKeyOf, type NotificationCategory } from './catalogue'
 import { dayKey, dayLabel, relativeTime } from './format'
 import { useInboxStore, type InboxItem, type InboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
@@ -41,9 +42,11 @@ export default function InboxPage() {
   const heading = usePageHeadingFocus()
   const { session } = useSession()
   const memberships = session?.memberships ?? []
+  // SGN-2.2: the organisations the person is a guest of have their own items here, whose links need them
+  const guests = useGuestOrgs(session !== null).items
   const [org, setOrg] = useState<string>(() => session?.currentOrgId ?? ALL_ORGS)
   const [unreadOnly, setUnreadOnly] = useState(false)
-  const orgId = org === ALL_ORGS || !memberships.some(m => m.orgId === org) ? null : org
+  const orgId = org === ALL_ORGS || ![...memberships, ...guests].some(m => m.orgId === org) ? null : org
   const store = useMemo(() => inboxStore({ orgId, unreadOnly }), [orgId, unreadOnly])
   const inbox = useInboxStore(store)!
   // "5 min ago" moves once a minute; a row renders again only when its item or the minute changes
@@ -85,7 +88,7 @@ export default function InboxPage() {
 
   const orgName = (id: string) => {
     const space = memberships.find(m => m.orgId === id)
-    return space ? spaceName(space, t) : null
+    return space ? spaceName(space, t) : (guests.find(g => g.orgId === id)?.name ?? null)
   }
   const every = everySpaceWording(memberships)
 
@@ -114,7 +117,7 @@ export default function InboxPage() {
             </button>
           ))}
         </div>
-        {memberships.length > 1 && (
+        {memberships.length + guests.length > 1 && (
           <label className="flex min-w-0 max-w-full items-center gap-2.5 text-label-sm">
             <span className="text-muted-foreground">{t('web.notifications.inbox.organisation', every)}</span>
             <select
@@ -125,6 +128,9 @@ export default function InboxPage() {
             >
               {memberships.map(m => (
                 <option key={m.orgId} value={m.orgId}>{spaceName(m, t)}</option>
+              ))}
+              {guests.map(g => (
+                <option key={g.orgId} value={g.orgId}>{g.name}</option>
               ))}
               <option value={ALL_ORGS}>{t('web.notifications.inbox.allOrganisations', every)}</option>
             </select>
@@ -207,6 +213,7 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
   const { t } = useTranslation()
   const link = itemLink(item)
   const subject = subjectOf(item.payload)
+  const detail = detailOf(item, { somebody: t('web.notifications.email.specs.deputy.somebody'), locale })
   const unread = item.readAt === null
   const when = relativeTime(item.createdAt, new Date(minute), locale)
   const title = t(titleKeyOf(item.type), spaceWording({ personal }))
@@ -235,6 +242,7 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
           {unread && <span className="sr-only">{t('web.notifications.unreadMark')}</span>}
         </div>
         {subject && <p className="text-label-sm" data-inbox-subject="">{subject}</p>}
+        {detail && <p className="text-label-sm" data-inbox-detail="">{t(detail.key, detail.values)}</p>}
         <p className="text-label-sm text-muted-foreground">
           {[item.actor?.displayName ? t('web.notifications.inbox.by', { name: item.actor.displayName }) : null, fromOrg, when].filter(Boolean).join(' · ')}
         </p>

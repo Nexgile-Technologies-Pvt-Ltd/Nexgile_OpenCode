@@ -33,6 +33,11 @@ The links of a spec or project document that point into the repository (code lin
   seconds, waits out a 429 or a `Retry-After`, and at the end queues a check of each document whose links point into the
   repository. Meanwhile the checks record `reading_files` and are done: that is not a failed check. The next commit's
   list comes from GitLab's comparison with the last one, unless GitLab cut it.
+- **Large GitHub repositories** (RPO-6). GitHub cuts a tree at 100,000 entries or 7 MB and says so (`truncated`). Such a
+  tree is read folder by folder (`readTreePart` in `repo-sync/git-host.ts`): a folder that GitHub gives whole in one call,
+  a larger one by its folders. The list is kept in `repository_trees` and read on by the same job as GitLab's. The next
+  commit's list is read again from the root, and a folder whose tree is the same is copied from the last list. While
+  `specs.code_areas` is off the list ends where GitHub cut it, and the coverage says that it is a part.
 - **What it records.** Each of the first 500 code links gets `ok`, `missing` or `unchecked`, with the commit it was
   read at; the document's row of `spec_document_link_checks` keeps the last success, the last try, and the error of a
   failed try (`github_unavailable`, `rate_limited`, `installation_suspended`, `installation_removed`,
@@ -40,6 +45,10 @@ The links of a spec or project document that point into the repository (code lin
   `reading_files` and `not_supported`) with the host's status code. Links that name another connected repository
   (`#[[file:owner/name//path]]`, RPO-1) are checked in the same job, one repository after another; each has the same
   facts in its own row of `spec_document_link_repository_checks`, so one unreadable repository does not hide the others.
+- **Links into submodules** (RPO-11). When the tree has a submodule on a link's way, the job reads `.gitmodules` at that commit
+  and, for a submodule whose repository the project is connected to, the tree at the pinned commit (`submodules.ts`). An error there that
+  a retry can cure fails the check like one of the document's own repository; `specs.submodules.unavailable` names the connection.
+  A submodule that is not connected costs no request and leaves its links `unchecked`. The switch is `specs.submodules`.
 - **Links found in another repository.** The Design page's "Check links that are missing here in the other
   repositories" is a request, not a job: it reads the connected repositories' trees (the same cache) and writes
   suggestions. Its log lines are `specs.links.elsewhere` (counts) and `specs.links.elsewhere_failed` (a repository that
@@ -63,7 +72,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Checks by result: `sum by (result) (rate(specs_link_check_duration_seconds_count[5m]))`; failure share:
   `sum(rate(specs_link_check_duration_seconds_count{result="failed"}[30m])) / sum(rate(specs_link_check_duration_seconds_count[30m]))`.
 - GitHub calls by result: `sum by (result) (rate(specs_link_check_github_calls_total[5m]))` (`ok`, `error`,
-  `rate_limited`), and the same for GitLab with `specs_link_check_gitlab_calls_total`; tree cache: `sum by (result) (rate(specs_link_tree_cache_total[5m]))`.
+  `rate_limited`), and the same for GitLab with `specs_link_check_gitlab_calls_total` and for Azure DevOps with `specs_link_check_azure_devops_calls_total`; tree cache: `sum by (result) (rate(specs_link_tree_cache_total[5m]))`.
 - Check time: `histogram_quantile(0.95, sum by (le) (rate(specs_link_check_duration_seconds_bucket{result="ok"}[15m])))`.
 - Statuses given: `sum by (status) (increase(specs_links_status_total[1h]))`.
 - Dead and failed jobs: `sum(increase(jobs_dead_total{kind="specs.links.check"}[1h]))` and `jobs_failed_total` with the

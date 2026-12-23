@@ -33,8 +33,10 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'member.invite': ADMINS,
   'member.remove': ADMINS,
   'member.role.update': ADMINS,
+  'guest.manage': ADMINS,
   'git.installation.manage': ADMINS,
   'knowledge.connect': ADMINS,
+  'knowledge.erase': ADMINS,
   'secret.org.manage': ADMINS,
   'audit.read': ADMINS,
   'usage.read': ADMINS,
@@ -57,6 +59,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   // SAG-02: a project's files follow the project role, the organisation's files the organisation role (src/knowledge/authz.ts).
   'knowledge.read': 'resource',
   'knowledge.manage': 'resource',
+  'knowledge.decide': 'resource',
   // SAG-05: a project's feedback follows the project role (src/feedback/authz.ts).
   'feedback.read': 'resource',
   'feedback.triage': 'resource',

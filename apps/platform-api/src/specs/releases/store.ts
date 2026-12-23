@@ -30,6 +30,7 @@ import {
 import { ApiError } from '../../http/errors.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import { checkDocumentsOfRelease } from '../design-docs/document-release.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { cleanScope, releasePolicyOf, requireKnownScope } from './scope.ts'
 
@@ -170,7 +171,7 @@ async function putRepositories(tx: OrgTx, projectId: string, releaseId: string, 
       insert into spec_release_repositories (id, org_id, release_id, repository_id, full_name, ref_type, ref)
       select ${Bun.randomUUIDv7()}, ${tx.orgId}, ${releaseId}, p.id, left(g.full_name, 300), ${r.refType}, ${r.ref}
       from spec_project_repositories p join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
-      where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${r.repositoryId}
+      where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${r.repositoryId} and g.provider <> 'import'
       returning id`
     if (added.length === 0) throw refuse('is not a repository connected to the project')
   }
@@ -235,7 +236,11 @@ export async function updateRelease(tx: OrgTx, env: ReleasesEnv, actor: SpecsCha
     update spec_releases set name = ${next.name}, kind = ${next.kind}, release_date = ${next.date}::date, note = ${next.note}, scope = ${scope}::jsonb,
       version = version + 1, updated_at = ${new Date(env.now())}
     where org_id = ${tx.orgId} and id = ${row.id}`
-  if (fields.includes('repositories')) await putRepositories(tx, row.projectId, row.id, body.repositories ?? [])
+  if (fields.includes('repositories')) {
+    await putRepositories(tx, row.projectId, row.id, body.repositories ?? [])
+    // RPO-10: the documents about the release have their links somewhere else now
+    await checkDocumentsOfRelease(tx, row.id, new Date(env.now()))
+  }
   await recordSpecsEvent(tx, env, {
     projectId: row.projectId,
     verb: 'specs.release.updated',
@@ -281,6 +286,8 @@ export async function deleteRelease(tx: OrgTx, env: ReleasesEnv, actor: SpecsCha
   await tx.named('specs.releases.delete')`
     update spec_releases set deleted_at = ${at}, deleted_by = ${actor.userId}, delete_reason = ${reason}, updated_at = ${at}, version = version + 1
     where org_id = ${tx.orgId} and id = ${row.id}`
+  // RPO-10: their links say that the release is gone
+  await checkDocumentsOfRelease(tx, row.id, at)
   await recordSpecsEvent(tx, env, {
     projectId: row.projectId,
     verb: 'specs.release.deleted',

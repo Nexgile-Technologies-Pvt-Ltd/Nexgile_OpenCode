@@ -1,7 +1,9 @@
 /**
- * `useRuleMarks`: the changing rules of the open feature document (IMP-3), read from `GET …/documents/:id/rules` when
- * the document opens, a second after something in the project changed (a link, a spec's work items, the text saved),
- * and when the window gets the focus back. They are handed to the editor's `ruleMarksPlugin`.
+ * `useRuleMarks`: the rules of the open feature document, read from `GET …/documents/:id/rules` when the document opens,
+ * a second after something in the project changed (a link, a spec's work items, the text saved), when the window gets the
+ * focus back, and at once after a confirmation in the Rules tab. The marks of the changing ones (IMP-3) and of how far
+ * each can be relied on (RUL-2), and what was decided about one that looks wrong (RUL-4), go to the editor's `ruleMarksPlugin`, the numbers to the line above the text
+ * (`rule-list.ts`).
  *
  * Nothing is shown while they are not read, and none once the server refuses them (the kill switch `specs.rule_states`
  * off: 403 `feature_disabled`; the feature gone: 404). A failed or slow read keeps the marks shown; an answer older
@@ -16,7 +18,10 @@ import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { refusesCounts } from '../tests/useCriterionTests'
 import { onProjectEvent } from '../versions/store'
+import { CERTAINTY_WORDS, markedCounts } from './certainty'
 import { markWords } from './model'
+import { onRulesChanged, publishRules } from './rule-list'
+import { decisionMark } from './decision-mark'
 import { ruleMarksKey, setRuleMarks, type RuleMark } from './rule-marks'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -40,14 +45,32 @@ export interface RuleMarksDeps {
   win?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null
 }
 
-/** The marks of one answer: the rules in the text that a spec changes. A title is cut: the mark stands in a line. */
-export function ruleMarksOf(list: Pick<FeatureRuleList, 'items'>, t: Translate): RuleMark[] {
-  return list.items.flatMap((rule) => {
-    if (rule.state !== 'changing' || !rule.inText) return []
-    const words = markWords(rule.changes.map((c) => ({ ...c, spec: { ...c.spec, title: shortName(c.spec.title, 60) } })))
-    if (!words) return []
-    const text = t(words.key, words.values)
-    return [{ rule: { id: rule.id, ref: rule.ref, text: rule.text }, text, label: t('specs.rules.mark.label', { text }) }]
+/**
+ * The marks of one answer, for the rules in the text: the state of each, once anybody said anything of the feature's
+ * rules, and what a spec changes. A title is cut: the mark stands in a line.
+ */
+export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty'>, t: Translate): RuleMark[] {
+  const states = markedCounts(list) !== null
+  return list.items.flatMap((item) => {
+    if (!item.inText) return []
+    const rule = { id: item.id, ref: item.ref, text: item.text }
+    const marks: RuleMark[] = []
+    if (states && item.certainty) {
+      const { state } = item.certainty
+      const words = CERTAINTY_WORDS[state]
+      marks.push({ rule, text: t(words.word), label: t('specs.rules.certainty.markLabel', { text: t(words.sentence) }), certainty: state })
+    }
+    if (item.decision) {
+      const words = decisionMark(item.decision)
+      const text = t(words.key, words.values)
+      marks.push({ rule, text, label: t('specs.rules.decision.mark.label', { text }), decision: item.decision.verdict ?? 'open' })
+    }
+    const words = item.state === 'changing' ? markWords(item.changes.map((c) => ({ ...c, spec: { ...c.spec, title: shortName(c.spec.title, 60) } }))) : null
+    if (words) {
+      const text = t(words.key, words.values)
+      marks.push({ rule, text, label: t('specs.rules.mark.label', { text }) })
+    }
+    return marks
   })
 }
 
@@ -60,9 +83,11 @@ export function startRuleMarks(editor: RuleMarksEditor, target: RuleMarksTarget,
   let shown = 0
   let timer: ReturnType<typeof setTimeout> | null = null
 
-  const show = (marks: readonly RuleMark[]) => {
-    if (stopped || editor.isDestroyed || !ruleMarksKey.getState(editor.state)) return
-    editor.view.dispatch(setRuleMarks(editor.state.tr, marks))
+  const show = (list: FeatureRuleList | null) => {
+    if (stopped) return
+    publishRules(target.documentId, list)
+    if (editor.isDestroyed || !ruleMarksKey.getState(editor.state)) return
+    editor.view.dispatch(setRuleMarks(editor.state.tr, list ? ruleMarksOf(list, deps.t) : []))
   }
   const load = async () => {
     timer = null
@@ -72,11 +97,11 @@ export function startRuleMarks(editor: RuleMarksEditor, target: RuleMarksTarget,
       const list = await deps.api.call('specs.featureRules.list', { params: { orgId: target.orgId, documentId: target.documentId } })
       if (stopped || mine < shown) return
       shown = mine
-      show(ruleMarksOf(list, deps.t))
+      show(list)
     } catch (error) {
       if (stopped || mine < shown || !refusesCounts(error)) return
       shown = mine
-      show([])
+      show(null)
     }
   }
   const soon = () => {
@@ -84,12 +109,15 @@ export function startRuleMarks(editor: RuleMarksEditor, target: RuleMarksTarget,
     timer = setTimeout(() => void load(), settleMs)
   }
   const stopEvents = subscribe(target.orgId, target.projectId, soon)
+  const stopChanged = onRulesChanged(target.documentId, () => void load())
   win?.addEventListener('focus', soon)
   void load()
   return () => {
     stopped = true
+    publishRules(target.documentId, null)
     if (timer !== null) clearTimeout(timer)
     stopEvents()
+    stopChanged()
     win?.removeEventListener('focus', soon)
   }
 }

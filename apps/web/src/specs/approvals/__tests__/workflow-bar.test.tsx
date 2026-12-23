@@ -5,19 +5,21 @@
  * dialog's changes and the sentences of the refusals (AC3, AC7, AC12, C12, C16, C17).
  */
 import { describe, expect, test } from 'bun:test'
-import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type SpecPhaseApproval, type SpecPhaseStatus } from '@nexgile/platform-client'
+import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type SpecPhase, type SpecPhaseApproval, type SpecPhaseStatus } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, approveRevision, historyOf, rehearsalOf, statusWords, stepsOf, stepWords } from '../model'
-import { alsoReopened } from '../ReopenDialog'
+import { approvalProblem, approveRevision, headerPhaseWords, historyOf, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
+import { alsoReopened, reopenBody } from '../ReopenDialog'
 import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const SPEC = id(1)
 const ANN = id(11)
 const BEN = id(12)
+/** The words around a name, as the pages give them. */
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})`, deputy: (name, person) => `${name} for ${person}` }
 const AT = '2026-12-02T10:00:00.000Z'
 const LATER = '2026-12-02T11:00:00.000Z'
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
@@ -92,6 +94,62 @@ describe('the workflow bar', () => {
     expect(html).toContain('data-approval-policy-open')
   })
 
+  test('a document that still holds its template does not press for Approve and has nothing to review; nor does one with suggestions press for Approve', () => {
+    const current = (extra: Partial<SpecPhaseStatus>) => approvals({ mayRequestReview: true, phases: [phase('requirements', { state: 'current', mayApprove: true, ...extra }), phase('design'), phase('tasks')] })
+    const primary = (html: string) => /<button[^>]*class="[^"]*bg-accent-solid[^"]*"[^>]*data-step-action="approve"/.test(html)
+    expect(primary(bar(current({})))).toBe(true)
+    const starter = bar(current({ starter: true, revision: 1 }))
+    // a team that needs no such document may still go past it
+    expect([...starter.matchAll(/data-step-action="(\w+)"/g)].map((m) => m[1])).toEqual(['approve'])
+    expect(primary(starter)).toBe(false)
+    expect(starter).toMatch(/aria-label="Skip requirements.md"[^>]*data-step-action="approve"[^>]*>Skip</)
+    expect(textOf(starter)).toContain('requirements.md is not written yet')
+    expect(textOf(starter)).toContain('Not written yet')
+    expect(textOf(starter)).not.toContain('Waiting for approval')
+    const waiting = bar(current({ pendingSuggestions: 3 }))
+    expect(primary(waiting)).toBe(false)
+    expect(textOf(waiting)).toContain('3 suggestions to review before approval')
+    // the agent's draft of a new document is suggestions: they are what waits, not the writing
+    const drafted = bar(current({ starter: true, revision: 1, pendingSuggestions: 3 }))
+    expect(textOf(drafted)).toContain('3 suggestions to review before approval')
+    expect(textOf(drafted)).not.toContain('ot written yet')
+    // someone asked for a review before the template was put back: the people asked may answer
+    const asked = bar(current({ starter: true, revision: 1, reviewRequests: [{ id: id(400), requestedBy: BEN, requestedByName: 'Ben Admin', requestedOf: [{ userId: ANN, displayName: 'Ann Owner' }], createdAt: AT, closedAt: null, phase: 'requirements' }] }))
+    expect(asked).toContain('data-step-action="approve"')
+    expect(textOf(asked)).toContain('In review')
+    // whoever approved it all the same may take that back
+    expect([...bar(current({ starter: true, mayApprove: false, approvedByMe: true })).matchAll(/data-step-action="(\w+)"/g)].map((m) => m[1])).toEqual(['withdraw'])
+  })
+
+  test('the step to write next leads to its document while another one is on the screen', () => {
+    const value = approvals({ currentPhase: 'design', phases: [phase('requirements', { state: 'approved', approvedAt: LATER }), phase('design', { state: 'current', starter: true, revision: 1 }), phase('tasks')] })
+    const on = (shown: SpecPhase | null) => render(<WorkflowBar approvals={value} hrefOf={(p) => `/${p}`} shown={shown} onAction={() => undefined} formatDate={date} />)
+    expect(on('requirements')).toMatch(/<a[^>]*href="\/design"[^>]*data-step-open="">Go on to design.md</)
+    expect(on('design')).not.toContain('data-step-open')
+    // an embed does not say which document it shows
+    expect(bar(value)).not.toContain('data-step-open')
+  })
+
+  test('with every phase approved the bar leads on to the work items; before, and on a Quick spec, it does not', () => {
+    const at = { approvedAt: LATER }
+    const all = approvals({ workflow: { version: 1, createdAt: AT, flow: 'requirements-first', approvals: { requirements: at, design: at, tasks: at }, updatedAt: LATER }, currentPhase: null, phases: (['requirements', 'design', 'tasks'] as const).map((p) => phase(p, { state: 'approved', approvedAt: LATER })) })
+    const built = (value: SpecApprovals) => render(<WorkflowBar approvals={value} hrefOf={(p) => `/${p}`} buildHref="/o/acme/specs/NEX/items?specId=x" formatDate={date} onAction={() => undefined} />)
+    expect(built(all)).toMatch(/<a[^>]*href="\/o\/acme\/specs\/NEX\/items\?specId=x"[^>]*data-build-open=""/)
+    expect(textOf(built(all))).toContain('Open the work items')
+    expect(built(approvals())).not.toContain('data-build-next')
+    expect(built(approvals({ gated: false, currentPhase: null, phases: [], workflow: { version: 1, createdAt: AT, flow: 'quick', approvals: {}, updatedAt: AT } }))).not.toContain('data-build-next')
+    // and how far that is: once every item is done nothing presses for more
+    const withItems = (done: number, total: number) => render(<WorkflowBar approvals={all} hrefOf={(p) => `/${p}`} buildHref="/items" items={{ done, total }} onAction={() => undefined} formatDate={date} />)
+    expect(textOf(withItems(0, 3))).toContain('Next, build it')
+    expect(textOf(withItems(1, 3))).toContain('1 of 3 work items are done')
+    expect(withItems(1, 3)).toMatch(/class="[^"]*bg-accent-solid[^"]*"[^>]*data-build-open/)
+    expect(textOf(withItems(3, 3))).toContain('all 3 work items are done')
+    expect(withItems(3, 3)).not.toMatch(/class="[^"]*bg-accent-solid[^"]*"[^>]*data-build-open/)
+    expect(textOf(withItems(0, 0))).toContain('Next, build it')
+    // without a list to lead to (an embed), nothing
+    expect(bar(all)).not.toContain('data-build-next')
+  })
+
   test('required 2: "1 of 2 approvals", the approver sees Withdraw instead of Approve; after the approver is removed, "0 of 2" (AC3, AC12, C16)', () => {
     const policy = { ...DEFAULT_APPROVAL_POLICY, required: 2 }
     const mine = approvals({ policy, phases: [phase('requirements', { state: 'current', approvedByMe: true, approvals: [approval(1, 'requirements')] }), phase('design'), phase('tasks')] })
@@ -107,7 +165,7 @@ describe('the workflow bar', () => {
 
   test('required lowered to the open approvals: Finish approval for an approver (C17)', () => {
     const value = approvals({ phases: [phase('requirements', { state: 'current', mayFinish: true, approvedByMe: true, approvals: [approval(1, 'requirements')] }), phase('design'), phase('tasks')] })
-    expect(stepsOf(value, 'Someone')[0]!.actions).toEqual(['finish', 'withdraw'])
+    expect(stepsOf(value, WORDS)[0]!.actions).toEqual(['finish', 'withdraw'])
     expect(textOf(bar(value))).toContain('Finish approval')
   })
 
@@ -130,13 +188,26 @@ describe('the workflow bar', () => {
     expect(statusWords(value)).toEqual({ key: 'specs.approvals.bar.noGates' })
   })
 
+  test('the page\'s phase line: nothing while the approvals are read, then the bar\'s words; without them the spec\'s own', () => {
+    const value = approvals({ phases: [phase('requirements', { state: 'current', starter: true }), phase('design'), phase('tasks')] })
+    const spec = { workflow: value.workflow }
+    const file = { file: 'requirements.md' }
+    expect(headerPhaseWords(spec, null)).toBeNull()
+    expect(headerPhaseWords(spec, { status: 'loading' })).toBeNull()
+    expect(headerPhaseWords(spec, { status: 'ready', value })).toEqual({ key: 'specs.approvals.bar.starter', values: file })
+    expect(headerPhaseWords(spec, { status: 'ready', value: approvals() })).toEqual({ key: 'specs.approvals.bar.waiting', values: file })
+    expect(headerPhaseWords(spec, { status: 'error' })).toEqual({ key: 'specs.project.phaseWaiting', values: file })
+    // a Quick spec has nothing to wait for
+    expect(headerPhaseWords({ workflow: { ...value.workflow, flow: 'quick' } }, null)).toEqual({ key: 'specs.project.noGates' })
+  })
+
   test('Design-First and Bugfix: the steps follow the flow (C21)', () => {
     const design = approvals({ workflow: { version: 1, createdAt: AT, flow: 'design-first', designLevel: 'low-level', approvals: {}, updatedAt: AT }, currentPhase: 'design', phases: [phase('design', { state: 'current' }), phase('requirements'), phase('tasks')] })
     const html = bar(design)
     expect([...html.matchAll(/data-workflow-phase="(\w+)"/g)].map((m) => m[1])).toEqual(['design', 'requirements', 'tasks'])
     expect(textOf(html)).toContain('Design-First')
     const bugfix = approvals({ workflow: { version: 1, createdAt: AT, flow: 'bugfix', approvals: {}, updatedAt: AT }, currentPhase: 'bugfix', phases: [phase('bugfix', { state: 'current' }), phase('design'), phase('tasks')] })
-    expect(stepsOf(bugfix, 'Someone').map((s) => s.file)).toEqual(['bugfix.md', 'design.md', 'tasks.md'])
+    expect(stepsOf(bugfix, WORDS).map((s) => s.file)).toEqual(['bugfix.md', 'design.md', 'tasks.md'])
   })
 
   test('every phase approved, and a deleted account reads "Someone"', () => {
@@ -146,13 +217,13 @@ describe('the workflow bar', () => {
       phases: (['requirements', 'design', 'tasks'] as const).map((p) => phase(p, { state: 'approved', approvedAt: AT, approvals: [approval(1, p, { userId: null, displayName: null })] })),
     })
     expect(textOf(bar(all))).toContain('All phases approved')
-    expect(stepWords(stepsOf(all, 'Someone')[0]!, date)).toEqual({ key: 'specs.approvals.step.approvedBy', values: { names: 'Someone', date: date(AT) } })
+    expect(stepWords(stepsOf(all, WORDS)[0]!, date)).toEqual({ key: 'specs.approvals.step.approvedBy', values: { names: 'Someone', date: date(AT) } })
   })
 })
 
 describe('the Approve dialog', () => {
   test('the revision approved, the counts, and the blocks the policy sets', () => {
-    const step = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', pendingSuggestions: 2, openComments: 1, revision: 7 }), phase('design'), phase('tasks')] }), 'Someone')[0]!
+    const step = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', pendingSuggestions: 2, openComments: 1, revision: 7 }), phase('design'), phase('tasks')] }), WORDS)[0]!
     const text = textOf(render(<ApproveSummary step={step} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))
     expect(text).toContain('You approve revision 7 of requirements.md: the text this page shows.')
     expect(text).toContain('2 pending suggestions Decide these before approving.')
@@ -160,6 +231,10 @@ describe('the Approve dialog', () => {
     expect(text).not.toContain('1 open comment thread Decide')
     const clear = { ...step, pendingSuggestions: 0, openComments: 0 }
     expect(textOf(render(<ApproveSummary step={clear} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))).toContain('Your approval completes this phase')
+    // approving what nobody wrote says so first
+    const summary = (view: typeof clear) => textOf(render(<ApproveSummary step={view} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={1} />))
+    expect(summary({ ...clear, starter: true })).toContain('Nobody has written')
+    expect(summary({ ...clear, starter: false })).not.toContain('Nobody has written')
     const two = textOf(render(<ApproveSummary step={clear} policy={{ required: 2, blockOnPendingSuggestions: true, blockOnOpenComments: false }} revision={7} />))
     expect(two).toContain('This phase has 0 of 2 approvals.')
     expect(two).toContain('Your approval is counted.')
@@ -176,13 +251,82 @@ describe('the Approve dialog', () => {
     expect(approvalProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 120 })).toMatchObject({ key: 'specs.project.errors.rateLimited', retryable: true })
   })
 
+  test('REG-1.3: the open points about the spec, each a link that keeps the dialog open; blocking where the policy says so', () => {
+    const step = stepsOf(approvals(), WORDS)[0]!
+    const at = { orgSlug: 'acme-dev', projectKey: 'NEX', specId: SPEC }
+    const points = { count: 2, items: [{ number: 4, title: 'Which refund limit holds?' }, { number: 11, title: 'מי חותם?' }], at }
+    const html = (over: Partial<typeof points> = {}, blocks: boolean | null = true) =>
+      render(<ApproveSummary step={step} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false, ...(blocks === null ? {} : { blockOnOpenPoints: blocks }) }} revision={7} points={{ ...points, ...over }} />)
+    expect(textOf(html())).toContain('2 open points concern this spec Decide these before approving.')
+    expect(textOf(html())).toContain('OP-4 Which refund limit holds? (opens in a new tab)')
+    expect(textOf(html())).not.toContain('Your approval completes this phase')
+    expect(html()).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-4" target="_blank" rel="noopener"')
+    expect(html()).toContain('<span dir="auto">מי חותם?</span>')
+    // read out when it changes, and the list has a name
+    expect(html()).toContain('<p role="status">2 open points concern this spec')
+    expect(html()).toContain('<ul aria-label="2 open points concern this spec"')
+    expect(html()).not.toContain('data-approve-points-all')
+    // off, or a spec from before the setting: said, and nothing blocks
+    for (const off of [false, null]) {
+      expect(textOf(html({}, off))).toContain('2 open points concern this spec')
+      expect(textOf(html({}, off))).not.toContain('Decide these before approving.')
+      expect(textOf(html({}, off))).toContain('Your approval completes this phase')
+    }
+    const none = html({ count: 0, items: [] })
+    expect(textOf(none)).toContain('0 open points concern this spec')
+    expect(none).not.toContain('<a ')
+    expect(textOf(none)).toContain('Your approval completes this phase')
+    const many = html({ count: 40 })
+    expect(textOf(many)).toContain('Show all 40 open points of this spec (opens in a new tab)')
+    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?spec=${SPEC}"`)
+    // switched off: not a word
+    expect(textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} />))).not.toContain('open point')
+    expect(approvalProblem({ status: 409, code: 'open_points', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.openPoints', values: { count: 2 } })
+  })
+
+  test('TRC-7: requirements without a source are counted in the dialog, and nobody is kept from approving', () => {
+    const steps = stepsOf(approvals({ phases: [phase('requirements', { state: 'current', withoutSource: 26 }), phase('design'), phase('tasks')] }), WORDS)
+    expect(steps.map((s) => s.withoutSource)).toEqual([26, 0, 0])
+    const dialog = (withoutSource: number) => render(<ApproveSummary step={{ ...steps[0]!, withoutSource }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: true, blockOnChangedSources: true }} revision={7} />)
+    expect(textOf(dialog(26))).toContain('26 requirements have no source.')
+    expect(textOf(dialog(26))).toContain('Your approval completes this phase')
+    expect(textOf(dialog(1))).toContain('1 requirement has no source.')
+    // none, or a project that does not ask for one
+    expect(dialog(0)).not.toContain('data-approve-without-source')
+  })
+
+  test('TRC-2: sources that changed are counted in the bar, with a link to them, and in the dialog; blocking where the policy says so', () => {
+    const value = approvals({ phases: [phase('requirements', { state: 'current', changedSources: 3 }), phase('design'), phase('tasks')] })
+    const step = stepsOf(value, WORDS)[0]!
+    const linked = render(<WorkflowBar approvals={value} hrefOf={() => '/x'} sourcesHref={(documentId) => `/o/acme-dev/specs/NEX/sources-to-check?document=${documentId}`} formatDate={date} onAction={() => undefined} onManagePolicy={() => undefined} />)
+    expect(linked).toContain('data-step-changed-sources="3"')
+    expect(linked).toContain(`href="/o/acme-dev/specs/NEX/sources-to-check?document=${id(300)}"`)
+    expect(textOf(bar(value))).toContain('3 sources to check')
+    expect(bar(approvals())).not.toContain('data-step-changed-sources')
+    const dialog = (blocks: boolean | null, changed = 3) =>
+      textOf(render(<ApproveSummary step={{ ...step, changedSources: changed }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false, ...(blocks === null ? {} : { blockOnChangedSources: blocks }) }} revision={7} />))
+    expect(dialog(true)).toContain('3 sources changed, were withdrawn, or end, and nobody has looked at them since. Decide these before approving.')
+    expect(dialog(true)).not.toContain('Your approval completes this phase')
+    // off, or a spec from before the setting: said, and nothing blocks
+    for (const off of [false, null]) {
+      expect(dialog(off, 1)).toContain('1 source changed, was withdrawn, or ends, and nobody has looked at it since.')
+      expect(dialog(off, 1)).not.toContain('Decide these before approving.')
+      expect(dialog(off, 1)).toContain('Your approval completes this phase')
+    }
+    expect(dialog(true, 0)).not.toContain('changed')
+    expect(approvalProblem({ status: 409, code: 'changed_sources', details: { count: 3 } })).toEqual({ key: 'specs.approvals.errors.changedSources', values: { count: 3 } })
+    const { blockOnChangedSources: _, ...older } = DEFAULT_APPROVAL_POLICY
+    expect(policyChanges(older, { ...older, blockOnChangedSources: false })).toEqual({})
+    expect(policyChanges(older, { ...older, blockOnChangedSources: true })).toEqual({ blockOnChangedSources: true })
+  })
+
   test('RPL-2: a policy that asks for a rehearsal blocks the last phase only, and says why', () => {
     const policy = { ...DEFAULT_APPROVAL_POLICY, requireRehearsal: true }
     const state = (rehearsal: SpecApprovals['rehearsal'], p: 'requirements' | 'design' | 'tasks' = 'tasks') => rehearsalOf(approvals({ policy, rehearsal }), p)
     expect([state('none'), state('held'), state(null), state('none', 'design'), rehearsalOf(approvals({ rehearsal: 'none' }), 'tasks')]).toEqual(['none', 'held', 'no_checks', null, null])
     // Design-First ends with the tasks too, a flow's last phase whatever it is
     expect(rehearsalOf(approvals({ policy, rehearsal: 'failed', phases: [phase('tasks'), phase('design')] }), 'design')).toBe('failed')
-    const step = stepsOf(approvals(), 'Someone')[2]!
+    const step = stepsOf(approvals(), WORDS)[2]!
     const said = (rehearsal: SpecApprovals['rehearsal']) => textOf(render(<ApproveSummary step={step} policy={policy} revision={7} rehearsal={rehearsal} />))
     expect(said('none')).toContain('and none is entered yet.')
     expect(said('none')).not.toContain('Your approval completes this phase')
@@ -211,7 +355,7 @@ describe('reopen and the policy', () => {
         currentPhase: 'tasks',
         phases: [phase('requirements', { state: 'approved', approvedAt: AT }), phase('design', { state: 'approved', approvedAt: AT }), phase('tasks', { state: 'current' })],
       }),
-      'Someone',
+      WORDS,
     )
     expect(alsoReopened(steps, steps[0]!)).toEqual(['design.md'])
     expect(alsoReopened(steps, steps[1]!)).toEqual([])
@@ -224,6 +368,11 @@ describe('reopen and the policy', () => {
     expect(policyChanges(before, { ...before, required: 2, approvers: [ANN], blockOnOpenComments: true })).toEqual({ required: 2, approvers: [ANN], blockOnOpenComments: true })
     expect(policyChanges(before, { ...before, requireRehearsal: true })).toEqual({ requireRehearsal: true })
     expect(policyChanges({ ...before, requireRehearsal: true }, before)).toEqual({ requireRehearsal: false })
+    // REG-1.3: a policy from before the setting does not have it, which is off
+    const { blockOnOpenPoints: _, ...older } = before
+    expect(policyChanges(older, { ...older, blockOnOpenPoints: false })).toEqual({})
+    expect(policyChanges(older, { ...older, blockOnOpenPoints: true })).toEqual({ blockOnOpenPoints: true })
+    expect(policyChanges(before, { ...before, blockOnOpenPoints: false })).toEqual({ blockOnOpenPoints: false })
   })
 })
 
@@ -232,6 +381,24 @@ describe('the Approvals panel', () => {
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY }} />))).toContain('Each phase needs 1 approval. These roles may approve: Owner, Admin.')
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY, approverRoles: [], approvers: [ANN, BEN], required: 2 }} />))).toBe('Each phase needs 2 approvals from the people named as approvers. 2 more people are named as approvers.')
     expect(textOf(render(<PolicySummary policy={{ ...DEFAULT_APPROVAL_POLICY, requireRehearsal: true }} />))).toContain("The spec's last phase can be approved only when every check held")
+  })
+
+  test('the history says what a phase was reopened for (SCP-3); the name the server kept as the reason is not said twice', () => {
+    const reopen = (extra: Partial<SpecApprovals['history']['reopens'][number]>) =>
+      textOf(render(<ApprovalsHistory now={NOW} approvals={approvals({ history: { approvals: [], reviewRequests: [], reopens: [{ id: id(500), phase: 'requirements', reopenedBy: BEN, reopenedByName: 'Ben Admin', source: 'person', cause: 'person', reason: 'x', phases: ['requirements'], createdAt: AT, ...extra }] } })} />))
+    const changeRequest = { number: 4, key: 'CR-4', title: 'Pay later <b>' }
+    const named = reopen({ changeRequest, reason: 'CR-4: Pay later <b>' })
+    expect(named.split('CR-4: Pay later <b>')).toHaveLength(2)
+    expect(named).not.toContain('“')
+    expect(reopen({ changeRequest, reason: 'As agreed on Monday' })).toContain('“As agreed on Monday”')
+    expect(reopen({ urgentFix: { id: id(501), text: 'Card payments fail' }, reason: 'Card payments fail' }).split('Card payments fail')).toHaveLength(2)
+    expect(reopen({ reason: 'Missing the error path' })).toContain('“Missing the error path”')
+  })
+
+  test('a reopen is sent with what it is for, and with a reason only when one is written', () => {
+    expect(reopenBody(' because ', '')).toEqual({ reason: 'because' })
+    expect(reopenBody('', 'request:12')).toEqual({ changeRequest: 12 })
+    expect(reopenBody('see mail', `fix:${id(501)}`)).toEqual({ reason: 'see mail', urgentFixId: id(501) })
   })
 
   test('the history, newest first: approvals with notes and sources, withdrawals, removed approvers, reopens with reasons, review requests', () => {
@@ -247,7 +414,7 @@ describe('the Approvals panel', () => {
         reviewRequests: [{ id: id(600), phase: 'requirements', requestedBy: BEN, requestedByName: 'Ben Admin', requestedOf: [{ userId: ANN, displayName: 'Ann Owner' }], createdAt: '2026-12-02T08:00:00.000Z', closedAt: AT }],
       },
     })
-    expect(historyOf(value, 'Someone').map((e) => e.kind)).toEqual(['approved', 'reopened', 'approved', 'approverRemoved', 'approved', 'withdrawn', 'approved', 'requested'])
+    expect(historyOf(value, WORDS).map((e) => e.kind)).toEqual(['approved', 'reopened', 'approved', 'approverRemoved', 'approved', 'withdrawn', 'approved', 'requested'])
     const html = render(<ApprovalsHistory approvals={value} now={NOW} />)
     const text = textOf(html)
     expect(text).toContain('Ben Admin approved requirements.md (through an API token)')
@@ -261,6 +428,31 @@ describe('the Approvals panel', () => {
     // a note is text, never markup
     const tricky = approvals({ history: { approvals: [approval(9, 'requirements', { note: '<img src=x onerror=alert(1)>' })], reopens: [], reviewRequests: [] } })
     expect(render(<ApprovalsHistory approvals={tricky} now={NOW} />)).not.toContain('<img')
+  })
+
+  test('a guest reads as a guest with their mail domain, wherever the history names them; the name they signed with outlives the account (SGN-2)', () => {
+    const guest = { domain: 'client.test' }
+    const value = approvals({
+      phases: [phase('requirements', { state: 'approved', approvedAt: AT, approvals: [approval(1, 'requirements', { userId: null, displayName: 'Gina Guest', guest })] }), phase('design', { state: 'current', reviewRequests: [] }), phase('tasks')],
+      history: {
+        approvals: [
+          approval(1, 'requirements', { userId: null, displayName: 'Gina Guest', guest, createdAt: '2026-12-02T10:00:00.000Z' }),
+          approval(2, 'requirements', { userId: BEN, displayName: 'Bo Guest', guest, createdAt: '2026-12-02T09:00:00.000Z', withdrawnAt: '2026-12-02T09:10:00.000Z', withdrawnBy: BEN, withdrawReason: 'withdrawn' }),
+        ],
+        reopens: [],
+        sendBacks: [{ id: id(700), phase: 'requirements', sentBy: BEN, sentByName: 'Bo Guest', guest, source: 'person', stepName: 'Customer', threadId: null, createdAt: '2026-12-02T09:30:00.000Z' }],
+        reviewRequests: [{ id: id(600), phase: 'requirements', requestedBy: ANN, requestedByName: 'Ann Owner', requestedOf: [{ userId: BEN, displayName: 'Bo Guest', guest }, { userId: ANN, displayName: 'Ann Owner' }], createdAt: '2026-12-02T08:00:00.000Z', closedAt: AT }],
+      },
+    })
+    const history = textOf(render(<ApprovalsHistory approvals={value} now={NOW} />))
+    for (const words of [
+      'Gina Guest (guest, client.test) approved requirements.md',
+      'Bo Guest (guest, client.test) withdrew their approval of requirements.md',
+      'Bo Guest (guest, client.test) sent requirements.md back from Customer',
+      'Ann Owner asked Bo Guest (guest, client.test), Ann Owner to review requirements.md',
+    ])
+      expect(history).toContain(words)
+    expect(textOf(bar(value))).toContain(`Approved by Gina Guest (guest, client.test) on ${date(AT)}`)
   })
 
   test('nothing yet', () => {

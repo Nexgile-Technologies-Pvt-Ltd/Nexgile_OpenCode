@@ -23,7 +23,6 @@ import {
   GitLabHostRateLimitError,
   GitLabHostRequestError,
   GitLabScopeError,
-  isGitLabUnavailable,
   mergedAs,
   nextPageToken,
   outermost,
@@ -31,6 +30,8 @@ import {
   rootsOf,
   type GitLabAccess,
 } from '../gitlab-host-client.ts'
+import { AzureHostAccessError, AzureHostScopeError } from '../azure-host-client.ts'
+import { HostRateLimitError, isHostUnavailable } from '../host-error-types.ts'
 
 // The fake GitLab builds its repositories with git, which is slow on Windows: 250 files took over 5 s there
 // (windows-latest, Tests run 48744192530), and the other reads take one or two seconds each
@@ -128,6 +129,32 @@ describe('reading', () => {
     expect(whole.map((e) => e.path)).toContain('src/app.ts')
   })
 
+  test('RPO-11: one folder of a commit, without what is below its folders, page by page; the root; none for a file, a missing folder or commit', async () => {
+    const many = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`src/f${String(i).padStart(3, '0')}.ts`, 'x\n']))
+    const s = setup({ files: { ...many, 'src/deep/a/b.ts': 'b\n', 'README.md': '#\n' } })
+    const src = (await s.client.readFolder(REF, s.head(), 'src'))!
+    expect([src.length, src.filter((e) => e.type === 'tree').map((e) => e.path), src.some((e) => e.path.startsWith('src/deep/'))]).toEqual([151, ['src/deep'], false])
+    expect(gitlab.requests.filter((r) => r.includes('/repository/tree'))).toHaveLength(2)
+    expect((await s.client.readFolder(REF, s.head(), ''))!.map((e) => e.path).sort()).toEqual(['README.md', 'src'])
+    expect(await s.client.readFolder(REF, s.head(), 'none')).toBeNull()
+    expect(await s.client.readFolder(REF, 'f'.repeat(40), 'src')).toBeNull()
+  })
+
+  test('RUL-1: one file at a commit in one call, with its blob; none for a folder, a missing file or an unknown commit; a larger one than asked for without its bytes', async () => {
+    const s = setup({ files: { 'src/preise/Erstattung für Kunden.ts': 'const limit = 500\n', 'src/big.sql': 'x'.repeat(200_000) } })
+    const head = s.head()
+    const file = await s.client.readFileAt(REF, head, 'src/preise/Erstattung für Kunden.ts', 100_000)
+    expect(new TextDecoder().decode(file!.bytes!)).toBe('const limit = 500\n')
+    expect(file!.sha).toBe(gitBlobSha('const limit = 500\n'))
+    expect(gitlab.requests.filter((r) => r.includes('/repository/'))).toHaveLength(1)
+    expect(await s.client.readFileAt(REF, head, 'src/preise', 100_000)).toBeNull()
+    expect(await s.client.readFileAt(REF, head, 'src/none.ts', 100_000)).toBeNull()
+    expect(await s.client.readFileAt(REF, 'f'.repeat(40), 'src/big.sql', 100_000)).toBeNull()
+    expect((await s.client.readFileAt(REF, head, 'src/big.sql', 100_000))!.bytes).toBeNull()
+    expect((await s.client.readFileAt(REF, head, 'src/big.sql', 1000))!.bytes).toBeNull() // larger than the answer it takes
+    expect((await s.client.readFileAt(REF, head, 'src/big.sql', 300_000))!.bytes!.byteLength).toBe(200_000)
+  })
+
   test('250 files are read in three keyset pages, or in numbered pages on a GitLab without keyset pages', async () => {
     const files: Record<string, string> = {}
     for (let i = 0; i < 249; i++) files[`.nexgile/specs/many/f-${String(i).padStart(3, '0')}.md`] = `file ${i}\n`
@@ -207,7 +234,7 @@ describe('one commit with every file', () => {
     const err = await s.client.createCommit(REF, { parentSha: base, baseTreeSha: base, files: [{ path: '.nexgile/specs/login/design.md', content: 'x' }], message: 'm', branch: 'nexgile/specs/x', roots: ROOTS }).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(GitLabHostRequestError)
     expect((err as GitLabHostRequestError).status).toBe(400)
-    expect(isGitLabUnavailable(err)).toBe(false)
+    expect(isHostUnavailable(err)).toBe(false)
     expect(refusalOf(err)).toMatchObject({ code: 'conflict', details: { reason: 'gitlab_refused', gitlabStatus: 400, endpoint: 'commits.create' } })
     expect(gitlab.writes).toEqual([])
   })
@@ -306,12 +333,12 @@ describe('the api scope, access and GitLab answers', () => {
     const limited = await s.client.getBranchHead(REF, 'main').catch((e: unknown) => e)
     expect(limited).toBeInstanceOf(GitLabHostRateLimitError)
     expect((limited as GitLabHostRateLimitError).resetAt).toBe(1_000_000 + 7000)
-    expect(isGitLabUnavailable(limited)).toBe(true)
+    expect(isHostUnavailable(limited)).toBe(true)
     expect(refusalOf(limited)).toMatchObject({ code: 'unavailable', details: { reason: 'gitlab_rate_limited', gitlabStatus: 429 } })
     gitlab.failNext(1, 502)
     const down = await s.client.readTree(REF, s.head(), ROOTS).catch((e: unknown) => e)
     expect(down).toBeInstanceOf(GitLabHostRequestError)
-    expect(isGitLabUnavailable(down)).toBe(true)
+    expect(isHostUnavailable(down)).toBe(true)
     expect(refusalOf(down)).toMatchObject({ code: 'unavailable', details: { reason: 'gitlab_unavailable', gitlabStatus: 502, endpoint: 'tree.list' } })
     for (const e of [limited, down]) expect(JSON.stringify({ m: (e as Error).message, r: refusalOf(e).message, d: refusalOf(e).details })).not.toContain(s.token)
   })
@@ -321,7 +348,7 @@ describe('the api scope, access and GitLab answers', () => {
     const err = await s.client.getBranchHead(REF, 'main').catch((e: unknown) => e)
     expect(err).toBeInstanceOf(GitLabHostRequestError)
     expect((err as GitLabHostRequestError).status).toBeNull()
-    expect(isGitLabUnavailable(err)).toBe(false)
+    expect(isHostUnavailable(err)).toBe(false)
     expect(net.calls).toEqual([])
     expect(refusalOf(err)).toBeInstanceOf(ApiError)
   })
@@ -377,7 +404,7 @@ describe("SYNC-6: a drift check's merge request, its files, its commit status an
     const busy = await s.client.setCommitStatus(s.head(), { state: 'pending', name: 'n', ref: 'main', targetUrl: null, description: 'd' }).catch((e: unknown) => e)
     expect(busy).toBeInstanceOf(GitLabHostRequestError)
     expect((busy as GitLabHostRequestError).retryable).toBe(true)
-    expect(isGitLabUnavailable(busy)).toBe(true)
+    expect(isHostUnavailable(busy)).toBe(true)
     const ro = setup({ scopes: ['read_api', 'read_repository'] })
     expect(await ro.client.assertApiScope().catch((e: unknown) => e)).toBeInstanceOf(GitLabScopeError)
     expect(await ro.client.setCommitStatus(ro.head(), { state: 'pending', name: 'n', ref: 'main', targetUrl: null, description: 'd' }).catch((e: unknown) => e)).toBeInstanceOf(GitLabScopeError)
@@ -592,10 +619,16 @@ describe('RPO-2.1: a host\'s failure as the answer of a route', () => {
     expect(answered(new GitLabHostRequestError('tree.list', 404, 'x', false))).toMatchObject({ code: 'not_found' })
     expect(answered(new GitLabAccessError('credential_expired'))).toMatchObject({ code: 'conflict', message: 'The GitLab connection token has expired.', details: { reason: 'gitlab_access_unavailable' } })
     // the kept list failed a moment ago: the same answers
-    expect(answered(new TreeFailedError('missing_scope'))).toMatchObject({ code: 'conflict', details: { reason: 'missing_scope', scope: 'read_api' } })
-    expect(answered(new TreeFailedError('access_refused'))).toMatchObject({ code: 'conflict', details: { reason: 'gitlab_access_unavailable' } })
-    expect(answered(new TreeFailedError('repository_removed'))).toMatchObject({ code: 'not_found' })
-    expect(answered(new TreeFailedError('host_unavailable'))).toMatchObject({ code: 'unavailable', details: { reason: 'host_unavailable' } })
+    expect(answered(new TreeFailedError('missing_scope', 'gitlab'))).toMatchObject({ code: 'conflict', details: { reason: 'missing_scope', scope: 'read_api' } })
+    expect(answered(new TreeFailedError('access_refused', 'gitlab'))).toMatchObject({ code: 'conflict', details: { reason: 'gitlab_access_unavailable' } })
+    expect(answered(new TreeFailedError('repository_removed', 'gitlab'))).toMatchObject({ code: 'not_found' })
+    expect(answered(new TreeFailedError('host_unavailable', 'gitlab'))).toMatchObject({ code: 'unavailable', details: { reason: 'host_unavailable' } })
+    // RPO-3.2: Azure DevOps' own names, also from the kept list
+    expect(answered(new AzureHostAccessError('credential_expired'))).toMatchObject({ code: 'conflict', details: { reason: 'azure_devops_access_unavailable' } })
+    expect(answered(new AzureHostScopeError('items.list', 'Read', false))).toMatchObject({ code: 'conflict', message: 'The connection may not read the repository (needs the permission "Read" in Azure DevOps).', details: { reason: 'missing_scope', scope: 'Read' } })
+    expect(answered(new HostRateLimitError('azure_devops', 'items.list', 429, 1_042_000))).toMatchObject({ code: 'unavailable', message: 'Azure DevOps is limiting calls. Try again later.', details: { reason: 'host_unavailable', retryAfterSeconds: 42 } })
+    expect(answered(new TreeFailedError('missing_scope', 'azure_devops'))).toMatchObject({ details: { reason: 'missing_scope', scope: 'Read' } })
+    expect(answered(new TreeFailedError('access_refused', 'azure_devops'))).toMatchObject({ message: "Azure DevOps refused the connection's credential.", details: { reason: 'azure_devops_access_unavailable' } })
     // a 4xx that no retry helps is a fault to look at, not "try again"
     const odd = new GitLabHostRequestError('tree.list', 418, 'x', false)
     expect(answered(odd) as unknown).toBe(odd)

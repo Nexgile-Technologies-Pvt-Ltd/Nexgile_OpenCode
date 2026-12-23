@@ -227,10 +227,12 @@ export function citationUrl(c: AgentChatCitation, place: ChatExportPlace): strin
   // AGT-8: a web page the answer's tools listed or read (the server kept only those)
   if (c.kind === 'web') return /^https?:\/\//i.test(c.url) ? c.url : null
   const project = projectUrl(place)
-  if (c.kind === 'kb') return `${project}/knowledge`
+  if (c.kind === 'kb') return `${project}/knowledge/${c.fileId}${c.version && c.passage ? `?version=${c.version}&passage=${c.passage}` : ''}`
   if (c.kind === 'item') return `${project}/items/${enc(c.key)}`
   const hash = c.blockId ? `#${enc(c.blockId)}` : ''
   if (c.specSlug && SPEC_PAGE_KINDS.has(c.documentKind)) return `${project}/s/${enc(c.specSlug)}/${c.documentKind}${hash}`
+  // DSI-1: a spec has up to ten contracts, so one is opened by its document's id
+  if (c.specSlug && c.documentKind === 'contract') return `${project}/s/${enc(c.specSlug)}/contract/${enc(c.documentId)}`
   if (c.documentName) return `${project}/product/${enc(c.documentName)}${hash}`
   return null
 }

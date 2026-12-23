@@ -276,6 +276,28 @@ describe('egress settings', () => {
   })
 })
 
+describe('the time zone (TRC-4)', () => {
+  test('none is UTC; an Admin sets one, once in the audit log, and takes it back; every member reads it; a name that is no time zone, or a viewer, is refused', async () => {
+    const [owner, admin, viewer, outsider] = [await w.signIn(uniqueEmail('tz-owner')), await w.signIn(uniqueEmail('tz-admin')), await w.signIn(uniqueEmail('tz-viewer')), await w.signIn(uniqueEmail('tz-other'))]
+    const org = await createOrg(w, owner, 'Time zone', slug('tz'))
+    await addMember(w, org.id, admin, 'admin')
+    await addMember(w, org.id, viewer, 'viewer')
+    const path = `/api/v1/orgs/${org.id}/settings/time-zone`
+    const get = async (who: Person) => (await w.call(who, 'GET', path)).body
+    const set = (who: Person, timeZone: unknown) => w.call(who, 'PUT', path, { timeZone })
+    expect(await get(viewer)).toEqual({ timeZone: null })
+    expect((await set(admin, 'Europe/Vienna')).body).toEqual({ timeZone: 'Europe/Vienna' })
+    await set(owner, 'Europe/Vienna')
+    expect(await get(viewer)).toEqual({ timeZone: 'Europe/Vienna' })
+    expect((await set(viewer, 'Asia/Tokyo')).status).toBe(403)
+    for (const res of [await w.call(outsider, 'GET', path), await set(outsider, 'Asia/Tokyo')]) expect(res.status).toBe(404)
+    for (const bad of ['Mars/Olympus', '', "UTC'; drop table organizations; --", 5, undefined]) expect((await set(admin, bad)).status).toBe(400)
+    expect(await get(viewer)).toEqual({ timeZone: 'Europe/Vienna' })
+    expect((await set(admin, null)).body).toEqual({ timeZone: null })
+    expect((await auditRows('org.time_zone_changed', org.id)).map((r) => r.details)).toEqual([{ time_zone: 'Europe/Vienna' }, { time_zone: null }])
+  })
+})
+
 describe('delete', () => {
   test('a wrong confirmSlug gives 400 confirm_mismatch; more than 5 minutes after sign-in 401 reauth_required (fake clock); both leave it untouched; then 202 and 404 everywhere', async () => {
     const owner = await w.signIn(uniqueEmail('del'))

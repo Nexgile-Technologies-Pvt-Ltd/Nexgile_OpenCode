@@ -31,7 +31,12 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { DOCX_CONTENT_TYPE } from './specs-document-files.ts'
+import { ControlCounts } from './specs-controls.ts'
+import { DEMAND_LIMITS } from './specs-demands.ts'
 import { SPEC_ZIP_MEDIA_TYPE } from './specs-repo.ts'
+import { StandingInFor } from './specs-approvals.ts'
+import { RequirementDecision, SCOPE_LIMITS } from './specs-scope.ts'
 import { VersionCompare } from './specs-versions.ts'
 import { SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
 
@@ -309,11 +314,39 @@ export const ReleaseApproval = z.strictObject({
   /** The step of the approval policy it was given in, as it was called; null for a policy without steps. */
   step: z.string().max(60).nullable(),
   userId: Id.nullable(),
-  /** Null once the person's account is gone. */
+  /** Null once the person's account is gone; a guest's is the name they signed with. */
   name: z.string().max(200).nullable(),
+  /** SGN-2: a guest gave it, from this mail domain. */
+  guest: z.strictObject({ domain: z.string().max(255) }).optional(),
+  /** SGN-8: a deputy gave it, for this person. */
+  standingInFor: StandingInFor.optional(),
   approvedAt: Timestamp,
 })
 export type ReleaseApproval = z.infer<typeof ReleaseApproval>
+
+/** Word, or a table for a tool. */
+export const CONTROL_EXPORT_FORMATS = ['docx', 'csv'] as const
+export type ControlExportFormat = (typeof CONTROL_EXPORT_FORMATS)[number]
+export const CONTROL_EXPORT_MEDIA_TYPES: Readonly<Record<ControlExportFormat, string>> = {
+  docx: DOCX_CONTENT_TYPE,
+  csv: 'text/csv',
+}
+export const ExportControlsQuery = z.strictObject({ format: z.enum(CONTROL_EXPORT_FORMATS).default('docx') })
+
+/** A list of controls as it was when the release was frozen, with how many controls were in each state. */
+export const ReleaseControlList = z.strictObject({ listId: Id, name: z.string().max(DEMAND_LIMITS.nameChars), edition: z.number().int().min(1), isOrganisations: z.boolean(), counts: ControlCounts })
+export type ReleaseControlList = z.infer<typeof ReleaseControlList>
+
+/** SCP-11: what was decided about a requirement when the release was frozen, and who said so. */
+export const ReleaseRequirementScope = RequirementDecision.extend({
+  documentId: Id,
+  specId: Id,
+  /** Its ID, as the text writes it. */
+  anchor: z.string().max(200),
+  title: z.string().max(1_000),
+  saidBy: z.string().max(SCOPE_LIMITS.saidByChars * 4).optional(),
+})
+export type ReleaseRequirementScope = z.infer<typeof ReleaseRequirementScope>
 
 export const ReleaseContents = z.strictObject({
   release: Release,
@@ -324,6 +357,10 @@ export const ReleaseContents = z.strictObject({
   approvals: z.array(ReleaseApproval),
   /** Which spec changed which feature. */
   featureLinks: z.array(z.strictObject({ specId: Id, documentId: Id })),
+  /** SCP-7: the lists of controls of a release of the whole project that the caller may open. */
+  controlLists: z.array(ReleaseControlList),
+  /** SCP-11: by spec and requirement; absent when nobody had said anything. */
+  requirementScope: z.array(ReleaseRequirementScope).optional(),
 })
 export type ReleaseContents = z.infer<typeof ReleaseContents>
 
@@ -438,9 +475,24 @@ export const ReleaseApprovalChange = z.strictObject({
   step: z.string().max(60).nullable(),
   userId: Id.nullable(),
   name: z.string().max(200).nullable(),
+  guest: z.strictObject({ domain: z.string().max(255) }).optional(),
+  /** SGN-8: a deputy gave it, for this person. */
+  standingInFor: StandingInFor.optional(),
   approvedAt: Timestamp,
 })
 export type ReleaseApprovalChange = z.infer<typeof ReleaseApprovalChange>
+
+/** SCP-11: what was decided about a requirement is another decision; null on a side where nobody said anything. */
+export const ReleaseScopeChange = z.strictObject({
+  documentId: Id,
+  spec: z.strictObject({ id: Id, title: Title }).nullable(),
+  /** As `to` has it; as `from` had it where only that has a decision. */
+  id: z.string().max(200),
+  title: z.string().max(1_000),
+  from: RequirementDecision.nullable(),
+  to: RequirementDecision.nullable(),
+})
+export type ReleaseScopeChange = z.infer<typeof ReleaseScopeChange>
 
 export const ReleaseCompare = z.strictObject({
   projectId: Id,
@@ -452,10 +504,13 @@ export const ReleaseCompare = z.strictObject({
     documents: z.strictObject({ added: Count, removed: Count, changed: Count, unchanged: Count }),
     requirements: z.strictObject({ added: Count, removed: Count, changed: Count, renumbered: Count }),
     approvals: z.strictObject({ gained: Count, lost: Count }),
+    /** Requirements with another decision (SCP-11); absent when there are none. */
+    scope: Count.optional(),
   }),
   documents: z.array(ReleaseDocumentChange).max(RELEASE_LIMITS.comparedDocuments),
   requirements: z.array(ReleaseRequirementChange).max(RELEASE_LIMITS.comparedRequirements),
   approvals: z.array(ReleaseApprovalChange).max(RELEASE_LIMITS.comparedDocuments),
+  scope: z.array(ReleaseScopeChange).max(RELEASE_LIMITS.comparedRequirements).optional(),
   /** False when a list above is shorter than its counts say. */
   complete: z.boolean(),
 })
@@ -620,6 +675,20 @@ export const SPECS_RELEASES_ROUTES = {
     path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/export.zip',
     params: ReleaseParams,
     response: { kind: 'stream', contentTypes: [SPEC_ZIP_MEDIA_TYPE] },
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * SCP-7: a list of controls for an auditor, as the release holds it: states, requirements, tests, proofs, people and
+   * dates. Made again, it is the same file.
+   */
+  'specs.releases.exportControls': defineRoute({
+    id: 'specs.releases.exportControls',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/control-lists/:listId/export',
+    params: z.strictObject({ ...ReleaseParams.shape, listId: Id }),
+    query: ExportControlsQuery,
+    response: { kind: 'stream', contentTypes: Object.values(CONTROL_EXPORT_MEDIA_TYPES) },
     auth: 'session',
     scope: 'org',
   }),

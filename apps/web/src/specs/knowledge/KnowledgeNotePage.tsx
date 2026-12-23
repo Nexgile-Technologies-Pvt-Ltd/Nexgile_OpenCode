@@ -31,11 +31,8 @@ import { knowledgePath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { StatusBadge } from './KnowledgePanel'
 import { KNOWLEDGE_POLL_MS, reasonWords } from './model'
-// the panels and actions of a document read without its project (each registered with `shared: true`)
-import '../comments'
-import '../suggestions'
-import '../versions'
-import '../repo'
+// every tab, button and bar of a document
+import '../editor/document-parts'
 
 /** How often an open note is read again (its status, and what the person may do). */
 const RECHECK_MS = 60_000
@@ -139,7 +136,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
             <div className="flex items-center gap-1.5">
               <dt className="text-foreground/70">{t('specs.knowledge.notePage.search')}</dt>
               <dd>
-                <StatusBadge status={ready.file.status} />
+                <StatusBadge file={ready.file} />
               </dd>
             </div>
           </dl>

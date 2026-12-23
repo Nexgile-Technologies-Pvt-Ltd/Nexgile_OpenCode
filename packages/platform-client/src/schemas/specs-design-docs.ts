@@ -9,6 +9,7 @@
  * POST /api/v1/orgs/:orgId/documents/:documentId/links/check            specs.designDocs.check      specs.document.read
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths?q=
  *                                                                        specs.designDocs.paths      specs.project.view
+ * PUT  /api/v1/orgs/:orgId/documents/:documentId/release                specs.designDocs.setRelease      specs.document.edit
  * GET  /api/v1/orgs/:orgId/documents/:documentId/mentions               specs.designDocs.mentions        specs.document.read
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/mentions?kind=&ref= specs.designDocs.mentionedIn     specs.document.read
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/mention-targets?q=&kind=
@@ -30,6 +31,12 @@
  *                                                                        specs.codeRules.set          specs.repositories.manage
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen
  *                                                                        specs.codeRules.noteSeen     specs.repositories.manage
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas
+ *                                                                        specs.codeAreas.get          specs.project.view
+ * PUT  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas
+ *                                                                        specs.codeAreas.set          specs.repositories.manage
+ * PUT  /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-page
+ *                                                                        specs.codePage.set           specs.repositories.manage
  *
  * The check asks for a check of the document's code links against its repository's default branch now (202: a job
  * runs it; the links route then shows the result), and the paths route gives the 50 best matches of `q` (1 to 200
@@ -75,14 +82,24 @@
  * `codeRules.set` makes a choice for one folder (`count` or `leave_out`; null goes back to the rules). The coverage,
  * the drift lists and the code index of the project's workspace follow it. Off with the `specs.code_rules` kill switch
  * (the list answers `enabled: false`, a choice 403 `feature_disabled`).
+ *
+ * Which folders are indexed first (RPO-6): a repository can have more files than the code index of a workspace has room
+ * for. `codeAreas.get` answers the folders the project put first, how many of their files are indexed, and which folders
+ * it could choose: those its documents link to, then those that changed most. `codeAreas.set` replaces the list
+ * (`previous` is the list the person saw: 409 `conflict` when another one was saved meanwhile). Off with the
+ * `specs.code_areas` kill switch, as above.
+ *
+ * Which character set mainframe files are in (CIX-9): `codePage.set` names the EBCDIC code page of a repository, or none.
+ * The list of the project's repositories has it (`specs.repositories.list`). Off with the `specs.code_files` kill switch.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup } from './code-index.ts'
+import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, readAsText, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
 import { Id, Timestamp } from './common.ts'
-import { GIT_PROVIDERS } from './git.ts'
-import { SpecDocumentKindSchema } from './specs.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
+import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './specs-releases.ts'
 
 /** A design category's name (DOC-3): 1 to 60 characters, no control characters. */
 export const DESIGN_CATEGORY_NAME_CHARS = 60
@@ -146,17 +163,22 @@ export const DocumentLink = z.strictObject({
   /** The default branch commit the status was read at. */
   checkedCommitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   checkedAt: Timestamp.nullable(),
+  /** SGN-7: it leads to a document outside the part of the project that the caller may open; what it is is not said. */
+  closed: z.literal(true).optional(),
 })
 export type DocumentLink = z.infer<typeof DocumentLink>
 
 /** RPO-2.1: the host a repository is on, for the words that name it; absent for a GitHub repository. */
-const RepositoryHost = z.enum(GIT_PROVIDERS).optional()
+const RepositoryHost = z.enum(SPECS_REPOSITORY_PROVIDERS).optional()
 
 /**
- * Why the last check of a document's links failed (its links keep their last status). RPO-2.1: for a GitLab repository,
- * `host_unavailable` (GitLab did not answer), `access_refused` (it refuses the connection's token), `missing_scope` (the
- * token lacks `read_api`) and `reading_files` (its list of files is being read; the links are checked after that);
- * `not_supported` for a repository whose host is not read.
+ * Why the last check of a document's links failed (its links keep their last status). RPO-2.1, RPO-3.2 and RPO-4: for a
+ * repository on GitLab, Azure DevOps or Bitbucket, `host_unavailable` (it did not answer), `access_refused` (it refuses the
+ * connection's credential), `missing_scope` (GitLab's token lacks `read_api`, Bitbucket's `repository`, or the application may
+ * not read in Azure DevOps) and `reading_files` (its list of files is being read; the links are checked after that);
+ * `not_supported` for a repository whose host is not read. RPO-10: for a document that describes a release,
+ * `release_not_found` (its branch, tag or commit is not in the repository any more, or the release was deleted) and
+ * `release_without_code` (the release names none in this repository).
  */
 export const LINK_CHECK_ERRORS = [
   'github_unavailable',
@@ -170,6 +192,8 @@ export const LINK_CHECK_ERRORS = [
   'reading_files',
   'not_supported',
   'no_repository',
+  'release_not_found',
+  'release_without_code',
 ] as const
 export const LinkCheckErrorSchema = z.enum(LINK_CHECK_ERRORS)
 export type LinkCheckError = z.infer<typeof LinkCheckErrorSchema>
@@ -187,7 +211,7 @@ export const RepositoryLinkCheck = z.strictObject({
 })
 export type RepositoryLinkCheck = z.infer<typeof RepositoryLinkCheck>
 
-/** The last check of a document's links against its repository's default branch. */
+/** The last check of a document's links against its repository's default branch, or the code of the release it describes. */
 export const LinkCheckState = z.strictObject({
   repositoryId: Id.nullable(),
   provider: RepositoryHost,
@@ -201,14 +225,29 @@ export const LinkCheckState = z.strictObject({
   /** When the next check runs: one queued after a change (the end of its minute), by "Check again", or a retry. */
   nextCheckAt: Timestamp.nullable(),
   error: LinkCheckErrorSchema.nullable(),
-  /** True while checks are switched off (`specs.repo_sync`): "Link checks are paused". */
+  /**
+   * True while checks are switched off (`specs.repo_sync`; for a document that describes a release `specs.code_releases`
+   * too): "Link checks are paused".
+   */
   paused: z.boolean(),
 })
 export type LinkCheckState = z.infer<typeof LinkCheckState>
 
+/** RPO-10: the release a document describes. A deleted one stays until a person chooses another, or none. */
+export const DocumentRelease = z.strictObject({ id: Id, name: z.string().max(RELEASE_LIMITS.nameChars), deleted: z.boolean() })
+export type DocumentRelease = z.infer<typeof DocumentRelease>
+
+export const SetDocumentReleaseBody = z.strictObject({ releaseId: Id.nullable() })
+export type SetDocumentReleaseBody = z.infer<typeof SetDocumentReleaseBody>
+
+export const DocumentReleaseAnswer = z.strictObject({ release: DocumentRelease.nullable() })
+export type DocumentReleaseAnswer = z.infer<typeof DocumentReleaseAnswer>
+
 export const DocumentLinkList = z.strictObject({
   items: z.array(DocumentLink).max(DESIGN_DOC_LIMITS.linksStored),
   check: LinkCheckState,
+  /** RPO-10: the release whose code the links are checked at; null for a document of the project as it is today. Absent for a document that can have none, and while `specs.code_releases` is off for one without. */
+  release: DocumentRelease.nullable().optional(),
   /** The document's own file in its repository, which its relative links start from (the link picker); null without one. */
   filePath: z.string().min(1).max(DESIGN_EXPORT_PATH_CHARS).nullable(),
   /** The connected repository its code links point into (a system design document's own, else the project's first); the path picker searches it. */
@@ -240,6 +279,8 @@ export const DesignDocumentSummary = z.strictObject({
   links: DocumentLinkCounts,
   /** When its links were last checked (null before the first check). */
   checkedAt: Timestamp.nullable(),
+  /** RPO-10: the release it describes; absent for a document of the project as it is today. */
+  release: DocumentRelease.optional(),
   /** A `category` document's category and its name now (DOC-3); null for the other scopes and once it was deleted. */
   categoryId: Id.nullable(),
   categoryName: z.string().max(DESIGN_CATEGORY_NAME_CHARS).nullable(),
@@ -340,6 +381,8 @@ export const CODE_COVERAGE_LIMITS = {
   uncovered: 200,
   /** Files named for one row of what was left out. */
   leftOutFiles: 200,
+  /** RPO-10: calls that read a release's list of files, of a host that gives it in pages (GitLab: 100 files each); past them it is `truncated`. */
+  releasePages: 100,
   /** Requests a minute per person (each may ask GitHub for each repository's default branch head). */
   requestsPerMinute: 30,
 } as const
@@ -369,12 +412,18 @@ export const CODE_COVERAGE_ERRORS = [
 export const CodeCoverageErrorSchema = z.enum(CODE_COVERAGE_ERRORS)
 export type CodeCoverageError = z.infer<typeof CodeCoverageErrorSchema>
 
+/** RPO-10: why a repository has no counts of a release: as above, or as for a link check of a document about it. */
+export const RELEASE_COVERAGE_ERRORS = [...CODE_COVERAGE_ERRORS, 'release_not_found', 'release_without_code'] as const
+export const ReleaseCoverageErrorSchema = z.enum(RELEASE_COVERAGE_ERRORS)
+export type ReleaseCoverageError = z.infer<typeof ReleaseCoverageErrorSchema>
+
 const FileCount = z.number().int().min(0)
 
 /** The files that are not counted, by reason and by extension or folder, the most first. */
 export const CoverageLeftOut = z.strictObject({
   files: FileCount,
   groups: z.array(leftOutGroup(COVERAGE_LEFT_OUT_REASONS)).max(LEFT_OUT_GROUPS),
+  asText: readAsText,
   /** More than 5 % of the repository's files are of a type nothing here reads: its figure says less than it seems. */
   manyUnknown: z.boolean(),
 })
@@ -399,7 +448,9 @@ export const RepositoryCoverage = z.strictObject({
   fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS),
   provider: RepositoryHost,
   defaultBranch: z.string().max(255).nullable(),
-  /** The default branch commit counted (for GitLab the last one whose files were read); null with an error. */
+  /** RPO-10: what the release asked for names in this repository; absent for the default branch. */
+  release: z.strictObject({ type: z.enum(RELEASE_REF_TYPES), name: z.string().max(RELEASE_LIMITS.refChars) }).optional(),
+  /** The commit counted: the default branch's, or the release's (for GitLab the last one whose files were read); null with an error. */
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
   /** The repository's code files, and how many are covered; null with an error. */
   files: FileCount.nullable(),
@@ -424,9 +475,19 @@ export const RepositoryCoverage = z.strictObject({
   /** The uncovered folders by name (see the file comment). */
   uncovered: z.array(z.string().min(1).max(4096)).max(CODE_COVERAGE_LIMITS.uncovered),
   uncoveredTruncated: z.boolean(),
-  /** Only part of the repository's files was listed (over 100,000): the counts are of those. */
+  /** Only part of the repository's files was listed: the counts are of those. */
   truncated: z.boolean(),
-  error: CodeCoverageErrorSchema.nullable(),
+  /**
+   * RPO-6: how much of it the code search holds, when there is not room for all files: so many of `total` (null when
+   * nobody said), and the folders that come first with their files. Null when it holds all, or nothing is known of it.
+   */
+  partlyIndexed: z.strictObject({ files: FileCount, total: FileCount.nullable(), areas: z.array(CodeIndexArea).max(CODE_INDEX_AREAS) }).nullable(),
+  /**
+   * RPO-11: the repository's submodules, by folder. The files of one that is `read` count in its own repository, which is
+   * connected too; of the others only this is known. Absent when there are none, and while they are switched off.
+   */
+  submodules: z.array(RepositorySubmodule).max(REPOSITORY_SUBMODULES).optional(),
+  error: ReleaseCoverageErrorSchema.nullable(),
 })
 export type RepositoryCoverage = z.infer<typeof RepositoryCoverage>
 
@@ -435,24 +496,34 @@ export const CodeCoverage = z.strictObject({
   repositories: z.array(RepositoryCoverage).max(CODE_COVERAGE_LIMITS.repositories),
   /** Over the repositories that were counted; `documents` counts each document once. */
   totals: z.strictObject({ files: FileCount, covered: FileCount, documents: FileCount }),
+  /** RPO-10: the release asked for: its own documents against the code it names. Absent for the project as it is today. */
+  release: DocumentRelease.optional(),
   /** True while `specs.repo_sync` is off for the organisation: nothing is counted. */
   paused: z.boolean(),
 })
 export type CodeCoverage = z.infer<typeof CodeCoverage>
 
-/** One row of `leftOut.groups`: without `label`, the reason's files that no other row of it names. */
+/** RPO-10: a release (`specs.releases`) whose documents are counted against the code it names. */
+export const CodeCoverageQuery = z.strictObject({ release: Id.optional() })
+
+/**
+ * One row of `leftOut.groups`: without `label`, the reason's files that no other row of it names. `as_text` with a label
+ * is a row of `leftOut.asText`.
+ */
 export const CoverageLeftOutQuery = z.strictObject({
   repositoryId: Id,
-  reason: CoverageLeftOutReasonSchema,
+  reason: z.enum([...COVERAGE_LEFT_OUT_REASONS, 'as_text']),
   label: z.string().max(100).optional(),
+  release: Id.optional(),
 })
+export type CoverageLeftOutRow = Omit<z.infer<typeof CoverageLeftOutQuery>, 'repositoryId' | 'release'>
 
 export const CoverageLeftOutFiles = z.strictObject({
   /** The first files by path. */
   items: z.array(z.strictObject({ path: z.string().min(1).max(4096), size: FileCount.nullable() })).max(CODE_COVERAGE_LIMITS.leftOutFiles),
   /** All files of the row. */
   files: FileCount,
-  /** The default branch commit they were read at. */
+  /** The commit they were read at: the default branch's, or the release's. */
   commitSha: z.string().regex(/^[0-9a-f]{40,64}$/),
 })
 export type CoverageLeftOutFiles = z.infer<typeof CoverageLeftOutFiles>
@@ -556,6 +627,86 @@ export const SetCodeRuleBody = z.strictObject({
 })
 export type SetCodeRuleBody = z.infer<typeof SetCodeRuleBody>
 
+// ---- which folders are indexed first (RPO-6) ----
+
+export const CODE_AREA_LIMITS = {
+  /** Folders one connected repository can put first. */
+  areas: 50,
+  /** Folders proposed at once. */
+  proposed: 20,
+  /** So many files of a repository are indexed on every workspace, so a smaller one needs no list. */
+  alwaysIndexed: 20_000,
+  requestsPerMinute: 30,
+} as const
+
+/** Why a folder is proposed: documents of the project link to files in it, or its files changed most in the last year. */
+export const CODE_AREA_REASONS = ['documents', 'changes'] as const
+export type CodeAreaReason = (typeof CODE_AREA_REASONS)[number]
+
+const AreaFolder = z.string().min(1).max(CODE_RULE_LIMITS.folderChars)
+
+export const CodeArea = z.strictObject({
+  path: AreaFolder,
+  /** Its files that the code index would take, without those of the folders before it; null while they are not known. */
+  files: FileCount.nullable(),
+  /** Those of them that are indexed; null while no workspace said so with this very list. */
+  indexed: FileCount.nullable(),
+})
+export type CodeArea = z.infer<typeof CodeArea>
+
+export const ProposedCodeArea = z.strictObject({
+  path: AreaFolder,
+  files: FileCount,
+  reason: z.enum(CODE_AREA_REASONS),
+  /** Files in it that the project's documents link to. */
+  linked: FileCount,
+  /** How often files in it changed in the last year; null while no workspace counted that. */
+  changes: FileCount.nullable(),
+})
+export type ProposedCodeArea = z.infer<typeof ProposedCodeArea>
+
+export const CodeAreas = z.strictObject({
+  repositoryId: Id,
+  provider: RepositoryHost,
+  /** False while `specs.code_areas` is off for the organisation: nothing here holds. */
+  enabled: z.boolean(),
+  /** The default branch commit the files were counted at; null with an error. */
+  commitSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),
+  /** The repository's files that the code index would take. */
+  files: FileCount.nullable(),
+  /** The folders the project put first, in their order. */
+  areas: z.array(CodeArea).max(CODE_AREA_LIMITS.areas),
+  /** What it could put first: nothing while all files have room, or are not known. */
+  proposed: z.array(ProposedCodeArea).max(CODE_AREA_LIMITS.proposed),
+  /** What the project's agent workspace holds, else the workspace that was heard last; null before any indexed it. */
+  index: z.strictObject({ files: FileCount, truncated: z.boolean() }).nullable(),
+  /** Only part of the repository's files was listed. */
+  truncated: z.boolean(),
+  /** Why the files could not be counted; the folders are listed all the same. */
+  error: CodeCoverageErrorSchema.nullable(),
+})
+export type CodeAreas = z.infer<typeof CodeAreas>
+
+export const SetCodeAreasBody = z.strictObject({
+  /** The folders from the repository's root, with `/`, the one to index first at the top. Empty: none comes first. */
+  folders: z.array(AreaFolder).max(CODE_AREA_LIMITS.areas),
+  /** The list as it was read. */
+  previous: z.array(AreaFolder).max(CODE_AREA_LIMITS.areas),
+})
+export type SetCodeAreasBody = z.infer<typeof SetCodeAreasBody>
+
+// ---- the character set of mainframe files (CIX-9) ----
+
+export const RepositoryCodePage = z.strictObject({
+  repositoryId: Id,
+  /** The EBCDIC code page; null for none: such files are then left out as no text. */
+  codePage: CodePageSchema.nullable(),
+})
+export type RepositoryCodePage = z.infer<typeof RepositoryCodePage>
+
+export const SetCodePageBody = z.strictObject({ codePage: CodePageSchema.nullable() })
+export type SetCodePageBody = z.infer<typeof SetCodePageBody>
+
 // ---- mentions (DOC-4) ----
 
 /** Limits of mentions (the limits catalogue lists them). */
@@ -594,7 +745,7 @@ export const DocumentMention = z.strictObject({
   /** A document mention: the document, and where the web app shows it. */
   documentId: Id.nullable(),
   documentKind: SpecDocumentKindSchema.nullable(),
-  documentName: z.string().max(64).nullable(),
+  documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   specSlug: z.string().max(64).nullable(),
   /** A heading link: the heading's slug. */
   heading: z.string().max(1000).nullable(),
@@ -607,6 +758,8 @@ export const DocumentMention = z.strictObject({
   status: z.string().max(32).nullable(),
   /** False: the item is gone, or the heading is no longer in the document (a broken link). */
   found: z.boolean(),
+  /** SGN-7: what it names is not in the reader's part of the project, or is gone: they cannot open it, and are told nothing of it. */
+  closed: z.literal(true).optional(),
 })
 export type DocumentMention = z.infer<typeof DocumentMention>
 
@@ -632,7 +785,7 @@ export const MentionTarget = z.strictObject({
   ref: MentionRef.nullable(),
   documentId: Id.nullable(),
   documentKind: SpecDocumentKindSchema.nullable(),
-  documentName: z.string().max(64).nullable(),
+  documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   specSlug: z.string().max(64).nullable(),
   /** The spec's title; for a component, the title of the document that defines it. */
   specTitle: z.string().max(200).nullable(),
@@ -852,6 +1005,16 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     scope: 'org',
     idempotency: 'supported',
   }),
+  'specs.designDocs.setRelease': defineRoute({
+    id: 'specs.designDocs.setRelease',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/release',
+    params: DocumentParams,
+    body: SetDocumentReleaseBody,
+    response: DocumentReleaseAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
   'specs.designDocs.paths': defineRoute({
     id: 'specs.designDocs.paths',
     method: 'GET',
@@ -955,6 +1118,7 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-coverage',
     params: ProjectParams,
+    query: CodeCoverageQuery,
     response: CodeCoverage,
     auth: 'session',
     scope: 'org',
@@ -995,6 +1159,37 @@ export const SPECS_DESIGN_DOCS_ROUTES = {
     params: RepositoryParams,
     body: SetCodeRuleBody,
     response: CodeRules,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeAreas.get': defineRoute({
+    id: 'specs.codeAreas.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas',
+    params: RepositoryParams,
+    response: CodeAreas,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.codeAreas.set': defineRoute({
+    id: 'specs.codeAreas.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas',
+    params: RepositoryParams,
+    body: SetCodeAreasBody,
+    response: CodeAreas,
+    auth: 'session',
+    scope: 'org',
+    // both lists at their longest are some 100 KB of ASCII; folder names of other scripts take up to three times as much
+    maxBodyBytes: 512 * 1024,
+  }),
+  'specs.codePage.set': defineRoute({
+    id: 'specs.codePage.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-page',
+    params: RepositoryParams,
+    body: SetCodePageBody,
+    response: RepositoryCodePage,
     auth: 'session',
     scope: 'org',
   }),

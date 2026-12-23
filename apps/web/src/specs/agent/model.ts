@@ -114,6 +114,12 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   analyze_requirements: 'specs.agent.panel.kindAnalyze',
   // DOC-1.2: a finished spec's update of a feature document it changes (the job is the feature document's)
   feature_update: 'specs.agent.panel.kindFeatureUpdate',
+  // RUL-7: the agent reads what changed in the code of a feature
+  feature_recheck: 'specs.agent.panel.kindFeatureRecheck',
+  // RUL-6: the agent reads the code of a feature again without seeing its rules
+  feature_second_look: 'specs.agent.panel.kindSecondLook',
+  // RPO-16: the agent compares the rules of features in several projects
+  compare_features: 'specs.agent.panel.kindCompareFeatures',
 }
 
 export function isActive(job: Pick<AgentJob, 'status'> | null): boolean {
@@ -173,12 +179,14 @@ export interface AgentProblem {
 }
 
 /** ACC-2: the sentences of 409 `agent_not_ready`, which the setup card says in its own words. */
-export const NOT_READY_PROBLEMS: ReadonlySet<string> = new Set(['specs.agent.errors.agentNotReady', 'specs.agent.errors.agentNotShared', 'specs.agent.errors.agentConnectionFailing'])
+export const NOT_READY_PROBLEMS: ReadonlySet<string> = new Set(['specs.agent.errors.agentNotReady', 'specs.agent.errors.agentNotShared', 'specs.agent.errors.agentConnectionFailing', 'specs.agent.errors.guestsOff'])
 
 /** ACC-2: the sentence of each reason of 409 `agent_not_ready` (`no_default_connection` is ERROR_CODES' own). */
 const NOT_READY_KEYS: Readonly<Record<string, string>> = {
   connection_not_shared: 'specs.agent.errors.agentNotShared',
   connection_failing: 'specs.agent.errors.agentConnectionFailing',
+  // SGN-10: the organisation lets no guest ask
+  guests_off: 'specs.agent.errors.guestsOff',
 }
 
 /** The create route's own refusals, with the sentence `ERROR_CODES` names for each. */
@@ -218,6 +226,8 @@ export function agentProblem(error: unknown): AgentProblem {
   if (code === 'quota_exceeded' || status === 402) {
     return detailString(error, 'limitKey') === 'specs.agent_jobs.daily' ? { key: 'specs.agent.errors.jobsDaily' } : { key: 'specs.agent.errors.dailyCost' }
   }
+  // SGN-10: a guest has a number of answers for each month
+  if (code === 'rate_limited' && detailString(error, 'reason') === 'guest_month') return { key: 'specs.agent.errors.guestMonth', values: { count: detailNumber(error, 'limit') ?? 0 } }
   if (code === 'rate_limited' || status === 429) return { key: 'specs.agent.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
   if (code === 'validation_failed') return { key: 'specs.agent.errors.invalidInput' }
   if (code === 'forbidden' || status === 403) return { key: 'specs.agent.errors.forbidden' }

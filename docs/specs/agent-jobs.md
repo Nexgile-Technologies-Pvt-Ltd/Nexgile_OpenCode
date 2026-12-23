@@ -11,7 +11,7 @@ or status proposals that a person accepts or rejects. The editor side is
 
 | Action | Where | What it does |
 |---|---|---|
-| **Draft with agent** | the document's toolbar | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
+| **Draft with agent** | the document's toolbar, and the bar above a document that is not written yet | Opens a box in the **Agent** tab where you may pick sources and say what the draft should cover (both optional); **Draft** starts the job. The agent writes the whole document from them, the spec's other documents and the project's steering documents. In an empty document every section it writes is one suggestion; in a document with text, each block it rewrites or removes is one, and what it adds is one per new section or requirement (a new requirement comes with its acceptance criteria). |
 | **Refine with agent** | the document's toolbar | Opens a box in the **Agent** tab for what to change ("add error cases for an expired session"). The instruction is optional: without one the agent improves the document as it sees fit. |
 | **Ask agent** | the menu beside selected text | The same box, for the selected passage only (at most 2,000 characters). Only changes that touch the passage become suggestions; any other change the agent makes is counted as skipped. |
 
@@ -145,6 +145,9 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
   block (the **Spec agent** badge, accepted or rejected like any other); the finding has **Show suggestion**. A rewrite
   that is not in EARS form, names a criterion the document does not have, or cannot be placed is not suggested: its
   finding says **No fix proposed**.
+- When requirements rest on frames in Figma ([figma-frames.md](figma-frames.md)), the agent also reads what these frames show, at
+  most 60,000 characters of them, and a sixth group, **Compared with the frames**, says what the two do not both say: a state that a
+  requirement names and no frame shows, and a field or button of a frame that no requirement names.
 - Each finding's **Go to criterion**, **Go to requirement** or **Go to line** selects its block in the document as it
   is now, from the keyboard too. The status line is read out by screen readers as it changes.
 - The analysis is the document's agent job: one at a time with Draft and Refine, and the same limits. When the agent's
@@ -160,7 +163,7 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
 | Documents | A spec's requirements and bugfix documents | Those, feature documents, a spec's design and system design documents |
 | Who | Commenter and up (anyone who may suggest) | Commenter and up (anyone who may comment) |
 | What runs | The deterministic checks at once, then an agent job | A chat with the review skill (Review requirements or Review design), sent when the person sends it |
-| What it reads | The document and the checks' report | The document, its open threads, the documents it links to and that name it, the project's other documents on the same terms, the writing rules |
+| What it reads | The document, the checks' report and the frames in Figma that its requirements rest on | The document, its open threads, the documents it links to and that name it, the project's other documents on the same terms, the writing rules |
 | Where the findings go | The **Analyze** tab, grouped; EARS rewrites as suggestions | A comment thread on each passage that would block building or cause rework (Ambiguity, Gap, Conflict with a link to the other document, Duplicate with a delete suggestion), for the team to discuss and resolve; "Nothing that blocks building" when there is none |
 | Run twice | A new analysis replaces the tab's list | No second comment on a passage whose open thread already says the same |
 | Kill switches | `specs.agent_drafting` (the agent's pass; the checks still answer) | `specs.agent_chat`, `specs.agent_writes`, `specs.agent_chat_skills` (each hides the button) |
@@ -293,12 +296,23 @@ name the items and themes it was given; anything else in its answer is dropped a
   `view_knowledge_image`; without that tool the job ends `turn_failed` instead of guessing. Its answer only proposes. It
   counts toward the limits below as every job does. A file of the organisation is described in the agent workspace of the
   organisation's own knowledge.
+- **What each chapter is about** (TRC-8, kind `describe_chapters`) is asked for by the platform itself, when an agent looks at the
+  outline of a knowledge file of more than 100,000 characters for the first time
+  ([knowledge.md](knowledge.md#the-map-of-a-long-file)). It runs for the person whose agent looked, once for each reading of the file. The prompt has
+  the headings of up to 200 chapters and how each begins, together at most 90,000 characters, as data. The agent has no tools and no
+  files. Its answer is one sentence a chapter, for the outline only. It counts toward the limits below as every job does.
+- **Read this file** (JSY-5, kind `read_past_versions`) is asked for in a document's History tab, by the project's Admins
+  and Owners ([past-versions.md](past-versions.md#from-a-file-read-by-the-agent)). The prompt has the text of one
+  knowledge file as data; of a long file the parts with tables, dates and the words of a sign-off. The agent has no tools
+  and no files. Its answer only proposes entries of the document's earlier history, and only what stands in the file is
+  kept of it.
 - **Draft** and **Refine** (and **Ask agent**) also get the **Specs read tools**, the read tools an Ask the agent chat
   has: `list_spec_documents`, `read_spec_document`, `search_specs`, `list_work_items`, `get_work_item`,
-  `list_document_comments`, `search_knowledge`, `read_knowledge_file`, `view_knowledge_image` and `read_wireframe`
+  `list_document_comments`, `search_knowledge`, `read_knowledge_outline`, `read_knowledge_file`, `view_knowledge_image` and `read_wireframe`
   (UX-3: a wireframe's page). They read as the person who asked, nothing more: a project or a file that person cannot
   open is not found. So when you ask the agent to use a file ("use the session handbook"), it reads the whole file page by page, not only the passages a search
-  picked, and cites the sections it used. A page (50,000 characters) reaches the model whole when it fits a quarter of
+  picked, and cites the sections it used. When it read only some chapters of a long file, the note of the first suggestion says how
+  many, and names the others (TRC-8, [knowledge.md](knowledge.md#the-map-of-a-long-file)). A page (50,000 characters) reaches the model whole when it fits a quarter of
   the model's context window (at most 40,000 tokens, as the app's own guides); on a smaller model it is saved in the
   session and summarized, as other large tool results are. The tools only read: Explore mode lets the turn call tools
   whose names start with `list_`, `get_`, `read_`, `search_` or `view_`, never the chat's suggestions and comments
@@ -341,6 +355,26 @@ name the items and themes it was given; anything else in its answer is dropped a
   each: the words of its document, and what it assumed). Each becomes a comment thread by the agent for the person
   who asked (the run's id and model on it), and the job keeps how many (`guess_count`). An operator can turn this off
   with `specs.agent_job_guesses`: the agent is then not asked, and an answer's guesses are ignored.
+- Where its sources contradict each other, a draft or refine is asked not to choose: the document names the question
+  ("[open: which limit holds, OP-12]"), and an `open-points` block after it has the words of each side. Each becomes an
+  open point that waits for a person ([open-points.md](open-points.md#from-the-agent)). Only where the person may read a
+  knowledge file, and while `specs.open_points` and `specs.knowledge` are on.
+- A fact that nothing it read gives (a number, a date, a rule) is written with the value the agent goes on with, and
+  named in an `assumptions` block after the document, with the places that rest on it, at most 10. Each becomes a proposed
+  **assumption** of the project ([open-points.md](open-points.md#assumptions)), and those places name it as their
+  source. While `specs.open_points` is off the agent is not asked.
+- `point_changes` (REG-4) is not started here: **Suggest the changes** on the page of an assumption that was wrong starts it.
+  It writes suggestions for the requirements that rest on the assumption, up to 100 of them, and proposes follow-ups of finished work items. It reads those documents and nothing else, and has no tools and no repository.
+- `explain_rule` (DBR-3.2) is not started here either: **Why?** beside a rule starts it
+  ([rule-evidence.md](rule-evidence.md#why-a-rule-is-as-it-is)). Before the agent is asked, the agent machine and the Git host are asked for the
+  commits, pull requests and tickets. Where they have nothing to say the job ends without a turn and costs nothing. It has
+  no tools and no repository. This page's routes answer its numbers only.
+- Nor is `feature_second_look` (RUL-6): **Read the code again** on the page [Second look](second-look.md) starts it. It reads
+  one repository of the project and writes the feature's rules without knowing of those in the document. Its result, the two
+  beside each other, is kept with the job for 90 days, and these routes answer its counts only.
+- `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
+  features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
+  documents the person may edit, the first of them that has a working AI connection.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

@@ -18,7 +18,7 @@ import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { parseCommentInline, type CommentInline } from '../../comments/markdown'
-import { knowledgePath, projectDocPath, specPath, SPEC_DOCUMENT_KINDS, workItemPath } from '../../paths'
+import { knowledgeFilePath, projectDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
 
@@ -196,11 +196,13 @@ export function citationHref(c: AgentChatCitation, place: ChatPlace | null): str
   // AGT-8: a web page the answer's tools listed or read (the server kept only those); checked again here
   if (c.kind === 'web') return /^https?:\/\//i.test(c.url) && isSafeHref(c.url) ? c.url : null
   if (!place) return null
-  if (c.kind === 'kb') return knowledgePath(place.orgSlug, place.projectKey)
+  // TRC-6: the sentence it rests on, in the version that was read
+  if (c.kind === 'kb') return knowledgeFilePath(place.orgSlug, place.projectKey, c.fileId, c)
   // AGT-1: a work item of the chat's project
   if (c.kind === 'item') return workItemPath(place.orgSlug, place.projectKey, c.key)
   const hash = c.blockId ? `#${encodeURIComponent(c.blockId)}` : ''
-  if (c.specSlug && (SPEC_DOCUMENT_KINDS as readonly string[]).includes(c.documentKind)) return `${specPath(place.orgSlug, place.projectKey, c.specSlug, c.documentKind as SpecDocKind)}${hash}`
+  const ofSpec = c.specSlug ? specPartPath(place.orgSlug, place.projectKey, c.specSlug, { kind: c.documentKind, documentId: c.documentId }) : null
+  if (ofSpec) return `${ofSpec}${hash}`
   if (c.documentName) return `${projectDocPath(place.orgSlug, place.projectKey, c.documentName)}${hash}`
   return null
 }
@@ -214,7 +216,8 @@ export function citationLabel(c: AgentChatCitation): string {
     const host = webHost(c.url)
     return !host || c.title === host ? (host ?? c.url) : `${c.title} · ${host}`
   }
-  if (c.kind === 'code') return `${c.repository}/${c.path}${c.line ? `:${c.line}` : ''}`
+  // RPO-10: a file of a release says which release: the same file is another one today
+  if (c.kind === 'code') return `${c.repository}/${c.path}${c.line ? `:${c.line}` : ''}${c.release ? ` · ${c.release}` : ''}`
   if (c.kind === 'kb') return c.section ? `${c.title} › ${c.section}` : c.title
   if (c.kind === 'item') return `${c.key} ${c.title}`
   if (c.kind === 'file') return c.name

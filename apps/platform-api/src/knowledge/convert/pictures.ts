@@ -38,6 +38,8 @@ export interface Converted {
   markdown: string
   notes: KnowledgeReadingNote[]
   pictures: FilePicture[]
+  /** The text with what `markdown` leaves out (the addresses in an email), for the personal data finder only: it is neither stored nor shown. */
+  whole?: string
 }
 
 export const pictureKey = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex').slice(0, 32)
@@ -46,6 +48,8 @@ export const PICTURE_KEY = /^[0-9a-f]{32}$/
 export const pictureWords = (number: number): string => `[Picture ${number}: not read]`
 /** What stands for a picture that nobody described, in a text of `placePictures`. */
 export const UNREAD_PICTURES = /\[Picture \d+: not read\]/g
+/** What stands for a picture in a file's text, described (`describedWords`, pictures/text.ts) or not. */
+export const PICTURE_WORDS = /\[Picture \d+(?:: not read|, described by [^\]]*)\]/g
 
 /** The note about pictures that were not read: how many, and where the first ones are. */
 export function pictureNote(count: number, pictures: ReadonlyArray<Pick<FilePicture, 'number' | 'place'>>): KnowledgeReadingNote {
@@ -92,8 +96,7 @@ export class Pictures {
       const isNew = found !== undefined && !seen.has(found.key)
       if (isNew) seen.add(found.key)
       if (!isNew || seen.size > PICTURES_MAX) {
-        // a paragraph that held nothing else goes with it
-        if (text === '' || text.endsWith('\n\n')) from += /^\n*/.exec(markdown.slice(from, from + 2))![0].length
+        from = withoutPicture(text, markdown, from)
         continue
       }
       const place = found.place ?? (heading ? `under "${heading.replace(/[*_\\~]/g, '').slice(0, 100)}"` : '')
@@ -104,6 +107,11 @@ export class Pictures {
     return { markdown: rest === '' ? text.trimEnd() : text + rest, pictures, notes: seen.size > 0 ? [pictureNote(seen.size, pictures)] : [] }
   }
 }
+
+/** Where the text goes on after a picture that is left out, whose words or mark end at `from`: a paragraph that held nothing else goes with it. */
+export const withoutPicture = (before: string, markdown: string, from: number): number =>
+  before === '' || before.endsWith('\n\n') ? from + /^\n*/.exec(markdown.slice(from, from + 2))![0].length : from
+
 const MARKS = new RegExp(`${PICTURE_START}(\\d+)${PICTURE_END}`, 'g')
 
 /** A part of a package that is not larger than a picture may be. */

@@ -160,10 +160,10 @@ describe('the Specs agent web channel (AGT-8)', () => {
 
 describe('hosted code index channels (SAG-07)', () => {
   // platform-api's code-index service reaches these on the workspace's runner through PLT-15's callRunner
-  const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH]
+  const channels = [RPC_CHANNELS.codebaseIndex.STATUS, RPC_CHANNELS.codebaseIndex.REFRESH, RPC_CHANNELS.codebaseIndex.SEARCH, RPC_CHANNELS.codeGraph.USES, RPC_CHANNELS.codeGraph.REACH, RPC_CHANNELS.codeGraph.SETTING_TABLES]
 
-  test('the three channels have the names platform-api calls', () => {
-    expect(channels).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'])
+  test('the channels have the names platform-api calls', () => {
+    expect(channels).toEqual(['codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables'])
   })
 
   test('each is remote-eligible and not local-only', () => {
@@ -177,6 +177,41 @@ describe('hosted code index channels (SAG-07)', () => {
     for (const ch of channels) {
       expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
     }
+  })
+})
+
+describe('channels of the repositories an agent opens on demand (RPO-5.1)', () => {
+  test('they are remote-eligible, and the cloud table serves them on the runner to platform services only', () => {
+    const channels = [RPC_CHANNELS.codeReading.OPEN, RPC_CHANNELS.codeReading.STATUS]
+    expect(channels).toEqual(['codeReading:open', 'codeReading:status'])
+    for (const ch of channels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+      expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+    }
+  })
+})
+
+describe("channels of the code of a project's releases (RPO-10)", () => {
+  test('they are remote-eligible, and the cloud table serves them on the runner to platform services only', () => {
+    const { OPEN, STATUS, SEARCH, COMPARE } = RPC_CHANNELS.codeRelease
+    const channels = [OPEN, STATUS, SEARCH, COMPARE]
+    expect(channels).toEqual(['codeRelease:open', 'codeRelease:status', 'codeRelease:search', 'codeRelease:compare'])
+    for (const ch of channels) {
+      expect(isRemoteEligible(ch)).toBe(true)
+      expect(isLocalOnly(ch)).toBe(false)
+      expect(CLOUD_CHANNELS[ch]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
+    }
+  })
+})
+
+describe('the channel of the history of lines (DBR-3.2)', () => {
+  test('it is remote-eligible, and the cloud table serves it on the runner to platform services only', () => {
+    const channel = RPC_CHANNELS.codeHistory.LINES
+    expect(channel).toBe('codeHistory:lines')
+    expect(isRemoteEligible(channel)).toBe(true)
+    expect(isLocalOnly(channel)).toBe(false)
+    expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', status: 'available', callers: 'platform', kind: 'invoke' })
   })
 })
 

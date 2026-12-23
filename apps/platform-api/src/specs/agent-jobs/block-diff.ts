@@ -18,6 +18,7 @@
  */
 import type { SuggestedSources } from '../requirement-sources.ts'
 import { blockSuggestionOf, kindHasLanguageOnly, serializeSpecDoc, splitSpecBlocks, yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { plainTaskMetaLines } from '@nexgile/spec-model/tasks-md'
 import { keepLanguageFrontMatter } from '@nexgile/spec-model/writing-language'
 
 /** A ProseMirror document as SPC-15's adapter reads it. */
@@ -181,12 +182,14 @@ function touches(h: BlockHunk, s: { first: number; last: number }): boolean {
 
 /**
  * The suggestions an answer makes on a base. `reply` is the parsed answer (LF line endings); the Markdown of each
- * suggestion takes the base's line ending, and ends with one when the base does.
+ * suggestion takes the base's line ending, and ends with one when the base does. In a `tasks.md`, a metadata line the
+ * agent wrote in backticks is one again (`plainTaskMetaLines`).
  */
 export function planSuggestions(input: { base: string; reply: string; kind: SpecDocumentKind; selection?: SelectionQuote }): SuggestionPlan {
   const base = textBlocks(input.base, input.kind)
+  const answer = input.kind === 'tasks' ? plainTaskMetaLines(input.reply) : input.reply
   // LNG-3: the front matter that says the document's language stays as it is, whatever the answer has in its place
-  const reply = textBlocks(kindHasLanguageOnly(input.kind) ? keepLanguageFrontMatter(input.base, input.reply) : input.reply, input.kind)
+  const reply = textBlocks(kindHasLanguageOnly(input.kind) ? keepLanguageFrontMatter(input.base, answer) : answer, input.kind)
   const eol = input.base.includes('\r\n') ? '\r\n' : '\n'
   const hunks = diffBlocks(base, reply).flatMap((h) => splitInsertion(h, reply))
   let kept = hunks

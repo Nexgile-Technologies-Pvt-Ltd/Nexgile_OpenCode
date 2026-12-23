@@ -11,6 +11,7 @@ import {
   EMAIL_PLACEHOLDER,
   REDACTED_VALUE,
   redactEventInPlace,
+  redactSecretsInMarkup,
   redactSecretsInText,
   redactSensitiveHeaders,
   redactSensitiveValues,
@@ -231,5 +232,68 @@ describe('redactEventInPlace (DSK-08)', () => {
     expect(cyclic.self).toBe(cyclic);
     expect(event.timestamp).toBe(1700000000.5);
     expect(redactEventInPlace({}, { home: '/' })).toEqual({});
+  });
+});
+
+describe('connection strings and the settings of a program (CIX-2)', () => {
+  /** Not a real one: what must not be in any answer. */
+  const S = 'Ex4mple';
+  const FORMS: Array<[string, string, string]> = [
+    ['a connection string', `<add name="Db" connectionString="Data Source=sql1;Initial Catalog=Shop;User ID=shop;Password=${S};MARS=True" />`, '<add name="Db" connectionString="Data Source=sql1;Initial Catalog=Shop;User ID=shop;Password=[REDACTED];MARS=True" />'],
+    ['Pwd, in single quotes', `connectionString='Server=.;Uid=sa;Pwd=${S}'`, "connectionString='Server=.;Uid=sa;Pwd=[REDACTED]'"],
+    ['a password in quotes with a semicolon in it', `connectionString="Server=.;Password=&quot;a;${S};b&quot;;Encrypt=True"`, 'connectionString="Server=.;Password=[REDACTED];Encrypt=True"'],
+    ['a password in single quotes', `connectionString="Server=.;Password='a;${S}';Encrypt=True"`, 'connectionString="Server=.;Password=[REDACTED];Encrypt=True"'],
+    ['a password with an ampersand', `connectionString="Server=.;Password=a&amp;${S};Encrypt=True"`, 'connectionString="Server=.;Password=[REDACTED];Encrypt=True"'],
+    ['a password with a quote in the middle', `connectionString="Server=.;Password=x&quot;${S};Encrypt=True"`, 'connectionString="Server=.;Password=[REDACTED];Encrypt=True"'],
+    ['the one inside Entity Framework’s', `connectionString="metadata=res://*/S.csdl;provider connection string=&quot;data source=.;password=${S};App=EF&quot;"`, 'connectionString="metadata=res://*/S.csdl;provider connection string=&quot;data source=.;password=[REDACTED];App=EF&quot;"'],
+    ['a connection string over several lines', `connectionString="Server=.;\n  Password=${S};\n  Encrypt=True"`, 'connectionString="Server=.;\n  Password=[REDACTED];\n  Encrypt=True"'],
+    ['a setting', `<add key="SmtpPassword" value="${S}"/>`, '<add key="SmtpPassword" value="[REDACTED]"/>'],
+    ['the value before the key', `<add value="${S} b" key="Smtp.Password"/>`, '<add value="[REDACTED]" key="Smtp.Password"/>'],
+    ['the value on the next line', `<add key="SmtpPassword"\r\n  value="${S}" />`, '<add key="SmtpPassword"\r\n  value="[REDACTED]" />'],
+    ['a setting for one environment', `<add key="FtpPassword.Prod" value="${S}"/>`, '<add key="FtpPassword.Prod" value="[REDACTED]"/>'],
+    ['a name with the word inside', `<add key="PasswordForFtp" value="${S}!"/>`, '<add key="PasswordForFtp" value="[REDACTED]"/>'],
+    ['a connection string as a setting', `<add key="Shop" value="Server=.;Uid=sa;Pwd=${S}&amp;x"/>`, '<add key="Shop" value="Server=.;Uid=sa;Pwd=[REDACTED]"/>'],
+    ['a key of a service', `<add key="CarrierKey" value="sk_live_${S}abcdefgh1"/>`, '<add key="CarrierKey" value="[REDACTED]"/>'],
+    ['an attribute with spaces and semicolons', `<network host="m.test" userName="shop" password="p;${S} x" port="25"/>`, '<network host="m.test" userName="shop" password="[REDACTED]" port="25"/>'],
+    ['a mixed pair of quotes', `<identity userName="u" password='it"s;${S}'/>`, "<identity userName=\"u\" password='[REDACTED]'/>"],
+    ['the keys of a site', `<machineKey validationKey="${S}AB" decryptionKey="${S}01" validation="SHA1"/>`, '<machineKey validationKey="[REDACTED]" decryptionKey="[REDACTED]" validation="SHA1"/>'],
+    ['a setting with its value in an element', `<setting name="ApiSecret" serializeAs="String">\n  <value>${S}</value>`, '<setting name="ApiSecret" serializeAs="String">\n  <value>[REDACTED]</value>'],
+    ['Visual Studio’s settings', `<Setting Name="DbPassword" Scope="User">\n <Value Profile="(Default)">${S}</Value>`, '<Setting Name="DbPassword" Scope="User">\n <Value Profile="(Default)">[REDACTED]</Value>'],
+    ['a connection string in an element', `<Value Profile="(Default)">Data Source=.;Password=a&amp;${S};X=1</Value>`, '<Value Profile="(Default)">Data Source=.;Password=[REDACTED];X=1</Value>'],
+    ['an element named for it', `<ClearTextPassword>${S}</ClearTextPassword>`, '<ClearTextPassword>[REDACTED]</ClearTextPassword>'],
+    ['a data source of a page', `<asp:SqlDataSource ConnectionString="Data Source=.;Password=${S}" />`, '<asp:SqlDataSource ConnectionString="Data Source=.;Password=[REDACTED]" />'],
+    ['a constant of Visual Basic', `Const DbPassword As String = "${S} a"`, 'Const DbPassword As String = "[REDACTED]"'],
+    ['a connection made in code', `New SqlConnection("Server=.;Uid=sa;Pwd=${S};")`, 'New SqlConnection("Server=.;Uid=sa;Pwd=[REDACTED];")'],
+    ['a storage account', `AccountName=shop;AccountKey=${S}abc==;EndpointSuffix=x`, 'AccountName=shop;AccountKey=[REDACTED];EndpointSuffix=x'],
+    ['a message bus', `value="Endpoint=sb://a.test/;SharedAccessKeyName=Root;SharedAccessKey=${S}="`, 'value="Endpoint=sb://a.test/;SharedAccessKeyName=Root;SharedAccessKey=[REDACTED]"'],
+    ['a value that a package of SSIS marks as sensitive', `<DTS:Property DTS:Name="ParameterValue"\n DTS:Sensitive="1">${S}</DTS:Property>`, '<DTS:Property DTS:Name="ParameterValue"\n DTS:Sensitive="1">[REDACTED]</DTS:Property>'],
+    ['a signed link', `https://a.test/x.zip?sv=20&amp;sig=${S}%3D&amp;se=1`, 'https://a.test/x.zip?sv=20&amp;sig=[REDACTED]&amp;se=1'],
+  ];
+
+  test.each(FORMS)('%s', (_, text, masked) => {
+    expect(redactSecretsInMarkup(text)).toBe(masked);
+    // the same in a log line and in a hit, where the other forms are looked for too
+    expect(redactSecretsInText(text)).not.toContain(S);
+    expect(redactSecretsInText(text).split('\n')).toHaveLength(text.split('\n').length);
+    // masking twice changes nothing: the runner masks a hit, then platform-api does
+    expect(redactSecretsInMarkup(masked)).toBe(masked);
+  });
+
+  test('a rule, a name and a text stay as they are', () => {
+    for (const text of [
+      '<add key="MaxDiscountPercent" value="15"/>', '<add key="PasswordMinLength" value="10"/>', '<add key="PasswordFormat" value="Hashed"/>', '<add key="TokenMinutes" value="30"/>', '<add key="SortKey" value="created"/>',
+      '<add name="Db" connectionString="Server=sql1;Database=Shop;Integrated Security=SSPI"/>', '<asp:TextBox ID="txtPassword" TextMode="Password" runat="server"/>', '<PasswordBox PasswordChar="*"/>',
+      '<data name="ForgotPassword" xml:space="preserve"><value>Forgot your password?</value></data>', 'If txtPassword.Text = "" Then', '<add key="SmtpPassword" value=""/>', '<Password></Password>', 'a = b', '', 'no settings here',
+    ]) expect(redactSecretsInMarkup(text)).toBe(text);
+  });
+
+  test('a file keeps its lines, and any text is read in time in proportion to its size', () => {
+    for (const unit of ['password=', 'password="', 'connectionString="', '<a Sensitive="1" ', '<a Sensitive="1">', '<a b="', '<add key="x" ', '&quot;', 'password=&quot;', ';password=', '<setting a="b" ', '<password>', "password='", ';pwd= a ', ';pwd=&amp;', ' ', 'a', '\n<add key="Password"\n value="x"']) {
+      const text = unit.repeat(Math.ceil(300_000 / unit.length));
+      const started = performance.now();
+      const out = redactSecretsInMarkup(text);
+      expect([unit, performance.now() - started < 1_000]).toEqual([unit, true]);
+      expect(out.split('\n')).toHaveLength(text.split('\n').length);
+    }
   });
 });

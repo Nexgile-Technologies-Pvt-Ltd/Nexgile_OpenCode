@@ -12,9 +12,17 @@ import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import type { PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
+import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import type { SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
+import { guestMayFollow } from '../editor/guest-links'
+import { questionProblem } from '../source-questions/model'
+import { mayEditSources } from '../sources/rights'
+import { sourcesStoreFor } from '../sources/store'
+import { showSourcesOf } from '../sources/useRequirementSources'
 import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { parseCommentInline } from './markdown'
@@ -53,6 +61,8 @@ export interface CommentsPanelViewProps {
   onFilter(filter: CommentFilter): void
   onOpen(id: string): void
   onRetry(): void
+  /** SGN-3.3: opens the dialog that brings comments back from a Word file; absent where that is not offered. */
+  onFromWord?: (() => void) | undefined
 }
 
 function ThreadItem({ thread, placed, onOpen }: { thread: SpecCommentThread; placed: boolean; onOpen(id: string): void }) {
@@ -93,9 +103,16 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
   const { t } = useTranslation()
   return (
     <section className="flex flex-col gap-2" aria-labelledby="spec-comments-heading" aria-busy={props.status === 'loading'} data-comments-panel="">
-      <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
-        {t('specs.comments.panel.heading', { count: props.counts.open })}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="spec-comments-heading" className="text-label-lg font-semibold">
+          {t('specs.comments.panel.heading', { count: props.counts.open })}
+        </h2>
+        {props.onFromWord && (
+          <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" onClick={props.onFromWord} data-comments-from-word="">
+            {t('specs.docFiles.returned.button')}
+          </SecondaryButton>
+        )}
+      </div>
       {props.notice && (
         <div data-comments-notice={props.notice}>
           <Notice tone="info">{t(props.notice)}</Notice>
@@ -152,7 +169,7 @@ export interface CommentsPanelDeps {
   drafts?: DraftStore
 }
 
-type Run = <T>(action: () => Promise<T>) => Promise<T | null>
+type Run = <T>(action: () => Promise<T>, problemOf?: (error: unknown) => { key: string; values?: Record<string, string | number> }) => Promise<T | null>
 
 export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: CommentsPanelDeps }) {
   const { client } = deps
@@ -166,9 +183,12 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const people: readonly MentionCandidate[] = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId }))
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
+  const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; retry: () => void } | null>(null)
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [fromWord, setFromWord] = useState(false)
+  // no file is made from a knowledge note (`documentFileShown`), so none comes back; a guest has no files (SGN-2.2)
+  const offersWord = useFlag(RETURNED_FILES_FLAG, ctx.guest ? null : ctx.orgId) && !ctx.guest && ctx.kind !== 'knowledge' && ctx.allowed.includes('document.comment')
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -204,13 +224,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   }, [selected?.id, selected?.unread])
 
   const run: Run = useCallback(
-    async (action) => {
+    async (action, problemOf = (err) => ({ key: commentErrorKey(err) })) => {
       setBusy(true)
       setError(null)
       try {
         return await action()
       } catch (err) {
-        if (alive.current) setError({ key: commentErrorKey(err), retry: () => void run(action) })
+        if (alive.current) setError({ ...problemOf(err), retry: () => void run(action, problemOf) })
         return null
       } finally {
         if (alive.current) setBusy(false)
@@ -235,6 +255,15 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     if (first) setError({ key: attachmentFailureKey(first.error.reason), retry: () => void attachFiles(threadId, commentId, failed.map((f) => f.file as File)) })
   }
 
+  /** TRC-5: an answer becomes a source of the requirement that was asked about. */
+  const takeReply = async (threadId: string, commentId: string) => {
+    const source = await run(() => client.call('specs.sourceQuestions.takeReply', { params: { ...params, commentId } }, { idempotencyKey: crypto.randomUUID() }), questionProblem)
+    if (!source) return void store.refresh()
+    sourcesStoreFor(client, ctx.orgId, ctx.documentId).put(source)
+    const thread = store.get(threadId)
+    if (thread?.question) store.upsert({ ...thread, question: { ...thread.question, taken: [...thread.question.taken, commentId] } })
+  }
+
   const threadProps: ThreadViewProps | null = selected
     ? {
         thread: selected,
@@ -244,11 +273,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         canModerate: ctx.allowed.includes('comment.moderate'),
         // SPC-17's uploads are the project's: not on a document shared with the person (EDT-7)
         canAttach: ctx.shared !== true,
+        ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
         placed: placed.has(selected.id),
         people,
         drafts,
         busy,
         error: error?.key ?? null,
+        errorValues: error?.values,
         copied,
         mac: isMac,
         onReply: async (body, reopen, files) => {
@@ -282,6 +313,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
           )
         },
         onShow: () => void showThreadText(ctx.editor, store, selected.id),
+        ...(selected.question && !ctx.shared && !ctx.guest ? { onShowSource: (anchor: string) => showSourcesOf(client, ctx.orgId, ctx.documentId, anchor) } : {}),
+        ...(selected.question && mayEditSources(ctx) && !ctx.shared ? { onUseAsSource: (commentId: string) => void takeReply(selected.id, commentId) } : {}),
         onClose: () => {
           setError(null)
           store.select(null)
@@ -299,7 +332,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     return true
   }
 
-  return (
+  const view = (
     <CommentsPanelView
       status={store.loaded() ? 'ready' : store.failed() ? 'error' : 'loading'}
       shown={shown}
@@ -337,6 +370,13 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         void showThreadText(ctx.editor, store, id)
       }}
       onRetry={() => void store.refresh()}
+      onFromWord={offersWord ? () => setFromWord(true) : undefined}
     />
+  )
+  return (
+    <>
+      {view}
+      {fromWord && <ReturnedFileDialog orgId={ctx.orgId} documentId={ctx.documentId} client={client} onClose={() => setFromWord(false)} onAdded={() => void store.refresh()} />}
+    </>
   )
 }

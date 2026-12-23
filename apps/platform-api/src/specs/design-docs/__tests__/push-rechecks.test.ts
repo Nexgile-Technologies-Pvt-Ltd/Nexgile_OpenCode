@@ -43,18 +43,28 @@ const event = (over: Partial<GitEvent> & { payload?: unknown } = {}): GitEvent =
   }) as GitEvent
 
 describe('linkRechecksForPush', () => {
-  test('another provider, another event, an installation event or a tag never reads the switch or the database', async () => {
+  test('another provider, another event or an installation event never reads the switch or the database', async () => {
     const log = createCapturingLogger({ env: 'test', version: 'test' })
     let asked = 0
     const o = { bus: new InMemoryGitEventBus(), db: noDb, logger: log.logger, enabled: () => (asked++, true) }
     expect(await linkRechecksForPush(o, event({ provider: 'gitlab', event: 'Push Hook' }))).toEqual([])
     expect(await linkRechecksForPush(o, event({ event: 'pull_request' }))).toEqual([])
     expect(await linkRechecksForPush(o, event({ repositoryId: null }))).toEqual([])
-    expect(await linkRechecksForPush(o, event({ payload: { ref: 'refs/tags/v1', after: SHA1 } }))).toEqual([])
     expect(await linkRechecksForPush(o, event({ payload: { after: SHA1 } }))).toEqual([])
     expect(await linkRechecksForPush(o, event({ payload: null }))).toEqual([])
     expect(asked).toBe(0)
     expect(log.lines).toEqual([])
+  })
+
+  test('RPO-10: a tag is of use for the documents of a release only: with either switch off nothing is read or said', async () => {
+    const log = createCapturingLogger({ env: 'test', version: 'test' })
+    const tag = event({ payload: { ref: 'refs/tags/v1', after: SHA1 } })
+    for (const [enabled, releases] of [[false, true], [true, false], [false, false]] as const) {
+      expect(await linkRechecksForPush({ bus: new InMemoryGitEventBus(), db: noDb, logger: log.logger, enabled: () => enabled, releases: () => releases }, tag)).toEqual([])
+    }
+    expect(log.lines).toEqual([])
+    // with both on the database is asked for the documents of the tag
+    await expect(linkRechecksForPush({ bus: new InMemoryGitEventBus(), db: noDb, logger: log.logger, enabled: () => true, releases: () => true }, tag)).rejects.toThrow()
   })
 
   test('with specs.repo_sync off, a push to a branch queues nothing and says so, without reading the database', async () => {
@@ -113,7 +123,7 @@ describe('registerLinkRecheckPushes', () => {
     expect(bus.names()).toEqual([LINK_PUSH_SUBSCRIBER])
     first()
     expect(bus.names()).toEqual([LINK_PUSH_SUBSCRIBER])
-    // a push reaches it (switched off here: logged, nothing read); a GitLab push does not
+    // a push reaches it (switched off here: logged, nothing read); an event that is no push of its host does not
     await bus.publish(event())
     await bus.publish(event({ provider: 'gitlab', event: 'Push Hook' }))
     expect(log.entries().filter((e) => e.event === 'specs.links.recheck_skipped')).toHaveLength(1)

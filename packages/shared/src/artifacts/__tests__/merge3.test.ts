@@ -71,4 +71,41 @@ describe('merge3', () => {
     expect(merge3Chunks('', '', '')).toEqual([])
     expect(merge3Chunks('a', 'x', 'y')).toEqual([{ kind: 'conflict', mine: 'x', theirs: 'y', base: 'a' }])
   })
+
+  describe('long files (DSI-1)', () => {
+    /** An API contract of `routes` paths, about eight lines each; many lines occur in every route. */
+    const contract = (routes: number, change: (i: number) => string = () => 'OK') =>
+      Array.from({ length: routes }, (_, i) => `  /things/${i}:\n    get:\n      operationId: getThing${i}\n      responses:\n        '200':\n          description: ${change(i)}\n          content: {}\n\n`).join('')
+
+    it('merges changes at both ends of a file of 60,000 lines, in little time and memory', () => {
+      const base = contract(7_500)
+      const mine = contract(7_500, (i) => (i === 3 || i === 7_400 ? 'Mine' : 'OK'))
+      const theirs = contract(7_500, (i) => (i === 90 || i === 7_300 ? 'Theirs' : 'OK'))
+      const started = performance.now()
+      const merged = merge3(base, mine, theirs)
+      expect(performance.now() - started).toBeLessThan(3_000)
+      expect(merged).toEqual({ text: contract(7_500, (i) => (i === 3 || i === 7_400 ? 'Mine' : i === 90 || i === 7_300 ? 'Theirs' : 'OK')), conflicts: 0 })
+    })
+
+    it('finds the one conflict among far apart changes, and keeps added and removed routes', () => {
+      const base = contract(6_000)
+      const mine = `${contract(6_000, (i) => (i === 10 || i === 5_000 ? 'Mine' : 'OK'))}  /mine: {}\n`
+      const theirs = `  /theirs: {}\n${contract(6_000, (i) => (i === 5_000 ? 'Theirs' : 'OK')).replace(/ {2}\/things\/2000:\n(?: {4}.*\n)+\n/, '')}`
+      const chunks = merge3Chunks(base, mine, theirs)
+      expect(chunks.filter((c) => c.kind === 'conflict')).toEqual([{ kind: 'conflict', mine: '          description: Mine\n', theirs: '          description: Theirs\n', base: '          description: OK\n' }])
+      const text = chunks.map((c) => (c.kind === 'merged' ? c.text : c.theirs)).join('')
+      expect(text.startsWith('  /theirs: {}\n')).toBe(true)
+      expect(text.endsWith('  /mine: {}\n')).toBe(true)
+      expect(text).not.toContain('/things/2000:')
+      expect(text.match(/description: Mine/g)).toHaveLength(1)
+    })
+
+    it('loses no line of files with no line in common, or of one repeated line', () => {
+      const lines = (word: string, n: number) => Array.from({ length: n }, (_, i) => `${word}${i}\n`).join('')
+      const base = lines('base', 20_000)
+      expect(merge3Chunks(base, lines('mine', 20_000), lines('theirs', 20_000))).toEqual([{ kind: 'conflict', mine: lines('mine', 20_000), theirs: lines('theirs', 20_000), base }])
+      const blank = '\n'.repeat(300_000)
+      expect(merge3(blank, `a\n${blank}`, `${blank}b\n`)).toEqual({ text: `a\n${blank}b\n`, conflicts: 0 })
+    })
+  })
 })

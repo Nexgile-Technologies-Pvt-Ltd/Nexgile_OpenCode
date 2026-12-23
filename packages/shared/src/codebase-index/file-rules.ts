@@ -16,8 +16,10 @@
  *
  * Browser-safe and free of Node imports (`@nexgile/shared/codebase-index/file-rules`).
  */
-import { FILE_TYPES } from './file-types.ts'
+import { FILE_TYPES, fileTypeOf } from './file-types.ts'
+import { isMetadataWithoutRules } from './metadata-symbols.ts'
 import { fileExtension } from './symbols.ts'
+import { TEMPLATE_LANGUAGES } from './template-symbols.ts'
 
 export { FILE_TYPES, fileTypeOf, graphEndings, type FileGroup, type FileType } from './file-types.ts'
 
@@ -30,8 +32,9 @@ export { FILE_TYPES, fileTypeOf, graphEndings, type FileGroup, type FileType } f
  *   or by its first lines, or a map or snapshot file;
  * - `binary`: a picture, font, archive, compiled or office file, or text by its name with binary content;
  * - `lock_file`: a package manager's lock file;
- * - `too_large`: a readable type over `INDEXED_FILE_MAX_BYTES`;
- * - `ignored`: version control and tool settings, keys, and what an ignore file names;
+ * - `too_large`: a readable type over its limit (`indexedMaxBytes`);
+ * - `ignored`: version control and tool settings, keys, what an ignore file names, and the files of a platform's
+ *   configuration that hold no rule (`METADATA_LABEL`, CIX-7);
  * - `over_limit`: more files than the index takes;
  * - `setting`: in a folder the project's setting leaves out (CIX-5).
  */
@@ -97,6 +100,9 @@ const TOOL_FILENAMES = new Set([
 /** Environment files (`.env`, `.env.local`) and keys: they hold secrets, so nothing reads them. */
 const SECRET_NAME_RE = /^\.env(?:\.|$)|\.(?:pem|key|crt|cer|der|csr|p8|p12|pfx|jks|keystore|kdbx|gpg|asc)$/
 
+/** The endings of templates: `.env.erb` and `server.key.j2` make a file of secrets, and are left out as it is (CIX-3). */
+const TEMPLATE_EXTENSIONS = new Set(FILE_TYPES.filter(t => TEMPLATE_LANGUAGES.includes(t.language)).flatMap(t => t.extensions))
+
 /** What is known not to be text, by extension. */
 const BINARY_EXTENSIONS = new Set([
   // pictures and drawings
@@ -125,15 +131,33 @@ const baseNameOf = (relPath: string) => relPath.slice(relPath.lastIndexOf('/') +
  */
 export type GeneratedNames = 'all' | 'minified' | 'none'
 
+/** A decision table of Drools by its name; in a project of Drools other workbooks can be one too (`RepositoryRules`). */
+const DECISION_TABLE_RE = /\.drl\.(?:xlsx|csv)$/
+/** Processes and decisions that are kept as `.xml` and say so in their name. */
+const RULES_XML_RE = /\.(?:bpmn\d*|dmn)\.xml$/
+
+/**
+ * A solution of Power Platform by the name that its export gives it (DBR-9): the solution's, its version, and whether it is
+ * managed: `Purchasing_1_2_0_5.zip`, `Purchasing_1_2_0_5_managed.zip`. No other package is opened for the index.
+ */
+const SOLUTION_RE = /_\d+(?:_\d+){1,3}(?:_managed)?\.zip$/
+/** An update set of ServiceNow, and the contents of a table of SAP, by the names that their exports give them. */
+const EXPORT_RE = /^sys_remote_update_set.*\.xml$|\.tabu\.json$/
+
+/** Whether a decision table of Drools can be in a file with this ending. */
+export const canHoldDecisionTable = (relPath: string): boolean => /\.(?:xlsx|csv)$/i.test(relPath)
+
 /** The verdict of a file's name alone, without its folders and its size. */
 export function classifyName(relPath: string, generated: GeneratedNames = 'minified'): PathVerdict {
   const base = baseNameOf(relPath)
+  if (DECISION_TABLE_RE.test(base) || SOLUTION_RE.test(base)) return 'indexed'
   if (LOCK_FILENAMES.has(base)) return 'lock_file'
   if (MAP_OR_SNAPSHOT_RE.test(base)) return 'generated'
   if (generated === 'all' ? GENERATED_NAME_RE.test(base) : generated === 'minified' && MINIFIED_RE.test(base)) return 'generated'
   if (INDEXED_FILENAMES.has(base)) return 'indexed'
+  if (isMetadataWithoutRules(base)) return 'ignored'
   const ext = fileExtension(base)
-  if (INDEXED_EXTENSIONS.has(ext)) return 'indexed'
+  if (INDEXED_EXTENSIONS.has(ext)) return TEMPLATE_EXTENSIONS.has(ext) && SECRET_NAME_RE.test(base.slice(0, -ext.length - 1)) ? 'ignored' : 'indexed'
   if (TOOL_FILENAMES.has(base) || SECRET_NAME_RE.test(base)) return 'ignored'
   return BINARY_EXTENSIONS.has(ext) ? 'binary' : 'unknown_type'
 }
@@ -147,8 +171,24 @@ export function isAlwaysSkippedDir(name: string): boolean {
   return ALWAYS_SKIPPED_DIRS.has(name)
 }
 
-/** Files larger than this are not indexed. */
+/** Files larger than this are not indexed: data, settings, pages and documents, whose large ones are exports and dumps. */
 export const INDEXED_FILE_MAX_BYTES = 512 * 1024
+/**
+ * The same for source code (CIX-9), whose largest file is often the most important one of an old system, for the
+ * metadata of Salesforce, where one file can hold an object with all its rules (CIX-7), for processes and decision
+ * tables (CIX-8), and for the exports of platforms, where one file holds everything that was set up (DBR-9).
+ */
+export const SOURCE_FILE_MAX_BYTES = 4 * 1024 * 1024
+
+/** The largest file at `relPath` that the index reads, by its type. PL/SQL is data's language, and its packages are programs. */
+export function indexedMaxBytes(relPath: string): number {
+  const base = baseNameOf(relPath)
+  const type = fileTypeOf(base, fileExtension(base))
+  return type?.group === 'source' || type?.language === 'PL/SQL' || type?.language === 'Salesforce metadata' || base.endsWith('-meta.xml')
+    || RULES_XML_RE.test(base) || base.endsWith('.xlsx') || SOLUTION_RE.test(base) || EXPORT_RE.test(base)
+    ? SOURCE_FILE_MAX_BYTES
+    : INDEXED_FILE_MAX_BYTES
+}
 
 /** The first folder of a path that is never entered; null when none is. */
 export function skippedDirOf(relPath: string): string | null {
@@ -166,7 +206,7 @@ export const skippedDirReason = (dir: string): 'dependency' | 'generated' | 'ign
  * The verdict on the file at `relPath` (forward slashes, relative to the repository root) of `size` bytes, or null when
  * the size is not known: `indexed`, or why it is left out (see the file comment).
  */
-export function classifyPath(relPath: string, size: number | null, maxBytes: number = INDEXED_FILE_MAX_BYTES): PathVerdict {
+export function classifyPath(relPath: string, size: number | null, maxBytes: number = indexedMaxBytes(relPath)): PathVerdict {
   const dir = skippedDirOf(relPath)
   if (dir !== null) return skippedDirReason(dir)
   const verdict = classifyName(relPath)
@@ -175,7 +215,7 @@ export function classifyPath(relPath: string, size: number | null, maxBytes: num
 
 /**
  * Whether the index takes the file at `relPath`: no folder of its path is always skipped and its name is an indexable
- * text file's. Its size is checked apart (`INDEXED_FILE_MAX_BYTES`).
+ * text file's. Its size is checked apart (`indexedMaxBytes`).
  */
 export function isIndexedPath(relPath: string): boolean {
   return classifyPath(relPath, null) === 'indexed'
@@ -195,31 +235,57 @@ export interface LeftOut<R extends string = LeftOutReason> {
   files: number
   /** By reason and label, the largest first; what does not fit is added up per reason under a null label. */
   groups: LeftOutGroup<R>[]
+  /** Files that are in the index all the same, as plain text only; absent without any. */
+  asText?: ReadAsText[]
 }
+
+/**
+ * Files of a type with a reader of its own that could not read them (CIX-8: a process or a decision table that is damaged
+ * or names other documents), by that type (`asTextLabel`). They are searched as plain text.
+ */
+export interface ReadAsText {
+  label: string
+  files: number
+}
+
+/** The type of a file that is read as plain text, for whoever counts such files. */
+export const asTextLabel = (relPath: string): string => fileTypeOf('', fileExtension(relPath))?.language ?? ''
 
 /** Groups kept in one answer. */
 export const LEFT_OUT_GROUPS = 40
 /** The share of a repository's files of unknown type from which its coverage gets a note beside the figure. */
 export const UNKNOWN_TYPE_NOTE_SHARE = 0.05
 
+/** The label of what a platform's configuration has without a rule: page layouts, translations, the lines beside each class. */
+export const METADATA_LABEL = 'metadata'
+
 const LABEL_EXTENSION_RE = /^[\p{L}\p{N}_+-]{1,24}$/u
 
 /**
  * What tells the files of one reason apart, never a path: for `unknown_type` the extension with its dot (`.xyz`), or
- * '' for a name without a usable one; for a reason a folder gives, that folder's name (`node_modules`); else null.
+ * '' for a name without a usable one; for a reason a folder gives, that folder's name (`node_modules`); `METADATA_LABEL`
+ * for a platform's files without a rule; else null.
  */
 export function leftOutLabel(relPath: string, reason: LeftOutReason): string | null {
   if (reason === 'unknown_type') {
     const ext = fileExtension(relPath)
     return LABEL_EXTENSION_RE.test(ext) ? `.${ext}` : ''
   }
-  return reason === 'dependency' || reason === 'generated' || reason === 'ignored' ? skippedDirOf(relPath) : null
+  const folder = reason === 'dependency' || reason === 'generated' || reason === 'ignored' ? skippedDirOf(relPath) : null
+  return folder ?? (reason === 'ignored' && isMetadataWithoutRules(baseNameOf(relPath)) ? METADATA_LABEL : null)
 }
 
 /** Adds up what was left out, by reason and label. */
 export class LeftOutCounter<R extends string = LeftOutReason> {
   private readonly groups = new Map<string, LeftOutGroup<R>>()
+  private readonly asText = new Map<string, number>()
   private total = 0
+
+  /** Counts a file that is not left out, but read as plain text. */
+  addAsText(relPath: string): void {
+    const label = asTextLabel(relPath)
+    this.asText.set(label, (this.asText.get(label) ?? 0) + 1)
+  }
 
   add(reason: R, label: string | null): void {
     this.total++
@@ -232,7 +298,9 @@ export class LeftOutCounter<R extends string = LeftOutReason> {
   /** The largest groups first; with more than `limit`, the smallest are added up per reason under a null label. */
   result(limit = LEFT_OUT_GROUPS): LeftOut<R> {
     const all = [...this.groups.values()].sort(byFiles)
-    if (all.length <= limit) return { files: this.total, groups: all.map(g => ({ ...g })) }
+    const asText = [...this.asText].map(([label, files]) => ({ label, files })).sort((a, b) => b.files - a.files || (a.label < b.label ? -1 : 1))
+    const beside = asText.length > 0 ? { asText } : {}
+    if (all.length <= limit) return { files: this.total, groups: all.map(g => ({ ...g })), ...beside }
     // the rows that name something leave room for one row of the rest per reason
     const reasons = new Set(all.map(g => g.reason)).size
     const kept: LeftOutGroup<R>[] = []
@@ -245,7 +313,7 @@ export class LeftOutCounter<R extends string = LeftOutReason> {
         else rest.set(g.reason, { reason: g.reason, label: null, files: g.files })
       }
     }
-    return { files: this.total, groups: [...kept, ...rest.values()].sort(byFiles) }
+    return { files: this.total, groups: [...kept, ...rest.values()].sort(byFiles), ...beside }
   }
 }
 

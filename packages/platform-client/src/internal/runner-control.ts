@@ -10,6 +10,7 @@
  * Browser-safe: zod only, no Node imports.
  */
 import { z } from 'zod'
+import { CodePageSchema } from '../schemas/code-index.ts'
 
 /** `protocolVersion` of `register`; a breaking change of these routes raises it. */
 export const RUNNER_PROTOCOL_VERSION = 1
@@ -39,20 +40,35 @@ export type RunnerRegisterRequest = z.infer<typeof RunnerRegisterRequest>
 /**
  * One repository of the workspace. `provider` (RUN-19) is absent from platforms before it, which means `github`.
  * GitHub's `fullName` is `owner/name`; GitLab's is the project path with its namespace (`group/sub/project`), a
- * generic server's the repository path without `.git`.
+ * generic server's the repository path without `.git`; Azure DevOps' is `organisation/project/repository` (RPO-3.3), whose
+ * parts are written as people see them (spaces, umlauts), while `cloneUrl` is percent-encoded.
  */
 export const RunnerRepository = z.object({
   id: z.string().min(1).max(100),
-  provider: z.enum(['github', 'gitlab', 'generic']).optional(),
+  provider: z.enum(['github', 'gitlab', 'generic', 'azure_devops']).optional(),
   fullName: z.string().min(1).max(200),
   cloneUrl: z.string().min(1).max(2048),
   defaultBranch: z.string().min(1).max(255),
   mountPath: z.string().min(1).max(1024),
   /**
+   * DBR-1.2: a read-only copy of what the platform keeps itself (an imported database, provider `generic`). When it is no
+   * longer in the list the runner deletes its checkout and its index: whoever deleted the import wants it gone. Absent
+   * for every other repository, and from platforms before it.
+   */
+  readOnlyCopy: z.boolean().optional(),
+  /**
    * CIX-5: the folders of the repository that a project's setting counts as its code, or leaves out. Absent without any,
    * and from platforms before it.
    */
   codeFolders: z.array(z.object({ folder: z.string().min(1).max(1_000), choice: z.enum(['count', 'leave_out']) })).max(100).optional(),
+  /**
+   * RPO-6: the folders the code index starts with when it has no room for all files, as a project ordered them, and those
+   * a run of the workspace's project works on now, which are added. Absent without any, and from platforms before it.
+   */
+  codeAreas: z.array(z.string().min(1).max(1_000)).max(50).optional(),
+  openAreas: z.array(z.string().min(1).max(1_000)).max(100).optional(),
+  /** CIX-9: the EBCDIC code page of the repository's mainframe files. Absent without one, and from platforms before it. */
+  codePage: CodePageSchema.optional(),
 })
 export type RunnerRepository = z.infer<typeof RunnerRepository>
 
@@ -63,6 +79,11 @@ export const WorkspaceInfo = z.object({
   name: z.string().min(1).max(200),
   kind: z.string().min(1).max(40),
   repositories: z.array(RunnerRepository).max(100),
+  /**
+   * RPO-5.1: the project's other repositories, which a Specs agent's runner clones when a chat or a job opens one.
+   * Absent without any, and from platforms before it; a runner before it does not read them.
+   */
+  readingRepositories: z.array(RunnerRepository).max(200).optional(),
   repositoriesVersion: z.string().min(1).max(64),
 })
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfo>
@@ -158,7 +179,8 @@ export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
 
 /**
  * `POST /internal/v1/runner/git-credentials` (PLT-15 step 3; RUN-03 uses it). `repositoryIds` asks for a subset of
- * the workspace's repositories (by `RunnerRepository.id`); absent means all of them.
+ * the workspace's repositories (by `RunnerRepository.id`); absent means all of `repositories`, never one that is opened
+ * on demand (RPO-5.1).
  */
 export const GitCredentialsRequest = z.strictObject({
   repositoryIds: z.array(z.string().min(1).max(100)).max(100).optional(),
@@ -195,9 +217,14 @@ export type GitHubCredential = z.infer<typeof GitHubCredential>
  * is the server's sub-path (`https://git.example.com/gitlab`: the token is only for paths under `/gitlab/`, and
  * GitLab's API is `<baseUrl>/api/v4`); and `scopes`, the token's scopes as PLT-06's validation recorded them
  * (`api` lets the runner open and merge merge requests).
+ *
+ * RPO-3.3: an Azure DevOps connection's entry has `baseUrl` `https://dev.azure.com/<organisation>` and an access token of
+ * its service principal, which ends within about an hour, or its personal access token. Git takes either as the password;
+ * `authScheme` says how a REST call sends it (`bearer`: `Authorization: Bearer <token>`; `basic`: the token as the
+ * password without a user name).
  */
 export const GitTokenCredential = z.strictObject({
-  provider: z.enum(['gitlab', 'generic']),
+  provider: z.enum(['gitlab', 'generic', 'azure_devops']),
   host: z.string().min(1).max(261).regex(/^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/),
   username: z.string().min(1).max(100),
   token: z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/),
@@ -205,6 +232,7 @@ export const GitTokenCredential = z.strictObject({
   repositories: z.array(z.string().min(1).max(512)).max(100),
   baseUrl: z.url({ protocol: /^https?$/ }).max(2048).optional(),
   scopes: z.array(z.string().min(1).max(64)).max(50).optional(),
+  authScheme: z.enum(['basic', 'bearer']).optional(),
 })
 export type GitTokenCredential = z.infer<typeof GitTokenCredential>
 
@@ -212,12 +240,13 @@ export const GitCredential = z.discriminatedUnion('provider', [GitHubCredential,
 export type GitCredential = z.infer<typeof GitCredential>
 
 /**
- * A GitLab or generic connection whose token cannot be handed out (RUN-19): PLT-06 marked it invalid or it expired.
+ * A GitLab, generic or Azure DevOps connection whose token cannot be handed out (RUN-19): PLT-06 marked it invalid or it
+ * expired, or Microsoft gave the service principal of an Azure DevOps connection none (RPO-3.3).
  * Its repositories fail with `message` (PLT-06's text); the other entries of the answer are unaffected. Before RUN-19
  * the whole answer was a 409 `credential_invalid`.
  */
 export const GitCredentialUnavailable = z.object({
-  provider: z.enum(['gitlab', 'generic']),
+  provider: z.enum(['gitlab', 'generic', 'azure_devops']),
   host: z.string().min(1).max(261),
   repositories: z.array(z.string().min(1).max(512)).max(100),
   reason: z.string().min(1).max(64),

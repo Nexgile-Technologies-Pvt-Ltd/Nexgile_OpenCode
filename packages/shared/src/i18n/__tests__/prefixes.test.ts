@@ -109,7 +109,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, and RPL-2's findings", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, and SCP-7.2's file for the auditor", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -132,9 +132,20 @@ describe("prefix registry", () => {
       "web.notifications.categories.*": "apps/web/src/account/NotificationPreferencesTab.tsx",
       "web.notifications.unsubscribe.question.*": "apps/web/src/notifications/unsubscribe.ts",
       "web.sso.testFailed.*": "apps/web/src/settings/pages/sso-model.ts",
+      "specs.contracts.add.*": "apps/web/src/specs/contracts/ContractDialogs.tsx",
+      "specs.contracts.changes.*": "apps/web/src/specs/contracts/model.ts",
+      "specs.contracts.problems.*": "packages/spec-model/src/contracts/findings.ts",
+      "specs.contracts.read.in.*": "apps/web/src/specs/contracts/ContractReading.tsx",
+      "specs.demands.export.columns.*": "apps/platform-api/src/specs/demands/export.ts",
+      "specs.contracts.view.*": "apps/web/src/specs/contracts/ContractDocument.tsx",
+      "specs.knowledge.places.types.*": "apps/web/src/specs/knowledge/filters-model.ts",
       "specs.migration.checks.*": "packages/spec-model/src/checks.ts",
       "specs.productDocs.insertEars.description.*": "apps/web/src/specs/checks/InsertEarsMenu.tsx",
       "specs.productDocs.insertEars.field.*": "apps/web/src/specs/checks/InsertEarsMenu.tsx",
+      "specs.controls.file.columns.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
+      "specs.controls.file.none.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
+      "specs.controls.file.parts.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
+      "specs.controls.result.*": "apps/platform-api/src/specs/controls/auditor-export.ts",
     });
   });
 });

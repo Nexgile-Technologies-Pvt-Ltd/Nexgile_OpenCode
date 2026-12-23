@@ -17,6 +17,17 @@
  * - `unchecked`: the tree was truncated and does not list it, the anchor is on a file over 1 MB (never read whole), or the
  *   link is past the 500th.
  *
+ * RPO-11: a link into a submodule, a folder that is a commit of another repository, is checked in that repository at the
+ * commit that is pinned, when the project is connected to it (submodules.ts); its file then counts there. A link into any
+ * other submodule is `unchecked`: nobody here can say whether its file is there.
+ *
+ * RPO-10: a document that describes a release (document-release.ts) is checked at the branch, tag or commit the release
+ * names in each repository (`getReleaseCommit`), whose files are read as a submodule's are (submodules.ts' `treeAt`), not
+ * kept with the default branch's lists. When the host has no such branch, tag or commit any more, or the release was
+ * deleted, the check says `release_not_found`; when the release names nothing in the repository, `release_without_code`:
+ * no retry, and the links keep what was found. Nothing of these links is followed up, and while `specs.code_releases` is
+ * off they are not checked.
+ *
  * `outside_repo` links were set when the links were stored and are never sent to the host; external links are never
  * fetched. A line anchor reads the file once per blob (its lines are counted and the text dropped: never stored,
  * logged or returned). Statuses are written by `href`, so a rebuild of the links meanwhile keeps the statuses of the
@@ -28,7 +39,8 @@
  * reset time), `github_unavailable` or, for GitLab, `host_unavailable` (an error or timeout: the job retries with backoff,
  * 5 attempts, then is dead), `access_refused` and `missing_scope` (GitLab refuses the connection's token, or it lacks
  * `read_api`: no retry), `reading_files` (GitLab's list of files is still being read: the job that reads it queues the
- * check again), `not_supported` (a repository of another host, or GitLab's while `specs.gitlab_code` is off), and
+ * check again), `not_supported` (a repository of another host, GitLab's while `specs.gitlab_code` is off, or Azure DevOps' while
+ * `cloud.azure_devops` is), and
  * `no_repository` when the project has none connected.
  *
  * BRN-3 step 3: when links that were `ok` at an earlier commit are `missing` now, `follow` (moved-links.ts) is given
@@ -42,6 +54,8 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { DESIGN_DOC_LIMITS, REPOSITORY_PATH_LIMITS, type DocumentLinkStatus, type RepositoryPathList } from '@nexgile/platform-client'
+import { SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { fuzzyFilter } from '@nexgile/shared/search'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -49,14 +63,17 @@ import type { Logger } from '../../observability/logger.ts'
 import { blobUpTo, type GitHostClient, type RepoRef } from '../repo-sync/git-host.ts'
 import { goneError, hostFailureOf } from '../repo-sync/host-errors.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
+import { releaseOfDocument } from './document-release.ts'
 import type { FollowInput } from './moved-links.ts'
 import { linkRepositoryOf } from './link-repository.ts'
+import { projectRepositories } from './project-repositories.ts'
 import { documentRepositoryOf } from './store.ts'
+import { linksIntoSubmodules, submoduleFolderOf, submodulesOf, treeAt, withFoldersAbove, type LinkThroughSubmodule, type SubmoduleRepository, type SubmodulesEnv } from './submodules.ts'
 import { countLines, LINES_UNKNOWN, TreeCache, treeOf, type RepositoryTree } from './tree-cache.ts'
-import { knownBlob, loadTree, readyCommit, TreeFailedError, TreeReadingError, type TreeStoreEnv } from './tree-store.ts'
+import { keepsTrees, knownBlob, loadTree, readyCommit, TreeFailedError, TreeReadingError, type TreeStoreEnv } from './tree-store.ts'
 
-/** Files larger than this are not read for a line anchor (the anchor stays `unchecked`). */
-export const LINE_ANCHOR_MAX_BYTES = 1024 * 1024
+/** Files larger than this are not read for a line anchor (the anchor stays `unchecked`): the largest that the index reads. */
+export const LINE_ANCHOR_MAX_BYTES = SOURCE_FILE_MAX_BYTES
 
 export type LinkCheckError =
   | 'github_unavailable'
@@ -70,11 +87,15 @@ export type LinkCheckError =
   | 'reading_files'
   | 'not_supported'
   | 'no_repository'
+  | 'release_not_found'
+  | 'release_without_code'
 
 export interface LinkCheckMetrics {
   duration?: { observe(labels: { result: string }, seconds: number): void }
   githubCalls?: { inc(labels: { result: string }): void }
   gitlabCalls?: { inc(labels: { result: string }): void }
+  azureCalls?: { inc(labels: { result: string }): void }
+  bitbucketCalls?: { inc(labels: { result: string }): void }
   treeCache?: { inc(labels: { result: string }): void }
   statuses?: { inc(labels: { status: string }, value?: number): void }
 }
@@ -89,8 +110,14 @@ export interface LinkCheckEnv {
   /** Whether repositories of this one's host are read for the organisation; every one when not given (unit tests). */
   supported?: (orgId: string, repo: Pick<ConnectedRepository, 'provider'>) => boolean
   metrics?: LinkCheckMetrics
+  /** `specs.submodules` for the organisation (RPO-11); on when not given (unit tests). */
+  submodules?: (orgId: string) => boolean
+  /** `specs.code_releases` for the organisation (RPO-10); on when not given (unit tests). */
+  releases?: (orgId: string) => boolean
   /** BRN-3: follows up the links a push made `missing` (moved-links.ts' `followMissingLinks`); none in unit tests. */
   follow?: (input: FollowInput) => Promise<unknown>
+  /** RPO-12: keeps who owns the code of a repository whose list of files was read (code-owners/files.ts); it never fails. None in unit tests. */
+  owners?: (input: { orgId: string; host: GitHostClient; repo: ConnectedRepository; tree: RepositoryTree }) => Promise<void>
 }
 
 /** The trees of this instance (link checks and the path picker share them). */
@@ -101,7 +128,7 @@ export type TreeEnv = Pick<LinkCheckEnv, 'trees' | 'metrics'> & Partial<TreeStor
 
 /**
  * The tree of the repository's default branch head, read once per head commit (`trees`; tree-store.ts for a host that
- * lists files in pages). With `cachedHead` (the picker) the head the cache saw in the last 30 seconds is used. With
+ * lists files in pages, and for a repository that GitHub does not list whole in one call). With `cachedHead` (the picker) the head the cache saw in the last 30 seconds is used. With
  * `stale` the answer may be the tree of an earlier head while the host's list of the newest is being read, or the host
  * does not answer: `commitSha` says which. `call` wraps each GitHub call (metrics).
  */
@@ -123,9 +150,15 @@ export async function defaultBranchTree(
   env.metrics?.treeCache?.inc({ result: tree ? 'hit' : 'miss' })
   if (!tree) {
     const { treeSha, commitSha } = head
-    tree = host.readTreePage
-      ? await keptTree(env, host, ref, repo, commitSha, opts.stale ?? false)
-      : treeOf(repo.id, commitSha, await call(() => host.readTreeListing(ref, treeSha)))
+    const { db } = env
+    const kept = () => keptTree(env, host, ref, repo, commitSha, opts.stale ?? false)
+    if (host.readTreePage) tree = await kept()
+    // RPO-6: a repository that was too large for one call is not asked for in one again
+    else if (host.readTreePart && db && (await keepsTrees(db, ref.orgId, repo.gitRepositoryId))) tree = await kept()
+    else {
+      const listing = await call(() => host.readTreeListing(ref, treeSha))
+      tree = listing.truncated && host.readTreePart && db ? await kept() : treeOf(repo.id, commitSha, listing)
+    }
     env.trees.putTree(tree)
   }
   return tree
@@ -226,9 +259,13 @@ interface Group {
 
 interface Target {
   projectId: string
+  /** RPO-10: the release the document describes, with the code it names in each repository. */
+  release: { id: string; refs: Map<string, CodeReleaseRef>; deleted: boolean } | null
   groups: Group[]
   /** The links into a repository the project is not connected to: never checked. */
   unconnected: string[]
+  /** RPO-11: the project's repositories, for the links into submodules. */
+  repositories: SubmoduleRepository[]
 }
 
 /** The document's code links by the repository each points into (link-repository.ts), its own repository first. */
@@ -254,7 +291,7 @@ async function targetOf(tx: OrgTx, documentId: string): Promise<Target | null> {
   })
   const groups: Group[] = [{ repository: doc.repositoryId ? await connectedRepository(tx, doc.projectId, doc.repositoryId) : null, own: true, links: own }]
   for (const [id, links] of others) groups.push({ repository: await connectedRepository(tx, doc.projectId, id), own: false, links })
-  return { projectId: doc.projectId, groups, unconnected }
+  return { projectId: doc.projectId, release: await releaseOfDocument(tx, documentId), groups, unconnected, repositories: await projectRepositories(tx, doc.projectId) }
 }
 
 interface CheckRecord {
@@ -296,6 +333,7 @@ async function record(tx: OrgTx, documentId: string, r: CheckRecord): Promise<vo
 export function failureOf(err: unknown, now: number): { error: LinkCheckError; githubStatus: number | null; retry: 'no' | 'backoff' | Date } {
   // the list of files is still being read: the job that reads it queues the check again (tree-store.ts)
   if (err instanceof TreeReadingError) return { error: 'reading_files', githubStatus: null, retry: 'no' }
+  if (err instanceof ReleaseGoneError) return { error: 'release_not_found', githubStatus: null, retry: 'no' }
   if (err instanceof TreeFailedError) return { error: err.error as LinkCheckError, githubStatus: null, retry: 'no' }
   const f = hostFailureOf(err)
   // the App is not configured (503 github_app_not_configured): no retry helps; anything that is no host's answer is tried again
@@ -324,10 +362,33 @@ export function failureOf(err: unknown, now: number): { error: LinkCheckError; g
   }
 }
 
+/** RPO-10: the host has no such branch, tag or commit any more. */
+export class ReleaseGoneError extends Error {
+  override readonly name = 'ReleaseGoneError'
+  constructor() {
+    super('The branch, tag or commit of the release is not in the repository.')
+  }
+}
+
+/** The files at the commit a release names now, as far as the paths of `links` need them. */
+export async function releaseTree(env: Pick<TreeEnv, 'trees'>, host: GitHostClient, ref: RepoRef, at: CodeReleaseRef, links: ReadonlyArray<Pick<CheckedLink, 'targetPath'>>): Promise<RepositoryTree> {
+  const commit = await host.getReleaseCommit(ref, at)
+  if (!commit) throw new ReleaseGoneError()
+  return treeAt(env.trees, host, ref, commit, withFoldersAbove(links.map((l) => l.targetPath)))
+}
+
+/** RPO-11: what the links into submodules need. */
+export interface SubmoduleCheck {
+  env: SubmodulesEnv
+  repositories: readonly SubmoduleRepository[]
+  readable: (repo: SubmoduleRepository) => boolean
+}
+
 /**
- * The statuses of the first 500 of `links` at the default branch head of `repo` (the rest are not in the map), and
- * the commit read: the tree once per head commit, and each file with a line anchor once per blob (its lines counted,
- * its text dropped). The host's errors are thrown.
+ * The statuses of the first 500 of `links` at the default branch head of `repo`, or at what `at` names (RPO-10), the rest
+ * not in the map, and the commit read: the tree once per head commit, and each file with a line anchor once per blob (its lines counted,
+ * its text dropped). `through`: the links that are in a submodule of it, with where their files are (`into`; without it
+ * they are `unchecked`). The host's errors are thrown.
  */
 export async function checkLinksAgainst(
   env: TreeEnv,
@@ -335,33 +396,71 @@ export async function checkLinksAgainst(
   ref: RepoRef,
   repo: ConnectedRepository,
   links: readonly CheckedLink[],
-): Promise<{ commitSha: string; statuses: Map<string, DocumentLinkStatus>; tree: RepositoryTree }> {
-  const calls = repo.provider === 'gitlab' ? env.metrics?.gitlabCalls : env.metrics?.githubCalls
+  into?: SubmoduleCheck,
+  at?: CodeReleaseRef,
+): Promise<{ commitSha: string; statuses: Map<string, DocumentLinkStatus>; tree: RepositoryTree; through: Map<string, LinkThroughSubmodule | null> }> {
+  const calls = { gitlab: env.metrics?.gitlabCalls, azure_devops: env.metrics?.azureCalls, bitbucket: env.metrics?.bitbucketCalls }[repo.provider as string] ?? env.metrics?.githubCalls
   const call = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
       const out = await fn()
       calls?.inc({ result: 'ok' })
       return out
     } catch (err) {
-      calls?.inc({ result: hostFailureOf(err)?.kind === 'rate_limited' ? 'rate_limited' : 'error' })
+      // that a release's branch is gone is an answer
+      calls?.inc({ result: err instanceof ReleaseGoneError ? 'ok' : hostFailureOf(err)?.kind === 'rate_limited' ? 'rate_limited' : 'error' })
       throw err
     }
   }
-  const tree = await defaultBranchTree(env, host, ref, repo, { call })
   const checked = links.filter((l) => !l.past).slice(0, DESIGN_DOC_LIMITS.linksChecked)
-  const lines = (sha: string) => env.trees.lineCount(sha)
+  const tree = at ? await call(() => releaseTree(env, host, ref, at, checked)) : await defaultBranchTree(env, host, ref, repo, { call })
+  const inSubmodule = checked.filter((l) => submoduleFolderOf(tree, l.targetPath) !== null)
+  const inside = new Set(inSubmodule.map((l) => l.href))
+  const statuses = await statusesIn(env, host, ref, repo, tree, checked.filter((l) => !inside.has(l.href)), call)
+  const through = new Map<string, LinkThroughSubmodule | null>()
+  const parent = into?.repositories.find((r) => r.id === repo.id)
+  if (into && parent && inSubmodule.length > 0) {
+    const within = inSubmodule.map((l) => l.targetPath)
+    const submodules = await call(() => submodulesOf(into.env, ref.orgId, parent, tree, into.repositories, { readable: into.readable, within, strict: true }))
+    const found = await linksIntoSubmodules(into.env, ref.orgId, inSubmodule, submodules, (other, files, own) =>
+      statusesIn(env, into.env.host(ref.orgId, other), { orgId: ref.orgId, repositoryId: other.id, owner: other.owner, name: other.name }, other, files, own, call),
+    )
+    for (const [href, link] of found) {
+      statuses.set(href, link.status)
+      through.set(href, link.through)
+    }
+  }
+  for (const l of inSubmodule) {
+    // the submodule's own folder is there, whatever is known of its files
+    if (tree.files.has(l.targetPath)) statuses.set(l.href, l.lineFrom === null ? 'ok' : 'unchecked')
+    else if (!statuses.has(l.href)) statuses.set(l.href, 'unchecked')
+    if (!through.has(l.href)) through.set(l.href, null)
+  }
+  return { commitSha: tree.commitSha, statuses, tree, through }
+}
+
+/** The status of each link whose path is in `tree`, one repository's list of files, with the lines of the files that need them. */
+async function statusesIn(
+  env: Pick<TreeEnv, 'trees'>,
+  host: GitHostClient,
+  ref: RepoRef,
+  repo: ConnectedRepository,
+  tree: RepositoryTree,
+  links: readonly CheckedLink[],
+  call: <T>(fn: () => Promise<T>) => Promise<T>,
+): Promise<Map<string, DocumentLinkStatus>> {
+  // the lines of a mainframe file are others with another code page (CIX-9)
+  const counted = (sha: string) => (repo.codePage ? `${sha}:${repo.codePage}` : sha)
+  const lines = (sha: string) => env.trees.lineCount(counted(sha))
   const toRead = new Set<string>()
-  for (const l of checked) {
+  for (const l of links) {
     if (l.lineFrom !== null && tree.files.get(l.targetPath)?.sha === '') await call(() => knownBlob(host, ref, tree, l.targetPath))
     if (linkStatus(l, tree, lines) === 'read') toRead.add(tree.files.get(l.targetPath)!.sha)
   }
   for (const sha of toRead) {
     const bytes = await call(() => blobUpTo(host, ref, sha, LINE_ANCHOR_MAX_BYTES))
-    env.trees.putLineCount(sha, bytes ? countLines(bytes) : LINES_UNKNOWN)
+    env.trees.putLineCount(counted(sha), bytes ? countLines(bytes, repo.codePage) : LINES_UNKNOWN)
   }
-  const statuses = new Map<string, DocumentLinkStatus>()
-  for (const l of checked) statuses.set(l.href, linkStatus(l, tree, lines) as DocumentLinkStatus)
-  return { commitSha: tree.commitSha, statuses, tree }
+  return new Map(links.map((l) => [l.href, linkStatus(l, tree, lines) as DocumentLinkStatus]))
 }
 
 interface GroupOutcome {
@@ -371,7 +470,16 @@ interface GroupOutcome {
 }
 
 /** Checks one repository's links and records its result; a failure is recorded and returned, never thrown. */
-async function checkGroup(env: LinkCheckEnv, orgId: string, documentId: string, group: Group, at: Date, retryAfterMs: number | undefined): Promise<GroupOutcome> {
+async function checkGroup(
+  env: LinkCheckEnv,
+  orgId: string,
+  documentId: string,
+  group: Group,
+  release: Target['release'],
+  repositories: readonly SubmoduleRepository[],
+  at: Date,
+  retryAfterMs: number | undefined,
+): Promise<GroupOutcome> {
   const repo = group.repository
   const fail = async (f: ReturnType<typeof failureOf>, cause?: unknown): Promise<GroupOutcome> => {
     const nextCheckAt = f.retry instanceof Date ? f.retry : f.retry === 'backoff' && retryAfterMs !== undefined ? new Date(env.now() + retryAfterMs) : null
@@ -384,27 +492,37 @@ async function checkGroup(env: LinkCheckEnv, orgId: string, documentId: string, 
   }
   if (!repo || repo.removed) return fail({ error: repo ? 'repository_removed' : 'no_repository', githubStatus: null, retry: 'no' })
   if (env.supported && !env.supported(orgId, repo)) return fail({ error: 'not_supported', githubStatus: null, retry: 'no' })
+  if (release?.deleted) return fail({ error: 'release_not_found', githubStatus: null, retry: 'no' })
+  const releaseRef = release?.refs.get(repo.id)
+  if (release && !releaseRef) return fail({ error: 'release_without_code', githubStatus: null, retry: 'no' })
 
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
   const host = env.host(orgId, repo)
   let commitSha: string
   let statuses: Map<string, DocumentLinkStatus>
   let tree: RepositoryTree
+  let through: Map<string, LinkThroughSubmodule | null>
+  const readable = (r: SubmoduleRepository) => !r.removed && (!env.supported || env.supported(orgId, r))
   try {
-    ;({ commitSha, statuses, tree } = await checkLinksAgainst(env, host, ref, repo, group.links))
+    ;({ commitSha, statuses, tree, through } = await checkLinksAgainst(env, host, ref, repo, group.links, { env, repositories, readable }, releaseRef))
   } catch (err) {
     const f = failureOf(err, env.now())
+    // what the release names is gone: nothing failed, and no further try helps
+    if (f.error === 'release_not_found') return fail(f)
     if (f.error === 'reading_files') env.logger.info("The links of a document wait for the list of the repository's files", { event: 'specs.links.check_waits', document_id: documentId, repository_id: repo.id })
     else env.logger.warn('The links of a document could not be checked', { event: 'specs.links.check_failed', document_id: documentId, repository_id: repo.id, error: f.error, github_status: f.githubStatus })
     return fail(f, err)
   }
+  // who owns the code is what the file says today, not in a release
+  if (!release) await env.owners?.({ orgId, host, repo, tree })
 
   // BRN-3: links found at an earlier commit and missing now; followed up before the statuses say so, so a retried
-  // check still sees them (the follow-up writes each thing once per head commit)
+  // check still sees them (the follow-up writes each thing once per head commit). A file of a submodule is moved or
+  // deleted in another repository, whose history the follow-up does not read
   const missing = group.links.flatMap((l) =>
-    l.status === 'ok' && l.checkedCommitSha && l.checkedCommitSha !== commitSha && statuses.get(l.href) === 'missing' ? [{ href: l.href, targetPath: l.targetPath, checkedCommitSha: l.checkedCommitSha }] : [],
+    l.status === 'ok' && l.checkedCommitSha && l.checkedCommitSha !== commitSha && statuses.get(l.href) === 'missing' && !through.has(l.href) ? [{ href: l.href, targetPath: l.targetPath, checkedCommitSha: l.checkedCommitSha }] : [],
   )
-  if (missing.length > 0 && env.follow) {
+  if (missing.length > 0 && env.follow && !release) {
     try {
       await env.follow({ orgId, documentId, repo, ref, host, tree, missing })
     } catch (err) {
@@ -417,17 +535,29 @@ async function checkGroup(env: LinkCheckEnv, orgId: string, documentId: string, 
     }
   }
 
-  const rows = group.links.map((l) => ({ href: l.href, status: statuses.get(l.href) ?? ('unchecked' as const), checked: statuses.has(l.href) }))
+  const rows = group.links.map((l) => ({
+    href: l.href,
+    status: statuses.get(l.href) ?? ('unchecked' as const),
+    checked: statuses.has(l.href),
+    submodule_repository_id: through.get(l.href)?.repositoryId ?? null,
+    submodule_path: through.get(l.href)?.path ?? null,
+  }))
   const checkedAt = new Date(env.now())
   await env.db.withOrg(
     orgId,
     async (tx) => {
+      // the document describes another release since it was read: the check queued then says what holds now
+      const [now] = await tx.named('specs.design_docs.check.release')<{ releaseId: string | null }>`
+        select code_release_id as "releaseId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId} for key share`
+      if ((now?.releaseId ?? null) !== (release?.id ?? null)) return
       if (rows.length > 0) {
         // a link whose repository changed meanwhile (connected, disconnected) is not this group's any more
         await tx.named('specs.design_docs.check.write')`
           update spec_document_links l
-          set status = r.status, checked_commit_sha = case when r.checked then ${commitSha} else null end, checked_at = case when r.checked then ${checkedAt}::timestamptz else null end
-          from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(href text, status text, checked boolean)
+          set status = r.status, checked_commit_sha = case when r.checked then ${commitSha} else null end, checked_at = case when r.checked then ${checkedAt}::timestamptz else null end,
+              submodule_repository_id = (select p.id from spec_project_repositories p where p.org_id = l.org_id and p.id = r.submodule_repository_id),
+              submodule_path = r.submodule_path
+          from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v') as r(href text, status text, checked boolean, submodule_repository_id uuid, submodule_path text)
           where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'code' and l.href = r.href
             and (l.link_repository_id = ${repo.id} or (${group.own} and l.link_repository is null))`
       }
@@ -454,6 +584,7 @@ export async function checkDocumentLinks(
   const started = performance.now()
   const target = await env.db.withOrg(orgId, (tx) => targetOf(tx, documentId), { name: 'specs.design_docs.check.read' })
   if (!target) return { result: 'skipped' }
+  if (target.release && env.releases && !env.releases(orgId)) return { result: 'skipped' }
   const at = new Date(env.now())
   const outcomes: GroupOutcome[] = []
   for (const group of target.groups) {
@@ -463,7 +594,7 @@ export async function checkDocumentLinks(
       await env.db.withOrg(orgId, (tx) => record(tx, documentId, { repositoryId, own: true, attemptedAt: at, done: { commitSha: null, checkedAt: at } }), { name: 'specs.design_docs.check.write' })
       continue
     }
-    outcomes.push(await checkGroup(env, orgId, documentId, group, at, opts.retryAfterMs))
+    outcomes.push(await checkGroup(env, orgId, documentId, group, target.release, target.repositories, at, opts.retryAfterMs))
   }
   // the results of repositories the document no longer links into
   const linked = target.groups.flatMap((g) => (g.own || !g.repository ? [] : [g.repository.id]))

@@ -1,20 +1,24 @@
 /**
- * The web build's English strings in two chunks (WEB-12, the 160 KB locale budget).
+ * The web build's English strings in three chunks (WEB-12, the 160 KB locale budget).
  *
- * `en.json` holds the words of the desktop app, the shared app and the web shell, 274 KB gzipped on 19 Dec 2026.
- * The web shell, which every page loads first, shows few of them. So the build splits the file in two:
+ * `en.json` holds the words of the desktop app, the shared app and the web shell, 274 KB gzipped on 19 Dec 2026
+ * and 452 KB on 23 Dec, 250 KB of them the Specs pages' `specs.*`. The web shell, which every page loads first, shows few
+ * of them. So the build splits the file in three:
  *
  * - `locale-en-<hash>.js`, loaded at start (FND-08's chunk, a modulepreload of the entry): every key a module of the
- *   shell names. The shell is everything the entry reaches, by static or lazy imports, before the shared app's mount
- *   modules (`APP_BOUNDARIES`). A key is named when a string in the module's code equals it, or starts it in a
+ *   shell names. The shell is everything the entry reaches, by static or lazy imports, before the Specs area
+ *   (`SPECS_BOUNDARIES`) and the shared app's mount modules (`APP_BOUNDARIES`). A key is named when a string in the module's code equals it, or starts it in a
  *   template or a concatenation (`web.titles.settings.${page}`, `'model.' + id`): then every key under that prefix
  *   goes in. A named key takes its plural forms and its other wordings (`<key>_personalSpace`, ADR 0014) with it:
  *   the code never names those, and i18next falls back to the key without asking for a chunk, so a wording left
  *   in the other chunk would silently not be shown.
- * - `locale-en-app-<hash>.js`, every other key. The workspace page loads it before it mounts the shared app
- *   (`src/app-strings.ts`), and a key the shell asks for that is not in its chunk loads it too (`setupWebI18n`).
+ * - `locale-en-specs-<hash>.js`: every other key a module of the Specs area names. The area's page and these strings load
+ *   together (`shell/routes.tsx`, `loadSpecsStrings` of `src/app-strings.ts`).
+ * - `locale-en-app-<hash>.js`: every other key, and those of the Specs area that the shared app may show too: all but the
+ *   `specs.*` that none of its modules names. The workspace page loads it before it mounts the shared app
+ *   (`src/app-strings.ts`), and a key the shell asks for that is not in its chunk loads both (`appStringsOptions`).
  *
- * In the development server the file is not split: the shell gets all of `en.json` and the app chunk is empty.
+ * In the development server the file is not split: the shell gets all of `en.json` and the other two are empty.
  * `en.json` stays the one source, so the i18n lints are unchanged.
  */
 import { readFileSync } from 'node:fs'
@@ -24,11 +28,15 @@ import { KEY_CONTEXTS } from '@nexgile/shared/i18n/contexts'
 
 /** What `src/app-strings.ts` imports: the strings the shell's chunk leaves out. */
 export const APP_STRINGS_IMPORT = 'virtual:nexgile-locale-en-app'
+export const SPECS_STRINGS_IMPORT = 'virtual:nexgile-locale-en-specs'
 
 const SHELL_ID = '\0nexgile-locale:en'
 const APP_ID = '\0nexgile-locale:en-app'
-const SHELL_TOKEN = '__NEXGILE_LOCALE_EN_SHELL__'
-const APP_TOKEN = '__NEXGILE_LOCALE_EN_APP__'
+const SPECS_ID = '\0nexgile-locale:en-specs'
+/** The part of the strings each module stands for, by the placeholder its chunk is built with. */
+const PARTS = { [SHELL_ID]: 'shell', [SPECS_ID]: 'specs', [APP_ID]: 'app' } as const
+type Part = (typeof PARTS)[keyof typeof PARTS]
+const tokenOf = (part: Part) => `__NEXGILE_LOCALE_EN_${part.toUpperCase()}__`
 
 /** The shared app's mount modules: what the workspace page and a creation's tab import to show the app. */
 export const APP_BOUNDARIES: readonly string[] = [
@@ -36,11 +44,17 @@ export const APP_BOUNDARIES: readonly string[] = [
   '/packages/app-ui/src/renderer/artifact-web-mount.tsx',
 ]
 
+/** The Specs area, which the shell's route table loads with its strings. */
+export const SPECS_BOUNDARIES: readonly string[] = ['/apps/web/src/specs/routes.tsx']
+/** The keys only the Specs area has: the app's chunk leaves them out unless a module of the app names them. */
+const SPECS_PREFIX = 'specs.'
+
 const normalise = (id: string) => id.replace(/^\0/, '').replace(/[?#].*$/, '').replace(/\\/g, '/')
 
-/** The chunk of a module of this split (`locale-en`, `locale-en-app`), for `manualChunks`; `undefined` for any other. */
+/** The chunk of a module of this split (`locale-en`, `locale-en-specs`, `locale-en-app`), for `manualChunks`; `undefined` for any other. */
 export function localeSplitChunk(id: string): string | undefined {
   if (id === SHELL_ID) return 'locale-en'
+  if (id === SPECS_ID) return 'locale-en-specs'
   if (id === APP_ID) return 'locale-en-app'
   return undefined
 }
@@ -54,7 +68,7 @@ export interface GraphModule {
  * The shell's modules: those the entries reach by static or lazy imports without going through a boundary module.
  * The boundaries themselves, and what only they reach, are the app's.
  */
-export function shellModules(graph: ReadonlyMap<string, GraphModule>, entries: Iterable<string>, boundaries: readonly string[] = APP_BOUNDARIES): Set<string> {
+export function shellModules(graph: ReadonlyMap<string, GraphModule>, entries: Iterable<string>, boundaries: readonly string[] = [...SPECS_BOUNDARIES, ...APP_BOUNDARIES]): Set<string> {
   const isBoundary = (id: string) => boundaries.some(boundary => normalise(id).endsWith(boundary))
   const seen = new Set<string>()
   const stack = [...entries]
@@ -82,34 +96,54 @@ const DOTTED = /[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)+/g
 const PREFIX = /[`'"]([A-Za-z_][\w-]*(?:\.[\w-]*)+)(?=\$\{|[`'"]\s*\+)/g
 
 /**
- * Splits `messages` into the keys the shell's code names (`shell`) and the rest (`app`), each in the file's order.
- * A name that is a plural's base (`chat.files` for `chat.files_one` and `chat.files_other`) takes its forms, and a
- * name takes its wordings for a context (`web.usage.intro_personalSpace`, also in plural forms).
+ * The keys of `messages` that `code` names. A name that is a plural's base (`chat.files` for `chat.files_one` and
+ * `chat.files_other`) takes its forms, and a name takes its wordings for a context (`web.usage.intro_personalSpace`,
+ * also in plural forms).
  */
-export function splitMessages(messages: Readonly<Record<string, string>>, shellCode: Iterable<string>): { shell: Record<string, string>; app: Record<string, string> } {
-  const keys = Object.keys(messages)
+function keysNamed(messages: Readonly<Record<string, string>>): (code: Iterable<string>) => (key: string) => boolean {
   const byBase = new Map<string, string[]>()
-  for (const key of keys) {
+  for (const key of Object.keys(messages)) {
     const base = namedAs(key)
     byBase.set(base, [...(byBase.get(base) ?? []), key])
     // A plural with a context is asked for by the plural's own name too (`t('a.b', { count })` names `a.b`)
     const plural = key.replace(PLURAL, '')
     if (plural !== base && plural !== key) byBase.set(plural, [...(byBase.get(plural) ?? []), key])
   }
-  const named = new Set<string>()
-  const prefixes = new Set<string>()
-  for (const code of shellCode) {
-    for (const match of code.matchAll(DOTTED)) {
-      for (const key of byBase.get(match[0]) ?? []) named.add(key)
+  return (code) => {
+    const named = new Set<string>()
+    const prefixes = new Set<string>()
+    for (const source of code) {
+      for (const match of source.matchAll(DOTTED)) {
+        for (const key of byBase.get(match[0]) ?? []) named.add(key)
+      }
+      for (const match of source.matchAll(PREFIX)) prefixes.add(match[1]!)
     }
-    for (const match of code.matchAll(PREFIX)) prefixes.add(match[1]!)
+    const sortedPrefixes = [...prefixes]
+    return key => named.has(key) || sortedPrefixes.some(prefix => key.startsWith(prefix))
   }
-  const sortedPrefixes = [...prefixes]
-  const inShell = (key: string) => named.has(key) || sortedPrefixes.some(prefix => key.startsWith(prefix))
-  const shell: Record<string, string> = {}
-  const app: Record<string, string> = {}
-  for (const key of keys) (inShell(key) ? shell : app)[key] = messages[key]!
-  return { shell, app }
+}
+
+/**
+ * Splits `messages`, each part in the file's order: the keys the shell's code names (`shell`), the others the Specs
+ * area's names (`specs`), and what the shared app may ask for (`app`): every key that is not the shell's, without the
+ * `specs.*` of the Specs area that no module of the app names. A key the area shares with the app is in both.
+ */
+export function splitMessages(messages: Readonly<Record<string, string>>, shellCode: Iterable<string>, specsCode: Iterable<string> = [], appCode: Iterable<string> = []): Record<Part, Record<string, string>> {
+  const named = keysNamed(messages)
+  const inShell = named(shellCode)
+  const inSpecs = named(specsCode)
+  const inApp = named(appCode)
+  const parts: Record<Part, Record<string, string>> = { shell: {}, specs: {}, app: {} }
+  for (const [key, message] of Object.entries(messages)) {
+    if (inShell(key)) {
+      parts.shell[key] = message
+      continue
+    }
+    const specs = inSpecs(key)
+    if (specs) parts.specs[key] = message
+    if (!specs || !key.startsWith(SPECS_PREFIX) || inApp(key)) parts.app[key] = message
+  }
+  return parts
 }
 
 /** The JavaScript for a chunk's placeholder: `JSON.parse` of a string literal, which engines read faster than an object. */
@@ -118,16 +152,19 @@ const asModuleValue = (messages: Record<string, string>) => JSON.stringify(JSON.
 export interface LocaleSplitOptions {
   /** The locale file to split. Default: `packages/shared/src/i18n/locales/en.json`. */
   localeFile?: string
-  /** Where the shell ends: `APP_BOUNDARIES` by default. */
+  /** Where the shared app starts: `APP_BOUNDARIES` by default. */
   boundaries?: readonly string[]
+  /** Where the Specs area starts: `SPECS_BOUNDARIES` by default. */
+  specsBoundaries?: readonly string[]
 }
 
 /** The Vite plugin. Put it before the others: it takes the locale file's import from Vite's JSON plugin. */
 export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
   const localeFile = options.localeFile ?? resolve(__dirname, '../../../packages/shared/src/i18n/locales/en.json')
   const boundaries = options.boundaries ?? APP_BOUNDARIES
+  const specsBoundaries = options.specsBoundaries ?? SPECS_BOUNDARIES
   let build = false
-  let split: { shell: Record<string, string>; app: Record<string, string> } | undefined
+  let split: ReturnType<typeof splitMessages> | undefined
   return {
     name: 'nexgile:web-locale-split',
     enforce: 'pre',
@@ -140,17 +177,20 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
     },
     resolveId(source, importer) {
       if (source === APP_STRINGS_IMPORT) return APP_ID
+      if (source === SPECS_STRINGS_IMPORT) return SPECS_ID
       if (build && importer && source.endsWith('.json') && normalise(resolve(dirname(normalise(importer)), source)) === normalise(localeFile)) return SHELL_ID
       return null
     },
     load(id) {
-      if (id === APP_ID) return build ? `export default JSON.parse(${JSON.stringify(APP_TOKEN)})` : 'export default {}'
-      if (id === SHELL_ID) return `export default JSON.parse(${JSON.stringify(SHELL_TOKEN)})`
-      return null
+      if (!Object.hasOwn(PARTS, id)) return null
+      // The development server's shell has every string: its locale file is not this module
+      if (!build) return 'export default {}'
+      return `export default JSON.parse(${JSON.stringify(tokenOf(PARTS[id as keyof typeof PARTS]))})`
     },
     renderChunk(code, chunk) {
-      const token = chunk.moduleIds.includes(SHELL_ID) ? SHELL_TOKEN : chunk.moduleIds.includes(APP_ID) ? APP_TOKEN : null
-      if (!token) return null
+      const id = chunk.moduleIds.find((module): module is keyof typeof PARTS => Object.hasOwn(PARTS, module))
+      if (!id) return null
+      const part = PARTS[id]
       if (!split) {
         const graph = new Map<string, GraphModule>()
         const entries: string[] = []
@@ -160,15 +200,21 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
           graph.set(id, info)
           if (info.isEntry) entries.push(id)
         }
-        const shell = shellModules(graph, entries, boundaries)
-        const sources = [...shell].filter(id => id !== SHELL_ID && id !== APP_ID).map(id => this.getModuleInfo(id)?.code ?? '')
-        split = splitMessages(JSON.parse(readFileSync(localeFile, 'utf8')) as Record<string, string>, sources)
+        const from = (names: readonly string[]) => [...graph.keys()].filter(module => names.some(name => normalise(module).endsWith(name)))
+        const reached = (starts: string[], stops: readonly string[]) =>
+          [...shellModules(graph, starts, stops)].filter(module => !Object.hasOwn(PARTS, module)).map(module => this.getModuleInfo(module)?.code ?? '')
+        split = splitMessages(
+          JSON.parse(readFileSync(localeFile, 'utf8')) as Record<string, string>,
+          reached(entries, [...specsBoundaries, ...boundaries]),
+          reached(from(specsBoundaries), boundaries),
+          reached(from(boundaries), []),
+        )
       }
       // The placeholder is a one-line string literal, in whichever quotes the printer chose: the chunk's source map is
       // otherwise unchanged
-      const placeholder = new RegExp(`(["'\`])${token}\\1`)
-      if (!placeholder.test(code)) this.error(`${chunk.fileName} has lost the placeholder ${token} of the locale split`)
-      return { code: code.replace(placeholder, () => asModuleValue(token === SHELL_TOKEN ? split!.shell : split!.app)), map: null }
+      const placeholder = new RegExp(`(["'\`])${tokenOf(part)}\\1`)
+      if (!placeholder.test(code)) this.error(`${chunk.fileName} has lost the placeholder ${tokenOf(part)} of the locale split`)
+      return { code: code.replace(placeholder, () => asModuleValue(split![part])), map: null }
     },
   }
 }

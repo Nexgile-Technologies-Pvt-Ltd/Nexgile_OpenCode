@@ -13,12 +13,14 @@
  *   is asked first, else the workspace that reported last. Before any workspace has indexed the repository those files
  *   still count.
  *
- * `specs.code_rules` (a kill switch) turns all of it off here and, with the heartbeat, on the runners.
+ * `specs.code_rules` (a kill switch) turns all of it off here and, with the heartbeat, on the runners. `specs.code_files`
+ * (CIX-9) does the same with the larger limit for source files.
  *
  * Paths are the organisation's data: they are answered to whoever may see the project, and never logged or audited.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { CodeIndexContentReport } from '@nexgile/platform-client/internal'
+import type { CodePage } from '@nexgile/platform-client'
 import { classifyPath } from '@nexgile/shared/codebase-index/file-rules'
 import {
   contentFactsOf,
@@ -39,7 +41,11 @@ import { knownBlob } from './tree-store.ts'
 
 /** A connected repository with what the project says of its code. */
 export interface ProjectRepository extends ConnectedRepository {
+  /** The address the host gave for clones; what a submodule's address is compared with (RPO-11). */
+  cloneUrl: string
   codeFolders: FolderChoice[]
+  /** RPO-6: the folders that are indexed first (code-areas.ts). */
+  codeAreas: string[]
   /** The project had it before the rules held, and nobody put the note about its changed figure away. */
   codeRulesNote: boolean
 }
@@ -49,6 +55,8 @@ export interface CodeRulesEnv {
   trees: TreeCache
   /** `specs.code_rules` for the organisation. */
   codeRules: (orgId: string) => boolean
+  /** `specs.code_files` for the organisation (CIX-9): source files of up to 4 MB are indexed, others up to 512 KB. */
+  codeFiles: (orgId: string) => boolean
 }
 
 /** What the rules say of the files of one repository at one commit. */
@@ -68,7 +76,7 @@ const filesOf = (tree: Pick<RepositoryTree, 'files'>): Array<{ path: string; siz
 
 // ── what a runner reported ──────────────────────────────────────────────────
 
-export type StoredContent = Pick<CodeIndexContentReport, 'generated' | 'binary' | 'tooLarge'>
+export type StoredContent = Required<Pick<CodeIndexContentReport, 'generated' | 'binary' | 'tooLarge' | 'unknownType' | 'pointers' | 'damaged'>>
 
 /** The newest usable report about a repository: which one, without its paths. */
 async function contentKey(tx: OrgTx, projectId: string, gitRepositoryId: string): Promise<{ workspaceId: string; at: string } | null> {
@@ -87,15 +95,18 @@ async function readContent(tx: OrgTx, workspaceId: string, gitRepositoryId: stri
     select index_content as content from workspace_repositories
     where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and repository_id = ${gitRepositoryId}`
   const c = rows[0]?.content
-  return c ? { generated: c.generated ?? [], binary: c.binary ?? [], tooLarge: c.tooLarge ?? [] } : null
+  return c ? { generated: c.generated ?? [], binary: c.binary ?? [], tooLarge: c.tooLarge ?? [], unknownType: c.unknownType ?? [], pointers: c.pointers ?? [], damaged: c.damaged ?? [] } : null
 }
 
 /** Keeps a runner's report; false when the workspace does not check the repository out. */
 export async function keepContentReport(tx: OrgTx, workspaceId: string, report: CodeIndexContentReport, at: Date): Promise<boolean> {
-  const content: StoredContent = { generated: report.generated, binary: report.binary, tooLarge: report.tooLarge }
+  // RPO-6: a runner counts the changes of the folders once a day: a report without them leaves the ones there are
+  const changes = report.changes ? JSON.stringify(report.changes) : null
+  const content: StoredContent = { generated: report.generated, binary: report.binary, tooLarge: report.tooLarge, unknownType: report.unknownType ?? [], pointers: report.pointers ?? [], damaged: report.damaged ?? [] }
   const rows = await tx.named('specs.code_rules.keep_content')`
     update workspace_repositories
-    set index_content = ${content as unknown as Record<string, unknown>}::jsonb, index_content_commit = ${report.commit}, index_content_at = ${at}
+    set index_content = ${content as unknown as Record<string, unknown>}::jsonb, index_content_commit = ${report.commit}, index_content_at = ${at},
+      index_changes = coalesce(${changes}::text::jsonb, index_changes)
     where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and repository_id = ${report.repositoryId}
     returning 1`
   return rows.length > 0
@@ -122,8 +133,8 @@ async function ruleFilesIn(trees: TreeCache, host: GitHostClient, ref: RepoRef, 
 }
 
 /** What the project says of the repository, with the kill switch. */
-export function codeRulesOf(env: Pick<CodeRulesEnv, 'codeRules'>, orgId: string, repo: Pick<ProjectRepository, 'codeFolders'>): CodeRules {
-  return env.codeRules(orgId) ? { choices: repo.codeFolders } : { choices: [], off: true }
+export function codeRulesOf(env: Pick<CodeRulesEnv, 'codeRules' | 'codeFiles'>, orgId: string, repo: Pick<ProjectRepository, 'codeFolders'>): CodeRules {
+  return { ...(env.codeRules(orgId) ? { choices: repo.codeFolders } : { choices: [], off: true }), ...(env.codeFiles(orgId) ? {} : { plainFiles: true }) }
 }
 
 /** Which report of a runner the rules use; none while the switch is off. */
@@ -136,7 +147,7 @@ async function reportKey(env: CodeRulesEnv, orgId: string, repo: ProjectReposito
 async function reportedContent(env: CodeRulesEnv, orgId: string, repo: ProjectRepository, reported: { workspaceId: string } | null): Promise<{ content?: ContentFacts }> {
   if (!reported) return {}
   const c = await env.db.withOrg(orgId, (tx) => readContent(tx, reported.workspaceId, repo.gitRepositoryId), { name: 'specs.code_rules.content' })
-  return c ? { content: contentFactsOf({ generated: c.generated, binary: c.binary, too_large: c.tooLarge }) } : {}
+  return c ? { content: contentFactsOf({ generated: c.generated, binary: c.binary, too_large: c.tooLarge, unknown_type: c.unknownType, pointer: c.pointers, damaged: c.damaged }) } : {}
 }
 
 /** The texts of the tree's rule files; none while the switch is off: the figures are then the ones of before. */
@@ -160,6 +171,7 @@ export async function repositoryCode(env: CodeRulesEnv, orgId: string, host: Git
     files: files.map((f) => f.path),
     ruleFiles: await ruleTexts(env, orgId, host, repo, tree, files),
     rules,
+    blobs: true,
     ...(await reportedContent(env, orgId, repo, reported)),
   })
   // one object per different verdict, so that a tree of 100,000 files costs little to keep
@@ -169,7 +181,7 @@ export async function repositoryCode(env: CodeRulesEnv, orgId: string, host: Git
   for (const f of files) {
     if (++seen % YIELD_EVERY === 0) await breathe()
     const v = repository.verdict(f.path, f.size)
-    const same = `${v.cause}\u0000${v.verdict}\u0000${v.label}\u0000${v.folder ?? ''}`
+    const same = `${v.cause}\u0000${v.verdict}\u0000${v.label}\u0000${v.folder ?? ''}\u0000${v.asText ?? ''}`
     let kept = distinct.get(same)
     if (!kept) distinct.set(same, (kept = v))
     verdicts.set(f.path, kept)
@@ -193,6 +205,7 @@ export async function codeOfChange(env: CodeRulesEnv, orgId: string, host: GitHo
     files: [...files.map((f) => f.path), ...changed.filter((p) => !tree.files.has(p))],
     ruleFiles: await ruleTexts(env, orgId, host, repo, tree, files),
     rules: codeRulesOf(env, orgId, repo),
+    blobs: true,
     ...(await reportedContent(env, orgId, repo, await reportKey(env, orgId, repo))),
   })
   return { of: (path, size) => repository.verdict(path, size) }
@@ -212,7 +225,8 @@ export function noLongerCounted(tree: Pick<RepositoryTree, 'files'>, code: Repos
   let files = 0
   for (const f of filesOf(tree)) {
     const v = code.of(f.path, f.size)
-    if (v.verdict !== 'indexed' && v.cause !== 'setting' && classifyPath(f.path, f.size) === 'indexed') files++
+    // a file that is too large was not counted before either
+    if (v.verdict !== 'indexed' && v.verdict !== 'too_large' && v.cause !== 'setting' && classifyPath(f.path, f.size) === 'indexed') files++
   }
   if (files === 0) return null
   const folders = code.folders().filter((r) => r.cause !== 'setting' && r.cause !== 'always' && !r.partial && r.code > 0).length
@@ -243,4 +257,20 @@ export async function codeFoldersOfWorkspace(tx: OrgTx, workspaceId: string): Pr
     if (agreed.length > 0) out.set(repositoryId, agreed)
   }
   return out
+}
+
+/**
+ * The EBCDIC code page each repository of a workspace is read with (CIX-9), by its id. A workspace that is not a
+ * project's own follows a page only when all the projects of the repository that named one named the same.
+ */
+export async function codePagesOfWorkspace(tx: OrgTx, workspaceId: string): Promise<Map<string, CodePage>> {
+  const rows = await tx.named('specs.code_rules.workspace_code_pages')<{ repositoryId: string; pages: CodePage[] }>`
+    select c.git_repository_id as "repositoryId", jsonb_agg(distinct c.code_page) as pages
+    from workspaces w
+    join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = w.id
+    join spec_project_repositories c on c.org_id = w.org_id and c.git_repository_id = wr.repository_id and (w.spec_project_id is null or c.project_id = w.spec_project_id)
+    join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null
+    where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and c.code_page is not null
+    group by c.git_repository_id`
+  return new Map(rows.flatMap((r) => (r.pages.length === 1 && r.pages[0] ? [[r.repositoryId, r.pages[0]] as const] : [])))
 }

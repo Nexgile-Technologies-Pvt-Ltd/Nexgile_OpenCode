@@ -38,7 +38,7 @@ export const getDocumentChangesTool = defineSpecsTool('get_document_changes', as
     kind: c.document.kind,
     title: c.document.title.slice(0, 400),
     spec: c.document.specSlug ? { slug: c.document.specSlug, title: (c.document.specTitle ?? c.document.specSlug).slice(0, 200) } : null,
-    url: documentUrl(deps, found.org.slug, out.where.projectKey, out.where.specSlug, c.document.kind, c.document.id),
+    url: documentUrl(deps, found.org.slug, out.where.projectKey, out.where.specSlug, c.document.kind, c.document.id, c.document.kind === 'contract' ? c.document.title : null),
     revision: c.document.revision,
   }
   const result = { document, from: c.from, hunks: c.hunks, stats: c.stats, complete: c.complete }

@@ -71,6 +71,11 @@ describe('filters in the address', () => {
     const f = filtersOf(`?status=done&label=smoke&assignee=bob&workItem=nex-1&criterion=2.3&group=priority&q=${'é'.repeat(250)}`)
     expect(f).toEqual({ ...NO_FILTERS, q: 'é'.repeat(200) })
     expect(filtersOf('?assignee=none').assignee).toBe('none')
+    // where a programme's number of failed tests leads (SGN-4.2)
+    expect(listQuery(filtersOf('?result=fail'))).toMatchObject({ result: 'fail' })
+    expect(filtersSearch(filtersOf('?result=fail'))).toBe('?result=fail')
+    expect(hasFilters(filtersOf('?result=fail'))).toBe(true)
+    expect(filtersOf('?result=lost')).toEqual(NO_FILTERS)
   })
 
   test('the list query: limit 100, groupBy only when grouped, the cursor of a next page', () => {

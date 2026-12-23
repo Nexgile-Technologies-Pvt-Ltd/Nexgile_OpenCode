@@ -6,6 +6,9 @@
  * authorize in a transaction of their own and do the rest in the service's. How often an organisation may try a
  * credential or an address is counted once the person is authorized, refused tries included, so the routes cannot be
  * used to guess a secret or to look around in a network.
+ *
+ * SRC-4.2 (#902): choosing what a source reads (choose.ts). Finding a place and counting it call the document system too;
+ * the numbers and the start do not. SRC-6 (#908): so do who reads the copies, and the names of those that nobody reads.
  */
 import type { KNOWLEDGE_CONNECTION_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
@@ -15,28 +18,43 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf } from '../../specs/http.ts'
+import { placeJson } from '../connectors/folder-picker.ts'
+import { siteOf } from '../connectors/sharepoint.ts'
 import type { KnowledgeContext } from '../files.ts'
+import { choiceOf, countSource, discardPreview, findPlaces, PLACE_REQUESTS_PER_ORG_HOUR, previewOf, PREVIEWS_PER_ORG_HOUR, recountSource, startSource, type ChooseDeps } from './choose.ts'
+import { changeSourceReaders, readersOf } from '../readers/rules.ts'
+import { closedFiles } from '../readers/store.ts'
 import {
   changeCredential,
   checkNow,
   CONNECTION_CHECKS_PER_ORG_HOUR,
   CONNECTION_TRIES_PER_ORG_HOUR,
   createConnection,
+  findPlace,
   getConnection,
   getConnections,
+  getConnectionStates,
   pauseConnection,
   removeConnection,
   resumeConnection,
+  setConnectionStates,
+  setConnectionOwner,
+  setConnectionValidity,
   updateConnection,
   type ConnectionCaller,
 } from './service.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
+/** A page of spaces after another, and the numbers every two seconds. */
+const LOOKS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
+const PER_ORG_HOUR = { checks: CONNECTION_CHECKS_PER_ORG_HOUR, tries: CONNECTION_TRIES_PER_ORG_HOUR, places: PLACE_REQUESTS_PER_ORG_HOUR, previews: PREVIEWS_PER_ORG_HOUR } as const
+const SOURCE_ROWS = 'connections/choose.ts writes specs.knowledge.source_counted, source_created and source_filters_changed in the transaction of the change'
 const OWN_ROWS = 'connections/service.ts writes its own audit rows (specs.knowledge.connection_*) in the transaction of each change'
 
 export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOWLEDGE_CONNECTION_ROUTES> {
   const connections = deps.knowledgeConnections
+  const choosing: ChooseDeps = { connections, config: deps.config.knowledge, quotas: deps.usage.quotas }
   const context = (ctx: RequestContext): KnowledgeContext => ({
     audit: deps.auditSink,
     config: deps.config.knowledge,
@@ -50,9 +68,9 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
     const { userId, meta } = actorOf(ctx)
     return { orgId, userId, meta }
   }
-  const quota = async (of: 'checks' | 'tries', orgId: string) => {
+  const quota = async (of: keyof typeof PER_ORG_HOUR, orgId: string) => {
     const key = `specs.knowledge_connections.${of}`
-    const hit = await deps.rateLimitStore.hit(`${key}:${orgId}`, of === 'checks' ? CONNECTION_CHECKS_PER_ORG_HOUR : CONNECTION_TRIES_PER_ORG_HOUR, 3600)
+    const hit = await deps.rateLimitStore.hit(`${key}:${orgId}`, PER_ORG_HOUR[of], 3600)
     if (hit.allowed) return
     const retryAfter = Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))
     deps.metrics.rateLimitRefusals.inc({ route: key })
@@ -147,6 +165,159 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       async handle(ctx, { params }) {
         await quota('checks', params.orgId)
         return { connection: await resumeConnection(connections, callerOf(ctx, params.orgId), params.connectionId) }
+      },
+    },
+
+    'specs.knowledgeConnections.places': {
+      authz: calls,
+      rateLimit: LOOKS,
+      audit: null,
+      async handle(_ctx, { params, query }) {
+        await quota('places', params.orgId)
+        return findPlaces(choosing, params.orgId, params.connectionId, query)
+      },
+    },
+
+    'specs.knowledgeConnections.findPlace': {
+      authz: calls,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        await quota('checks', params.orgId)
+        const { place, missingRights } = await findPlace(connections, callerOf(ctx, params.orgId), params.connectionId, body.address)
+        return { place: placeJson(siteOf(place)), missingRights }
+      },
+    },
+
+    'specs.knowledgeConnections.createSource': {
+      authz: calls,
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        await quota('previews', params.orgId)
+        const preview = await countSource(choosing, context(ctx), callerOf(ctx, params.orgId), params.connectionId, body)
+        ctx.log.info('Knowledge source is counted', { event: 'knowledge.source_counted', source_id: preview.sourceId, connection_id: params.connectionId, project_id: preview.projectId })
+        return { preview }
+      },
+    },
+
+    'specs.knowledgeConnections.choice': {
+      authz,
+      rateLimit: LOOKS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { choice: await choiceOf(orgScope(ctx).tx, callerOf(ctx, params.orgId), params.sourceId) }
+      },
+    },
+
+    'specs.knowledgeConnections.recount': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        await quota('previews', params.orgId)
+        const preview = await recountSource(orgScope(ctx).tx, choosing, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body.filters)
+        ctx.log.info('Knowledge source is counted', { event: 'knowledge.source_counted', source_id: preview.sourceId, connection_id: preview.connectionId, project_id: preview.projectId })
+        return { preview }
+      },
+    },
+
+    'specs.knowledgeConnections.discard': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: 'nothing of it was copied: that it was counted is in the log (specs.knowledge.source_counted)' },
+      async handle(ctx, { params }) {
+        await discardPreview(orgScope(ctx).tx, callerOf(ctx, params.orgId), params.sourceId, new Date(deps.now()))
+        return undefined
+      },
+    },
+
+    'specs.knowledgeConnections.preview': {
+      authz,
+      rateLimit: LOOKS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { preview: await previewOf(orgScope(ctx).tx, choosing, params.sourceId) }
+      },
+    },
+
+    'specs.knowledgeConnections.start': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        const { source, started } = await startSource(orgScope(ctx).tx, choosing, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body)
+        if (started) ctx.log.info('Knowledge source started', { event: 'knowledge.source_started', source_id: source.id, project_id: source.projectId, kind: source.kind })
+        return { source }
+      },
+    },
+
+    // SRC-6: who reads what a source copies
+    'specs.knowledgeConnections.readers.get': {
+      authz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return readersOf(orgScope(ctx).tx, params.sourceId)
+      },
+    },
+
+    'specs.knowledgeConnections.readers.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: 'readers/rules.ts writes specs.knowledge.source_readers_set in the transaction of the change' },
+      async handle(ctx, { params, body }) {
+        const { source, changed, files } = await changeSourceReaders(orgScope(ctx).tx, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body)
+        if (changed) ctx.log.info('Readers of a knowledge source set', { event: 'knowledge.source_readers_set', source_id: source.id, project_id: source.projectId, rule: body.rule, files })
+        return { source }
+      },
+    },
+
+    'specs.knowledgeConnections.closedFiles': {
+      authz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        // 404 for a source that is not there, and a script's, which has none
+        await readersOf(tx, params.sourceId)
+        return closedFiles(tx, params.sourceId, query)
+      },
+    },
+
+    'specs.knowledgeConnections.states.get': {
+      authz,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return getConnectionStates(orgScope(ctx).tx, params.connectionId)
+      },
+    },
+
+    'specs.knowledgeConnections.states.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        return setConnectionStates(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body)
+      },
+    },
+
+    'specs.knowledgeConnections.validity.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        return { connection: await setConnectionValidity(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
+      },
+    },
+
+    'specs.knowledgeConnections.owner.set': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        return { connection: await setConnectionOwner(connections, callerOf(ctx, params.orgId), orgScope(ctx).tx, params.connectionId, body) }
       },
     },
   }

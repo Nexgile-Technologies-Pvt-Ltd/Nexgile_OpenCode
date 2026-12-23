@@ -1,0 +1,7 @@
+{
+  "name": "Payroll",
+  "key": "PRL",
+  "description": "A company's payroll in Oracle packages and COBOL programs, whose code is in the payroll-demo repository: a program in another folder changes the salaries too. The project has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "payroll-demo"
+}

@@ -20,9 +20,11 @@ export interface CompareViewProps {
   documentId: string
   from: string
   to: string
+  /** The view it opens in: lines for source text (an API contract), blocks otherwise. */
+  initialMode?: CompareMode
 }
 
-export function CompareView({ client, orgId, documentId, from, to }: CompareViewProps) {
+export function CompareView({ client, orgId, documentId, from, to, initialMode }: CompareViewProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; compare: VersionCompare } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const [round, setRound] = useState(0)
@@ -48,14 +50,23 @@ export function CompareView({ client, orgId, documentId, from, to }: CompareView
         <SecondaryButton onClick={back}>{t('specs.versions.preview.back')}</SecondaryButton>
       </div>
     )
-  return <CompareBody compare={state.compare} onBack={back} />
+  return <CompareBody compare={state.compare} onBack={back} initialMode={initialMode} />
+}
+
+export interface CompareBodyProps {
+  /** Without `from` and `to` when the two texts are no versions of a document: `names` says what they are then. */
+  compare: Pick<VersionCompare, 'hunks' | 'stats'> & Partial<Pick<VersionCompare, 'from' | 'to'>>
+  onBack(): void
+  initialMode?: CompareMode
+  names?: { from: string; to: string }
+  backLabel?: string
 }
 
 /**
  * The compare itself (separate so the view tests render it with `react-dom/server`). `names` and `backLabel` say what
  * the two sides are and where Back goes when they are not versions of the open document (a release's, SCP-4).
  */
-export function CompareBody({ compare, onBack, initialMode = 'rendered', names, backLabel }: { compare: VersionCompare; onBack(): void; initialMode?: CompareMode; names?: { from: string; to: string }; backLabel?: string }) {
+export function CompareBody({ compare, onBack, initialMode = 'rendered', names, backLabel }: CompareBodyProps) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
   const [mode, setMode] = useState<CompareMode>(initialMode)
@@ -64,8 +75,8 @@ export function CompareBody({ compare, onBack, initialMode = 'rendered', names, 
   const stats = statsLine(compare)
   const count = compare.hunks.length
 
-  const sideName = (side: VersionCompare['from']) =>
-    side.versionId === null ? t('specs.versions.compare.current') : (side.name ?? t('specs.versions.untitled', { kind: t(KIND_KEYS[side.kind ?? 'auto']), time: side.createdAt ? dateTime(side.createdAt) : '' }))
+  const sideName = (side: VersionCompare['from'] | undefined) =>
+    !side || side.versionId === null ? t('specs.versions.compare.current') : (side.name ?? t('specs.versions.untitled', { kind: t(KIND_KEYS[side.kind ?? 'auto']), time: side.createdAt ? dateTime(side.createdAt) : '' }))
 
   const from = names?.from ?? sideName(compare.from)
   const to = names?.to ?? sideName(compare.to)
@@ -158,6 +169,13 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
   const { t } = useTranslation()
   return (
     <table className="w-full table-fixed border-collapse font-mono text-label-sm" data-compare-lines="">
+      {/* a fixed table takes its widths from here, not from the cells below its head */}
+      <colgroup>
+        <col className="w-14" />
+        <col />
+        <col className="w-14" />
+        <col />
+      </colgroup>
       <thead className="sr-only">
         <tr>
           <th scope="col">{t('specs.versions.compare.oldLine')}</th>
@@ -169,7 +187,7 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
       <tbody>
         {hunkRows(hunk).map((row, i) => (
           <tr key={i} data-compare-row={row.kind}>
-            <td className="w-10 pr-1 text-right align-top text-foreground/60">{row.left?.no ?? ''}</td>
+            <td className="pr-1 text-right align-top text-foreground/60">{row.left?.no ?? ''}</td>
             <td className={`align-top ${row.left && row.kind !== 'same' ? 'bg-destructive/10' : ''}`}>
               {row.left && (
                 <span className="flex gap-1">
@@ -178,7 +196,7 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
                 </span>
               )}
             </td>
-            <td className="w-10 pr-1 text-right align-top text-foreground/60">{row.right?.no ?? ''}</td>
+            <td className="pr-1 text-right align-top text-foreground/60">{row.right?.no ?? ''}</td>
             <td className={`align-top ${row.right && row.kind !== 'same' ? 'bg-accent/10' : ''}`}>
               {row.right && (
                 <span className="flex gap-1">

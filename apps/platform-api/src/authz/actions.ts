@@ -20,10 +20,13 @@ export const ROLE_ACTION_NAMES = [
   'member.invite',
   'member.remove',
   'member.role.update',
+  // SGN-2: every guest of the organisation, and its rules for them (owners and admins); inviting one is `specs.members.manage` of the project.
+  'guest.manage',
   'repo.list',
   'git.installation.manage',
   // SRC-2: the organisation's connections to its document systems (owners and admins).
   'knowledge.connect',
+  'knowledge.erase',
   'secret.org.manage',
   'audit.read',
   'usage.read',
@@ -81,8 +84,9 @@ export const SPECS_RESOURCE_ACTION_NAMES = [
  * Knowledge files (SAG-02): reading a project's or the organisation's files, and adding, renaming, moving and
  * deleting them. Only the `knowledge_file`, `knowledge_project` and `knowledge_org` resolvers (src/knowledge/authz.ts)
  * give them: a project's files follow the person's project role, the organisation's files their organisation role.
+ * `knowledge.decide` (SRC-5) answers what a sync asks an Admin; it stays with a signed-in person.
  */
-export const KNOWLEDGE_RESOURCE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage'] as const
+export const KNOWLEDGE_RESOURCE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage', 'knowledge.decide'] as const
 
 /**
  * Feedback and themes (SAG-05): reading a project's inbox and themes, triaging them (status, theme, duplicates, links,

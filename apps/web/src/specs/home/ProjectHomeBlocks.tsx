@@ -8,8 +8,9 @@
  * - **Continue where you left off**: the last five documents and work items the person opened in this project in this
  *   browser (`recent.ts`).
  * - **Needs attention**: the person's approvals to give, documents with suggestions to decide or comments they have not
- *   seen, status proposals of **Check against code**, and their blocked work items; each list shows ten at most and
- *   says how many there are.
+ *   seen, status proposals of **Check against code**, clauses of a contract that are due (SCP-2), and their blocked work
+ *   items; each list shows ten at most and says how many there are.
+ * - **Rules of the features** (RUL-2): how many were read in the code, concluded, and confirmed by a person.
  *
  * The views take their data as props (unit tests render them with `react-dom/server`); `useProjectHome` reads the
  * route, again when the page asks (the project's events, the minute's refresh, the person coming back to the tab).
@@ -26,12 +27,15 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { toolWords } from '../automations/model'
+import { countsWords } from '../feature-rules/certainty'
+import { featuresPath, requirementsWithoutSourcePath, ruleChecksPath } from '../paths'
 import {
   approvalHref,
   attentionTotal,
   automationCallHref,
   blockedHref,
   commentsHref,
+  contractClauseHref,
   homeDocumentLabel,
   knownPrompts,
   PHASE_DOCUMENT_KEYS,
@@ -42,6 +46,7 @@ import {
   type HomePlace,
   urgentFixHref,
 } from './home-model'
+import { DELIVERY_KEYS, todayOf } from '../demands/model'
 import { dayWords } from '../urgent/model'
 import { RECENT_SHOWN, type RecentEntry } from './recent'
 
@@ -208,6 +213,44 @@ export function ContinueView({ entries, now, locale }: { entries: readonly Recen
   )
 }
 
+/** RUL-2: how far the rules of the project's features can be relied on, with the way to them; nothing while nobody said anything of them. */
+export function RuleCountsView({ rules, place }: { rules: ProjectHome['rules']; place: HomePlace }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (!rules) return null
+  const counts = countsWords(rules.counts)
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-rules={rules.features}>
+      <BlockHeading id={id}>{t('specs.project.rules.title')}</BlockHeading>
+      <p className="min-w-0 break-words text-label-sm">
+        <span data-home-rules-counts="">{t(counts.key, counts.values)}</span>. <span className="text-foreground/70">{t('specs.project.rules.detail', { count: rules.features })}</span>
+      </p>
+      <p className="text-label-sm">
+        <ShellLink href={featuresPath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-rules-link="">{t('specs.project.rules.open')}</ShellLink>
+      </p>
+    </section>
+  )
+}
+
+/** TRC-7: how many of the project's requirements say where they come from, with the way to those that do not; nothing without requirements. */
+export function SourceCountsView({ sources, place }: { sources: ProjectHome['sources']; place: HomePlace }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (!sources || sources.requirements === 0) return null
+  const missing = sources.requirements - sources.withSource
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-home-sources={`${sources.withSource}/${sources.requirements}`}>
+      <BlockHeading id={id}>{t('specs.project.sources.title')}</BlockHeading>
+      <p className="min-w-0 break-words text-label-sm">{t('specs.sources.without.counts', { count: sources.requirements, withSource: sources.withSource })}</p>
+      {missing > 0 && (
+        <p className="text-label-sm">
+          <ShellLink href={requirementsWithoutSourcePath(place.orgSlug, place.projectKey)} className="font-medium text-accent underline underline-offset-2" data-home-sources-link="">{t('specs.project.sources.open', { count: missing })}</ShellLink>
+        </p>
+      )}
+    </section>
+  )
+}
+
 function AttentionList({ kind, title, count, shown, children }: { kind: string; title: string; count: number; shown: number; children: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
@@ -266,7 +309,11 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             kind="approval"
             href={approvalHref(a, place)}
             label={`${a.specName} › ${t(PHASE_DOCUMENT_KEYS[a.phase])}`}
-            detail={a.requestedByName ? t('specs.project.attention.askedBy', { name: a.requestedByName, when: when(a.requestedAt) }) : t('specs.project.attention.asked', { when: when(a.requestedAt) })}
+            detail={[
+              a.requestedByName ? t('specs.project.attention.askedBy', { name: a.requestedByName, when: when(a.requestedAt) }) : t('specs.project.attention.asked', { when: when(a.requestedAt) }),
+              // SGN-8: somebody else was asked, for whom the person stands in
+              ...(a.standsInFor ? [t('specs.deputies.home.why', { name: a.standsInFor.displayName ?? t('specs.approvals.someone') })] : []),
+            ].join(' · ')}
           />
         ))}
       </AttentionList>
@@ -310,6 +357,28 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             href={urgentFixHref(f.fixId, place)}
             label={f.workItemKey ? `${f.workItemKey} ${f.text}` : f.text}
             detail={f.ownerName ? t('specs.project.attention.specOwedBy', { name: f.ownerName, date: dayWords(f.dueOn, locale) }) : t('specs.project.attention.specOwed', { date: dayWords(f.dueOn, locale) })}
+          />
+        ))}
+      </AttentionList>
+      <AttentionList kind="ruleChecks" title={t('specs.ruleChecks.title')} count={n.ruleChecks.count} shown={n.ruleChecks.items.length}>
+        {n.ruleChecks.items.map(q => (
+          <Entry
+            key="queue"
+            kind="ruleChecks"
+            href={ruleChecksPath(place.orgSlug, place.projectKey)}
+            label={t('specs.project.attention.rulesWaiting', { count: q.waiting })}
+            detail={q.sentByName ? t('specs.project.attention.askedBy', { name: q.sentByName, when: when(q.sentAt) }) : t('specs.project.attention.asked', { when: when(q.sentAt) })}
+          />
+        ))}
+      </AttentionList>
+      <AttentionList kind="contractClauses" title={t('specs.project.attention.contractClauses')} count={n.contractClauses.count} shown={n.contractClauses.items.length}>
+        {n.contractClauses.items.map(c => (
+          <Entry
+            key={c.demandId}
+            kind="contractClause"
+            href={contractClauseHref(c, place)}
+            label={c.number ? `${c.number} ${c.text}` : c.text}
+            detail={[t(c.dueOn < todayOf(now) ? 'specs.project.attention.clauseOverdue' : 'specs.project.attention.clauseDue', { date: dayWords(c.dueOn, locale) }), t(DELIVERY_KEYS[c.delivery]), c.listName].join(' · ')}
           />
         ))}
       </AttentionList>

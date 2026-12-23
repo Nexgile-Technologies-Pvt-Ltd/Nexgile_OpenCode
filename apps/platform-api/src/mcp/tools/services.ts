@@ -5,6 +5,7 @@
  */
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { suggestionsEnv, type SuggestionActor, type SuggestionsEnv } from '../../specs/suggestions.ts'
+import type { SpecsContext } from '../../specs/store.ts'
 import type { WorkItemActor, WorkItemsContext } from '../../specs/work-items/service.ts'
 import { commentsEnv, type CommentsEnv } from '../../specs/comments.ts'
 import { agentTurnOf } from '../agent-turn.ts'
@@ -21,6 +22,21 @@ export function workItemsContextOf(deps: McpToolDeps, ctx: McpToolContext): Work
     rateLimits: app.rateLimitStore,
     logger: ctx.log,
     notifier: createSpecsNotifier(app.notifier),
+  }
+}
+
+/** The service context of specs and project documents for a call (the routes' `specsContext`, with the call's log). */
+export function specsContextOf(deps: McpToolDeps, ctx: McpToolContext): SpecsContext {
+  const app = deps.app
+  return {
+    audit: app.auditSink,
+    limits: app.config.specs,
+    now: app.now,
+    onLimit: (limit) => {
+      app.metrics.specsLimitReached.inc({ limit })
+      ctx.log.info('Specs limit reached', { event: 'specs.limit_reached', limit })
+    },
+    onActivityJob: (subscriber) => app.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
   }
 }
 

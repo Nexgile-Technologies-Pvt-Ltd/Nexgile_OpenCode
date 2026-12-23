@@ -86,7 +86,7 @@ export function registerKnowledgeLanguageJob(registry: JobRegistry): void {
     async handler(payload, ctx) {
       const fileId = payload.fileId
       if (typeof fileId !== 'string' || !ctx.orgId) throw new TypeError(`${LANGUAGE_JOB}: the payload needs a fileId, and the job an organisation`)
-      const chunks = await ctx.db.withOrg(ctx.orgId, (tx) => rereadFile(tx, fileId), { name: 'knowledge.languages.reread' })
+      const chunks = await ctx.db.withOrg(ctx.orgId, (tx) => rereadFile(tx, fileId), { name: 'knowledge.languages.reread', files: 'platform' })
       ctx.log.info('Knowledge file read in its language', { event: 'knowledge.language_read', file_id: fileId, chunks_changed: chunks ?? 0, ...(chunks === null ? { gone: true } : {}) })
     },
   })

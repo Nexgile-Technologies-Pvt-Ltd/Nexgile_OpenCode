@@ -12,12 +12,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
 import { ArrowRight, CheckCheck, Inbox } from 'lucide-react'
+import { useGuestOrgs } from '../guest/orgs'
+import { guestSlugHere } from '../shell/product-area'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from '../shell/header-menu'
 import { useScrollableMenu } from '../shell/menu-scroll'
-import { navigateShell } from '../shell/router'
+import { navigateShell, useShellPath } from '../shell/router'
 import { useKnownSession } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
-import { subjectOf, titleKeyOf } from './catalogue'
+import { detailOf, subjectOf, titleKeyOf } from './catalogue'
 import { badgeText, relativeTime } from './format'
 import { useInboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
@@ -41,8 +43,15 @@ export interface NotificationBellProps {
 
 export function NotificationBell({ variant = 'shell' }: NotificationBellProps) {
   const snap = useKnownSession()
+  // SGN-2.2: on a guest's page, what that organisation sent; the links of a guest's items need its name
+  // SGN-10: and on the pages of a project they have a role on
+  const path = useShellPath()
+  const signedIn = snap.state === 'signed-in' && snap.session !== null
+  const guestSlug = signedIn ? guestSlugHere(path, snap.session?.memberships ?? []) : null
+  const guests = useGuestOrgs(signedIn && (guestSlug !== null || snap.session?.memberships.length === 0)).items
   if (snap.state !== 'signed-in' || !snap.session) return null
-  return <Bell orgId={snap.session.currentOrgId} memberships={snap.session.memberships} variant={variant} />
+  const guestOrgId = guestSlug === null ? undefined : guests.find(g => g.slug === guestSlug)?.orgId
+  return <Bell orgId={guestOrgId ?? snap.session.currentOrgId} memberships={snap.session.memberships} variant={variant} />
 }
 
 function Bell({ orgId, memberships, variant }: { orgId: string | null; memberships: readonly { orgId: string; personal?: boolean }[]; variant: 'shell' | 'topbar' }) {
@@ -99,6 +108,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
             <DropdownMenuPrimitive.Group className="min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
               {items.map(item => {
                 const subject = subjectOf(item.payload)
+                const detail = detailOf(item, { somebody: t('web.notifications.email.specs.deputy.somebody'), locale: i18n.language || 'en' })
                 const when = relativeTime(item.createdAt, now, i18n.language || 'en')
                 const unread = item.readAt === null
                 return (
@@ -117,6 +127,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
                         {unread && <span className="sr-only">{`, ${t('web.notifications.unreadMark')}`}</span>}
                       </span>
                       {subject && <span className="truncate text-label-sm text-muted-foreground" title={subject} data-notification-subject="">{subject}</span>}
+                      {detail && <span className="text-label-sm text-muted-foreground" data-notification-detail="">{t(detail.key, detail.values)}</span>}
                       {when && <span className="text-caption text-muted-foreground">{when}</span>}
                     </span>
                   </StyledDropdownMenuItem>

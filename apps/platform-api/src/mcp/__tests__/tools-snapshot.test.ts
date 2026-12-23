@@ -8,12 +8,13 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { estimateToolDefinitionTokens, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools } from '@nexgile/shared/mcp-config/tool-settings'
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
-import type { McpToolContext, McpToolDeps } from '../tools/define.ts'
+import { shortDefinition, shortList, type McpToolContext, type McpToolDeps } from '../tools/define.ts'
 import { registerSpecsMcpTools } from '../tools/index.ts'
 import { principal } from './helpers.ts'
 
@@ -49,11 +50,86 @@ async function listedTools(turn = true, clientId?: string, testTurn = false): Pr
 
 describe('the tools clients see', () => {
   test('tools/list matches the snapshot', async () => {
-    // every tool: as a turn lists them (the proposal tools), the chat's own client's file tool, and a test agent turn's
-    const all = [...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true))]
+    // every tool: as a coding agent lists them, a turn (the proposal tools), the chat's own client's file tool, and a test agent turn's
+    const all = [...(await listedTools(false)), ...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true))]
     const tools = SPECS_MCP_TOOL_NAMES.flatMap((n) => all.filter((t) => t.name === n).slice(0, 1))
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
+  })
+
+  test('no arguments name a JSON Schema draft, and none use a keyword that two drafts read differently', async () => {
+    const drafts = new Set(['$schema', '$ref', '$defs', 'definitions', 'prefixItems', 'additionalItems', 'dependencies', '$recursiveRef', '$dynamicRef'])
+    const found: string[] = []
+    const walk = (value: unknown, path: string): void => {
+      if (value === null || typeof value !== 'object') return
+      for (const [key, inner] of Object.entries(value)) {
+        // under `properties` a key is an argument's own name
+        if (!path.endsWith('.properties') && (drafts.has(key) || (key === 'items' && Array.isArray(inner)))) found.push(`${path}.${key}`)
+        walk(inner, `${path}.${key}`)
+      }
+    }
+    const tools = [...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools())]
+    for (const t of tools) walk(t.inputSchema, String(t.name))
+    expect(tools.length).toBeGreaterThan(80)
+    expect(found).toEqual([])
+    // an answer's schema is checked by clients, and keeps its draft
+    expect(tools.filter((t) => t.outputSchema && !(t.outputSchema as { $schema?: string }).$schema)).toEqual([])
+  })
+
+  test('a definition says nothing twice: no pattern that a format or its description says in words, no text that is only "not empty"', async () => {
+    const written = JSON.stringify((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.inputSchema))
+    expect(written).toContain('"format":"uuid"')
+    expect(written).toContain('"minLength":8')
+    expect(written).not.toContain('"minLength":1,')
+    expect(written).not.toMatch(/"minLength":1\}/)
+    // the server still checks them, and refuses with the same words (an organisation's slug, a request id, an empty title)
+    expect(SPECS_MCP_TOOLS.list_projects.input.safeParse({ organisation: 'Not a slug' }).success).toBe(false)
+    expect(shortDefinition({ type: 'string', pattern: '^[A-Za-z0-9_-]+$', minLength: 1 })).toEqual({ type: 'string', pattern: '^[A-Za-z0-9_-]+$' } as never)
+    expect(shortDefinition({ type: 'string', description: 'letters', pattern: '^[A-Za-z0-9_-]+$', minLength: 8 })).toEqual({ type: 'string', description: 'letters', minLength: 8 } as never)
+    // a work item's key: its pattern goes only where the words show one
+    expect(shortDefinition({ type: 'string', description: 'A key such as NEX-12', pattern: WORK_ITEM_REF_PATTERN.source })).toEqual({ type: 'string', description: 'A key such as NEX-12' } as never)
+    expect(shortDefinition({ type: 'string', description: 'The work item to move', pattern: WORK_ITEM_REF_PATTERN.source })).toEqual({ type: 'string', description: 'The work item to move', pattern: WORK_ITEM_REF_PATTERN.source } as never)
+    expect(SPECS_MCP_TOOLS.get_work_item.input.safeParse({ item: 'twelve' }).success).toBe(false)
+    // an argument that is called pattern stays
+    expect(shortDefinition({ properties: { pattern: { type: 'string', minLength: 1 } } })).toEqual({ properties: { pattern: { type: 'string' } } } as never)
+  })
+
+  test('a turn sees one organisation, so none of its tools asks for it; a coding agent may name one', async () => {
+    const asks = (tools: Array<Record<string, unknown>>) => tools.filter((t) => 'organisation' in ((t.inputSchema as { properties?: object }).properties ?? {})).map((t) => t.name)
+    expect(asks(await listedTools(true, SPECS_AGENT_CLIENT_ID))).toEqual([])
+    expect(asks(await listedTools(false)).length).toBeGreaterThan(40)
+    // a tool that cannot do without it keeps it
+    const tool = (required: string[]) => ({ name: 't', inputSchema: { type: 'object' as const, properties: { organisation: { type: 'string' }, item: { type: 'string' } }, required } })
+    expect(asks(shortList({ tools: [tool(['item']), tool(['organisation'])] }, true).tools)).toHaveLength(1)
+  })
+
+  test('a turn reads once in each tool that it takes no other argument, not again in each object inside', () => {
+    const inner = { type: 'object', properties: { additionalProperties: { type: 'string' } }, additionalProperties: false }
+    const tool = { name: 't', inputSchema: { type: 'object' as const, properties: { one: inner, many: { type: 'array', items: { anyOf: [inner] } }, open: { type: 'object', additionalProperties: { type: 'string' } } }, additionalProperties: false } }
+    const { additionalProperties: _, ...open } = inner
+    expect(shortList({ tools: [tool] }, true).tools[0]!.inputSchema).toEqual({ ...tool.inputSchema, properties: { one: open, many: { type: 'array', items: { anyOf: [open] } }, open: { type: 'object', additionalProperties: { type: 'string' } } } })
+    expect(shortList({ tools: [tool] }).tools[0]!.inputSchema).toEqual(tool.inputSchema)
+
+    // what `requestId` is (as `project` and `cursor`): in the first tool that takes one; a coding agent reads it in each
+    const id = { type: 'string', minLength: 8, description: 'New for each change' }
+    const writes = ['read', 'first', 'second', 'third'].map((name) => ({ name, inputSchema: { type: 'object' as const, properties: (name === 'read' ? { note: id } : { note: id, requestId: id }) as Record<string, object>, additionalProperties: false } }))
+    const said = (oneOrganisation: boolean) => shortList({ tools: writes }, oneOrganisation).tools.map((t) => (t.inputSchema.properties as Record<string, { description?: string }>).requestId?.description ?? null)
+    expect(said(true)).toEqual([null, 'New for each change', null, null])
+    expect(said(false)).toEqual([null, 'New for each change', 'New for each change', 'New for each change'])
+    expect(shortList({ tools: writes }, true).tools[2]!.inputSchema.properties).toEqual({ note: id, requestId: { type: 'string', minLength: 8 } })
+  })
+
+  test('a turn reads what an argument is once in each tool; another argument with the same words keeps them', () => {
+    const paths = { type: 'array', items: { type: 'string' }, description: 'Its files' }
+    const area = { type: 'object', properties: { paths, description: { type: 'string', description: 'Its files' } } }
+    const tool = { name: 't', inputSchema: { type: 'object' as const, properties: { paths, one: area, two: { anyOf: [area, { type: 'object', properties: { paths: { ...paths, description: 'Other files' } } }] } } } }
+    const { description: _, ...bare } = paths
+    const first = { type: 'object', properties: { paths: bare, description: { type: 'string', description: 'Its files' } } }
+    const again = { type: 'object', properties: { paths: bare, description: { type: 'string' } } }
+    const [short] = shortList({ tools: [tool, tool] }, true).tools
+    expect(short!.inputSchema.properties).toEqual({ paths, one: first, two: { anyOf: [again, { type: 'object', properties: { paths: { ...paths, description: 'Other files' } } }] } })
+    expect(shortList({ tools: [tool, tool] }, true).tools[1]).toEqual(short!)
+    expect(shortList({ tools: [tool] }).tools[0]!.inputSchema).toEqual(tool.inputSchema)
   })
 
   test("the chat's tools fit the room its runner keeps for them, also in a context of 128,000 tokens", async () => {
@@ -66,17 +142,20 @@ describe('the tools clients see', () => {
   })
 
   test('AGT-2.2: without an Ask the agent turn, the proposal tools (and GRN-2\'s Questions card, AGT-8\'s web tools) are not listed', async () => {
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_test_cases', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
     const tools = await listedTools(false)
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })
 
-  test("AGT-4.2, AGT-3.1, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+  test("AGT-4.2, AGT-3.1, RPO-5, RPO-10, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, search_code_all, the tools for the code of releases, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !SPECS_MCP_TEST_ONLY_TOOLS.includes(n))) {
       expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
       expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
-      expect((await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
+      // RPO-5: a repository is opened, and all are searched, for the answer being written, so without a turn there is neither tool; RPO-10: nor is a release
+      const withoutTurn = (await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)
+      if (['open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases'].includes(name)) expect(withoutTurn).not.toContain(name)
+      else expect(withoutTurn).toContain(name)
     }
   })
 

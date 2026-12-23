@@ -1,0 +1,929 @@
+/**
+ * SRC-6 (#908): every way to a knowledge file, asked by who may read it at its source and by who may not, against
+ * PostgreSQL. Two tables name every route of `specs-knowledge.ts` and `knowledge-connections.ts`, and every tool of the
+ * MCP server. A route or tool that is new and has no entry fails the first tests: say there what it shows.
+ *
+ * - **about**: it names one file (or a folder, a link). Who may not read it gets the answer of an id that never was, word
+ *   for word, and what they sent changed nothing. The reader gets the entry's own answer.
+ * - **shows**: it answers a list, a search or a count. Who may not read the files gets, word for word, what they get when
+ *   the files are not there: no name, no number and no "20 more" tells of one. The reader's answer names it.
+ * - **quiet**: it answers about a source or a connection. No answer names a file, whoever asks; who manages connections is
+ *   told how many there are.
+ * - **taken**: it makes something with a name. The name of a file that somebody may not read is taken, and that is all it says.
+ * - **none**: it shows no knowledge file; the entry says why. A tool that takes or answers the id of a file cannot say so.
+ *
+ * A third table has what rests on a file elsewhere (a requirement's source, a work item, an open point, a chat, a stored
+ * object, an export): it is there for everyone, and neither the file's name nor its words are, but for the reader.
+ *
+ * SRC-6.3 (#909): every entry is asked twice more by the reader, an hour after the source was asked who may read the files:
+ * once when they have lost the right there, and once when the source does not answer. No words of a file come then.
+ *
+ * The readers are matched by address (../readers/store.ts). Those who may not: the organisation's Owner, who owns the
+ * project too, an Admin, a viewer, somebody of another organisation, and a script with a service token of the Admin role.
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { KNOWLEDGE_CONNECTION_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { z } from 'zod'
+import { BASE, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { FlagService, staticFlagSource } from '../../flags/flags.ts'
+import { FLAGS } from '../../flags/registry.ts'
+import { createCapturingLogger } from '../../observability/logger.ts'
+import { insertToken } from '../../modules/api-tokens/store.ts'
+import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { startCollab, type CollabService } from '../../specs/collab/index.ts'
+import { objectsPart, type ExportPartContext } from '../../privacy/export-job.ts'
+import { tablesPart } from '../../privacy/export-tables.ts'
+import { createSpec, DEFAULT_SPECS_LIMITS } from '../../specs/store.ts'
+import { insertConnection } from '../connections/store.ts'
+import { ConnectorError } from '../connectors/connector.ts'
+import { processExtractor } from '../extractor.ts'
+import { conversionPlaces, createIngestHandler } from '../ingest.ts'
+import { useOwnersSwitch } from '../owners/switch.ts'
+import { usePersonalDataSwitch } from '../personal-data/policy.ts'
+import { INGEST_JOB } from '../queue.ts'
+import { noteChecked, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
+import { wordPicture, wordRelationships } from './drawing-file.ts'
+import { MemoryConnector } from './memory-connector.ts'
+import { A, connected, depsWith, openSyncWorld, P, project, w } from './sync-world.ts'
+import { heading, p, run, wordFile } from './word-file.ts'
+
+setDefaultTimeout(120_000)
+
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
+const PNG = new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'checkout-screen.png')))
+
+/** What only the restricted files have: in a word of their text, their names, their folder, and where they come from. */
+const WORD = 'quokkaberry'
+const SIGNS = [WORD, 'Falkensee', 'ext-secret', 'secret.docs.test']
+
+const SAID = `The ${WORD} plan moves the depot in June.`
+/** What both the restricted file and the open one say, so that they are near-copies. */
+const SHARED = Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1}: the depot takes parcels of kind ${i + 1} until ${i + 6} in the evening, and the keeper writes each one down.`)
+
+/** The things a request can be about: files, a folder and a link that only the reader is told of. */
+type Secret = 'plan' | 'text' | 'spare' | 'held' | 'policy' | 'folder' | 'link'
+interface Target {
+  id: string
+  externalId: string
+}
+const secret = {} as Record<Secret, Target>
+/** An open file of the project, near the restricted one, and one of the organisation. */
+const open = { twin: '', orgTwin: '' }
+const place = { source: '', orgSource: '', connection: '', item: '', requirements: '', slug: '', picture: '', object: '', chat: '', openPoint: 0 }
+
+const org = () => `/api/v1/orgs/${A}`
+const inProject = (path: string) => `${org()}/spec-projects/${project}${path}`
+const ofFile = (t: Target, path = '') => `${org()}/knowledge/${t.id}${path}`
+const ofSource = (path = '') => `${org()}/knowledge-sources/${place.source}${path}`
+const ofConnection = (path = '') => `${org()}/knowledge-connections/${place.connection}${path}`
+
+// ── the tables ───────────────────────────────────────────────────────────────
+
+type Call = [method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown]
+interface About<A> {
+  about: Secret
+  ask: (t: Target) => A
+  /** What the reader is answered: a status or a tool's error code, and whether the file shows in it. */
+  reader: number | string
+  names?: boolean
+}
+interface Shows<A> {
+  shows: () => A
+}
+interface Quiet<A> {
+  quiet: () => A
+}
+interface Taken<A> {
+  taken: () => A
+  refused: string
+}
+/** Something made here that rests on the file: whoever may not read it is told of the place, and of nothing in the file. */
+interface Rests<A> {
+  rests: () => A
+}
+type Entry<A> = About<A> | Shows<A> | Quiet<A> | Taken<A> | Rests<A> | { none: string }
+
+const upload = (name: string) => ({ files: [{ name, contentType: 'text/markdown', sizeBytes: 5, sha256: sha(new TextEncoder().encode('other')) }] })
+const BEFORE_FILES = 'a source has no file before it was started: its numbers are of the documents at the source, for who manages connections'
+const COUNTED = 'the numbers of the documents at the source, by type and by reason, for who manages connections'
+const NO_FILE = 'a connection has no files: its sources do'
+
+const ROUTES: Record<string, Entry<Call>> = {
+  'specs.knowledge.org.list': { shows: () => ['GET', `${org()}/knowledge`] },
+  'specs.knowledge.project.list': { shows: () => ['GET', inProject('/knowledge')] },
+  'specs.knowledge.org.upload': { taken: () => ['POST', `${org()}/knowledge`, upload('Falkensee policy.md')], refused: 'name_taken' },
+  'specs.knowledge.project.upload': { taken: () => ['POST', inProject('/knowledge'), upload('Falkensee notes.md')], refused: 'name_taken' },
+  'specs.knowledge.org.createNote': { taken: () => ['POST', `${org()}/knowledge/notes`, { name: 'Falkensee policy.md', markdown: 'Mine' }], refused: 'name_taken' },
+  'specs.knowledge.project.createNote': { taken: () => ['POST', inProject('/knowledge/notes'), { name: 'Falkensee notes.md', markdown: 'Mine' }], refused: 'name_taken' },
+  'specs.knowledge.search': { shows: () => ['GET', inProject('/knowledge/search?q=depot&limit=20')] },
+  'specs.knowledge.get': { about: 'plan', ask: (t) => ['GET', ofFile(t)], reader: 200, names: true },
+  'specs.knowledge.personalData.get': { about: 'held', ask: (t) => ['GET', ofFile(t, '/personal-data')], reader: 200 },
+  'specs.knowledge.personalData.examples': { about: 'held', ask: (t) => ['GET', ofFile(t, '/personal-data/examples')], reader: 200 },
+  'specs.knowledge.personalData.decide': { about: 'held', ask: (t) => ['POST', ofFile(t, '/personal-data'), { decision: 'discard', version: 1 }], reader: 202 },
+  'specs.knowledge.quotes': { about: 'plan', ask: (t) => ['GET', ofFile(t, `/quotes?q=${encodeURIComponent(SAID)}`)], reader: 200, names: true },
+  'specs.knowledge.pictures.list': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/pictures')], reader: 200, names: true },
+  'specs.knowledge.pictures.describe': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/pictures/describe')], reader: 403 },
+  'specs.knowledge.pictures.view': { about: 'plan', ask: (t) => ['GET', ofFile(t, `/pictures/${place.picture}`)], reader: 200 },
+  'specs.knowledge.pictures.confirm': { about: 'plan', ask: (t) => ['PUT', ofFile(t, `/pictures/${place.picture}`), { text: 'A form' }], reader: 200 },
+  'specs.knowledge.pictures.forget': { about: 'plan', ask: (t) => ['DELETE', ofFile(t, `/pictures/${place.picture}`)], reader: 204 },
+  'specs.knowledge.pages.list': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/pages')], reader: 200 },
+  'specs.knowledge.pages.get': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/pages/1')], reader: 200, names: true },
+  'specs.knowledge.pages.correct': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/pages/1'), { version: 1, revision: 0, text: 'Read again' }], reader: 200 },
+  'specs.knowledge.org.copies.list': { shows: () => ['GET', `${org()}/knowledge-copies`] },
+  'specs.knowledge.project.copies.list': { shows: () => ['GET', inProject('/knowledge-copies')] },
+  'specs.knowledge.copies.compare': { about: 'plan', ask: (t) => ['GET', `${org()}/knowledge/${open.twin}/copies/${t.id}`], reader: 200, names: true },
+  'specs.knowledge.copies.decide': { about: 'plan', ask: (t) => ['POST', `${org()}/knowledge/${open.twin}/copies`, { decision: 'only_this', others: [t.id] }], reader: 204 },
+  'specs.knowledge.state.set': { about: 'plan', ask: (t) => ['PUT', `${org()}/knowledge/${open.twin}/state`, { state: 'replaced', replacedBy: t.id }], reader: 200, names: true },
+  // of a file that has a source, the source says it
+  'specs.knowledge.withdrawal.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/withdrawal'), { withdrawn: { reason: 'archived' } }], reader: 409 },
+  'specs.knowledge.validity.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/validity'), { validity: { from: null, to: '2099-12-31' } }], reader: 200, names: true },
+  'specs.knowledge.owner.set': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/owner'), { owner: { label: 'Falkensee keepers' } }], reader: 200, names: true },
+  'specs.knowledge.update': { about: 'plan', ask: (t) => ['PATCH', ofFile(t), { language: 'en' }], reader: 200, names: true },
+  'specs.knowledge.delete': { about: 'spare', ask: (t) => ['DELETE', ofFile(t)], reader: 204 },
+  'specs.knowledge.retry': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/retry')], reader: 409 },
+  'specs.knowledge.unlock': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/password'), { version: 1, password: 'open sesame' }], reader: 409 },
+  'specs.knowledge.download': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/versions/1/download')], reader: 302 },
+  'specs.knowledge.versions.compare': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/versions/1/changes')], reader: 200, names: true },
+  'specs.knowledge.text': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/text')], reader: 200, names: true },
+  'specs.knowledge.preview': { about: 'text', ask: (t) => ['GET', ofFile(t, '/versions/1/preview')], reader: 200, names: true },
+  'specs.knowledge.document': { about: 'text', ask: (t) => ['POST', ofFile(t, '/document')], reader: 409 },
+  'specs.knowledge.note': { none: 'a note is written here: no source has it, and everyone of its place reads it' },
+  'specs.knowledge.org.folders.list': { shows: () => ['GET', `${org()}/knowledge-folders`] },
+  'specs.knowledge.org.folders.create': { none: 'names no file: knowledge-readers.integration.ts has the folder that is hidden and made again' },
+  'specs.knowledge.project.folders.list': { shows: () => ['GET', inProject('/knowledge-folders')] },
+  'specs.knowledge.project.folders.create': { none: 'names no file: knowledge-readers.integration.ts has the folder that is hidden and made again' },
+  'specs.knowledge.folders.update': { about: 'folder', ask: (t) => ['PATCH', `${org()}/knowledge-folders/${t.id}`, { name: 'Falkensee folder' }], reader: 200, names: true },
+  'specs.knowledge.folders.delete': { about: 'folder', ask: (t) => ['DELETE', `${org()}/knowledge-folders/${t.id}`], reader: 409 },
+  'specs.knowledge.completeUpload': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/versions/1/complete')], reader: 200 },
+  'specs.knowledge.org.sources.list': { shows: () => ['GET', `${org()}/knowledge-sources`] },
+  'specs.knowledge.org.sources.create': { none: "a script's source, which has no file yet" },
+  'specs.knowledge.project.sources.list': { shows: () => ['GET', inProject('/knowledge-sources')] },
+  'specs.knowledge.project.sources.create': { none: "a script's source, which has no file yet" },
+  'specs.knowledge.sources.update': { quiet: () => ['PATCH', ofSource(), { name: 'Library' }] },
+  'specs.knowledge.sources.delete': { none: "answers nothing: knowledge-readers.integration.ts has what becomes of a source's files" },
+  'specs.knowledge.sources.seen': { quiet: () => ['POST', ofSource('/seen'), { externalIds: ['another'] }] },
+  'specs.knowledge.sources.sync': { quiet: () => ['POST', ofSource('/sync')] },
+  'specs.knowledge.sources.notCopied': { quiet: () => ['GET', ofSource('/not-copied')] },
+  'specs.knowledge.sources.retry': { quiet: () => ['POST', ofSource('/retry')] },
+  'specs.knowledge.sources.withdrawal': { quiet: () => ['POST', ofSource('/withdrawal'), { id: crypto.randomUUID(), answer: 'keep' }] },
+  'specs.knowledge.sources.deleteFile': { about: 'plan', ask: (t) => ['DELETE', ofSource(`/files?externalId=${t.externalId}`)], reader: 409 },
+  'specs.knowledge.links.workItem.list': { shows: () => ['GET', `${org()}/work-items/${place.item}/knowledge-links`] },
+  'specs.knowledge.links.workItem.create': { about: 'text', ask: (t) => ['POST', `${org()}/work-items/${place.item}/knowledge-links`, { fileId: t.id }], reader: 201, names: true },
+  'specs.knowledge.links.document.list': { shows: () => ['GET', `${org()}/documents/${place.requirements}/knowledge-links`] },
+  'specs.knowledge.links.document.create': { about: 'text', ask: (t) => ['POST', `${org()}/documents/${place.requirements}/knowledge-links`, { fileId: t.id }], reader: 201, names: true },
+  'specs.knowledge.links.delete': { about: 'link', ask: (t) => ['DELETE', `${org()}/knowledge-links/${t.id}`], reader: 204 },
+
+  // SRC-19: for Owners and Admins, who are not among this file's readers; its reader is an Editor
+  'specs.knowledgeRemovals.preview': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/legal-deletion')], reader: 403 },
+  'specs.knowledgeRemovals.create': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/legal-deletion')], reader: 403 },
+  'specs.knowledgeRemovals.list': { none: 'has no name of a file and nothing that a file said' },
+  'specs.knowledgeRemovals.get': { none: 'removal/__tests__/removal.integration.ts has the report about a file that says the same as a removed one' },
+
+  'specs.knowledgeConnections.list': { quiet: () => ['GET', `${org()}/knowledge-connections`] },
+  'specs.knowledgeConnections.create': { none: NO_FILE },
+  'specs.knowledgeConnections.get': { quiet: () => ['GET', ofConnection()] },
+  'specs.knowledgeConnections.update': { quiet: () => ['PATCH', ofConnection(), { name: 'Library' }] },
+  'specs.knowledgeConnections.delete': { none: "answers nothing: knowledge-readers.integration.ts has what becomes of a source's files" },
+  'specs.knowledgeConnections.check': { none: NO_FILE },
+  'specs.knowledgeConnections.setCredential': { none: NO_FILE },
+  'specs.knowledgeConnections.pause': { quiet: () => ['POST', ofConnection('/pause')] },
+  'specs.knowledgeConnections.resume': { quiet: () => ['POST', ofConnection('/resume')] },
+  'specs.knowledgeConnections.places': { none: 'the places of the document system, asked there, for who manages connections' },
+  'specs.knowledgeConnections.findPlace': { none: 'the places of the document system, asked there, for who manages connections' },
+  'specs.knowledgeConnections.createSource': { none: BEFORE_FILES },
+  'specs.knowledgeConnections.choice': { quiet: () => ['GET', ofSource('/choice')] },
+  'specs.knowledgeConnections.recount': { none: COUNTED },
+  'specs.knowledgeConnections.discard': { none: 'answers nothing' },
+  'specs.knowledgeConnections.preview': { none: BEFORE_FILES },
+  'specs.knowledgeConnections.start': { none: BEFORE_FILES },
+  'specs.knowledgeConnections.readers.get': { quiet: () => ['GET', ofSource('/readers')] },
+  'specs.knowledgeConnections.readers.set': { quiet: () => ['PUT', ofSource('/readers'), { rule: 'source' }] },
+  'specs.knowledgeConnections.closedFiles': { quiet: () => ['GET', ofSource('/closed-files')] },
+  'specs.knowledgeConnections.states.get': { quiet: () => ['GET', ofConnection('/states')] },
+  'specs.knowledgeConnections.states.set': { quiet: () => ['PUT', ofConnection('/states'), { words: [] }] },
+  'specs.knowledgeConnections.validity.set': { none: "answers the connection, whose shape `get` has; validity/__tests__/validity.integration.ts has what becomes of a restricted file's days" },
+  'specs.knowledgeConnections.owner.set': { none: "answers the connection, whose shape `get` has; owners/__tests__/owners.integration.ts has what becomes of a restricted file's owner" },
+}
+
+type Args = Record<string, unknown>
+const MADE_HERE = 'what people and agents wrote here: SRC-6 is about the files, and what was written from one is TRC-9 (#936)'
+const NO_KNOWLEDGE = 'answers about the project, its code or the web, and never about a knowledge file'
+const quoted = { exact: 'WHEN a parcel arrives THE SYSTEM SHALL write it down' }
+let requests = 0
+const requestId = () => `access-${++requests}-${'x'.repeat(8)}`
+
+const TOOLS: Record<string, Entry<Args>> = {
+  search_knowledge: { shows: () => ({ organisation: place.slug, project: 'SYN', query: 'depot', limit: 20 }) },
+  read_knowledge_outline: { about: 'plan', ask: (t) => ({ organisation: place.slug, fileId: t.id }), reader: 'ok', names: true },
+  read_knowledge_file: { about: 'plan', ask: (t) => ({ organisation: place.slug, fileId: t.id }), reader: 'ok', names: true },
+  list_knowledge_folders: { shows: () => ({ organisation: place.slug, project: 'SYN' }) },
+  view_knowledge_image: { about: 'plan', ask: (t) => ({ organisation: place.slug, fileId: t.id, picture: 1 }), reader: 'ok' },
+  create_knowledge_note: { none: 'is not a tool of a chat: the note it makes takes the way of `specs.knowledge.project.createNote`' },
+  suggest_knowledge_change: { none: 'is not a tool of a chat, and a note is written here: no source has it' },
+  get_work_item: { shows: () => ({ organisation: place.slug, item: place.item }) },
+  list_open_points: { shows: () => ({ organisation: place.slug, project: 'SYN', point: `OP-${place.openPoint}` }) },
+  suggest_spec_change: { about: 'plan', ask: (t) => ({ organisation: place.slug, document: place.requirements, kind: 'replace', quote: quoted, text: 'WHEN a parcel arrives THE SYSTEM SHALL name its keeper', note: 'The plan says so', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'ok' },
+  propose_document: {
+    about: 'plan',
+    ask: (t) => ({ type: 'spec', title: 'Depot moves', markdown: '# Requirements Document\n\n## Requirement 1: Move\n\n### Acceptance Criteria\n\n1. THE SYSTEM SHALL move the depot in June\n', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], summary: 'A spec', requestId: requestId() }),
+    reader: 'ok',
+  },
+  propose_open_point: {
+    about: 'plan',
+    ask: (t) => ({ title: 'When does the depot move?', sides: [{ fileId: t.id, quote: SAID }, { fileId: open.twin, quote: SHARED[0] }], requestId: requestId() }),
+    reader: 'ok',
+  },
+  propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'ok' },
+
+  whoami: { none: NO_KNOWLEDGE },
+  list_projects: { none: NO_KNOWLEDGE },
+  list_work_items: { none: 'an item in a list has no linked files: get_work_item has them' },
+  list_done_work_items: { none: 'an item in a list has no linked files: get_work_item has them' },
+  list_spec_documents: { none: NO_KNOWLEDGE },
+  read_spec_document: { rests: () => ({ organisation: place.slug, document: place.requirements }) },
+  read_programme_state: { none: 'the numbers of the projects of a programme' },
+  write_programme_week: { none: 'writes the page about a week of a programme' },
+  propose_difference_reasons: { none: 'reasons for differences between two runs' },
+  read_code_file_as_rules: { none: 'a file of a repository' },
+  read_config_tables: { none: 'rows of a table that a person imported into the project; they are no knowledge files' },
+  read_frames: { none: 'the frames in Figma that requirements rest on; they are no knowledge files' },
+  search_specs: { none: 'finds what was written here; search_knowledge finds files' },
+  list_topics: { none: 'the topics of a project, and passages of the documents written here' },
+  record_topics: { none: 'what the documents written here say about a topic' },
+  read_wireframe: { none: MADE_HERE },
+  read_chat_attachment: { none: "a file the person attached to their own question: it is not among the project's files" },
+  list_skills: { none: NO_KNOWLEDGE },
+  read_skill: { none: NO_KNOWLEDGE },
+  list_terms: { none: MADE_HERE },
+  list_quality_questions: { none: NO_KNOWLEDGE },
+  list_measurements: { none: NO_KNOWLEDGE },
+  read_parity_folder: { none: MADE_HERE },
+  list_parity: { none: MADE_HERE },
+  list_tracker_items: { none: 'tickets of a tracker, copied by another connection' },
+  read_tracker_item: { none: "a ticket with its comments, and which of its files are in Knowledge: those are the project's own, like an upload" },
+  read_ticket_file: { none: "brings a file of a ticket into Knowledge, where it is the project's own, like an upload" },
+  list_repository_templates: { none: NO_KNOWLEDGE },
+  read_demand_section: { none: MADE_HERE },
+  list_demands: { none: MADE_HERE },
+  read_shared_chats: { none: MADE_HERE },
+  search_web: { none: NO_KNOWLEDGE },
+  read_web_page: { none: NO_KNOWLEDGE },
+  list_feedback_themes: { none: NO_KNOWLEDGE },
+  get_feedback_item: { none: NO_KNOWLEDGE },
+  get_feedback_theme: { none: NO_KNOWLEDGE },
+  list_document_comments: { none: MADE_HERE },
+  list_test_cases: { none: MADE_HERE },
+  get_test_case: { none: MADE_HERE },
+  get_code_coverage: { none: NO_KNOWLEDGE },
+  get_spec_impact: { none: 'names code, documents, rules and work items: the sources it starts from are places in the code' },
+  get_code_index_status: { none: NO_KNOWLEDGE },
+  open_repository: { none: NO_KNOWLEDGE },
+  get_push_changes: { none: NO_KNOWLEDGE },
+  list_linked_documents: { none: NO_KNOWLEDGE },
+  list_live_features: { none: NO_KNOWLEDGE },
+  search_code_all: { none: NO_KNOWLEDGE },
+  open_code_release: { none: NO_KNOWLEDGE },
+  compare_code_releases: { none: NO_KNOWLEDGE },
+  get_document_changes: { none: MADE_HERE },
+  list_backlinks: { none: MADE_HERE },
+  update_work_item_status: { none: NO_KNOWLEDGE },
+  link_pull_request: { none: NO_KNOWLEDGE },
+  add_comment: { none: MADE_HERE },
+  comment_on_document: { none: MADE_HERE },
+  propose_work_items: { none: MADE_HERE },
+  propose_rename: { none: NO_KNOWLEDGE },
+  propose_delete: { none: 'deletes no knowledge file' },
+  propose_work_item_changes: { none: MADE_HERE },
+  propose_wireframe: { none: MADE_HERE },
+  propose_contract: { none: MADE_HERE },
+  propose_cutover: { none: MADE_HERE },
+  propose_closing: { none: 'the list for closing an old system, and passages of the documents written here' },
+  propose_merge: { none: 'the features and rules of products that become one: documents written here' },
+  propose_test_cases: { none: MADE_HERE },
+  suggest_quality_targets: { none: MADE_HERE },
+  suggest_measured_targets: { none: MADE_HERE },
+  propose_demands: { none: MADE_HERE },
+  propose_demand_links: { none: MADE_HERE },
+  propose_parity: { none: MADE_HERE },
+  propose_terms: { none: MADE_HERE },
+  ask_questions: { none: MADE_HERE },
+  report_security_finding: { none: NO_KNOWLEDGE },
+  get_workflow_state: { none: MADE_HERE },
+  set_workflow_state: { none: MADE_HERE },
+  file_bug: { none: MADE_HERE },
+  record_test_result: { none: MADE_HERE },
+  submit_feedback: { none: NO_KNOWLEDGE },
+  create_work_item: { none: MADE_HERE },
+  update_work_item: { none: MADE_HERE },
+  create_feedback_theme: { none: NO_KNOWLEDGE },
+  triage_feedback: { none: NO_KNOWLEDGE },
+  update_feedback_theme: { none: NO_KNOWLEDGE },
+  merge_feedback_themes: { none: NO_KNOWLEDGE },
+}
+
+/** What rests on a file elsewhere: `reader` false is an answer that names it to nobody. */
+const ELSEWHERE: Record<string, { ask: () => Call; reader: boolean }> = {
+  'the sources of a requirement': { ask: () => ['GET', `${org()}/documents/${place.requirements}/sources`], reader: true },
+  'the sources to check of the project': { ask: () => ['GET', inProject('/sources-to-check')], reader: true },
+  // TRC-5: what the question is about, and who keeps the file; source-questions.integration.ts has who may ask
+  'the questions about sources that wait': { ask: () => ['GET', inProject('/source-questions')], reader: true },
+  'the comments of a document': { ask: () => ['GET', `${org()}/documents/${place.requirements}/comment-threads`], reader: true },
+  'the documents and demands of a requirement': { ask: () => ['GET', `${org()}/documents/${place.requirements}/demands`], reader: false },
+  'the versions a document had elsewhere, with their proof': { ask: () => ['GET', `${org()}/documents/${place.requirements}/past-versions`], reader: true },
+  'what a document mentions': { ask: () => ['GET', `${org()}/documents/${place.requirements}/mentions`], reader: true },
+  'an open point': { ask: () => ['GET', inProject(`/open-points/${place.openPoint}`)], reader: true },
+  'the open points': { ask: () => ['GET', inProject('/open-points')], reader: true },
+  'a work item': { ask: () => ['GET', `${org()}/work-items/${place.item}`], reader: false },
+  'what a work item links to': { ask: () => ['GET', `${org()}/work-items/${place.item}/context`], reader: true },
+  'what a work item could link to': { ask: () => ['GET', inProject('/context-targets?kind=knowledge_file&q=Falkensee')], reader: true },
+  'the work items that link to the file': { ask: () => ['GET', inProject(`/work-items?linkedTo=${secret.plan.id}`)], reader: false },
+  'the demands of a list': { ask: () => ['GET', inProject('/demand-lists')], reader: true },
+  'a chat about the file': { ask: () => ['GET', `${org()}/agent-chats/${place.chat}`], reader: false },
+  'the stored object': { ask: () => ['GET', `${org()}/objects/${place.object}`], reader: true },
+  'the address of the stored object': { ask: () => ['GET', `${org()}/objects/${place.object}/download-url`], reader: true },
+  "the organisation's standards": { ask: () => ['GET', `${org()}/standards`], reader: true },
+  "the project's home": { ask: () => ['GET', inProject('/home')], reader: false },
+  "the project's activity": { ask: () => ['GET', inProject('/activity?limit=100')], reader: false },
+  "the organisation's activity": { ask: () => ['GET', `${org()}/activity?limit=100`], reader: false },
+  'the audit log': { ask: () => ['GET', `${org()}/audit-events?limit=100`], reader: false },
+  'a search of the documents': { ask: () => ['GET', `${org()}/specs-search?q=${WORD}`], reader: false },
+}
+
+// ── the world ────────────────────────────────────────────────────────────────
+
+/** The app with every switch on. */
+let app: WorldApp
+let collab: CollabService | undefined
+/** The document system of the files: what it says of who may read them (SRC-6.3). */
+const library = new MemoryConnector('confluence_cloud')
+/** Who asks and may not read the files. */
+let others: Array<{ who: string; person: Person | null; token?: string }> = []
+
+const jobCtx = () => ({ orgId: A, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) })
+
+async function convert(): Promise<void> {
+  const extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
+  const ingest = createIngestHandler(
+    () => ({ objects: app.deps.objects, extractor, config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 }, enabled: () => true, auditSink: w.deps.auditSink }),
+    conversionPlaces(() => 2),
+  )
+  const jobs = (await w.t.admin`select id, payload from jobs where kind = ${INGEST_JOB} and status = 'queued' order by created_at, id`) as Array<{ id: string; payload: Record<string, unknown> }>
+  for (const job of jobs) {
+    await ingest(job.payload, jobCtx())
+    await w.t.admin`update jobs set status = 'done' where id = ${job.id}`
+  }
+}
+
+/** Uploads a file through the routes, as a person. */
+async function add(name: string, bytes: Uint8Array, contentType: string, where: 'org' | 'project'): Promise<string> {
+  const res = await app.call(P.owner, 'POST', where === 'org' ? `${org()}/knowledge` : inProject('/knowledge'), { files: [{ name, contentType, sizeBytes: bytes.byteLength, sha256: sha(bytes) }] })
+  expect([res.status, res.body.error]).toEqual([201, undefined])
+  const sent = res.body.uploads[0] as { fileId: string; objectId: string; url: string; headers: Record<string, string> }
+  expect((await app.fetch(sent.url, { method: 'PUT', headers: { ...sent.headers, 'content-length': String(bytes.byteLength) }, body: bytes })).status).toBe(200)
+  expect((await app.call(P.owner, 'POST', `${org()}/objects/${sent.objectId}/complete`)).status).toBe(200)
+  await app.deps.objects.verify(A, sent.objectId)
+  return sent.fileId
+}
+
+const text = (s: string) => new TextEncoder().encode(s)
+const markdown = (title: string, first: string) => text(`# ${title}\n\n${first}\n\n${SHARED.join('\n\n')}\n`)
+
+beforeAll(async () => {
+  await openSyncWorld('access')
+  const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map(FLAGS.map((f) => [f.key, { enabled: true, percent: 100 }]))), logger: createCapturingLogger().logger })
+  await flags.refresh()
+  app = w.app({ deps: { flags, knowledgeConnectors: depsWith([library]).connectors } })
+  await ensureInternalAgentClient(w.t.db)
+  collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
+  const [slug] = (await w.t.admin`select slug from organizations where id = ${A}`) as Array<{ slug: string }>
+  place.slug = slug!.slug
+  place.connection = Bun.randomUUIDv7()
+  await w.t.db.withOrg(A, (tx) =>
+    insertConnection(tx, app.deps.keys.encryptForOrg, {
+      id: place.connection,
+      kind: 'confluence_cloud',
+      name: 'Library',
+      config: { address: 'https://acme.atlassian.test', credential: 'token', places: [] },
+      credential: { token: 'made-up' },
+      expiresAt: null,
+      problem: null,
+      checkedAt: new Date(w.clock.now),
+      createdBy: P.owner.userId,
+    }),
+  )
+  place.source = await connected({ readersRule: 'source', kind: 'confluence_cloud', name: 'Library', connectionId: place.connection })
+  place.orgSource = await connected({ readersRule: 'source', kind: 'confluence_cloud', name: 'Policies', projectId: null, connectionId: place.connection })
+
+  // the files, as a person would add them, and then as a source has them
+  const plan = wordFile({
+    body: [heading('Falkensee'), p(SAID), ...SHARED.map((s) => p(s)), p(`${run('The form: ')}${wordPicture('r0')}`)].join(''),
+    files: { ...wordRelationships({ r0: 'media/one.png' }), 'word/media/one.png': PNG },
+  })
+  const planId = await add('Falkensee plan.docx', plan, DOCX, 'project')
+  const textId = await add('Falkensee notes.md', markdown('Falkensee notes', SAID), 'text/markdown', 'project')
+  const spareId = await add('Falkensee spare.md', markdown('Falkensee spare', SAID), 'text/markdown', 'project')
+  const heldId = await add('Falkensee staff.md', text(`# Falkensee staff\n\n${SAID} Ask anna.brandtner@web-post.net or j.oezkan@web-post.net.\n`), 'text/markdown', 'project')
+  const policyId = await add('Falkensee policy.md', markdown('Falkensee policy', SAID), 'text/markdown', 'org')
+  open.twin = await add('Depot.md', markdown('Depot', 'The depot stays where it is.'), 'text/markdown', 'project')
+  open.orgTwin = await add('Depots.md', markdown('Depots', 'Every depot stays where it is.'), 'text/markdown', 'org')
+  usePersonalDataSwitch(() => true)
+  useOwnersSwitch(() => true)
+  await convert()
+  const folders = { project: Bun.randomUUIDv7(), org: Bun.randomUUIDv7() }
+  await w.t.admin`insert into knowledge_folders (id, org_id, project_id, name, created_by) values (${folders.project}, ${A}, ${project}, 'Falkensee folder', null), (${folders.org}, ${A}, null, 'Falkensee folder', null)`
+  for (const [id, sourceId, folderId, n] of [
+    [planId, place.source, folders.project, 1],
+    [textId, place.source, folders.project, 2],
+    [policyId, place.orgSource, folders.org, 3],
+    [spareId, place.source, folders.project, 4],
+    [heldId, place.source, folders.project, 5],
+  ] as const) {
+    await w.t.admin`
+      update knowledge_files set source_id = ${sourceId}, external_id = ${`ext-secret-${n}`}, source_url = ${`https://secret.docs.test/${n}`}, source_state = 'current', folder_id = ${folderId}, created_by = null
+      where id = ${id}`
+  }
+  Object.assign(secret, { plan: { id: planId, externalId: 'ext-secret-1' }, text: { id: textId, externalId: 'ext-secret-2' }, spare: { id: spareId, externalId: 'ext-secret-4' }, held: { id: heldId, externalId: 'ext-secret-5' }, policy: { id: policyId, externalId: 'ext-secret-3' }, folder: { id: folders.project, externalId: '' } })
+
+  const [seen] = (await w.t.admin`select pictures->0->>'key' as key from knowledge_versions where file_id = ${planId}`) as Array<{ key: string }>
+  place.picture = seen!.key
+
+  // one page that was read by the server, a described picture, near-copies (../copies/compare-job.ts finds these)
+  await w.t.admin`insert into knowledge_pages (org_id, file_id, version, page, state, text, read_text, confidence) values (${A}, ${planId}, 1, 1, 'read', ${SAID}, ${SAID}, 0.9)`
+  await w.t.admin`insert into knowledge_picture_descriptions (org_id, file_id, picture_key, state, by_agent, description) values (${A}, ${planId}, ${place.picture}, 'proposed', true, ${`The ${WORD} form`})`
+  for (const [a, b] of [
+    [planId, open.twin],
+    [textId, open.twin],
+    [policyId, open.orgTwin],
+  ] as const) {
+    const [first, second] = a < b ? [a, b] : [b, a]
+    await w.t.admin`insert into knowledge_similar_files (org_id, file_id, other_id, agreement) values (${A}, ${first}, ${second}, 95)`
+  }
+
+  // what rests on the restricted file: a requirement, a work item, an open point. The Owner made them before the file had readers
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const spec = await w.t.db.withOrg(
+    A,
+    (tx) => createSpec(tx, sctx, actor, project, { name: 'Parcels', type: 'feature', markdown: { requirements: '# Requirements Document\n\n## Requirement 1: Parcels\n\n### Acceptance Criteria\n\n1. WHEN a parcel arrives THE SYSTEM SHALL write it down\n' } }),
+    { userId: P.owner.userId },
+  )
+  place.requirements = spec.documents.find((d) => d.kind === 'requirements')!.id
+  const made = async (path: string, body: unknown) => {
+    const res = await app.call(P.owner, 'POST', path, body)
+    expect([path, res.status, res.body.error]).toEqual([path, 201, undefined])
+    return res.body
+  }
+  place.item = (await made(inProject('/work-items'), { title: 'Move the depot' })).key
+  const rests = await made(`${org()}/documents/${place.requirements}/sources`, { anchor: '1.1', target: { kind: 'knowledge', fileId: planId, quote: SAID } })
+  await w.t.admin`update knowledge_files set owner_label = 'Falkensee keepers' where id = ${planId}`
+  await made(`${org()}/documents/${place.requirements}/sources/${rests.id}/question`, { question: 'Which June?' })
+  await made(`${org()}/work-items/${place.item}/knowledge-links`, { fileId: planId })
+  secret.link = { id: (await made(`${org()}/documents/${place.requirements}/knowledge-links`, { fileId: planId })).link.id, externalId: '' }
+  await made(`${org()}/work-items/${place.item}/knowledge-links`, { fileId: open.twin })
+  place.openPoint = (await made(inProject('/open-points'), { title: 'Does the depot move?', sides: [{ target: { kind: 'knowledge', fileId: planId, quote: SAID } }, { target: { kind: 'knowledge', fileId: open.twin, quote: SHARED[0] } }] })).point.number
+
+  await made(`${org()}/documents/${place.requirements}/past-versions`, { version: '0.9', datedOn: '2025-03-01', author: 'Ada Example', approvedBy: null, approvedOn: null, meaning: null, fileId: planId, url: null })
+  await made(inProject('/demand-lists'), { name: 'Tender', fileIds: [planId] })
+  await made(`${org()}/standards`, { fileId: policyId })
+  place.chat = (await made(inProject('/agent-chats'), { context: { kind: 'knowledgeFile', fileId: planId } })).chat.id
+  await w.t.admin`
+    insert into spec_document_mentions (id, org_id, project_id, document_id, position, target_kind, target_ref, href)
+    values (${Bun.randomUUIDv7()}, ${A}, ${project}, ${place.requirements}, 0, 'knowledge', ${planId}, ${`/o/${place.slug}/specs/p/SYN/knowledge/${planId}`})`
+  const [stored] = (await w.t.admin`select object_id as id from knowledge_versions where file_id = ${planId}`) as Array<{ id: string }>
+  place.object = stored!.id
+
+  // TRC-2: a later version said it in other words, and nobody has looked at the requirement since
+  await w.t.admin`
+    insert into requirement_source_files (source_id, org_id, project_id, file_id, passage, passage_key, state, changed_at, was, now_file_id, now_version, now_heading_path, now_passage, now_key, now_quote)
+    select id, org_id, project_id, file_id, ${SAID}, ${sha(text('before'))}, 'changed', now(), ${SAID}, file_id, 1, '{}', ${`${SAID} No, in July.`}, ${sha(text('after'))}, ${`${SAID} No, in July.`} from requirement_sources where org_id = ${A} and file_id = ${planId}
+    on conflict (source_id) do update set state = excluded.state, changed_at = excluded.changed_at, was = excluded.was, now_file_id = excluded.now_file_id, now_version = excluded.now_version,
+      now_heading_path = excluded.now_heading_path, now_passage = excluded.now_passage, now_key = excluded.now_key, now_quote = excluded.now_quote`
+
+  // from now on the editor alone may open them there
+  await readBy()
+
+  const at = new Date(w.clock.now)
+  const { token } = await w.t.db.withOrg(A, (tx) =>
+    insertToken(tx, { kind: 'service', userId: null, name: 'script', scopes: ['knowledge:read', 'knowledge:write'], serviceRole: 'admin', createdBy: P.editor.userId, createdAt: at, expiresAt: new Date(at.getTime() + 300 * 86_400_000) }),
+  )
+  others = [
+    { who: 'the organisation’s Owner', person: P.owner },
+    { who: 'an Admin', person: P.admin },
+    { who: 'a viewer', person: P.viewer },
+    { who: 'somebody of another organisation', person: P.outsider },
+    { who: 'a service token of the reader', person: null, token },
+  ]
+}, 180_000)
+
+afterAll(async () => {
+  await collab?.close()
+  await w?.close()
+})
+
+// a new hour for each test: no limit of requests is met
+beforeEach(() => {
+  w.clock.now += 3_601_000
+})
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+
+interface Answer {
+  status: number | string
+  /** The body as text, without what differs from request to request. */
+  said: string
+}
+
+const steady = (s: string) =>
+  s
+    .replace(/"requestId":"[^"]*"/g, '"requestId":""')
+    .replace(/(X-Amz-[A-Za-z]+|expires|signature|sig|token)=[^&"\\]+/gi, '$1=')
+    .replace(/"expiresAt":"[^"]*"/g, '"expiresAt":""')
+
+async function askAs(asker: { person: Person | null; token?: string }, [method, path, body]: Call): Promise<Answer> {
+  const res = await app.call(asker.person, method, path, body, asker.token ? { authorization: `Bearer ${asker.token}` } : {})
+  // a download's address and name stand in the headers
+  const headers = ['location', 'content-disposition'].map((h) => res.headers.get(h) ?? '').join(' ')
+  return { status: res.status, said: steady(`${decodeURIComponent(headers)} ${res.text}`) }
+}
+
+/** What tells of a restricted file in an answer: a sign of it, or its id. */
+const traces = (said: string, but: readonly string[] = []) => [...SIGNS, ...Object.values(secret).map((t) => t.id)].filter((s) => !but.includes(s) && said.toLowerCase().includes(s.toLowerCase()))
+
+/** The restricted files and all that hangs on them, as one value. */
+const kept = async (but: readonly string[] = []) =>
+  JSON.stringify(
+    await w.t.admin`
+      select (select jsonb_agg(to_jsonb(f) - 'updated_at' - ${`{${but.join(',')}}`}::text[] order by f.id) from knowledge_files f where f.id = any(${`{${[secret.plan.id, secret.text.id, secret.spare.id, secret.held.id, secret.policy.id, open.twin].join(',')}}`}::uuid[])) as files,
+        (select jsonb_agg(l order by l.id) from knowledge_links l where l.org_id = ${A}) as links, (select count(*)::int from knowledge_versions where org_id = ${A}) as versions,
+        (select jsonb_agg(d order by d.id) from knowledge_folders d where d.org_id = ${A}) as folders, (select jsonb_agg(s) from knowledge_similar_files s where s.org_id = ${A}) as similar_files,
+        (select jsonb_agg(p) from knowledge_pages p where p.org_id = ${A}) as pages, (select jsonb_agg(p) from knowledge_picture_descriptions p where p.org_id = ${A}) as pictures,
+        (select count(*)::int from requirement_sources where org_id = ${A}) as sources, (select count(*)::int from open_points where org_id = ${A}) as points,
+        (select count(*)::int from spec_suggestions where org_id = ${A}) as suggestions`,
+  )
+
+/** Runs `work` in a world where the restricted files are not there, and what rests on them neither. */
+async function without<T>(work: () => Promise<T>): Promise<T> {
+  const ids = `{${[secret.plan.id, secret.text.id, secret.spare.id, secret.held.id, secret.policy.id].join(',')}}`
+  await w.t.admin`create table access_before as select id, status from knowledge_files where id = any(${ids}::uuid[])`
+  await w.t.admin`update knowledge_files set status = 'deleted' where id = any(${ids}::uuid[])`
+  try {
+    return await work()
+  } finally {
+    await w.t.admin`update knowledge_files f set status = b.status from access_before b where b.id = f.id`
+    await w.t.admin`drop table access_before`
+  }
+}
+
+/** The source was asked a moment ago, or `minutes` ago, and said that the editor alone may open the files. */
+async function readBy(minutes = 0): Promise<void> {
+  await w.t.db.withOrg(A, async (tx) => {
+    for (const [sourceId, ids] of [
+      [place.source, [secret.plan.id, secret.text.id, secret.spare.id, secret.held.id]],
+      [place.orgSource, [secret.policy.id]],
+    ] as const) {
+      const people = await storePrincipals(tx, sourceId, [{ kind: 'person', externalId: 'u-1', address: P.editor.email.toUpperCase(), signIn: null }])
+      await setFileAccess(tx, ids, await readerList(tx, sourceId, [[people.get('u-1')!]]))
+      await noteChecked(tx, ids, new Date(Date.now() - minutes * 60_000))
+    }
+  })
+}
+
+const named = <A>(table: Record<string, Entry<A>>, has: string) => Object.entries(table).filter(([, e]) => has in e)
+
+// ── the tables hold everything ───────────────────────────────────────────────
+
+describe('the tables', () => {
+  test('name every route of the knowledge files, of their connections and of their removal, and no other', () => {
+    expect(Object.keys(ROUTES).sort()).toEqual([...Object.keys(SPECS_KNOWLEDGE_ROUTES), ...Object.keys(KNOWLEDGE_CONNECTION_ROUTES), ...Object.keys(KNOWLEDGE_REMOVAL_ROUTES)].sort())
+  })
+
+  test('name every tool of the MCP server, and no other', () => {
+    expect(Object.keys(TOOLS).sort()).toEqual(Object.keys(SPECS_MCP_TOOLS).sort())
+  })
+
+  test('no tool that takes or answers the id of a knowledge file is left out', () => {
+    const fields = (value: unknown, out: Set<string>): Set<string> => {
+      if (value === null || typeof value !== 'object') return out
+      for (const [key, inner] of Object.entries(value)) {
+        if (key === 'properties') for (const name of Object.keys(inner as object)) out.add(name)
+        fields(inner, out)
+      }
+      return out
+    }
+    const said = (name: string) => {
+      const { input, output } = SPECS_MCP_TOOLS[name as keyof typeof SPECS_MCP_TOOLS]
+      return [input, output].reduce((out, schema) => fields(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }), out), new Set<string>())
+    }
+    const withFiles = Object.keys(TOOLS).filter((name) => ['fileId', 'knowledgeFile', 'knowledgeFolder'].some((f) => said(name).has(f)))
+    expect(withFiles.length).toBeGreaterThan(5)
+    // the note tools' files are notes, and a chat has neither tool; a ticket's files are the project's own
+    expect(withFiles.filter((name) => 'none' in TOOLS[name]!).sort()).toEqual(['create_knowledge_note', 'read_ticket_file', 'read_tracker_item'])
+  })
+})
+
+// ── an hour after the source was asked (SRC-6.3) ─────────────────────────────
+
+describe('an hour after the source was asked, for who could read the files until now', () => {
+  const WRITTEN_BY_THE_CHECK = ['access_state', 'readers_id', 'access_reason', 'access_checked_at']
+  /** What the source does when it is asked. */
+  const lost = () => ({ layers: [[{ kind: 'person' as const, externalId: 'u-2', address: 'somebody.else@fabrikam.test', signIn: null }]] })
+  const silent = () => {
+    throw new ConnectorError('unavailable')
+  }
+  /** A folder's name and a link follow the daily reading, as the names in every list. */
+  const ofFiles = <A>(table: Record<string, Entry<A>>) => named(table, 'about').filter(([, e]) => !['folder', 'link'].includes((e as About<A>).about)) as Array<[string, About<A>]>
+  const nowhere = { id: crypto.randomUUID(), externalId: 'nowhere' }
+
+  /** Asks about one file: as if it was not there, or, when the source is silent, that it could not be asked. */
+  async function aboutOne(ask: (t: Target) => Promise<Answer>, target: Target, late: number | string): Promise<void> {
+    const unknown = await ask(nowhere)
+    const before = await kept(WRITTEN_BY_THE_CHECK)
+    await readBy(61)
+    library.who = lost
+    const got = await ask(target)
+    expect({ ...got, said: got.said.replaceAll(target.id, nowhere.id) }).toEqual(unknown)
+    await readBy(61)
+    library.who = silent
+    const notNow = await ask(target)
+    // what they said themselves may come back
+    expect([[unknown.status, late].includes(notNow.status), notNow.status, traces(notNow.said, [target.id, ...traces(unknown.said)])]).toEqual([true, notNow.status, []])
+    expect(await kept(WRITTEN_BY_THE_CHECK)).toBe(before)
+  }
+  /** What shows several things has no words of the files; their names go with the daily reading. */
+  async function amongOthers(ask: () => Promise<Answer>): Promise<void> {
+    for (const says of [lost, silent]) {
+      await readBy(61)
+      library.who = says
+      const got = await ask()
+      expect([got.status, got.said.toLowerCase().includes(WORD)]).toEqual([got.status, false])
+      expect([200, 'ok', 403, 404, 503]).toContain(got.status)
+    }
+  }
+
+  afterAll(async () => {
+    library.who = null
+    await readBy()
+  })
+
+  for (const [id, { about, ask }] of ofFiles(ROUTES)) test(id, () => aboutOne((t) => askAs({ person: P.editor }, ask(t)), secret[about], 503))
+  for (const [name, { about, ask }] of ofFiles(TOOLS)) test(name, () => aboutOne((t) => callTool(P.editor, name, ask(t)), secret[about], 'unavailable'))
+  for (const [id, entry] of named(ROUTES, 'shows')) test(id, () => amongOthers(() => askAs({ person: P.editor }, (entry as Shows<Call>).shows())))
+  for (const [name, entry] of named(TOOLS, 'shows')) test(name, () => amongOthers(() => callTool(P.editor, name, (entry as Shows<Args>).shows())))
+  for (const [name, entry] of named(TOOLS, 'rests')) test(name, () => amongOthers(() => callTool(P.editor, name, (entry as Rests<Args>).rests())))
+  for (const [what, { ask }] of Object.entries(ELSEWHERE)) test(what, () => amongOthers(() => askAs({ person: P.editor }, ask())))
+})
+
+// ── the routes ───────────────────────────────────────────────────────────────
+
+describe('a route about one file', () => {
+  for (const [id, entry] of named(ROUTES, 'about')) {
+    const { about, ask, reader, names } = entry as About<Call>
+    test(id, async () => {
+      const target = secret[about]
+      const nowhere = { id: crypto.randomUUID(), externalId: 'nowhere' }
+      const before = await kept()
+      for (const other of others) {
+        const got = await askAs(other, ask(target))
+        const unknown = await askAs(other, ask(nowhere))
+        expect({ who: other.who, ...got, said: got.said.replaceAll(target.id, nowhere.id) }).toEqual({ who: other.who, ...unknown })
+        // a source of a connection refuses this for each original, there or not
+        const refused = id.endsWith('deleteFile') ? [401, 403, 404, 409] : [401, 403, 404]
+        expect([other.who, got.status, refused.includes(got.status as number)]).toEqual([other.who, got.status, true])
+      }
+      expect(await kept()).toBe(before)
+
+      const mine = await askAs({ person: P.editor }, ask(target))
+      expect([mine.status, mine.said.slice(0, 300)]).toEqual([reader, expect.any(String)])
+      if (names) expect(traces(mine.said)).not.toEqual([])
+    })
+  }
+})
+
+describe('a route that lists or finds', () => {
+  for (const [id, entry] of named(ROUTES, 'shows')) {
+    const { shows } = entry as Shows<Call>
+    test(id, async () => {
+      const mine = await askAs({ person: P.editor }, shows())
+      expect([mine.status, traces(mine.said).length > 0 || id.includes('sources.list')]).toEqual([200, true])
+      const got = new Map<string, Answer>()
+      for (const other of others) got.set(other.who, await askAs(other, shows()))
+      await without(async () => {
+        for (const other of others) {
+          const gone = await askAs(other, shows())
+          const here = got.get(other.who)!
+          expect([other.who, traces(here.said)]).toEqual([other.who, []])
+          expect({ who: other.who, ...managed(here) }).toEqual({ who: other.who, ...managed(gone) })
+        }
+      })
+    })
+  }
+
+  /** What who manages connections is told of a source besides: how many files there are in all. Nobody else is told. */
+  const managed = (a: Answer): Answer => ({ ...a, said: a.said.replace(/"all":\{"files":\d+,"closed":\d+\}/g, '"all":{}') })
+
+  test('only who manages connections is told how many files a source has in all', async () => {
+    const all = async (person: Person) => ((await app.call(person, 'GET', inProject('/knowledge-sources'))).body.sources as Array<{ id: string; fileCount: number; readers: { all: unknown; you: string } }>).find((s) => s.id === place.source)!
+    // the reader has deleted two above
+    expect(await all(P.owner)).toMatchObject({ fileCount: 0, readers: { all: { files: 2, closed: 0 }, you: 'no_match' } })
+    expect(await all(P.viewer)).toMatchObject({ fileCount: 0, readers: { all: null, you: 'no_match' } })
+    expect(await all(P.editor)).toMatchObject({ fileCount: 2, readers: { all: null, you: 'known' } })
+  })
+})
+
+describe('a route of a source or a connection', () => {
+  for (const [id, entry] of named(ROUTES, 'quiet')) {
+    const { quiet } = entry as Quiet<Call>
+    test(id, async () => {
+      const statuses = new Set<number | string>()
+      for (const other of [...others, { who: 'the reader', person: P.editor }]) {
+        const got = await askAs(other, quiet())
+        statuses.add(got.status)
+        expect([other.who, got.status, traces(got.said)]).toEqual([other.who, got.status, []])
+        expect([other.who, got.said, Number(got.status) < 500]).toEqual([other.who, got.said, true])
+      }
+      // it was not refused to everybody for a reason that has nothing to do with this
+      expect([...statuses].some((s) => s !== 403 && s !== 404)).toBe(true)
+    })
+  }
+})
+
+describe('a route that takes a name', () => {
+  for (const [id, entry] of named(ROUTES, 'taken')) {
+    const { taken, refused } = entry as Taken<Call>
+    test(id, async () => {
+      const before = await kept()
+      for (const other of others.filter((o) => o.person === P.owner || o.person === P.admin || o.token)) {
+        const got = await askAs(other, taken())
+        // the note's route takes no token
+        if (got.status === 401 || got.status === 403) continue
+        expect([other.who, got.status, JSON.parse(got.said).error?.code]).toEqual([other.who, 409, refused])
+        expect([other.who, traces(got.said, ['Falkensee'])]).toEqual([other.who, []])
+        expect(got.said).not.toContain('Falkensee')
+      }
+      expect(await kept()).toBe(before)
+    })
+  }
+})
+
+describe('what rests on a file elsewhere', () => {
+  // the id of a file says nothing, and what rests on it names it
+  let ids: string[] = []
+  beforeAll(() => {
+    ids = Object.values(secret).map((t) => t.id)
+  })
+
+  for (const [what, { ask, reader }] of Object.entries(ELSEWHERE)) {
+    test(what, async () => {
+      for (const other of [...others, ...(reader ? [] : [{ who: 'the reader', person: P.editor }])]) {
+        const got = await askAs(other, ask())
+        expect([other.who, got.status, traces(got.said, ids), Number(got.status) < 500]).toEqual([other.who, got.status, [], true])
+        // the Owner made all of this and may see that it is there
+        if (other.person === P.owner && !what.includes('stored object')) expect(got.status).toBe(200)
+        if (what.includes('stored object')) expect(got.status).toBe(other.token ? 401 : 404)
+      }
+      if (!reader) return
+      const mine = await askAs({ person: P.editor }, ask())
+      // an address of the store has no name in it
+      expect([mine.status, traces(mine.said).length > 0 || what.startsWith('the address')]).toEqual([200, true])
+    })
+  }
+
+  test('what a requirement rests on, as the file said it before and says it now, is in the database for the reader alone', async () => {
+    const words = (person: Person) =>
+      w.t.db.withOrg(A, (tx) => tx.named('test.access.passages')<{ was: string }>`select was from requirement_source_files where org_id = ${A} and file_id = ${secret.plan.id}`, { files: { userId: person.userId } })
+    expect(await words(P.editor)).toEqual([{ was: SAID }])
+    for (const other of [P.owner, P.admin, P.viewer]) expect(await words(other)).toEqual([])
+  })
+
+  test('an export of the organisation has the files that the one who asked for it may read, and says how many it left out', async () => {
+    const exported = async (person: Person) => {
+      const names: string[] = []
+      const notes: string[] = []
+      let rows = ''
+      const ctx = {
+        orgId: A,
+        userId: person.userId,
+        db: w.t.db,
+        deps: { objects: app.deps.objects },
+        signal: new AbortController().signal,
+        count: () => {},
+        note: (_: string, text: string) => notes.push(text),
+        archive: {
+          addStream: async (name: string, body: ReadableStream<Uint8Array>) => {
+            names.push(name)
+            const text = await new Response(body).text()
+            if (name === 'tables/objects.jsonl') rows = text
+          },
+        },
+      } as unknown as ExportPartContext
+      await objectsPart(ctx)
+      await tablesPart(ctx)
+      return { files: names.filter((n) => n.startsWith('objects/')), notes, rows }
+    }
+    const owners = await exported(P.owner)
+    expect(owners.files.map((n) => n.split('-').at(-1))).toEqual(['Depot.md', 'Depots.md'])
+    expect(owners.notes).toEqual([expect.stringMatching(/^knowledge files not included: [345] /)])
+    expect(traces(owners.rows, ids)).toEqual([])
+    expect(owners.rows).toContain('Depot.md')
+    // an Editor cannot ask for one; the rule is the same for everyone
+    const readers = await exported(P.editor)
+    expect(readers.files.length).toBeGreaterThan(owners.files.length)
+    expect([readers.notes, readers.rows.includes('Falkensee')]).toEqual([[], true])
+  })
+})
+
+// ── the tools of an agent ────────────────────────────────────────────────────
+
+interface ToolResult {
+  isError?: boolean
+  structuredContent?: { code?: string }
+  content: unknown[]
+}
+
+/** A tool called in an answer of `person`'s own chat of the project. */
+async function callTool(person: Person, name: string, args: Args): Promise<Answer> {
+  const chatId = Bun.randomUUIDv7()
+  const messageId = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${project}, ${person.userId})`
+  // the project's writing rules count as read (SSK-2.2): test/skill-rules.integration.ts tests those
+  await w.t.admin`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd, skill_reads) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5,
+      (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d where d.project_id = ${project} and d.kind = 'skill' and d.deleted_at is null))`
+  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: person.userId, orgId: A, projectId: project, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
+  const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
+  try {
+    const res = (await client.callTool({ name, arguments: args })) as ToolResult
+    return { status: res.isError ? (res.structuredContent?.code ?? 'error') : 'ok', said: steady(JSON.stringify([res.structuredContent, res.content])) }
+  } finally {
+    await client.close()
+  }
+}
+
+const strangers = () => [
+  { who: 'the organisation’s Owner', person: P.owner },
+  { who: 'a viewer', person: P.viewer },
+]
+
+describe('a tool about one file', () => {
+  for (const [name, entry] of named(TOOLS, 'about')) {
+    const { about, ask, reader, names } = entry as About<Args>
+    test(name, async () => {
+      const target = secret[about]
+      const nowhere = { id: crypto.randomUUID(), externalId: 'nowhere' }
+      const before = await kept()
+      for (const { who, person } of strangers()) {
+        const got = await callTool(person, name, ask(target))
+        const unknown = await callTool(person, name, ask(nowhere))
+        expect({ who, ...got, said: got.said.replaceAll(target.id, nowhere.id) }).toEqual({ who, ...unknown })
+        expect([who, got.status === 'ok']).toEqual([who, false])
+      }
+      expect(await kept()).toBe(before)
+
+      const mine = await callTool(P.editor, name, ask(target))
+      expect([mine.status, mine.said.slice(0, 400)]).toEqual([reader, expect.any(String)])
+      if (names) expect(traces(mine.said)).not.toEqual([])
+    })
+  }
+})
+
+describe('a tool that lists or finds', () => {
+  for (const [name, entry] of named(TOOLS, 'shows')) {
+    const { shows } = entry as Shows<Args>
+    test(name, async () => {
+      const mine = await callTool(P.editor, name, shows())
+      expect([mine.status, traces(mine.said).length > 0]).toEqual(['ok', true])
+      const got = new Map<string, Answer>()
+      for (const { who, person } of strangers()) got.set(who, await callTool(person, name, shows()))
+      await without(async () => {
+        for (const { who, person } of strangers()) {
+          const here = got.get(who)!
+          expect([who, here.status, traces(here.said)]).toEqual([who, 'ok', []])
+          expect({ who, ...here }).toEqual({ who, ...(await callTool(person, name, shows())) })
+        }
+      })
+    })
+  }
+})
+
+describe('a tool that reads what rests on a file', () => {
+  for (const [name, entry] of named(TOOLS, 'rests')) {
+    const { rests } = entry as Rests<Args>
+    test(name, async () => {
+      const mine = await callTool(P.editor, name, rests())
+      expect([mine.status, traces(mine.said).length > 0]).toEqual(['ok', true])
+      for (const { who, person } of strangers()) {
+        const got = await callTool(person, name, rests())
+        expect([who, got.status, traces(got.said)]).toEqual([who, 'ok', []])
+      }
+    })
+  }
+})

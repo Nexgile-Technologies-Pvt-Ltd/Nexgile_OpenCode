@@ -249,6 +249,23 @@ describe("LNG-3: the language of a project's documents", () => {
     expect(await builtIn('steering-tech')).toBe(builtInTemplate('steering-tech'))
   })
 
+  test('the approvals know a document nobody wrote yet in every language, also after the project changed its own', async () => {
+    const projectId = await aProject()
+    for (const language of ['de', 'fr'] as const) {
+      await w.call(P.admin, 'PUT', standard(projectId), { ...GERMAN, language })
+      const { id } = (await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/specs`, { name: `Absturz ${language}`, type: 'bugfix' })).body
+      await w.call(P.admin, 'PUT', standard(projectId), { ...GERMAN, language: 'en' })
+      const seen: Array<[string, boolean | undefined]> = []
+      for (const phase of ['bugfix', 'design', 'tasks']) {
+        const { phases } = (await w.call(P.owner, 'GET', `${org()}/specs/${id}/approvals`)).body as { phases: Array<{ phase: string; starter?: boolean; revision: number }> }
+        const now = phases.find((p) => p.phase === phase)!
+        seen.push([phase, now.starter])
+        expect((await w.call(P.owner, 'POST', `${org()}/specs/${id}/phases/${phase}/approve`, { revision: now.revision })).status).toBe(200)
+      }
+      expect(seen).toEqual([['bugfix', true], ['design', true], ['tasks', true]])
+    }
+  })
+
   test('with stable IDs: the ID, and everything else in French', async () => {
     const projectId = await aProject()
     await w.call(P.owner, 'PUT', standard(projectId), { ...STABLE_ALL, language: 'fr' })
@@ -283,7 +300,7 @@ describe("LNG-3: the language of a project's documents", () => {
 
     expect((await put(P.admin)).status).toBe(200)
     expect((await w.call(P.viewer, 'GET', standard(projectId))).body).toEqual(GERMAN)
-    const data = { project_id: projectId, changed: ['language'], requirement_ids: 'numbered', terminology: false, behaviour_rules: false, language: 'de' }
+    const data = { project_id: projectId, changed: ['language'], requirement_ids: 'numbered', terminology: false, behaviour_rules: false, source_required: false, language: 'de' }
     expect(await activity(projectId)).toEqual([{ actor: P.admin.userId, data }])
     const audit = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.writing_standard.updated' and details->>'project_id' = ${projectId}`) as Array<{ details: Record<string, unknown> }>
     expect(audit.map((row) => row.details)).toEqual([data])

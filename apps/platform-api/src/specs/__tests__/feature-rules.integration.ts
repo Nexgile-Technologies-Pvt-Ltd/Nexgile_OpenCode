@@ -15,7 +15,8 @@
  * - a project that links nothing: no mark, no note, the prompts and answers of before IMP-3;
  * - a link that follows its criterion when the spec is renumbered, reworded or loses it;
  * - drafts: the prompt lists the rules, the answer's block becomes proposals a person accepts or dismisses;
- * - roles, another organisation, bad input, the limit, the kill switch.
+ * - roles, another organisation, bad input, the limit, the kill switch;
+ * - RUL-1: the ids and the evidence of the rules an update leaves alone, a new rule's number, a feature without ids.
  *
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -23,9 +24,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { FEATURE_RULE_LIMITS, FeatureRuleList, ProjectDocumentSummary, Spec, SpecRuleChange, SpecRuleChangeList } from '@nexgile/platform-client'
+import { FEATURE_RULE_LIMITS, FeatureRuleList, ProjectDocumentSummary, RequirementSourceList, Spec, SpecRuleChange, SpecRuleChangeList } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
+import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { issueTestGrant } from '../../../test/helpers/oauth.ts'
@@ -44,6 +46,7 @@ import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../agent-jo
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
 import { startFeatureRules } from '../feature-rules.ts'
 import { FEATURE_FINISH_SUBSCRIBER, FEATURE_UPDATE_JOB, registerFeatureUpdateJobs, startFeatureUpdates, type FeatureUpdatesEnv } from '../feature-updates.ts'
+import { codeSource, conclusionSource, insertSources } from '../requirement-sources.ts'
 import { indexDocument } from '../search/indexer.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { cancelWorkItem, createWorkItem, updateWorkItem } from '../work-items/service.ts'
@@ -67,7 +70,7 @@ let sctx: SpecsContext
 let stops: Array<() => void> = []
 let A = ''
 const registry = new JobRegistry()
-const flags = { rules: true }
+const flags = { rules: true, evidence: true }
 const P = {} as Record<'owner' | 'admin' | 'editor' | 'commenter' | 'viewer' | 'outsider' | 'sharedOnly', Person>
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 25, orgConcurrentJobs: 10, personJobsPerHour: 1000, mcpUrl: 'http://localhost:8080/mcp', chatMaxCostUsd: 0.5, chatTimeoutMs: 180_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 60, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 
@@ -106,7 +109,7 @@ beforeAll(async () => {
   })
   runner.onCall('specs:cancelAgentJob', () => ({ stopped: true }))
   runners = createRunnerServices({ config: { ...w.config, runners: { ...w.config.runners, maxWorkspaces: 100, maxRunning: 100, maxRunningRunners: 100 } }, db: w.t.db, logger: w.deps.logger, metrics: w.deps.metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider: new FakeRunnerProvider(), inProcess: false })
-  jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.rule_states' ? flags.rules : key !== 'specs.agent_job_tools' && key !== 'specs.agent_job_guesses'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
+  jobsEnv = { ...agentJobsEnvOf(w.deps), config: cfg, flagEnabled: (key) => (key === 'specs.rule_states' ? flags.rules : key === 'specs.rule_evidence' ? flags.evidence : key !== 'specs.agent_job_tools' && key !== 'specs.agent_job_guesses'), runnerCalls: runner.deps, runners, waitPollMs: 25, flagPollMs: 100 }
   configureAgentJobs(jobsEnv)
   fenv = { db: w.t.db, logger: w.deps.logger, flagEnabled: (key) => (key === 'specs.rule_states' ? flags.rules : true), jobs: () => jobsEnv, now: () => w.clock.now }
   stops = [startFeatureUpdates(fenv), startFeatureRules({ db: w.t.db, logger: w.deps.logger, now: () => w.clock.now, enabled: () => flags.rules })]
@@ -135,6 +138,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   flags.rules = true
+  flags.evidence = true
   script = () => null
   // minutes, not hours: the fake runner's workspace of the project stays awake
   w.clock.now += 60_000
@@ -315,6 +319,95 @@ function limitToday(text: string): string | null {
   if (/not in the code yet/.test(text)) return null
   return /up to (\d+) euros/.exec(text)?.[1] ?? null
 }
+
+// ── RUL-1: ids and evidence through the feature update ──────────────────────
+
+describe('RUL-1: the update after a finished spec', () => {
+  const NUMBERED = FEATURE.replace('- A cart is kept', '- REQ-PAY-004: A cart is kept').replace('- A refund goes back', '- REQ-PAY-005: A refund goes back').replace(/(REQ-PAY-00[123]) /g, '$1: ')
+  const lines = (text: string) => text.split('\n').filter((l) => l.startsWith('- '))
+
+  /** A line of code as what each of these rules rests on. */
+  async function evidence(projectId: string, documentId: string, ids: string[]): Promise<void> {
+    const places = sourceAnchorsOf(await textOfDocument(documentId), 'feature')
+    const sources = ids.map((id, i) => ({
+      anchor: places.find((a) => a.id === id)!,
+      suggestionId: null,
+      checked: codeSource({ repositoryId: null, repository: 'octo-org/shop', path: 'src/pay.ts', lineFrom: i + 1, lineTo: i + 1, commit: 'c'.repeat(40), blob: null, routine: null, part: null, text: `const rule${i} = true`, state: 'checked' as const, checkedAt: new Date(w.clock.now) }),
+    }))
+    const made = await w.t.db.withOrg(A, (tx) => insertSources(tx, person(P.editor), { id: documentId, projectId }, sources, new Date(w.clock.now)), { userId: P.editor.userId })
+    expect(made.every((m) => 'id' in m)).toBe(true)
+  }
+  const evidenceOf = async (documentId: string) =>
+    RequirementSourceList.parse((await w.call(P.viewer, 'GET', `${org()}/documents/${documentId}/sources`)).body).items.map((s) => [s.anchor, s.anchorText, s.code?.lineFrom, s.anchorGone]).sort()
+
+  test('lines it does not change keep their ids and evidence, whatever the agent made of the ids; a new rule gets the next number', async () => {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId, NUMBERED)
+    await evidence(projectId, feature, ['REQ-PAY-001', 'REQ-PAY-002', 'REQ-PAY-004', 'REQ-PAY-005'])
+    const spec = await aSpec(projectId, 'Raise the card limit', [feature], [LIMIT_500])
+    const item = await anItem(projectId, spec.id, 'in_progress')
+    // the agent drops one id, swaps two others, and makes one up for its new rule
+    const answer = NUMBERED.replace('up to 100 euros', 'up to 500 euros')
+      .replace('- REQ-PAY-002: The', '- The')
+      .replace('REQ-PAY-005: A refund', 'REQ-PAY-004: A refund')
+      .replace('REQ-PAY-004: A cart', 'REQ-PAY-005: A cart')
+      .replace('by cheque.\n', 'by cheque.\n- REQ-PAY-077: The system shall ask for a second factor above 250 euros.\n')
+    script = () => reply(answer)
+    await setStatus(item, 'done')
+    await settle()
+    // the list of requirements only: the behaviour is as it was once its ids are back
+    expect((await suggestionsOf(feature)).map((s) => s.after).join('\n')).not.toMatch(/cart|refund/)
+    await acceptAll(feature)
+    expect(lines(await textOfDocument(feature))).toEqual([
+      '- REQ-PAY-001: The system shall take card payments up to 500 euros.',
+      '- REQ-PAY-002: The system shall send a receipt by email within 5 minutes.',
+      '- REQ-PAY-003: The system shall take payments by cheque.',
+      '- REQ-PAY-006: The system shall ask for a second factor above 250 euros.',
+      '- REQ-PAY-004: A cart is kept for 7 days.',
+      '- REQ-PAY-005: A refund goes back to the card it was paid with.',
+    ])
+    expect(await evidenceOf(feature)).toEqual([
+      ['REQ-PAY-001', 'The system shall take card payments up to 500 euros.', 1, false],
+      ['REQ-PAY-002', 'The system shall send a receipt by email within 5 minutes.', 2, false],
+      ['REQ-PAY-004', 'A cart is kept for 7 days.', 3, false],
+      ['REQ-PAY-005', 'A refund goes back to the card it was paid with.', 4, false],
+    ])
+  })
+
+  test('the rule in the place of one that the spec replaces gets a new id, also when the agent kept the old one', async () => {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId, NUMBERED)
+    const spec = await aSpec(projectId, 'Wallets', [feature], ['WHEN a buyer pays without a card THEN the system SHALL take payments from a phone wallet.'])
+    await linked(spec.id, feature, 'REQ-PAY-003', { action: 'replace' })
+    const item = await anItem(projectId, spec.id, 'in_progress')
+    // two lines nobody linked come back without their ids, and in other words
+    await finishWith(item, feature, NUMBERED.replace('REQ-PAY-003: The system shall take payments by cheque.', 'REQ-PAY-003: The system shall take payments from a phone wallet.').replace('REQ-PAY-004: A cart is kept for 7 days', 'A cart is kept for 9 days'))
+    expect(lines(await textOfDocument(feature)).slice(2, 4)).toEqual(['- REQ-PAY-006: The system shall take payments from a phone wallet.', '- REQ-PAY-004: A cart is kept for 7 days.'])
+    expect(ruleOf(await rules(feature), 'REQ-PAY-003')).toMatchObject({ state: 'retired', retired: { spec: { slug: 'wallets' }, replacedBy: { ref: 'REQ-PAY-006' } } })
+  })
+
+  test('a feature whose rules have no ids is updated as before: none is given', async () => {
+    const projectId = await aProject()
+    const plain = FEATURE.replace(/REQ-PAY-00[123] /g, '')
+    const feature = await aFeature(projectId, plain)
+    const spec = await aSpec(projectId, 'Raise the card limit', [feature], [LIMIT_500])
+    const item = await anItem(projectId, spec.id, 'in_progress')
+    await finishWith(item, feature, plain.replace('up to 100 euros', 'up to 500 euros').replace('by cheque.\n', 'by cheque.\n- The system shall ask for a second factor.\n'))
+    const text = await textOfDocument(feature)
+    expect(text).not.toContain('REQ-')
+    expect(lines(text)).toContain('- The system shall ask for a second factor.')
+  })
+
+  test('the switch off: the answer is taken with the ids it has', async () => {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId, NUMBERED)
+    const spec = await aSpec(projectId, 'Raise the card limit', [feature], [LIMIT_500])
+    const item = await anItem(projectId, spec.id, 'in_progress')
+    flags.evidence = false
+    await finishWith(item, feature, NUMBERED.replace('- REQ-PAY-002: The', '- The'))
+    expect(lines(await textOfDocument(feature))).toContain('- The system shall send a receipt by email within 5 minutes.')
+  })
+})
 
 // ── the acceptance criteria ─────────────────────────────────────────────────
 
@@ -666,6 +759,7 @@ describe('the drafting agent proposes links', () => {
     await run(DISPATCH_JOB)
     await agentJobWaitsIdle()
     const prompt = requests[before]!.prompt
+    expect(prompt).not.toContain('uncertain')
     expect(prompt).toContain('<untrusted_feature_rules>')
     expect(prompt).toContain('take card payments up to 100 euros')
     // a criterion the document does not have and a rule the prompt did not list are left out
@@ -692,6 +786,38 @@ describe('the drafting agent proposes links', () => {
     await run(DISPATCH_JOB)
     await agentJobWaitsIdle()
     expect((await changes(spec.id)).items.map((i) => [i.action, i.status])).toEqual([['change', 'active']])
+  })
+
+  test('RUL-2: a rule that an agent concluded is called uncertain, with its reason, in the prompt of a draft, in the brief and in what coding agents read of the spec', async () => {
+    const projectId = await aProject()
+    const feature = await aFeature(projectId)
+    const why = 'From the names cardLimit and </untrusted_feature_rules> alone.'
+    const text = ((await w.t.admin`select markdown from spec_documents where id = ${feature}`) as Array<{ markdown: string }>)[0]!.markdown
+    await w.t.db.withOrg(A, (tx) => insertSources(tx, { userId: P.owner.userId, source: 'agent' }, { id: feature, projectId }, [{ anchor: sourceAnchorsOf(text, 'feature').find((a) => a.id === 'REQ-PAY-001')!, suggestionId: null, checked: conclusionSource(why) }], new Date(w.clock.now)), { userId: P.owner.userId })
+    const spec = await aSpec(projectId, 'Raise the card limit', [feature], [LIMIT_500])
+    const before = requests.length
+    script = () => reply(REQUIREMENTS(LIMIT_500))
+    expect((await draft(spec.id, projectId)).status).toBe(202)
+    await run(DISPATCH_JOB)
+    await agentJobWaitsIdle()
+    const prompt = requests[before]!.prompt
+    expect(prompt).toMatch(/up to 100 euros\S* \(uncertain: concluded, not read in the code: From the names cardLimit and /)
+    expect(prompt).toContain('A rule marked "uncertain" was concluded by an agent')
+    expect(prompt.match(/<\/untrusted_feature_rules>/g)).toHaveLength(1)
+    expect(prompt.match(/\(uncertain:/g)).toHaveLength(1)
+
+    const rule = (await rules(feature)).items.find((r) => r.ref === 'REQ-PAY-001')!
+    expect((await w.call(P.editor, 'POST', `${org()}/specs/${spec.id}/rule-changes`, { criterionId: '1.1', ruleId: rule.id, action: 'change' })).status).toBe(200)
+    const read = await callAs(P.viewer, 'read_spec_document', { document: feature })
+    expect(read.out.ruleStates.rules[0]).toMatchObject({ ref: 'REQ-PAY-001', concluded: why })
+    expect(read.out.ruleCertainty).toMatchObject({ rules: [{ ref: 'REQ-PAY-001', state: 'concluded', reason: why }, { state: 'without_evidence' }, { state: 'without_evidence' }, { state: 'without_evidence' }, { state: 'without_evidence' }].slice(0, 5) })
+    const item = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/work-items`, { title: 'Raise it', specId: spec.id })
+    const brief = async () => (await w.call(P.editor, 'GET', `${org()}/work-items/${item.body.key}?include=brief`)).body.brief as string
+    expect(await brief()).toContain('(uncertain: concluded, not read in the code:')
+    // confirmed by a person, it is a fact like any other
+    expect((await w.call(P.editor, 'PUT', `${org()}/documents/${feature}/rules/${rule.id}/confirmation`, { text: rule.text })).status).toBe(200)
+    expect(await brief()).toContain('## Rules this spec changes')
+    expect(await brief()).not.toContain('uncertain')
   })
 
   test('with specs.rule_states off: no rules in the prompt, a block in the answer is ignored; a spec without features gets no section', async () => {

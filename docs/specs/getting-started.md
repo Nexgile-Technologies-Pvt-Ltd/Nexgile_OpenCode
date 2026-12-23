@@ -157,11 +157,15 @@ activity it shows these things.
   | --- | --- |
   | Approvals asked of you | Phases that someone asked you to review ([approvals](approvals.md)). You must still be able to approve them, the phase must still be the spec's current one, and you have not approved yet. An entry leaves when you approve, or when the phase is approved or reopened. |
   | Suggestions to decide | Documents with suggestions by other people that you may accept or reject ([suggestions](suggestions.md)). This shows for editors and above. |
+  | Clauses of a contract to deliver | Clauses you answer for that are due within 14 days or overdue, and whose work is not done ([contracts](demands.md#contracts)). |
   | New comments | Documents with open comment threads that you started, wrote in or were mentioned in, where someone else wrote after you last opened or wrote in the thread ([comments](comments.md)). The link opens the newest such thread. |
   | Status proposals to review | Open proposals of **Check against code** ([agent jobs](agent-jobs.md)). The link opens the work items, where you accept or reject them. This shows for editors and above. |
   | Your blocked work items | Work items assigned to you with the status Blocked, with the reason given. |
   | Automation calls waiting for approval | Calls of **Run the agent with a prompt** automations that wait for a person ([automations](automations.md#calls-waiting-on-the-projects-home)), with the automation's name, the tool and "Test run" for a test's. The link opens the run, where you approve or reject. The person the automation runs as sees their runs' calls; Admins and Owners see every one. |
 
+- **Rules of the features.** How many rules of the project's feature documents were read in the code, concluded by the
+  agent, and confirmed by a person ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)). It is there once
+  somebody or the agent said so of a rule.
 - **Continue where you left off.** The last five documents and work items you opened in this project, newest first.
   This list is kept in your browser only, never on the server: another browser or computer starts with an empty one. A
   thing whose page answers that it no longer exists leaves the list.
@@ -233,7 +237,7 @@ with each area of the product instead of one question for all of it.
 | You said | The next step | Its button | It leaves the list when |
 | --- | --- | --- | --- |
 | It stays | Write its documents from its code | **Write its documents** opens the agent panel with the Reverse engineering skill chosen and the area, its folders and its place in the feature tree named | A feature is under the area's folder, its design document (`<folder>-design`) exists, or a Reverse engineering run of that area finished |
-| It is being replaced | List what the old one does, to decide what the new one keeps, changes or drops | **List what it does** opens the agent panel with that request | You dismiss it |
+| It is being replaced | List what the old one does, to decide what the new one keeps, changes or drops | **List what it does** opens the agent panel with that request. Once the area's folder holds features, the button is **Compare old and new** and leads to the [parity plans](parity.md) | A parity plan has the area on its old side: its folder, a folder above it, or the whole old project |
 | It is new | Write its first spec | **Write its first spec** opens the agent panel with that request | A spec is linked to the area's folder or a feature under it, or has the area's name |
 | I do not know yet | None | The home names the area as not decided yet | You answer |
 
@@ -267,6 +271,18 @@ On the project's page, select **New spec** (editors and above), then:
    from a description of the bug (the Bugfix flow).
 3. Optionally describe it, and pick the connected repository it belongs to.
 4. Select **Create spec**. Its page opens with its documents.
+
+In the requirements, **Choose quality targets** asks how fast, how available and how secure the feature has to be and
+writes the answers as criteria with a number ([quality-targets.md](quality-targets.md)).
+
+Does the new system replace one that runs today? **What was measured** under **Features** takes a file with how long it takes
+and how much it works through, and makes targets of it with a margin you choose ([measurements.md](measurements.md)).
+
+The project's page **Topics** goes through what a product of this kind needs an answer to, such as undo, export or support,
+and says which questions no document answers yet ([missing-topics.md](missing-topics.md)).
+
+The project's page **Scope** is where the team says how important each requirement is and what it takes, and sees what fits
+before the date ([scope.md](scope.md)).
 
 The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
 approval", and you can filter it by type and by phase.

@@ -106,14 +106,17 @@ import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
+import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
 import { RepositoryNotRead } from './git-identities.ts'
+import { AgentChatCodeRead } from './specs-code-repositories.ts'
+import { KNOWLEDGE_READ_FILES_MAX, KnowledgeRead } from './knowledge-outline.ts'
 import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_STATUSES, THEME_STATUSES, THEME_TYPES } from './specs-feedback.ts'
 import { ThemeCaseDraft } from './specs-theme-cases.ts'
 import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
-import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef } from './specs-work-items.ts'
-import { SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
 export const AGENT_CHAT_LIMITS = {
@@ -160,14 +163,28 @@ export const AGENT_CHAT_LIMITS = {
   workItemAcceptanceLines: 10,
   workItemAcceptanceLineChars: 300,
   workItemOutOfScopeChars: 1000,
+  /** JSY-1.2: characters of why a proposed work item starts as Blocked. */
+  workItemBlockedReasonChars: 300,
   /** EDT-1: documents one chat's changes list (the first changed first), and one decision goes through. */
   changedDocuments: 200,
   /** AGT-2: characters of the Markdown a new document is proposed with. */
   documentMarkdownChars: 20_000,
+  /**
+   * DSI-1: characters of an API contract the agent drafts; a file taken over from the repository is named, not sent.
+   * And the routes a proposal lists, with the requirements each may name.
+   */
+  contractTextChars: 100_000,
+  contractRoutes: 200,
+  requirementsPerRoute: 20,
   /** AGT-2: top-level sections of that Markdown (each becomes one suggestion when the document is created). */
   sectionsPerDocument: 50,
   /** TRC-1: the sources a proposed document names (its criteria's and sections' files, with their quotes). */
   sourcesPerDocument: 50,
+  /** RUL-1: the pieces of code it names as evidence for its rules, and the characters of their lines in all. */
+  evidencePerDocument: 200,
+  evidenceChars: 200_000,
+  /** RUL-2: the rules whose state it gives: read, or concluded with a reason. */
+  ruleStatesPerDocument: 200,
   /** AGT-2: characters of the label naming what a rename, move or delete is about (a title, an item's key and title). */
   targetLabelChars: 300,
   /** AGT-4: items one question points the agent at (the @ picker's chips and Add to chat). */
@@ -273,7 +290,7 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     /** Where the chip leads: the spec's slug (a spec document), or the project document's name (product, steering or
      * system design). Absent in answers stored before SAG-09 M3. */
     specSlug: z.string().max(100).nullable().optional(),
-    documentName: z.string().max(64).nullable().optional(),
+    documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable().optional(),
     /** The document's kind (`requirements`, `design`, …) and its title, for the chip. */
     documentKind: z.string().max(40),
     title: z.string().max(300),
@@ -284,6 +301,9 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     fileId: Id,
     section: z.string().max(200).nullable(),
     title: z.string().max(300),
+    /** TRC-6: the version that was read and the passage in it (`specs.knowledge.text`). Absent when it was not found, and in answers from before. */
+    version: z.number().int().min(1).optional(),
+    passage: Id.optional(),
   }),
   z.strictObject({
     kind: z.literal('code'),
@@ -292,6 +312,8 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     repository: z.string().max(200),
     path: z.string().max(400),
     line: z.number().int().min(1).max(10_000_000).nullable(),
+    /** RPO-10: the release whose code it is; absent: the default branch's. */
+    release: z.string().max(100).optional(),
     /** The file on GitHub at the commit the turn read (or the default branch when it is not known). */
     url: z.url({ protocol: /^https?$/ }).max(2048),
   }),
@@ -332,6 +354,9 @@ export const AgentChatChange = z.strictObject({
 })
 export type AgentChatChange = z.infer<typeof AgentChatChange>
 
+/** JSY-1.2: the states a proposed item may start in. Done and Canceled are none: such work gets no item. */
+export const PROPOSED_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review'] as const satisfies readonly WorkItemStatus[]
+
 export const AgentChatProposedItem = z.strictObject({
   title: z.string().min(1).max(WORK_ITEM_LIMITS.titleChars),
   purpose: z.string().max(AGENT_CHAT_LIMITS.workItemPurposeChars).optional(),
@@ -339,6 +364,10 @@ export const AgentChatProposedItem = z.strictObject({
   acceptance: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
   outOfScope: z.string().max(AGENT_CHAT_LIMITS.workItemOutOfScopeChars).optional(),
   type: z.enum(WORK_ITEM_TYPES).optional(),
+  /** JSY-1.2: the state it starts in, for work that is under way already (a ticket of another tool); absent: the project's own first one. */
+  status: z.enum(PROPOSED_ITEM_STATUSES).optional(),
+  /** Why, when `status` is `blocked`. */
+  blockedReason: z.string().min(1).max(AGENT_CHAT_LIMITS.workItemBlockedReasonChars).optional(),
   /** GRN-1.3: the project member the person chose to take it (their name as it was when proposed). */
   assignee: z.strictObject({ id: Id, name: z.string().max(200) }).optional(),
   /** BRN-6: the ticket it comes from (an imported Jira issue), stored as WI-7 stores a web address; Create links it to the item. */
@@ -391,7 +420,7 @@ export const AgentChatItemChange = z.strictObject({
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>
 
 /** Every kind of proposal. */
-export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback'] as const
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback', 'contract'] as const
 export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
 
 /** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
@@ -416,7 +445,7 @@ export const AgentChatApplied = z.strictObject({
   suggestionIds: z.array(Id).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   skipped: z.number().int().min(0).max(AGENT_CHAT_LIMITS.sectionsPerDocument).optional(),
   /** TRC-1: a new document: how many of the sources the agent named were not kept (a file changed or deleted since). */
-  sourcesLeft: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument).optional(),
+  sourcesLeft: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument + AGENT_CHAT_LIMITS.evidencePerDocument + AGENT_CHAT_LIMITS.ruleStatesPerDocument).optional(),
   /** Create: the work items made, by id and key. */
   workItems: z.array(z.strictObject({ id: Id, key: z.string().max(40) })).max(AGENT_CHAT_LIMITS.workItemsPerProposal).optional(),
   /**
@@ -435,6 +464,8 @@ export const AgentChatApplied = z.strictObject({
   theme: z.strictObject({ id: Id, number: z.number().int().min(1) }).optional(),
   /** FB-3: a merge: how many feedback items and quotes moved. */
   moved: z.strictObject({ items: z.number().int().min(0), quotes: z.number().int().min(0) }).optional(),
+  /** DSI-1: the API contract a `contract` proposal made, and where its page is. */
+  contract: z.strictObject({ id: Id, specSlug: z.string().max(100), name: z.string().max(CONTRACT_LIMITS.nameChars) }).optional(),
   /** AGT-2: the document, spec or knowledge note a `document` proposal created, and where its page is. */
   created: z
     .strictObject({
@@ -500,6 +531,9 @@ export const AgentChatFeedbackChange = z.discriminatedUnion('tool', [
 ])
 export type AgentChatFeedbackChange = z.infer<typeof AgentChatFeedbackChange>
 
+/** DSI-1: a route of a contract (`GET /orders/{id}`, `sends orders.created`) and the requirements it is for (`1.2`). */
+const ContractRouteRequirements = z.strictObject({ route: z.string().min(1).max(1000), requirements: z.array(z.string().min(1).max(64)).max(50) })
+
 export const AgentChatProposal = z.discriminatedUnion('kind', [
   z.strictObject({
     /** `p1`, `p2`, … in the answer's order. */
@@ -553,6 +587,10 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
     /** TRC-1: how many sources the agent named for its text; they go with the suggestions that **Create** makes. */
     sourceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.sourcesPerDocument).optional(),
+    /** RUL-1: how many pieces of code it named as evidence; they go with the suggestions as its sources do. */
+    evidenceCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.evidencePerDocument).optional(),
+    /** RUL-2: how many of its rules the agent concluded: no line of code says them, so they are looked at first. */
+    concludedCount: z.number().int().min(1).max(AGENT_CHAT_LIMITS.ruleStatesPerDocument).optional(),
     applied: AgentChatApplied.nullable(),
   }),
   z.strictObject({
@@ -635,6 +673,27 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     change: AgentChatFeedbackChange,
     /** Why the agent proposes it (its words), or null. */
     reason: z.string().max(4000).nullable(),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * DSI-1: an API contract for a spec, drafted from its requirements (`text`) or taken over from an API file of a
+     * connected repository (`repository`; **Create** reads the file then, and writes the requirements of `takenOver`
+     * into it). Nothing is added to the spec before the person presses Create.
+     */
+    kind: z.literal('contract'),
+    summary: z.string().max(300),
+    spec: z.strictObject({ id: Id, slug: z.string().max(100), title: z.string().max(300) }),
+    name: z.string().max(CONTRACT_LIMITS.nameChars),
+    format: ContractFormatSchema,
+    text: z.string().max(AGENT_CHAT_LIMITS.contractTextChars * 2).nullable(),
+    repository: z.strictObject({ repositoryId: Id, fullName: z.string().max(512), path: z.string().max(CONTRACT_LIMITS.pathChars) }).nullable(),
+    /** The requirements to write into a file taken over, by route. */
+    takenOver: z.array(ContractRouteRequirements).max(AGENT_CHAT_LIMITS.contractRoutes).optional(),
+    /** The file's first routes with the requirements each names, and how many routes it has in all. */
+    routes: z.array(ContractRouteRequirements).max(AGENT_CHAT_LIMITS.contractRoutes),
+    routeCount: z.number().int().min(0),
     applied: AgentChatApplied.nullable(),
   }),
 ])
@@ -724,7 +783,7 @@ export const AgentChatMessageReference = z.discriminatedUnion('kind', [
     /** A spec document's spec, and where its page is; a project document's name (product, steering, system design). */
     specId: Id.nullable(),
     specSlug: z.string().max(100).nullable(),
-    documentName: z.string().max(64).nullable(),
+    documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
     passage: z.strictObject({ quote: z.string().max(AGENT_CHAT_LIMITS.passageQuoteChars), chars: z.number().int().min(1) }).nullable(),
   }),
   z.strictObject({ kind: z.literal('workItem'), id: Id, key: z.string().regex(WORK_ITEM_KEY_PATTERN), title: z.string().max(300) }),
@@ -745,7 +804,7 @@ export const AgentChatAttachment = z.strictObject({
   status: z.enum(AGENT_CHAT_ATTACHMENT_STATUSES),
   /**
    * Why it is `refused` (`upload_rejected`, `secret_in_attachment`) or `failed` (`timeout`, `too_large`,
-   * `convert_error`); null otherwise.
+   * `convert_error`, `needs_password`, `rights_protected`); null otherwise.
    */
   reason: z.string().max(40).nullable(),
   /** An image's size in pixels, when its header says. */
@@ -847,7 +906,7 @@ export const AgentChatTurnChange = z.strictObject({
   specName: z.string().max(200).nullable(),
   kind: SpecDocumentKindSchema,
   /** A project document's name (its file); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: z.string().max(200),
   suggestions: z.number().int().min(0),
   comments: z.number().int().min(0),
@@ -916,7 +975,14 @@ export const AgentChatMessage = z.strictObject({
    * BRN-4: the project's repositories this answer did not read, because the organisation lets the agent read only the
    * repositories the person can open on GitHub (with why). Absent when it read every one (and on questions).
    */
-  repositoriesNotRead: z.array(RepositoryNotRead).max(20).optional(),
+  repositoriesNotRead: z.array(RepositoryNotRead).max(1000).optional(),
+  /**
+   * RPO-5.1: an answer of a project with repositories that are opened on demand: how many were in the agent's folder,
+   * how many it could open, and the ones it opened. Absent for a project without any (and on questions).
+   */
+  codeRead: AgentChatCodeRead.optional(),
+  /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
+  knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /**
    * GRN-7: a question sent with **Plan first**, and the answer to it: that turn read only. Absent on any other message
    * (the answers to a plan's card are not: their turn may write).
@@ -1139,6 +1205,8 @@ export const AgentChatDeltaEvent = z.strictObject({
   /** Where `text` starts in the answer (0 after a reconnect: the whole text so far). */
   offset: z.number().int().min(0),
   text: z.string().max(AGENT_CHAT_LIMITS.textChars),
+  /** RPO-5.1: what the answer read of the code so far, when that changed (the text may then be ''). */
+  codeRead: AgentChatCodeRead.optional(),
 })
 export type AgentChatDeltaEvent = z.infer<typeof AgentChatDeltaEvent>
 export const AgentChatDoneEvent = z.strictObject({ message: AgentChatMessage })
@@ -1153,7 +1221,7 @@ export const AgentChatChangedDocument = z.strictObject({
   specName: z.string().max(200).nullable(),
   kind: SpecDocumentKindSchema,
   /** A project document's name (its file); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: z.string().max(200),
   /** Approved (SPC-07): a decision there may be refused with `document_locked`. */
   locked: z.boolean(),
@@ -1580,3 +1648,17 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     scope: 'org',
   }),
 } as const
+
+/**
+ * REG-4: the questions of a chat's cards that a person skipped or left out, in the order they were asked. A card that
+ * still waits for its answers, and one that a later message closed without them, holds none: nobody passed over them.
+ */
+export function unansweredQuestions(messages: ReadonlyArray<{ id: string; questions?: readonly AgentChatQuestion[] | null | undefined; answers?: AgentChatAnswers | null | undefined }>): AgentChatQuestion[] {
+  const given = new Map(messages.flatMap((m) => (m.answers ? [[m.answers.messageId, m.answers] as const] : [])))
+  return messages.flatMap((m) => {
+    const answers = given.get(m.id)
+    if (!m.questions || !answers) return []
+    const answered = new Set(answers.answers.map((a) => a.questionId))
+    return m.questions.filter((q) => !answered.has(q.id))
+  })
+}

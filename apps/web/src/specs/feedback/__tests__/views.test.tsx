@@ -32,6 +32,7 @@ function inbox(o: Partial<FeedbackInboxViewProps> = {}) {
       filters={NO_FILTERS}
       themes={[theme(1)]}
       list={{ status: 'ready', items: [summary(1), summary(2, { status: 'triaged', theme: { id: theme(1).id, key: 'THM-1', title: 'Theme 1' }, source: 'api' })], next: null, problem: null, more: false }}
+      canSend
       canTriage
       selected={new Set()}
       now={NOW}
@@ -53,6 +54,11 @@ function itemView(o: Partial<FeedbackItemViewProps> & { item?: FeedbackItem } = 
 }
 
 const suggest = (o: Partial<SuggestState> = {}): SuggestState => ({ job: job(1, { status: 'succeeded' }), proposals: [], busy: false, deciding: new Set(), problem: null, ...o })
+
+test('RPL-9: New feedback is there, unless the system of the project was switched off', () => {
+  expect(inbox({ canTriage: false })).toContain('data-new-feedback-open')
+  expect(inbox({ canTriage: false, canSend: false })).not.toContain('data-new-feedback-open')
+})
 
 describe('text from outside the organisation is text', () => {
   test("an item's title, text, sender and metadata never become markup", () => {

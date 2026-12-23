@@ -5,8 +5,8 @@
  * all (`bun run admin knowledge reconvert`, docs/runbooks/specs-knowledge.md).
  *
  * - **Which files**: the `ready` files whose current version an older converter read, or one from before the version was
- *   kept. Not images (their text is their name and description) and not notes written in the editor (their text is
- *   their document's).
+ *   kept. Not notes written in the editor (their text is their document's). An image is not converted: since DRD-5 the
+ *   text in it is read (`knowledge.recognise`), so one from before that gets its page and the job.
  * - **One run** takes up to `RECONVERT_BATCH` files in the order of their ids, stops after `RECONVERT_RUN_MS`, and
  *   queues the next run in the same organisation while files are left. A run waits for a conversion place like an
  *   upload does (`ingest.ts`), and one instance runs one at a time, so that uploads and other jobs go on.
@@ -25,12 +25,16 @@
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { orgIdForSlug } from '../beta/allowlist.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { Counter } from '../observability/metrics.ts'
+import { nameLeftOut } from './attachments.ts'
 import { ExtractError, type ExtractResult } from './extractor.ts'
-import { readAll, storeConversion, SWITCH_OFF_WAIT_MS, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { IMAGE_PAGE } from './file-pages.ts'
+import { findingOf, hideInFile, recordHidden, refusesSecretFiles, SecretsRefused } from './hide-secrets.ts'
+import { LARGE_FILE_BYTES, readAll, storeConversion, SWITCH_OFF_WAIT_MS, withPages, withRecognised, type ConversionPlaces, type IngestDeps } from './ingest.ts'
+import { readAgain, storedLimit } from './long-files.ts'
+import { isKnowledgeImageType } from './limits.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
 import { listFound } from './personal-data/store.ts'
 import { enqueueReconvert, INGEST_MAX_ATTEMPTS, RECONVERT_JOB } from './queue.ts'
@@ -53,7 +57,7 @@ export const RECONVERT_FILE_MS = 1000
 const FIRST_ID = '00000000-0000-0000-0000-000000000000'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'auditSink'> {
+export interface ReconvertDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'scans' | 'auditSink' | 'long'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
   metrics?: {
@@ -75,16 +79,17 @@ interface Candidate {
   version: number
   objectId: string
   contentType: string
+  sizeBytes: number
 }
 
 /** The files the job takes, for a query with `knowledge_files f` and its current `knowledge_versions v`. */
 const toReadAgain = (tx: Pick<Tx, 'fragment'>) => tx.fragment`
-  f.status = 'ready' and f.document_id is null and v.content_type not like 'image/%' and coalesce(v.converter_version, 0) < ${KNOWLEDGE_CONVERTER_VERSION}`
+  f.status = 'ready' and f.document_id is null and coalesce(v.converter_version, 0) < ${KNOWLEDGE_CONVERTER_VERSION}`
 
 /** The next of them after `after`, in the order of their ids. */
 async function candidates(tx: OrgTx, after: string, limit: number): Promise<Candidate[]> {
   return tx.named('knowledge.reconvert.next')<Candidate>`
-    select f.id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType"
+    select f.id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes"
     from knowledge_files f join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
     where f.org_id = ${tx.orgId} and f.id > ${after}::uuid and ${toReadAgain(tx)}
     order by f.id limit ${limit}`
@@ -136,7 +141,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     const counts: ReconvertCounts = { converted: 0, kept: 0, skipped: 0, postponed: 0 }
 
     const again = async (next: Payload, waitMs: number): Promise<void> => {
-      await ctx.db.withOrg(orgId, (tx) => enqueueReconvert(tx, { orgId, ...next, ...(waitMs > 0 ? { runAt: new Date(ctx.now().getTime() + waitMs) } : {}) }), { name: 'knowledge.reconvert.again' })
+      await ctx.db.withOrg(orgId, (tx) => enqueueReconvert(tx, { orgId, ...next, ...(waitMs > 0 ? { runAt: new Date(ctx.now().getTime() + waitMs) } : {}) }), { name: 'knowledge.reconvert.again', files: 'platform' })
     }
     const wait = async (reason: 'switch_off' | 'busy', waitMs: number): Promise<ReconvertRun> => {
       await again({ after, tries }, waitMs)
@@ -149,7 +154,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
     running = true
     const started = performance.now()
     try {
-      const files = await ctx.db.withOrg(orgId, (tx) => candidates(tx, after, batch), { name: 'knowledge.reconvert.next' })
+      const files = await ctx.db.withOrg(orgId, (tx) => candidates(tx, after, batch), { name: 'knowledge.reconvert.next', files: 'platform' })
       let reached = after
       /** The last file before the ones in a row that could not be read. */
       let resumeAt = after
@@ -186,7 +191,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         return finish('continues')
       }
       // Stopped, or at the end of the list: are any left that could not be read?
-      const left = stopped || (await ctx.db.withOrg(orgId, (tx) => candidates(tx, FIRST_ID, 1), { name: 'knowledge.reconvert.next' })).length > 0
+      const left = stopped || (await ctx.db.withOrg(orgId, (tx) => candidates(tx, FIRST_ID, 1), { name: 'knowledge.reconvert.next', files: 'platform' })).length > 0
       if (!left) return finish('finished')
       const failed = progress ? 1 : tries + 1
       if (failed >= RECONVERT_TRIES) {
@@ -202,11 +207,12 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
 
   async function one(d: ReconvertDeps, ctx: ReconvertContext, orgId: string, file: Candidate): Promise<ReconvertResult> {
     const fields = { file_id: file.fileId, version: file.version }
+    if (isKnowledgeImageType(file.contentType)) return image(d, ctx, orgId, file)
     let read: ExtractResult
-    const release = await places.take()
+    const release = await places.take({ large: file.sizeBytes > LARGE_FILE_BYTES })
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), d.config.fileMaxBytes)
-      read = await d.extractor.extract(bytes, file.contentType, { signal: ctx.signal })
+      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d), file.sizeBytes)
+      read = await readAgain(d, orgId, bytes, file.contentType, ctx.signal)
     } catch (err) {
       if (err instanceof ExtractError) return keep(ctx, orgId, file, { reason: err.reason })
       ctx.signal.throwIfAborted()
@@ -219,33 +225,63 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
       ctx.log.warn('The extract service is older than this API: deploy it first', { event: 'knowledge.reconvert_postponed', ...fields, error: 'older_converter' })
       return 'postponed'
     }
-    const { markdown } = read
-    const finding = findSecretsInContent(markdown)[0]
-    if (finding) return keep(ctx, orgId, file, { reason: 'refused', rule: finding.rule, line: finding.line ?? 0 })
+    // DRD-9: a line that only the improved converter reads can look like a secret
+    const own = hideInFile(read)
+    if (own.refuse) return keep(ctx, orgId, file, { reason: 'refused', ...own.refuse })
 
     const stored = await ctx.db.withOrg(
       orgId,
       async (tx) => {
         const now = await lockUnchanged(tx, file)
         if (!now) return null
-        const done = await storeConversion(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId }, read)
+        const before = parseReadingReport(now.report)
+        const hiddenBefore = before.find((note) => note.code === 'hidden_lines')
+        // a file that was read before the organisation asked for that keeps being read
+        if (own.hidden[0] && !hiddenBefore && (await refusesSecretFiles(tx))) throw new SecretsRefused(findingOf(own.hidden[0]))
+        const done = await storeConversion(tx, { fileId: file.fileId, version: file.version, projectId: now.projectId, contentType: file.contentType }, { ...own.read, hidden: own.hidden }, d.scans)
         // DSI-6: what only the improved converter reads (a table, a text box) can hold personal data nobody knew of
-        if (read.personalData && personalDataOn(orgId) && (now.personalData === null || now.personalData === 'clear' || now.personalData === 'unread')) {
-          await listFound(tx, d.auditSink, { fileId: file.fileId, version: file.version }, lookedFor(await personalDataPolicy(tx), read.personalData), RECONVERT_JOB)
+        const found = withRecognised(read.personalData, done.recognised)
+        if (found && personalDataOn(orgId) && (now.personalData === null || now.personalData === 'clear' || now.personalData === 'unread')) {
+          await listFound(tx, d.auditSink, { fileId: file.fileId, version: file.version }, lookedFor(await personalDataPolicy(tx), found), RECONVERT_JOB)
         }
-        return { ...done, before: parseReadingReport(now.report) }
+        const hiddenNow = done.report.find((note) => note.code === 'hidden_lines')
+        if (hiddenNow && hiddenNow.places.join() !== hiddenBefore?.places.join()) await recordHidden(tx, d.auditSink, { fileId: file.fileId, version: file.version }, own.hidden, RECONVERT_JOB)
+        // DRD-11: the attached files that did not fit are not read again, so their note stays (one a person deleted would come back)
+        const leftOut = before.find((note) => note.code === 'attachments_left_out')
+        if (leftOut) await nameLeftOut(tx, file.fileId, file.version, leftOut.places)
+        return { ...done, before }
       },
-      { name: 'knowledge.reconvert.store' },
-    )
+      { name: 'knowledge.reconvert.store', files: 'platform' },
+    ).catch((err: unknown) => {
+      if (err instanceof SecretsRefused) return err.finding
+      throw err
+    })
     if (!stored) return 'skipped'
+    if ('rule' in stored) return keep(ctx, orgId, file, { reason: 'refused', ...stored })
     // each code once a file: the ones its first reading did not count
     for (const note of stored.report) if (!stored.before.some((n) => n.code === note.code)) get().metrics?.notes.inc({ code: note.code })
-    ctx.log.debug('Knowledge file read again', { event: 'knowledge.reconverted', ...fields, chars: markdown.length, chunks: stored.chunks, reading_notes: stored.report.map((n) => n.code) })
+    ctx.log.debug('Knowledge file read again', { event: 'knowledge.reconverted', ...fields, chars: stored.chars, chunks: stored.chunks, reading_notes: stored.report.map((n) => n.code) })
     return 'converted'
   }
 
+  /** Its text is its name and description; the text in it is for `knowledge.recognise` to read, once. */
+  async function image(d: ReconvertDeps, ctx: ReconvertContext, orgId: string, file: Candidate): Promise<ReconvertResult> {
+    const stored = await ctx.db.withOrg(
+      orgId,
+      async (tx) => {
+        const now = await lockUnchanged(tx, file)
+        if (!now) return false
+        const { report } = await withPages(tx, d.scans, file, { own: '', report: [], pages: IMAGE_PAGE })
+        await storeReadingReport(tx, { fileId: file.fileId, version: file.version, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION })
+        return true
+      },
+      { name: 'knowledge.reconvert.image', files: 'platform' },
+    )
+    return stored ? 'converted' : 'skipped'
+  }
+
   /** The file keeps its text; its report says that it could not be read again. */
-  async function keep(ctx: ReconvertContext, orgId: string, file: Candidate, why: { reason: string; rule?: string; line?: number }): Promise<ReconvertResult> {
+  async function keep(ctx: ReconvertContext, orgId: string, file: Candidate, why: { reason: string; rule?: string; line?: number; page?: number }): Promise<ReconvertResult> {
     const note: KnowledgeReadingNote = { code: 'reconvert_failed', count: 1, places: [] }
     const kept = await ctx.db.withOrg(
       orgId,
@@ -256,7 +292,7 @@ export function createReconvertHandler(deps: ReconvertDeps | (() => ReconvertDep
         await storeReadingReport(tx, { fileId: file.fileId, version: file.version, report, converterVersion: KNOWLEDGE_CONVERTER_VERSION })
         return true
       },
-      { name: 'knowledge.reconvert.keep' },
+      { name: 'knowledge.reconvert.keep', files: 'platform' },
     )
     if (!kept) return 'skipped'
     get().metrics?.notes.inc({ code: note.code })
@@ -329,7 +365,7 @@ export async function startReconvert(db: Db, plan: ReconvertPlan, now: Date): Pr
         await enqueueReconvert(tx, { orgId, after: FIRST_ID, tries: 0, runAt })
         return true
       },
-      { name: 'knowledge.reconvert.start' },
+      { name: 'knowledge.reconvert.start', files: 'platform' },
     )
     if (queued) started += 1
     before += files

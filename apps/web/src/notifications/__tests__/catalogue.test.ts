@@ -6,8 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC } from '@nexgile/platform-client'
-import { descriptionKeyOf, isEmailOnly, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
+import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { descriptionKeyOf, detailOf, isEmailOnly, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 
@@ -35,8 +35,8 @@ describe('the catalogue and its words', () => {
     }
   })
 
-  test('invitation.received and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
-    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'org.deletion_scheduled'])
+  test('invitation.received, guest.invitation_received (SGN-2) and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
+    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'guest.invitation_received', 'org.deletion_scheduled'])
     expect(notificationTypeInfo('api_token.expiring')?.mandatory).toBe(true)
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })
@@ -77,5 +77,47 @@ describe('subjectOf', () => {
     expect(subjectOf(null)).toBeNull()
     // Markup is kept as text; React and the Notification API never read it as HTML
     expect(subjectOf({ title: '<img src=x onerror=alert(1)>' })).toBe('<img src=x onerror=alert(1)>')
+  })
+})
+
+describe('detailOf (SGN-8)', () => {
+  const words = { somebody: 'somebody', locale: 'en' }
+  const said = (type: string, payload: unknown) => detailOf({ type, payload }, words)
+
+  test('why a request came: the person is its deputy', () => {
+    expect(said('specs.review.requested', { title: 'Payments', standsInFor: ' Kim ' })).toEqual({ key: 'web.notifications.inbox.standsInFor', values: { name: 'Kim' } })
+    expect(said('specs.open_point.due', { standsInFor: null })!.values).toEqual({ name: 'somebody' })
+    for (const payload of [null, 'x', {}, { title: 'Payments' }]) expect(said('specs.review.requested', payload)).toBeNull()
+  })
+
+  test('what became of a deputy, with the other person and the days as they are written', () => {
+    const payload = { kind: 'set', you: 'deputy', personName: 'Kim', deputyName: 'Dana', actorName: 'Olivia', from: '2027-01-05', until: '2027-01-25' }
+    expect(said('specs.deputy.changed', payload)).toEqual({ key: 'web.notifications.email.specs.deputy.deputy.set.subject', values: { name: 'Kim', from: 'Jan 5, 2027', until: 'Jan 25, 2027' } })
+    for (const you of ['deputy', 'person'] as const) {
+      for (const kind of ['set', 'changed', 'ended']) {
+        const detail = said('specs.deputy.changed', { ...payload, you, kind })!
+        expect(detail.values.name).toBe(you === 'deputy' ? 'Kim' : 'Dana')
+        expect(Object.hasOwn(en, detail.key)).toBe(true)
+      }
+    }
+    // a newer server's words, or days that are none
+    expect(said('specs.deputy.changed', { ...payload, kind: 'moved' })).toBeNull()
+    expect(said('specs.deputy.changed', { ...payload, from: 'soon' })!.values.from).toBe('')
+  })
+})
+
+describe('detailOf (RPO-7.3)', () => {
+  const said = (type: string, payload: unknown) => detailOf({ type: `specs.recovery_run.${type}`, payload }, { somebody: 'somebody', locale: 'en' })
+
+  test('what a long recovery run has, or waits for', () => {
+    expect(said('areas_ready', { areas: 1, documents: 3, questions: 2, name: 'src/billing' })).toEqual({ key: 'web.notifications.inbox.recoveryReady', values: { count: 3, questions: 2 } })
+    expect(said('budget_low', { spentUsd: 41.004, budgetUsd: 50 })).toEqual({ key: 'web.notifications.inbox.recoveryBudget', values: { spent: '$41.00', budget: '$50.00' } })
+    expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 2 })).toEqual({ key: 'web.notifications.inbox.recoveryEnded', values: { count: 2 } })
+    expect(said('ended', { state: 'done', done: 4, failed: 0, documents: 0 })).toBeNull()
+    for (const reason of RECOVERY_PAUSES) expect(Object.hasOwn(en, said('paused', { reason })!.key)).toBe(true)
+  })
+
+  test('a newer server, or a payload without what it needs, shows only the title', () => {
+    for (const [type, payload] of [['paused', { reason: 'constructor' }], ['paused', {}], ['budget_low', { spentUsd: '4' }], ['areas_ready', {}], ['moved', { documents: 2 }]] as const) expect(said(type, payload)).toBeNull()
   })
 })

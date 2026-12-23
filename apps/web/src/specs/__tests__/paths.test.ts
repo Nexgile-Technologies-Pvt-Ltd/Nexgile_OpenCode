@@ -4,12 +4,21 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, automationRunPath, automationsPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, mergePath, measurementsPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
     ['', { page: 'home' }],
     ['new', { page: 'newProject' }],
+    ['new-programme', { page: 'newProgramme' }],
+    ['TAX/programme', { page: 'programme', key: 'TAX' }],
+    ['TAX/programme/x', { page: 'notFound' }],
+    ['TAX/programme/releases', { page: 'programmeReleases', key: 'TAX' }],
+    ['TAX/programme/releases/01A2273D-97a2-7000-9e62-918f72541c90', { page: 'programmeRelease', key: 'TAX', releaseId: '01a2273d-97a2-7000-9e62-918f72541c90' }],
+    ['TAX/programme/releases/new', { page: 'notFound' }],
+    ['TAX/programme/weeks', { page: 'programmeWeeks', key: 'TAX' }],
+    ['TAX/programme/weeks/01a2273d-97a2-7000-9e62-918f72541c90', { page: 'programmeWeek', key: 'TAX', weekId: '01a2273d-97a2-7000-9e62-918f72541c90' }],
+    ['TAX/programme/weeks/01a2273d-97a2-7000-9e62-918f72541c90/x', { page: 'notFound' }],
     ['NEX', { page: 'project', key: 'NEX' }],
     ['NC', { page: 'project', key: 'NC' }],
     ['NEX/settings', { page: 'settings', key: 'NEX', tab: null }],
@@ -22,6 +31,19 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/templates', { page: 'settings', key: 'NEX', tab: 'templates' }],
     ['NEX/settings/terms', { page: 'settings', key: 'NEX', tab: 'terms' }],
     ['NEX/settings/urgent-fixes', { page: 'settings', key: 'NEX', tab: 'urgent-fixes' }],
+    // SGN-5: the project's requests to and from others, and one by its id
+    ['NEX/settings/requests', { page: 'settings', key: 'NEX', tab: 'requests' }],
+    ['NEX/requests', { page: 'projectRequests', key: 'NEX' }],
+    ['NEX/requests/00000000-0000-4000-8000-00000000ABCD', { page: 'projectRequest', key: 'NEX', requestId: '00000000-0000-4000-8000-00000000abcd' }],
+    ['NEX/requests/NEX-R1', { page: 'notFound' }],
+    ['NEX/requests/00000000-0000-4000-8000-00000000abcd/more', { page: 'notFound' }],
+    // TRC-2: the sources to check of the project's documents
+    ['NEX/sources-to-check', { page: 'sourcesToCheck', key: 'NEX' }],
+    ['NEX/sources-to-check/1', { page: 'notFound' }],
+    ['NEX/questions', { page: 'sourceQuestions', key: 'NEX' }],
+    ['NEX/questions/1', { page: 'notFound' }],
+    ['NEX/requirements-without-source', { page: 'requirementsWithoutSource', key: 'NEX' }],
+    ['NEX/requirements-without-source/1', { page: 'notFound' }],
     // IMP-5: the project's urgent fixes, and one by its id
     ['NEX/urgent-fixes', { page: 'urgentFixes', key: 'NEX' }],
     ['NEX/urgent-fixes/00000000-0000-4000-8000-00000000ABCD', { page: 'urgentFix', key: 'NEX', fixId: '00000000-0000-4000-8000-00000000abcd' }],
@@ -31,6 +53,9 @@ describe('matchSpecsRoute', () => {
     ['NEX/s/dark-mode-toggle/requirements', { page: 'spec', key: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements' }],
     ['NEX/s/login-bug/bugfix', { page: 'spec', key: 'NEX', specSlug: 'login-bug', documentKind: 'bugfix' }],
     ['NEX/s/demo/tasks', { page: 'spec', key: 'NEX', specSlug: 'demo', documentKind: 'tasks' }],
+    // IMP-1: what a spec touches
+    ['NEX/s/demo/impact', { page: 'specImpact', key: 'NEX', specSlug: 'demo' }],
+    ['NEX/s/demo/impact/x', { page: 'notFound' }],
     ['NEX/items', { page: 'items', key: 'NEX' }],
     ['NEX/items/board', { page: 'items', key: 'NEX', view: 'board' }],
     ['NEX/items/roadmap', { page: 'items', key: 'NEX', view: 'roadmap' }],
@@ -46,6 +71,9 @@ describe('matchSpecsRoute', () => {
     // DOC-1: the project's features, and one by its name
     ['NEX/features', { page: 'features', key: 'NEX' }],
     ['NEX/features/saved-cards', { page: 'feature', key: 'NEX', name: 'saved-cards' }],
+    // RUL-6: a second look at its code; a feature may have that name itself
+    ['NEX/features/saved-cards/second-look', { page: 'secondLook', key: 'NEX', name: 'saved-cards' }],
+    ['NEX/features/second-look', { page: 'feature', key: 'NEX', name: 'second-look' }],
     [`NEX/features/0${'a'.repeat(63)}`, { page: 'feature', key: 'NEX', name: `0${'a'.repeat(63)}` }],
     // SPC-06: the project's history
     ['NEX/history', { page: 'history', key: 'NEX' }],
@@ -84,9 +112,44 @@ describe('matchSpecsRoute', () => {
     ['NEX/security', { page: 'securityFindings', key: 'NEX' }],
     ['NEX/security/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'securityFinding', key: 'NEX', findingId: '01a2273d-97a2-7000-9e62-918f72541cb0' }],
     ['NEX/settings/security-contacts', { page: 'settings', key: 'NEX', tab: 'security-contacts' }],
+    // REG-1: the open points (the filters are the query string) and one by its key
+    ['NEX/open-points', { page: 'openPoints', key: 'NEX' }],
+    ['NEX/open-points/OP-12', { page: 'openPoint', key: 'NEX', number: 12 }],
+    ['NEX/open-points/op-12', { page: 'openPoint', key: 'NEX', number: 12 }],
+    ['NEX/open-points/12', { page: 'openPoint', key: 'NEX', number: 12 }],
     // DSI-2: the company's standards, a page of the organisation (no project has such a key), and a project's own tab
     ['standards', { page: 'standards' }],
     ['NEX/settings/standards', { page: 'settings', key: 'NEX', tab: 'standards' }],
+    // SCP-5: the organisation's questions about quality targets
+    ['quality-questions', { page: 'qualityQuestions' }],
+    // SCP-12: the topics projects are checked for, and those of one project
+    ['topics', { page: 'orgTopics' }],
+    ['NEX/topics', { page: 'topics', key: 'NEX' }],
+    // SCP-7: the organisation's lists of controls; the list and its view are in the query
+    ['regulations', { page: 'orgControls' }],
+    // RPO-16: the same capability in several projects; the projects are in the query
+    ['compare', { page: 'compareSystems' }],
+    ['compare/0192B7C1-0000-7000-8000-000000000001', { page: 'comparison', comparisonId: '0192b7c1-0000-7000-8000-000000000001' }],
+    ['compare/orders', { page: 'notFound' }],
+    ['compare/0192b7c1-0000-7000-8000-000000000001/x', { page: 'notFound' }],
+    // RPL-1.2: the parity plans; the plan, the filters and the open feature are in the query
+    ['NEX/parity', { page: 'parity', key: 'NEX' }],
+    // RPL-5: the plans for a switch-over; the plan and the run are in the query
+    ['NEX/switch-over', { page: 'cutover', key: 'NEX' }],
+    // RPL-8: the products that become this one; the merge and the view are in the query
+    ['NEX/merge', { page: 'merge', key: 'NEX' }],
+    // RPO-7.3: the long recovery runs; the run is in the query
+    ['NEX/recovery', { page: 'recovery', key: 'NEX' }],
+    // RPL-7: where each feature is live
+    ['NEX/places', { page: 'places', key: 'NEX' }],
+    // IMP-8: what was measured of the system that runs today
+    ['NEX/measurements', { page: 'measurements', key: 'NEX' }],
+    ['NEX/what-changed', { page: 'whatChanged', key: 'NEX' }],
+    // RUL-3: the reader's rules to check, and how far those that were sent are
+    ['NEX/checks', { page: 'ruleChecks', key: 'NEX' }],
+    ['NEX/checks/progress', { page: 'ruleCheckProgress', key: 'NEX' }],
+    // SCP-1: the lists of demands; which one is in the query
+    ['NEX/demands', { page: 'demands', key: 'NEX' }],
     // SCP-4: the releases, a frozen one, a document of it and its comparison
     ['NEX/releases', { page: 'releases', key: 'NEX' }],
     ['NEX/releases/01A2273D-97a2-7000-9e62-918f72541cb0', { page: 'release', key: 'NEX', releaseId: '01a2273d-97a2-7000-9e62-918f72541cb0', documentId: null }],
@@ -101,13 +164,18 @@ describe('matchSpecsRoute', () => {
     'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
       'NEX/files', 'NEX/files/1', 'NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0/x',
-    'standards/x', 'standards/', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
+    'NEX/open-points/', 'NEX/open-points/0', 'NEX/open-points/TC-12', 'NEX/open-points/OP-0', 'NEX/open-points/OP-012', 'NEX/open-points/OP-1234567890', 'NEX/open-points/OP-1/x', 'nex/open-points',
+    'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'regulations/x', 'regulations/', 'NEX/regulations', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
+    'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity', 'NEX/switch-over/', 'NEX/switch-over/x', 'nex/switch-over', 'NEX/merge/', 'NEX/merge/x', 'nex/merge', 'NEX/recovery/', 'NEX/recovery/x', 'nex/recovery', 'NEX/places/', 'NEX/places/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/places', 'NEX/measurements/', 'NEX/measurements/x', 'nex/measurements',
+    'NEX/checks/', 'NEX/checks/me', 'NEX/checks/progress/x', 'nex/checks',
+    'topics/x', 'topics/', 'NEX/topics/', 'NEX/topics/undo', 'nex/topics',
+    'NEX/demands/', 'NEX/demands/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/demands',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
     'NEX/tests/bugs/0', 'NEX/tests/bugs/BUG-1', 'NEX/tests/bugs/1/x', 'NEX/tests/bugs/01', 'NEX/tests/bugs/1234567890',
     'NEX/product/Tech', 'NEX/product/tech.md', 'NEX/product/-tech', 'NEX/product/../tech', `NEX/product/${'a'.repeat(65)}`, 'NEX/product/tech/x', 'NEX/product/',
     'NEX/history/', 'NEX/history/x', 'nex/history',
-    'NEX/features/', 'NEX/features/Checkout', 'NEX/features/checkout.md', 'NEX/features/-x', 'NEX/features/../x', `NEX/features/${'a'.repeat(65)}`, 'NEX/features/web/checkout', 'nex/features',
+    'NEX/features/', 'NEX/features/Checkout', 'NEX/features/checkout.md', 'NEX/features/-x', 'NEX/features/../x', `NEX/features/${'a'.repeat(65)}`, 'NEX/features/web/checkout', 'nex/features', 'NEX/features/checkout/second-look/x', 'NEX/features/Checkout/second-look',
     'NEX/skills/', 'NEX/skills/Write', 'NEX/skills/SKILL.md', 'NEX/skills/-x', 'NEX/skills/../x', `NEX/skills/${'a'.repeat(65)}`, 'NEX/skills/x/SKILL.md', 'nex/skills',
     'NEX/feedback/', 'NEX/feedback/FB-0', 'NEX/feedback/fb-1', 'NEX/feedback/NEX-1', 'NEX/feedback/FB-1234567890', 'NEX/feedback/FB-1/edit',
     'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
@@ -132,6 +200,16 @@ describe('matchSpecsRoute', () => {
 })
 
 describe('paths', () => {
+  test('REG-1: the open points and one of them; every part is encoded', () => {
+    expect(demandsPath('acme dev', 'NEX', '?view=waiting')).toBe('/o/acme%20dev/specs/NEX/demands?view=waiting')
+    expect(orgTopicsPath('acme dev')).toBe('/o/acme%20dev/specs/topics')
+    expect([compareSystemsPath('acme dev'), compareSystemsPath('acme dev', ['SHOP', '', 'TILL']), compareSystemsPath('acme dev', ['', 'TILL', '']), compareSystemsPath('acme dev', ['', '', ''])]).toEqual(['/o/acme%20dev/specs/compare', '/o/acme%20dev/specs/compare?projects=SHOP,,TILL', '/o/acme%20dev/specs/compare?projects=,TILL', '/o/acme%20dev/specs/compare'])
+    expect(comparisonPath('acme dev', 'x/1')).toBe('/o/acme%20dev/specs/compare/x%2F1')
+    expect(topicsPath('acme dev', 'NEX')).toBe('/o/acme%20dev/specs/NEX/topics')
+    expect(openPointsPath('acme dev', 'NEX', '?state=all')).toBe('/o/acme%20dev/specs/NEX/open-points?state=all')
+    expect(openPointPath('acme-dev', 'NEX', 12)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
+  })
+
   test('the pages and the organisation pages the area links to', () => {
     expect(specsHomePath('acme-dev')).toBe('/o/acme-dev/specs')
     expect(projectPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX')
@@ -151,6 +229,7 @@ describe('paths', () => {
     expect(skillPath('acme-dev', 'NEX', 'write-api-errors')).toBe('/o/acme-dev/specs/NEX/skills/write-api-errors')
     expect(featuresPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/features')
     expect(featurePath('acme-dev', 'NEX', 'saved-cards')).toBe('/o/acme-dev/specs/NEX/features/saved-cards')
+    expect(secondLookPath('acme-dev', 'NEX', 'saved-cards')).toBe('/o/acme-dev/specs/NEX/features/saved-cards/second-look')
     expect(orgMembersInvitePath('acme-dev')).toBe('/o/acme-dev/settings/members#invite')
     expect(orgGitSettingsPath('acme-dev')).toBe('/o/acme-dev/settings/git')
     expect(projectHistoryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/history')
@@ -181,6 +260,13 @@ describe('paths', () => {
     expect(testBugsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/tests/bugs')
     expect(testBugsPath('acme-dev', 'NEX', '?status=unresolved')).toBe('/o/acme-dev/specs/NEX/tests/bugs?status=unresolved')
     expect(testBugPath('acme-dev', 'NEX', 3)).toBe('/o/acme-dev/specs/NEX/tests/bugs/3')
+    expect(parityPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/parity')
+    expect(cutoverPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/switch-over')
+    expect(mergePath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/merge')
+    expect(recoveryPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/recovery')
+    expect(recoveryPath('acme-dev', 'NEX', '01a2273d-97a2-7000-9e62-918f72541cb0')).toBe('/o/acme-dev/specs/NEX/recovery?run=01a2273d-97a2-7000-9e62-918f72541cb0')
+    expect(placesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/places')
+    expect(measurementsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/measurements')
     expect(releasesPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/releases')
     expect(releasePath('acme-dev', 'NEX', 'r1')).toBe('/o/acme-dev/specs/NEX/releases/r1')
     expect(releasePath('acme-dev', 'NEX', 'r1', 'items', 'NEX-7')).toBe('/o/acme-dev/specs/NEX/releases/r1?view=items&item=NEX-7')
@@ -202,6 +288,13 @@ describe('paths', () => {
     expect(projectOfPath('/o/acme-dev/specs/NEX')).toEqual({ orgSlug: 'acme-dev', key: 'NEX' })
     expect(projectOfPath('/o/acme%20dev/specs/NEX/product/tech')).toEqual({ orgSlug: 'acme dev', key: 'NEX' })
     for (const elsewhere of ['/o/acme-dev/specs', '/o/acme-dev/specs/new', '/o/acme-dev/settings/members', '/specs/NEX']) expect(projectOfPath(elsewhere)).toBeNull()
+  })
+
+  test('IMP-1: the Impact tab of a spec, the report of an approval, and the spec of any of its tabs', () => {
+    expect(specImpactPath('acme-dev', 'NEX', 'demo')).toBe('/o/acme-dev/specs/NEX/s/demo/impact')
+    expect(specImpactPath('a/b', 'NEX', '../x', 'a&b')).toBe('/o/a%2Fb/specs/NEX/s/..%2Fx/impact?approval=a%26b')
+    for (const rest of ['', '/design', '/impact', '/contract/01a2273d-97a2-7000-9e62-918f72541cb0']) expect(specOfPath(`/o/acme%20dev/specs/NEX/s/demo${rest}`)).toEqual({ orgSlug: 'acme dev', key: 'NEX', slug: 'demo' })
+    for (const elsewhere of ['/o/acme-dev/specs/NEX', '/o/acme-dev/specs/NEX/s/', '/o/acme-dev/specs/NEX/items/NEX-1', '/o/acme-dev/specs/NEX/s/Demo%20x', '/o/acme-dev/settings/members']) expect(specOfPath(elsewhere)).toBeNull()
   })
 
   test('KB-3: a knowledge note by its document id, lower-cased; anything else under knowledge/ is not found; the path is encoded', () => {

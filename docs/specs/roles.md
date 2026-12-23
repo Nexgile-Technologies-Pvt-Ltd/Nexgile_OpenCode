@@ -28,6 +28,10 @@ not leak. An archived project answers 404 to everyone. Agents, automations, MCP 
 person they act for (the person who asked the agent, the automation's run-as person, the person signed in to the MCP
 client, the token's owner); their scopes can only take actions away.
 
+Somebody can also have a role on **a part** of a private project only: chosen features with everything under them, as Editor,
+Commenter or Viewer. They see nothing of the rest, and what they may do there is less than the matrix below says for the role:
+[areas.md](areas.md).
+
 Creating a project is an organisation action: organisation owners, admins and editors may; the view-only role may not.
 
 ## The matrix
@@ -46,7 +50,7 @@ Creating a project is an organisation action: organisation owners, admins and ed
 | `workItem.write` | yes | yes | yes |  |  | Create and change work items (SPC-10) |
 | `repo.export` | yes | yes | yes |  |  | Export specs to a connected repository (SPC-13) |
 | `spec.delete` | yes | yes |  |  |  | Delete a spec, and restore it within 30 days; delete a feature (DOC-1) |
-| `version.restore` | yes | yes |  |  |  | Restore a document to an earlier version (SPC-06) |
+| `version.restore` | yes | yes |  |  |  | Restore a document to an earlier version (SPC-06); take over the history it had before Nexgile, and remove it (JSY-5) |
 | `workItem.delete` | yes | yes |  |  |  | Delete work items (SPC-10) |
 | `repo.import` | yes | yes |  |  |  | Import specs from a connected repository (SPC-13) |
 | `members.manage` | yes | yes |  |  |  | Add, change and remove members (only an owner gives or takes the owner role) |
@@ -95,6 +99,50 @@ A security finding (IMP-10, [security-findings.md](security-findings.md)) is not
 own list see it, and only while they have a role on the project. Commenters and above on the list change it and its
 people, Editors and above make a work item from it, a Viewer reads it. Only an Owner of the project or of the
 organisation names the project's security contacts.
+
+## Quality targets
+
+The organisation's questions about quality targets (SCP-5, [quality-targets.md](quality-targets.md#your-own)): every
+member of the organisation reads them; Owners and Admins add, change, hide and delete them. Choosing targets in a
+document needs the right to edit it.
+
+## Topics
+
+Which topics a project's documents answer and which are missing (SCP-12,
+[missing-topics.md](missing-topics.md#who-may-do-what)): every role of the project reads the list; Editors and above let the
+agent check, say that a topic does not matter and why, and add an open point about one. The topics an organisation adds to
+the product's are read by every member; Owners and Admins add, change and delete them.
+
+## Scope
+
+What each requirement is worth and takes, and what fits before the date (SCP-11, [scope.md](scope.md#who-may-do-what)): every role
+of the project reads the board; Editors and above sort, estimate, write the days there are and take a cut; Admins and
+Owners change its settings.
+## Comparing systems
+
+The same capability in several projects (RPO-16, [compare-systems.md](compare-systems.md#who-may-do-what)): who may read all of the
+projects reads a comparison of them and downloads it; Editors and above in one of them look for the same features, answer the
+pairs and have the agent compare.
+
+## Demands
+
+Lists of demands of a tender, a contract or a regulation (SCP-1, [demands.md](demands.md#who-may-do-what)): every role of the
+project reads and exports them, Editors and above make them, read their source, accept, decline, answer and link the
+requirements that answer a demand, and Admins and Owners delete them. The text of the source needs the right to open its file.
+
+A list can be for [named people](demands.md#lists-for-named-people) (SCP-2): then only they read it and its files, also when
+somebody else is an Admin or Owner of the project or the organisation. Who manages the project sees that the list is there and
+can change its people.
+
+Controls of a regulation (SCP-7, [controls.md](controls.md#who-may-do-what)): Editors and above add proofs and use a list of the
+organisation, Admins and Owners stop using it. The organisation's own lists are read by every member of the organisation and changed by
+its Owners and Admins only.
+
+## Change requests
+
+Requests to change a frozen version (SCP-3, [change-requests.md](change-requests.md#who-may-do-what)): every role of the project
+reads and exports them, Editors and above write, send, take back and copy them, and Admins and Owners choose who decides. By
+default an Admin or Owner decides; with an approval template the people of its steps do, or one guest who was asked.
 
 ## Standards
 

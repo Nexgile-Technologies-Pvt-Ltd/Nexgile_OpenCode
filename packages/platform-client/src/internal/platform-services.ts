@@ -39,7 +39,10 @@ export const PLATFORM_SERVICES = {
    * hidden Explore turn per job and stops it on cancel; the answer comes back as `specs:agentJobFinished`. SAG-08 and
    * SAG-09 extend this entry, TST-4's test agent runs a run's executions through it (one turn each, its evidence
    * read in parts, then released), AGT-8 adds `specs:agentWebOpen` (one web page for the agent's web tools), and AGT-9
-   * `specs:agentChatSteer` (a message the person sent while the answer streams, into its turn).
+   * `specs:agentChatSteer` (a message the person sent while the answer streams, into its turn). RPO-5.1 opens the
+   * project's repositories that are read on demand (`codeReading:*`), RPO-10 the code of its releases (`codeRelease:*`).
+   * DBR-3.2 asks which commits changed the lines a rule
+   * rests on (`codeHistory:lines`).
    */
   'specs-agent': {
     channels: [
@@ -56,15 +59,25 @@ export const PLATFORM_SERVICES = {
       'specs:closeTestRun',
       'specs:agentWebOpen',
       'specs:testAccountsFile',
+      'codeReading:open',
+      'codeReading:status',
+      'codeReading:search',
+      'codeRelease:open',
+      'codeRelease:status',
+      'codeRelease:search',
+      'codeRelease:compare',
+      'codeHistory:lines',
     ],
     pushes: ['specs:agentJobFinished', 'specs:agentChatEvent', 'specs:testExecutionFinished'],
   },
   /**
    * The hosted code index (SAG-07): platform-api reads the runner's one local workspace id (`workspaces:get`), each
    * repository's index status, refreshes it after a push to the default branch (or rebuilds it) and searches it for
-   * agent jobs. Nothing is pushed back.
+   * agent jobs. DBR-4 adds `codeGraph:uses`: what uses a table or a routine, for people; IMP-1
+   * `codeGraph:reach`: what a change reaches, for impact reports; DBR-2 `codeGraph:settingTables`: tables that look like
+   * settings. Nothing is pushed back.
    */
-  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search'], pushes: [] },
+  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables'], pushes: [] },
   /**
    * Run in cloud (HND-02): platform-api reads the runner's one local workspace id (`workspaces:get`), starts a work
    * item's thread acting for the person who asked, stops it (Stop on the run), and reads its project again when an

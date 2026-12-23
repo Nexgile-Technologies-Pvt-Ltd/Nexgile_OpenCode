@@ -24,7 +24,7 @@
  */
 import path from 'node:path'
 import type { OrgTx } from '@nexgile/db'
-import { ELSEWHERE_LIMITS, type LinksElsewhere, type MissingHere } from '@nexgile/platform-client'
+import { ELSEWHERE_LIMITS, type LinksElsewhere, type MissingHere, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { repositoryReference } from '@nexgile/spec-model/code-reference'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../authz.ts'
@@ -79,18 +79,18 @@ export function elsewhereRewriter(documentPath: string, found: ReadonlyMap<strin
 
 /**
  * How many links of the project's documents are missing in the document's own repository, and in how many documents:
- * what the Design page's note counts. Null when the project has no second repository, or no such link. A document whose
- * suggestions of an earlier press are pending is not counted.
+ * what the Design page's note counts; `readable`: the hosts whose files are read here now. Null when the project has no second repository, or no such link. A document whose
+ * suggestions of an earlier press are pending is not counted, nor is one that describes a release (RPO-10).
  */
-export async function missingHere(tx: OrgTx, projectId: string, reads: { github: boolean; gitlab: boolean }): Promise<MissingHere | null> {
+export async function missingHere(tx: OrgTx, projectId: string, readable: readonly SpecsRepositoryProvider[]): Promise<MissingHere | null> {
   const [row] = await tx.named('specs.design_docs.elsewhere.count')<{ repositories: number; links: number; documents: number }>`
     select (select count(*) from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
             where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
-              and ((r.provider = 'github' and ${reads.github}) or (r.provider = 'gitlab' and ${reads.gitlab})))::int as repositories,
+              and r.provider = any(${`{${readable.join(',')}}`}::text[]))::int as repositories,
            count(*)::int as links, count(distinct l.document_id)::int as documents
     from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'code' and l.status = 'missing' and l.link_repository is null and l.target_path is not null
-      and d.spec_id is null and d.deleted_at is null
+      and d.spec_id is null and d.deleted_at is null and d.code_release_id is null
       and not exists (select 1 from spec_suggestions g where g.org_id = l.org_id and g.document_id = l.document_id and g.status = 'pending' and g.source_key = ${SOURCE_KEY})`
   return row && row.repositories > 1 && row.links > 0 ? { links: row.links, documents: row.documents } : null
 }
@@ -112,7 +112,7 @@ const missingByDocument = (tx: OrgTx, projectId: string): Promise<MissingOf[]> =
            exists (select 1 from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending' and g.source_key = ${SOURCE_KEY}) as waiting
     from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'code' and l.status = 'missing' and l.link_repository is null and l.target_path is not null
-      and d.spec_id is null and d.deleted_at is null
+      and d.spec_id is null and d.deleted_at is null and d.code_release_id is null
     group by d.org_id, d.id
     order by min(l.checked_at) nulls first, d.id`
 

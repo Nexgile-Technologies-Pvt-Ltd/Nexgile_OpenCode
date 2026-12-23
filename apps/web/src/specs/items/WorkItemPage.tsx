@@ -10,6 +10,9 @@
  *   on the page with `specs.workItems.errors.notSaved` and Retry.
  * - The title, requirement ids and parent of an item with a task line are set by its line in `tasks.md`: they show
  *   read-only with a link to the document.
+ * - A work item that follows a ticket of Jira (JSY-2, `ticket.tsx`): the fields that Jira sets are read-only, each with
+ *   the sentence of the server and a link to the ticket. Of the project's own statuses, those of the same category can be
+ *   chosen: which of them an item has is Nexgile's matter.
  * - Descriptions and comments are Markdown drawn as elements by SPC-05's reader (`CommentMarkdown`), never as HTML:
  *   an `img` tag shows as text and a `javascript:` link as its text alone.
  * - The page reads the item again when SPC-02's project event stream says something changed (`work_item.changed`),
@@ -33,7 +36,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { externalUrlHost, type SpecProjectDetail, type SpecProjectMember, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus, type WorkItemStatusList } from '@nexgile/platform-client'
+import { externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -49,6 +52,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { githubSourceRef, pullRequestLinks } from '../prs/model'
+import { seesLess } from '../permissions'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
 import { connectAgentPath, securityFindingPath, specPath, workItemPath, workItemsPath } from '../paths'
@@ -56,15 +60,19 @@ import { RunInCloudButton } from './RunInCloudButton'
 import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
+import { ItemRequests } from '../requests/ItemRequests'
 import { UrgentFixButton } from '../urgent/RecordUrgentFix'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
+import { peopleOf } from '../areas/model'
 import { ItemSharedChats } from './ItemSharedChats'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
+import { MakeTicket } from './MakeTicket'
+import { SetInJira, TicketNotice } from './ticket'
 import { useProjectStatuses } from './use-statuses'
 import {
   historyWords,
@@ -76,6 +84,7 @@ import {
   PICKABLE_STATUSES,
   PRIORITY_KEYS,
   reapply,
+  setInJira,
   SOURCE_KEYS,
   sourceWords,
   STATUS_KEYS,
@@ -116,10 +125,18 @@ export interface WorkItemViewProps {
   /** Unlink a pull request (SPC-10's link route; its mentions never link it again) or an external address. */
   onUnlink(linkId: string): void
   onComment(body: string): void
+  /** JSY-2.2: tries again to send to the ticket what Jira refused. */
+  onRetryTicket?: () => void
+  /** Whether anything is sent to tickets at all (the switch `specs.tracker_sending`). */
+  ticketsSent?: boolean
+  /** JSY-2.2: makes a ticket in Jira of an item that has none, shown at the end of the links. */
+  makeTicket?: ReactNode
   /** SPC-17: the Attachments section, shown after the links. */
   attachments?: ReactNode
   /** WI-3: the Context section (documents, knowledge files, feedback and themes), shown before the links. */
   context?: ReactNode
+  /** SGN-5: the requests to and from other projects, shown after the dependencies. */
+  requests?: ReactNode
   /** WI-4: the project's statuses (its own, or the built-in ones while it has none or until they are read). */
   statuses?: WorkItemStatusList | null
 }
@@ -137,7 +154,7 @@ function Row({ id, name, children }: { id: string; name: string; children: React
 }
 
 /** A one-line text that saves when it is left or Enter is pressed, and goes back with Escape. */
-function TextSave({ id, value, disabled, onSave, ...rest }: { id: string; value: string; disabled: boolean; onSave(next: string): void } & Record<`data-${string}`, string>) {
+function TextSave({ id, value, disabled, onSave, ...rest }: { id: string; value: string; disabled: boolean; onSave(next: string): void; 'aria-describedby'?: string | undefined } & Record<`data-${string}`, string>) {
   const [draft, setDraft] = useState(value)
   // the text last sent: Enter and the blur that follows it (the field is disabled while saving) send it once
   const sent = useRef<string | null>(null)
@@ -188,7 +205,7 @@ function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: s
 }
 
 /** One description section: drawn, with Edit for people who may change it. */
-function Section({ id, title, value, rights, saving, onSave, lines = false }: { id: string; title: string; value: string; rights: ItemRights; saving: boolean; onSave(next: string): void; lines?: boolean }) {
+function Section({ id, title, value, rights, saving, onSave, lines = false, note }: { id: string; title: string; value: string; rights: ItemRights; saving: boolean; onSave(next: string): void; lines?: boolean; note?: ReactNode }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
@@ -201,7 +218,8 @@ function Section({ id, title, value, rights, saving, onSave, lines = false }: { 
         <h3 id={`${id}-heading`} className="text-label font-semibold">{title}</h3>
         {rights.edit && !editing && <SecondaryButton onClick={() => setEditing(true)} aria-label={t('specs.workItems.page.editSection', { section: title })}>{t('specs.workItems.page.edit')}</SecondaryButton>}
       </div>
-      {editing ? (
+      {note}
+      {editing && rights.edit ? (
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
@@ -276,7 +294,8 @@ export function WorkItemView(props: WorkItemViewProps) {
   const [blocking, setBlocking] = useState(false)
   // WI-4: the Blocked status of the project's own that was picked (null: the category's first, or a built-in one)
   const [blockingId, setBlockingId] = useState<string | null>(null)
-  const statusOptions = useMemo(() => statusChoices(props.statuses, t, { canceled: false }), [props.statuses, t])
+  const statusInJira = setInJira(item, 'status')
+  const statusOptions = useMemo(() => statusChoices(props.statuses, t, { canceled: false }).filter(c => !statusInJira || c.category === item.status), [item.status, props.statuses, statusInJira, t])
   const [reason, setReason] = useState(item.blockedReason ?? '')
   const [dependency, setDependency] = useState('')
   const [prUrl, setPrUrl] = useState('')
@@ -288,6 +307,9 @@ export function WorkItemView(props: WorkItemViewProps) {
   const person = useCallback((userId: string) => names.get(userId) ?? null, [names])
   const assigneeName = item.assigneeId ? (item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.workItems.formerMember')) : null
   const id = (name: string) => `${uid}-${name}`
+  /** What a field that the ticket sets is described by, and nothing for the others. */
+  const described = (name: WorkItemTicketField) => (setInJira(item, name) ? { 'aria-describedby': id(`${name}-jira`) } : {})
+  const inJira = (name: WorkItemTicketField) => <SetInJira item={item} field={name} id={id(`${name}-jira`)} />
   const threads = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'thread' }> => l.kind === 'thread')
   const externals = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'external' }> => l.kind === 'external')
   const linkUrlOk = externalUrlHost(linkUrl.trim()) !== null
@@ -335,9 +357,11 @@ export function WorkItemView(props: WorkItemViewProps) {
         </p>
       )}
 
+      <TicketNotice item={item} on={props.ticketsSent ?? true} saving={saving} {...(edit && props.onRetryTicket ? { onRetry: props.onRetryTicket } : {})} />
+
       <section aria-label={t('specs.workItems.page.fields')} className="flex flex-col gap-3">
         <Row id={id('title')} name={t('specs.workItems.field.title')}>
-          {owned || !edit ? (
+          {owned || !edit || setInJira(item, 'title') ? (
             <p id={id('title')} className="break-words text-label" data-item-title="">
               <span {...nameProps(item.title, 300)} />
               {owned && tasksHref && <> <ShellLink href={tasksHref} className="text-label-sm text-foreground/70 underline underline-offset-2" data-item-task-link="">{t('specs.workItems.page.setByTask', { task: item.taskRef?.taskId ?? '' })}</ShellLink></>}
@@ -345,6 +369,7 @@ export function WorkItemView(props: WorkItemViewProps) {
           ) : (
             <TextSave id={id('title')} value={item.title} disabled={saving} onSave={title => title && props.onChange({ title })} data-item-field="title" />
           )}
+          {inJira('title')}
         </Row>
         <Row id={id('status')} name={t('specs.workItems.field.status')}>
           {canceled ? (
@@ -354,13 +379,15 @@ export function WorkItemView(props: WorkItemViewProps) {
               id={id('status')}
               className={field}
               value={blocking ? (blockingId ?? statusOptions.find(c => c.category === 'blocked')?.value ?? 'blocked') : statusValue(item, statusOptions)}
-              disabled={!edit || saving}
+              disabled={!edit || saving || (statusInJira && statusOptions.length < 2)}
               onChange={event => setStatus(event.target.value)}
               data-item-field="status"
+              {...described('status')}
             >
               {statusOptions.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
             </select>
           )}
+          {inJira('status')}
         </Row>
         {blocking && (
           <form onSubmit={submitReason} className="flex flex-col gap-2 rounded-md border border-border p-3" data-item-blocked-form="">
@@ -383,18 +410,20 @@ export function WorkItemView(props: WorkItemViewProps) {
         )}
         <Row id={id('assignee')} name={t('specs.workItems.field.assignee')}>
           <div className="flex flex-wrap items-center gap-2">
-            <select id={id('assignee')} className={`${field} max-w-xs`} value={item.assigneeId ?? ''} disabled={!edit || saving} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee">
+            <select id={id('assignee')} className={`${field} max-w-xs`} value={item.assigneeId ?? ''} disabled={!edit || saving || setInJira(item, 'assignee')} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee" {...described('assignee')}>
               <option value="">{t('specs.workItems.unassigned')}</option>
               {item.assigneeId && !names.has(item.assigneeId) && <option value={item.assigneeId}>{assigneeName}</option>}
               {people.map(p => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
             </select>
-            {edit && item.assigneeId !== me && <SecondaryButton onClick={() => props.onChange({ assigneeId: me })} disabled={saving} data-item-assign-me="">{t('specs.workItems.page.assignToMe')}</SecondaryButton>}
+            {edit && !setInJira(item, 'assignee') && item.assigneeId !== me && <SecondaryButton onClick={() => props.onChange({ assigneeId: me })} disabled={saving} data-item-assign-me="">{t('specs.workItems.page.assignToMe')}</SecondaryButton>}
           </div>
+          {inJira('assignee')}
         </Row>
         <Row id={id('priority')} name={t('specs.workItems.field.priority')}>
-          <select id={id('priority')} className={`${field} max-w-xs`} value={item.priority} disabled={!edit || saving} onChange={event => props.onChange({ priority: event.target.value as WorkItemDetail['priority'] })} data-item-field="priority">
+          <select id={id('priority')} className={`${field} max-w-xs`} value={item.priority} disabled={!edit || saving || setInJira(item, 'priority')} onChange={event => props.onChange({ priority: event.target.value as WorkItemDetail['priority'] })} data-item-field="priority" {...described('priority')}>
             {(Object.keys(PRIORITY_KEYS) as Array<WorkItemDetail['priority']>).map(p => <option key={p} value={p}>{t(PRIORITY_KEYS[p])}</option>)}
           </select>
+          {inJira('priority')}
         </Row>
         <Row id={id('type')} name={t('specs.workItems.field.type')}>
           <select id={id('type')} className={`${field} max-w-xs`} value={item.type} disabled={!edit || saving} onChange={event => props.onChange({ type: event.target.value as WorkItemDetail['type'] })} data-item-field="type">
@@ -402,16 +431,19 @@ export function WorkItemView(props: WorkItemViewProps) {
           </select>
         </Row>
         <Row id={id('labels')} name={t('specs.workItems.field.labels')}>
-          <TextSave id={id('labels')} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || saving} onSave={value => props.onChange({ labels: parseLabels(value) })} data-item-field="labels" />
+          <TextSave id={id('labels')} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || saving || setInJira(item, 'labels')} onSave={value => props.onChange({ labels: parseLabels(value) })} data-item-field="labels" {...described('labels')} />
+          {inJira('labels')}
         </Row>
         <Row id={id('phase')} name={t('specs.workItems.field.phase')}>
           <p id={id('phase')} className="text-label-sm text-foreground/70" data-item-phase={item.phaseId ?? ''}>{item.phaseId ? t('specs.workItems.page.phaseSet') : t('specs.workItems.page.none')}</p>
+          {inJira('phase')}
         </Row>
         <Row id={id('start')} name={t('specs.workItems.field.startDate')}>
           <input id={id('start')} type="date" className={`${field} max-w-xs`} value={item.startDate ?? ''} disabled={!edit || saving} onChange={event => props.onChange({ startDate: event.target.value || null })} data-item-field="startDate" />
         </Row>
         <Row id={id('due')} name={t('specs.workItems.field.dueDate')}>
-          <input id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || saving} onChange={event => props.onChange({ dueDate: event.target.value || null })} data-item-field="dueDate" />
+          <input id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || saving || setInJira(item, 'dueDate')} onChange={event => props.onChange({ dueDate: event.target.value || null })} data-item-field="dueDate" {...described('dueDate')} />
+          {inJira('dueDate')}
         </Row>
         <Row id={id('parent')} name={t('specs.workItems.field.parent')}>
           {owned || !edit ? (
@@ -430,8 +462,8 @@ export function WorkItemView(props: WorkItemViewProps) {
           )}
         </Row>
         <div className="flex flex-wrap gap-2">
-          {rights.edit && !canceled && <SecondaryButton onClick={() => props.onCancel(false)} disabled={saving} data-item-cancel="">{t('specs.workItems.page.cancelItem')}</SecondaryButton>}
-          {rights.edit && canceled && <PrimaryButton onClick={props.onRestore} disabled={saving} data-item-restore="">{t('specs.workItems.page.restore')}</PrimaryButton>}
+          {rights.edit && !canceled && !statusInJira && <SecondaryButton onClick={() => props.onCancel(false)} disabled={saving} data-item-cancel="">{t('specs.workItems.page.cancelItem')}</SecondaryButton>}
+          {rights.edit && canceled && !statusInJira && <PrimaryButton onClick={props.onRestore} disabled={saving} data-item-restore="">{t('specs.workItems.page.restore')}</PrimaryButton>}
           {rights.edit && !canceled && item.detachedAt && <PrimaryButton onClick={props.onRestore} disabled={saving} data-item-put-back="">{t('specs.workItems.page.putBack')}</PrimaryButton>}
         </div>
       </section>
@@ -478,9 +510,11 @@ export function WorkItemView(props: WorkItemViewProps) {
         )}
       </section>
 
+      {props.requests}
+
       <section aria-labelledby={id('desc-h')} className="flex flex-col gap-4">
         <h2 id={id('desc-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.description')}</h2>
-        <Section id="purpose" title={t('specs.workItems.field.purpose')} value={item.description.purpose} rights={{ ...rights, edit }} saving={saving} onSave={purpose => props.onChange({ description: { purpose } })} />
+        <Section id="purpose" title={t('specs.workItems.field.purpose')} value={item.description.purpose} rights={{ ...rights, edit: edit && !setInJira(item, 'purpose') }} note={inJira('purpose')} saving={saving} onSave={purpose => props.onChange({ description: { purpose } })} />
         <Section id="acceptance" title={t('specs.workItems.field.acceptance')} value={item.description.acceptance.map(line => `- ${line}`).join('\n')} rights={{ ...rights, edit }} saving={saving} lines onSave={value => props.onChange({ description: { acceptance: parseAcceptance(value).map(line => line.replace(/^[-*]\s+/, '')) } })} />
         <Section id="outOfScope" title={t('specs.workItems.field.outOfScope')} value={item.description.outOfScope} rights={{ ...rights, edit }} saving={saving} onSave={outOfScope => props.onChange({ description: { outOfScope } })} />
       </section>
@@ -554,6 +588,7 @@ export function WorkItemView(props: WorkItemViewProps) {
             <p id={id('link-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.workItems.page.externalLinkHint')}</p>
           </form>
         )}
+        {edit && !item.ticket && props.makeTicket}
       </section>
 
       {props.attachments}
@@ -638,11 +673,14 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const params = { orgId: org.orgId, key: itemKey }
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
-  const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, cursor =>
-    client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
-  )
+  const [members] = usePagedList<ReturnType<typeof peopleOf>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
+    const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    return { items: peopleOf(page), nextCursor: page.nextCursor }
+  })
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
-  const cloudRuns = useCloudRuns(client, org.orgId, itemKey)
+  // SGN-7: the code, tickets, urgent fixes and other projects are for people with a role on the whole project
+  const part = seesLess(project)
+  const cloudRuns = useCloudRuns(client, org.orgId, itemKey, !part)
   // the dialog: open with the workspace to prefer (one just created for it), from the address once
   const [runDialog, setRunDialog] = useState<{ preferWorkspaceId: string | null } | null>(() => {
     if (typeof window === 'undefined') return null
@@ -726,6 +764,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const item = state.item
   // AGT-6: Start agent chat while Ask the agent is on
   const agentChatOn = useFlag('specs.agent_chat', org.orgId)
+  // JSY-2: with one of the two switches off, what is changed here waits
+  const [syncOn, sendingOn] = [useFlag('specs.tracker_sync', org.orgId), useFlag('specs.tracker_sending', org.orgId)]
   // AGT-1: the agent drawer's chip names this item
   useAgentContext(item ? { context: { kind: 'workItem', itemId: item.id }, label: `${item.key} ${item.title}`, itemKey: item.key } : null)
   // ACC-3: the project home's Continue where you left off (this browser's list); an item that is gone leaves it
@@ -744,7 +784,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const activeRun = activeRunOf(cloudRuns.runs)
   const startedRun = started ? cloudRuns.runs.find(r => r.id === started) : undefined
   const startedPending = started !== null && (!startedRun || startedRun.status === 'queued' || startedRun.status === 'starting')
-  const buttonState = item ? runButtonState({ status: item.status, canWrite: itemRights(project.allowed).edit, activeRunId: activeRun?.id ?? null }) : null
+  const buttonState = item && !part ? runButtonState({ status: item.status, canWrite: itemRights(project.allowed).edit, activeRunId: activeRun?.id ?? null }) : null
   const viewRun = () => {
     setRunDialog(null)
     void cloudRuns.reload()
@@ -771,7 +811,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             </SecondaryButton>
           )}
           {/* IMP-5: this item went live before its spec */}
-          {item && <UrgentFixButton org={org} project={project} client={client} item={item} className="h-8 !px-2.5 text-label-sm" />}
+          {item && !part && <UrgentFixButton org={org} project={project} client={client} item={item} className="h-8 !px-2.5 text-label-sm" />}
           {buttonState && (
             <RunInCloudButton
               ref={runButton}
@@ -785,13 +825,15 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           )}
         </div>
       </div>
-      {item && runDialog && (
+      {item && runDialog && !part && (
         <RunInCloudDialog
           client={client}
           orgId={org.orgId}
           orgSlug={org.slug}
           projectKey={project.key}
           itemKey={item.key}
+          assumptions={item.assumptions}
+          oddities={item.oddities}
           preferWorkspaceId={runDialog.preferWorkspaceId}
           onClose={() => {
             setRunDialog(null)
@@ -815,8 +857,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         <CloudRunPanelView
           ref={runPanel}
           orgSlug={org.slug}
+          projectKey={project.key}
           runs={cloudRuns.runs}
           me={session?.user.id ?? ''}
+          inReview={item?.status === 'in_review'}
           allowed={project.allowed}
           now={Date.now()}
           locale={i18n.language || 'en'}
@@ -836,7 +880,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           item={item}
           events={events.items}
           comments={comments.items}
-          people={members.items.map(m => ({ userId: m.userId, displayName: m.displayName }))}
+          people={members.items}
           me={session?.user.id ?? ''}
           now={Date.now()}
           saving={saving}
@@ -846,9 +890,10 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             <>
               <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={itemRights(project.allowed).edit} client={client} />
               <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="work_item" itemRef={item.key} client={client} />
-              <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={Date.now()} locale={i18n.language || 'en'} reload={contextTick} />
+              {!part && <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={Date.now()} locale={i18n.language || 'en'} reload={contextTick} />}
             </>
           }
+          requests={part ? null : <ItemRequests org={org} project={project} item={item} client={client} onSent={() => void load()} />}
           context={
             <ItemContext
               orgId={org.orgId}
@@ -857,6 +902,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               projectKey={project.key}
               itemKey={item.key}
               canWrite={itemRights(project.allowed).edit}
+              assumptions={item.assumptions}
+              oddities={item.oddities}
               client={client}
               reload={contextTick}
               onChanged={() => void eventList.refresh()}
@@ -888,6 +935,23 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
             await client.call('specs.workItems.removeLink', { params: { ...params, linkId } })
             return load()
           })}
+          ticketsSent={syncOn && sendingOn}
+          onRetryTicket={() => void run(async () => {
+            await client.call('specs.workItems.retryTicket', { params })
+            return load()
+          })}
+          makeTicket={part ? null : (
+            <MakeTicket
+              key={item.key}
+              orgId={org.orgId}
+              itemKey={item.key}
+              client={client}
+              onMade={() => {
+                void load()
+                void eventList.refresh()
+              }}
+            />
+          )}
           onComment={body => void run(async () => {
             await client.call('specs.workItems.comment', { params, body: { body } })
             await commentList.refresh()

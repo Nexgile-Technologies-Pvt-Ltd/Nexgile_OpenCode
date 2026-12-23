@@ -12,7 +12,7 @@
  * - Both writes record their activity and audit row (`specs.pr_sync.settings_changed`, `specs.pr_sync.rescanned`) in
  *   their transaction, so the routes declare `audit: { none }`.
  */
-import { PR_RESCAN_MINUTES, WORK_ITEM_LIMITS, type ProjectSettings, type PullRequestLink, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
+import { PR_RESCAN_MINUTES, WORK_ITEM_LIMITS, type GitProvider, type ProjectSettings, type PullRequestLink, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
 import { orgScope } from '../../authz/authorize.ts'
@@ -49,6 +49,7 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
   const repositories = await tx.named('specs.pr_sync.settings_repositories')<{
       id: string
       fullName: string
+      provider: GitProvider
       repositoryRemoved: boolean
       installationGone: boolean
       permissions: Record<string, string> | null
@@ -56,14 +57,14 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
       backfilledAt: Date | null
       lastRescan: Date | null
     }>`
-      select c.id, r.full_name as "fullName", r.removed_at is not null as "repositoryRemoved",
+      select c.id, r.full_name as "fullName", r.provider, r.removed_at is not null as "repositoryRemoved",
         (i.id is null or i.removed_at is not null or i.suspended_at is not null) as "installationGone", i.permissions,
         c.pr_rescanned_at as "rescannedAt", c.pr_backfilled_at as "backfilledAt",
         (select max(o.pr_rescanned_at) from spec_project_repositories o where o.org_id = c.org_id and o.git_repository_id = c.git_repository_id) as "lastRescan"
       from spec_project_repositories c
       join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
       left join git_installations i on i.org_id = r.org_id and i.id = r.installation_id
-      where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import'
       order by lower(r.full_name), c.id
       limit 100`
   const deliveries = await tx.named('specs.pr_sync.last_delivery')<{ at: Date | null }>`
@@ -80,8 +81,9 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
         return {
           id: r.id,
           fullName: r.fullName,
+          provider: r.provider,
           removed,
-          canComment: !removed && permissionProblem(permissionsOf('spec_pr_sync_comment'), { granted: r.permissions ?? {} }) === null,
+          canComment: r.provider === 'github' && !removed && permissionProblem(permissionsOf('spec_pr_sync_comment'), { granted: r.permissions ?? {} }) === null,
           rescannedAt: iso(r.rescannedAt),
           backfilledAt: iso(r.backfilledAt),
           rescanAvailableAt: r.lastRescan ? new Date(r.lastRescan.getTime() + RESCAN_MS).toISOString() : null,
@@ -160,12 +162,13 @@ export function prSyncHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
         await projectSettingsRow(tx, params.projectId)
-        const found = await tx.named('specs.pr_sync.rescan_repository')<{ gitRepositoryId: string }>`
-          select c.git_repository_id as "gitRepositoryId"
-          from spec_project_repositories c
-          where c.org_id = ${tx.orgId} and c.project_id = ${params.projectId} and c.id = ${params.repositoryId}`
+        const found = await tx.named('specs.pr_sync.rescan_repository')<{ gitRepositoryId: string; provider: GitProvider }>`
+          select c.git_repository_id as "gitRepositoryId", r.provider
+          from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+          where c.org_id = ${tx.orgId} and c.project_id = ${params.projectId} and c.id = ${params.repositoryId} and r.provider <> 'import'`
         const connection = found[0]
         if (!connection) throw new ApiError('not_found')
+        if (connection.provider !== 'github') throw new ApiError('conflict', 'Only the pull requests of GitHub repositories are linked to items.', { details: { reason: 'provider_not_supported', provider: connection.provider } })
         // every connection of the repository, locked: the 10 minutes count across the projects that use it
         const rows = await tx.named('specs.pr_sync.rescan_lock')<{ rescannedAt: Date | null }>`
           select pr_rescanned_at as "rescannedAt" from spec_project_repositories

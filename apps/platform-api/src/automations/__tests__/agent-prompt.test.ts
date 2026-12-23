@@ -4,7 +4,7 @@
  * Allow, the run's first message, and how a run ends with its answer. AUTO-1.3: the web app's copy of the tool names.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
+import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES, AGENT_PROMPT_READ_TOOL_NAMES, AGENT_PROMPT_WRITE_TOOL_NAMES, AutomationAction, AutomationRestrictions, SPECS_ROLES } from '@nexgile/platform-client'
 import { SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../mcp/client-tools.ts'
 import { agentTurnEnd, runAgentTools, triggerContextOf, triggerDocumentOf } from '../actions/run.ts'
 import {
@@ -17,6 +17,7 @@ import {
   agentToolPolicy,
   agentToolWords,
   effectiveAgentTools,
+  toolsThatAlwaysAsk,
   toolsTheRoleMayNotAllow,
   unknownAgentTools,
 } from '../agent-prompt.ts'
@@ -26,19 +27,19 @@ const ALICE = '0190a1b2-0000-7000-8000-00000000000a'
 const action = (tools: Record<string, 'allow' | 'confirm' | 'deny'> = {}) => ({ type: 'agent_prompt' as const, instructions: 'Review the design', tools })
 
 describe('the tools of an agent_prompt action', () => {
-  test("they are the project agent's: its read tools, then its three writes, each write with the permission its MCP tool checks", () => {
+  test("they are the project agent's: its read tools, then its writes, each write with the permission its MCP tool checks", () => {
     expect(AGENT_PROMPT_TOOLS).toEqual([...AGENT_PROMPT_READ_TOOLS, ...AGENT_PROMPT_WRITE_TOOLS])
     // GRN-2: the reads are the chat's, without ask_questions (nobody reads an automation's chat to answer), nor GRN-1.1's workflow progress,
-    // nor AGT-8's web search (an automation never searches the web); IMP-10's report_security_finding every run has, so no
+    // nor SCP-1's read_demand_section and list_demands and RPL-1's read_parity_folder (what they find waits for a person in the chat's project), nor AGT-8's web search (an automation never searches the web); IMP-10's report_security_finding every run has, so no
     // policy names it (mcp/__tests__/automation-turn.test.ts)
-    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['search_web', 'read_web_page', 'ask_questions', 'get_workflow_state', 'report_security_finding'])
+    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'ask_questions', 'get_workflow_state', 'report_security_finding'])
     // KB-4: an automation lists what was done in a range too (release notes on a schedule)
     expect(AGENT_PROMPT_READ_TOOLS).toContain('list_done_work_items')
     expect(unknownAgentTools({ ask_questions: 'allow' })).toEqual(['ask_questions'])
     for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'ask_questions')).toBe(false)
     // FB-3: the feedback writes need feedback.triage (SAG-05's feedback rights), not a specs action
     expect([...Object.keys(AGENT_WRITE_ACTIONS), ...AGENT_FEEDBACK_WRITE_TOOLS].sort()).toEqual([...AGENT_PROMPT_WRITE_TOOLS].sort())
-    expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', add_comment: 'document.comment' })
+    expect(AGENT_WRITE_ACTIONS).toEqual({ suggest_spec_change: 'document.suggest', comment_on_document: 'document.comment', add_comment: 'document.comment', propose_document: 'spec.create', write_programme_week: 'project.manage' })
     expect(unknownAgentTools({ comment_on_document: 'allow', update_work_item_status: 'allow', submit_feedback: 'deny' })).toEqual(['update_work_item_status', 'submit_feedback'])
     expect(unknownAgentTools({})).toEqual([])
   })
@@ -59,18 +60,53 @@ describe('the tools of an agent_prompt action', () => {
     expect<string[]>([...AGENT_PROMPT_WRITE_TOOL_NAMES]).toEqual([...AGENT_PROMPT_WRITE_TOOLS])
   })
 
-  test("the chat's proposal tools (AGT-2.2, TST-2, WI-2, UX-1) are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
-    const proposals = ['propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_terms'] as const
-    // GRN-1.1's workflow progress and TST-5's file_bug (the test agent's, in a person's chat) are not an automation's either
-    expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'set_workflow_state', 'file_bug'])
-    for (const t of [...proposals, 'file_bug']) expect(AGENT_PROMPT_TOOLS).not.toContain(t)
+  test("the chat's proposal tools (AGT-2.2, TST-2, WI-2, UX-1) but propose_document are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
+    const proposals = ['propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge'] as const
+    // GRN-1.1's workflow progress, TST-5's file_bug (the test agent's, in a person's chat) and JSY-3's file of a ticket
+    // (a person asks for it) are not an automation's either
+    expect<string[]>(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t)).toSorted()).toEqual([...proposals, 'read_ticket_file', 'set_workflow_state', 'file_bug'].toSorted())
+    for (const t of [...proposals, 'read_ticket_file', 'file_bug']) expect(AGENT_PROMPT_TOOLS).not.toContain(t)
     expect(unknownAgentTools({ file_bug: 'allow' })).toEqual(['file_bug'])
     for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'file_bug')).toBe(false)
     // a policy that names one is refused at save as an unknown tool, and a run never gets one
-    expect(unknownAgentTools({ propose_document: 'allow', propose_delete: 'deny', add_comment: 'allow' })).toEqual(['propose_document', 'propose_delete'])
+    expect(unknownAgentTools({ propose_document: 'confirm', propose_move: 'allow', propose_delete: 'deny', add_comment: 'allow' })).toEqual(['propose_move', 'propose_delete'])
     for (const role of [...SPECS_ROLES, null]) for (const t of proposals) expect(Object.hasOwn(effectiveAgentTools(action(), role), t)).toBe(false)
     expect(toolsTheRoleMayNotAllow(action({ propose_delete: 'allow' }), 'viewer')).toEqual([])
     expect(agentPromptMessage({ automationName: 'Nightly', runAsName: null, projectKey: 'NEX', instructions: 'Go', triggerSummary: {}, tools: effectiveAgentTools(action(), 'viewer') })).not.toContain('propose_')
+  })
+
+  test('RPO-8: propose_document waits for a person or is not there: Deny unless the policy says Confirm, never Allow, and only for a role that may create documents', () => {
+    expect<string[]>([...AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES]).toEqual(['propose_document'])
+    // an automation that does not name it is as it was: its run is told nothing of the tool
+    expect(agentToolPolicy({}, 'propose_document')).toBe('deny')
+    for (const role of [...SPECS_ROLES, null]) expect(Object.hasOwn(effectiveAgentTools(action(), role), 'propose_document')).toBe(false)
+    expect(agentToolPolicy({ propose_document: 'deny' }, 'propose_document')).toBe('deny')
+    expect(agentToolPolicy({ propose_document: 'confirm' }, 'propose_document')).toBe('confirm')
+    // Allow is refused at save; a row that has it all the same asks
+    expect(toolsThatAlwaysAsk({ propose_document: 'allow', add_comment: 'allow' })).toEqual(['propose_document'])
+    expect(toolsThatAlwaysAsk({ propose_document: 'confirm', add_comment: 'allow' })).toEqual([])
+    expect(agentToolPolicy({ propose_document: 'allow' }, 'propose_document')).toBe('confirm')
+    for (const role of [...SPECS_ROLES, null]) {
+      expect([role, effectiveAgentTools(action({ propose_document: 'confirm' }), role).propose_document]).toEqual([role, role !== null && ['owner', 'admin', 'editor'].includes(role) ? 'confirm' : 'deny'])
+    }
+    const text = agentPromptMessage({ automationName: 'New code', runAsName: null, projectKey: 'NEX', instructions: 'Go', triggerSummary: {}, tools: effectiveAgentTools(action({ propose_document: 'confirm' }), 'editor') })
+    expect(text).toMatch(/These tools wait for a person's approval.*propose_document/)
+    expect(agentToolWords('propose_document')).toBe('create documents')
+  })
+
+  test("SGN-4.2: a programme's weekly page is written by an automation that names it, and no other is told of it; only for a role that runs the programme", () => {
+    expect<string[]>([...AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES]).toEqual(['propose_document', 'write_programme_week'])
+    expect(agentToolPolicy({}, 'write_programme_week')).toBe('deny')
+    // unlike a tool that always asks, it may be Allow: the page waits for a person whatever wrote it
+    expect(agentToolPolicy({ write_programme_week: 'allow' }, 'write_programme_week')).toBe('allow')
+    expect(toolsThatAlwaysAsk({ write_programme_week: 'allow' })).toEqual([])
+    for (const role of [...SPECS_ROLES, null]) {
+      expect(Object.hasOwn(effectiveAgentTools(action(), role), 'write_programme_week')).toBe(false)
+      const runs = role === 'owner' || role === 'admin'
+      expect([role, effectiveAgentTools(action({ write_programme_week: 'allow' }), role).write_programme_week]).toEqual([role, runs ? 'allow' : 'deny'])
+      expect([role, toolsTheRoleMayNotAllow(action({ write_programme_week: 'allow' }), role)]).toEqual([role, runs ? [] : ['write_programme_week']])
+    }
+    expect(agentToolWords('write_programme_week')).toBe("write a programme's weekly page")
   })
 
   test('a tool the policy leaves out: reads Allow, writes Confirm; a policy named for a prototype key is not inherited', () => {
@@ -87,7 +123,7 @@ describe('the tools of an agent_prompt action', () => {
     const wide = action({ suggest_spec_change: 'allow', comment_on_document: 'allow', add_comment: 'allow', search_specs: 'deny' })
     const table = [...SPECS_ROLES, null].map((role) => {
       const t = effectiveAgentTools(wide, role)
-      expect(Object.keys(t)).toEqual([...AGENT_PROMPT_TOOLS])
+      expect(Object.keys(t)).toEqual(AGENT_PROMPT_TOOLS.filter((name) => name !== 'propose_document' && name !== 'write_programme_week'))
       return [role, t.suggest_spec_change, t.comment_on_document, t.add_comment, t.search_specs, t.read_spec_document]
     })
     expect(table).toEqual([
@@ -99,7 +135,7 @@ describe('the tools of an agent_prompt action', () => {
       [null, 'deny', 'deny', 'deny', 'deny', 'allow'],
     ])
     // the defaults for an Editor: reads Allow, writes Confirm
-    expect(Object.entries(effectiveAgentTools(action(), 'editor')).filter(([, p]) => p !== 'allow')).toEqual(AGENT_PROMPT_WRITE_TOOLS.map((t) => [t, 'confirm']))
+    expect(Object.entries(effectiveAgentTools(action(), 'editor')).filter(([, p]) => p !== 'allow')).toEqual(AGENT_PROMPT_WRITE_TOOLS.filter((t) => t !== 'propose_document' && t !== 'write_programme_week').map((t) => [t, 'confirm']))
   })
 
   test('the writes a role may not set to Allow (refused at save): none for a Commenter and above; for a Viewer each Allow write, in order', () => {
@@ -241,8 +277,8 @@ describe('the first message of a run', () => {
   })
 
   test('by hand, with every tool allowed and no run-as name: no tool lists; names are one line', () => {
-    const everyWrite = Object.fromEntries(AGENT_PROMPT_WRITE_TOOLS.map((t) => [t, 'allow' as const]))
-    const text = agentPromptMessage({ ...base, automationName: 'Design\nreview\u0000 nightly', runAsName: null, tools: effectiveAgentTools(action(everyWrite), 'editor') })
+    const everyTool = Object.fromEntries(AGENT_PROMPT_TOOLS.map((t) => [t, 'allow' as const]))
+    const text = agentPromptMessage({ ...base, automationName: 'Design\nreview\u0000 nightly', runAsName: null, tools: everyTool })
     expect(text.split('\n')[0]).toBe('This message comes from the automation "Design review nightly" of project NEX, which runs. Nobody reads this conversation while you work, and nobody answers questions in it.')
     expect(text).toContain('This run was started by hand or on a schedule.')
     expect(text).not.toContain('not allowed in this automation')

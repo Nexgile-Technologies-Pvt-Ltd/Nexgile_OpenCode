@@ -8,10 +8,11 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { BOM, type BlockSpan, frontMatterEnd, parseBlocks, rememberSource } from './blocks.ts'
 import { type FormCache, listItemContext, nodeHash } from './fingerprint.ts'
 import { writtenLanguage } from '@nexgile/spec-model/ears-languages'
-import { assertSpecDocSize, kindHasFrontMatter, kindHasLanguageOnly, type SpecDocumentKind } from './kinds.ts'
+import { assertSpecDocSize, documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, type SpecDocumentKind } from './kinds.ts'
 import { type Line, splitLines } from './lines.ts'
 import { END_OF_DOCUMENT, N } from './nodes.ts'
 import { serializeDocument, serializeDocumentLines } from './serialize.ts'
+import { isSourceDoc, parseSourceText, sourceLines, sourceMetaOf, writeSourceText } from './source-text.ts'
 
 export interface SpecDocMeta {
   kind: SpecDocumentKind
@@ -22,8 +23,13 @@ export interface SpecDocMeta {
 }
 
 
-/** The editor's document for a spec document's Markdown. Throws `SpecDocTooLarge` over 512 KB. */
+/** The editor's document for a spec document's Markdown, or for an API contract's text. Throws `SpecDocTooLarge` over 512 KB (a contract: 2 MB). */
 export function parseSpecMarkdown(markdown: string, kind: SpecDocumentKind): { doc: JSONContent; meta: SpecDocMeta } {
+  if (kindIsSource(kind)) {
+    assertSpecDocSize(markdown, documentByteLimit(kind))
+    const doc = parseSourceText(markdown)
+    return { doc, meta: { kind, ...sourceMetaOf(doc) } }
+  }
   assertSpecDocSize(markdown)
   const bom = markdown.startsWith(BOM) ? 1 : 0
   const lines = splitLines(markdown, bom)
@@ -121,6 +127,7 @@ function stampHashes(nodes: JSONContent[], context: string, cache: FormCache = n
 /** The Markdown of a document. `meta` gives the line ending and final newline of new text; without it they are read from the document. */
 export function serializeSpecDoc(doc: JSONContent | ProseMirrorNode, meta?: Partial<SpecDocMeta>): string {
   const json = isProseMirrorNode(doc) ? (doc.toJSON() as JSONContent) : doc
+  if (isSourceDoc(json)) return writeSourceText(json)
   const derived = meta?.eol !== undefined && meta.finalNewline !== undefined ? undefined : specDocMetaOf(json)
   return serializeDocument(json, { eol: meta?.eol ?? derived!.eol, finalNewline: meta?.finalNewline ?? derived!.finalNewline })
 }
@@ -132,6 +139,7 @@ export function serializeSpecDoc(doc: JSONContent | ProseMirrorNode, meta?: Part
  */
 export function serializeSpecDocWithLines(doc: JSONContent | ProseMirrorNode, meta?: Partial<SpecDocMeta>): { markdown: string; blockLines: number[] } {
   const json = isProseMirrorNode(doc) ? (doc.toJSON() as JSONContent) : doc
+  if (isSourceDoc(json)) return { markdown: writeSourceText(json), blockLines: [0] }
   const derived = meta?.eol !== undefined && meta.finalNewline !== undefined ? undefined : specDocMetaOf(json)
   const { markdown, lines } = serializeDocumentLines(json, { eol: meta?.eol ?? derived!.eol, finalNewline: meta?.finalNewline ?? derived!.finalNewline })
   return { markdown, blockLines: (json.content ?? []).map((block) => lines.get(block) ?? -1) }
@@ -147,6 +155,7 @@ function isProseMirrorNode(doc: unknown): doc is ProseMirrorNode {
  * the CRDT keeps no other record of them.
  */
 export function specDocMetaOf(doc: JSONContent): { eol: '\n' | '\r\n'; finalNewline: boolean } {
+  if (isSourceDoc(doc)) return sourceMetaOf(doc)
   let eol: '\n' | '\r\n' | undefined
   let finalNewline: boolean | undefined
   const visit = (node: JSONContent) => {
@@ -177,8 +186,12 @@ export function roundTrip(markdown: string, kind: SpecDocumentKind): string {
   return serializeSpecDoc(doc, meta)
 }
 
-/** The top-level blocks byte for byte, each with the text after it up to the next block; joined they equal the input. */
+/**
+ * The top-level blocks byte for byte, each with the text after it up to the next block; joined they equal the input.
+ * A contract's blocks are its lines.
+ */
 export function splitSpecBlocks(markdown: string, kind: SpecDocumentKind = 'requirements'): string[] {
+  if (kindIsSource(kind)) return sourceLines(markdown)
   const { doc } = parseSpecMarkdown(markdown, kind)
   return (doc.content ?? [])
     .filter((block) => block.attrs && typeof block.attrs.src === 'string')

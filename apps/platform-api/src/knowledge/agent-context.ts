@@ -9,6 +9,9 @@
  * text, so a file linked to the target document that has none comes as a snippet of its notes alone: the job must not
  * draft as if the file were not there.
  *
+ * REG-2, TRC-3: a file that another one replaces gives no snippet, nor one that was withdrawn, unless it is linked to the
+ * document and has no text: then the snippet says so.
+ *
  * While the kill switch `specs.knowledge` is off the search finds nothing; when it fails, the job goes on without
  * snippets (dispatcher.ts).
  */
@@ -19,6 +22,7 @@ import { textArray } from '../modules/oauth/clients.ts'
 import { knowledgeReadScopes } from './authz.ts'
 import { linkedFileIds } from './links.ts'
 import { originsOf } from './origins.ts'
+import { stateMarksOf } from './states/read.ts'
 import { parseReadingReport, readingNoteTexts } from './reading-report.ts'
 import type { KnowledgeRetriever } from './retrieve.ts'
 
@@ -51,6 +55,8 @@ export interface AgentKnowledgeInput {
 export interface AgentKnowledge {
   snippets: SpecAgentKnowledgeSnippet[]
   used: KnowledgeUsed[]
+  /** SRC-6.3: the sources whose files are left out, since they did not say in time who may open them. */
+  notChecked: string[]
 }
 
 export type AgentKnowledgeSearch = (tx: OrgTx, input: AgentKnowledgeInput) => Promise<AgentKnowledge>
@@ -101,12 +107,15 @@ async function linkedWithoutText(tx: OrgTx, input: Pick<AgentKnowledgeInput, 'vi
  * not undo it). It throws what the database throws; the dispatcher logs it and goes on without snippets.
  */
 export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): AgentKnowledgeSearch {
-  return async (tx, input) => {
-    if (!options.enabled(tx.orgId)) return { snippets: [], used: [] }
+  // SRC-6: the files linked to the document, too, are those the person who asked may open
+  return (tx, input) => tx.readFilesAs({ userId: input.viewerId }, () => search(tx, input))
+
+  async function search(tx: OrgTx, input: AgentKnowledgeInput): ReturnType<AgentKnowledgeSearch> {
+    if (!options.enabled(tx.orgId)) return { snippets: [], used: [], notChecked: [] }
     const query = agentKnowledgeQuery(input)
-    if (!query) return { snippets: [], used: [] }
+    if (!query) return { snippets: [], used: [], notChecked: [] }
     const preferFileIds = input.documentId ? await linkedFileIds(tx, 'document', input.documentId) : []
-    const hits = await options.retriever.search(tx, {
+    const { hits, notChecked } = await options.retriever.searchCounting(tx, {
       projectId: input.projectId,
       viewerId: input.viewerId,
       query,
@@ -117,23 +126,27 @@ export function createAgentKnowledgeSearch(options: AgentKnowledgeOptions): Agen
     })
     const silent = await linkedWithoutText(tx, input, preferFileIds.filter((id) => !hits.some((h) => h.fileId === id)))
     const origins = await originsOf(tx, [...silent, ...hits].map((f) => f.fileId))
+    const states = await stateMarksOf(tx, silent.map((f) => f.fileId))
     const originOf = (fileId: string) => (origins.has(fileId) ? { origin: origins.get(fileId)! } : {})
     const used = new Map<string, KnowledgeUsed>()
     for (const h of [...silent, ...hits]) used.set(`${h.fileId}:${h.version}`, { fileId: h.fileId, version: h.version })
     return {
       // KB-1.2: the file's id, so a job with the Specs tools can read the whole file (shown only to such a job)
       snippets: [
-        ...silent.map((f) => ({ source: f.name, text: '', fileId: f.fileId, readingNotes: readingNoteTexts(f.report), ...originOf(f.fileId) })),
+        ...silent.map((f) => ({ source: f.name, text: '', fileId: f.fileId, readingNotes: readingNoteTexts(f.report), ...(states.has(f.fileId) ? { state: states.get(f.fileId)! } : {}), ...originOf(f.fileId) })),
         ...hits.map((h) => ({
           source: h.name,
           ...(h.headingPath.length > 0 ? { section: h.headingPath.join(' > ') } : {}),
           text: h.snippet,
           fileId: h.fileId,
+          ...(h.match ? { match: h.match } : {}),
           ...(h.readingReport ? { readingNotes: readingNoteTexts(h.readingReport) } : {}),
+          ...(h.documentState ? { state: h.documentState } : {}),
           ...originOf(h.fileId),
         })),
       ],
       used: [...used.values()],
+      notChecked,
     }
   }
 }

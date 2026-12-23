@@ -14,6 +14,8 @@ import { getSessionPath } from '../../sessions/storage.ts'
 import { AbortReason } from '../core/index.ts'
 import { HANDOFF_RESULT_WAIT_MS, STOPPED_TURN_RESULT_WAIT_MS } from './constants.ts'
 import { filterClaudeSearchToolResponse } from '../core/ignore-guard.ts'
+import { searchedOwnFiles } from '../core/read-scope.ts'
+import { getSessionReadScope } from '../session-scoped-tool-callback-registry.ts'
 import { getAgentIgnoreChecker } from '../../ignore/loader.ts'
 import { expandPath } from '../../utils/paths.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
@@ -161,19 +163,22 @@ export async function filterIgnoredSearchOutput(this: ClaudeAgent, input: SdkAut
   hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
 }> {
   if (input.hook_event_name !== 'PostToolUse' || (input.tool_name !== 'Glob' && input.tool_name !== 'Grep')) return { continue: true };
+  const only = getSessionReadScope(this.config.session?.id);
   try {
     const workingDirectory = this.config.session?.workingDirectory ? expandPath(this.config.session.workingDirectory) : undefined;
-    const checker = getAgentIgnoreChecker({ workspaceRootPath: this.workspaceRootPath, workingDirectory });
+    const checker = getAgentIgnoreChecker({ workspaceRootPath: this.workspaceRootPath, workingDirectory, only });
     const updatedToolOutput = filterClaudeSearchToolResponse(
       input.tool_name,
       input.tool_response as unknown,
       checker,
       workingDirectory ?? this.workspaceRootPath,
+      only !== undefined && searchedOwnFiles(only, input.tool_input as Record<string, unknown>, workingDirectory ?? this.workspaceRootPath),
     );
     if (!updatedToolOutput) return { continue: true };
     return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput } };
   } catch {
-    return { continue: true };
+    // RPO-7.2: what could not be checked is not shown to a session that is kept to some places
+    return only ? { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: { filenames: [], numFiles: 0, content: '' } } } : { continue: true };
   }
 }
 

@@ -144,6 +144,15 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   // the second test below: none it shows may say "project".
   const DESKTOP_SPECS_PREFIX = 'specs.workItems.desktop.';
   const isSpecsAreaKey = (key: string) => key.startsWith('specs.') && !key.startsWith(DESKTOP_SPECS_PREFIX);
+  // JSY-1 (#1086): what Jira itself calls a project, on the web app's Connections page (the desktop has none)
+  const JIRA_PROJECT_KEYS = ['web.settings.connections.jira.', 'web.settings.connections.right.jira', 'web.settings.connections.description'];
+  const isJiraKey = (key: string) => JIRA_PROJECT_KEYS.some((start) => key.startsWith(start));
+  // DSI-5 (#1099): the same page says of Figma that its files are chosen in a Specs project, and calls it that
+  const isFigmaKey = (key: string) => key.startsWith('web.settings.connections.figma.');
+  // SRC-17 (#920): and of a place to publish to that Specs projects choose it, and which of them do
+  const isPublishingKey = (key: string) => key.startsWith('web.settings.publishing.');
+  // RPO-3.1 (#970): what Azure DevOps itself calls a project, on the web app's Git settings page (the desktop has none)
+  const isAzureKey = (key: string) => key.startsWith('web.settings.git.azure.');
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
   const saysProject = (value: string) => /\bprojects?\b(?!\s+ID\b)/i.test(value);
 
@@ -171,7 +180,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isPublishingKey(key) && !isAzureKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

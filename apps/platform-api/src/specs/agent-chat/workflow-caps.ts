@@ -1,6 +1,6 @@
 /**
  * BRN-1.1 (BRN-1 step 4): the caps of a turn that runs a workflow skill. A guided workflow (GRN-1's Get started,
- * BRN-1's Reverse engineering) is many turns, one per step and per feature, and one step reads far more than a question
+ * BRN-1's Reverse engineering; so does RPL-1.2's Parity) is many turns, one per step and per feature, and one step reads far more than a question
  * does: such a turn may run `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` (15 minutes) and cost
  * `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD` (5 USD) instead of a turn's 3 minutes and 0.50 USD, set by operators.
  *
@@ -16,6 +16,12 @@
  * - **Only within the day's cost.** The raised cap is what the streaming turn reserves in the organisation's daily
  *   agent cost (`dailyCostDecision`): when the day's cost leaves no room for it, the turn runs with the turn's own caps
  *   (and is refused as any turn is when there is no room for those either).
+ * - **SCP-1's `demand-list`** is no guided workflow, but as long: it reads a tender section by section. It has the same
+ *   caps under the same checks; what it read is kept with the list, so a run that stops goes on at the next section.
+ * - **SCP-12's `missing-topics`** neither: it looks for more than twenty topics in all documents of the project. What it
+ *   recorded is kept with the project.
+ * - **RPO-10's `compare-releases`** neither: it reads what differs between two releases, area by area. Its report says
+ *   which areas are left.
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
@@ -30,30 +36,39 @@ import { readableSkill } from './skills.ts'
 /**
  * The built-in skills that run a guided workflow, by the source of a project's copy (SSK-3's catalogue,
  * `packages/spec-model/src/skills/builtin/<name>.md`). Their files come with their stories: GRN-1.2's `get-started.md`
- * and BRN-1.2's `reverse-engineering.md`.
+ * and BRN-1.2's `reverse-engineering.md`; `demand-list.md` is SCP-1's. RPL-1.2's `parity.md` reads two systems folder by
+ * folder; SCP-12's `missing-topics.md` looks for each topic in all documents; RPO-10's `compare-releases.md` goes through
+ * the code of two releases.
  */
-export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, SpecAgentWorkflow>> = Object.freeze({
+export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.freeze({
   'builtin/get-started': 'get_started',
   'builtin/reverse-engineering': 'reverse_engineering',
+  'builtin/demand-list': 'demand_list',
+  'builtin/parity': 'parity',
+  'builtin/missing-topics': 'missing_topics',
+  'builtin/compare-releases': 'compare_releases',
 })
+
+/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, or RPO-10's comparison of two releases. */
+export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases'
 
 /** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
 export interface TurnCaps {
   maxCostUsd: number
   timeoutMs: number
-  workflow: SpecAgentWorkflow | null
+  workflow: LongRun | null
 }
 
 /** The caps of a turn that runs no workflow skill (`SPECS_AGENT_CHAT_MAX_COST_USD`, `…_TIMEOUT_MS`). */
 export const turnCapsOf = (config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs'>): TurnCaps => ({ maxCostUsd: config.chatMaxCostUsd, timeoutMs: config.chatTimeoutMs, workflow: null })
 
 /** The caps of a turn that runs `workflow`'s skill: never below a turn's own (a lower setting counts as those). */
-export function workflowCapsOf(config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs'>, workflow: SpecAgentWorkflow): TurnCaps {
+export function workflowCapsOf(config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs'>, workflow: LongRun): TurnCaps {
   return { maxCostUsd: Math.max(config.chatMaxCostUsd, config.chatWorkflowMaxCostUsd), timeoutMs: Math.max(config.chatTimeoutMs, config.chatWorkflowTimeoutMs), workflow }
 }
 
 /** The workflow of a project's skill, by the source of its copy, or null. */
-async function workflowOfSkill(tx: OrgTx, who: { userId: string; projectId: string }, skillId: string): Promise<SpecAgentWorkflow | null> {
+async function workflowOfSkill(tx: OrgTx, who: { userId: string; projectId: string }, skillId: string): Promise<LongRun | null> {
   if (!(await readableSkill(tx, who, skillId))) return null
   const [row] = await tx.named('specs.agent_chat.skill_source')<{ source: string | null }>`
     select skill_source as source from spec_documents where org_id = ${tx.orgId} and id = ${skillId} and kind = 'skill' and deleted_at is null`
@@ -65,7 +80,7 @@ async function workflowOfSkill(tx: OrgTx, who: { userId: string; projectId: stri
  * The workflow a question's turn runs: the chosen skill's when it chose one, else that of the chat's last question that
  * chose a skill (in the chat's transaction, before the question is stored), or null.
  */
-export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null): Promise<SpecAgentWorkflow | null> {
+export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null): Promise<LongRun | null> {
   // only people who may follow a workflow (GRN-1.1: those who may suggest in the project) run one
   const project = await findLiveProject(tx, who.projectId)
   if (!project || !(await allowedSpecsActions(tx, { userId: who.userId }, project)).allowed.includes('document.suggest')) return null
@@ -84,7 +99,7 @@ export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId
  */
 export function decideTurnCaps(
   config: Pick<SpecsAgentConfig, 'chatMaxCostUsd' | 'chatTimeoutMs' | 'chatWorkflowMaxCostUsd' | 'chatWorkflowTimeoutMs' | 'orgDailyCostUsd'>,
-  workflow: SpecAgentWorkflow | null,
+  workflow: LongRun | null,
   spentUsd: number,
   nowMs: number,
 ): { caps: TurnCaps; spend: CostDecision; fellBack: boolean } {

@@ -37,7 +37,9 @@ const file = (n: number, o: Partial<KnowledgeFile> = {}): KnowledgeFile => ({
   readingReport: [], pictures: 0,
   languages: [],
   language: null,
-  personalData: null,
+  documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null },
+  withdrawn: null,
+  personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0,
   ...o,
 })
 

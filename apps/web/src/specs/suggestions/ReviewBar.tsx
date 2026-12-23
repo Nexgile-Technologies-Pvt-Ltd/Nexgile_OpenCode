@@ -12,6 +12,8 @@
  * - Each move and decision is said aloud: "Suggestion 2 of 9, by Spec agent, replaces “15 minutes” with “30 minutes”."
  * - Decisions go through SPC-04's routes, one at a time (a second press while one runs does nothing); a failure shows
  *   its sentence with Retry. On an approved document (SPC-07) each decision asks first, as the panel's do.
+ * - With nothing left to review in a document that waits for approval, the bar offers **Approve** to those who may: the
+ *   workflow bar that has it is out of sight at the top of the page by then. On an approved document it goes away.
  * - People who may not decide (`suggestion.decide`) step, filter and move between documents only. On a document shared
  *   with the person (EDT-7) there is no Next document: the project's routes answer 404 to them.
  */
@@ -23,11 +25,13 @@ import type { PendingSuggestionsDocument, PlatformClient, Suggestion, Suggestion
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { isMac } from '@/lib/platform'
-import { SecondaryButton } from '../../pages/page-parts'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell } from '../../shell/router'
 import type { ChatPlace } from '../agent/chat/answer'
+import { requestApprove, useSpecApprovals } from '../approvals/store'
 import type { SpecDocumentContext } from '../editor/registries'
 import { projectOfPath } from '../paths'
+import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { suggestionErrorKey } from './errors'
 import { filterOptions, inDocumentOrder, SOURCE_BADGE_KEYS, type FilterOptions, type PanelFilter } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
@@ -79,6 +83,8 @@ export interface ReviewBarViewProps {
   confirming: Decision | null
   /** The sentence of the last failure (an i18n key), with Retry. */
   error: string | null
+  /** The way on after the failure, when there is one (SCP-3's form of a change request). */
+  errorAction?: ReactNode
   /** Whether Retry can help (a failed or refused-for-now request), not an answer that stays the same. */
   retryable: boolean
   /** The live region's words. */
@@ -86,6 +92,9 @@ export interface ReviewBarViewProps {
   /** Null: no Next document here (a document shared with the person, or a page outside a project). */
   next: NextDocumentState | null
   nextBusy: boolean
+  /** The file the person may approve now, once nothing is left to review in it; else null. */
+  approveFile: string | null
+  onApprove(): void
   onStep(delta: 1 | -1): void
   onDecide(decision: Decision): void
   /** The confirmation's Reopen and accept (or reject). */
@@ -191,6 +200,11 @@ export function ReviewBarView(props: ReviewBarViewProps) {
             {props.hidden > 0 && filtered ? t('specs.suggestions.review.noneMatch') : t('specs.suggestions.review.noneHere')}
           </span>
         )}
+        {empty && props.hidden === 0 && !filtered && props.approveFile !== null && (
+          <PrimaryButton className="h-7 px-2 text-label-sm" onClick={props.onApprove} data-review-approve="">
+            {t('specs.approvals.actions.approveFile', { file: props.approveFile })}
+          </PrimaryButton>
+        )}
         {props.next !== null && (
           <span className="ml-auto flex items-center gap-1.5">
             {props.next.status === 'none' ? (
@@ -267,6 +281,7 @@ export function ReviewBarView(props: ReviewBarViewProps) {
       {props.error !== null && (
         <div role="alert" className="flex flex-wrap items-center gap-1.5 text-label-sm text-destructive" data-review-error={props.error}>
           <span>{t(props.error)}</span>
+          {props.errorAction}
           {props.retryable && (
             <SecondaryButton className={`h-6 px-1.5 text-label-sm ${props.busy || props.nextBusy ? OFF : ''}`} aria-disabled={props.busy || props.nextBusy || undefined} onClick={props.onRetry} data-review-retry="">
               {t('specs.suggestions.panel.retry')}
@@ -351,7 +366,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
   const [confirming, setConfirming] = useState<{ decision: Decision; id: string } | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   // Retry only where trying again can work: someone else's decision, an outdated suggestion or a lost right stay so
-  const [error, setError] = useState<{ key: string; retry: (() => void) | null } | null>(null)
+  const [error, setError] = useState<{ key: string; retry: (() => void) | null; id?: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const alive = useRef(true)
   useEffect(() => {
@@ -368,10 +383,11 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
     })
   }, [])
 
-  // shown while the document has suggestions, or the address names a filter (Next document's page), and from then on
+  // shown while the document has suggestions, or the address names a filter (Next document's page), and from then on until
+  // the document is approved
   const filtered = filters.author !== null || filters.source !== null || filters.chat !== null || filters.drift !== null
   const [shownOnce, setShownOnce] = useState(false)
-  const visible = shownOnce || marks.size > 0 || filtered
+  const visible = marks.size > 0 || filtered || (shownOnce && !ctx.locked)
   if (visible && !shownOnce) setShownOnce(true)
 
   // the outline of the suggestion shown
@@ -484,7 +500,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         } catch (err) {
           if (!alive.current) return
           const key = suggestionErrorKey(err)
-          setError({ key, retry: RETRYABLE_ERRORS.has(key) ? () => decide(decision, false, target, true) : null })
+          setError({ key, id: target.id, retry: RETRYABLE_ERRORS.has(key) ? () => decide(decision, false, target, true) : null })
         } finally {
           if (alive.current) setBusy(false)
           void records.refresh()
@@ -500,7 +516,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
     const p = projectOfPath(window.location.pathname)
     return p ? { orgSlug: p.orgSlug, projectKey: p.key } : null
   }, [])
-  const nextAllowed = !ctx.shared && place !== null
+  const nextAllowed = !ctx.shared && !ctx.part && place !== null
   const filtersKey = `${filters.author}|${filters.source}|${filters.chat}|${filters.drift}`
   const [next, setNext] = useState<(NextDocumentState & { under: string }) | null>(null)
   const [nextBusy, setNextBusy] = useState(false)
@@ -612,6 +628,11 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
     })
   }
 
+  // read again after the last decision: the workflow bar's read then says whether the person may approve
+  const { state: approvals } = useSpecApprovals(client, ctx.orgId, ctx.shared || ctx.part ? null : ctx.specId)
+  const phase = approvals?.status === 'ready' ? approvals.value.phases.find((p) => p.documentId === ctx.documentId) : undefined
+  const approvePhase = phase?.state === 'current' && phase.mayApprove && !phase.starter ? phase.phase : null
+
   if (!visible) return null
   return (
     <div ref={bar} className="contents">
@@ -627,10 +648,15 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         lockedFile={lockedFile}
         confirming={confirming !== null && confirming.id === shownId ? confirming.decision : null}
         error={error?.key ?? null}
+        errorAction={error?.id ? <WriteRequestLink errorKey={error.key} suggestionIds={[error.id]} documentId={ctx.documentId} /> : null}
         retryable={error?.retry != null}
         announcement={announcement}
         next={nextAllowed ? (next !== null && next.under === filtersKey ? next : { status: 'unknown', name: null, total: 0 }) : null}
         nextBusy={nextBusy}
+        approveFile={approvePhase ? SPEC_DOC_FILE_NAMES[approvePhase] : null}
+        onApprove={() => {
+          if (approvePhase && ctx.specId) requestApprove(ctx.specId, approvePhase)
+        }}
         onStep={(delta) => step(delta, false)}
         started={current !== null}
         onDecide={(decision) => decide(decision, false)}

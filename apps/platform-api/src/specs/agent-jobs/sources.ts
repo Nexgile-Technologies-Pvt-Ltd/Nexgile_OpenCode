@@ -20,6 +20,7 @@ import { AGENT_JOB_LIMITS, isKnowledgeImageType, type AgentJobSource, type Agent
 import { agentChatAllotChars, agentChatHeadingSection, type AgentChatPromptReference, type AgentChatPromptWorkItem } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { SpecAgentJobTools, SpecAgentSource } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
+import { restrictedFiles } from '../../knowledge/readers/store.ts'
 import type { ContextReader } from '../agent-chat/context.ts'
 import { checkedReferences, promptReferencesOf, referenceLabel, storedReferencesOf, type StoredReference } from '../agent-chat/references.ts'
 
@@ -29,7 +30,10 @@ export const JOB_SOURCE_PROMPT_CHARS = 100_000
 /** The sources as stored, each resolved with the person's rights (404 `source_not_found` and its `index` for one they may not read). */
 export async function checkedJobSources(tx: OrgTx, who: ContextReader, sources: readonly AgentJobSource[]): Promise<StoredReference[]> {
   try {
-    return await checkedReferences(tx, who, sources)
+    const checked = await checkedReferences(tx, who, sources)
+    // SRC-6: the project sees what a job was given. A file with readers of its own is there without its name
+    const restricted = await restrictedFiles(tx, checked.flatMap((r) => (r.kind === 'knowledgeFile' ? [r.id] : [])))
+    return checked.map((r) => (r.kind === 'knowledgeFile' && restricted.has(r.id) ? { ...r, name: '' } : r))
   } catch (err) {
     const details = err instanceof ApiError ? (err.details as { reason?: unknown; index?: unknown } | undefined) : undefined
     if (err instanceof ApiError && err.code === 'not_found' && details?.reason === 'reference_not_found') {
@@ -118,7 +122,7 @@ function sourceOf(r: AgentChatPromptReference, tools: SpecAgentJobTools | null, 
     case 'knowledgeFile': {
       const k = r.file
       const read = tools?.knowledge ? { tool: images.has(k.id) ? 'view_knowledge_image' : 'read_knowledge_file', args: { fileId: k.id } } : undefined
-      return { kind: 'knowledge_file', id: k.id, title: k.name, ...(read ? { read } : {}), text: read ? null : k.text, ...(k.readingNotes ? { readingNotes: k.readingNotes } : {}), ...(k.origin ? { origin: k.origin } : {}) }
+      return { kind: 'knowledge_file', id: k.id, title: k.name, ...(read ? { read } : {}), text: read ? null : k.text, ...(k.readingNotes ? { readingNotes: k.readingNotes } : {}), ...(k.origin ? { origin: k.origin } : {}), ...(k.state ? { state: k.state } : {}) }
     }
     // a member is no source; a file attached to a chat's question (AGT-4.2) belongs to that chat, never to a job
     case 'member':

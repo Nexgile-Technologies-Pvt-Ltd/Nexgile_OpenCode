@@ -59,7 +59,7 @@ async function latestSnapshot(tx: OrgTx, documentId: string): Promise<{ uptoUpda
 }
 
 /** The document's live state, or null when it does not exist, is deleted or belongs to a deleted spec. */
-export async function loadDocument(db: Db, orgId: string, documentId: string): Promise<LoadedDocument | null> {
+export async function loadDocument(db: Pick<Db, 'withOrg'>, orgId: string, documentId: string): Promise<LoadedDocument | null> {
   return db.withOrg(orgId, (tx) => loadDocumentInTx(tx, documentId), { name: 'specs.collab.load' })
 }
 
@@ -146,12 +146,12 @@ export async function readStoredAfterInTx(tx: OrgTx, documentId: string, afterId
   return { snapshot, updates: rows.map((r) => ({ id: BigInt(r.id), update: bytes(r.update) })) }
 }
 
-export function readStoredAfter(db: Db, orgId: string, documentId: string, afterId: bigint): Promise<StoredAfter> {
+export function readStoredAfter(db: Pick<Db, 'withOrg'>, orgId: string, documentId: string, afterId: bigint): Promise<StoredAfter> {
   return db.withOrg(orgId, (tx) => readStoredAfterInTx(tx, documentId, afterId), { name: 'specs.collab.fanout.read' })
 }
 
 /** The newest stored id (an update, or a snapshot past every update) of each document, for the fan-out poll. */
-export async function latestStoredIds(db: Db, orgId: string, documentIds: readonly string[]): Promise<Map<string, bigint>> {
+export async function latestStoredIds(db: Pick<Db, 'withOrg'>, orgId: string, documentIds: readonly string[]): Promise<Map<string, bigint>> {
   if (documentIds.length === 0) return new Map()
   const rows = await db.withOrg(
     orgId,
@@ -181,7 +181,7 @@ export interface StoreOptions {
  * stored when the document is approved (`locked`) or gone.
  */
 export async function storeUpdates(
-  db: Db,
+  db: Pick<Db, 'withOrg'>,
   orgId: string,
   documentId: string,
   batch: readonly StoredUpdate[],
@@ -243,7 +243,7 @@ export async function updatesSinceSnapshot(tx: OrgTx, documentId: string, uptoUp
  * stored rows, never from a room's memory, so a snapshot holds nothing that was not stored. Returns the new
  * snapshot's `upto_update_id`, or null when there was nothing to compact.
  */
-export async function compactDocument(db: Db, orgId: string, documentId: string): Promise<{ uptoUpdateId: bigint; compacted: number } | null> {
+export async function compactDocument(db: Pick<Db, 'withOrg'>, orgId: string, documentId: string): Promise<{ uptoUpdateId: bigint; compacted: number } | null> {
   return db.withOrg(
     orgId,
     async (tx) => {

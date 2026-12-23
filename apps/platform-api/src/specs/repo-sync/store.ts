@@ -12,6 +12,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   REPO_SYNC_LIMITS,
+  type CodePage,
   type SpecExport,
   type SpecExportFile,
   type SpecExportFinding,
@@ -20,6 +21,7 @@ import {
   type SpecImport,
   type SpecImportFile,
   type SpecImportStatus,
+  type SpecsRepositoryProvider,
 } from '@nexgile/platform-client'
 import { glossaryMarkdown } from '@nexgile/spec-model/terms'
 import { ApiError } from '../../http/errors.ts'
@@ -28,8 +30,9 @@ import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { usableTerms, type TermsEnv } from '../terms.ts'
-import { loadSourcesFiles, type SourcesFileEnv } from './sources-file.ts'
+import { loadFeatureSources, loadSourcesFiles, type SourcesFileEnv } from './sources-file.ts'
 import { gitBlobSha } from './git-host.ts'
+import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
 import { projectDocumentText, type LayoutDocument, type LayoutSpec } from './layout.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
@@ -40,7 +43,8 @@ export interface ConnectedRepository {
   projectId: string
   gitRepositoryId: string
   installationId: string
-  provider: 'github' | 'gitlab' | 'generic'
+  /** `import`: an imported database export (DBR-1.2), read from the platform's own rows. */
+  provider: SpecsRepositoryProvider
   fullName: string
   owner: string
   name: string
@@ -48,7 +52,18 @@ export interface ConnectedRepository {
   specsRoot: string
   steeringRoot: string
   removed: boolean
+  /** The EBCDIC code page of its mainframe files (CIX-9); null without one, absent where nothing reads its files. */
+  codePage?: CodePage | null
 }
+
+/** Whether Nexgile reads the files of a repository of this host: not of a generic server, which has no API for it. */
+export const readsFilesOf = (provider: string): boolean => provider !== 'generic'
+
+/** Whether a repository of this host takes exports and gives imports: on a Git host whose API is known, not an imported database. */
+export const syncsWith = (provider: string): provider is Exclude<SpecsRepositoryProvider, 'generic' | 'import'> => readsFilesOf(provider) && provider !== 'import'
+
+/** What a repository that is gone was taken from. */
+export const removedFrom = (provider: string): string => (isConnectedHost(provider) ? `${HOST_NAMES[provider]} connection` : 'GitHub installation')
 
 /** The owner and the name in a repository's full name: a GitLab project can be in a group of a group (`acme/web/shop`). */
 export function ownerAndName(fullName: string): { owner: string; name: string } {
@@ -61,7 +76,7 @@ export async function connectedRepository(tx: OrgTx, projectId: string, reposito
   const rows = await tx.named('specs.repo_sync.repository')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-           (r.removed_at is not null) as removed
+           (r.removed_at is not null) as removed, c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = ${repositoryId}`
   const row = rows[0]
@@ -77,6 +92,8 @@ export interface Selection {
   projectDocs: LayoutDocument[]
   /** DSI-4: the text of `glossary.md`: the project's agreed terms; null without any, or when not asked for. */
   glossary: string | null
+  /** RUL-1: the text of the features' `sources.json`; null without any, or when not asked for. */
+  featureSources: string | null
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
@@ -86,7 +103,8 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
  * live documents, and, with `projectDocuments`, its live product, steering and system design documents, skills and
  * features (DOC-1.3): with `repositoryId`, only the system design documents of that repository and of none (SPC-09).
  * With `projectDocuments` and `terms` (the kill switch `specs.terms`), its agreed terms as `glossary.md` too (DSI-4).
- * With `sources` (the kill switch `specs.requirement_sources`), each spec with its `sources.json` (TRC-1).
+ * With `sources` (the kill switch `specs.requirement_sources`), each spec with its `sources.json` (TRC-1), and with
+ * `projectDocuments` the features' (RUL-1).
  */
 export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null; terms?: TermsEnv; sources?: SourcesFileEnv}): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
@@ -103,6 +121,13 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     limit ${REPO_SYNC_LIMITS.specsPerTransfer + 1}`
   if (ids && specs.length !== ids.length) throw new ApiError('not_found', 'A spec is not one of this project.', { details: { missing: ids.filter((id) => !specs.some((s) => s.id === id)) } })
   if (specs.length > REPO_SYNC_LIMITS.specsPerTransfer) throw new ApiError('limit_reached', `An export holds at most ${REPO_SYNC_LIMITS.specsPerTransfer} specs: choose some.`, { details: { limit: 'specs_per_export', max: REPO_SYNC_LIMITS.specsPerTransfer } })
+  // contracts are up to 2 MB each: their sizes are added up before any text is read
+  const [contracts] = await tx.named('specs.repo_sync.contract_bytes')<{ bytes: number }>`
+    select coalesce(sum(size_bytes), 0)::float8 as bytes from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and kind = 'contract' and spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[])`
+  if (contracts!.bytes > REPO_SYNC_LIMITS.contractBytes) {
+    throw new ApiError('limit_reached', 'The API contracts of an export add up to at most 50 MB: export fewer specs at once.', { details: { limit: 'export_contract_bytes', max: REPO_SYNC_LIMITS.contractBytes } })
+  }
   const repositoryId = opts.repositoryId ?? null
   const docs = await tx.named('specs.repo_sync.documents')<LayoutDocument & { specId: string | null }>`
     select id, spec_id as "specId", kind, name, markdown, revision::int as revision, export_path as "exportPath" from spec_documents
@@ -111,11 +136,13 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
            or (${opts.projectDocuments} and spec_id is null and kind in ('product', 'steering', 'system_design', 'skill', 'feature')
                and (kind <> 'system_design' or repository_id is null or ${repositoryId}::uuid is null or repository_id = ${repositoryId}::uuid)))
     order by kind, name, id`
-  const sources = opts.sources?.flagEnabled({ orgId: tx.orgId }) ? await loadSourcesFiles(tx, projectId, specs.map((s) => s.id)) : null
+  const withSources = opts.sources?.flagEnabled({ orgId: tx.orgId }) === true
+  const sources = withSources ? await loadSourcesFiles(tx, projectId, specs.map((s) => s.id)) : null
   return {
     project,
     specs: specs.map((s) => ({ ...s, sources: sources?.get(s.id) ?? null, documents: docs.filter((d) => d.specId === s.id).map(({ specId: _s, ...d }) => d) })),
     projectDocs: docs.filter((d) => d.specId === null).map(({ specId: _s, ...d }) => d),
+    featureSources: withSources && opts.projectDocuments ? await loadFeatureSources(tx, projectId, opts.sources?.confirmations?.keys[0] ?? null) : null,
     glossary: opts.projectDocuments && opts.terms ? glossaryMarkdown(await usableTerms(tx, opts.terms, projectId)) : null,
   }
 }
@@ -296,20 +323,30 @@ export async function staleExportTargets(db: Db, cutoff: Date, limit = 500): Pro
   )
 }
 
+export interface OpenHostExport {
+  orgId: string
+  projectId: string
+  repositoryId: string
+  gitRepositoryId: string
+  provider: ConnectedHost
+  prNumber: number
+  branch: string
+}
+
 /**
- * RUN-19's daily follow-up: the open export merge requests of GitLab repositories in every organisation (one row a
- * merge request, its newest export), at most `limit`.
+ * RUN-19's daily follow-up: the open export pull requests of connected hosts (GitLab, Azure DevOps) in every organisation
+ * (one row a pull request, its newest export), at most `limit`.
  */
-export async function openGitLabExports(db: Db, limit = 500): Promise<Array<{ orgId: string; projectId: string; repositoryId: string; gitRepositoryId: string; prNumber: number; branch: string }>> {
+export async function openHostExports(db: Db, limit = 500): Promise<OpenHostExport[]> {
   return db.system(
     'git.sync',
-    (tx) => tx.named('specs.repo_sync.follow.open')<{ orgId: string; projectId: string; repositoryId: string; gitRepositoryId: string; prNumber: number; branch: string }>`
+    (tx) => tx.named('specs.repo_sync.follow.open')<OpenHostExport>`
       select distinct on (e.repository_id, e.pr_number) e.org_id as "orgId", e.project_id as "projectId", e.repository_id as "repositoryId",
-             c.git_repository_id as "gitRepositoryId", e.pr_number as "prNumber", e.branch
+             c.git_repository_id as "gitRepositoryId", r.provider, e.pr_number as "prNumber", e.branch
       from spec_exports e
       join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
       join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-      where e.status in ('opened', 'updated') and e.pr_number is not null and e.branch is not null and r.provider = 'gitlab' and r.removed_at is null
+      where e.status in ('opened', 'updated') and e.pr_number is not null and e.branch is not null and r.provider in ('gitlab', 'azure_devops', 'bitbucket') and r.removed_at is null
       order by e.repository_id, e.pr_number, e.created_at desc
       limit ${limit}`,
     { name: 'specs.repo_sync.follow' },
@@ -628,13 +665,14 @@ export interface SpecSummary {
   workItems: { count: number; keys: string[] }
 }
 
-/** The approvals and work items of each spec, for the pull request body (names, never emails). */
+/** The approvals and work items of each spec, for the pull request body (names, never emails; a guest with their mail domain, a deputy with whom they stood in for). */
 export async function specSummaries(tx: OrgTx, specIds: readonly string[]): Promise<Map<string, SpecSummary>> {
   const out = new Map<string, SpecSummary>(specIds.map((id) => [id, { specId: id, approvals: [], workItems: { count: 0, keys: [] } }]))
   if (specIds.length === 0) return out
   const approvals = await tx.named('specs.repo_sync.approvals')<{ specId: string; phase: string; name: string | null }>`
-    select a.spec_id as "specId", a.phase, coalesce(u.display_name, 'Someone') as name
-    from spec_phase_approvals a left join users u on u.id = a.user_id
+    select a.spec_id as "specId", a.phase, case when a.guest_domain is null then coalesce(u.display_name, 'Someone') else a.signed_name || ' (guest, ' || a.guest_domain || ')' end
+        || case when a.as_deputy then ' for ' || coalesce(f.display_name, 'someone') else '' end as name
+    from spec_phase_approvals a left join users u on u.id = a.user_id left join users f on f.id = a.for_user_id
     where a.org_id = ${tx.orgId} and a.spec_id = any(${uuidArray(specIds)}::uuid[]) and a.withdrawn_at is null
     order by a.spec_id, a.phase, a.created_at`
   for (const a of approvals) {

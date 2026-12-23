@@ -16,6 +16,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { PULL_REQUEST_HOSTS } from './git.ts'
 
 export const DRIFT_CHECKS_SETTINGS = ['off', 'linked_prs'] as const
 export const DRIFT_CONCLUSIONS_ON_DIFFERENCE = ['neutral', 'failure'] as const
@@ -70,13 +71,20 @@ export const DriftCounts = z.strictObject({
   suggestions: z.number().int().min(0),
   /** SYNC-6: changed files that no document's code link covers (information only); absent on checks made before. */
   uncovered: z.number().int().min(0).optional(),
+  /** DSI-1: breaking differences between the project's API contracts and the repository's API files; absent when no contract names a file of the repository, and on checks made before. */
+  contractChanges: z.number().int().min(0).optional(),
+  /**
+   * IMP-2: files that a pull request should not change because tests hold how the code behaves today: product code in one
+   * that only writes such tests, and tests of rules the spec does not change. Absent when no such test is about it.
+   */
+  heldChanges: z.number().int().min(0).optional(),
 })
 export type DriftCounts = z.infer<typeof DriftCounts>
 
 export const DriftCheck = z.strictObject({
   id: Id,
-  /** SYNC-6: `provider` says whether `pullRequest` is a GitHub pull request or a GitLab merge request (`number` is its `iid`). */
-  repository: z.strictObject({ id: Id, fullName: z.string().max(512), provider: z.enum(['github', 'gitlab']).optional() }),
+  /** SYNC-6: `provider` says whether `pullRequest` is a GitHub pull request, a GitLab merge request (`number` is its `iid`) or an Azure DevOps pull request. */
+  repository: z.strictObject({ id: Id, fullName: z.string().max(512), provider: z.enum(PULL_REQUEST_HOSTS).optional() }),
   pullRequest: z.strictObject({ number: z.number().int().min(1), url: z.string().max(2048) }),
   headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
   status: z.enum(DRIFT_CHECK_STATUSES),

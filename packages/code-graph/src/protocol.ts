@@ -85,9 +85,120 @@ export interface AskRequest {
   database: string
   /** The folder the asker works in: source is read from here. */
   view: string
-  /** `files`: the paths of every file in the graph as a JSON array, for leaving out those the asker may not see. */
-  tool: CodeGraphTool | 'files'
+  /**
+   * `files`: the paths of every file in the graph as a JSON array, for leaving out those the asker may not see.
+   * `uses`: what uses a thing, as data for people (`UsesArguments` → `UsesOfThing` as JSON, `../host/uses.cjs`).
+   * `reach`: what a change reaches from all its starts (`ReachArguments` → `ReachOfChange` as JSON, `../host/reach.cjs`).
+   * `settings`: the tables that look like settings (`{ hidden }` → `SettingTables` as JSON, `../host/settings.cjs`).
+   * `comments`: the reasons in the comments of one file (`{ file }` → `GraphComment[]` as JSON).
+   */
+  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'settings' | 'comments'
   args: Record<string, unknown>
+}
+
+/**
+ * A comment the engine keeps apart: one that begins with a mark (`NOTE:`, `WHY:`, `HACK:`, `TODO` and the like), or names
+ * an ADR or RFC (`CITE`). The engine's text, at most 500 characters.
+ */
+export interface GraphComment {
+  line: number
+  marker: string
+  text: string
+}
+
+export interface UsesArguments {
+  symbol: string
+  /** One of an answer's `matches`. */
+  match?: string
+  /** Only code whose own lines hold this word. */
+  column?: string
+  steps?: number
+  /** Positions in the answer to `files`: neither answered nor followed. */
+  hidden?: number[]
+}
+
+/** A thing that a name names. */
+export interface UsesThing {
+  match: string
+  name: string
+  what: string
+  file: string | null
+  line: number | null
+  in: string | null
+  places: number
+  uses?: number
+}
+
+export interface UsesOfThing {
+  name: string
+  target: UsesThing | null
+  column: { name: string; without: number; cut: boolean } | null
+  matches: UsesThing[]
+  matchesTotal: number
+  similar: UsesThing[]
+  /** Nearest first, at most 5,000 (`more`: there are others). */
+  rows: Array<{ name: string; what: string; file: string; line: number; how: 'writes' | 'reads' | 'calls' | 'runs' | 'uses'; steps: number; through: string | null; in: string | null; test: boolean }>
+  more: boolean
+}
+
+/** Where a change starts: a name (as `UsesArguments`), lines of a file with the routine they are said to be in, or a file. */
+export type ReachStart = { symbol: string; column?: string; match?: string } | { file: string; from?: number; to?: number; routine?: string }
+
+export interface ReachArguments {
+  /** At most 200. */
+  starts: ReachStart[]
+  steps?: number
+  /** How far away a test still counts for `tests` of a start; `steps` when left out. */
+  testSteps?: number
+  /** Positions in the answer to `files`: neither answered nor followed. */
+  hidden?: number[]
+}
+
+export const REACH_RISKS = ['unknown', 'low', 'medium', 'high', 'critical'] as const
+export type ReachRisk = (typeof REACH_RISKS)[number]
+
+export interface ReachOfChange {
+  /** One for each start, in their order. */
+  starts: Array<{
+    /** `choose`: the name has several things (`matches`). `late`: the time was over before its turn. */
+    state: 'found' | 'choose' | 'not_found' | 'late'
+    /** What it stands for, at most 20 of `thingsTotal`. */
+    things: Array<UsesThing & { end: number | null }>
+    thingsTotal: number
+    column: { name: string; without: number; cut: boolean } | null
+    matches: UsesThing[]
+    matchesTotal: number
+    /** Pieces of code that use it: themselves, and also through others. */
+    direct: number
+    total: number
+    /** Pieces of test code that use it so, at most `testSteps` away. */
+    tests: number
+    /** The engine's level for a change to it. */
+    risk: ReachRisk
+    more: boolean
+  }>
+  /** Nearest first, at most 5,000 (`more`: there are others). `from`: the first ten starts it uses, by their place. */
+  rows: Array<UsesOfThing['rows'][number] & { start: number; end: number; print: string; from: number[] }>
+  more: boolean
+}
+
+/** Tables that code reads and does not write, or whose names and columns look like settings; the likeliest first. */
+export interface SettingTables {
+  /** Tables that the repository declares or its code names. */
+  tables: number
+  /** At most 50; `more` says how many others there are. */
+  candidates: Array<{
+    name: string
+    why: Array<'never_written' | 'name' | 'columns'>
+    /** Where a script creates it; null when none does. */
+    file: string | null
+    line: number | null
+    columns: string[]
+    /** Pieces of code that read it, without tests, and the first three. */
+    readers: number
+    readBy: Array<{ name: string; file: string; line: number }>
+  }>
+  more: number
 }
 
 export type ServeMessage =

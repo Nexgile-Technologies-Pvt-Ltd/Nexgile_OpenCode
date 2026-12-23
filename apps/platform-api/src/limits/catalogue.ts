@@ -7,7 +7,7 @@
  * A handler that counts a new limit itself adds it to HAND_COUNTED_LIMITS from the constant it uses, so the document
  * and the policy test see it.
  */
-import { ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
+import { ORG_EXPORTS_PER_DAY, PR_RESCAN_MINUTES, ROUTES, TRACKER_SYNC_LIMITS, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
 import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../audit/handlers.ts'
 import { testConfig } from '../config.ts'
 import { createHandlers } from '../handlers.ts'
@@ -18,6 +18,7 @@ import { GATEWAY_ROUTE, UPGRADES_PER_MINUTE_PER_IP, UPGRADES_PER_MINUTE_PER_USER
 import { WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from '../modules/git/github/webhooks.ts'
 import { INSTALLS_PER_ORG_HOUR } from '../modules/git/handlers.ts'
 import { CONNECTION_CREATES_PER_ORG_HOUR, REPOSITORY_ADDS_PER_ORG_HOUR, TOKEN_ROTATIONS_PER_ORG_HOUR, WEBHOOK_SETUPS_PER_ORG_HOUR } from '../modules/git/connection-handlers.ts'
+import { AZURE_WEBHOOKS_PER_CONNECTION_SECOND } from '../modules/git/azure-devops/webhooks.ts'
 import { GITLAB_WEBHOOKS_PER_CONNECTION_SECOND } from '../modules/git/gitlab-webhooks.ts'
 import { EMAIL_CODES_PER_ADDRESS, EMAIL_CODES_PER_ADDRESS_DAY, EMAIL_CODES_PER_ADDRESS_WINDOW_SECONDS, EMAIL_CODES_PER_IP_HOUR } from '../modules/identity/email-handlers.ts'
 import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../modules/identity/handlers.ts'
@@ -31,6 +32,7 @@ import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
 import { FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, TOKEN_POSTS } from '../feedback/limits.ts'
+import { FIGMA_WEBHOOKS_PER_SECOND } from '../specs/frames/webhook.ts'
 import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
 import { createLogger } from '../observability/logger.ts'
 
@@ -51,7 +53,7 @@ export interface RouteLimits {
   maxBodyBytes?: number
 }
 
-/** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation, verified domain, OAuth client id or email address of the path or body. */
+/** What a hand-counted limit counts per: the rate limit keys, or a workspace, installation (or connection, or webhook) of a git host or tracker, verified domain, OAuth client id or email address of the path or body. */
 export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain' | 'client' | 'repository' | 'email'
 
 /**
@@ -174,9 +176,9 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     over: '429 `rescan_too_soon` with `Retry-After`',
   },
   { route: 'git.install', action: 'installs', what: 'GitHub App installations started', key: 'org', limit: INSTALLS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
-  { route: 'git.connections.create', action: 'git_connection_creates', what: 'GitLab and generic connections created, refused ones included', key: 'org', limit: CONNECTION_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'git.connections.create', action: 'git_connection_creates', what: 'connections to GitLab, Azure DevOps, Bitbucket and generic servers created, refused ones included', key: 'org', limit: CONNECTION_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'git.connections.rotate', action: 'git_token_rotations', what: 'connection token rotations, refused ones included', key: 'org', limit: TOKEN_ROTATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
-  { route: 'git.connections.webhook', action: 'git_webhook_setups', what: 'GitLab webhook setups (each replaces the previous key or secret)', key: 'org', limit: WEBHOOK_SETUPS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'git.connections.webhook', action: 'git_webhook_setups', what: 'webhook setups of GitLab and Azure DevOps connections (each replaces the previous key or secret)', key: 'org', limit: WEBHOOK_SETUPS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   {
     route: 'webhooks.gitlab',
     action: 'webhook_deliveries',
@@ -185,6 +187,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: GITLAB_WEBHOOKS_PER_CONNECTION_SECOND,
     windowSeconds: 1,
     over: '202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good',
+  },
+  {
+    route: 'webhooks.azure_devops',
+    action: 'webhook_deliveries',
+    what: 'events of one Azure DevOps connection',
+    key: 'installation',
+    limit: AZURE_WEBHOOKS_PER_CONNECTION_SECOND,
+    windowSeconds: 1,
+    over: '202 and dropped, logged `azure_devops_webhook_dropped` (Azure DevOps turns off a service hook that keeps failing); counted once the password is good',
   },
   { route: 'git.connections.repositories.add', action: 'git_repository_adds', what: 'clone URLs added to generic connections (each request probes up to 50)', key: 'org', limit: REPOSITORY_ADDS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   {
@@ -195,6 +206,24 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE,
     windowSeconds: 60,
     over: '202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled)',
+  },
+  {
+    route: 'webhooks.jira',
+    action: 'webhook_deliveries',
+    what: "messages of one Jira project's webhook",
+    key: 'installation',
+    limit: TRACKER_SYNC_LIMITS.webhooksPerSecond,
+    windowSeconds: 1,
+    over: '202 and dropped, and the next reading finds the change; counted once the signature is good',
+  },
+  {
+    route: 'webhooks.figma',
+    action: 'webhook_deliveries',
+    what: 'messages of the webhook of one file in Figma',
+    key: 'installation',
+    limit: FIGMA_WEBHOOKS_PER_SECOND,
+    windowSeconds: 1,
+    over: '200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good',
   },
   { route: 'workspaces.create', action: 'workspace_creates', what: 'workspaces created', key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(['workspaces.start', 'workspaces.stop'] as const).map((route) => ({

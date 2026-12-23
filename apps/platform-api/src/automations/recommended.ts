@@ -13,6 +13,7 @@
  *   repository for another trigger.
  * - SYNC-1.2: an entry with a first run lists its estimate for the project (`firstRun`), and Add with `firstRun: true`
  *   starts it; an entry whose kill switch is off for the organisation is not listed, added nor updated.
+ * - SGN-4.2: an entry for programmes (`onlyIn`) is listed and added in a programme alone.
  * - SYNC-5: an entry that checks against a knowledge file (`knowledgeFileRequired`) takes one at Add
  *   (`knowledgeFileId`): a file of the project or of its organisation that the caller may read; 400 when it is missing,
  *   not such a file, or given for another entry. The added automation's action names it.
@@ -28,6 +29,7 @@ import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
 import { addBuiltinSkill, shippedSkills } from '../specs/builtin-skills.ts'
 import { documentsWithCodeLinksByRepository } from '../specs/design-docs/linking.ts'
+import { isProgramme } from '../specs/programmes/store.ts'
 import { projectSkillBody } from './actions/run.ts'
 import { entryCreateBody, entryUpdateBody, listedOf, type RecommendedCatalogue } from './recommended-catalogue.ts'
 import { audit, checkKnowledgeFile, createAutomation, lockedAutomation, personActor, refuseWhileDisabled, startRun, updateAutomation, type AutomationsEnv } from './service.ts'
@@ -57,15 +59,24 @@ export function offeredOf(catalogue: RecommendedCatalogue, env: Pick<Automations
   return listedOf(catalogue).filter((e) => !e.flag || env.flagEnabled?.(e.flag, orgId) !== false)
 }
 
+/** SGN-4.2: those of them the project is offered: an entry that is for programmes only in a programme. */
+async function offeredIn(tx: OrgTx, catalogue: RecommendedCatalogue, env: Pick<AutomationsEnv, 'flagEnabled'>, projectId: string): Promise<RecommendedAutomationEntry[]> {
+  const entries = offeredOf(catalogue, env, tx.orgId)
+  return entries.some((e) => e.onlyIn) && !(await isProgramme(tx, projectId)) ? entries.filter((e) => !e.onlyIn) : entries
+}
+
 /**
  * SYNC-1.2: an entry's first run in a project (null: the entry has none): the design documents with code links, in all
  * and on each of the project's repositories, each with its estimate (at most 30 documents times the entry's cost per
- * document), and the cost limit of a run, where the run stops.
+ * document), and the cost limit of a run, where the run stops. RPO-13: and what a month typically costs once it is on.
  */
 export async function firstRunOf(tx: OrgTx, e: RecommendedAutomationEntry, projectId: string): Promise<RecommendedFirstRun | null> {
   if (!e.firstRun) return null
   const usd = e.firstRun.usdPerDocument
+  const { runs, documentsPerRun } = e.firstRun.typicalMonth
   const estimate = (documents: number) => Math.round(Math.min(documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS) * usd * 100) / 100
+  // a run reads no more documents than there are
+  const month = (documents: number) => Math.round(runs * Math.min(documents, documentsPerRun) * usd * 100) / 100
   const repositories = (await documentsWithCodeLinksByRepository(tx, { projectId, kinds: FIRST_RUN_DOCUMENT_KINDS })).slice(0, 100)
   const documents = repositories.reduce((n, r) => n + r.documents, 0)
   return {
@@ -73,7 +84,9 @@ export async function firstRunOf(tx: OrgTx, e: RecommendedAutomationEntry, proje
     documents,
     estimatedCostUsd: estimate(documents),
     maxCostUsd: AutomationRestrictions.parse(e.restrictions ?? {}).maxCostUsdPerRun,
-    repositories: repositories.map((r) => ({ repositoryId: r.repositoryId, documents: r.documents, estimatedCostUsd: estimate(r.documents) })),
+    monthlyRuns: runs,
+    monthlyCostUsd: month(documents),
+    repositories: repositories.map((r) => ({ repositoryId: r.repositoryId, documents: r.documents, estimatedCostUsd: estimate(r.documents), monthlyCostUsd: month(r.documents) })),
   }
 }
 
@@ -85,7 +98,7 @@ export async function listRecommended(
   env: Pick<AutomationsEnv, 'flagEnabled'> = {},
 ): Promise<Array<z.input<typeof RecommendedAutomation>>> {
   const rows = await listRecommendedAutomations(tx, projectId)
-  const entries = offeredOf(catalogue, env, tx.orgId).slice(0, 100)
+  const entries = (await offeredIn(tx, catalogue, env, projectId)).slice(0, 100)
   const firstRuns = new Map<string, RecommendedFirstRun | null>()
   for (const e of entries) firstRuns.set(e.id, await firstRunOf(tx, e, projectId))
   return entries
@@ -123,7 +136,7 @@ export async function addRecommended(
   body: { repositoryId?: string | undefined; firstRun?: boolean | undefined; knowledgeFileId?: string | undefined } | undefined,
 ): Promise<{ row: AutomationRow; firstRun: RunRow | null }> {
   refuseWhileDisabled(env)
-  const entry = offeredOf(catalogue, env, tx.orgId).find((e) => e.id === entryId)
+  const entry = (await offeredIn(tx, catalogue, env, projectId)).find((e) => e.id === entryId)
   if (!entry) throw new ApiError('not_found', 'The app offers no recommended automation of that id.')
   const repositoryId = body?.repositoryId ?? null
   if (entryNeedsRepository(entry) && !repositoryId) throw invalid('body.repositoryId', "is required: this automation runs on pushes to one of the project's repositories")
@@ -151,7 +164,12 @@ export async function addRecommended(
   const plan = await firstRunOf(tx, entry, projectId)
   const documents = !plan ? 0 : repositoryId ? (plan.repositories.find((r) => r.repositoryId === repositoryId)?.documents ?? 0) : plan.documents
   if (documents === 0) return { row, firstRun: null }
-  const { run } = await startRun(tx, env, row, { summary: { type: 'first_run', ...(repositoryId ? { repositoryId } : {}), documents }, chainDepth: 0, requestedBy: callerId })
+  return { row, firstRun: await startFirstRun(tx, env, callerId, row, { repositoryId, documents }) }
+}
+
+/** Starts an automation's first run as the person (Add with `firstRun`; RPO-13: Turn on, for one added before). */
+export async function startFirstRun(tx: OrgTx, env: AutomationsEnv, callerId: string, row: AutomationRow, of: { repositoryId: string | null; documents: number }): Promise<RunRow> {
+  const { run } = await startRun(tx, env, row, { summary: { type: 'first_run', ...(of.repositoryId ? { repositoryId: of.repositoryId } : {}), documents: of.documents }, chainDepth: 0, requestedBy: callerId })
   await audit(tx, env, 'automations.run_requested', personActor(callerId), { type: 'automation_run', id: run.id }, {
     project_id: row.projectId,
     automation_id: row.id,
@@ -159,7 +177,7 @@ export async function addRecommended(
     skipped_reason: run.skippedReason,
     first_run: true,
   })
-  return { row, firstRun: run }
+  return run
 }
 
 /**

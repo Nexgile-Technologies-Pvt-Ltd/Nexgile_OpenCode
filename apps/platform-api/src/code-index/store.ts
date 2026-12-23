@@ -5,9 +5,19 @@
  * Every function runs in the organisation's transaction (row-level security).
  */
 import type { OrgTx } from '@nexgile/db'
-import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, type LeftOut, type LeftOutReason } from '@nexgile/shared/codebase-index/file-rules'
+import { CODE_INDEX_AREAS } from '@nexgile/platform-client'
+import { LEFT_OUT_GROUPS, LEFT_OUT_REASONS, type LeftOut, type LeftOutReason, type ReadAsText } from '@nexgile/shared/codebase-index/file-rules'
+import { isSubmodulePath, SUBMODULE_LIMITS, SUBMODULE_STATES, type Submodule, type SubmoduleState } from '@nexgile/shared/codebase-index/git-pointers'
 import type { CodeIndexRepoStatus } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+
+/** A folder of `KeptStatus.areas`: its files, and how many of them are indexed. */
+export interface KeptArea {
+  folder: string
+  open: boolean
+  files: number
+  indexed: number
+}
 
 /** The status fields platform-api keeps (the runner's folder, its watcher and Git's own text are left out). */
 export interface KeptStatus {
@@ -15,13 +25,19 @@ export interface KeptStatus {
   fileCount: number
   chunkCount: number
   symbolCount: number
+  /** RPO-6: the files it would hold with room for all; null from a runner that does not say. */
+  fileTotal: number | null
   truncated: boolean
+  /** RPO-6: the folders that come first while there is not room for all, and those a run works on (`open`). */
+  areas: KeptArea[]
   commit: string | null
   /** When the index last changed (ms, the runner's clock). */
   updatedAt: number | null
   lastError: { code: string; message: string; at: number } | null
   /** The files the index did not take, by reason (CIX-1); null from a runner that did not count them. */
   leftOut: LeftOut | null
+  /** The submodules of the checkout and what became of each (RPO-11); empty from a runner that does not say. */
+  submodules: Submodule[]
 }
 
 /** A repository row of a workspace with its code index columns. */
@@ -51,8 +67,9 @@ const time = (v: unknown): number | null => (typeof v === 'number' && Number.isF
 /**
  * The status as platform-api keeps and shows it: known states and counts only, the commit when it is a commit id, and
  * `lastError` as a code and at most 200 characters passed through `redactSecretsInText` with anything shaped like a
- * path removed (OPS-07: no repository paths in stored errors). `leftOut` keeps known reasons, counts, and labels that
- * are an extension or one folder's name. The runner's `root`, `watching` and `error` (the indexer's own text) are not
+ * path removed (OPS-07: no repository paths in stored errors). `areas` are folders that the project or a run chose, with
+ * counts. `leftOut` keeps known reasons, counts, and labels that
+ * are an extension, a type or one folder's name; `submodules` keeps folders and the names of repositories, never an address. The runner's `root`, `watching` and `error` (the indexer's own text) are not
  * kept.
  */
 export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
@@ -63,13 +80,19 @@ export function keptStatus(s: Partial<CodeIndexRepoStatus>): KeptStatus {
     fileCount: count(s.fileCount),
     chunkCount: count(s.chunkCount),
     symbolCount: count(s.symbolCount),
+    fileTotal: typeof s.fileTotal === 'number' ? count(s.fileTotal) : null,
     truncated: s.truncated === true,
+    areas: keptAreas(s.areas),
     commit: typeof s.commit === 'string' && COMMIT.test(s.commit) ? s.commit : null,
     updatedAt: time(s.updatedAt),
     lastError: code ? { code, message: cleanMessage(typeof e!.message === 'string' ? e!.message : ''), at: time(e!.at) ?? 0 } : null,
     leftOut: keptLeftOut(s.leftOut),
+    submodules: keptSubmodules(s.submodules),
   }
 }
+
+/** What was left out as every answer has it: a runner says nothing of files read as plain text when there are none. */
+export const answeredLeftOut = (leftOut: LeftOut | null | undefined): Required<LeftOut> | null => (leftOut ? { ...leftOut, asText: leftOut.asText ?? [] } : null)
 
 const REASONS: ReadonlySet<unknown> = new Set(LEFT_OUT_REASONS)
 /** An extension with its dot, or one folder's name: no separator, no control character. */
@@ -78,14 +101,59 @@ const LABEL = /^[^\\/\u0000-\u001f\u007f]{0,64}$/
 /** The runner's counts of what was left out, with only what a count can be; null when they are not usable. */
 function keptLeftOut(raw: unknown): LeftOut | null {
   if (!raw || typeof raw !== 'object') return null
-  const { files, groups } = raw as { files?: unknown; groups?: unknown }
+  const { files, groups, asText: rows } = raw as { files?: unknown; groups?: unknown; asText?: unknown }
   if (!Array.isArray(groups)) return null
   const kept: LeftOut['groups'] = []
   for (const g of groups.slice(0, LEFT_OUT_GROUPS) as Array<Record<string, unknown> | null>) {
     if (!g || !REASONS.has(g.reason) || count(g.files) === 0) continue
     kept.push({ reason: g.reason as LeftOutReason, label: typeof g.label === 'string' && LABEL.test(g.label) ? g.label : null, files: count(g.files) })
   }
-  return { files: count(files), groups: kept }
+  const asText: ReadAsText[] = []
+  for (const r of (Array.isArray(rows) ? rows : []).slice(0, LEFT_OUT_GROUPS) as Array<Record<string, unknown> | null>) {
+    if (r && typeof r.label === 'string' && LABEL.test(r.label) && count(r.files) > 0) asText.push({ label: r.label, files: count(r.files) })
+  }
+  return { files: count(files), groups: kept, ...(asText.length > 0 ? { asText } : {}) }
+}
+
+const SUBMODULE_STATE: ReadonlySet<unknown> = new Set(SUBMODULE_STATES)
+/** Of all their names together; the column's check allows 256 KB for the whole status. */
+const SUBMODULES_BYTES = 40_000
+/** A repository's name, or a host's: what an address of a Git host has, so no user, password or query. */
+const NAME = /^[\w.~+%-]+(?::\d{1,5})?(?:\/[\w.~+%-]+)*$/
+
+/** The submodules, as the runner worked them out; a row that is none is left out. */
+function keptSubmodules(raw: unknown): Submodule[] {
+  if (!Array.isArray(raw)) return []
+  const out: Submodule[] = []
+  let bytes = 0
+  const name = (value: unknown): string | null => (typeof value === 'string' && value.length <= SUBMODULE_LIMITS.addressChars && NAME.test(value) ? value : null)
+  for (const s of raw.slice(0, SUBMODULE_LIMITS.perRepository) as Array<Record<string, unknown> | null>) {
+    if (typeof s?.path !== 'string' || !isSubmodulePath(s.path) || !s.path.isWellFormed() || !SUBMODULE_STATE.has(s.state)) continue
+    const kept: Submodule = { path: s.path, repository: name(s.repository), host: name(s.host), state: s.state as SubmoduleState }
+    bytes += Buffer.byteLength(JSON.stringify(kept))
+    if (bytes > SUBMODULES_BYTES) break
+    out.push(kept)
+  }
+  return out
+}
+
+const FOLDER_CHARS = 1_000
+/** Of all their names together: the column's check allows 256 KB for the whole status. */
+const FOLDERS_BYTES = 150_000
+
+/** The folders that come first, as the platform or a run named them; a row that is none is left out. */
+function keptAreas(raw: unknown): KeptArea[] {
+  if (!Array.isArray(raw)) return []
+  const out: KeptArea[] = []
+  let bytes = 0
+  for (const a of raw.slice(0, CODE_INDEX_AREAS) as Array<Record<string, unknown> | null>) {
+    // PostgreSQL's jsonb takes no zero character and no half of a pair
+    if (typeof a?.folder !== 'string' || a.folder.length === 0 || a.folder.length > FOLDER_CHARS || a.folder.includes('\u0000') || !a.folder.isWellFormed()) continue
+    bytes += Buffer.byteLength(a.folder)
+    if (bytes > FOLDERS_BYTES) break
+    out.push({ folder: a.folder, open: a.open === true, files: count(a.files), indexed: count(a.indexed) })
+  }
+  return out
 }
 
 /** A sentence safe to keep: secrets masked, path-like words dropped, one line, at most 200 characters. */
@@ -127,21 +195,21 @@ const rowOf = (r: RawRow): IndexRow => ({
   updatedAt: r.index_updated_at,
 })
 
-/** The repositories of a workspace, in their order, with their index columns. */
+/** The repositories a workspace checks out, in their order, with their index columns (those it opens on demand: reading.ts). */
 export async function indexRows(tx: OrgTx, workspaceId: string, opts: { forUpdate?: boolean } = {}): Promise<IndexRow[]> {
   const rows = opts.forUpdate
     ? await tx.named('code_index.rows_for_update')<RawRow>`
         select wr.workspace_id, wr.repository_id, r.full_name, r.default_branch, r.removed_at is not null as removed, wr.position,
           wr.index_commit, wr.index_pending_commit, wr.index_pending_pushes, wr.index_status, wr.index_updated_at
         from workspace_repositories wr join repositories r on r.id = wr.repository_id
-        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId}
+        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and not wr.reading
         order by wr.position
         for update of wr`
     : await tx.named('code_index.rows')<RawRow>`
         select wr.workspace_id, wr.repository_id, r.full_name, r.default_branch, r.removed_at is not null as removed, wr.position,
           wr.index_commit, wr.index_pending_commit, wr.index_pending_pushes, wr.index_status, wr.index_updated_at
         from workspace_repositories wr join repositories r on r.id = wr.repository_id
-        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId}
+        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and not wr.reading
         order by wr.position`
   return rows.map(rowOf)
 }
@@ -153,11 +221,11 @@ export interface RepositoryWorkspace {
   desiredState: string
 }
 
-/** The workspaces (not deleted) that check `repositoryId` out. */
+/** The workspaces (not deleted) that check `repositoryId` out; one that opens it on demand fetches it then (RPO-5.1). */
 export async function workspacesOfRepository(tx: OrgTx, repositoryId: string): Promise<RepositoryWorkspace[]> {
   const rows = await tx.named('code_index.workspaces_of_repository')<{ id: string; state: string; desired_state: string }>`
     select w.id, w.state, w.desired_state from workspace_repositories wr join workspaces w on w.id = wr.workspace_id
-    where wr.org_id = ${tx.orgId} and wr.repository_id = ${repositoryId} and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'
+    where wr.org_id = ${tx.orgId} and wr.repository_id = ${repositoryId} and not wr.reading and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'
     order by w.id`
   return rows.map((r) => ({ workspaceId: r.id, state: r.state, desiredState: r.desired_state }))
 }

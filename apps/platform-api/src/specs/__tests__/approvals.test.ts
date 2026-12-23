@@ -22,15 +22,16 @@ import { approvePhase, createWorkflowState, currentPhase, reopenPhase, type Spec
 import { ApiError } from '../../http/errors.ts'
 import { createHttpMetrics, MetricsRegistry } from '../../observability/metrics.ts'
 import { basePolicyOf, patchedPolicy, policyOf, stepRulesOf, withoutPerson } from '../approval-policy.ts'
-import { APPROVAL_CALLS, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprove, roleMayApprovePhase, roleMayReopen, sourceMayApprove } from '../approvals.ts'
+import { APPROVAL_CALLS, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprovePhase, roleMayReopen } from '../approvals.ts'
+import { deputyMayApprove, deputyNeeds, roleMayApprove, sourceMayApprove } from '../approver-rules.ts'
 
 const ME = '01a2273d-97a2-7000-9e62-0000000000a1'
 const OTHER = '01a2273d-97a2-7000-9e62-0000000000a2'
 const NOW = '2026-12-02T12:00:00.000Z'
 
 describe('the policy', () => {
-  test('the stored default: owners and admins, one approval, pending suggestions block, open comments do not', () => {
-    expect(DEFAULT_APPROVAL_POLICY).toEqual({ approverRoles: ['owner', 'admin'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false })
+  test('the stored default: owners and admins, one approval, pending suggestions and open points block, open comments do not', () => {
+    expect(DEFAULT_APPROVAL_POLICY).toEqual({ approverRoles: ['owner', 'admin'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false, blockOnOpenPoints: true })
     expect(policyOf(DEFAULT_APPROVAL_POLICY)).toEqual(DEFAULT_APPROVAL_POLICY)
   })
 
@@ -43,9 +44,26 @@ describe('the policy', () => {
     expect(UpdateApprovalPolicyBody.safeParse({}).success).toBe(false)
   })
 
-  test('a stored policy that does not parse reads as the default (never a wider one)', () => {
+  test('REG-1.3: open points block where the policy says so, kept beside the policy: one from before says nothing, a new spec has it on, and off stays off', () => {
+    const { blockOnOpenPoints: _, ...before } = DEFAULT_APPROVAL_POLICY
+    expect(policyOf(before, null)).toEqual(before)
+    expect(policyOf(before, null)).not.toHaveProperty('blockOnOpenPoints')
+    expect(stepRulesOf(before)).toBeNull()
+    expect(stepRulesOf(DEFAULT_APPROVAL_POLICY)).toEqual({ blockOnOpenPoints: true })
+    // a release that does not know it reads the whole policy: it is not among the policy's own fields
+    expect(basePolicyOf(DEFAULT_APPROVAL_POLICY)).not.toHaveProperty('blockOnOpenPoints')
+    expect(policyOf(basePolicyOf(DEFAULT_APPROVAL_POLICY), stepRulesOf(DEFAULT_APPROVAL_POLICY))).toEqual(DEFAULT_APPROVAL_POLICY)
+    const off = patchedPolicy(DEFAULT_APPROVAL_POLICY, { blockOnOpenPoints: false })
+    expect(stepRulesOf(off)).toEqual({ blockOnOpenPoints: false })
+    expect(policyOf(basePolicyOf(off), stepRulesOf(off))).toEqual({ ...DEFAULT_APPROVAL_POLICY, blockOnOpenPoints: false })
+    expect(patchedPolicy(before, { required: 2 })).not.toHaveProperty('blockOnOpenPoints')
+    expect(UpdateApprovalPolicyBody.parse({ blockOnOpenPoints: false })).toEqual({ blockOnOpenPoints: false })
+  })
+
+  test('a stored policy that does not parse reads as the default (never a wider one), and open points do not block then', () => {
+    const { blockOnOpenPoints: _, ...standard } = DEFAULT_APPROVAL_POLICY
     for (const raw of [null, undefined, 'owner', {}, { approverRoles: ['viewer'], approvers: [], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true }, { ...DEFAULT_APPROVAL_POLICY, required: 0 }]) {
-      expect(policyOf(raw)).toEqual(DEFAULT_APPROVAL_POLICY)
+      expect(policyOf(raw)).toEqual(standard)
     }
     const custom = { ...DEFAULT_APPROVAL_POLICY, approverRoles: ['owner', 'admin', 'editor'], required: 3 }
     expect(policyOf(custom)).toEqual(custom as never)
@@ -79,9 +97,10 @@ const security = { id: 'security', name: 'Security', order: 2, approverRoles: ['
 
 describe('the steps of a policy (SGN-1)', () => {
   test('a policy stored before steps reads as it did, without a new field', () => {
-    expect(policyOf(DEFAULT_APPROVAL_POLICY, null)).toEqual(DEFAULT_APPROVAL_POLICY)
-    expect(Object.keys(policyOf(DEFAULT_APPROVAL_POLICY, null)).sort()).toEqual(Object.keys(DEFAULT_APPROVAL_POLICY).sort())
-    expect(stepRulesOf(DEFAULT_APPROVAL_POLICY)).toBeNull()
+    const { blockOnOpenPoints: _, ...stored } = DEFAULT_APPROVAL_POLICY
+    expect(policyOf(stored, null)).toEqual(stored)
+    expect(Object.keys(policyOf(stored, null)).sort()).toEqual(Object.keys(stored).sort())
+    expect(stepRulesOf(stored)).toBeNull()
   })
 
   test('steps are stored beside the policy; an old reader gets their people and total, never fewer approvals than it can say', () => {
@@ -174,6 +193,24 @@ describe('who may approve and reopen', () => {
     expect(roleMayApprove(named, ME, 'commenter')).toBe(false)
     expect(roleMayApprove(named, ME, 'viewer')).toBe(false)
     expect(roleMayApprove(named, ME, null)).toBe(false)
+  })
+
+  test('a deputy (SGN-8) needs the lowest role that approves there, and somebody to stand in for', () => {
+    const roles = ['owner', 'admin', 'editor', 'commenter', 'viewer', 'guest', null] as const
+    const may = (rule: Parameters<typeof deputyMayApprove>[0], person: Parameters<typeof deputyMayApprove>[1]) => roles.filter((role) => deputyMayApprove(rule, person, role))
+    const byRole = { approverRoles: ['owner', 'admin'] as Array<'owner' | 'admin' | 'editor'>, approvers: [] as string[] }
+    expect(may(byRole, { userId: ME, role: 'owner' })).toEqual(['owner', 'admin'])
+    expect(may({ ...byRole, approverRoles: ['owner'] }, { userId: ME, role: 'owner' })).toEqual(['owner'])
+    expect(may({ ...byRole, approverRoles: ['editor'] }, { userId: ME, role: 'editor' })).toEqual(['owner', 'admin', 'editor'])
+    // named, an Editor is enough, also where their role would approve as well
+    expect(may({ approverRoles: [], approvers: [ME] }, { userId: ME, role: 'editor' })).toEqual(['owner', 'admin', 'editor'])
+    expect(may({ ...byRole, approvers: [ME] }, { userId: ME, role: 'admin' })).toEqual(['owner', 'admin', 'editor'])
+    // whoever may not approve hands nothing on
+    expect(may(byRole, { userId: ME, role: 'editor' })).toEqual([])
+    expect(may({ approverRoles: [], approvers: [ME] }, { userId: ME, role: 'commenter' })).toEqual([])
+    expect(may({ approverRoles: [], approvers: [ME] }, { userId: ME, role: null })).toEqual([])
+    expect(deputyNeeds(byRole, { userId: ME, role: 'admin' })).toBe('admin')
+    expect(deputyNeeds(byRole, { userId: OTHER, role: 'viewer' })).toBeNull()
   })
 
   test('approverRoles with editor: every editor; without admin: an admin is not an approver but may still reopen', () => {

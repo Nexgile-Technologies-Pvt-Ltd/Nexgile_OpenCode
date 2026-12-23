@@ -4,10 +4,12 @@ import { searchCodeAcross } from '../../code-index/search.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import { createAgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
-import { createPgKnowledgeRetriever } from '../../knowledge/retrieve.ts'
+import { knowledgeRetrieverOf } from '../../knowledge/retrieve.ts'
 import { specsCheckOf } from '../authz.ts'
+import { repoSyncHost } from '../repo-sync/hosts.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { commentsEnv } from '../comments.ts'
+import { openPointsEnv } from '../open-points/routes.ts'
 import { dailyCostRefusedOrgs } from './limits.ts'
 import { personScopeCheck } from './person-scope.ts'
 import type { AgentJobsEnv } from './service.ts'
@@ -32,15 +34,19 @@ export function agentJobsEnvOf(deps: AppDeps): AgentJobsEnv {
     searchCode: (input) => searchCodeAcross(codeIndexEnvOf(deps), input),
     // SAG-02: draft and refine jobs carry knowledge snippets, as the person who asked
     searchKnowledge: createAgentKnowledgeSearch({
-      retriever: createPgKnowledgeRetriever({ route: 'agent', seconds: m.knowledgeSearchSeconds, languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }) }),
+      retriever: knowledgeRetrieverOf(deps, 'agent'),
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
     }),
     runners: deps.runners,
     // BRN-4: an organisation may limit the agent to the repositories the person who asked can open on GitHub
     personScope: personScopeCheck({ db: deps.db, git: deps.git }),
+    // DBR-3.2: "Why?" beside a rule reads the pull requests and issues of a change
+    changeHost: repoSyncHost(deps, 'change_reason'),
     suggestions: suggestionsEnv(deps),
     // GRN-6.2: a draft's guesses become comment threads
     comments: commentsEnv(deps),
+    // REG-1: where a draft's sources contradict each other
+    openPoints: openPointsEnv(deps),
     checkSpecs: specsCheckOf(deps),
     // KB-1.2: drafts read the project through the Specs tools, at the chat's address
     mcpUrl: deps.config.specsAgent.mcpUrl,

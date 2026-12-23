@@ -16,6 +16,7 @@
  * `code_index_search_total{result}` and `code_index_search_seconds`.
  */
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { RULES_LANGUAGES, type RulesLanguage } from '@nexgile/shared/codebase-index/readers'
 import { CODE_INDEX_LIMITS, type CodeIndexRepoStatus, type CodeIndexSearchResult } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
@@ -29,8 +30,12 @@ export interface CodeSnippet {
   startLine: number
   endLine: number
   text: string
-  /** CIX-4: the other half of the passage's Oracle package or type, as `body hr/pay.pkb:1`. */
+  /** The other half of the passage's Oracle package (CIX-4), .NET page or code file (CIX-2), as `body hr/pay.pkb:1`. */
   related?: string[]
+  /** The character set of a file that is not in UTF-8, as `Windows-1252` (CIX-9). */
+  charset?: string
+  /** The text says in words what the lines of a process or a decision table (`BPMN`, `DMN`: CIX-8), a load, a report or a notebook (`SSIS`, `SSRS`, `Jupyter`: CIX-10) hold. */
+  inWords?: RulesLanguage
 }
 
 export type CodeSearchResult = 'hits' | 'empty' | 'asleep' | 'indexing' | 'disabled' | 'error'
@@ -117,17 +122,24 @@ export function snippetsOf(repository: string, answer: Partial<CodeIndexSearchRe
     if (!h || typeof h.path !== 'string' || !h.path || h.path.length > PATH_MAX || typeof h.text !== 'string') continue
     if (!Number.isInteger(h.startLine) || !Number.isInteger(h.endLine) || h.startLine < 1 || h.endLine < h.startLine) continue
     const related = relatedOf(h.related)
-    out.push({ repository, path: h.path, startLine: h.startLine, endLine: h.endLine, text: redactSecretsInText(h.text), ...(related.length > 0 ? { related } : {}) })
+    out.push({ repository, path: h.path, startLine: h.startLine, endLine: h.endLine, text: redactSecretsInText(h.text), ...(related.length > 0 ? { related } : {}), ...(typeof h.charset === 'string' && CHARSET_NAME.test(h.charset) ? { charset: h.charset } : {}), ...(isRulesLanguage(h.inWords) ? { inWords: h.inWords } : {}) })
   }
   return out
 }
+
+/** What a runner may say of a file's character set: the names of `charsetLabel`, and those of later ones. */
+const CHARSET_NAME = /^[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}$/
+/** CIX-8: what a runner may say that it shows in words. */
+const isRulesLanguage = (value: unknown): value is RulesLanguage => (RULES_LANGUAGES as readonly unknown[]).includes(value)
+const HALF_WORDS = new Map([['body', 'body'], ['spec', 'specification'], ['page', 'page'], ['code', 'code file']])
 
 /** The other halves a hit names; malformed ones are dropped. */
 function relatedOf(raw: unknown): string[] {
   const out: string[] = []
   for (const r of Array.isArray(raw) ? raw.slice(0, RELATED_MAX) : []) {
     if (!r || typeof r.path !== 'string' || !r.path || r.path.length > PATH_MAX || !Number.isInteger(r.line) || r.line < 1) continue
-    if (r.half === 'body' || r.half === 'spec') out.push(`${r.half === 'body' ? 'body' : 'specification'} ${r.path}:${r.line}`)
+    const half = typeof r.half === 'string' ? HALF_WORDS.get(r.half) : undefined
+    if (half) out.push(`${half} ${r.path}:${r.line}`)
   }
   return out
 }

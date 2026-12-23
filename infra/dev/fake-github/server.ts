@@ -24,12 +24,14 @@ import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { devPullsRoute, issueCommentsRoute } from './dev-pulls.ts'
+import { changeTextsRoute, devIssuesRoute } from './issues.ts'
 import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
 import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { newPageValues, renderNewPage } from './new-page.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
@@ -423,6 +425,53 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return redirect(made.installation.id, made.created ? 'install' : 'update')
     }
 
+    // SCP-9: the page to create a repository, which a person opens from Nexgile with the template and the name filled in
+    if ((method === 'GET' || method === 'POST') && path === '/new') {
+      const values = newPageValues(method === 'POST' ? new URLSearchParams(await req.text()) : url.searchParams, method === 'POST')
+      const page = (status: number, o: { error?: string; created?: string } = {}) =>
+        new Response(renderNewPage({ appName: fixtures.app.name, values, templates: fixtures.repositories.filter(r => r.isTemplate).map(r => r.fullName), ...o }), { status, headers: INSTALL_PAGE_HEADERS })
+      if (method === 'GET') return page(200)
+      try {
+        const made = state.createRepository({ owner: values.owner, name: values.name, template: values.template || null, description: values.description, private: values.private, grant: values.grant })
+        saveInstalls()
+        log(`new page: ${made.fullName}${made.templateOf ? ` from ${made.templateOf}` : ''}`)
+        return page(201, { created: made.fullName })
+      } catch (error) {
+        if (error instanceof FakeGitHubError) return page(error.status, { error: error.message })
+        throw error
+      }
+    }
+    // SCP-9: whether people may create repositories in an account, and whether a repository is a template
+    if (seg[0] === '_dev' && seg[1] === 'accounts' && seg[3] === 'repository-creation' && seg.length === 4) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const body = (await req.json().catch(() => ({}))) as { allowed?: unknown }
+      if (typeof body.allowed !== 'boolean') return json({ message: 'allowed must be true or false' }, 400)
+      const login = seg[2]!.toLowerCase()
+      if (body.allowed) state.creationRefused.delete(login)
+      else state.creationRefused.add(login)
+      return json({ account: seg[2], allowed: body.allowed })
+    }
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'template' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { template?: unknown }
+      if (typeof body.template !== 'boolean') return json({ message: 'template must be true or false' }, 400)
+      repo.isTemplate = body.template
+      saveInstalls()
+      return json({ repository: repo.fullName, template: repo.isTemplate })
+    }
+    if (seg[0] === '_dev' && seg[1] === 'repos' && seg[4] === 'protected-branches' && seg.length === 5) {
+      if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
+      const repo = state.repo(`${seg[2]}/${seg[3]}`)
+      if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
+      const body = (await req.json().catch(() => ({}))) as { branches?: unknown }
+      if (!Array.isArray(body.branches) || !body.branches.every(name => typeof name === 'string')) return json({ message: 'branches must be a list of names' }, 400)
+      repo.protectedBranches = body.branches
+      saveInstalls()
+      return json({ repository: repo.fullName, protected: repo.protectedBranches })
+    }
+
     // Repository faults (WEB-04 step 10): Git smart HTTP for one repository answers a status until cleared.
     if (seg[0] === '_dev' && seg[1] === 'faults' && seg.length === 2) {
       if (method === 'GET') return json({ faults: [...repositoryFaults.values()] })
@@ -519,6 +568,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (answered) return answered
     }
 
+    // DBR-3.2: issues made by hand (issues.ts)
+    const devIssue = await devIssuesRoute(state, fixtures.users[0]?.login ?? state.botLogin, req, seg, b)
+    if (devIssue) return devIssue
+
     if (method === 'GET' && seg[0] === 'users' && seg.length === 2) {
       const found = loginJson(state, seg[1]!, b)
       return found ? json(found) : notFound()
@@ -567,7 +620,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         return json({ permission, role_name: name, user: authorJson(state, login, b) })
       }
       if (method === 'GET' && rest[0] === 'branches' && rest.length === 1) {
-        return paged(state.branches(fullName).map(br => ({ name: br.name, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}` }, protected: false })))
+        return paged(state.branches(fullName).map(br => ({ name: br.name, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}` }, protected: repo.protectedBranches?.includes(br.name) ?? false })))
       }
       if (method === 'GET' && rest[0] === 'branches' && rest.length >= 2) {
         const name = rest.slice(1).join('/')
@@ -575,7 +628,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (!br) return json({ message: 'Branch not found', documentation_url: 'https://docs.github.com/rest' }, 404)
         const c = state.commits(fullName, br.sha, 1)[0]
         const tree = git(['rev-parse', `${br.sha}^{tree}`], { cwd: state.gitDir(fullName) }).stdout.trim()
-        return json({ name: br.name, protected: false, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}`, commit: c ? { message: c.message, author: c.author, committer: c.committer, tree: { sha: tree, url: `${b.api}/repos/${repo.fullName}/git/trees/${tree}` } } : null } })
+        return json({ name: br.name, protected: repo.protectedBranches?.includes(br.name) ?? false, commit: { sha: br.sha, url: `${b.api}/repos/${repo.fullName}/commits/${br.sha}`, commit: c ? { message: c.message, author: c.author, committer: c.committer, tree: { sha: tree, url: `${b.api}/repos/${repo.fullName}/git/trees/${tree}` } } : null } })
       }
       if (rest[0] === 'pulls' && rest.length === 1) {
         if (method === 'GET') {
@@ -621,6 +674,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         if (!p) return notFound()
         return paged(p.reviewComments.map(c => reviewCommentJson(state, p, c, b)))
       }
+      const texts = changeTextsRoute(state, actor, req, repo.fullName, rest, b)
+      if (texts) return texts
       const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
       if (comments) return comments
       const gitData = await gitDataRoute(state, actor, req, repo.fullName, rest, b, url)

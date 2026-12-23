@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { linkFor } from '../../notifications/links'
 import type { InboxItem } from '../../notifications/inbox-store'
 import { item } from '../../notifications/__tests__/fixtures'
-import { automationsNotificationLink, registerSpecsNotificationLinks, specsNotificationLink } from '../notification-links'
+import { automationsNotificationLink, handoverNotificationLink, registerSpecsNotificationLinks, specsNotificationLink } from '../notification-links'
 
 const ORG = { slug: 'acme-dev' }
 const FULL = { projectKey: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements', threadId: 'c0ffee-1', itemKey: 'NEX-12' }
@@ -34,14 +34,50 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
   })
 
+  test('the weekly state of a programme opens its page, or the list without a usable id (SGN-4.2)', () => {
+    const weekId = '01a2273d-97a2-7000-9e62-918f72541c90'
+    expect(link('specs.programme.week_sent', { projectKey: 'TAX', weekId: weekId.toUpperCase() })).toBe(`/o/acme-dev/specs/TAX/programme/weeks/${weekId}`)
+    expect(link('specs.programme.week_sent', { projectKey: 'TAX', weekId: '../x' })).toBe('/o/acme-dev/specs/TAX/programme/weeks')
+  })
+
+  test('a project taken into a programme opens where its people say what the programme may read (SGN-4)', () => {
+    expect(link('specs.programme.joined', { projectKey: 'NEX', programmeId: 'x', programme: 'Tax' })).toBe('/o/acme-dev/specs/NEX/settings/programmes')
+    expect(link('specs.programme.joined', { projectKey: '../NEX' })).toBe('/o/acme-dev/specs')
+  })
+
+  test('a request between projects opens on the side of the project it names; without a usable id, the list (SGN-5)', () => {
+    const requestId = '00000000-0000-4000-8000-00000000ABCD'
+    for (const type of ['received', 'changed', 'answered', 'warning'].map(k => `specs.project_request.${k}`)) {
+      expect(link(type, { projectKey: 'NEX', requestId })).toBe(`/o/acme-dev/specs/NEX/requests/${requestId.toLowerCase()}`)
+      expect(link(type, { projectKey: 'NEX', requestId: '../x' })).toBe('/o/acme-dev/specs/NEX/requests')
+    }
+    expect(link('specs.project_request.received', { projectKey: '../NEX', requestId })).toBe('/o/acme-dev/specs')
+  })
+
   test('an urgent fix opens its page; the weekly notice, or a fix without a usable id, the overdue ones (IMP-5)', () => {
     const fixId = '00000000-0000-4000-8000-00000000ABCD'
     for (const type of ['specs.urgent_fix.assigned', 'specs.urgent_fix.draft_ready', 'specs.urgent_fix.due', 'specs.urgent_fix.overdue']) {
       expect(link(type, { projectKey: 'NEX', fixId })).toBe(`/o/acme-dev/specs/NEX/urgent-fixes/${fixId.toLowerCase()}`)
     }
+    // RPO-8: new code without a document, on the Design page
+    expect(link('specs.new_code.weekly', { projectKey: 'NEX', fresh: 2, folders: 5 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
+    expect(link('specs.new_code.waiting', { projectKey: 'NEX', folders: 1, files: 10, days: 14 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
+    expect(link('specs.new_code.waiting', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
     expect(link('specs.urgent_fix.weekly', { projectKey: 'NEX', open: 3, overdue: 2 })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: 'NEX', fixId: '../x' })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')
+  })
+
+  test('RPO-7.3: what a long recovery run says opens the run', () => {
+    const runId = '01A2273D-97A2-7000-9E62-918F72541CB0'
+    for (const type of ['areas_ready', 'budget_low', 'paused', 'ended']) expect(link(`specs.recovery_run.${type}`, { projectKey: 'NEX', runId })).toBe(`/o/acme-dev/specs/NEX/recovery?run=${runId.toLowerCase()}`)
+    expect(link('specs.recovery_run.ended', { projectKey: 'NEX', runId: '../x' })).toBe('/o/acme-dev/specs/NEX/recovery')
+    expect(link('specs.recovery_run.ended', { projectKey: '../NEX', runId })).toBe('/o/acme-dev/specs')
+  })
+
+  test('TRC-2: sources that changed open the list of sources to check', () => {
+    expect(link('specs.source.changed', { projectKey: 'NEX', count: 3 })).toBe('/o/acme-dev/specs/NEX/sources-to-check')
+    expect(link('specs.source.changed', { projectKey: '../NEX', count: 3 })).toBe('/o/acme-dev/specs')
   })
 
   test('missing fields give the next shorter link', () => {
@@ -122,6 +158,57 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test("RPL-1: a drop to agree to opens the plan at what waits, or the project's plans without a usable id; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', planId: '01a2273d-97a2-7000-9e62-918f72541cb0', level: 'feature' }
+    expect(link('specs.parity.asked', payload)).toBe('/o/acme-dev/specs/NEX/parity?plan=01a2273d-97a2-7000-9e62-918f72541cb0&show=waiting')
+    expect(link('specs.parity.asked', { ...payload, level: 'rule' })).toBe('/o/acme-dev/specs/NEX/parity?plan=01a2273d-97a2-7000-9e62-918f72541cb0&level=rule&show=waiting')
+    for (const planId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link('specs.parity.asked', { ...payload, planId })).toBe('/o/acme-dev/specs/NEX/parity')
+    expect(link('specs.parity.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+  test('a later date of a system that was switched off opens the list of its plan', () => {
+    const payload = { projectId: '01a2273d-97a2-7000-9e62-918f72541cb1', projectKey: 'NEX', planId: '01A2273D-97a2-7000-9e62-918f72541cb0', kind: 'delete', dueOn: '2036-12-20', system: 'Old shop' }
+    expect(link('specs.closing.due', payload)).toBe('/o/acme-dev/specs/NEX/parity?plan=01a2273d-97a2-7000-9e62-918f72541cb0&view=closing')
+    for (const planId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link('specs.closing.due', { ...payload, planId })).toBe('/o/acme-dev/specs/NEX/parity')
+    expect(link('specs.closing.due', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
+  test("SCP-7: controls that went back open their list, or the project's lists without a usable id; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', listId: '01a2273d-97a2-7000-9e62-918f72541cb0', count: 3 }
+    expect(link('specs.controls.went_back', payload)).toBe('/o/acme-dev/specs/NEX/demands?list=01a2273d-97a2-7000-9e62-918f72541cb0&view=gaps')
+    for (const listId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link('specs.controls.went_back', { ...payload, listId })).toBe('/o/acme-dev/specs/NEX/demands')
+    expect(link('specs.controls.went_back', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
+  test('RUL-3: rules to check open the queue of the person', () => {
+    for (const type of ['specs.rule_checks.sent', 'specs.rule_checks.reminder']) {
+      expect(link(type, { projectId: 'p', projectKey: 'NEX', count: 12 })).toBe('/o/acme-dev/specs/NEX/checks')
+      expect(link(type, { projectId: 'p', projectKey: 'nex/../x', count: 12 })).toBe('/o/acme-dev/specs')
+    }
+  })
+
+  test('TRC-5: questions about sources open what waits for the person', () => {
+    expect(link('specs.source_questions.reminder', { projectId: 'p', projectKey: 'NEX', count: 2 })).toBe('/o/acme-dev/specs/NEX/questions?mine=1')
+    expect(link('specs.source_questions.reminder', { projectId: 'p', projectKey: 'nex/../x', count: 2 })).toBe('/o/acme-dev/specs')
+  })
+
+  test("REG-1: an open point's notice opens the point by its key, or the project's open points without a usable one; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', pointKey: 'OP-12' }
+    for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
+      for (const pointKey of ['12', 'OP-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, pointKey })).toBe('/o/acme-dev/specs/NEX/open-points')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
+  test("SCP-3: a change request's notice opens it by its key, or the project's requests without a usable one; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', requestKey: 'CR-12', requestId: 'x', documentId: null }
+    for (const type of ['specs.change_request.waiting', 'specs.change_request.decided']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/changes/CR-12')
+      for (const requestKey of ['12', 'CR-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, requestKey })).toBe('/o/acme-dev/specs/NEX/changes')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
   test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12' }
     for (const type of ['specs.theme_case.returned', 'specs.theme_case.value_check']) {
@@ -137,6 +224,16 @@ describe('specsNotificationLink', () => {
     for (const type of ['specs.standards.exception_decided', 'specs.standards.exception_ending']) {
       expect(link(type, exception)).toBe('/o/acme-dev/specs/NEX/settings/standards')
       expect(link(type, { ...exception, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
+  test("SRC-5: a document source's notice opens the sources of its project's Knowledge page, or of the organisation's; never a URL of the payload", () => {
+    const payload = { sourceId: '01a2273d-97a2-7000-9e62-918f72541cb0', sourceName: 'Team site', projectId: 'p', projectKey: 'NEX' }
+    for (const type of ['specs.knowledge_source.failing', 'specs.knowledge_source.withdrawal']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/knowledge#sources')
+      expect(link(type, { ...payload, projectId: null, projectKey: null })).toBe('/o/acme-dev/settings/knowledge#sources')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+      expect(link(type, { ...payload, sourceName: 'https://evil.test' })).toBe('/o/acme-dev/specs/NEX/knowledge#sources')
     }
   })
 
@@ -175,6 +272,28 @@ describe('automationsNotificationLink (SAG-04)', () => {
   })
 })
 
+describe('a deputy (SGN-8)', () => {
+  test('opens Deputies in the account, whatever the payload names', () => {
+    for (const payload of [{ kind: 'set', you: 'deputy' }, null, { projectKey: 'NEX' }]) expect(specsNotificationLink({ type: 'specs.deputy.changed', payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)).toBe('/account/deputies')
+  })
+})
+
+describe('handoverNotificationLink (SGN-9)', () => {
+  const hlink = (type: string, payload: Record<string, unknown> | null) => handoverNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
+
+  test('one project: its home, which lists what nobody looks after; several or none: where the question is', () => {
+    expect(hlink('handover.left', { projectKey: 'NEX', count: 3 })).toBe('/o/acme-dev/specs/NEX')
+    expect(hlink('handover.left', { projectKey: null, count: 3 })).toBe('/o/acme-dev/settings/members')
+    expect(hlink('handover.passed_on', { kind: 'passed', projectKey: 'NEX' })).toBe('/o/acme-dev/specs/NEX')
+    expect(hlink('handover.passed_on', { kind: 'passed', projectKey: null })).toBe('/o/acme-dev/specs/my-work')
+    for (const kind of ['asked', 'declined']) expect(hlink('handover.passed_on', { kind, projectKey: null })).toBe('/o/acme-dev/settings/members')
+  })
+
+  test('a payload that is not one leads to the Members page, never to an address of its own', () => {
+    for (const payload of [null, { projectKey: '../x' }, { projectKey: 'nex' }, { projectKey: 7 }]) expect(hlink('handover.left', payload)).toBe('/o/acme-dev/settings/members')
+  })
+})
+
 describe('through the inbox (WEB-15 linkFor)', () => {
   test('the specs. prefix is registered once, and each link is a built page', () => {
     registerSpecsNotificationLinks()
@@ -183,6 +302,13 @@ describe('through the inbox (WEB-15 linkFor)', () => {
     expect(linkFor(item(1, { type: 'specs.work_item.assigned', payload: FULL }), ORG)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
     expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: { ...FULL, specSlug: '../x' } }), ORG)).toBe('/o/acme-dev/specs/NEX')
     expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: FULL }), null)).toBeNull()
+  })
+
+  test('the handover. prefix opens a built page', () => {
+    registerSpecsNotificationLinks()
+    expect(linkFor(item(1, { type: 'handover.left', payload: { projectKey: 'NEX' } }), ORG)).toBe('/o/acme-dev/specs/NEX')
+    expect(linkFor(item(1, { type: 'handover.passed_on', payload: { kind: 'asked', projectKey: null } }), ORG)).toBe('/o/acme-dev/settings/members')
+    expect(linkFor(item(1, { type: 'handover.passed_on', payload: { kind: 'passed', projectKey: null } }), ORG)).toBe('/o/acme-dev/specs/my-work')
   })
 
   test('the automations. prefix opens a built page', () => {

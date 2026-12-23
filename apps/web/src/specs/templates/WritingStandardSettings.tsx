@@ -8,6 +8,8 @@
  *   that says or shows its own language keeps it.
  * - **Sections**: a Terminology section before the requirements, and a Behaviour and rules section after them.
  *
+ * - **Sources** (TRC-7): whether every requirement needs a source; a requirement without one is then a warning.
+ *
  * New specs' requirements and the agent's Draft and Refine follow it; documents already written keep their IDs and
  * sections, and a project's own requirements template is used as it is. Saving reloads the built-in requirements
  * template on the tab (`onSaved`), which follows the standard, and tells this tab's Insert requirement and checks.
@@ -20,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { REQUIREMENT_ID_STYLES, SPEC_LANGUAGES, type SpecProjectDetail, type WritingStandard } from '@nexgile/platform-client'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import { rememberStandard } from '../checks/id-style'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
@@ -40,7 +43,7 @@ const SECTION_KEYS = {
 } as const
 
 export function sameStandard(a: WritingStandard, b: WritingStandard): boolean {
-  return a.requirementIds === b.requirementIds && a.terminology === b.terminology && a.behaviourRules === b.behaviourRules && a.language === b.language
+  return a.requirementIds === b.requirementIds && a.terminology === b.terminology && a.behaviourRules === b.behaviourRules && a.language === b.language && (a.sourceRequired === true) === (b.sourceRequired === true)
 }
 
 export function WritingStandardSettings({
@@ -59,6 +62,8 @@ export function WritingStandardSettings({
   const { t } = useTranslation()
   const id = useId()
   const editable = projectAllows(project, 'project.manage')
+  const sourcesOn = useFlag('specs.requirement_sources', orgId)
+  const coverageOn = useFlag('specs.source_coverage', orgId) && sourcesOn
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   /** Unsaved choices; null while they are the saved ones. */
   const [draft, setDraft] = useState<WritingStandard | null>(null)
@@ -188,6 +193,25 @@ export function WritingStandardSettings({
           </label>
         ))}
       </fieldset>
+      {coverageOn && (
+        <fieldset className="col-span-full flex min-w-0 flex-col gap-2" disabled={disabled}>
+          <legend className="mb-1 text-label-sm font-medium">{t('specs.project.writingStandard.sources.label')}</legend>
+          <label className="flex items-start gap-2 rounded-lg border border-border bg-raised p-2.5 text-label-sm has-[:checked]:border-accent has-[:checked]:bg-accent-tint">
+            <input
+              type="checkbox"
+              checked={current.sourceRequired === true}
+              onChange={(event) => change({ sourceRequired: event.target.checked })}
+              aria-describedby={`${id}-source-required`}
+              className="mt-0.5 size-4 shrink-0 accent-accent-solid"
+              data-writing-standard-source-required=""
+            />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium">{t('specs.project.writingStandard.sources.required')}</span>
+              <span id={`${id}-source-required`} className="text-foreground/70">{t('specs.project.writingStandard.sources.requiredHint')}</span>
+            </span>
+          </label>
+        </fieldset>
+      )}
       <fieldset className="col-span-full flex min-w-0 flex-col gap-2" disabled={disabled} aria-describedby={`${id}-language-hint`}>
         <legend className="mb-1 text-label-sm font-medium">{t('specs.project.writingStandard.language.label')}</legend>
         <div className="grid gap-2 @sm:grid-cols-3">

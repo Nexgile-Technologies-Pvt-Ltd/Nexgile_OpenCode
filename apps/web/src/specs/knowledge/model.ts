@@ -7,14 +7,16 @@
  * Who may change files mirrors SAG-02's `knowledge.manage` (the server decides every request): a project's Editors,
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
-import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_IMAGE_MAX_BYTES, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { numberFormat } from '../../format'
-import { codeOf, detailNumber, detailString } from '../../shell/errors'
+import { codeOf, detailNumber, detailString, retryAfterOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** How often the page reads the list again while a file is uploading or being converted. */
 export const KNOWLEDGE_POLL_MS = 3_000
+/** How often it does while only scanned pages are being read, a few seconds for each. */
+export const KNOWLEDGE_SCANS_POLL_MS = 10_000
 /** Files on one page of the list. */
 export const KNOWLEDGE_PAGE = 50
 
@@ -29,41 +31,16 @@ export interface KnowledgeScope {
   projectId: string | null
 }
 
-const BY_EXTENSION: Readonly<Record<string, KnowledgeContentType>> = {
-  pdf: 'application/pdf',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  vsdx: 'application/vnd.ms-visio.drawing.main+xml',
-  drawio: 'application/vnd.jgraph.mxfile',
-  csv: 'text/csv',
-  md: 'text/markdown',
-  markdown: 'text/markdown',
-  txt: 'text/plain',
-  html: 'text/html',
-  htm: 'text/html',
-  // KB-1: images, which agents look at with view_knowledge_image
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-}
-
 /** The `accept` of the file picker. */
-export const KNOWLEDGE_ACCEPT = [...KNOWLEDGE_CONTENT_TYPES, ...Object.keys(BY_EXTENSION).map((e) => `.${e}`)].join(',')
+export const KNOWLEDGE_ACCEPT = [...KNOWLEDGE_CONTENT_TYPES, ...Object.keys(KNOWLEDGE_EXTENSIONS).map((e) => `.${e}`)].join(',')
 
 /**
- * The type a picked file is sent as, or null for one SAG-02 does not take. Browsers often give Markdown and CSV no
- * type, or a vendor one, so the extension decides when the type is not on the list.
+ * The type a picked file is sent as, or null for one SAG-02 does not take. The end of its name decides: browsers often give
+ * Markdown and CSV no type, and Windows calls a CSV file an Excel one. A name without a known end leaves it to the browser.
  */
 export function knowledgeContentTypeOf(file: { name: string; type: string }): KnowledgeContentType | null {
   const bare = file.type.split(';')[0]!.trim().toLowerCase()
-  if ((KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(bare)) return bare as KnowledgeContentType
-  const name = file.name.trim()
-  const dot = name.lastIndexOf('.')
-  const extension = dot >= 0 ? name.slice(dot + 1).toLowerCase() : ''
-  return Object.hasOwn(BY_EXTENSION, extension) ? BY_EXTENSION[extension]! : null
+  return knowledgeTypeOfName(file.name) ?? ((KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(bare) ? (bare as KnowledgeContentType) : null)
 }
 
 /** Whether a file is an image (KB-1): it takes a description, its searchable text. */
@@ -80,6 +57,14 @@ export function canManageKnowledge(scope: { projectRole: SpecsRole | null } | { 
 }
 
 export type StatusTone = 'neutral' | 'busy' | 'good' | 'bad'
+
+/** How a status badge of each tone looks. */
+export const TONES: Record<StatusTone, string> = {
+  neutral: 'border-border text-foreground/70',
+  busy: 'border-accent/40 text-foreground',
+  good: 'border-success/40 text-success',
+  bad: 'border-destructive/40 text-destructive',
+}
 
 /** The words of a file's status and how it looks. */
 export function statusWords(status: KnowledgeFile['status']): { key: string; tone: StatusTone } {
@@ -99,10 +84,17 @@ export function statusWords(status: KnowledgeFile['status']): { key: string; ton
   }
 }
 
+/** DRD-12: how far a long file has been read, while it is being read (an API from before does not say). */
+export function readingWords(file: Pick<KnowledgeFile, 'contentType'> & Partial<Pick<KnowledgeFile, 'reading'>>): { key: string; values: { part: number; total: number } } | null {
+  if (!file.reading) return null
+  return { key: file.contentType === 'application/pdf' ? 'specs.knowledge.status.readingPage' : 'specs.knowledge.status.readingPart', values: file.reading }
+}
+
 /** Why a file was refused or failed (null for any other status, and for personal data: PersonalDataLine says it). The rule and line, never the matched value. */
-export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason'>): { key: string; values?: Record<string, string | number> } | null {
+export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
     if (file.refused?.rule === 'personal_data') return null
+    if (file.refused?.page) return { key: 'specs.knowledge.errors.refusedSecretPage', values: { rule: file.refused.rule, line: file.refused.line, page: file.refused.page } }
     return file.refused ? { key: 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } } : { key: 'specs.knowledge.errors.refusedUnknown' }
   }
   if (file.status !== 'failed') return null
@@ -113,14 +105,41 @@ export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'fa
       return { key: 'specs.knowledge.errors.failedTooLarge' }
     case 'upload_rejected':
       return { key: 'specs.knowledge.errors.failedUpload' }
+    // DRD-13: a locked file; the password of an old Office or OpenDocument file cannot be entered
+    case 'needs_password':
+      return { key: knowledgePasswordAsked(file) ? 'specs.knowledge.errors.needsPassword' : 'specs.knowledge.errors.needsPasswordOld' }
+    case 'wrong_password':
+      return { key: 'specs.knowledge.errors.wrongPassword' }
+    case 'rights_protected':
+      return { key: 'specs.knowledge.errors.rightsProtected' }
     default:
       return { key: 'specs.knowledge.errors.failedConvert' }
   }
 }
 
+/** DRD-13: a file that converting again changes nothing about: it is locked, and stays so until its password is entered. */
+export function isLocked(file: Pick<KnowledgeFile, 'status' | 'failedReason'>): boolean {
+  return file.status === 'failed' && (KNOWLEDGE_LOCKED_REASONS as readonly (string | null)[]).includes(file.failedReason)
+}
+
+/**
+ * Whether converting the file's stored bytes again can change anything: it failed and is not locked, or (DRD-9) it was refused
+ * for a secret, which is hidden once the organisation no longer refuses such files. An image stays refused for a secret, and
+ * the text of a note is changed in the editor.
+ */
+export function canRetry(file: Pick<KnowledgeFile, 'status' | 'failedReason' | 'refused' | 'contentType' | 'documentId'>): boolean {
+  if (file.status === 'failed') return !isLocked(file)
+  return file.status === 'refused' && file.refused?.rule !== 'personal_data' && file.documentId === null && !isKnowledgeImageType(file.contentType)
+}
+
 /** A file still on its way: the list is read again until none is. */
 export function stillWorking(files: ReadonlyArray<Pick<KnowledgeFile, 'status'>>): boolean {
   return files.some((f) => f.status === 'uploading' || f.status === 'processing')
+}
+
+/** A file whose scanned pages are still being read (DRD-5): its notes are read again until none waits. */
+export function stillReading(file: Pick<KnowledgeFile, 'readingReport'>): boolean {
+  return (file.readingReport ?? []).some((note) => note.code === 'waiting_pages')
 }
 
 /** A size as people read it: bytes, KB, MB or GB (1,024 each), one decimal under 10. */
@@ -162,6 +181,15 @@ const CONFLICT_REASONS: Readonly<Record<string, string>> = {
   held: 'specs.personalData.errors.held',
   nothing_to_decide: 'specs.personalData.errors.decided',
   cannot_hide: 'specs.personalData.errors.cannotHide',
+  // DRD-13: somebody else replaced the file, or entered the password
+  newer_version: 'specs.knowledge.errors.newerVersion',
+  no_password_needed: 'specs.knowledge.errors.noPasswordNeeded',
+  // REG-2: near-copies
+  not_found_by_search: 'specs.knowledge.copies.errors.notFound',
+  other_place: 'specs.knowledge.copies.errors.otherPlace',
+  nothing_to_undo: 'specs.knowledge.copies.errors.nothingToUndo',
+  // DRD-5: a scanned page of a version that is not the current one any more
+  file_changed: 'specs.knowledge.scans.fileChanged',
 }
 
 /** The sentence of a failed knowledge call: SAG-02's own codes first, then the Specs pages' words. */
@@ -176,15 +204,22 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
     return { key: limit === 'knowledge_org_bytes' ? 'specs.knowledge.errors.orgBytesReached' : 'specs.knowledge.errors.limitReached' }
   }
   if (code === 'payload_too_large') return { key: detailNumber(error, 'maxBytes') === KNOWLEDGE_IMAGE_MAX_BYTES ? 'specs.knowledge.errors.imageTooLarge' : 'specs.knowledge.errors.tooLarge' }
-  // DRD-8: the words about a picture
-  if (code === 'secret_in_description') return { key: 'specs.knowledge.pictures.errors.secret' }
-  if (code === 'unsupported_media_type') return { key: 'specs.knowledge.errors.unsupportedType' }
+  // DRD-8, DRD-5: the words about a picture, and the text of a scanned page
+  if (code === 'secret_in_description' || code === 'secret_in_page') return { key: 'specs.knowledge.pictures.errors.secret' }
+  // DRD-11: a type Knowledge takes, but not on this server
+  if (code === 'unsupported_media_type') return { key: detailString(error, 'reason') === 'cannot_read_here' ? 'specs.knowledge.errors.cannotReadHere' : 'specs.knowledge.errors.unsupportedType' }
+  // DRD-13: one file's password, whoever enters it
+  if (code === 'rate_limited' && detailString(error, 'reason') === 'password_tries') return { key: 'specs.knowledge.errors.passwordTries', values: { count: Math.ceil(retryAfterOf(error) / 60) } }
   if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
   if (code === 'feature_disabled') {
     const flag = detailString(error, 'flag')
     if (flag === 'specs.knowledge_folders') return { key: 'specs.knowledge.folders.errors.disabled' }
+    if (flag === 'specs.knowledge_copies') return { key: 'specs.knowledge.copies.errors.disabled' }
+    if (flag === 'specs.knowledge_passwords') return { key: 'specs.knowledge.errors.passwordsDisabled' }
     return { key: flag === 'specs.knowledge_documents' ? 'specs.knowledge.errors.documentsDisabled' : 'specs.knowledge.errors.disabled' }
   }
+  // TRC-2: an earlier version whose text went
+  if (code === 'conflict' && detailString(error, 'reason') === 'text_not_kept') return { key: 'specs.knowledge.errors.textNotKept' }
   // KB-2: folders
   if (code === 'folder_not_empty') return { key: 'specs.knowledge.folders.errors.notEmpty' }
   if (code === 'tree_invalid') return { key: detailString(error, 'reason') === 'cycle' ? 'specs.knowledge.folders.errors.cycle' : 'specs.knowledge.folders.errors.tooDeep' }

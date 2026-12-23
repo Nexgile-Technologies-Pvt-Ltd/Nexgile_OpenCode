@@ -11,23 +11,51 @@
  *   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun apps/platform-api/scripts/knowledge-bench.ts
  *   … --files 1000 --chunks 50000 --queries 200 --budget-ms 150 [--explain]
  *
- * The search runs in the `knowledge_search` function (migration 0072), as its owner, so the GIN index serves `@@`;
- * `--explain` prints the plan of its statement for one query. The rows are written with set-based SQL; their shape is the ingest job's: heading paths, about 1,000 characters of
+ * With `--meaning` (LNG-1.3) every chunk has a vector too, and the searches are those of the service with the real model
+ * (`bun run models:fetch`): the words, the question's vector and the nearest passages, merged. The vectors are mixed from
+ * those of 600 real questions, so that they lie as real ones do, and the index over them is built once, at the end. LNG-1
+ * asks for a p95 of at most 500 ms over 200,000 chunks on a database of staging's size (2 shared CPUs, 4 GB):
+ *
+ *   docker run -d --name kbench --cpus 2 --memory 4g --shm-size 1g -e POSTGRES_PASSWORD=<any> -p 127.0.0.1:5473:5432 pgvector/pgvector:1.0.0-pg16-trixie
+ *   TEST_DATABASE_URL=postgres://postgres:<any>@127.0.0.1:5473/postgres bun apps/platform-api/scripts/knowledge-bench.ts --meaning --files 4000 --chunks 200000 --budget-ms 500
+ *
+ * SRC-3.2 (#899) asks for a p95 of at most 300 ms over a million chunks, by words:
+ *
+ *   … --files 50000 --chunks 1000000 --queries 200 --budget-ms 300
+ *
+ * With `--readers` (SRC-6) the project's files are copies of a document system with that many people and groups, whose
+ * permissions differ from file to file, and the Editor may read about half of them. The list of the files, of the folders
+ * and of the sources are measured too, and the search as somebody who reads none of the copies. SRC-6 asks for a p95
+ * of at most 300 ms:
+ *
+ *   … --files 50000 --chunks 100000 --readers 2000 --budget-ms 300
+ *
+ * The search runs in the `knowledge_search_languages` function (migrations 0160, 0209, 0230_knowledge_search_many), as its owner, so the GIN index serves
+ * `@@`; `--explain` writes the plans of the statements in it for one query, and with `--meaning` those of the other function,
+ * to the server's log. The rows are written with set-based SQL; their shape is the ingest job's: heading paths, about 1,000 characters of
  * text per chunk drawn from a fixed vocabulary of 1,100 words, the generated `tsv` column. The queries use the 100
  * common words: half are two words, half four (the REST search needs every word, as people type them); a tenth use
  * `match: 'any'`, as the agent jobs do.
  */
 import { cpus, totalmem } from 'node:os'
-import { createPgKnowledgeRetriever } from '../src/knowledge/retrieve.ts'
+import type { OrgTx } from '@nexgile/db'
+import { processEmbedder } from '../src/knowledge/embed/embedder.ts'
+import { vectorLiteral } from '../src/knowledge/embed/fill.ts'
+import { devModelDir } from '../src/knowledge/embed/model.ts'
+import { LEAST_SIMILARITY, NEAREST } from '../src/knowledge/meaning.ts'
+import { listFiles } from '../src/knowledge/files.ts'
+import { listFolders } from '../src/knowledge/folders.ts'
+import { createPgKnowledgeRetriever, knowledgeRetrieverOf, type KnowledgeRetriever } from '../src/knowledge/retrieve.ts'
+import { listSources } from '../src/knowledge/sources.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { orgsWorld, twoOrgs } from '../test/helpers/two-orgs.ts'
 
 /** `--name=value` or `--name value`. */
-const arg = (name: string, fallback: number): number => {
+const arg = (name: string, fallback: number, least = 1): number => {
   const at = process.argv.indexOf(`--${name}`)
   const raw = at >= 0 ? process.argv[at + 1] : process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1]
   const n = raw === undefined ? fallback : Number(raw)
-  if (!Number.isInteger(n) || n < 1) throw new Error(`--${name} must be a whole number of at least 1`)
+  if (!Number.isInteger(n) || n < least) throw new Error(`--${name} must be a whole number of at least ${least}`)
   return n
 }
 
@@ -35,7 +63,9 @@ const FILES = arg('files', 1000)
 const CHUNKS = arg('chunks', 50_000)
 const QUERIES = arg('queries', 200)
 const BUDGET_MS = arg('budget-ms', 150)
+const READERS = arg('readers', 0, 0)
 const WARMUP = 20
+const MEANING = process.argv.includes('--meaning')
 
 /** Common words of the chunks and the queries. */
 const COMMON = (
@@ -72,6 +102,7 @@ if (!process.env.TEST_DATABASE_URL) {
 }
 
 const w = await orgsWorld()
+const embedder = MEANING ? processEmbedder({ modelDir: devModelDir(), threads: 2, maxRssMb: 1536 }) : null
 let failed = false
 try {
   const ctx = await twoOrgs(w, 'kbench')
@@ -98,6 +129,13 @@ try {
     insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by)
     select gen_random_uuid(), ${orgId}, case when n % 10 = 0 then null else ${projectId}::uuid end, 'bench-' || n || '.md', 'file', 1, 'ready', ${owner.userId}
     from generate_series(1, ${FILES}) as n`
+  const contentType = 'text/markdown'
+  await sql`
+    insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, state)
+    select f.id, f.org_id, 'knowledge', 'objects', 'bench/' || f.id, f.name, ${contentType}, 1000, 'ready' from knowledge_files f where f.org_id = ${orgId}`
+  await sql`
+    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256)
+    select f.org_id, f.id, 1, f.id, ${contentType}, 1000, ${'0'.repeat(64)} from knowledge_files f where f.org_id = ${orgId}`
   const perFile = Math.ceil(CHUNKS / FILES)
   // ~1,000 characters of text per chunk: 130 words of the vocabulary, picked by a hash of the chunk's position
   await sql`
@@ -107,54 +145,123 @@ try {
     from (select id, project_id, name, row_number() over (order by id) as r from knowledge_files where org_id = ${orgId}) f,
       generate_series(0, ${perFile - 1}) as o
     where (f.r - 1) * ${perFile} + o < ${CHUNKS}`
-  await sql`analyze knowledge_files`
-  await sql`analyze knowledge_chunks`
+  const next = seeded(418)
+  const word = () => COMMON[(next.next().value as number) % COMMON.length]!
+  if (embedder) {
+    await sql`create table bench_topics (n integer primary key, v vector(384) not null)`
+    for (let i = 0; i < 600; i++) {
+      const [vector] = await embedder.embed('question', [`How does the ${word()} of the ${word()} work with a ${word()}?`])
+      if (!vector) throw new Error('the model gave no vector')
+      await sql`insert into bench_topics values (${i}, ${vectorLiteral(vector)}::real[]::vector)`
+    }
+    // the index is dropped while the rows are written: built once, it takes minutes instead of an hour
+    const [index] = (await sql`select indexname, indexdef from pg_indexes where indexname = 'knowledge_chunk_vectors_near_384'`) as Array<{ indexname: string; indexdef: string }>
+    if (!index) throw new Error('knowledge_chunk_vectors_near_384 is missing: is pgvector installed?')
+    await sql.unsafe(`drop index ${index.indexname}`)
+    await sql`
+      insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding)
+      select c.id, c.org_id, ${embedder.model},
+        l2_normalize(a.v * array_fill(0.7::real, array[384])::vector + b.v * array_fill(0.2::real, array[384])::vector + d.v * array_fill(0.1::real, array[384])::vector)::real[]
+      from (select id, org_id, abs(hashtext(id::text)) as h, abs(hashtext('b' || id)) as i, abs(hashtext('d' || id)) as j from knowledge_chunks) c
+      join bench_topics a on a.n = c.h % 600 join bench_topics b on b.n = c.i % 600 join bench_topics d on d.n = c.j % 600`
+    const built = performance.now()
+    await sql.unsafe(`set maintenance_work_mem = '900MB'; set max_parallel_maintenance_workers = 1; ${index.indexdef}`)
+    console.log(`the index over the vectors was built in ${((performance.now() - built) / 1000).toFixed(0)} s`)
+    await sql`analyze knowledge_chunk_vectors`
+  }
+  if (READERS > 0) {
+    // a tenth are groups, each with 50 people and, two of three, inside another group; the Editor is in one of six groups
+    const groups = Math.max(1, Math.floor(READERS / 10))
+    const people = Math.max(1, READERS - groups)
+    const source = Bun.randomUUIDv7()
+    await sql`insert into knowledge_sources (id, org_id, project_id, name, kind, state, readers_rule) values (${source}, ${orgId}, ${projectId}, 'Bench site', 'sharepoint', 'ok', 'source')`
+    await sql`
+      insert into knowledge_principals (id, org_id, source_id, external_id, kind, address)
+      select gen_random_uuid(), ${orgId}, ${source}, 'p' || n, 'person', case when n = 1 then ${editor.email} else 'reader-' || n || '@bench.test' end from generate_series(1, ${people}) as n`
+    await sql`insert into knowledge_principals (id, org_id, source_id, external_id, kind, name) select gen_random_uuid(), ${orgId}, ${source}, 'g' || n, 'group', 'Group ' || n from generate_series(1, ${groups}) as n`
+    await sql`
+      insert into knowledge_principal_members (org_id, group_id, member_id)
+      select ${orgId}, g.id, p.id from generate_series(1, ${groups}) as n, generate_series(1, 50) as m
+        join knowledge_principals g on true join knowledge_principals p on true
+      where g.external_id = 'g' || n and p.external_id = 'p' || case when m = 1 and n % 6 = 0 then 1 else 2 + (n * 37 + m * 11) % greatest(${people} - 1, 1) end
+      on conflict do nothing`
+    await sql`
+      insert into knowledge_principal_members (org_id, group_id, member_id)
+      select ${orgId}, outer_group.id, inner_group.id from generate_series(1, ${groups}) as n
+        join knowledge_principals inner_group on inner_group.external_id = 'g' || n join knowledge_principals outer_group on outer_group.external_id = 'g' || (n + 1)
+      where n % 3 <> 0`
+    // one list for each group with three people of its own, so as many as there are groups, each on a run of folders
+    await sql`insert into knowledge_reader_lists (id, org_id, source_id, digest, layers) select gen_random_uuid(), ${orgId}, ${source}, sha256(convert_to('list ' || n, 'UTF8')), 1 from generate_series(1, ${groups}) as n`
+    await sql`
+      insert into knowledge_list_readers (org_id, list_id, layer, principal_id)
+      select ${orgId}, l.id, 1, p.id from generate_series(1, ${groups}) as n
+        join knowledge_reader_lists l on l.digest = sha256(convert_to('list ' || n, 'UTF8'))
+        join knowledge_principals p on p.external_id = 'g' || n or p.external_id in ('p' || (2 + n % ${people}), 'p' || (2 + n * 3 % ${people}), 'p' || (2 + n * 7 % ${people}))
+      on conflict do nothing`
+    await sql`
+      insert into knowledge_folders (id, org_id, project_id, name, created_by) select gen_random_uuid(), ${orgId}, ${projectId}, 'Folder ' || n, null from generate_series(1, 500) as n`
+    await sql`
+      update knowledge_files f set source_id = ${source}, external_id = f.name, access_state = 'mirrored', folder_id = d.id,
+        readers_id = (select l.id from knowledge_reader_lists l where l.digest = sha256(convert_to('list ' || (1 + n.n % ${groups}), 'UTF8')))
+      from (select id, row_number() over (order by name) as n from knowledge_files where project_id = ${projectId}) n
+        left join knowledge_folders d on d.org_id = ${orgId} and n.n % 5 <> 0 and d.name = 'Folder ' || (1 + n.n % 500)
+      where n.id = f.id`
+    for (const table of ['knowledge_principals', 'knowledge_principal_members', 'knowledge_reader_lists', 'knowledge_list_readers', 'knowledge_folders']) await sql.unsafe(`analyze ${table}`)
+  }
+  for (const table of ['knowledge_files', 'knowledge_versions', 'knowledge_chunks']) await sql.unsafe(`vacuum analyze ${table}`)
   const fillSeconds = (performance.now() - filled) / 1000
   const [{ files, chunks }] = (await sql`
     select (select count(*)::int from knowledge_files where org_id = ${orgId}) as files, (select count(*)::int from knowledge_chunks where org_id = ${orgId}) as chunks`) as [{ files: number; chunks: number }]
 
   if (process.argv.includes('--explain')) {
-    // The plan of one two-word query as `knowledge_search` (migration 0072) runs it: its statement, as its owner (the
-    // test database's superuser here, like the migrating role not held back by row-level security), in the
-    // organisation's transaction. Under row-level security the same statement reads every chunk (no GIN index).
-    const plan = await sql.begin(async (tx) => {
+    // the statements inside the functions, as they run: auto_explain writes their plans to the server's log
+    const [vector] = embedder ? await embedder.embed('question', ['How does the refund of an invoice work?']) : []
+    await sql.begin(async (tx) => {
+      await tx.unsafe(`load 'auto_explain'; set local auto_explain.log_min_duration = 0; set local auto_explain.log_analyze = on; set local auto_explain.log_nested_statements = on`)
       await tx`select set_config('app.org_id', ${orgId}, true)`
-      return tx`
-        explain (analyze, buffers)
-        with ranked as (
-          select c.file_id, c.version, c.heading_path, c.text, ts_rank_cd(c.tsv, q) as score,
-            row_number() over (partition by c.file_id order by ts_rank_cd(c.tsv, q) desc, c.ordinal) as n
-          from knowledge_chunks c, websearch_to_tsquery('english', ${`${COMMON[0]} ${COMMON[1]}`}) q
-          where c.org_id = nullif(current_setting('app.org_id', true), '')::uuid and c.tsv @@ q
-            and ((true and c.project_id is null) or c.project_id = ${projectId}::uuid)
-        )
-        select r.file_id from ranked r join knowledge_files f on f.id = r.file_id and f.org_id = nullif(current_setting('app.org_id', true), '')::uuid
-        where r.n <= 2 and f.status in ('ready', 'uploading', 'processing') order by r.score desc limit 8`
+      await tx`select count(*) from knowledge_search_languages('refund & invoic'::tsquery, null, null, true, ${projectId}::uuid, '{}', 2, ${NEAREST})`
+      if (embedder && vector) await tx`select count(*) from knowledge_search_meaning(${embedder.model}, ${vectorLiteral(vector)}::real[], true, ${projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real)`
     })
-    for (const line of plan as Array<Record<string, string>>) console.log(Object.values(line)[0])
+    console.log("the plans are in the database server's log")
   }
 
   // ---- measure ----
-  const retriever = createPgKnowledgeRetriever({ route: 'rest' })
-  const next = seeded(418)
-  const word = () => COMMON[(next.next().value as number) % COMMON.length]!
-  const times: number[] = []
-  let hits = 0
-  for (let i = 0; i < WARMUP + QUERIES; i++) {
-    const query = Array.from({ length: i % 2 === 0 ? 2 : 4 }, word).join(' ')
-    const match = i % 10 === 0 ? ('any' as const) : ('all' as const)
-    const t0 = performance.now()
-    const found = await w.t.db.withOrg(orgId, (tx) => retriever.search(tx, { projectId, viewerId: editor.userId, query, match }), { userId: editor.userId })
-    const took = performance.now() - t0
-    if (i >= WARMUP) {
-      times.push(took)
-      hits += found.length
+  const queries = Array.from({ length: WARMUP + QUERIES }, (_, i) => ({
+    // by meaning each question is new, because the reader keeps the last ones; `how` and `what` are no words of the text search
+    query: Array.from({ length: i % 2 === 0 ? 2 : 4 }, word).join(' ') + (embedder ? ` ${i % 4 === 0 ? 'how' : 'what'}` : ''),
+    match: i % 10 === 0 ? ('any' as const) : ('all' as const),
+  }))
+  type Ask = (tx: OrgTx, query: (typeof queries)[number]) => Promise<{ length: number }>
+  const measure = async (name: string, ask: Ask, who = editor) => {
+    const times: number[] = []
+    let hits = 0
+    for (const [i, query] of queries.entries()) {
+      const t0 = performance.now()
+      const found = await w.t.db.withOrg(orgId, (tx) => ask(tx, query), { userId: who.userId })
+      const took = performance.now() - t0
+      if (i >= WARMUP) {
+        times.push(took)
+        hits += found.length
+      }
     }
+    times.sort((a, b) => a - b)
+    const p95 = percentile(times, 95)
+    if (p95 > BUDGET_MS) failed = true
+    return `| ${name} | ${ms(percentile(times, 50))} | ${ms(p95)} | ${ms(times.at(-1)!)} | ${p95 > BUDGET_MS ? '**no**' : 'yes'} | ${(hits / QUERIES).toFixed(1)} |`
   }
-  times.sort((a, b) => a - b)
-  const p50 = percentile(times, 50)
-  const p95 = percentile(times, 95)
-  failed = p95 > BUDGET_MS
+  const search = (retriever: KnowledgeRetriever, viewerId: string): Ask => (tx, { query, match }) => retriever.search(tx, { projectId, viewerId, query, match })
+  const byWords = createPgKnowledgeRetriever({ route: 'rest' })
+  const rows = [await measure('by words, a project Editor', search(byWords, editor.userId))]
+  if (embedder) rows.push(await measure('by words and meaning, a project Editor', search(knowledgeRetrieverOf({ ...w.deps, embedder }, 'rest'), editor.userId)))
+  if (READERS > 0) {
+    const count = (who: typeof editor) => w.t.db.withOrg(orgId, async (tx) => (await tx.named('bench.files')<{ n: number }>`select count(*)::int as n from knowledge_files where org_id = ${orgId}`)[0]!.n, { userId: who.userId })
+    console.log(`The Editor may read ${await count(editor)} files, the Owner ${await count(owner)}`)
+    rows.push(await measure('by words, the Owner, who may read no copy', search(byWords, owner.userId), owner))
+    rows.push(await measure('the first 50 files of the list, a project Editor', async (tx) => (await listFiles(tx, projectId, { limit: 50 })).items))
+    rows.push(await measure('the files with a word in their name, a project Editor', async (tx) => (await listFiles(tx, projectId, { limit: 50, query: '99' })).items))
+    rows.push(await measure('the folders, a project Editor', (tx) => listFolders(tx, projectId)))
+    rows.push(await measure('the sources, a project Editor', (tx) => listSources(tx, projectId)))
+  }
 
   // ---- report ----
   const [{ version }] = (await sql`select version()`) as [{ version: string }]
@@ -162,12 +269,17 @@ try {
   console.log('')
   console.log(`Machine: ${cpu[0]?.model ?? 'unknown CPU'} × ${cpu.length}, ${(totalmem() / 1024 ** 3).toFixed(1)} GiB, ${process.platform} ${process.arch}, Bun ${Bun.version}`)
   console.log(`Database: ${version.split(' on ')[0]}`)
-  console.log(`Data: ${files} files, ${chunks} chunks (filled in ${fillSeconds.toFixed(0)} s); ${QUERIES} queries after ${WARMUP} warm-up queries, ${(hits / QUERIES).toFixed(1)} hits each on average`)
+  console.log(`Data: ${files} files, ${chunks} chunks (filled in ${fillSeconds.toFixed(0)} s); ${QUERIES} queries after ${WARMUP} warm-up queries`)
+  if (embedder) {
+    const came = [...w.deps.metrics.registry.render().matchAll(/^knowledge_search_meaning_total\{route="rest",result="(\w+)"\} (\d+)$/gm)].map((m) => `${m[1]} ${m[2]}`)
+    console.log(`The vectors of the questions: ${came.join(', ')}`)
+  }
   console.log('')
-  console.log(`| Search | p50 | p95 | Max | p95 ≤ ${BUDGET_MS} ms |`)
-  console.log('|---|---|---|---|---|')
-  console.log(`| \`createPgKnowledgeRetriever\`, a project Editor | ${ms(p50)} | ${ms(p95)} | ${ms(times[times.length - 1] as number)} | ${failed ? '**no**' : 'yes'} |`)
+  console.log(`| What is asked | p50 | p95 | Max | p95 ≤ ${BUDGET_MS} ms | Hits |`)
+  console.log('|---|---|---|---|---|---|')
+  for (const row of rows) console.log(row)
 } finally {
+  await embedder?.close()
   await w.close()
 }
 process.exit(failed ? 1 : 0)

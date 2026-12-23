@@ -51,15 +51,21 @@ export interface PolicyFieldsProps {
   short: readonly ShortRule[]
   /** The kill switch `specs.approval_steps`: while off no steps can be set up, and the ones there are can go. */
   stepsAllowed: boolean
+  /** REG-1.3: shows "open points block an approval" among what blocks one (the kill switch `specs.open_points`). */
+  openPoints?: boolean
   /** RPL-2: shows "a rehearsal in which every check held" among what blocks an approval. */
   rehearsal?: boolean
+  /** DSI-1: shows "a reason for each breaking change of an API contract" among them. */
+  contracts?: boolean
+  /** IMP-1: shows "Impact must be looked at before the Design approval" (the kill switch `specs.impact`). */
+  impact?: boolean
   /** Step ids the saved policy has, which a new step does not take over. */
   savedStepIds?: readonly string[]
   busy?: boolean
   peopleHint: string
 }
 
-export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], rehearsal = false, busy = false, peopleHint }: PolicyFieldsProps) {
+export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, impact = false, busy = false, peopleHint }: PolicyFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [scope, setScope] = useState<RuleScope>(null)
@@ -142,9 +148,32 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
         <Check checked={draft.blockOnOpenComments} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnOpenComments: on })} data-policy-block="comments">
           {t('specs.approvals.policy.blockComments')}
         </Check>
+        {openPoints && (
+          <Check checked={draft.blockOnOpenPoints} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnOpenPoints: on })} data-policy-block="open-points">
+            {t('specs.approvals.policy.blockPoints')}
+          </Check>
+        )}
+        {openPoints && (
+          <Check checked={draft.blockOnAssumptions} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnAssumptions: on })} data-policy-block="assumptions">
+            {t('specs.approvals.policy.blockAssumptions')}
+          </Check>
+        )}
+        <Check checked={draft.blockOnChangedSources} disabled={busy} onChange={(on) => onChange({ ...draft, blockOnChangedSources: on })} data-policy-block="changed-sources">
+          {t('specs.approvals.policy.blockSources')}
+        </Check>
         {rehearsal && (
           <Check checked={draft.requireRehearsal} disabled={busy} onChange={(on) => onChange({ ...draft, requireRehearsal: on })} data-policy-block="rehearsal">
             {t('specs.migration.policy.require')}
+          </Check>
+        )}
+        {contracts && (
+          <Check checked={draft.requireBreakingChangeReasons} disabled={busy} onChange={(on) => onChange({ ...draft, requireBreakingChangeReasons: on })} data-policy-block="breaking-changes">
+            {t('specs.contracts.approval.policy')}
+          </Check>
+        )}
+        {impact && (
+          <Check checked={draft.requireImpactLookedAt} disabled={busy} onChange={(on) => onChange({ ...draft, requireImpactLookedAt: on })} data-policy-block="impact">
+            {t('specs.impact.policy.require')}
           </Check>
         )}
       </fieldset>
@@ -423,7 +452,7 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
   // people named who cannot be named any more: shown so they can be taken out
   const people: Array<PolicyCandidate & { gone?: boolean }> = [...candidates, ...who.approvers.filter((userId) => !known.has(userId)).map((userId) => ({ userId, displayName: null, gone: true }))]
   const needle = folded(find.trim())
-  const shown = needle ? people.filter((p) => folded(p.displayName ?? '').includes(needle)) : people
+  const shown = needle ? people.filter((p) => folded(`${p.displayName ?? ''} ${p.guest?.domain ?? ''}`).includes(needle)) : people
   const full = who.approvers.length >= APPROVAL_LIMITS.approvers
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
@@ -436,7 +465,9 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
           return (
             <Check key={person.userId} checked={checked} disabled={busy || (!checked && (person.gone === true || full))} onChange={(on) => onChange({ approverRoles: who.approverRoles, approvers: toggled(who.approvers, person.userId, on) })} data-policy-person={person.userId}>
               <span className="break-words">{nameOf(person.displayName, someone)}</span>
-              {person.role ? <span className="text-foreground/70"> · {t(ROLE_KEYS[person.role])}</span> : person.gone ? <span className="text-foreground/70"> · {t('specs.approvals.policy.notEditor')}</span> : null}
+              {person.guest ? (
+                <span className="break-words text-foreground/70" data-policy-guest={person.guest.domain}> · {t('specs.approvals.policy.guest', { domain: person.guest.domain, files: person.guest.phases.map((phase) => SPEC_DOC_FILE_NAMES[phase]).join(', ') })}</span>
+              ) : person.role && person.role !== 'guest' ? <span className="text-foreground/70"> · {t(ROLE_KEYS[person.role])}</span> : person.gone ? <span className="text-foreground/70"> · {t('specs.approvals.policy.notEditor')}</span> : null}
             </Check>
           )
         })}

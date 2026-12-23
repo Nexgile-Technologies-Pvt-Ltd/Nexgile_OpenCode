@@ -1,0 +1,448 @@
+/**
+ * RPO-7.1: a long recovery run and the plan of its areas (docs/specs/recovery-runs.md).
+ *
+ * - A project has one run that has not ended: `planning`, `planned`, `running` or `paused` (the unique index
+ *   `recovery_runs_active_key`; a second one is refused with 409 `recovery_active`).
+ * - Every change holds the run's row, so two people, and a person and the work itself, change one after the other. An
+ *   area has a version: who changes one that somebody else changed since is refused (409 `version_conflict`).
+ * - The plan can be changed until an area starts: the ones that wait, that failed and that are left out. An area that
+ *   works or is done stays as it is, whatever the state of the run.
+ * - Its files stay whole: an area is divided only between its places, and two become one only as a whole, so that every
+ *   file stays in exactly one area.
+ * - What a run may cost is set by an admin of the project; nothing starts without it.
+ * - Who starts a run, or has it go on, is who the agent works as from then on (work.ts): each of these, and a stop, has
+ *   the work looked at at once.
+ * - Audit entries and activity hold ids, codes and counts, never a path, a name or a reason.
+ */
+import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
+import {
+  PROJECT_REPOSITORIES_MAX,
+  RECOVERY_ENDED,
+  RECOVERY_LIMITS,
+  type CreateRecoveryRunBody,
+  type MergeRecoveryAreasBody,
+  type RecoveryAction,
+  type RecoveryArea,
+  type RecoveryAreaPage,
+  type RecoveryAreaState,
+  type RecoveryChange,
+  type RecoveryDocuments,
+  type RecoveryEstimate,
+  type RecoveryRefusal,
+  type RecoveryRun,
+  type RecoveryRunSummary,
+  type RecoveryShownMerge,
+  type RecoveryTimeLeft,
+  type SplitRecoveryAreaBody,
+  type UpdateRecoveryAreaBody,
+} from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
+import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import { projectRepositories } from '../design-docs/coverage.ts'
+import { peopleOf } from '../parity/reads.ts'
+import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { estimateOf, MEASURED_FROM, timeLeftOf } from './estimate.ts'
+import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
+import { areaName } from './plan.ts'
+import { countCreated, enqueueWork, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readMerges, sumDocuments, type DocumentRow } from './work-store.ts'
+import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
+
+export const RECOVERY_FLAG = 'specs.recovery_runs'
+export const RECOVERY_PLAN_JOB = 'specs.recovery.plan'
+export const RECOVERY_COMPARE_JOB = 'specs.recovery.compare'
+/** A first list of a large repository's files takes some minutes, and the plan waits for it (jobs.ts). */
+export const RECOVERY_PLAN_ATTEMPTS = 60
+export const RECOVERY_COMPARE_ATTEMPTS = 20
+
+const refused = (reason: RecoveryRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
+const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
+
+const iso = (at: Date | null) => at?.toISOString() ?? null
+
+// ---- answers ----
+
+/** What the person who reads may do on the project. */
+export interface RecoveryViewer {
+  enabled: boolean
+  mayPlan: boolean
+  maySetBudget: boolean
+}
+
+const ACTIONS: Record<RecoveryAction, readonly RunRow['state'][]> = {
+  plan: ['planned', 'running', 'paused'],
+  start: ['planned'],
+  pause: ['running'],
+  continue: ['paused'],
+  stop: ['planning', 'planned', 'running', 'paused'],
+  budget: ['planning', 'planned', 'running', 'paused'],
+}
+
+const personJson = (p: { id: string; name: string | null } | null) => (p ? { id: p.id, name: p.name } : null)
+
+type Counts = Awaited<ReturnType<typeof countAreas>>
+
+function summaryOf(run: RunRow, counts: Counts, names: Awaited<ReturnType<typeof peopleOf>>): RecoveryRunSummary {
+  const of = (state: RecoveryAreaState) => counts.find((c) => c.runId === run.id && c.state === state) ?? { areas: 0, files: 0 }
+  return {
+    id: run.id,
+    state: run.state,
+    pause: run.pause,
+    error: run.error,
+    areas: { waiting: of('waiting').areas, running: of('running').areas, done: of('done').areas, failed: of('failed').areas, left_out: of('left_out').areas },
+    files: of('waiting').files + of('running').files + of('done').files + of('failed').files,
+    filesDone: of('done').files,
+    budgetUsd: run.budgetUsd,
+    spentUsd: run.spentUsd,
+    createdBy: personJson(names(run.createdBy)),
+    startedBy: personJson(names(run.startedBy)),
+    createdAt: run.createdAt.toISOString(),
+    startedAt: iso(run.startedAt),
+    endedAt: iso(run.endedAt),
+  }
+}
+
+export async function runList(tx: OrgTx, runs: readonly RunRow[]): Promise<RecoveryRunSummary[]> {
+  const names = await peopleOf(tx, runs.flatMap((r) => [r.createdBy, r.startedBy]))
+  const counts = await countAreas(tx, runs.map((r) => r.id))
+  return runs.map((r) => summaryOf(r, counts, names))
+}
+
+/** What the organisation's long runs may cost in a day (`limitUsd`), what of it is left today, and what one area may (work.ts). */
+export interface DayLimit {
+  limitUsd: number
+  leftUsd: number
+  areaUsd: number
+}
+
+/** The time that the areas left will take. An area starts only with its whole limit left of the day, so a day holds a little less than its limit. */
+async function timeLeft(tx: OrgTx, run: RunRow, estimate: RecoveryEstimate, areasLeft: number, at: Date, day: DayLimit): Promise<RecoveryTimeLeft | null> {
+  // areas are done and cost nothing: the model has no known price, so no limit of the day holds the run back
+  const free = run.spentUsd === 0
+  const money = { lowUsd: free ? 0 : Math.max(0, estimate.lowUsd - run.spentUsd), highUsd: free ? 0 : Math.max(0, estimate.highUsd - run.spentUsd) }
+  const usual = Math.min(day.areaUsd, (money.lowUsd + money.highUsd) / 2 / areasLeft)
+  const usable = (usd: number) => usd - day.areaUsd + usual
+  return timeLeftOf({ now: at.getTime(), areas: await readAreaWork(tx, run.id, at), money: { ...money, limitUsd: day.limitUsd, todayUsd: Math.max(0, usable(day.leftUsd)), dayUsd: Math.max(usual, usable(day.limitUsd)) } })
+}
+
+/** `day`: asked only for a run that works or is paused. */
+export async function runJson(tx: OrgTx, run: RunRow, viewer: RecoveryViewer, at: Date, day: () => Promise<DayLimit>): Promise<RecoveryRun> {
+  const [summary] = await runList(tx, [run])
+  const { areas, files, filesDone } = summary!
+  const counts = await countAreas(tx, [run.id])
+  const failedFiles = counts.find((c) => c.state === 'failed')?.files ?? 0
+  const going = run.state === 'planned' || run.state === 'running' || run.state === 'paused'
+  const left = areas.waiting + areas.running
+  const estimate = going ? estimateOf({ spentUsd: run.spentUsd, ended: await readCosts(tx, run.id), left: { areas: left, files: files - filesDone - failedFiles } }) : null
+  const proposed = await sumDocuments(tx, run.id, RECOVERY_ENDED.includes(run.state))
+  const { questions, mark } = await sumAreas(tx, run.id)
+  return {
+    ...summary!,
+    filesPerArea: run.filesPerArea,
+    withCovered: run.withCovered,
+    withTests: run.withTests,
+    repositories: await readRepositories(tx, run.id),
+    merges: run.state === 'done' ? await shownMerges(tx, run.id) : [],
+    estimate,
+    timeLeft: estimate && run.state !== 'planned' && left > 0 && areas.done >= MEASURED_FROM ? await timeLeft(tx, run, estimate, left, at, await day()) : null,
+    ...proposed,
+    questions,
+    areasMark: `${mark}.${proposed.created}`,
+    allowed: !viewer.enabled ? [] : (Object.keys(ACTIONS) as RecoveryAction[]).filter((a) => ACTIONS[a].includes(run.state) && (a === 'budget' ? viewer.maySetBudget : viewer.mayPlan)),
+    enabled: viewer.enabled,
+  }
+}
+
+async function shownMerges(tx: OrgTx, runId: string): Promise<RecoveryShownMerge[]> {
+  const merges = await readMerges(tx, runId)
+  if (merges.length === 0) return []
+  const created = new Set((await readDocuments(tx, runId)).filter((d) => d.kind === 'feature' && d.documentId !== null).map((d) => d.name))
+  return merges.map(({ keep, drop, reason }) => ({ keep: { ...keep, created: created.has(keep.name) }, drop: { ...drop, created: created.has(drop.name) }, reason }))
+}
+
+export async function areasJson(tx: OrgTx, runId: string, areas: readonly AreaRow[]): Promise<RecoveryArea[]> {
+  const chats = await readAreaChats(tx, runId)
+  const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
+  const created = await countCreated(tx, runId)
+  return areas.map(({ repositoryId, repositoryName, startedAt, finishedAt, ...rest }) => ({
+    ...rest,
+    repository: { id: repositoryId, fullName: repositoryName },
+    created: created.get(rest.id) ?? 0,
+    chatId: chats.get(rest.id)?.chatId ?? null,
+    chatOf: personJson(names(chats.get(rest.id)?.userId)),
+    startedAt: iso(startedAt),
+    finishedAt: iso(finishedAt),
+  }))
+}
+
+export async function areaPage(tx: OrgTx, runId: string, query: { state?: RecoveryAreaState; repositoryId?: string; after?: number; limit?: number }): Promise<RecoveryAreaPage> {
+  const limit = query.limit ?? RECOVERY_LIMITS.areasPage
+  const rows = await readAreas(tx, runId, { ...query, limit: limit + 1 })
+  const items = rows.slice(0, limit)
+  return { items: await areasJson(tx, runId, items), next: rows.length > limit ? items.at(-1)!.position : null }
+}
+
+/** A feature after the one it goes under, wherever both are in the list; otherwise in the order they were proposed. */
+export function parentsFirst<T extends Pick<DocumentRow, 'kind' | 'name' | 'parent'>>(documents: readonly T[]): T[] {
+  const features = new Map(documents.filter((d) => d.kind === 'feature').map((d) => [d.name, d]))
+  const out = new Set<T>()
+  const add = (doc: T, above: ReadonlySet<T>) => {
+    if (out.has(doc) || above.has(doc)) return
+    const parent = doc.kind === 'feature' && doc.parent !== null ? features.get(doc.parent) : undefined
+    if (parent) add(parent, new Set([...above, doc]))
+    out.add(doc)
+  }
+  for (const doc of documents) add(doc, new Set())
+  return [...out]
+}
+
+/** What an area proposed, in the order in which it is created. */
+export async function areaDocuments(tx: OrgTx, runId: string, areaId: string): Promise<RecoveryDocuments> {
+  const own = (await readDocuments(tx, runId)).filter((d) => d.areaId === areaId)
+  const chats = await readAnswerChats(tx, [...new Set(own.map((d) => d.messageId))])
+  const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
+  const keep = new Map((await readMerges(tx, runId)).map((m) => [m.drop.name, m.keep.title]))
+  return {
+    items: parentsFirst(own)
+      .slice(0, RECOVERY_LIMITS.areaDocuments)
+      .map(({ kind, name, title, parent, messageId, proposalId, documentId }) => ({
+        kind,
+        name,
+        title,
+        parent,
+        created: documentId !== null,
+        sameAs: kind === 'feature' ? (keep.get(name) ?? null) : null,
+        chatId: chats.get(messageId)?.chatId ?? null,
+        chatOf: personJson(names(chats.get(messageId)?.userId)),
+        messageId,
+        proposalId,
+      })),
+  }
+}
+
+// ---- the run ----
+
+/** Writes what happened to a run: who did it, or the service itself without an `actor`. */
+export async function said(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor | null, run: Pick<RunRow, 'id' | 'projectId'>, change: RecoveryChange, counts: { areas?: number; files?: number; budget_usd?: number } = {}): Promise<void> {
+  await recordSpecsEvent(tx, ctx, {
+    projectId: run.projectId,
+    verb: 'specs.recovery_run.changed',
+    objectType: 'recovery_run',
+    objectId: run.id,
+    ...(actor ? { ...eventActor(actor), meta: actor.meta } : { source: 'system' as const }),
+    data: { project_id: run.projectId, change, ...counts },
+  })
+}
+
+export async function createRun(db: Db, tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, viewer: RecoveryViewer, projectId: string, body: CreateRecoveryRunBody): Promise<RunRow> {
+  if (body.budgetUsd !== undefined && !viewer.maySetBudget) throw new ApiError('forbidden', 'Only an owner or admin of the project says what a run may cost.')
+  const connected = await projectRepositories(tx, projectId, PROJECT_REPOSITORIES_MAX)
+  const chosen = body.repositoryIds ? [...new Set(body.repositoryIds.map((id) => id.toLowerCase()))] : null
+  if (chosen?.some((id) => !connected.some((r) => r.id === id))) throw invalid('body.repositoryIds', 'names a repository that is not connected to this project')
+  if (connected.length === 0) throw refused('recovery_no_repository', 'Connect a repository to the project first.')
+  const at = new Date(ctx.now())
+  const id = Bun.randomUUIDv7()
+  const added = await insertRun(tx, {
+    id,
+    projectId,
+    filesPerArea: body.filesPerArea ?? RECOVERY_LIMITS.filesPerArea,
+    withCovered: body.withCovered ?? false,
+    withTests: body.withTests ?? false,
+    repositoryIds: chosen,
+    budgetUsd: body.budgetUsd ?? null,
+    createdBy: actor.userId,
+    createdAt: at,
+  })
+  if (!added) {
+    const active = await readActiveRun(tx, projectId)
+    throw refused('recovery_active', 'The project has a run that has not ended.', active ? { runId: active.id, state: active.state } : {})
+  }
+  await createJobQueue(db).enqueue({ kind: RECOVERY_PLAN_JOB, payload: { runId: id }, dedupeKey: `specs-recovery-plan:${id}`, runAt: at, maxAttempts: RECOVERY_PLAN_ATTEMPTS }, tx)
+  const run = (await readRun(tx, id))!
+  await said(tx, ctx, actor, run, 'created', body.budgetUsd === undefined ? {} : { budget_usd: body.budgetUsd })
+  return run
+}
+
+/** The run, locked for a change. */
+async function openRun(tx: OrgTx, projectId: string, runId: string): Promise<RunRow> {
+  const run = await readRun(tx, runId, { projectId, lock: true })
+  if (!run) throw new ApiError('not_found')
+  return run
+}
+
+const inState = (run: RunRow, action: RecoveryAction) => {
+  if (!ACTIONS[action].includes(run.state)) throw refused('recovery_state', 'The run is not in a state for this.', { state: run.state })
+}
+
+export async function setBudget(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, budgetUsd: number): Promise<RunRow> {
+  const run = await openRun(tx, projectId, runId)
+  inState(run, 'budget')
+  if (budgetUsd < run.spentUsd) throw refused('recovery_budget_below_spent', 'The run has spent more than that already.', { spentUsd: run.spentUsd })
+  if (budgetUsd === run.budgetUsd) return run
+  const next: RunRow = { ...run, budgetUsd }
+  await writeRun(tx, next, new Date(ctx.now()))
+  await said(tx, ctx, actor, run, 'budget', { budget_usd: budgetUsd })
+  return next
+}
+
+/** Refuses to let a run work that has no budget left or no area to work on. */
+async function mayWork(tx: OrgTx, run: RunRow): Promise<number> {
+  if (run.budgetUsd === null) throw refused('recovery_no_budget', 'An owner or admin of the project says first what the run may cost.')
+  if (run.spentUsd >= run.budgetUsd) throw refused('recovery_budget_spent', 'The run has spent its budget.')
+  const waiting = (await countAreas(tx, [run.id])).filter((c) => c.state === 'waiting' || c.state === 'running').reduce((n, c) => n + c.areas, 0)
+  if (waiting === 0) throw refused('recovery_no_areas', 'No area waits to be worked on.')
+  return waiting
+}
+
+/** `ready` refuses while the project's agent has no AI connection. */
+export async function startRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, runId: string): Promise<RunRow> {
+  const run = await openRun(tx, projectId, runId)
+  inState(run, 'start')
+  const areas = await mayWork(tx, run)
+  await ready()
+  const at = new Date(ctx.now())
+  const next: RunRow = { ...run, state: 'running', startedBy: actor.userId, startedAt: at }
+  await writeRun(tx, next, at)
+  await enqueueWork(tx, run.id, 'started', at)
+  await said(tx, ctx, actor, run, 'started', { areas, budget_usd: run.budgetUsd! })
+  return next
+}
+
+export async function pauseRun(tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor, projectId: string, runId: string): Promise<RunRow> {
+  const run = await openRun(tx, projectId, runId)
+  inState(run, 'pause')
+  const at = new Date(ctx.now())
+  const next: RunRow = { ...run, state: 'paused', pause: 'person' }
+  await writeRun(tx, next, at)
+  await said(tx, ctx, actor, run, 'paused')
+  return tellPaused(tx, ctx, next, 'person', at, actor.userId)
+}
+
+export async function continueRun(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, runId: string): Promise<RunRow> {
+  const run = await openRun(tx, projectId, runId)
+  inState(run, 'continue')
+  await mayWork(tx, run)
+  await ready()
+  const at = new Date(ctx.now())
+  const next: RunRow = { ...run, state: 'running', pause: null, startedBy: actor.userId, failures: 0 }
+  await writeRun(tx, next, at)
+  await enqueueWork(tx, run.id, `continued:${at.getTime()}`, at)
+  await said(tx, ctx, actor, run, 'continued')
+  return next
+}
+
+/** Ends a run that a person stopped, or whose last area ended, and has its areas compared with the code of now. */
+export async function endRun(db: Db, tx: OrgTx, ctx: SpecsEventContext & RecoveryNoticeEnv, actor: SpecsChangeActor | null, run: RunRow, state: 'done' | 'stopped', at: Date): Promise<RunRow> {
+  const next: RunRow = { ...run, state, pause: null, endedAt: at }
+  await writeRun(tx, next, at)
+  const counts = await countAreas(tx, [run.id])
+  const done = counts.find((c) => c.state === 'done')
+  if (done) await createJobQueue(db).enqueue({ kind: RECOVERY_COMPARE_JOB, payload: { runId: run.id }, dedupeKey: `specs-recovery-compare:${run.id}`, runAt: at, maxAttempts: RECOVERY_COMPARE_ATTEMPTS }, tx)
+  await said(tx, ctx, actor, run, state, { areas: done?.areas ?? 0 })
+  await tellEnded(tx, ctx, next, state, { done: done?.areas ?? 0, failed: counts.find((c) => c.state === 'failed')?.areas ?? 0 }, actor?.userId ?? null)
+  return next
+}
+
+export async function stopRun(db: Db, tx: OrgTx, ctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor, projectId: string, runId: string): Promise<RunRow> {
+  const run = await openRun(tx, projectId, runId)
+  inState(run, 'stop')
+  const at = new Date(ctx.now())
+  // what works on it now is stopped at once
+  await enqueueWork(tx, run.id, 'stopped', at)
+  return endRun(db, tx, ctx, actor, run, 'stopped', at)
+}
+
+// ---- its areas ----
+
+const STARTED: readonly RecoveryAreaState[] = ['running', 'done']
+
+/** An area of a run that can be changed, at the version the person has. */
+async function openArea(tx: OrgTx, run: RunRow, areaId: string, version: number): Promise<AreaRow> {
+  const area = await readArea(tx, run.id, areaId)
+  if (!area) throw new ApiError('not_found', 'The run has no such area.')
+  if (STARTED.includes(area.state)) throw refused('recovery_area_started', 'The area has started, so its plan stays as it is.', { state: area.state })
+  if (area.version !== version) throw new ApiError('version_conflict', undefined, { details: { version: area.version } })
+  return area
+}
+
+/** The order with `id` after another area, or (null) before the first that has not started. */
+function moved(order: ReadonlyArray<Pick<AreaRow, 'id' | 'state'>>, id: string, after: string | null): string[] {
+  const rest = order.filter((a) => a.id !== id)
+  let at: number
+  if (after === null) {
+    const next = rest.findIndex((a) => !STARTED.includes(a.state))
+    at = next < 0 ? rest.length : next
+  } else {
+    at = rest.findIndex((a) => a.id === after.toLowerCase()) + 1
+    if (at === 0) throw invalid('body.after', 'is not another area of this run')
+  }
+  const ids = rest.map((a) => a.id)
+  return [...ids.slice(0, at), id, ...ids.slice(at)]
+}
+
+export async function updateArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, areaId: string, body: UpdateRecoveryAreaBody): Promise<AreaRow> {
+  const run = await openRun(tx, projectId, runId)
+  inState(run, 'plan')
+  const area = await openArea(tx, run, areaId, body.version)
+  const at = new Date(ctx.now())
+  const next: AreaRow = { ...area, name: body.name ?? area.name }
+  let change: RecoveryChange = body.name !== undefined ? 'area_changed' : 'area_moved'
+  if (body.leftOut === true) {
+    Object.assign(next, { state: 'left_out', reason: body.reason ?? null })
+    change = 'area_left_out'
+  } else if (body.leftOut === false && area.state !== 'waiting') {
+    // also one that failed: its tries are counted again, what they cost stays
+    Object.assign(next, { state: 'waiting', reason: null, tries: 0, lastError: null, finishedAt: null })
+    change = 'area_taken_back'
+  }
+  if (body.after === undefined && Bun.deepEquals(next, area)) return area
+  if (body.after !== undefined) await writeOrder(tx, run.id, moved(await readOrder(tx, run.id), area.id, body.after))
+  await writeArea(tx, next, at)
+  await said(tx, ctx, actor, run, change, { areas: 1, files: area.files })
+  return (await readArea(tx, run.id, area.id))!
+}
+
+const filesOf = (paths: AreaRow['paths']) => paths.reduce((n, p) => n + p.files, 0)
+/** The name for the places an area has now: a person's own stays. */
+const renamed = (area: AreaRow, paths: AreaRow['paths']) => (area.name === areaName(area.paths, area.repositoryName) ? areaName(paths, area.repositoryName) : area.name)
+
+export async function splitArea(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, areaId: string, body: SplitRecoveryAreaBody): Promise<AreaRow> {
+  const run = await openRun(tx, projectId, runId)
+  inState(run, 'plan')
+  const area = await openArea(tx, run, areaId, body.version)
+  const taken = area.paths.filter((p) => body.paths.includes(p.path))
+  if (taken.length !== body.paths.length) throw invalid('body.paths', 'names a place that the area does not have')
+  const kept = area.paths.filter((p) => !body.paths.includes(p.path))
+  if (kept.length === 0) throw invalid('body.paths', 'leaves the area without a place')
+  const order = await readOrder(tx, run.id)
+  if (order.length >= RECOVERY_LIMITS.areas) throw limitReached(ctx, 'recovery_areas', RECOVERY_LIMITS.areas)
+  const at = new Date(ctx.now())
+  const id = Bun.randomUUIDv7()
+  const { repositoryId, repositoryName, state, reason, commitSha } = area
+  // a failed area is divided to be tried again in smaller parts; what the tries cost stays with the first
+  const again = state === 'failed' ? { state: 'waiting' as const, tries: 0, lastError: null, finishedAt: null } : {}
+  await writeArea(tx, { ...area, ...again, name: renamed(area, kept), paths: kept, files: filesOf(kept) }, at)
+  await insertAreas(tx, run, [{ id, position: order.length + 1, repositoryId, repositoryName, name: areaName(taken, repositoryName), paths: taken, files: filesOf(taken), state: again.state ?? state, reason, commitSha }], at)
+  await writeOrder(tx, run.id, moved([...order, { id, state }], id, area.id))
+  await said(tx, ctx, actor, run, 'area_split', { areas: 2, files: area.files })
+  return (await readArea(tx, run.id, id))!
+}
+
+export async function mergeAreas(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, runId: string, areaId: string, body: MergeRecoveryAreasBody): Promise<AreaRow> {
+  const run = await openRun(tx, projectId, runId)
+  inState(run, 'plan')
+  if (body.areaId.toLowerCase() === areaId.toLowerCase()) throw invalid('body.areaId', 'is the same area')
+  const area = await openArea(tx, run, areaId, body.version)
+  const other = await openArea(tx, run, body.areaId, body.areaVersion)
+  if (area.repositoryName !== other.repositoryName || area.repositoryId !== other.repositoryId) throw refused('recovery_other_repository', 'The two areas are in different repositories.')
+  const files = area.files + other.files
+  if (files > RECOVERY_LIMITS.filesPerAreaMax) throw refused('recovery_area_too_large', `An area has at most ${RECOVERY_LIMITS.filesPerAreaMax} files.`, { files, max: RECOVERY_LIMITS.filesPerAreaMax })
+  const paths = [...area.paths, ...other.paths]
+  const at = new Date(ctx.now())
+  const again = area.state === 'failed' ? { state: 'waiting' as const, tries: 0, lastError: null, finishedAt: null } : {}
+  await writeArea(tx, { ...area, ...again, name: renamed(area, paths), paths, files, costUsd: area.costUsd + other.costUsd, documents: area.documents + other.documents, questions: area.questions + other.questions }, at)
+  await moveDocuments(tx, other.id, area.id)
+  await deleteArea(tx, other.id)
+  await writeOrder(tx, run.id, (await readOrder(tx, run.id)).map((a) => a.id))
+  await said(tx, ctx, actor, run, 'areas_merged', { areas: 1, files })
+  return (await readArea(tx, run.id, area.id))!
+}

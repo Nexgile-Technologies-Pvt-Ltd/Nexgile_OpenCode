@@ -11,7 +11,7 @@ import { strToU8, zipSync } from 'fflate'
 import { convertDocx } from '../convert/docx.ts'
 import { openPackage } from '../convert/office-package.ts'
 import { chunkMarkdown } from '../chunker.ts'
-import { cell, change, comment, commentHere, commentState, field, heading, p, row, run, section, table, WORD_FIXTURES, wordFile, type WordParts } from './word-file.ts'
+import { cell, change, comment, commentHere, commentState, field, heading, inList, listLevel, listNamed, listOf, p, row, run, section, table, WORD_FIXTURES, wordFile, type WordParts } from './word-file.ts'
 
 const convert = (parts: WordParts | string) => convertDocx(wordFile(typeof parts === 'string' ? { body: parts } : parts))
 const markdownOf = async (parts: WordParts | string) => (await convert(parts)).markdown
@@ -371,5 +371,74 @@ describe('files made to do harm, or damaged', () => {
 
   test('a merged cell of a billion columns covers the columns the table has', async () => {
     expect(await markdownOf(table([[cell('wide', '<w:gridSpan w:val="1000000000"/>')], ['a', 'b']]))).toBe('| wide | wide |\n| --- | --- |\n| a | b |')
+  })
+})
+
+describe('the numbers Word works out (SCP-1)', () => {
+  const CHAPTERS = listOf(1, [
+    listLevel(0, 'decimal', '%1', '<w:pStyle w:val="Heading1"/>'),
+    listLevel(1, 'decimal', '%1.%2', '<w:pStyle w:val="Heading2"/>'),
+    listLevel(2, 'decimal', '%1.%2.%3'),
+    listLevel(3, 'lowerLetter', '(%4)'),
+  ])
+  const STYLES = [1, 2].map((n) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:pPr><w:numPr>${n > 1 ? `<w:ilvl w:val="${n - 1}"/>` : ''}<w:numId w:val="1"/></w:numPr></w:pPr></w:style>`).join('')
+
+  test('chapters, demands and their parts keep the numbers a reader sees', async () => {
+    const markdown = await markdownOf({
+      body: [
+        heading('Scope'),
+        heading('Requirements'),
+        heading('Sign-in', 2),
+        p('The supplier shall offer single sign-on.', inList(1, 2)),
+        p('The supplier shall lock an account:', inList(1, 2)),
+        p('after five wrong passwords', inList(1, 3)),
+        p('after 90 days without a sign-in', inList(1, 3)),
+        heading('Reports', 2),
+        p('The system shall print a report.', inList(1, 2)),
+      ].join(''),
+      parts: { styles: STYLES, numbering: CHAPTERS + listNamed(1) },
+    })
+    expect(markdown.split(/\n+/)).toEqual(
+      [
+        '# 1 Scope',
+        '# 2 Requirements',
+        '## 2.1 Sign-in',
+        '2.1.1 The supplier shall offer single sign-on.',
+        '2.1.2 The supplier shall lock an account:',
+        '(a) after five wrong passwords',
+        '(b) after 90 days without a sign-in',
+        '## 2.2 Reports',
+        '2.2.1 The system shall print a report.',
+      ],
+    )
+  })
+
+  test('a list that Markdown numbers the same way stays a list, bullets too', async () => {
+    const numbering = listOf(1, [listLevel(0, 'decimal', '%1.'), listLevel(1, 'bullet', '•')]) + listNamed(1)
+    expect(await markdownOf({ body: [p('one', inList(1)), p('part', inList(1, 1)), p('two', inList(1))].join(''), parts: { numbering } })).toBe('1.  one\n    *   part\n2.  two')
+  })
+
+  test('a list with a text between its items goes on counting; another list of the same kind that starts anew does not', async () => {
+    const numbering = listOf(1, [listLevel(0, 'decimal', '%1.')]) + listNamed(1) + listNamed(2, 1, '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride>')
+    const body = [p('one', inList(1)), p('Between.'), p('two', inList(1)), p('Anew.'), p('first', inList(2)), p('second', inList(2))].join('')
+    expect(await markdownOf({ body, parts: { numbering } })).toBe('1\\. one\n\nBetween.\n\n2\\. two\n\nAnew.\n\n1\\. first\n\n2\\. second')
+  })
+
+  test('a word in the number, leading zeros, Roman numbers and letters after z', async () => {
+    const numbering = listOf(1, [listLevel(0, 'decimalZero', 'REQ-%1')]) + listOf(2, [listLevel(0, 'upperRoman', '%1.')]) + listOf(3, [listLevel(0, 'upperLetter', '%1)')]) + [1, 2, 3].map((n) => listNamed(n)).join('')
+    const body = [p('print', inList(1)), p('save', inList(1)), ...Array.from({ length: 4 }, (_, i) => p(`part ${i}`, inList(2))), ...Array.from({ length: 28 }, (_, i) => p(`item ${i}`, inList(3)))].join('')
+    const lines = (await markdownOf({ body, parts: { numbering } })).split('\n\n')
+    expect([lines[0], lines[1], lines[5], lines[6], lines[33]]).toEqual(['REQ-01 print', 'REQ-02 save', 'IV. part 3', 'A) item 0', 'BB) item 27'])
+  })
+
+  test('a table whose first column is only numbers has them', async () => {
+    const numbering = listOf(1, [listLevel(0, 'decimal', '%1')]) + listNamed(1)
+    const numbered = cell(`<w:p><w:pPr>${inList(1)}</w:pPr></w:p>`)
+    expect(await markdownOf({ body: table([['No.', 'Demand'], [numbered, 'Print'], [numbered, 'Save']]), parts: { numbering } })).toBe('| No. | Demand |\n| --- | --- |\n| 1 | Print |\n| 2 | Save |')
+  })
+
+  test('a paragraph taken out of its style’s list has no number, and an empty one counts without a line of its own', async () => {
+    const body = [heading('Scope'), p('Annex', '<w:pStyle w:val="Heading1"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>'), p('', '<w:pStyle w:val="Heading1"/>'), heading('Terms')].join('')
+    expect(await markdownOf({ body, parts: { styles: STYLES, numbering: CHAPTERS + listNamed(1) } })).toBe('# 1 Scope\n# Annex\n# 3 Terms')
   })
 })

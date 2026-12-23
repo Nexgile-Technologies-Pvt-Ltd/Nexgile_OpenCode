@@ -23,38 +23,56 @@ export const APPROVAL_STEPS_FLAG = 'specs.approval_steps' satisfies FlagKey
 
 /**
  * The stored policy (`specs.approval_policy`, and `specs.approval_steps` for its steps), or the default for a value that
- * does not parse (never stricter than the stored one allows).
+ * does not parse (never stricter than the stored one allows, so without REG-1.3's `blockOnOpenPoints`).
  */
 export function policyOf(raw: unknown, steps?: unknown): ApprovalPolicy {
   const parsed = ApprovalPolicySchema.safeParse(raw)
-  const base: ApprovalPolicy = parsed.success ? parsed.data : { ...DEFAULT_APPROVAL_POLICY }
+  const base: ApprovalPolicy = parsed.success ? parsed.data : withoutPointsRule(DEFAULT_APPROVAL_POLICY)
   if (steps === null || steps === undefined) return base
   const rules = ApprovalStepRulesSchema.safeParse(steps)
   return rules.success ? { ...base, ...rules.data } : base
 }
 
+function withoutPointsRule({ blockOnOpenPoints: _, ...policy }: ApprovalPolicy): ApprovalPolicy {
+  return policy
+}
+
 const STEP_FIELDS = ['steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'] as const satisfies readonly (keyof ApprovalStepRules)[]
 
-/** The step fields of a policy as `specs.approval_steps` keeps them; null for a policy without any. */
+/**
+ * What `specs.approval_steps` keeps of a policy; null for nothing. Its steps, and REG-1.3's `blockOnOpenPoints` with REG-4's
+ * `blockOnAssumptions` and IMP-1's `requireImpactLookedAt`: a release that does not know a field there leaves it out, where
+ * one in `approval_policy` would make it read none of the policy, and every new spec has the first of them.
+ */
 export function stepRulesOf(policy: ApprovalPolicy): ApprovalStepRules | null {
-  const out = Object.fromEntries(STEP_FIELDS.filter((f) => policy[f] !== undefined).map((f) => [f, policy[f]])) as ApprovalStepRules
+  const out = Object.fromEntries((['blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', ...STEP_FIELDS] as const).filter((f) => policy[f] !== undefined).map((f) => [f, policy[f]])) as ApprovalStepRules
   return Object.keys(out).length > 0 ? out : null
 }
 
 /**
- * The policy's own fields, as `specs.approval_policy` keeps them: `requireRehearsal` (RPL-2) only when it is on, so a
- * release before it, which does not know the key, still reads every other policy.
+ * The policy's own fields, as `specs.approval_policy` keeps them: `requireBreakingChangeReasons` (DSI-1),
+ * `blockOnChangedSources` (TRC-2) and `requireRehearsal` (RPL-2) only when they are on, so a release before them, which does not know the keys, still reads
+ * every other policy.
  */
-export function basePolicyOf(policy: ApprovalPolicy): Omit<ApprovalPolicy, 'requireRehearsal'> & { requireRehearsal?: true } {
-  const { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, requireRehearsal } = policy
-  return { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, ...(requireRehearsal ? { requireRehearsal } : {}) }
+export function basePolicyOf(policy: ApprovalPolicy): Omit<ApprovalPolicy, 'requireRehearsal' | 'requireBreakingChangeReasons' | 'blockOnChangedSources'> & { requireRehearsal?: true; requireBreakingChangeReasons?: true; blockOnChangedSources?: true } {
+  const { approverRoles, approvers, required, blockOnOpenComments, blockOnPendingSuggestions, requireBreakingChangeReasons, blockOnChangedSources, requireRehearsal } = policy
+  return {
+    approverRoles,
+    approvers,
+    required,
+    blockOnOpenComments,
+    blockOnPendingSuggestions,
+    ...(requireBreakingChangeReasons ? { requireBreakingChangeReasons } : {}),
+    ...(blockOnChangedSources ? { blockOnChangedSources } : {}),
+    ...(requireRehearsal ? { requireRehearsal } : {}),
+  }
 }
 
 export type PolicyPatch = Partial<UpdateApprovalPolicyBody>
 
 const WHO_FIELDS = ['approverRoles', 'approvers', 'required'] as const
 /** The fields of a policy, in the order the activity names them. */
-export const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'requireRehearsal', ...STEP_FIELDS] as const
+export const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', ...STEP_FIELDS] as const
 
 /** A rule with steps names their people and their total itself, for readers that know nothing of steps. */
 function withTotals<T extends PhaseApprovalRule>(rule: T): T {
@@ -102,12 +120,12 @@ export function everyRuleOf(policy: ApprovalPolicy): ApprovalStepRule[][] {
 }
 
 /** 422 `not_org_member` for people who are not in the organisation. */
-export async function requireOrgMembers(tx: OrgTx, userIds: readonly string[]): Promise<void> {
+export async function requireOrgMembers(tx: OrgTx, userIds: readonly string[], guests: ReadonlySet<string> = new Set()): Promise<void> {
   if (userIds.length === 0) return
   const members = await tx.named('specs.approvals.org_members')<{ userId: string }>`
     select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and user_id = any(${`{${userIds.join(',')}}`}::uuid[])`
   const known = new Set(members.map((m) => m.userId))
-  const missing = userIds.filter((id) => !known.has(id))
+  const missing = userIds.filter((id) => !known.has(id) && !guests.has(id))
   if (missing.length > 0) throw new ApiError('not_org_member', undefined, { details: { userIds: missing } })
 }
 

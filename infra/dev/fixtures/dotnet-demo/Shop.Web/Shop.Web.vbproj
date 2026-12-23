@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Shop.Web</RootNamespace>
+    <AssemblyName>Shop.Web</AssemblyName>
+    <TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Orders\Order.aspx.vb">
+      <DependentUpon>Order.aspx</DependentUpon>
+    </Compile>
+    <ProjectReference Include="..\Shop.Data\Shop.Data.csproj" />
+  </ItemGroup>
+  <Target Name="CopyPriceLists" AfterTargets="Build">
+    <Copy SourceFiles="PriceLists\2016.csv" DestinationFolder="$(OutDir)" />
+  </Target>
+</Project>

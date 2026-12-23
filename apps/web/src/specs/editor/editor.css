@@ -321,6 +321,54 @@
 .spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.05rem; }
 
 /*
+ * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block
+ * scrolls both ways in its own box, so its scrollbar is in sight, and the gutter stays beside the text.
+ */
+.spec-editor .spec-editor-content:is([data-spec-editor-content="contract"], [data-version-content="contract"]) { padding: 0; min-height: 0; }
+.spec-editor .spec-source-block {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-height: 16rem;
+  max-height: max(20rem, calc(100vh - 14rem));
+  overflow: auto;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  border-radius: 0.375rem;
+}
+.spec-editor .spec-source-block:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+/* Three classes: TipTap's own `.ProseMirror [contenteditable="false"]` sets white-space, which would put the numbers in one line */
+.spec-editor .spec-source-block .spec-source-gutter {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  flex: none;
+  min-height: 16rem; /* the block's own, so the column reaches down beside a short file (stretch would end at its max-height) */
+  min-width: 3.25rem;
+  padding: 0.75rem 0.5rem 0.75rem 1.25rem;
+  text-align: end;
+  white-space: pre;
+  color: color-mix(in srgb, var(--foreground) 70%, transparent);
+  background: color-mix(in srgb, var(--foreground) 4%, var(--background));
+  border-inline-end: 1px solid var(--border);
+  user-select: none;
+}
+.spec-editor .spec-editor-content pre.spec-source {
+  flex: 1 0 auto;
+  min-height: 14.5rem;
+  margin: 0;
+  padding: 0.75rem;
+  font-size: inherit;
+  background: none;
+  border-radius: 0;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 2;
+}
+.spec-editor .spec-source-block .spec-comment-marker { inset-inline-start: 0.25rem; z-index: 2; margin-top: 0.25em; }
+
+/*
  * A large document (over LARGE_DOCUMENT_BLOCKS top-level blocks, extensions.ts) lays out and paints only the blocks
  * near the screen; the others keep the height they last had (2.5rem before they were ever drawn). Typing in 200 KB with
  * 20 remote carets moving went from p95 52 ms to about 33 ms on the built app (SPC-03's AC8 target is 50 ms).
@@ -857,8 +905,36 @@
   outline-offset: 1px;
 }
 
-/* TRC-1.3: a place with sources: a page and their number, after its text (and after the count of its tests) */
-.spec-editor .spec-source-mark {
+/**
+ * RUL-2: how far a rule can be relied on, after its line: "≈ concluded". A symbol and a word in the text's own colour,
+ * without a tint, so that a page full of them stays a page of text.
+ */
+.spec-editor .spec-rule-certainty {
+  display: inline-block;
+  min-height: 1.25rem;
+  margin-left: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  padding: 0 0.375rem;
+  background: transparent;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.125rem;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  vertical-align: middle;
+}
+.spec-editor .spec-rule-certainty:hover { background: var(--foreground-5, transparent); }
+.spec-editor .spec-rule-certainty:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+
+/* TRC-1.3: a place with sources: a page and their number, after its text (and after the count of its tests); SCP-1: the
+   same for the demands it answers; SCP-11: its importance and effort in words */
+.spec-editor .spec-source-mark,
+.spec-editor .spec-scope-mark,
+.spec-editor .spec-demand-mark {
   display: inline-flex;
   align-items: center;
   gap: 0.125rem;
@@ -878,9 +954,21 @@
   user-select: none;
   cursor: pointer;
 }
-.spec-editor .spec-source-mark svg { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
-.spec-editor .spec-source-mark:hover { background: var(--foreground-5, transparent); }
-.spec-editor .spec-source-mark:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.spec-editor .spec-source-mark svg,
+.spec-editor .spec-scope-mark svg,
+.spec-editor .spec-demand-mark svg { width: 0.75rem; height: 0.75rem; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.spec-editor .spec-source-mark[data-to-check] { border-color: var(--info-solid); background: var(--info-tint); color: var(--info-text); }
+.spec-editor .spec-source-mark-sign { font-weight: 700; }
+/* TRC-4: from when on its source holds */
+.spec-editor .spec-source-mark-from { white-space: nowrap; }
+/* REG-3: one of the files is a draft or replaced; the words are in its name */
+.spec-editor .spec-source-mark[data-doubtful] { border-color: var(--info-solid); color: var(--info-text); border-style: dashed; }
+.spec-editor .spec-source-mark:hover,
+.spec-editor .spec-scope-mark:hover,
+.spec-editor .spec-demand-mark:hover { background: var(--foreground-5, transparent); }
+.spec-editor .spec-source-mark:focus-visible,
+.spec-editor .spec-scope-mark:focus-visible,
+.spec-editor .spec-demand-mark:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 
 /* EDT-2: the suggestion the review bar shows ("2 / 9"), marked even while the focus is in the bar: one tinted run with
    a line under it across its deleted and inserted parts (a transparent outline shows in forced-colours mode) */

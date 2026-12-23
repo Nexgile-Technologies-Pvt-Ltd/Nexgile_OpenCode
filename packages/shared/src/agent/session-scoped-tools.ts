@@ -39,6 +39,8 @@ import { createBrowserTools, type BrowserPaneFns } from './browser-tools.ts';
 import { FEATURE_FLAGS } from '../feature-flags.ts';
 import { getArtifactsPolicyState, getOfficeAddinsEnabled, isBrowserToolAvailable } from '../config/storage.ts';
 import { isCodeGraphOffered } from '../code-graph/index.ts';
+import { isCodeHistoryOffered } from '../code-history/index.ts';
+import { isLargeFileFetchOffered } from '../large-files/index.ts';
 import { isComputerUseOffered } from '../computer-use/settings.ts';
 import { runComputerUseTool } from '../computer-use/tool.ts';
 import { runDevServerTool } from '../dev-servers/tool.ts';
@@ -83,6 +85,8 @@ export {
   isUnwatchedSession,
   setSessionVerbatim,
   isVerbatimSession,
+  setSessionReadScope,
+  getSessionReadScope,
   setDelegatedCompletionCallbacks,
   getDelegatedCompletionCallbacks,
   isDelegatedTaskSession,
@@ -104,6 +108,7 @@ export {
   forgetThreadSessions,
   type ThreadReviewRequest,
 } from './session-scoped-tool-callback-registry.ts';
+export type { SessionReadScope } from './core/read-scope.ts';
 
 // Local imports for use within this file's factory function
 import { getSessionScopedToolCallbacks } from './session-scoped-tool-callback-registry.ts';
@@ -335,6 +340,9 @@ export function getSessionScopedTools(
       includeComputerUse: isComputerUseOffered(sessionId),
       // The nxgraph_* tools while this host keeps code graphs (Settings > App > Code graph).
       includeCodeGraph: isCodeGraphOffered(),
+      includeCodeHistory: isCodeHistoryOffered(),
+      // fetch_large_file where this host fetches files kept in Git LFS (the cloud runner, RPO-11).
+      includeLargeFiles: isLargeFileFetchOffered(),
       // ART-37: no artifact or page tool while artifacts are turned off (by the person or the organisation)
       includeArtifacts: getArtifactsPolicyState().enabled,
       // Tools that cannot run on this platform (script_sandbox on Windows) are not offered

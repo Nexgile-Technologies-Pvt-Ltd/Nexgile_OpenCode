@@ -6,11 +6,16 @@
  * `#codebase` searches with the rest of the message; `#codebase <symbol>` (or a quoted query)
  * searches for that only. The `#` menu shows the index status and the argument picker suggests
  * symbols from the index.
+ *
+ * In a cloud workspace the folder is one of a connected repository: its index starts with the folders the
+ * project chose, and what it has no room for is found in the repository's own, larger index (`hosted-code.ts`).
  */
 
 import { basename, dirname, join, resolve } from 'node:path'
-import { fileExtension, getCodebaseIndex, isDatabaseCode, type CodebaseSearchHit, type CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
+import { fileExtension, getCodebaseIndex, isDatabaseCode, type CodebaseIndex, type CodebaseSearchHit, type CodebaseSymbolMatch } from '@nexgile/shared/codebase-index'
+import { isExportLanguage } from '@nexgile/shared/codebase-index/readers'
 import type { ChatContextArgumentSuggestion, ChatContextStatus, ResolvedChatContext } from '@nexgile/shared/protocol'
+import { hitsHere, hostedCode, mergeResults, type HostedFolderIndex } from './hosted-code'
 import type { ContextIgnore } from './ignore'
 
 export interface CodebaseContextOptions {
@@ -38,6 +43,11 @@ const FENCE_LANGUAGE: Record<string, string> = {
   sh: 'bash', bash: 'bash', zsh: 'bash', fish: 'fish', ps1: 'powershell',
   graphql: 'graphql', gql: 'graphql', proto: 'protobuf', html: 'html', css: 'css', scss: 'scss',
   less: 'less', json: 'json', jsonc: 'jsonc', yaml: 'yaml', yml: 'yaml', toml: 'toml', xml: 'xml',
+  vb: 'vb', cshtml: 'razor', vbhtml: 'razor', razor: 'razor', aspx: 'html', ascx: 'html', master: 'html', xaml: 'xml',
+  config: 'xml', settings: 'xml', resx: 'xml', edmx: 'xml', csproj: 'xml', vbproj: 'xml', fsproj: 'xml', slnx: 'xml',
+  jsp: 'html', jspx: 'xml', jspf: 'html', tag: 'html', tagx: 'xml', tagf: 'html', tld: 'xml', xhtml: 'html', ftl: 'html', ftlh: 'html', ftlx: 'xml',
+  vm: 'html', vtl: 'html', erb: 'erb', ejs: 'html', haml: 'haml', slim: 'slim', pug: 'pug', hbs: 'handlebars', handlebars: 'handlebars',
+  mustache: 'handlebars', j2: 'jinja', jinja: 'jinja', jinja2: 'jinja', njk: 'jinja', twig: 'twig', liquid: 'liquid', cfm: 'html', cfc: 'html',
   md: 'markdown', mdx: 'mdx', vue: 'vue', svelte: 'svelte', lua: 'lua', r: 'r', ex: 'elixir', exs: 'elixir',
 }
 
@@ -53,12 +63,18 @@ function fenceFor(text: string): string {
   return '`'.repeat(longest + 1)
 }
 
+const HALF_WORDS = { spec: 'specification', body: 'body', page: 'page', code: 'code file' } as const
+
 function formatHit(hit: CodebaseSearchHit): string {
   const symbols = hit.symbols.length > 0 ? ` (${hit.symbols.slice(0, 4).join(', ')})` : ''
   const fence = fenceFor(hit.text)
-  // Oracle keeps a package's specification and body apart: the half that was not found is named
-  const related = (hit.related ?? []).map(r => `The ${r.half === 'body' ? 'body' : 'specification'} of ${r.name}: ${r.path}:${r.line}\n`).join('')
-  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${fence}${fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
+  // A package's specification and body, a page and its code are two halves: where the one that was not found is
+  const related = (hit.related ?? []).map(r => `The ${HALF_WORDS[r.half]} of ${r.name}: ${r.path}:${r.line}\n`).join('')
+  // The passage is shown converted; who changes the file has to write its character set again (CIX-9)
+  const charset = hit.charset ? `The file is in ${hit.charset}, not in UTF-8. Keep that when you change it.\n` : ''
+  // A process or a decision table is shown in words, with the lines of the file (CIX-8); a platform's export has only the lines of its words (DBR-9)
+  const words = hit.inWords ? `This says in words what the file holds (${hit.inWords}); the lines are those of ${isExportLanguage(hit.inWords) ? 'these words, not of the file' : 'the file'}.\n` : ''
+  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${charset}${words}${fence}${hit.inWords ? 'markdown' : fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
 }
 
 function plural(count: number, word: string): string {
@@ -81,6 +97,24 @@ export function codebaseQueryFromMessage(message: string | undefined): string {
   return (message ?? '').replace(/(^|[\s(])#[a-z][\w-]*/gi, '$1').replace(/\s+/g, ' ').trim()
 }
 
+/** The index of the session's folder, with the folders that come first in its repository and its code page. */
+function indexOf(folder: string): CodebaseIndex {
+  const index = getCodebaseIndex(folder)
+  const first = hostedCode()?.firstFolders(folder)
+  const reading = hostedCode()?.reading(folder)
+  const isNew = [first && index.setAreas({ first, open: [] }), reading && index.setCodeRules({ choices: [], ...reading })].includes(true)
+  // An index that is built moves files in and out for them: until then it answers from what it has
+  if (isNew && index.status().state === 'ready') void index.refresh().catch(() => {})
+  return index
+}
+
+/** The larger index of the folder's repository, once the folder's own had no room for all files. */
+const besideOf = (index: CodebaseIndex, folder: string): HostedFolderIndex | null =>
+  index.status().truncated ? (hostedCode()?.beside(folder) ?? null) : null
+
+/** Folders named in the sentence about the index. */
+const NAMED_AREAS = 10
+
 export async function resolveCodebaseContext(
   argument: string | undefined,
   message: string | undefined,
@@ -91,15 +125,16 @@ export async function resolveCodebaseContext(
   const query = argument?.trim() || codebaseQueryFromMessage(message)
   if (!query) throw new Error('Write what to look for after #codebase, for example #codebase parseConfig')
 
-  const index = getCodebaseIndex(folder)
+  const index = indexOf(folder)
   const maxHits = options.maxHits ?? 8
   const ignore = options.ignore?.active ? options.ignore : undefined
-  const searched = await index.search(query, {
-    // Room for hits the ignore files remove
-    maxHits: ignore ? maxHits * 3 : maxHits,
-    maxChars: options.maxChars ?? 24_000,
-    maxHitsPerFile: 2,
-  })
+  // Room for hits the ignore files remove
+  const limits = { maxHits: ignore ? maxHits * 3 : maxHits, maxChars: options.maxChars ?? 24_000, maxHitsPerFile: 2 }
+  const own = await index.search(query, limits)
+  const beside = besideOf(index, folder)
+  const searched = beside
+    ? mergeResults(own, await hitsHere(await beside.search(query, { ...limits, only: path => !index.has(path) }), beside.root, folder), limits)
+    : own
   const result = ignore
     ? {
         ...searched,
@@ -111,7 +146,10 @@ export async function resolveCodebaseContext(
       }
     : searched
   const status = index.status()
-  const coverage = `${status.fileCount.toLocaleString('en-US')} indexed files${status.truncated ? ', the folder is larger than the index limit so some files are not indexed' : ''}`
+  const held = beside?.held
+  const coverage = held
+    ? `${held.files.toLocaleString('en-US')} of ${held.total.toLocaleString('en-US')} files${held.areas.length > 0 ? `, chosen by area: ${held.areas.slice(0, NAMED_AREAS).join(', ')}${held.areas.length > NAMED_AREAS ? ' and more' : ''}` : ''}, the others are not indexed`
+    : `${status.fileCount.toLocaleString('en-US')} indexed files${status.truncated ? ', the folder is larger than the index limit so some files are not indexed' : ''}`
   if (result.hits.length === 0) {
     throw new Error(`No code in ${basename(folder) || folder} matches ${argument ? `"${argument}"` : 'this message'} (${coverage})`)
   }
@@ -134,12 +172,12 @@ export async function resolveCodebaseContext(
 /** Index state for the `#` menu. Asking builds the index in the background, so the first send does not wait. */
 export function codebaseStatus(folder: string | undefined): ChatContextStatus {
   if (!folder) return { state: 'unavailable', reason: 'no-working-directory' }
-  const index = getCodebaseIndex(folder)
+  const index = indexOf(folder)
   void index.ensureReady().catch(() => {})
   const status = index.status()
   return {
     state: status.state === 'ready' ? 'ready' : status.state === 'error' ? 'error' : 'preparing',
-    itemCount: status.fileCount,
+    itemCount: Math.max(status.fileCount, besideOf(index, folder)?.held?.files ?? 0),
     truncated: status.truncated,
     ...(status.error ? { error: status.error } : {}),
   }
@@ -148,14 +186,23 @@ export function codebaseStatus(folder: string | undefined): ChatContextStatus {
 /** What a suggested symbol is: `function`, `package body`, `trigger on employees`, `procedure in payroll_api`. */
 function kindOf(symbol: CodebaseSymbolMatch): string {
   const half = symbol.half === 'body' ? ' body' : symbol.half === 'spec' && symbol.kind === 'package' ? ' specification' : ''
-  return `${symbol.kind}${half}${symbol.of ? ` ${symbol.kind === 'trigger' ? 'on' : 'in'} ${symbol.of}` : ''}`
+  return `${symbol.kind}${half}${symbol.of ? ` ${symbol.kind === 'trigger' ? 'on' : symbol.kind === 'handler' ? 'of' : 'in'} ${symbol.of}` : ''}`
 }
 
 /** Symbols from the index matching what was typed after `#codebase`. */
 export async function suggestCodebaseArguments(folder: string | undefined, query: string, limit = 20, ignore?: ContextIgnore): Promise<ChatContextArgumentSuggestion[]> {
   if (!folder || !query.trim()) return []
   const active = ignore?.active ? ignore : undefined
-  const symbols = (await getCodebaseIndex(folder).searchSymbols(query, active ? limit * 3 : limit))
+  const index = indexOf(folder)
+  const most = active ? limit * 3 : limit
+  const own = await index.searchSymbols(query, most)
+  const more = besideOf(index, folder)?.symbols(query, most, path => !index.has(path)) ?? []
+  // The best of both in turn; a name typed in full comes first wherever it is
+  const typed = query.trim().toLowerCase()
+  const symbols = [...own.map((symbol, i) => ({ symbol, at: i })), ...more.map((symbol, i) => ({ symbol, at: i + 0.5 }))]
+    .map(({ symbol, at }) => ({ symbol, at: symbol.name.toLowerCase() === typed ? at - most : at }))
+    .sort((a, b) => a.at - b.at)
+    .map(({ symbol }) => symbol)
     .filter(symbol => !excludedFromIndex(active, folder, symbol.path))
     .slice(0, limit)
   return symbols.map(symbol => ({

@@ -7,8 +7,12 @@
  * Admin sees them, a log line and an audit row have ids and codes only.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState } from '@nexgile/platform-client'
+import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState, KnowledgeValidityColumns } from '@nexgile/platform-client'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import { forgetSourceOwners } from '../owners/store.ts'
+import { ownersOn } from '../owners/switch.ts'
+import { validityOn } from '../validity/switch.ts'
+import { driveAddress } from './google-drives.ts'
 import type { ConnectionConfig, ConnectionCredential, StoredPlace } from './kinds.ts'
 
 export const CREDENTIAL_LABEL = 'knowledge-connection'
@@ -30,6 +34,12 @@ export interface ConnectionRow {
   updatedAt: Date
   sourceCount: number
   fileCount: number
+  /** TRC-4: null while the kill switch is off. */
+  validFromColumn: string | null
+  validToColumn: string | null
+  validFiles: number
+  /** TRC-5: null while the kill switch is off. */
+  ownerColumn: string | null
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -47,13 +57,19 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
   tenant: row.config.tenant ?? null,
   clientId: row.config.clientId ?? null,
   address: row.config.address ?? null,
+  account: row.config.account ?? null,
   credential: row.config.credential,
   credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
-  places: row.config.places.map(({ ref, name, access }) => ({ ref, name, access })),
+  places: row.config.places.map(({ ref, name, access, writable, readers }) => ({ ref, name, access, writable: writable ?? false, ...(readers ? { readers } : {}) })),
+  missingRights: row.config.missingRights ?? [],
+  excessRights: row.config.excessRights ?? [],
+  ...(row.config.missingReaderRights ? { missingReaderRights: row.config.missingReaderRights } : {}),
   lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
   lastErrorCode: row.lastErrorCode,
   sourceCount: Number(row.sourceCount),
   fileCount: Number(row.fileCount),
+  ...(row.validFromColumn || row.validToColumn ? { validityColumns: { from: row.validFromColumn, to: row.validToColumn, files: Number(row.validFiles) } } : {}),
+  ...(row.ownerColumn ? { ownerColumn: row.ownerColumn } : {}),
   createdBy: row.createdBy,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
@@ -61,18 +77,35 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
 
 export async function listConnections(tx: OrgTx, id: string | null = null): Promise<ConnectionRow[]> {
   if (id !== null && !UUID.test(id)) return []
-  return tx.named('knowledge.connections.list')<ConnectionRow>`
+  // SRC-6: who manages connections is told how many files each has, whoever may read them
+  return tx.readFilesAs('platform', () => tx.named('knowledge.connections.list')<ConnectionRow>`
     select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
       c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
-      n.sources as "sourceCount", n.files as "fileCount"
+      n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount", v.*
     from knowledge_connections c
       cross join lateral (
         select count(*)::int as sources,
           coalesce(sum((select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')), 0)::int as files
-        from knowledge_sources s where s.org_id = c.org_id and s.connection_id = c.id
+        from knowledge_sources s where s.org_id = c.org_id and s.connection_id = c.id and s.state <> 'preview'
       ) n
+      -- JSY-1: the projects of a tracker and their tickets
+      cross join lateral (
+        select count(*)::int as projects, coalesce(sum((select count(*) from tracker_items i where i.org_id = p.org_id and i.tracker_id = p.id)), 0)::int as tickets
+        from tracker_projects p where p.org_id = c.org_id and p.connection_id = c.id
+      ) t
+      -- DSI-5: the files in Figma that projects chose, and the frames that are read of them
+      cross join lateral (
+        select count(*)::int as files, coalesce(sum((select count(*) from figma_frames x where x.org_id = m.org_id and x.file_id = m.id)), 0)::int as frames
+        from figma_files m where m.org_id = c.org_id and m.connection_id = c.id
+      ) g
+      cross join lateral (
+        select case when ${validityOn(tx.orgId)} then c.valid_from_column end as "validFromColumn", case when ${validityOn(tx.orgId)} then c.valid_to_column end as "validToColumn",
+          case when ${ownersOn(tx.orgId)} then c.owner_column end as "ownerColumn",
+          (select count(*)::int from knowledge_files f join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
+            where coalesce(c.valid_from_column, c.valid_to_column) is not null and s.org_id = c.org_id and s.connection_id = c.id and f.status <> 'deleted' and (f.valid_source_from is not null or f.valid_source_to is not null)) as "validFiles"
+      ) v
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
-    order by lower(c.name), c.id`
+    order by lower(c.name), c.id`)
 }
 
 export async function findConnection(tx: OrgTx, id: string): Promise<ConnectionRow | null> {
@@ -142,20 +175,62 @@ export async function deleteConnectionRow(tx: OrgTx, id: string): Promise<void> 
   await tx.named('knowledge.connections.delete')`delete from knowledge_connections where id = ${id} and org_id = ${tx.orgId}`
 }
 
+/** Google Drive: the shared drives that the connection's sources copy from, each once. */
+export async function drivesInUse(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; ref: string; name: string | null }>> {
+  const rows = await tx.named('knowledge.connections.drives')<{ id: string; name: string | null }>`
+    select settings ->> 'driveId' as id, min(place -> 'names' ->> 0) as name from knowledge_sources
+    where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' and settings ? 'driveId' group by 1 order by 1`
+  return rows.map(({ id, name }) => ({ id, ref: driveAddress(id), name }))
+}
+
 /** The found places over the ones that are chosen now: a place that was added or taken out during a check is left as it is. */
 export function mergePlaces(chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] {
   const byRef = new Map(found.map((p) => [p.ref.toLowerCase(), p]))
   return chosen.map((p) => byRef.get(p.ref.toLowerCase()) ?? p)
 }
 
-/** The sources of a connection, locked. */
+/** The sources of a connection, locked. One that was counted and not started (`preview`) is not one yet. */
 export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; projectId: string | null; kind: string; state: string; files: number }>> {
   const rows = await tx.named('knowledge.connections.sources_lock')<{ id: string; projectId: string | null; kind: string; state: string }>`
-    select id, project_id as "projectId", kind, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} order by id for update`
+    select id, project_id as "projectId", kind, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for update`
   if (rows.length === 0) return []
-  const counts = await tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
+  const counts = await tx.readFilesAs('platform', () => tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
     select s.id, (select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')::int as files
-    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${connectionId}`
+    from knowledge_sources s where s.org_id = ${tx.orgId} and s.connection_id = ${connectionId}`)
   const files = new Map(counts.map((c) => [c.id, Number(c.files)]))
   return rows.map((r) => ({ ...r, files: files.get(r.id) ?? 0 }))
+}
+
+/** TRC-5: which column names who keeps a file. Whether it is another one now; then whom the old one named goes, and each source that is copied lists everything again. */
+export async function storeOwnerColumn(tx: OrgTx, id: string, column: string | null, at: Date): Promise<boolean> {
+  const [changed] = await tx.named('knowledge.connections.owner_column')`
+    update knowledge_connections set owner_column = ${column}::text, owner_column_at = ${at}, updated_at = ${at}
+    where id = ${id} and org_id = ${tx.orgId} and owner_column is distinct from ${column}::text returning id`
+  if (!changed) return false
+  await listAgain(tx, id, at)
+  await tx.readFilesAs('platform', () => forgetSourceOwners(tx, id))
+  return true
+}
+
+/** Each source that is copied lists everything again: a listing only names what changed. */
+async function listAgain(tx: OrgTx, connectionId: string, at: Date): Promise<void> {
+  await tx.named('knowledge.connections.list_again')`
+    update knowledge_sources set change_marker = null, next_sync_at = case when next_sync_at is not null then ${at}::timestamptz end where org_id = ${tx.orgId} and connection_id = ${connectionId}`
+}
+
+/** TRC-4: which columns hold a file's days. Whether they are others now; then each source that is copied lists everything again, or its days go. */
+export async function storeValidityColumns(tx: OrgTx, id: string, columns: KnowledgeValidityColumns | null, at: Date): Promise<boolean> {
+  const [from, to] = [columns?.from ?? null, columns?.to ?? null]
+  const [changed] = await tx.named('knowledge.connections.validity_columns')`
+    update knowledge_connections set valid_from_column = ${from}, valid_to_column = ${to}, valid_columns_at = ${at}, updated_at = ${at}
+    where id = ${id} and org_id = ${tx.orgId} and (valid_from_column is distinct from ${from}::text or valid_to_column is distinct from ${to}::text) returning id`
+  if (!changed) return false
+  await listAgain(tx, id, at)
+  if (!columns) {
+    await tx.readFilesAs('platform', () => tx.named('knowledge.connections.forget_days')`
+      update knowledge_files f set valid_source_from = null, valid_source_to = null,
+        valid_from = case when f.valid_set_at is null then null else f.valid_from end, valid_to = case when f.valid_set_at is null then null else f.valid_to end
+      from knowledge_sources s where s.id = f.source_id and s.org_id = f.org_id and s.connection_id = ${id} and f.org_id = ${tx.orgId} and (f.valid_source_from is not null or f.valid_source_to is not null)`)
+  }
+  return true
 }

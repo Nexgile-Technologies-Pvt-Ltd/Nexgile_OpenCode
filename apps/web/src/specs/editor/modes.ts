@@ -6,7 +6,7 @@
  * | Editing    | `allowed` has `document.edit`, the document is not approved (locked), the socket |
  * |            | lets this person write, and `specs.coediting` is on                              |
  * | Suggesting | `allowed` has `document.suggest`; usable once SPC-04 registered its controller   |
- * |            | (with `specs.coediting` off it suggests through SPC-04's API)                    |
+ * |            | (with `specs.coediting` off it suggests through SPC-04's API); not on a record   |
  * | Viewing    | always                                                                           |
  *
  * The browser never decides rights: these rules only mirror what the server says (the project's `allowed`, the
@@ -23,6 +23,8 @@ export interface ModeFacts {
   allowed: readonly string[]
   /** The document's `lock`. */
   locked: boolean
+  /** The record of a switch-over (RPL-5): locked for good, so nobody could take a suggestion in either. */
+  record?: boolean
   /** Why the socket holds this person read-only, or null while it lets them write (or before it said). */
   readOnlyReason: CollabReadOnlyReason | null
   /** The socket said this person may write (the ticket's `access`, then `access` messages). */
@@ -45,7 +47,7 @@ export function availableModes(facts: ModeFacts): ModeOption[] {
   const editingBlocked = facts.locked || facts.featureOff || facts.readOnlyReason !== null || !facts.canWrite
   if (facts.allowed.includes('document.edit') && !editingBlocked) options.push({ mode: 'editing', disabled: null })
   // the kill switch holds the live document read-only; SPC-04 still takes suggestions through its API (access `read`)
-  if (facts.allowed.includes('document.suggest')) options.push({ mode: 'suggesting', disabled: facts.suggestReady ? null : 'comingSoon' })
+  if (facts.allowed.includes('document.suggest') && !facts.record) options.push({ mode: 'suggesting', disabled: facts.suggestReady ? null : 'comingSoon' })
   options.push({ mode: 'viewing', disabled: null })
   return options
 }

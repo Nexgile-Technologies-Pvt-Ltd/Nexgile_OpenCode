@@ -1,0 +1,422 @@
+/**
+ * What uses a piece of code or data, as data for a page that people read (DBR-4). The engine's own tools answer the agent
+ * in Markdown and are not touched by this: `host.cjs serve` answers its tool `uses` from here, from the same graph.
+ *
+ * One answer is about one thing. A name that several things have is answered with those (`matches`), and the asker sends
+ * one's `match` back. What a database holds once and files write several times (a package's specification and its body, a
+ * table that two scripts create) is one thing. A name nothing has is answered with names like it (`similar`).
+ *
+ * A row is one piece of code and how it uses the thing. `steps` is 1 for code that names the thing itself, 2 for what uses
+ * that code, and so on; `through` is what it uses on the way. Code runs with the program it is a part of: what runs or
+ * calls a program uses what the program's paragraphs read, so a table is answered with the job steps too.
+ *
+ * The engine knows a table's columns but not who uses one. For a column the answer is the table's, narrowed to the code
+ * whose own lines hold the column's name (`column`, with `without` for how many hold it not): found by name, not by link.
+ *
+ * Names, files and lines only, never source or a signature. `hidden` are positions in the graph's list of files (the
+ * answer to `files`): what is in them is neither answered nor followed.
+ */
+'use strict'
+
+const fs = require('node:fs')
+const path = require('node:path')
+
+/** How a use is said. Any other link is `uses`: it names the thing, extends it, returns it, imports it. */
+const HOW = { writes: 'writes', publishes_to: 'writes', reads: 'reads', consumes_from: 'reads', calls: 'calls', instantiates: 'calls', executes: 'runs' }
+const NOT_A_USE = new Set(['contains', 'depends_on', 'exports'])
+/** Links whose owner uses the thing, but whose own users do not use it by that: a type's name, an import. */
+const ENDS_HERE = new Set(['imports', 'type_of', 'returns', 'decorates', 'extends'])
+/** The links of code that names something this repository does not have. */
+const UNDECLARED = ['reads', 'writes', 'executes', 'calls', 'instantiates']
+const NOT_A_THING = new Set(['import', 'export', 'parameter', 'section', 'package'])
+
+const SQL = new Set(['sql', 'plsql', 'tsql'])
+/** Languages in which NAME and name are one name. */
+const CASELESS = new Set([...SQL, 'cobol', 'jcl', 'rpg', 'cl', 'pascal', 'vbnet', 'abap'])
+
+const MAX_ROWS = 5_000
+const MAX_STEPS = 5
+/** Things of one name that are listed, and names like a name nothing has. */
+const MAX_MATCHES = 50
+const MAX_SIMILAR = 10
+/** How many places of one name are looked at. */
+const MAX_PLACES = 2_000
+/** Parts of a program, package or class that are looked through, and those looked for by their written names. */
+const MAX_PARTS = 5_000
+const MAX_WRITTEN = 300
+const MAX_NAME = 300
+/** Reading files for a column's name. */
+const MAX_READ_FILES = 2_000
+const MAX_READ_BYTES = 4 * 1024 * 1024
+const MAX_READ_MS = 2_000
+
+const TEST_FOLDER = /(?:^|\/)(?:(?:tests?|__tests__|e2e|testing|testdata|cypress|__mocks__|mocks?|fakes?)|[^/]*[._-]tests?|[^/]*[a-z.](?:Unit|Integration)?Tests)\//
+const TEST_FILE = /(?:^|\/)(?:test[_.][^/]*|TEST_[^/]*|[^/]*(?:[._-](?:tests?|unittest)|[._]specs?|\.(?:e2e|integration)|[a-z0-9](?:Tests?|TestCase|Spec)))\.[A-Za-z0-9]+$|(?:^|\/)(?:Test[A-Z][^/]*|[^/]*[a-z0-9]IT)\.(?:java|kt|groovy|scala)$|(?:^|\/)ut_[^/]*\.(?:sql|pks|pkb|pkg)$/
+
+/** Whether a file holds tests, by its name and folders. */
+const isTest = file => TEST_FILE.test(file) || TEST_FOLDER.test(file)
+
+const lower = text => text.toLowerCase()
+/** `PAYROLL::READ-EMP` and `hr/pay.employees` as one way of writing it. */
+const plain = name => lower(name).replaceAll('::', '.')
+const short = text => (text.length > MAX_NAME ? `${text.slice(0, MAX_NAME - 1)}…` : text)
+/** The engine writes a routine's number of arguments behind its name. */
+const withoutCount = name => name.replace(/\/\d+$/, '')
+
+/** What a symbol is, in words the page has names for. */
+function what(node) {
+  const { kind, language } = node
+  if (SQL.has(language)) {
+    const made = /^\s*(?:create\b.*?\s)?(table|materialized\s+view|view|trigger|procedure|proc|function|package|type|sequence|synonym)\b/i.exec(node.signature ?? '')?.[1]
+    if (made) return { materialized: 'view', proc: 'procedure' }[lower(made).split(/\s/)[0]] ?? lower(made)
+    if (kind === 'field') return 'column'
+    if (kind === 'struct') return 'table'
+    if (kind === 'interface' || kind === 'class') return 'package'
+    if (kind === 'method' || kind === 'function') return 'routine'
+  }
+  if (language === 'cobol') return { module: 'program', function: 'paragraph', variable: 'field', struct: 'record' }[kind] ?? kind
+  if (language === 'jcl') return { module: 'job', function: 'step', dataset: 'data_set' }[kind] ?? kind
+  return { dataset: 'data_set', struct: 'type', union: 'type', type_alias: 'type', trait: 'interface', protocol: 'interface' }[kind] ?? kind
+}
+
+/** Whether two names differ by one letter: one more, one less, another, or two next to each other the wrong way round. */
+function oneOff(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let start = 0
+  while (start < a.length && a[start] === b[start]) start++
+  let end = 0
+  while (end < Math.min(a.length, b.length) - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++
+  const left = a.slice(start, a.length - end)
+  const right = b.slice(start, b.length - end)
+  return (left.length <= 1 && right.length <= 1) || (left.length === 2 && right.length === 2 && left[0] === right[1] && left[1] === right[0])
+}
+
+/** What an answer is made of: the things a name names, and what uses them. The files at `hiddenFiles` are not there for it. */
+function reader({ graph, db }, view, hiddenFiles) {
+  const hiddenAt = new Set(Array.isArray(hiddenFiles) ? hiddenFiles : [])
+  const hidden = new Set(hiddenAt.size === 0 ? [] : graph.getFiles().filter((_, index) => hiddenAt.has(index)).map(file => file.path))
+  const seen = node => node && !hidden.has(node.filePath)
+  const nodesOf = ids => [...graph.getNodesByIds([...ids]).values()]
+
+  /** What holds each of `ids`: its program, package or class, and theirs, up to the file. */
+  const holders = ids => {
+    const over = new Map()
+    let level = [...ids].map(id => [id, id])
+    for (let depth = 0; level.length > 0 && depth < 8; depth++) {
+      const from = new Map()
+      for (const [id, at] of level) from.set(at, [...(from.get(at) ?? []), id])
+      const next = []
+      for (const link of graph.getIncomingEdgesTo([...from.keys()], ['contains'])) {
+        for (const id of from.get(link.target) ?? []) {
+          over.set(id, [...(over.get(id) ?? []), link.source])
+          next.push([id, link.source])
+        }
+      }
+      level = next
+    }
+    return over
+  }
+
+  /** The nodes with everything inside them. */
+  const withParts = ids => {
+    const all = new Set(ids)
+    for (let level = [...all]; level.length > 0 && all.size < MAX_PARTS;) {
+      level = graph.getOutgoingEdgesFrom(level, ['contains']).map(link => link.target).filter(id => !all.has(id))
+      for (const id of level) all.add(id)
+    }
+    return all
+  }
+
+  const refsNamed = tail => db.prepare(`SELECT from_node_id AS source, reference_kind AS kind, reference_name AS name, line, language FROM unresolved_refs
+    WHERE status = 'failed' AND name_tail IN (?, ?, ?) AND reference_kind IN (${UNDECLARED.map(() => '?').join(',')}) ORDER BY file_path, line LIMIT 20000`)
+    .all(tail, lower(tail), tail.toUpperCase(), ...UNDECLARED).map(ref => ({ ...ref, name: withoutCount(ref.name) }))
+
+  // -------------------------------------------------------------------------------------------------------------
+  // The things of a name
+
+  /** Those that `text` names: by the whole name, by the end of a longer one (`hr.employees`), or by a file's path. */
+  const named = text => {
+    const wanted = plain(text)
+    const tail = wanted.split('.').pop()
+    const byName = name => db.prepare('SELECT id FROM nodes WHERE lower(name) = lower(?) LIMIT ?').all(name, MAX_PLACES).map(row => row.id)
+    let found = nodesOf(byName(text))
+    if (found.length === 0 && text.includes('/')) found = nodesOf(db.prepare("SELECT id FROM nodes WHERE kind = 'file' AND file_path = ?").all(text).map(row => row.id))
+    if (found.length === 0 && tail && tail !== wanted) {
+      found = nodesOf(byName(tail)).filter(node => plain(node.qualifiedName) === wanted || plain(node.qualifiedName).endsWith(`.${wanted}`))
+    }
+    found = found.filter(node => seen(node) && !NOT_A_THING.has(node.kind))
+    // `user` is not `User`, unless nothing is written like that
+    const last = text.split(/::|\./).pop()
+    const exact = found.filter(node => CASELESS.has(node.language) || node.name === text || node.name === last)
+    return exact.length > 0 ? exact : found
+  }
+
+  const thingOf = nodes => {
+    // A body says more than its specification, and a file that is no test more than one that is
+    const first = [...nodes].sort((a, b) => Number(isTest(a.filePath)) - Number(isTest(b.filePath)) || Number(a.kind === 'interface') - Number(b.kind === 'interface') || a.filePath.localeCompare(b.filePath) || a.startLine - b.startLine)[0]
+    return { name: first.name, first, nodes, refs: [] }
+  }
+
+  const things = text => {
+    const groups = new Map()
+    for (const node of named(text)) {
+      const key = SQL.has(node.language) && node.kind !== 'file'
+        ? `${node.kind === 'struct' ? 'data' : node.kind === 'field' ? 'column' : 'code'}\0${plain(node.qualifiedName)}`
+        : `${node.filePath}\0${node.qualifiedName}\0${node.kind}`
+      groups.set(key, [...(groups.get(key) ?? []), node])
+    }
+    const declared = [...groups.values()].map(thingOf)
+    // What the code names and no file here declares: a table of the database, a program of another repository
+    const refs = new Map()
+    const wanted = plain(text)
+    const tail = text.split(/::|\./).pop()
+    const open = tail ? refsNamed(tail) : []
+    const sources = graph.getNodesByIds([...new Set(open.map(ref => ref.source))])
+    for (const ref of open) {
+      const name = plain(ref.name)
+      if (name !== wanted && !(wanted === lower(tail) && name.endsWith(`.${wanted}`)) || !seen(sources.get(ref.source))) continue
+      // Beside something declared, only another schema's table: a call the engine could not place may well be that thing's
+      if (declared.length > 0 && !(name.includes('.') && name !== wanted && !['calls', 'instantiates'].includes(ref.kind) && !declared.some(thing => plain(thing.first.qualifiedName).endsWith(name)))) continue
+      refs.set(name, [...(refs.get(name) ?? []), ref])
+    }
+    return [...declared, ...[...refs.values()].map(list => ({ name: list[0].name, first: null, nodes: [], refs: list }))]
+  }
+
+  const matchOf = thing => (thing.first ? `${thing.first.filePath}:${thing.first.startLine}` : `=${thing.name}`)
+  const holderNames = things => {
+    const ids = things.flatMap(thing => (thing.first ? [thing.first.id] : []))
+    const over = holders(ids)
+    const nodes = graph.getNodesByIds([...new Set([...over.values()].map(list => list[0]))])
+    return new Map(ids.map(id => [id, nodes.get(over.get(id)?.[0])]).filter(([, node]) => node && node.kind !== 'file').map(([id, node]) => [id, node.name]))
+  }
+  const listed = (things, count) => {
+    const inside = holderNames(things)
+    return things.map(thing => ({
+      match: matchOf(thing),
+      name: short(thing.name),
+      what: thing.first ? what(thing.first) : 'undeclared',
+      file: thing.first?.filePath ?? null,
+      line: thing.first?.startLine ?? null,
+      in: thing.first && inside.has(thing.first.id) ? short(inside.get(thing.first.id)) : null,
+      places: Math.max(1, thing.nodes.length),
+      ...(count ? { uses: count(thing) } : {}),
+    }))
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // Its uses
+
+  /** Everything that uses `thing`, nearest first. `keep` narrows what names it directly. */
+  const walk = (thing, depth, keep = () => true) => {
+    const own = withParts(thing.nodes.map(node => node.id))
+    const known = new Set(own)
+    const rows = []
+    let more = false
+    /** What the next level may be linked to → what the row says it goes through. */
+    let targets = new Map([...own].map(id => [id, null]))
+    const written = thing.nodes.some(node => CASELESS.has(node.language)) ? writtenOut(own) : []
+    for (let step = 1; step <= depth && (targets.size > 0 || step === 1); step++) {
+      const links = graph.getIncomingEdgesTo([...targets.keys()]).filter(link => !NOT_A_USE.has(link.kind))
+      if (step === 1) links.push(...thing.refs, ...written)
+      // The program that a paragraph is in is what others call and run
+      const parts = step === 1 ? [] : step === 2 ? [...own, ...targets.keys()] : [...targets.keys()]
+      const over = holders(parts)
+      const whole = new Map()
+      for (const id of parts) for (const holder of over.get(id) ?? []) if (!targets.has(holder) && !own.has(holder)) whole.set(holder, id)
+      for (const link of graph.getIncomingEdgesTo([...whole.keys()], ['executes', 'calls'])) links.push({ ...link, whole: true })
+      const sources = graph.getNodesByIds([...new Set([...links.map(link => link.source), ...whole.keys(), ...targets.keys()])])
+      const found = new Map()
+      for (const link of links) {
+        const node = sources.get(link.source)
+        if (known.has(link.source) || !seen(node) || NOT_A_THING.has(node.kind)) continue
+        const target = sources.get(link.target)
+        // A class is not called by a call to one of its methods' names: only a program is, and only it is run as a whole
+        if (link.whole && link.kind === 'calls' && target?.kind !== 'module') continue
+        const how = HOW[link.kind] ?? 'uses'
+        const key = `${link.source}\0${how}`
+        const held = found.get(key)
+        const line = link.line || node.startLine
+        const through = step === 1 ? null : target?.name ?? null
+        if (held) {
+          // The first line of several, and one name whatever order the graph has them in
+          if (line < held.line || (line === held.line && through !== null && through < held.through)) Object.assign(held, { line, through })
+          held.ends = held.ends && ENDS_HERE.has(link.kind)
+          held.imported = held.imported && link.kind === 'imports'
+        } else if (step > 1 || keep(node)) {
+          found.set(key, { node, how, line, step, through, ends: ENDS_HERE.has(link.kind), imported: link.kind === 'imports' })
+        }
+      }
+      const next = new Map()
+      for (const row of found.values()) {
+        if (rows.length >= MAX_ROWS) { more = true; break }
+        rows.push(row)
+        known.add(row.node.id)
+        if (!row.ends) next.set(row.node.id, row.node.name)
+      }
+      if (more) break
+      targets = next
+    }
+    // A file that imports the thing and uses it further down says it once
+    const nearest = new Map()
+    for (const row of rows) if (!row.imported) nearest.set(row.node.filePath, Math.min(row.step, nearest.get(row.node.filePath) ?? Infinity))
+    return { rows: rows.filter(row => !row.imported || (nearest.get(row.node.filePath) ?? Infinity) > row.step), more }
+  }
+
+  /** Uses the engine left open though they write the thing's whole name, as `exec payroll_api.yearly` in a script. */
+  const writtenOut = own => {
+    const full = new Set(nodesOf([...own].slice(0, MAX_WRITTEN)).filter(node => node.kind !== 'field' && node.kind !== 'variable').map(node => plain(node.qualifiedName)).filter(name => name.includes('.')))
+    return [...full].flatMap(name => refsNamed(name.split('.').pop()).filter(ref => CASELESS.has(ref.language) && plain(ref.name) === name))
+  }
+
+  /** A test on a piece of code: whether its own lines hold `column` as a word. Files are read once, within bounds. */
+  const naming = column => {
+    const texts = new Map()
+    const until = Date.now() + MAX_READ_MS
+    let cut = false
+    const linesOf = file => {
+      if (!texts.has(file)) {
+        let text = null
+        if (texts.size >= MAX_READ_FILES || Date.now() > until) cut = true
+        else {
+          try {
+            const at = fs.realpathSync(path.join(view, file))
+            if (path.relative(fs.realpathSync(view), at).startsWith('..') || fs.statSync(at).size > MAX_READ_BYTES) cut = true
+            else text = fs.readFileSync(at, 'utf8').split('\n')
+          } catch { /* gone since: nothing is found in it */ }
+        }
+        texts.set(file, text)
+      }
+      return texts.get(file)
+    }
+    const escaped = column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const word = new RegExp(`(?<![\\w$#@])${escaped}(?![\\w$#@])`, 'i')
+    // In COBOL a hyphen is a letter: WS-SALARY is not SALARY
+    const cobolWord = new RegExp(`(?<![\\w$#@-])${escaped}(?![\\w$#@-])`, 'i')
+    return {
+      /** The line of `node` that names it: the first at or after `near`, else the first of all; null for none. */
+      line(node, near) {
+        const lines = linesOf(node.filePath)
+        if (!lines) return null
+        const from = node.kind === 'file' ? 0 : node.startLine - 1
+        const to = Math.min(lines.length, node.kind === 'file' ? lines.length : Math.max(node.endLine, node.startLine))
+        const test = node.language === 'cobol' ? cobolWord : word
+        const first = (start, end) => { for (let at = start; at < end; at++) if (test.test(lines[at])) return at + 1; return null }
+        return first(Math.max(from, near - 1), to) ?? first(from, Math.min(near - 1, to))
+      },
+      get cut() { return cut },
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------------------------
+  // What a question is about
+
+  const isColumn = thing => thing.first && thing.first.kind === 'field' && SQL.has(thing.first.language)
+  /** The table that a column's thing is in. */
+  const tableOf = thing => {
+    const over = holders([thing.first.id]).get(thing.first.id)?.[0]
+    const table = over ? graph.getNode(over) : null
+    if (!table || table.kind === 'file') return null
+    // Every script that creates it
+    return things(plain(table.qualifiedName)).find(other => other.nodes.some(node => node.id === table.id)) ?? thingOf([table])
+  }
+  const usesNow = thing => new Set(walk(isColumn(thing) ? tableOf(thing) ?? thing : thing, 1).rows.map(row => row.node.id)).size
+
+  /** The things that `symbol` names (`all`), and the one that is meant: the only one, or the one `match` says. */
+  const pick = (symbol, column, match) => {
+    let all = things(symbol)
+    const dot = symbol.lastIndexOf('.')
+    if (all.length === 0 && !column && dot > 0) {
+      // `employees.salary`, of a table whose columns no file here declares
+      const tables = things(symbol.slice(0, dot)).filter(thing => !thing.first || ['table', 'view', 'data_set'].includes(what(thing.first)))
+      if (tables.length > 0) {
+        all = tables
+        column = symbol.slice(dot + 1)
+      }
+    }
+    const chosen = all.length === 1 ? all[0]
+      : match ? all.find(thing => matchOf(thing) === match) ?? all.find(thing => thing.nodes.some(node => `${node.filePath}:${node.startLine}` === match))
+        // The file alone, or a line that moved since: enough where only one thing of it has the name
+        ?? (found => (found.length === 1 ? found[0] : undefined))(all.filter(thing => thing.nodes.some(node => node.filePath === match.replace(/:\d+$/, ''))))
+        : undefined
+    if (!chosen || !isColumn(chosen)) return { all, thing: chosen, column }
+    const table = tableOf(chosen)
+    return table ? { all, thing: table, column: chosen.name } : { all, thing: chosen, column }
+  }
+
+  /** What uses `thing`, or its `column`: then only code whose own lines hold the column's name, with how many hold it not. */
+  const usersOf = (thing, column, steps) => {
+    if (!column) return { ...walk(thing, steps), column: null }
+    const names = naming(column)
+    const lines = new Map()
+    let without = 0
+    const found = walk(thing, steps, node => {
+      if (!lines.has(node.id)) lines.set(node.id, names.line(node, node.startLine))
+      return lines.get(node.id) !== null
+    })
+    for (const line of lines.values()) if (line === null) without++
+    // The line that names the column, which is what the reader looks for
+    for (const row of found.rows) if (row.step === 1) row.line = names.line(row.node, row.line) ?? row.line
+    return { ...found, column: { name: short(column), without, cut: names.cut } }
+  }
+
+  /** Rows as an answer has them. */
+  const said = rows => {
+    const inside = holderNames(rows.map(row => ({ first: row.node })))
+    return rows.map(({ node, how, line, step, through }) => ({
+      name: short(node.kind === 'file' ? path.posix.basename(node.filePath) : node.name),
+      what: what(node),
+      file: node.filePath,
+      line,
+      how,
+      steps: step,
+      through: through === null ? null : short(through),
+      in: inside.has(node.id) ? short(inside.get(node.id)) : null,
+      test: isTest(node.filePath),
+    }))
+  }
+
+  return { graph, db, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
+}
+
+function usesOf(entry, view, args) {
+  const { graph, seen, thingOf, matchOf, listed, usesNow, pick, usersOf, said } = reader(entry, view, args.hidden)
+  const symbol = typeof args.symbol === 'string' ? args.symbol.trim().slice(0, 500) : ''
+  const steps = Math.min(MAX_STEPS, Math.max(1, Math.round(Number(args.steps)) || 3))
+  const answer = { name: short(symbol), target: null, column: null, matches: [], matchesTotal: 0, similar: [], rows: [], more: false }
+  if (!symbol) return answer
+
+  const wanted = typeof args.column === 'string' && args.column.trim() ? args.column.trim().slice(0, 200) : null
+  const { all, thing, column } = pick(symbol, wanted, typeof args.match === 'string' ? args.match : null)
+  answer.matchesTotal = all.length
+
+  if (!thing) {
+    const order = all.map(thing => ({ thing, test: thing.first ? isTest(thing.first.filePath) : false, uses: all.length <= MAX_MATCHES ? usesNow(thing) : 0 }))
+      .sort((a, b) => Number(a.test) - Number(b.test) || b.uses - a.uses || matchOf(a.thing).localeCompare(matchOf(b.thing)))
+    const counted = new Map(order.map(({ thing, uses }) => [thing, uses]))
+    answer.matches = listed(order.slice(0, MAX_MATCHES).map(({ thing }) => thing), all.length <= MAX_MATCHES ? thing => counted.get(thing) : null)
+    if (all.length === 0) {
+      let like = []
+      try { like = graph.searchNodes(symbol, { limit: 60 }).map(hit => hit.node) } catch { /* words the engine's search does not take */ }
+      const names = new Set()
+      const last = plain(symbol).split('.').pop()
+      // The search also finds by what a symbol's text says: only names like the one typed are offered
+      const alike = name => last.length > 1 && (name.includes(last) || (name.length > 3 && last.includes(name)) || (last.length > 3 && oneOff(name, last)))
+      const close = like.filter(node => seen(node) && !NOT_A_THING.has(node.kind) && node.kind !== 'file' && alike(lower(node.name)) && !names.has(plain(node.qualifiedName)) && names.add(plain(node.qualifiedName)))
+      answer.similar = listed(close.slice(0, MAX_SIMILAR).map(node => thingOf([node])))
+    }
+    return answer
+  }
+
+  answer.target = listed([thing])[0]
+  answer.name = answer.target.name
+  // One of several: the page offers the choice again
+  if (all.length > 1) answer.matches = listed(all.slice(0, MAX_MATCHES))
+
+  const found = usersOf(thing, column, steps)
+  answer.column = found.column
+  answer.more = found.more
+  answer.rows = said(found.rows)
+  return answer
+}
+
+module.exports = { usesOf, reader, isTest, what, plain, short, MAX_STEPS, MAX_ROWS, CASELESS }

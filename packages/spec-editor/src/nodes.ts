@@ -29,6 +29,8 @@ export const N = {
   specTableCell: 'specTableCell',
   rawBlock: 'rawBlock',
   frontMatter: 'frontMatter',
+  /** DSI-1: the whole text of an API contract (`source-text.ts`). */
+  specSource: 'specSource',
   link: 'link',
   bold: 'bold',
   italic: 'italic',
@@ -135,6 +137,8 @@ export const NODE_ATTRS: Record<string, Record<string, unknown>> = {
   [N.specTableCell]: { align: null },
   [N.rawBlock]: {},
   [N.frontMatter]: {},
+  // DSI-1: what the text of the block leaves out: a byte order mark, and the line endings (`source-text.ts`)
+  [N.specSource]: { bom: false, eol: '\n', written: null, writtenHash: null },
 }
 
 /** Each mark's own attributes and their defaults; others the editor may add (a link's `target`) are not part of the Markdown. */

@@ -4,9 +4,11 @@
  * as well as relying on row-level security, so an id of another organisation finds nothing.
  */
 import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import type { OrgRole } from '@nexgile/platform-client'
+import { AGENT_WORKSPACE_REPOSITORIES, type AgentReads, type CodePage, type OrgRole, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
-import { combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
+import { guestProjects } from '../authz/guest.ts'
+import { areaRoles, combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
+import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
 
 export interface PageRequest {
@@ -36,28 +38,41 @@ export interface ProjectListItem {
   specsCount: number
   /** The newest activity row of the project (SPC-16's home sorts by it); the project's `updatedAt` when it has none. */
   lastActivityAt: Date
+  /** RPL-9: its system was switched off, so everybody only reads it. */
+  switchedOff?: SwitchedOff
 }
 
-/** The live projects the caller can view (effective role not null), newest first. */
-export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest): Promise<PageOf<ProjectListItem>> {
+/** The live projects the caller can view (effective role not null), newest first; with `programmes` those too (SGN-4). */
+export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest, opts: { programmes?: boolean } = {}): Promise<PageOf<ProjectListItem>> {
   const after: Cursor | null = decodeCursor(page.cursor)
   // The two sub-selects use specs (org_id, project_id) and spec_activity_org_id_project_id_idx (newest id first)
   const rows = await tx.named('specs.project.list')<SpecProjectRow & { us: string; projectRole: SpecsRole | null; specsCount: number; lastActivityAt: Date }>`
-    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.next_item_number as "nextItemNumber",
+    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.kind, p.next_item_number as "nextItemNumber",
            p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
            (extract(epoch from p.created_at) * 1000000)::bigint::text as us, pm.role as "projectRole",
            (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount",
            coalesce((select a.at from spec_activity a where a.org_id = p.org_id and a.project_id = p.id order by a.id desc limit 1), p.updated_at) as "lastActivityAt"
     from spec_projects p
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)}
+    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)} and (${opts.programmes === true} or p.kind = 'project')
       and (${after?.us ?? null}::bigint is null
            or (p.created_at, p.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
     order by p.created_at desc, p.id desc
     limit ${page.limit + 1}`
+  const off = await switchedOffJson(tx, userId, rows.map((r) => r.id))
+  // SGN-7: of a project somebody sees a part of they read the name, not what it says about all of it
+  const parts = tx.areasOf === userId ? await areaRoles(tx, userId) : null
+  // SGN-10: a guest has the role they were given, whoever else sees the project
+  const guest = tx.areasOf === userId ? await guestProjects(tx, userId) : []
   return pageOf(rows, page.limit, (r) => r.id, (r) => {
     const { us: _us, projectRole, specsCount, lastActivityAt, ...project } = r
-    return { project, myRole: combineRoles(orgRole, projectRole, project.visibility) as SpecsRole, specsCount, lastActivityAt }
+    const switchedOff = off.get(project.id)
+    const shown = { specsCount, lastActivityAt, ...(switchedOff ? { switchedOff } : {}) }
+    const given = guest.find((g) => g.projectId === project.id)
+    if (given) return { project, myRole: given.role, ...shown }
+    const role = combineRoles(orgRole, projectRole, project.visibility)
+    if (role === null) return { project: { ...project, description: null }, myRole: parts?.get(project.id) ?? 'viewer', ...shown }
+    return { project, myRole: switchedOff ? 'viewer' : role, ...shown }
   })
 }
 
@@ -78,7 +93,7 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
   const all = orgRole === 'owner' || orgRole === 'admin'
   const cutoff = new Date(nowMs - retentionMs)
   const rows = await tx.named('specs.project.list_archived')<SpecProjectRow & { us: string; specsCount: number }>`
-    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.next_item_number as "nextItemNumber",
+    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.kind, p.next_item_number as "nextItemNumber",
            p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
            (extract(epoch from p.archived_at) * 1000000)::bigint::text as us,
            (select count(*)::int from specs s where s.org_id = p.org_id and s.project_id = p.id and s.deleted_at is null) as "specsCount"
@@ -148,15 +163,29 @@ export interface RepositoryView {
   removed: boolean
   specsRoot: string
   steeringRoot: string
+  provider: SpecsRepositoryProvider
+  /** RPO-5.1: whether the agent keeps it checked out or opens it when it needs it, and whether a person chose so. */
+  agentReads: AgentReads
+  agentReadsChosen: boolean
   workspaceId: string | null
   connectedBy: string | null
   connectedAt: Date
+  codePage: CodePage | null
 }
 
+/** The rule of `readingSplit` (agent-jobs/project-repositories.ts) in SQL, for one page of the list: a test keeps the two equal. */
+const agentReadsNow = (tx: OrgTx) => tx.fragment`
+  case when c.agent_reads is distinct from 'when_needed' and (r.removed_at is not null or ${AGENT_WORKSPACE_REPOSITORIES} > (
+    select count(*) from spec_project_repositories k join repositories kr on kr.id = k.git_repository_id and kr.org_id = k.org_id
+    where k.org_id = c.org_id and k.project_id = c.project_id and kr.removed_at is null and k.agent_reads is distinct from 'when_needed'
+      and (k.agent_reads is null, kr.provider = 'import', k.created_at, k.id) < (c.agent_reads is null, r.provider = 'import', c.created_at, c.id)
+  )) then 'kept_open' else 'when_needed' end`
+
 const REPOSITORY_VIEW = (tx: OrgTx) => tx.fragment`
-  c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", r.default_branch as "defaultBranch",
+  c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", r.provider, r.default_branch as "defaultBranch",
   (r.removed_at is not null) as removed, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-  c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt"`
+  ${agentReadsNow(tx)} as "agentReads", c.agent_reads is not null as "agentReadsChosen", c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt",
+  c.code_page as "codePage"`
 
 /** The project's connected repositories, in the order they were connected. */
 export async function listRepositories(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<RepositoryView>> {
@@ -190,6 +219,7 @@ export interface SpecView {
 }
 
 /** The documents of each spec, in workflow order (requirements or bugfix, design, tasks). */
+/** The Markdown documents of specs. Their API contracts are read apart (`contracts/store.ts`, DSI-1): a spec holds one document of each kind here. */
 async function documentsOf(tx: OrgTx, specIds: string[]): Promise<Map<string, DocumentSummary[]>> {
   // The ids come from the database (UUIDs), so the array literal needs no quoting; Bun's driver sends a JS array as text.
   const out = new Map<string, DocumentSummary[]>(specIds.map((id) => [id, []]))
@@ -197,7 +227,7 @@ async function documentsOf(tx: OrgTx, specIds: string[]): Promise<Map<string, Do
   const rows = await tx.named('specs.document.summaries')<DocumentSummary & { specId: string }>`
     select id, spec_id as "specId", kind, title, revision::float8 as revision, size_bytes as "sizeBytes", updated_at as "updatedAt"
     from spec_documents
-    where org_id = ${tx.orgId} and spec_id = any(${`{${specIds.join(',')}}`}::uuid[]) and deleted_at is null
+    where org_id = ${tx.orgId} and spec_id = any(${`{${specIds.join(',')}}`}::uuid[]) and deleted_at is null and kind <> 'contract'
     order by spec_id, array_position(array['requirements', 'bugfix', 'design', 'tasks']::text[], kind), id`
   for (const { specId, ...doc } of rows) out.get(specId)?.push(doc)
   return out

@@ -21,6 +21,9 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations             specs.automations.recommended     automations.read
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/recommended-automations/:entryId/add specs.automations.addRecommended  automations.manage
  * POST   /api/v1/orgs/:orgId/automations/:automationId/recommended-update                  specs.automations.updateRecommended automations.manage
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer                      specs.automations.codeDriftOffer  automations.read
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/turn-on              specs.automations.turnOnCodeDrift automations.manage
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/not-now              specs.automations.hideCodeDriftOffer automations.manage
  * GET    /api/v1/orgs/:orgId/automations-pause                             specs.automations.pauseState automations.read on any project (members)
  * POST   /api/v1/orgs/:orgId/automations/pause                             specs.automations.pauseAll   automations.pause (owners and admins)
  * POST   /api/v1/orgs/:orgId/automations/resume                            specs.automations.resumeAll  automations.pause (owners and admins)
@@ -57,6 +60,11 @@
  * items, knowledge files, or pushes the project received), as its run-as person, also while it is off: the run is
  * marked `test`, does not count towards `maxRunsPerDay`, and what it writes says "Test run". A record that is not one
  * of the project's (or a push the project never received) answers 404; a schedule or once trigger tests without one.
+ *
+ * RPO-13: a project whose design documents link code that no **Detect code drift** checks gets an offer to turn it on
+ * (`codeDriftOffer`, for people who may; the others get whom to ask). `turnOnCodeDrift` adds the automation for each of
+ * those repositories, turns it on as the caller and starts the first checks, in one step. `hideCodeDriftOffer` is **Not
+ * now**: the offer stays away for `CODE_DRIFT_OFFER_HIDDEN_DAYS` days, for the project and not for one person.
  */
 import { z } from 'zod'
 import {
@@ -171,6 +179,8 @@ export const RecommendedFirstRunRepository = z.strictObject({
   repositoryId: Id,
   documents: z.number().int().min(0),
   estimatedCostUsd: z.number().min(0),
+  /** RPO-13: what a month typically costs once the automation is on for this repository (0 without a document). */
+  monthlyCostUsd: z.number().min(0),
 })
 
 /**
@@ -178,13 +188,17 @@ export const RecommendedFirstRunRepository = z.strictObject({
  * (`documents`: the design documents with code links), the estimate (`documents`, at most 30, times the entry's cost
  * per document) and the cost limit of a run of the added automation, where the run stops. An entry that runs on code
  * pushes is added for one repository and its first run checks the documents whose links point into it: `repositories`
- * gives each repository's count and estimate (the totals above are of the project).
+ * gives each repository's count and estimate (the totals above are of the project). RPO-13: `monthlyCostUsd` is what a
+ * month typically costs once it is on, counted on `monthlyRuns` runs that reach the agent (for a code push: pushes that
+ * change a linked file).
  */
 export const RecommendedFirstRun = z.strictObject({
   scope: z.enum(RECOMMENDED_FIRST_RUN_SCOPES),
   documents: z.number().int().min(0),
   estimatedCostUsd: z.number().min(0),
   maxCostUsd: z.number().gt(0),
+  monthlyRuns: z.number().int().positive(),
+  monthlyCostUsd: z.number().min(0),
   repositories: z.array(RecommendedFirstRunRepository).max(100),
 })
 export type RecommendedFirstRun = z.infer<typeof RecommendedFirstRun>
@@ -225,6 +239,47 @@ export const RecommendedAutomationList = z.strictObject({
  * caller may read, for an entry that checks against one (`knowledgeFileRequired`; only then).
  */
 export const AddRecommendedBody = z.strictObject({ repositoryId: Id.optional(), firstRun: z.boolean().optional(), knowledgeFileId: Id.optional() })
+
+/** RPO-13: how long **Not now** keeps the offer of the code drift check away, for the project. */
+export const CODE_DRIFT_OFFER_HIDDEN_DAYS = 60
+
+/** RPO-13: a repository whose code no check compares with the design documents that link it. */
+export const CodeDriftOfferRepository = z.strictObject({
+  repositoryId: Id,
+  fullName: z.string().min(1).max(512),
+  /** The project's design documents whose code links point into it. */
+  documents: z.number().int().positive(),
+  /** Whether Turn on starts its first check (false: an automation that was added before and is off made it already). */
+  firstCheck: z.boolean(),
+})
+
+/**
+ * RPO-13: what **Turn on** does and costs: the repositories it adds the automation for, how many of the design
+ * documents nobody checks (`documents`: each once, whichever repositories it links), the first checks (`checked`
+ * documents at most, `estimatedCostUsd`, both 0 when each was made before; a run stops at `maxCostUsd`) and a typical
+ * month (`monthlyCostUsd`, counted on `monthlyRuns` pushes to each repository that change a linked file). The figures of
+ * a repository are those of the Recommended list (`RecommendedFirstRun`).
+ */
+export const CodeDriftOffer = z.strictObject({
+  documents: z.number().int().positive(),
+  repositories: z.array(CodeDriftOfferRepository).min(1).max(100),
+  checked: z.number().int().min(0),
+  estimatedCostUsd: z.number().min(0),
+  maxCostUsd: z.number().gt(0),
+  monthlyRuns: z.number().int().positive(),
+  monthlyCostUsd: z.number().min(0),
+})
+export type CodeDriftOffer = z.infer<typeof CodeDriftOffer>
+
+export const CodeDriftOfferAnswer = z.strictObject({
+  /** Null: nothing to offer, or the caller may not turn it on. */
+  offer: CodeDriftOffer.nullable(),
+  /** For a caller who may not turn it on, while there is something to offer: some of the people who may, by name. */
+  ask: z.strictObject({ documents: z.number().int().positive(), people: z.array(z.string().max(200)).max(3) }).nullable(),
+  /** The caller's own chat and the answer in which the project's Reverse engineering run ended; the offer shows under it. */
+  runAnswer: z.strictObject({ chatId: Id, messageId: Id }).nullable(),
+})
+export type CodeDriftOfferAnswer = z.infer<typeof CodeDriftOfferAnswer>
 
 /** AUTO-2: update an automation to its entry's version, which the person saw and confirmed. */
 export const UpdateRecommendedBody = z.strictObject({ version: z.number().int().positive() })
@@ -280,6 +335,7 @@ export function testRecordTypeOf(trigger: Pick<z.output<typeof AutomationTrigger
     case 'feedback_created':
       return 'feedback'
     case 'knowledge_file_added':
+    case 'knowledge_file_changed':
       return 'knowledge_file'
     case 'code_push':
       return 'push'
@@ -384,6 +440,24 @@ export type AutomationRun = z.infer<typeof AutomationRun>
 
 /** SYNC-1.2: Add's answer: the automation, and the first run it started (null: none asked, or nothing to check). */
 export const AddRecommendedAnswer = z.strictObject({ automation: Automation, orgPause: AutomationsPause, firstRun: AutomationRun.nullable() })
+
+/**
+ * RPO-13: what Turn on did, a repository each: its automation (on now) and the first check it started (null: made
+ * before; `skippedReason`: recorded but not run). Empty when somebody else turned every check on meanwhile.
+ */
+export const TurnOnCodeDriftAnswer = z.strictObject({
+  turnedOn: z
+    .array(
+      z.strictObject({
+        repositoryId: Id,
+        fullName: z.string().min(1).max(512),
+        automationId: Id,
+        firstCheck: z.strictObject({ runId: Id, skippedReason: z.enum(AUTOMATION_SKIP_REASONS).nullable() }).nullable(),
+      }),
+    )
+    .max(100),
+})
+export type TurnOnCodeDriftAnswer = z.infer<typeof TurnOnCodeDriftAnswer>
 
 /**
  * AUTO-1.2: a tool call of an `agent_prompt` run that waited for a person. `arguments` and `reason` (the agent's `note`)
@@ -581,6 +655,34 @@ export const SPECS_AUTOMATIONS_ROUTES = {
     params: AutomationParams,
     body: UpdateRecommendedBody,
     response: AutomationAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.automations.codeDriftOffer': defineRoute({
+    id: 'specs.automations.codeDriftOffer',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer',
+    params: ProjectParams,
+    response: CodeDriftOfferAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.automations.turnOnCodeDrift': defineRoute({
+    id: 'specs.automations.turnOnCodeDrift',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/turn-on',
+    params: ProjectParams,
+    response: TurnOnCodeDriftAnswer,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.automations.hideCodeDriftOffer': defineRoute({
+    id: 'specs.automations.hideCodeDriftOffer',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/code-drift-offer/not-now',
+    params: ProjectParams,
+    response: CodeDriftOfferAnswer,
     auth: 'session',
     scope: 'org',
   }),

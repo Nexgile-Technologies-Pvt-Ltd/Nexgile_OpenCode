@@ -14,6 +14,7 @@ import type { Notifier, NotifyResult } from './notify.ts'
 
 /** Types the script cannot send: the invitation goes to an address with a link only PLT-04 makes. */
 export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, string>>> = {
+  'guest.invitation_received': 'it is sent to an email address with an invitation link; invite a guest from a document or a spec',
   'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
 }
 
@@ -29,6 +30,8 @@ const day = 86_400_000
 /** The payload a type gets when `--data` does not say otherwise. */
 export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id: string; name: string } | null; userId: string; now: Date }): Record<string, unknown> {
   const at = (ms: number) => new Date(ctx.now.getTime() + ms).toISOString()
+  // a spec project the person may view is needed for them to get these: pass its id with --data '{"projectId":"…"}'
+  const requestOf = () => ({ projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'NEX-R1', otherProject: 'Customers', neededBy: at(5 * day).slice(0, 10) })
   const workspaceId = ctx.workspace?.id
   switch (type) {
     case 'thread.needs_you':
@@ -42,6 +45,20 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
     case 'member.joined':
       return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
+    case 'guest.document_added':
+      return { documentId: crypto.randomUUID(), documents: 1, role: 'viewer', inviterName: 'A development member' }
+    case 'guest.project_added':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', projectName: 'Nexgile', role: 'editor', inviterName: 'A development member', endsOn: at(90 * day).slice(0, 10) }
+    case 'guest.access_ending':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', guestId: crypto.randomUUID(), guestName: 'A development guest', domain: 'client.test', endsOn: at(14 * day).slice(0, 10), days: 14 }
+    case 'guest.review_due':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', guests: 2, confirmBy: at(14 * day).slice(0, 10) }
+    case 'guest.access_paused':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', guests: 2 }
+    case 'member.access_ending':
+      return { memberId: crypto.randomUUID(), memberName: 'A development member', endsOn: at(14 * day).slice(0, 10), days: 14 }
+    case 'guest.invitation_accepted':
+      return { guestId: crypto.randomUUID(), guestName: 'A development guest', domain: 'client.test', projectId: crypto.randomUUID(), projectKey: 'NEX' }
     case 'quota.warning':
       return { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: at(30 * day), stopsAt: null }
     case 'api_token.expiring':
@@ -90,6 +107,43 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner' }
     case 'specs.work_item.blocked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', reason: 'The mail provider needs MAIL_API_KEY, which is not set in this environment.' }
+    case 'specs.knowledge_source.failing':
+    case 'specs.knowledge_source.withdrawal':
+      return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
+    case 'specs.source.changed':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 3 }
+    case 'specs.parity.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', planId: crypto.randomUUID(), level: 'feature', actorName: 'A development owner' }
+    case 'specs.recovery_run.areas_ready':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), areas: 1, documents: 6, questions: 4, name: 'Billing' }
+    case 'specs.recovery_run.budget_low':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), spentUsd: 81.4, budgetUsd: 100 }
+    case 'specs.recovery_run.paused':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), reason: 'budget' }
+    case 'specs.recovery_run.ended':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', runId: crypto.randomUUID(), state: 'done', done: 38, failed: 2, documents: 12 }
+    case 'specs.closing.due':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', planId: crypto.randomUUID(), kind: 'read_sample', dueOn: '2027-12-24', system: 'The old shop' }
+    case 'specs.open_point.assigned':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner' }
+    case 'specs.open_point.due':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-24' }
+    case 'specs.open_point.overdue':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-15', ownerName: 'A development owner' }
+    case 'specs.open_point.decided':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
+    case 'specs.rule_checks.sent':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12, actorName: 'A development owner' }
+    case 'specs.rule_checks.reminder':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12 }
+    case 'specs.source_questions.reminder':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 2 }
+    case 'specs.controls.went_back':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', listId: crypto.randomUUID(), count: 3 }
+    case 'specs.change_request.waiting':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'CR-1', actorName: 'A development owner', documentId: null }
+    case 'specs.change_request.decided':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', requestId: crypto.randomUUID(), requestKey: 'CR-1', actorName: 'A development owner', decision: 'accepted' }
     case 'specs.theme_case.returned':
     case 'specs.theme_case.value_check':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }
@@ -125,10 +179,38 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixId: crypto.randomUUID(), itemKey: 'NEX-1', dueOn: at(0).slice(0, 10) }
     case 'specs.urgent_fix.weekly':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', overdue: 2, open: 4 }
+    case 'specs.new_code.weekly':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', fresh: 2, folders: 5 }
+    case 'specs.new_code.waiting':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', folders: 1, files: 10, days: 14 }
+    case 'specs.programme.joined':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', programmeId: crypto.randomUUID(), programme: 'Demo programme' }
+    case 'specs.programme.week_sent':
+      return { projectId: crypto.randomUUID(), projectKey: 'ONE', programme: 'Demo programme', weekId: crypto.randomUUID(), day: at(0).slice(0, 10) }
+    case 'specs.project_request.received':
+      return requestOf()
+    case 'specs.project_request.changed':
+      return { ...requestOf(), kind: 'edited' }
+    case 'specs.project_request.answered':
+      return { ...requestOf(), kind: 'accepted', date: at(2 * day).slice(0, 10) }
+    case 'specs.project_request.warning':
+      return { ...requestOf(), kind: 'late', date: at(9 * day).slice(0, 10) }
+    case 'specs.overlap.conflict':
+    case 'specs.overlap.reworded':
+    case 'specs.overlap.area':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', specSlug: 'demo', others: 1 }
+    case 'specs.overlap.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', specSlug: 'demo', personName: 'A development owner' }
     case 'automations.run_as_requested':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', reason: 'run_as_no_access' }
+    case 'specs.deputy.changed':
+      return { kind: 'set', you: 'deputy', personName: 'Kim Example', deputyName: 'A development editor', actorName: 'A development owner', from: '2027-01-05', until: '2027-01-23' }
+    case 'handover.left':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', personName: 'Kim Example', count: 16 }
+    case 'handover.passed_on':
+      return { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'A development owner' }
     default:
       return {}
   }

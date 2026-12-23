@@ -225,8 +225,9 @@ export function workspaceHandlers(deps: AppDeps): {
             if (!(await lockMembership(tx, actor.userId))) {
               throw ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'service' ? tokenCreatorLeftConflict() : new ApiError('not_found')
             }
-            const found = new Map((await repositoriesOf(tx, body.repositoryIds)).map((r) => [r.id, r]))
-            // Another organisation's repository answers like an unknown one: 404, naming nothing.
+            const found = new Map((await repositoriesOf(tx, body.repositoryIds, { hosts: true })).map((r) => [r.id, r]))
+            // Another organisation's repository answers like an unknown one: 404, naming nothing. So does an imported
+            // database (DBR-1.2): only a project's agents read it, and who sees it is the project's choice.
             if (body.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
             const removed = body.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
             if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })

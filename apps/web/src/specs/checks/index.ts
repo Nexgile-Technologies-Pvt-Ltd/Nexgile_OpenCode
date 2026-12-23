@@ -40,12 +40,15 @@ if (typeof window !== 'undefined') {
     id: 'checks',
     titleKey: 'specs.productDocs.checks.title',
     component: ({ ctx }) => createElement(ChecksPanel, { ctx }),
-    visible: (ctx) => (CHECKED_KINDS as readonly string[]).includes(ctx.kind),
+    // an API contract's checks run from its own page (DSI-1, `contracts/checks.ts`)
+    part: true,
+    visible: (ctx) => (CHECKED_KINDS as readonly string[]).includes(ctx.kind) || (ctx.kind === 'contract' && !ctx.shared),
   })
   const removeToolbar = registerSpecDocumentAction({
     id: 'insert-ears',
     labelKey: 'specs.productDocs.insertEars.action',
     placement: 'toolbar',
+    part: true,
     visible: insertEarsVisible,
     run: (ctx) => {
       if (ctx.editor) openInsertEars(ctx.documentId, ctx.editor)
@@ -68,6 +71,7 @@ if (typeof window !== 'undefined') {
     id: 'insert-ears-selection',
     labelKey: 'specs.productDocs.insertEars.action',
     placement: 'selection',
+    part: true,
     visible: (ctx) => insertEarsVisible(ctx) && ctx.editor !== null && criteriaPlaceAt(ctx.editor.state) !== null,
     run: (ctx) => {
       if (ctx.editor) openInsertEars(ctx.documentId, ctx.editor)

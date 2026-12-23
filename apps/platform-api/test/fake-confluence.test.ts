@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { createFakeConfluence, type ConfluencePerson, type ConfluenceSpace, type FakeConfluence } from './fakes/fake-confluence.ts'
 import { serveSources, type SourceServer } from './fakes/source-server.ts'
 
-const SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'content-details', 'group', 'user'].map((s) => `read:${s}:confluence`)
+const SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map((s) => `read:${s}:confluence`)
 
 let clock = Date.parse('2026-01-09T08:00:00Z')
 let wiki: FakeConfluence
@@ -261,7 +261,45 @@ describe('Cloud', () => {
       const team = wiki.group('Team', [reader, shy])
       expect((await get(`/rest/api/group/${team.id}/membersByGroupId`)).body.results.map((p: any) => p.email)).toEqual(['reader@fabrikam.test', ''])
       expect((await get(`/rest/api/user?accountId=${shy.accountId}`)).body).toMatchObject({ displayName: 'Shy', email: '' })
+      const bulk = (accountIds: string[], token = 'reader') => get('/api/v2/users-bulk', token, { method: 'POST', body: JSON.stringify({ accountIds }) })
+      expect((await bulk([shy.accountId, 'nobody', reader.accountId])).body.results.map((p: any) => [p.displayName, p.email])).toEqual([['Shy', ''], [reader.name, 'reader@fabrikam.test']])
+      expect([(await bulk([])).status, (await bulk(Array.from({ length: 251 }, (_, i) => String(i)))).status]).toEqual([400, 400])
+      wiki.token('no-people', { account: reader, scopes: SCOPES.filter((s) => !s.includes('user')) })
+      expect((await bulk([shy.accountId], 'no-people')).status).toBe(401)
     })
+
+    test("the organisation knows every address, for a key of its own with the scope", async () => {
+      const shy = wiki.person('Shy', 'shy@fabrikam.test', { emailShown: false })
+      const ask = async (path: string, key: string, body?: object) => {
+        const answer = await server.ask(`https://api.atlassian.com/admin${path}`, { headers: { authorization: `Bearer ${key}` }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
+        return { status: answer.status, body: (await answer.json()) as any }
+      }
+      const search = `/v2/orgs/${wiki.organisationId}/directories/-/users/search`
+      wiki.organisationKey('org-key', { scopes: ['read:directories:admin'] })
+      wiki.organisationKey('org-other', { scopes: ['read:groups:admin'] })
+      wiki.organisationKey('org-old', { scopes: ['read:directories:admin'], expiresAt: clock - 1 })
+      expect((await ask('/v1/orgs', 'org-key')).body.data.map((o: any) => o.id)).toEqual([wiki.organisationId])
+      expect((await ask(search, 'org-key', { accountIds: [shy.accountId] })).body.data.map((p: any) => [p.accountId, p.email, p.emailVerified])).toEqual([[shy.accountId, 'shy@fabrikam.test', true]])
+      const first = (await ask(search, 'org-key', { limit: 1 })).body
+      expect((await ask(search, 'org-key', { limit: 1, cursor: first.links.next })).body.data[0].accountId).not.toBe(first.data[0].accountId)
+      expect(await Promise.all(['org-other', 'org-old', 'reader'].map(async (key) => (await ask(search, key, {})).status))).toEqual([403, 401, 401])
+      // the key opens no page
+      expect((await get('/api/v2/spaces', 'org-key')).status).toBe(401)
+    })
+  })
+
+  test('folders: named by the pages in them, read one by one with a scope of their own, and in no list of pages', async () => {
+    const outer = space.addFolder('Rules')
+    const inner = space.addFolder('Tax', { parent: outer })
+    const id = space.addPage({ title: 'VAT', parent: inner })
+    const board = space.addFolder('Ideas', { kind: 'whiteboard' })
+    const below = space.addPage({ title: 'On the board', parent: board })
+    const { items } = await all(`/api/v2/spaces/${space.id}/pages`)
+    expect(items.map((p) => [p.id, p.parentId, p.parentType])).toEqual([[id, inner, 'folder'], [below, board, 'whiteboard']])
+    expect((await get(`/api/v2/folders/${inner}`)).body).toMatchObject({ id: inner, title: 'Tax', type: 'folder', parentId: outer, parentType: 'folder' })
+    for (const other of [id, board, '99999']) expect([other, (await get(`/api/v2/folders/${other}`)).status]).toEqual([other, 404])
+    wiki.token('no-folders', { account: reader, scopes: SCOPES.filter((s) => !s.includes('folder')) })
+    expect((await get(`/api/v2/folders/${inner}`, 'no-folders')).status).toBe(401)
   })
 
   test('search', async () => {
@@ -332,6 +370,32 @@ describe('Data Center', () => {
     expect(second.body._links.next).toBeUndefined()
   })
 
+  test('a scan goes on by a cursor: an entry that goes away meanwhile moves no other; before version 7.18 there is none', async () => {
+    const made = space.fill({ pages: 7, levels: 1 })
+    space.addPage({ title: 'Draft', status: 'draft' })
+    const first = await get('/rest/api/content/scan?type=page&spaceKey=RULES&limit=3')
+    expect(first.body).toMatchObject({ limit: 3, size: 3 })
+    wiki.remove(made[0]!)
+    const second = await get(first.body._links.next)
+    const third = await get(second.body._links.next)
+    expect([...ids(first), ...ids(second), ...ids(third)]).toEqual(made)
+    expect(third.body._links.next).toBeUndefined()
+    wiki.hasScan = false
+    expect((await get('/rest/api/content/scan?type=page&spaceKey=RULES&limit=3')).status).toBe(404)
+  })
+
+  test('a page names 25 of its attached files at most, and where the others are; each is content of its own', async () => {
+    const id = space.addPage({ title: 'Many files' })
+    const files = Array.from({ length: 30 }, (_, i) => wiki.attach(id, `file-${i}.txt`, `${i}`))
+    const inline = (await get(`/rest/api/content/${id}?expand=children.attachment`)).body.children.attachment
+    expect(inline.results).toHaveLength(25)
+    const rest = (await get(inline._links.next)).body
+    expect([...inline.results, ...rest.results].map((a: any) => a.id).sort()).toEqual([...files].sort())
+    expect((await get(`/rest/api/content/${files[3]}?expand=version`)).body).toMatchObject({ id: files[3], type: 'attachment', title: 'file-3.txt' })
+    wiki.restrict(id, [{ person: wiki.person('Someone', 'someone@fabrikam.test') }])
+    expect((await get(`/rest/api/content/${files[3]}`)).status).toBe(404)
+  })
+
   test('what `expand` names, labels, attachments and restrictions', async () => {
     const top = space.addPage({ title: 'Rules' })
     const id = space.addPage({ title: 'Refunds', parent: top, body: '<p>14 days</p>', labels: ['approved'] })
@@ -363,6 +427,9 @@ describe('Data Center', () => {
     expect((await get('/rest/api/space/RULES/permissions', 'admin')).body.map((r: any) => r.subject?.name ?? r.subject?.username ?? 'anonymous')).toEqual(['Rules team', 'ada', 'anonymous'])
     expect((await get('/rest/api/space/RULES/permissions/anonymous', 'admin')).body).toHaveLength(1)
     expect((await get('/rest/api/group/member?groupName=Rules%20team', 'admin')).body.results[0].username).toBe('reader')
+    // the only answer with addresses is the list of active people
+    expect((await get('/rest/api/admin/users/list/active')).status).toBe(403)
+    expect((await get('/rest/api/admin/users/list/active', 'admin')).body.results.find((p: any) => p.username === 'reader')).toMatchObject({ userKey: reader.userKey, email: 'reader@fabrikam.test' })
   })
 
   test('writing needs a right of the account; failures have its own error body', async () => {

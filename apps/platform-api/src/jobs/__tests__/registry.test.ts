@@ -6,7 +6,8 @@ import type { GitServices } from '../../modules/git/index.ts'
 import { registerGitJobs } from '../../modules/git/jobs.ts'
 import { registerTokenJobs } from '../../modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from '../../modules/git/token-validate.ts'
-import { registerGitLabWebhookJob } from '../../modules/git/gitlab-webhooks.ts'
+import { registerPushLook, type PushLookDeps } from '../../modules/git/push-look.ts'
+import { registerGitLabWebhookJob, type GitLabWebhookJobDeps } from '../../modules/git/gitlab-webhooks.ts'
 import type { GitTokenDeps } from '../../modules/git/connections.ts'
 import { registerSsoJobs, type SsoJobDeps } from '../../modules/sso/jobs.ts'
 import { defaultJobRegistry, JobRegistry } from '../registry.ts'
@@ -87,7 +88,7 @@ describe('job registry', () => {
   test('the daily token validation and the GitLab webhook job (PLT-06): kinds, schedules, payloads without a secret or a body', () => {
     const registry = new JobRegistry()
     registerTokenValidateJobs(registry, () => ({}) as GitTokenDeps)
-    registerGitLabWebhookJob(registry, () => ({}) as GitTokenDeps, () => ({}) as never)
+    registerGitLabWebhookJob(registry, () => ({}) as GitLabWebhookJobDeps, () => ({}) as never)
     expect(registry.names.sort()).toEqual(['git.token.validate', 'git.token.validate_one', 'gitlab.webhook'])
     expect(registry.get('git.token.validate')!.schedule).toEqual({ everySeconds: 86_400 })
     expect(registry.get('git.token.validate_one')!.schedule).toBeUndefined()
@@ -110,6 +111,19 @@ describe('job registry', () => {
     for (const [kind, def] of registry.entries()) {
       expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
       expect(JSON.stringify(def.samplePayload)).not.toMatch(/token|secret|domain"/i)
+    }
+  })
+
+  test("the look for pushes to GitLab repositories (RPO-2.2): kinds, every 15 minutes, payloads without a secret", () => {
+    const registry = new JobRegistry()
+    registerPushLook(registry, () => ({}) as PushLookDeps)
+    registerPushLook(registry, () => ({}) as PushLookDeps) // twice is harmless
+    expect(registry.names.sort()).toEqual(['git.pushes.found', 'git.pushes.look', 'git.pushes.sweep'])
+    expect(registry.get('git.pushes.sweep')!.schedule).toEqual({ everySeconds: 900 })
+    for (const kind of ['git.pushes.look', 'git.pushes.found']) expect(registry.get(kind)!.schedule).toBeUndefined()
+    for (const [kind, def] of registry.entries()) {
+      expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
+      expect(JSON.stringify(def.samplePayload)).not.toMatch(/glpat-|whsec_|token"|secret|"payload"/i)
     }
   })
 

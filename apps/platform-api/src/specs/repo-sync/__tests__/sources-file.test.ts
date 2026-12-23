@@ -2,12 +2,13 @@
 import { describe, expect, test } from 'bun:test'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { createWorkflowState } from '@nexgile/spec-model'
+import { MAX_CONTRACT_BYTES } from '@nexgile/spec-model/contracts/files'
 import { exportFiles } from '../export.ts'
 import { gitBlobSha, type GitTreeEntry } from '../git-host.ts'
 import { buildPlan, listRepository, type PlanTargets } from '../import.ts'
 import type { LayoutSpec } from '../layout.ts'
 import { exportPathAllowed } from '../paths.ts'
-import { importedSourceId, parseSourcesFile, sourcesJson, SOURCES_FILE_MAX_BYTES, type ExportSource } from '../sources-file.ts'
+import { featureSourcesJson, importedSourceId, parseFeatureSources, parseSourcesFile, sourcesJson, SOURCES_FILE_MAX_BYTES, type ExportSource } from '../sources-file.ts'
 import type { ImportTargetSpec } from '../store.ts'
 
 const ROOTS = { specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering' }
@@ -101,6 +102,51 @@ describe('reading', () => {
   })
 })
 
+describe('RUL-1: the features, and lines of code', () => {
+  const code = (n: number, over: Partial<ExportSource> = {}): ExportSource =>
+    source(n, { documentKind: 'feature', anchor: 'REQ-BIL-002', anchorText: 'Refunds over 500 need approval.', kind: 'code', fileId: null, fileVersion: null, fileSha256: null, fileName: null, headingPath: [], quote: null, quoteSha256: sha('lines'), label: 'src/refund.ts:3-4', code: { repository: 'octo-org/alpha', path: 'src/refund.ts', from: 3, to: 4, commit: 'a'.repeat(40), routine: 'refund', part: 'the limit' }, ...over })
+
+  test('by feature, in the order of their rules: repository, path, lines and commit, and no code', () => {
+    const json = featureSourcesJson(new Map([['refunds', [code(2), code(1, { anchor: 'REQ-BIL-001', code: { repository: 'octo-org/alpha', path: 'src/a.ts', from: 7, to: 7, commit: null, routine: null, part: null } })]], ['billing', [source(3, { documentKind: 'feature', anchor: '#overview' })]], ['empty', []]]))
+    expect(JSON.parse(json)).toEqual({
+      version: 1,
+      features: {
+        billing: [expect.objectContaining({ anchor: '#overview', kind: 'knowledge' })],
+        refunds: [
+          { id: id(1), anchor: 'REQ-BIL-001', anchorText: 'Refunds over 500 need approval.', kind: 'code', code: { repository: 'octo-org/alpha', path: 'src/a.ts', lines: { from: 7, to: 7 } } },
+          { id: id(2), anchor: 'REQ-BIL-002', anchorText: 'Refunds over 500 need approval.', kind: 'code', code: { repository: 'octo-org/alpha', path: 'src/refund.ts', lines: { from: 3, to: 4 }, commit: 'a'.repeat(40), routine: 'refund', part: 'the limit' } },
+        ],
+      },
+    })
+    expect(json).not.toContain(sha('lines'))
+    expect(parseFeatureSources(json)).toEqual(JSON.parse(json))
+    expect(findSecretsInContent(json)).toEqual([])
+  })
+  test('refused: a spec\'s file, lines the wrong way round or too many, a path out of the repository, a commit that is a branch, code of another kind', () => {
+    const with_ = (change: (entry: { kind: string; code?: Record<string, unknown> }) => void) => {
+      const file = JSON.parse(featureSourcesJson(new Map([['refunds', [code(1)]]])))
+      change(file.features.refunds[0])
+      return JSON.stringify(file)
+    }
+    expect(parseFeatureSources(with_(() => {}))).not.toBeNull()
+    for (const text of [
+      sourcesJson([source(1)]), with_((e) => (e.code!.lines = { from: 4, to: 3 })), with_((e) => (e.code!.lines = { from: 1, to: 21 })), with_((e) => (e.code!.path = '../../etc/passwd')), with_((e) => (e.code!.commit = 'main')),
+      with_((e) => delete e.code), with_((e) => (e.kind = 'statement')),
+    ]) expect(parseFeatureSources(text)).toBeNull()
+    expect(parseSourcesFile(featureSourcesJson(new Map([['refunds', [code(1)]]])))).toBeNull()
+  })
+  test('one file beside the features, only when there is something in it', () => {
+    const doc = { id: 'f', kind: 'feature' as const, name: 'refunds', markdown: '# Refunds\n', revision: 1, exportPath: null, repositoryId: null }
+    const without = exportFiles(ROOTS, { specs: [], projectDocs: [doc] }).map((f) => f.path)
+    expect(without.some((p) => p.endsWith('refunds.md'))).toBe(true)
+    expect(without.some((p) => p.endsWith('sources.json'))).toBe(false)
+    const files = exportFiles(ROOTS, { specs: [], projectDocs: [doc], featureSources: '{}\n' })
+    expect(files.find((f) => f.path.endsWith('sources.json'))).toMatchObject({ path: '.nexgile/features/sources.json', content: '{}\n', documentId: null, specId: null })
+    expect(exportPathAllowed('.nexgile/features/sources.json', ROOTS)).toBe(true)
+    expect(exportPathAllowed('.nexgile/features/x/sources.json', ROOTS)).toBe(false)
+  })
+})
+
 describe('in the layout and the plan', () => {
   const spec: LayoutSpec = {
     id: 'spec-1', slug: 'login', title: 'Login', type: 'feature', workflow: createWorkflowState('requirements-first', { now: '2026-12-01T10:00:00.000Z' }),
@@ -137,5 +183,14 @@ describe('in the layout and the plan', () => {
     expect(listing('sources.json', SOURCES_FILE_MAX_BYTES)).toEqual([])
     expect(listing('sources.json', SOURCES_FILE_MAX_BYTES + 1)).toEqual(['too_large'])
     expect(listing('requirements.md', 600 * 1024)).toEqual(['too_large'])
+  })
+
+  test('DSI-1: an API contract of that name is a contract: its own size, its own kind, and an export may write it', () => {
+    const listing = (size: number) => listRepository([blob('.nexgile/specs/login/api/sources.json', 'x', size)], ROOTS).refused.map((f) => [f.reason, f.kind])
+    expect(listing(MAX_CONTRACT_BYTES)).toEqual([])
+    expect(listing(MAX_CONTRACT_BYTES + 1)).toEqual([['too_large', 'contract']])
+    const contract = '{"openapi":"3.1.0","info":{"title":"Sources","version":"1"},"paths":{}}'
+    expect(plan({ 'api/sources.json': contract, 'sources.json': JSON_TEXT }, { specs: new Map([['login', here()]]) }).map(([status, , kind]) => [status, kind])).toEqual([['new', 'contract'], ['unchanged', 'sources']])
+    expect(exportPathAllowed('.nexgile/specs/login/api/sources.json', ROOTS)).toBe(true)
   })
 })

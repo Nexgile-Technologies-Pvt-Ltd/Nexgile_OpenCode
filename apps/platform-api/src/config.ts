@@ -273,6 +273,7 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  specsRecovery: SpecsRecoveryConfig
   /** Run with agent (TST-4.2): the time and cost limits of the test agent's turns and runs. */
   specsTestAgent: SpecsTestAgentConfig
   drift: DriftConfig
@@ -373,6 +374,13 @@ export interface GitHostsConfig {
    * private, loopback or link-local (single-tenant deployments with a GitLab on their own network). Empty by default.
    */
   allowPrivateAddresses: readonly string[]
+  /**
+   * AZURE_DEVOPS_FAKE_URL (RPO-3): where a made-up Azure DevOps answers for Microsoft's hosts on a developer's machine
+   * (`infra/dev/fake-azure-devops.ts`). Absent: the real one is called. Refused outside development and test.
+   */
+  azureDevOpsFakeUrl?: string
+  /** BITBUCKET_FAKE_URL (RPO-4): the same for Bitbucket Cloud (`infra/dev/fake-bitbucket.ts`). */
+  bitbucketFakeUrl?: string
 }
 
 export const BILLING_PROVIDERS = ['none', 'fake'] as const
@@ -421,8 +429,9 @@ export interface UsageConfig {
 /** PLT-12 steps 10 and 12. */
 export interface NotificationsConfig {
   /**
-   * PLATFORM_UNSUBSCRIBE_KEY (or `_FILE`): base64 of 32 bytes that sign unsubscribe links. Required outside
-   * development and test; there, when unset, a random key is made at each start (links stop working on restart).
+   * PLATFORM_UNSUBSCRIBE_KEY (or `_FILE`): base64 of 32 bytes that sign unsubscribe links, and seal the confirmed rules
+   * of an export (RUL-2, specs/rule-confirmations.ts). Required outside development and test; there, when unset, a
+   * random key is made at each start (links stop working on restart).
    */
   unsubscribeKey: Uint8Array
   /** True when `unsubscribeKey` was made at start (development and test only). */
@@ -873,6 +882,14 @@ export interface SpecsAgentConfig {
   webSearchUrl: string
 }
 
+/** Long recovery runs (RPO-7.2, specs/recovery/work.ts): what the agent's work on them may cost, apart from its other work. */
+export interface SpecsRecoveryConfig {
+  /** SPECS_RECOVERY_ORG_DAILY_COST_USD: what the long runs of an organisation may cost in a UTC day (an area that is worked on reserves its limit). Default 25.00. */
+  orgDailyCostUsd: number
+  /** SPECS_RECOVERY_AREA_MAX_COST_USD: what one try of an area may cost; the runner stops at it. Default 5.00. */
+  areaMaxCostUsd: number
+}
+
 /**
  * Run with agent (TST-4.2, testing/agent-run.ts): one turn per execution of a test run in the project's agent workspace.
  * The defaults are `TEST_AGENT_LIMITS` of `@nexgile/platform-client`.
@@ -1206,6 +1223,8 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_HOSTED_MODEL_DAILY_COST_USD',
   'PLATFORM_HOSTED_MODEL_FAKE_URL',
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
+  'AZURE_DEVOPS_FAKE_URL',
+  'BITBUCKET_FAKE_URL',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
   'PLATFORM_SSO_ENFORCEMENT_OFF',
@@ -1403,6 +1422,8 @@ const EnvSchema = z.object({
   SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: usd(100).default(5),
   SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS: int(10_000, 900_000).default(900_000),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
+  SPECS_RECOVERY_ORG_DAILY_COST_USD: usd(100_000).default(25),
+  SPECS_RECOVERY_AREA_MAX_COST_USD: usd(100).default(5),
   SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
   SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN: int(1, 2000).default(200),
   SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN: int(1, 500).default(30),
@@ -1501,6 +1522,8 @@ const EnvSchema = z.object({
   PLATFORM_HOSTED_MODEL_DAILY_COST_USD: usd(100_000).default(5),
   PLATFORM_HOSTED_MODEL_FAKE_URL: z.string().max(2048).optional(),
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
+  AZURE_DEVOPS_FAKE_URL: z.string().max(200).optional(),
+  BITBUCKET_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
@@ -2169,7 +2192,7 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
 }
 
-/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. */
+/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. AZURE_DEVOPS_FAKE_URL (RPO-3) and BITBUCKET_FAKE_URL (RPO-4). */
 function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
   const out: string[] = []
   for (const raw of (e.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
@@ -2177,7 +2200,15 @@ function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHos
     if (!p) problems.push(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
     else out.push(`${p.network}/${p.prefix}`)
   }
-  return { allowPrivateAddresses: Object.freeze(out) }
+  const fakeOf = (name: 'AZURE_DEVOPS_FAKE_URL' | 'BITBUCKET_FAKE_URL', host: string, port: number): string | null => {
+    const fake = e[name]?.trim() || null
+    if (fake !== null && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: refused in ${e.NEXGILE_ENV} (it is for development and tests: the made-up ${host})`)
+    else if (fake !== null && !/^http:\/\/[^\s/@]+\/?$/.test(fake)) problems.push(`${name}: must be an http address without a path, such as http://127.0.0.1:${port}`)
+    return fake
+  }
+  const azure = fakeOf('AZURE_DEVOPS_FAKE_URL', 'Azure DevOps', 4141)
+  const bitbucket = fakeOf('BITBUCKET_FAKE_URL', 'Bitbucket', 4142)
+  return { allowPrivateAddresses: Object.freeze(out), ...(azure === null ? {} : { azureDevOpsFakeUrl: azure }), ...(bitbucket === null ? {} : { bitbucketFakeUrl: bitbucket }) }
 }
 
 /** A DNS server as `Resolver.setServers` takes it: an IP address, `<IPv4>:<port>` or `[<IPv6>]:<port>`. */
@@ -2908,6 +2939,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const notifications = parseNotifications(e, problems)
   // BRN-1.1: a workflow skill's turn gets more than a turn, never less
   if (e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
+  // RPO-7.2: else no area of a long recovery run would ever fit into a day
+  if (e.SPECS_RECOVERY_ORG_DAILY_COST_USD < e.SPECS_RECOVERY_AREA_MAX_COST_USD) problems.push('SPECS_RECOVERY_ORG_DAILY_COST_USD: must be at least SPECS_RECOVERY_AREA_MAX_COST_USD')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === 'fly-machines') {
     problems.push('BACKUP_VOLUME_SNAPSHOTS: the fly-machines provider has no named volume snapshots (Fly.io keeps its own daily snapshot of every volume for 5 days; docs/cloud/fly.md)')
@@ -2991,6 +3024,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatCommentsPerTurn: e.SPECS_AGENT_CHAT_COMMENTS_PER_TURN,
       webSearchUrl,
     },
+    specsRecovery: { orgDailyCostUsd: e.SPECS_RECOVERY_ORG_DAILY_COST_USD, areaMaxCostUsd: e.SPECS_RECOVERY_AREA_MAX_COST_USD },
     specsTestAgent: {
       executionTimeoutMs: e.SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS,
       executionMaxCostUsd: e.SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD,
@@ -3141,6 +3175,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_agent_org_daily_cost_usd: config.specsAgent.orgDailyCostUsd,
     specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
     specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
+    specs_recovery_org_daily_cost_usd: config.specsRecovery.orgDailyCostUsd,
+    specs_recovery_area_max_cost_usd: config.specsRecovery.areaMaxCostUsd,
     specs_test_agent_execution_timeout_ms: config.specsTestAgent.executionTimeoutMs,
     specs_test_agent_execution_max_cost_usd: config.specsTestAgent.executionMaxCostUsd,
     specs_test_agent_run_max_executions: config.specsTestAgent.runMaxExecutions,
@@ -3154,6 +3190,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_versions_keep_hourly_days: config.specsVersions.keepHourlyDays,
     specs_max_versions_per_document: config.specsVersions.maxPerDocument,
     knowledge_file_max_bytes: config.knowledge.fileMaxBytes,
+    knowledge_large_file_max_bytes: config.knowledge.largeFileMaxBytes,
+    knowledge_large_file_max_chars: config.knowledge.largeFileMaxChars,
     knowledge_project_max_files: config.knowledge.projectMaxFiles,
     knowledge_org_max_bytes: config.knowledge.orgMaxBytes,
     knowledge_versions_kept: config.knowledge.versionsKept,
@@ -3162,6 +3200,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     knowledge_ingest_concurrency: config.knowledge.ingestConcurrency,
     knowledge_embed: config.knowledge.extractMode === 'service' ? 'service' : config.knowledge.embedModelDir ? 'process' : 'off',
     knowledge_embed_fill_percent: config.knowledge.embedFillPercent,
+    knowledge_ocr_max_pages: config.knowledge.ocrMaxPages,
     gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
     gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
     gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,

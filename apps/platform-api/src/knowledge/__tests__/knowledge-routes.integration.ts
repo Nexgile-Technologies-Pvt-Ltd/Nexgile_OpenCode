@@ -325,10 +325,13 @@ describe('input limits', () => {
     expect(answers.map((r) => [r.status, r.body.error?.code])).toEqual(Array.from({ length: 5 }, () => [400, 'validation_failed']))
     const exe = await w.call(P.editor, 'POST', projectFiles(), one({ name: 'setup.exe', contentType: 'application/x-msdownload' }))
     expect([exe.status, exe.body.error?.code]).toEqual([415, 'unsupported_media_type'])
-    const huge = await w.call(P.editor, 'POST', projectFiles(), one({ name: 'huge.pdf', contentType: 'application/pdf', sizeBytes: 50 * 1024 * 1024 + 1 }))
-    expect([huge.status, huge.body.error?.code]).toEqual([413, 'payload_too_large'])
+    // a PDF may be larger than other files (DRD-12); the answer names the limit of its own kind
+    for (const [name, contentType, max] of [['huge.pdf', 'application/pdf', 200 * 1024 * 1024], ['huge.md', 'text/markdown', 50 * 1024 * 1024]] as const) {
+      const huge = await w.call(P.editor, 'POST', projectFiles(), one({ name, contentType, sizeBytes: max + 1 }))
+      expect([huge.status, huge.body.error?.code, huge.body.error?.details]).toEqual([413, 'payload_too_large', { maxBytes: max }])
+    }
     // Nothing was kept of the refused requests
-    expect(await w.t.admin`select 1 from knowledge_files where name in ('setup.exe', 'huge.pdf', 'ok.md')`).toHaveLength(0)
+    expect(await w.t.admin`select 1 from knowledge_files where name in ('setup.exe', 'huge.pdf', 'huge.md', 'ok.md')`).toHaveLength(0)
   })
 
   test('the files and bytes limits answer limit_reached and keep nothing', async () => {

@@ -111,6 +111,13 @@ describe('the words of a check', () => {
     expect(countsWords(base)!.map(w => en(w.key, w.values))).toEqual(['2 of 2 items match'])
   })
 
+  test("IMP-2: files that should stay as they are while tests hold today's behaviour, only when there are some", () => {
+    const base = { items: 1, matches: 1, partial: 0, differs: 0, notAddressed: 0, specUpdates: 0, unexpected: 0, suggestions: 0 }
+    expect(countsWords({ ...base, heldChanges: 1 })!.map(w => en(w.key, w.values)).at(-1)).toBe('1 changed file should stay as it is')
+    expect(countsWords({ ...base, heldChanges: 3 })!.map(w => en(w.key, w.values)).at(-1)).toBe('3 changed files should stay as they are')
+    expect(countsWords({ ...base, heldChanges: 0 })).toHaveLength(1)
+  })
+
   test('the commit is shortened as GitHub does; only web links are drawn', () => {
     expect(shortSha(SHA)).toBe('0123456')
     expect(safeGitHubUrl('https://github.com/a/b/pull/1')).toBe('https://github.com/a/b/pull/1')
@@ -213,6 +220,29 @@ describe('the Drift checks tab', () => {
     // the other reasons are the host's alike
     expect(reasonWords('hourly_limit', 'gitlab')).toEqual(reasonWords('hourly_limit'))
     expect(pullRequestLabel(check())).toBe('acme-dev/specs-demo#12')
+  })
+
+  test('RPO-3.2: an Azure DevOps pull request reads !number, links to its page, has no check run, and its stale reasons and Retry say Azure DevOps', () => {
+    const repository = { id: '00000000-0000-4000-8000-0000000000f3', fullName: 'contoso/Fabrikam Fiber/Web Shop', provider: 'azure_devops' as const }
+    const url = 'https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop/pullrequest/8'
+    const pr = check({ repository, pullRequest: { number: 8, url }, checkRunUrl: null })
+    const html = render(<DriftSettingsView {...props({ checks: [pr] })} />)
+    expect(textOf(html)).toContain('contoso/Fabrikam Fiber/Web Shop!8')
+    expect(html).toContain(`href="${url}"`)
+    expect(html).not.toContain('data-drift-run')
+    expect(textOf(html)).toContain('On an Azure DevOps pull request, the result is the status')
+    const staleHtml = render(<DriftSettingsView {...props({ checks: [check({ repository, pullRequest: pr.pullRequest, checkRunUrl: null, status: 'stale', retryable: true, reason: 'github_access_lost' })] })} />)
+    expect(staleHtml).toContain('aria-label="Retry the Azure DevOps update of contoso/Fabrikam Fiber/Web Shop!8"')
+    const row = textOf(/<li[^>]*data-drift-check=[\s\S]*?<\/li>/.exec(staleHtml)![0])
+    expect(row).toContain('Azure DevOps not updated')
+    expect(row).toContain('Azure DevOps refused the update')
+    expect(row).not.toMatch(/GitHub|GitLab/)
+    expect(en(reasonWords('github_unavailable', 'azure_devops')!.key)).toBe('Azure DevOps did not answer: use Retry.')
+    expect(reasonWords('hourly_limit', 'azure_devops')).toEqual(reasonWords('hourly_limit'))
+    // RPO-4: Bitbucket's own words, and `#8` as Bitbucket writes it
+    expect(en(reasonWords('github_unavailable', 'bitbucket')!.key)).toBe('Bitbucket did not answer: use Retry.')
+    expect(en(stateWords({ status: 'stale', conclusion: null, repository: { provider: 'bitbucket' } }).key)).toBe('Bitbucket not updated')
+    expect(pullRequestLabel(check({ repository: { ...repository, fullName: 'contoso/web', provider: 'bitbucket' } }))).toMatch(/^contoso\/web#\d+$/)
   })
 
   test('the check a "Details" link names is marked (aria-current) and no other', () => {

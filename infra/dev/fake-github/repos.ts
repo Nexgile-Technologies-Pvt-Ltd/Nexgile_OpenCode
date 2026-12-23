@@ -68,6 +68,8 @@ export function buildFixtureRepo(repo: FixtureRepository, dest: string, repoRoot
     gitOk(['clone', '-q', '--bare', work, dest], { env })
     // Pushes over HTTP are allowed (http-backend also allows them when REMOTE_USER is set).
     gitOk(['config', 'http.receivepack', 'true'], { cwd: dest, env })
+    // As on GitHub: a clone may leave out the contents of files (`--filter=blob:none`) and ask for them later
+    gitOk(['config', 'uploadpack.allowFilter', 'true'], { cwd: dest, env })
     gitOk(['remote', 'remove', 'origin'], { cwd: dest, env })
   } finally {
     rmSync(work, { recursive: true, force: true })
@@ -96,7 +98,7 @@ export interface Branch { name: string; sha: string }
 
 export function listBranches(gitDir: string): Branch[] {
   if (!existsSync(gitDir)) return []
-  const out = git(['for-each-ref', '--format=%(refname:short) %(objectname)', '--sort=refname', 'refs/heads'], { cwd: gitDir })
+  const out = git(['for-each-ref', '--format=%(refname:lstrip=2) %(objectname)', '--sort=refname', 'refs/heads'], { cwd: gitDir })
   if (out.code !== 0) return []
   return out.stdout.split('\n').filter(Boolean).map((line) => {
     const [name, sha] = line.split(' ')

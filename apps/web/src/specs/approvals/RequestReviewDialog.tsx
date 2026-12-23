@@ -1,16 +1,21 @@
 /**
  * Request review of the current phase (SPC-07 step 7): pick 1 to 20 of the people who may approve it (the server's
  * list, `approvers`); they are notified in the inbox and by email. A phase can be asked about once every 10 minutes:
- * the refusal says when to try again.
+ * the refusal says when to try again. SGN-8: whoever stands in for one of them is named beside them, and is told too.
+ * RPO-12: whoever owns code that the spec speaks of comes first, with the owner's name; nobody is chosen for the person.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type SpecApprovals } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { SpecsProblemNotice } from '../components/parts'
+import { reviewOwners } from '../code-owners/model'
+import { useReviewOwners } from '../code-owners/useReviewOwners'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { dayWords } from '../deputies/model'
 import type { ApprovalCallTarget } from './ApproveDialog'
-import { approvalProblem, nameOf, type ApprovalProblem, type StepView } from './model'
+import { approvalProblem, approverName, nameOf, type ApprovalProblem, type StepView } from './model'
+import { nameWords } from './name-words'
 
 export function RequestReviewDialog({ target, step, approvers, selfId, onClose, onDone }: {
   target: ApprovalCallTarget
@@ -21,7 +26,7 @@ export function RequestReviewDialog({ target, step, approvers, selfId, onClose, 
   onClose(): void
   onDone(): void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = useId()
   const [chosen, setChosen] = useState<string[]>([])
   const [touched, setTouched] = useState(false)
@@ -35,8 +40,10 @@ export function RequestReviewDialog({ target, step, approvers, selfId, onClose, 
       open.current = false
     }
   }, [])
-  const someone = t('specs.approvals.someone')
-  const people = [...approvers].sort((a, b) => Number(a.userId === selfId) - Number(b.userId === selfId) || nameOf(a.displayName, someone).localeCompare(nameOf(b.displayName, someone)))
+  const words = nameWords(t)
+  const owners = useReviewOwners(target.client, target.orgId, target.specId)
+  const { owns, withoutPeople } = reviewOwners(owners ?? [])
+  const people = [...approvers].sort((a, b) => Number(owns.has(b.userId)) - Number(owns.has(a.userId)) || Number(a.userId === selfId) - Number(b.userId === selfId) || approverName(a, words).localeCompare(approverName(b, words)))
   const fault = chosen.length === 0 ? 'specs.approvals.review.pickOne' : chosen.length > APPROVAL_LIMITS.reviewRequestPeople ? 'specs.approvals.review.tooMany' : null
 
   async function send() {
@@ -75,23 +82,28 @@ export function RequestReviewDialog({ target, step, approvers, selfId, onClose, 
     >
       {people.length === 0
         ? <p className="text-label-sm text-foreground/70">{t('specs.approvals.review.nobody')}</p>
-        : (
+        : owners === null ? <SkeletonRows rows={Math.min(people.length, 4)} label={t('specs.codeOwners.review.loading')} /> : (
             <fieldset className="flex max-h-64 flex-col gap-1 overflow-y-auto" aria-describedby={touched && fault ? `${id}-error` : undefined}>
               <legend className="mb-1 text-label-sm font-medium">{t('specs.approvals.review.people')}</legend>
               {people.map((person) => (
-                <label key={person.userId} className="flex items-center gap-2 text-label-sm">
+                <label key={person.userId} className="flex items-start gap-2 text-label-sm">
                   <input
                     type="checkbox"
+                    className="mt-0.5 shrink-0"
                     checked={chosen.includes(person.userId)}
                     disabled={busy}
                     onChange={(event) => setChosen((now) => (event.target.checked ? [...now, person.userId] : now.filter((p) => p !== person.userId)))}
                     data-review-person={person.userId}
                   />
-                  <span>{nameOf(person.displayName, someone)}{person.userId === selfId && <span className="text-foreground/70"> {t('specs.approvals.review.you')}</span>}</span>
+                  <span>{approverName(person, words)}{person.userId === selfId && <span className="text-foreground/70"> {t('specs.approvals.review.you')}</span>}
+                    {owns.has(person.userId) && <span className="block text-foreground/70 wrap-anywhere" data-review-owns="">{t('specs.codeOwners.review.owns', { owners: owns.get(person.userId)!.join(', ') })}</span>}
+                    {person.deputies?.map((d) => <span key={d.userId} className="block text-foreground/70" data-review-deputy={d.userId}>{t('specs.deputies.review.also', { name: nameOf(d.displayName, words.someone), until: dayWords(d.until, i18n.language || 'en') })}</span>)}
+                  </span>
                 </label>
               ))}
             </fieldset>
           )}
+      {withoutPeople.length > 0 && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-review-owners-nobody={withoutPeople.length}>{t('specs.codeOwners.review.nobody', { count: withoutPeople.length, owners: withoutPeople.join(', ') })}</p>}
       {touched && fault && <p id={`${id}-error`} className="text-label-sm text-destructive">{t(fault, { max: APPROVAL_LIMITS.reviewRequestPeople })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>

@@ -1,0 +1,194 @@
+/**
+ * RUL-2: how far each rule of a feature document can be relied on (`@nexgile/spec-model/rule-certainty`): `read` in the
+ * code, `concluded` by the agent, `confirmed` by a person, or `without_evidence` (docs/specs/rule-evidence.md).
+ *
+ * The state is stored nowhere. `CERTAINTY` works it out from what is stored beside the rule, and every page, report and
+ * answer reads it from there, so that their numbers are the same:
+ *
+ * - **confirmed**: the rule's words are those a person confirmed (`feature_rules.confirmed_key`, `rule-confirmations.ts`);
+ * - **concluded**: the agent named a conclusion for these words, a source of the kind `conclusion`;
+ * - **read**: lines of code were named for these words and compared with their file. A push that changes them later
+ *   (`changed`, `gone`) leaves the rule read, with a mark: it was read at that commit. Lines that no host has compared
+ *   yet, or that turned out wrong, show nothing;
+ * - else **without evidence**.
+ *
+ * What counts are the words without spaces and case (`wordingKey`): evidence that was named for "at most 5" says nothing
+ * of "at most 7", whoever changed the text. Rules are matched with their sources by the id their line begins with (the
+ * second line with an id is `REQ-BIL-014~2`, as in `sourceAnchorsOf`), so only a rule with an id is read or concluded.
+ *
+ * The callers check the kill switch `specs.rule_certainty`.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { FeatureRuleCertainty, RuleCertaintyCounts } from '@nexgile/platform-client'
+import { ruleKey } from '@nexgile/spec-model/feature-rules'
+import { countRules, type RuleCertainty } from '@nexgile/spec-model/rule-certainty'
+
+export const RULE_CERTAINTY_FLAG = 'specs.rule_certainty'
+
+/** What two wordings of a rule share when only spaces and case differ, as the rows hold it. */
+export const wordingKey = (text: string): string => new Bun.CryptoHasher('sha256').update(ruleKey(text.replaceAll('\u0000', ''))).digest('hex')
+
+/** One rule as its row has it now, with its place among the sources of its document (null without an id, and once it left the text). */
+export interface RuleOfNow {
+  id: string
+  documentId: string
+  ref: string | null
+  text: string
+  textKey: string
+  /** Its line is not in the text. */
+  gone: boolean
+  anchor: string | null
+}
+
+/** Rules by their ids (their documents read up to the text by the caller). */
+export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise<Map<string, RuleOfNow>> {
+  if (ruleIds.length === 0) return new Map()
+  const ids = tx.fragment`(select value::uuid from jsonb_array_elements_text((${{ v: [...new Set(ruleIds)] }}::jsonb) -> 'v'))`
+  const rows = await tx.named('specs.rule_certainty.now')<RuleOfNow>`
+    select g.id, g.document_id as "documentId", g.ref, g.text, coalesce(g.text_key, '') as "textKey", g.gone_at is not null as gone, r.anchor
+    from feature_rules g left join (${RULES(tx, tx.fragment`f.document_id in (select document_id from feature_rules where org_id = ${tx.orgId} and id in ${ids})`)}) r on r.id = g.id
+    where g.org_id = ${tx.orgId} and g.id in ${ids}`
+  return new Map(rows.map((r) => [r.id, { ...r, textKey: r.textKey || wordingKey(r.text) }]))
+}
+
+/** The rules in the text of the documents that `which` picks (`f` is a row of `feature_rules`), each with its place among the sources. */
+export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
+  select n.*, case when n.ref is null then null when n.nth = 1 then n.ref else n.ref || '~' || n.nth end as anchor
+  from (
+    select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key,
+           row_number() over (partition by f.document_id, f.ref order by f.position, f.id) as nth
+    from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
+  ) n`
+
+/** The newest conclusion for the words of `r` (`c`), and the lines of code named for it (`e`). */
+const BASIS = (tx: OrgTx) => tx.fragment`
+  left join lateral (
+    select s.quote as reason from requirement_sources s
+    where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'conclusion'
+      and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null and (s.wording_key is null or s.wording_key = r.text_key)
+    order by s.activated_at desc, s.id desc limit 1
+  ) c on true
+  left join lateral (
+    select count(*)::int as pieces,
+           count(*) filter (where x.state = 'unchecked')::int as unchecked,
+           count(*) filter (where x.state in ('changed', 'gone'))::int as changed,
+           count(*) filter (where s.wording_key <> r.text_key)::int as earlier,
+           md5(coalesce(string_agg(s.id::text || case when x.state in ('changed', 'gone') then '!' else '' end, ',' order by s.id), '')) as evidence_key,
+           count(*) filter (where x.state in ('checked', 'changed', 'gone') and (s.wording_key is null or s.wording_key = r.text_key))::int as holds
+    from requirement_sources s join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
+    where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code'
+      and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+  ) e on true`
+
+/** The one place that says which state a rule is in. */
+const CERTAINTY = (tx: OrgTx) => tx.fragment`
+  case when r.confirmed_key = r.text_key then 'confirmed' when c.reason is not null then 'concluded' when e.holds > 0 then 'read' else 'without_evidence' end`
+
+/** How far one rule can be relied on, as its row and its sources say. */
+export interface RuleCertaintyRow {
+  id: string
+  documentId: string
+  ref: string | null
+  text: string
+  state: RuleCertainty
+  reason: string | null
+  confirmedAt: Date | null
+  confirmedBy: string | null
+  confirmedByName: string | null
+  confirmedText: string | null
+  pieces: number
+  unchecked: number
+  changed: number
+  earlier: number
+}
+
+/** Every rule in the text of one feature (its rows read up to the text by the caller, `syncFeatureRules`), in its order. */
+export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<RuleCertaintyRow[]> {
+  return tx.named('specs.rule_certainty.rules')<RuleCertaintyRow>`
+    select r.id, r.document_id as "documentId", r.ref, r.text, ${CERTAINTY(tx)} as state, c.reason,
+           r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", left(u.display_name, 200) as "confirmedByName", r.confirmed_text as "confirmedText",
+           e.pieces, e.unchecked, e.changed, e.earlier
+    from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r ${BASIS(tx)}
+    left join users u on u.id = r.confirmed_by
+    order by r.position, r.id`
+}
+
+/** A rule in the text of a feature, as a check of it needs it (RUL-3). */
+export interface CheckableRule {
+  id: string
+  documentId: string
+  ref: string | null
+  /** Its place among the document's sources; null for a rule without an id. */
+  anchor: string | null
+  text: string
+  textKey: string
+  section: 'requirements' | 'behaviour'
+  heading: string | null
+  position: number
+  state: RuleCertainty
+  reason: string | null
+  pieces: number
+  /** What lines of code are named for it and which of them changed since: another key, other evidence. */
+  evidenceKey: string
+}
+
+/** The rules of the project's live features, or of some of them, in the order of each document (read up to their texts by the caller). */
+export async function checkableRules(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null): Promise<CheckableRule[]> {
+  if (documentIds?.length === 0) return []
+  return tx.named('specs.rule_certainty.checkable')<CheckableRule>`
+    select r.id, r.document_id as "documentId", r.ref, r.anchor, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, c.reason,
+           e.pieces, e.evidence_key as "evidenceKey"
+    from (${RULES(
+      tx,
+      tx.fragment`f.project_id = ${projectId}
+        and (${documentIds === null} or f.document_id in (select value::uuid from jsonb_array_elements_text((${{ v: [...(documentIds ?? [])] }}::jsonb) -> 'v')))
+        and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature' and d.spec_id is null)`,
+    )}) r ${BASIS(tx)}
+    order by r.document_id, r.position, r.id`
+}
+
+/** The rules of a feature that an agent concluded, each with its reason: what a prompt or a brief calls uncertain. */
+export async function concludedRules(tx: OrgTx, documentId: string): Promise<Map<string, string>> {
+  return new Map((await rulesOfFeature(tx, documentId)).flatMap((r) => (r.state === 'concluded' && r.reason ? [[r.id, r.reason] as const] : [])))
+}
+
+/** A rule's state as the API answers it. */
+export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
+  return {
+    state: r.state,
+    reason: r.state === 'concluded' ? r.reason : null,
+    confirmation:
+      r.confirmedAt === null || r.confirmedText === null
+        ? null
+        : { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName, text: r.confirmedText, current: r.state === 'confirmed' },
+    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier },
+  }
+}
+
+export const countsOf = (rows: ReadonlyArray<Pick<RuleCertaintyRow, 'state'>>): RuleCertaintyCounts => countRules(rows.map((r) => r.state))
+
+/** How many rules of the project's features are in each state, and how many features have rules. */
+export async function projectRuleCounts(tx: OrgTx, projectId: string): Promise<{ features: number; counts: RuleCertaintyCounts }> {
+  const rows = await tx.named('specs.rule_certainty.of_project')<{ documentId: string; state: RuleCertainty; n: number }>`
+    select r.document_id as "documentId", ${CERTAINTY(tx)} as state, count(*)::int as n
+    from (${RULES(tx, tx.fragment`f.project_id = ${projectId} and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature' and d.spec_id is null)`)}) r ${BASIS(tx)}
+    group by 1, 2`
+  const counts = countRules([])
+  for (const r of rows) {
+    const one = countRules([r.state])
+    for (const k of Object.keys(counts) as Array<keyof RuleCertaintyCounts>) counts[k] += one[k] * r.n
+  }
+  return { features: new Set(rows.map((r) => r.documentId)).size, counts }
+}
+
+/**
+ * Evidence that was named before the words were kept with it (before RUL-2) is of the words the rule has when they are
+ * read first. A reader of the rules calls this once for a document whose rows had no key yet.
+ */
+export async function keyOldEvidence(tx: OrgTx, documentId: string): Promise<void> {
+  await tx.named('specs.rule_certainty.key_old')`
+    update requirement_sources s set wording_key = r.text_key
+    from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r
+    where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and s.wording_key is null
+      and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null`
+}

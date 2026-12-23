@@ -23,6 +23,11 @@ describe('the check of the form', () => {
     expect(missing(values('comment'))).toEqual(['comment'])
     expect(missing(values('statement', { statement: '  a ' }))).toEqual(['statement'])
     expect(missing(values('statement', { statement: '決定した' }))).toEqual([])
+    // JSY-3: the words are always asked for: without them nobody could say later whether the ticket still says it
+    expect(missing(values('ticket'))).toEqual(['ticket', 'ticketQuote'])
+    expect(missing(values('ticket', { ticket: 'our ticket', ticketQuote: 'x'.repeat(1001) }))).toEqual(['ticket', 'ticketQuote'])
+    expect(missing(values('ticket', { ticket: 'https://fabrikam.atlassian.net/jira/your-work', ticketQuote: 'Yes.' }))).toEqual(['ticket'])
+    expect(missing(values('ticket', { ticket: ' shop-14 ', ticketQuote: ' 決定 ' }))).toEqual([])
   })
   test('a web address: https is added, other schemes and nonsense are refused; characters are counted as people see them', () => {
     expect([webAddress(' example.com/a '), webAddress('http://example.com'), webAddress('')]).toEqual(['https://example.com/a', 'http://example.com', ''])
@@ -39,6 +44,8 @@ describe('the check of the form', () => {
       values('work_item', { item: { id: ORG, text: 'x', note: '' }, place: '1.2~1' }),
       values('comment', { comment: { id: ORG, text: 'x', note: '' }, place: '#introduction' }),
       values('statement', { statement: ' Decided on Monday ' }),
+      values('ticket', { ticket: ' shop-14 ', ticketQuote: ' Refunds need an approval. ' }),
+      values('ticket', { ticket: 'https://fabrikam.atlassian.net/browse/SHOP-14?focusedCommentId=10203&x=1#comment-10203', ticketQuote: 'Only over €500.' }),
     ].map(bodyOf)
     expect(bodies.map((b) => b.target)).toEqual([
       { kind: 'knowledge', fileId: FILE, version: 3, quote: QUOTE.text, section: 'Refunds > Periods' },
@@ -46,6 +53,8 @@ describe('the check of the form', () => {
       { kind: 'work_item', workItemId: ORG },
       { kind: 'comment', commentId: ORG },
       { kind: 'statement', statement: 'Decided on Monday' },
+      { kind: 'ticket', ticket: 'shop-14', quote: 'Refunds need an approval.' },
+      { kind: 'ticket', ticket: 'SHOP-14', commentId: '10203', quote: 'Only over €500.' },
     ])
     for (const body of bodies) expect(CreateRequirementSourceBody.safeParse(body).success).toBe(true)
     // headings longer than the service takes: the last one, or none
@@ -92,6 +101,9 @@ describe('what can be chosen', () => {
     const found = await quoteChoices(client, ORG, FILE, ' ten ')
     expect(new Set(found.items.map((q) => q.id)).size).toBe(2)
     expect([found.items.map((q) => q.note), found.version, calls[0]!.input.query]).toEqual([['A', 'B'], 3, { q: 'ten' }])
+    // a narrower search that still shows the sentence shows the same choice, so it stays chosen
+    answers['specs.knowledge.quotes'] = { version: 3, more: false, items: [{ text: found.items[1]!.text, headingPath: found.items[1]!.headingPath }] }
+    expect((await quoteChoices(client, ORG, FILE, 'ten days')).items.map((q) => q.id)).toEqual([found.items[1]!.id])
     answers['specs.knowledge.quotes'] = { version: null, more: false, items: [] }
     expect(await quoteChoices(client, ORG, FILE, '')).toEqual({ version: null, more: false, items: [] })
   })

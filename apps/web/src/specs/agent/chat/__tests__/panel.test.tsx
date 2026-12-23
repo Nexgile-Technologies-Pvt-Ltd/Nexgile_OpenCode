@@ -105,6 +105,16 @@ describe('an answer that ended', () => {
     expect(textOf(failed)).toContain(en('specs.agent.chat.errors.costLimit'))
   })
 
+  test('RPO-13: a card stands under the answer it names, once that answer ended, and under no other', () => {
+    const card = createElement('p', { 'data-the-card': '' }, 'The card')
+    const later = answer({ id: '01a2273d-97a2-7000-9e62-0000000000b4', seq: 4, text: 'A later answer.' })
+    const html = view({ messages: [question, answer(), later] }, { answerCard: { messageId: answer().id, card } })
+    expect(html.match(/data-the-card/g)).toHaveLength(1)
+    expect(html.indexOf('data-the-card')).toBeLessThan(html.indexOf('A later answer.'))
+    expect(view({ messages: [question, answer({ status: 'streaming', finishedAt: null })] }, { answerCard: { messageId: answer().id, card } })).not.toContain('data-the-card')
+    expect(view({ messages: [question, later] }, { answerCard: { messageId: answer().id, card } })).not.toContain('data-the-card')
+  })
+
   test('a proposal has its button; an applied one says what happened instead', () => {
     const suggestion: AgentChatProposal = { id: 'p1', kind: 'suggestion', documentId: DOC, documentTitle: 'Requirements', summary: 'Say two steps', changes: [{ find: 'one', replace: 'two' }], applied: null }
     const items: AgentChatProposal = { id: 'p2', kind: 'work_items', summary: 'Track the lockout', specId: null, items: [{ title: 'Lock after five tries' }], applied: null }
@@ -190,6 +200,27 @@ describe('an answer that ended', () => {
     // the words are apart in the text itself, not only on screen: tags taken out without a space for each
     const lines = [...html.matchAll(/<p[^>]*data-proposal-item-link=""[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1]!.replace(/<[^>]*>/g, ''))
     expect(lines).toEqual([`${en('specs.agent.chat.proposal.itemLink')} SHOP-14 (acme-shop.atlassian.net)`, `${en('specs.agent.chat.proposal.itemLink')} https://acme-shop.atlassian.net/browse/SHOP-15 (acme-shop.atlassian.net)`])
+  })
+
+  test('JSY-1.2: an item that starts in another state than usual says which, and a blocked one why; the others say nothing', () => {
+    const imported: AgentChatProposal = {
+      id: 'p1',
+      kind: 'work_items',
+      summary: 'The open tickets of Basket',
+      specId: null,
+      items: [
+        { title: 'Share a basket', status: 'in_progress' },
+        { title: 'Show the right total', status: 'blocked', blockedReason: 'Waits for <i>tax</i> rates 🧾' },
+        { title: 'Show the cart badge' },
+      ],
+      applied: null,
+    }
+    const html = view({ messages: [question, answer({ proposals: [imported] })] })
+    expect([...html.matchAll(/data-proposal-item-status="(\w+)"/g)].map((match) => match[1])).toEqual(['in_progress', 'blocked'])
+    expect(textOf(html)).toContain(`Share a basket ${en('specs.agent.chat.proposal.itemStatus', { status: en('specs.workItems.status.inProgress') })}`)
+    // the reason opens with the item, and stays text
+    expect(html.match(/<details>/g)).toHaveLength(1)
+    expect(html).toMatch(/<details><summary[^>]*>Show the right total[\s\S]*data-proposal-item-blocked=""[\s\S]*Waits for &lt;i&gt;tax&lt;\/i&gt; rates 🧾/)
   })
 
   test('WI-2: work item changes list each item with a link, what happens to it and why; Apply changes; once applied, the keys changed', () => {

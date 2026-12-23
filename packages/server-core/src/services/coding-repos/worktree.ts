@@ -1,7 +1,7 @@
 /**
  * Creates the worktree a new Coding session works in: a new branch from the remote's default branch
  * (fetched first when possible), in a folder next to the repository's other work trees. A GitHub-only
- * repository is cloned with `gh` first; a GitLab project a host lists (RUN-19, the cloud runner) from the host's own
+ * repository is cloned with `gh` first; a repository of GitLab or Azure DevOps a host lists (RUN-19, the cloud runner) from the host's own
  * checkout, else with `git clone`. Never touches existing branches or folders.
  */
 
@@ -10,9 +10,11 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { CreateWorktreeRequest, CreateWorktreeResult, GitHubRepo } from '@nexgile/shared/protocol'
+import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { runGit, runGitResult } from '../git'
 import { commonGitDir, repoCommandDir, worktreeParentFor } from './discover'
-import { gitHubRepoLister, isValidGitHost, isValidNameWithOwner, isValidProjectPath, listedRepoKey } from './github'
+import { fillWorktreeSubmodules } from './worktree-submodules'
+import { gitHubRepoLister, isValidGitHost, isValidListedPath, isValidNameWithOwner, listedRepoKey } from './github'
 
 const FETCH_TIMEOUT_MS = 60_000
 /** What a host that lists its connected repositories answers for any other (RUN-03). */
@@ -74,7 +76,7 @@ function ghClone(nameWithOwner: string, target: string): Promise<{ ok: boolean; 
 }
 
 /**
- * RUN-19: a GitLab project cloned with Git itself (the host's credential helper answers for its address); the clone
+ * RUN-19: a repository of another host cloned with Git itself (the host's credential helper answers for its address); the clone
  * address comes from the host's lister, never from the client.
  */
 async function gitClone(cloneUrl: string, target: string): Promise<{ ok: boolean; message: string }> {
@@ -84,7 +86,7 @@ async function gitClone(cloneUrl: string, target: string): Promise<{ ok: boolean
   return { ok: result.ok, message: result.ok ? '' : gitReason(result.stderr) }
 }
 
-/** Whether an existing clone's `origin` is the repository asked for (on GitLab: its host and the whole path). */
+/** Whether an existing clone's `origin` is the repository asked for (on another host: its host and the whole path). */
 export function sameRepository(originUrl: string, nameWithOwner: string, host?: string): boolean {
   const url = originUrl.trim().toLowerCase().replace(/\.git$/, '').replace(/\/+$/, '')
   const name = nameWithOwner.toLowerCase()
@@ -95,7 +97,14 @@ export function sameRepository(originUrl: string, nameWithOwner: string, host?: 
   } catch {
     return false
   }
-  return parsed.host === host.toLowerCase() && (parsed.pathname === `/${name}` || parsed.pathname.endsWith(`/${name}`))
+  if (parsed.host !== host.toLowerCase()) return false
+  if (parsed.pathname === `/${name}` || parsed.pathname.endsWith(`/${name}`)) return true
+  // RPO-3.3: Azure DevOps' clone address holds `_git`, and its names are written with percent signs
+  try {
+    return azureAddressOf(decodeURIComponent(parsed.pathname))?.fullName.toLowerCase() === name
+  } catch {
+    return false
+  }
 }
 
 /** git's reason from its stderr: the `fatal:`/`error:` lines without the prefix, not its progress chatter. */
@@ -127,19 +136,19 @@ export async function createWorktree(
   if (request.cloneNameWithOwner) {
     const host = request.cloneHost?.trim().toLowerCase()
     const name = request.cloneNameWithOwner
-    // RUN-19: a GitLab project (a host's lister only) has a path of two or more segments and its host
-    if (host !== undefined ? !isValidGitHost(host) || !isValidProjectPath(name) : !isValidNameWithOwner(name)) {
+    // RUN-19: a repository of another host (a host's lister only) has a path of two or more segments and its host
+    if (host !== undefined ? !isValidGitHost(host) || !isValidListedPath(name) : !isValidNameWithOwner(name)) {
       throw new WorktreeError('Invalid repository name', 'invalid-repo')
     }
     // A host that lists its connected repositories (the cloud runner) clones only those
     const lister = gitHubRepoLister()
     if (host !== undefined && !lister) throw new WorktreeError(NOT_CONNECTED_MESSAGE, 'not-connected')
-    const wanted = listedRepoKey({ nameWithOwner: name, ...(host !== undefined ? { provider: 'gitlab' as const, host } : {}) })
+    const wanted = (host !== undefined ? `${host}/${name}` : name).toLowerCase()
     let checkout: string | undefined
     let cloneUrl: string | undefined
     if (lister) {
       const listed = await lister().catch(() => ({ repos: [] as GitHubRepo[], checkoutPaths: undefined, cloneUrls: undefined }))
-      if (!listed.repos.some(repo => listedRepoKey(repo) === wanted && (repo.provider === 'gitlab') === (host !== undefined))) {
+      if (!listed.repos.some(repo => listedRepoKey(repo) === wanted && (repo.provider !== undefined) === (host !== undefined))) {
         throw new WorktreeError(NOT_CONNECTED_MESSAGE, 'not-connected')
       }
       checkout = listed.checkoutPaths?.[wanted]
@@ -179,5 +188,6 @@ export async function createWorktree(
   if (parent) mkdirSync(parent, { recursive: true })
   const added = await runGitResult(dir, ['worktree', 'add', '-b', branch, path, base], FETCH_TIMEOUT_MS)
   if (!added.ok) throw new WorktreeError(gitReason(added.stderr) || 'git worktree add failed', 'git-failed')
+  await fillWorktreeSubmodules(path)
   return { path, branch, base, cloned }
 }

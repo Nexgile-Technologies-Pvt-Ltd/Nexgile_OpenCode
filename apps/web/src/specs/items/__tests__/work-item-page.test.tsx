@@ -6,10 +6,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
-import type { WorkItem, WorkItemComment } from '@nexgile/platform-client'
+import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkItemComment, type WorkItemTicket } from '@nexgile/platform-client'
 import { WorkItemView, type WorkItemViewProps } from '../WorkItemPage'
-import { historyWords, newTaskLineCount, parseAcceptance, parseLabels, reapply, sourceWords, taskOwned } from '../model'
+import { historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
+import { ticketMakeProblem, ticketProblemWords } from '../ticket'
 import { event, ME, OTHER, workItem } from './fixtures'
 
 const now = Date.parse('2026-12-01T12:00:00.000Z')
@@ -231,6 +232,120 @@ describe('the item page', () => {
   })
 })
 
+describe('JSY-2: an item that follows a ticket of Jira', () => {
+  const ticket = (over: Partial<WorkItemTicket> = {}): WorkItemTicket => ({ kind: 'jira', key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['title', 'purpose', 'status', 'assignee', 'priority', 'dueDate', 'labels'], sends: [], sending: false, problems: [], ...over })
+  const own = (over: Partial<WorkItemTicket> = {}, item: Parameters<typeof workItem>[0] = {}) => workItem({ taskRef: null, priority: 'urgent', dueDate: '2027-01-31', ...item, ticket: ticket(over) })
+  /** The fields with a control that can be used. */
+  const usable = (html: string) => [...html.matchAll(/<(?:select|input)[^>]*data-item-field="([^"]+)"[^>]*>/g)].filter(([control]) => !control.includes('disabled=""')).map(m => m[1]!)
+  const JIRA = ['assignee', 'dueDate', 'labels', 'priority', 'status', 'title']
+
+  test('what Jira sets cannot be changed and is described by the sentence, a link to the ticket; the rest can', () => {
+    const html = page({ item: own() })
+    const without = page({ item: workItem({ taskRef: null, priority: 'urgent', dueDate: '2027-01-31' }) })
+    const sentence = en('specs.workItems.ticket.setInJira', { key: 'SHOP-12' })
+    expect(sentence).toBe('Jira sets this field. Change it in SHOP-12.')
+    expect(usable(without).filter(field => !usable(html).includes(field)).sort()).toEqual(JIRA)
+    expect(usable(html)).toEqual(expect.arrayContaining(['type', 'startDate', 'parent']))
+    expect([...html.matchAll(/data-set-in-jira="([^"]+)"/g)].map(m => m[1]!).sort()).toEqual([...JIRA, 'purpose'].sort())
+    expect(textOf(html).split(sentence)).toHaveLength(JIRA.length + 2)
+    const described = [...html.matchAll(/aria-describedby="([^"]+-jira)"/g)].map(m => m[1]!)
+    expect(described).toHaveLength(JIRA.length - 1)
+    for (const by of described) expect(html).toContain(`<a id="${by}" href="https://fabrikam.atlassian.net/browse/SHOP-12"`)
+    expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
+    // no way around it: nobody assigns, cancels or restores what Jira decides
+    for (const way of ['data-item-assign-me', 'data-item-cancel', 'data-item-restore']) expect([way, html.includes(way)]).toEqual([way, false])
+    expect(without).toContain('data-item-assign-me')
+    expect(without).toContain('data-item-cancel')
+    expect(page({ item: own({}, { status: 'canceled' }) })).not.toContain('data-item-restore')
+  })
+
+  test('nothing is taken from a person when Jira sets no field', () => {
+    const html = page({ item: own({ sets: [] }) })
+    expect(usable(html)).toEqual(expect.arrayContaining(JIRA))
+    expect(html).not.toContain('data-set-in-jira')
+    expect(html).toContain('data-item-ticket="SHOP-12"')
+  })
+
+  test('the notice links to the ticket, says when Jira does not show it any more, and what could not be applied', () => {
+    const html = page({ item: own({ there: false, problems: [{ field: 'assignee', code: 'person_unknown', value: '<b>Ö. Yıldız</b>' }, { field: 'dueDate', code: 'due_before_start', value: '2027-01-02' }] }) })
+    expect(html).toMatch(/<a [^>]*href="https:\/\/fabrikam\.atlassian\.net\/browse\/SHOP-12" target="_blank" rel="noopener noreferrer nofollow"/)
+    expect(html).toContain('data-item-ticket-there="no"')
+    expect(textOf(html)).toContain(en('specs.workItems.ticket.gone', { key: 'SHOP-12' }))
+    expect(html).not.toContain('<b>Ö')
+    expect(textOf(html)).toContain('Jan 2, 2027')
+    expect([...html.matchAll(/data-item-ticket-problem="([^"]+)"/g)].map(m => m[1])).toEqual(['person_unknown', 'due_before_start'])
+    expect(page({ item: own({ url: 'javascript:alert(1)' }) })).not.toContain('javascript:')
+    expect(page()).not.toContain('data-item-ticket')
+  })
+
+  test('every problem has a sentence of its own', () => {
+    const said = WORK_ITEM_TICKET_PROBLEMS.map(code => {
+      const words = ticketProblemWords({ key: 'SHOP-12' }, { field: 'status', code, value: '2027-01-02' }, 'en', k => en(k))
+      return en(words.key, words.values)
+    })
+    expect(new Set(said).size).toBe(WORK_ITEM_TICKET_PROBLEMS.length)
+    for (const sentence of said) expect(sentence).not.toMatch(/^specs\.|\{\{/)
+  })
+
+  test('JSY-2.2: which fields go to the ticket, that nothing is sent at the moment, and Try again where something was refused', () => {
+    const refused = [{ field: 'status' as const, code: 'refused' as const, value: 'Only <b>the lead</b> can start work.' }]
+    const html = page({ item: own({ sets: ['priority'], sends: ['status', 'title'], sending: true, problems: refused }), onRetryTicket: noop })
+    expect(textOf(html)).toContain(en('specs.workItems.ticket.inStep', { key: 'SHOP-12' }))
+    expect(textOf(html)).toContain(en('specs.workItems.ticket.sends', { fields: 'Status and Title' }))
+    expect(textOf(html)).toContain('Status is not in SHOP-12. Jira says: “Only <b>the lead</b> can start work.”')
+    expect(html).not.toContain('<b>the lead')
+    expect(html).toContain('data-item-ticket-retry')
+    // the fields that go there can be changed here
+    expect(usable(html)).toEqual(expect.arrayContaining(['status', 'title']))
+    const without = (over: Partial<WorkItemTicket>, props: Partial<WorkItemViewProps> = {}) => page({ item: own({ sets: [], sends: ['status'], sending: true, problems: refused, ...over }), onRetryTicket: noop, ...props })
+    for (const [why, shown] of [
+      ['stopped', without({ sending: false })],
+      ['the switch', without({}, { ticketsSent: false })],
+      ['gone', without({ there: false })],
+      ['nothing refused', without({ problems: [] })],
+      ['not about what goes there', without({ problems: [{ field: 'priority', code: 'priority_unknown', value: 'P7' }] })],
+      ['who may not change it', without({}, { project: project({ allowed: ['project.view'] }) })],
+    ] as const) expect([why, shown.includes('data-item-ticket-retry')]).toEqual([why, false])
+    for (const html of [without({ sending: false }), without({}, { ticketsSent: false })]) expect(textOf(html)).toContain(en('specs.workItems.ticket.notSending'))
+    expect(textOf(without({}))).not.toContain(en('specs.workItems.ticket.notSending'))
+  })
+
+  test('JSY-2.2: what a status or a text that did not get there says, and a refusal without words', () => {
+    const say = (field: 'status' | 'purpose', code: WorkItemTicket['problems'][number]['code'], value: string | null) => {
+      const words = ticketProblemWords({ key: 'SHOP-12', sends: ['status', 'purpose'] }, { field, code, value }, 'en', k => en(k))
+      return en(words.key, words.values)
+    }
+    expect(say('status', 'no_status', 'in_review')).toContain('did not get the status In review,')
+    expect(say('status', 'refused', null)).toBe(en('specs.workItems.ticket.problem.refusedSilently', { field: 'Status', key: 'SHOP-12' }))
+    expect(say('purpose', 'text_left_out', null)).toContain('is not written over there: Purpose')
+    expect(say('purpose', 'text_left_out', null)).not.toBe(en('specs.workItems.ticket.problem.textLeftOut', { field: 'Purpose', key: 'SHOP-12' }))
+  })
+
+  test('JSY-2.2: a ticket is offered only for an item without one, to who may change it; why none was made is said', () => {
+    const makeTicket = <i data-make-ticket-here="" />
+    expect(page({ makeTicket })).toContain('data-make-ticket-here')
+    expect(page({ makeTicket, item: own() })).not.toContain('data-make-ticket-here')
+    expect(page({ makeTicket, project: project({ allowed: ['project.view'] }) })).not.toContain('data-make-ticket-here')
+    const failed = (details?: object, code = 'conflict') => {
+      const { key, values } = ticketMakeProblem(new PlatformApiError({ status: 409, code, message: 'no', details } as never), 'en')
+      return en(key, values)
+    }
+    expect(failed({ reason: 'refused', words: 'A title starts with a verb.' })).toBe('Jira did not make the ticket. It says: “A title starts with a verb.”')
+    const all = [failed({ reason: 'refused' }), ...['has_ticket', 'not_sending', 'too_many', 'not_answered', 'credential_refused', 'rights_missing'].map(reason => failed({ reason })), failed({ reason: 'being_made', until: '2026-12-01T12:10:00.000Z' }), failed(undefined, 'feature_disabled'), failed(undefined, 'forbidden')]
+    expect(new Set(all).size).toBe(all.length)
+    for (const sentence of all) expect(sentence).not.toMatch(/^(specs|web)\.|\{\{/)
+  })
+
+  test('a change of the ticket is in the history with its key; a refusal of the server is the same sentence', () => {
+    const html = page({ item: own(), events: [event({ field: 'priority', old: 'low', new: 'urgent', source: 'tracker', actorUserId: null, actorName: null, sourceRef: 'SHOP-12' })] })
+    expect(textOf(html)).toContain(en('specs.workItems.source.ticket', { key: 'SHOP-12' }))
+    expect(sourceWords({ source: 'tracker', sourceRef: null })).toEqual({ key: 'specs.workItems.source.tracker', values: {} })
+    const refused = (details?: object) => workItemProblem(new PlatformApiError({ status: 409, code: 'set_in_tracker', message: 'no', details } as never))
+    expect(refused({ key: 'SHOP-12' })).toEqual({ key: 'specs.workItems.ticket.setInJira', values: { key: 'SHOP-12' } })
+    expect(en(refused().key)).not.toStartWith('specs.')
+  })
+})
+
 describe('the model', () => {
   test("HND-01: a source's words name the MCP client when it is known, and only for source mcp", () => {
     expect(sourceWords({ source: 'mcp', sourceRef: 'Claude Code' })).toEqual({ key: 'specs.workItems.source.mcpClient', values: { client: 'Claude Code' } })
@@ -242,8 +357,19 @@ describe('the model', () => {
 
   test('new task lines: no key, a malformed key, an unknown key and a second use of a key count', () => {
     const known = new Set(['NEX-1', 'NEX-2'])
-    expect(newTaskLineCount([{ id: '1', itemKey: 'NEX-1' }, { id: '2', itemKey: 'NEX-2' }], known)).toBe(0)
-    expect(newTaskLineCount([{ id: '1', itemKey: 'NEX-1' }, { id: '2', itemKey: 'NEX-1' }, { id: '3', itemKey: null }, { id: '4', itemKey: 'nope' }, { id: '5', itemKey: 'NEX-9' }], known)).toBe(4)
+    const lines = (...keys: Array<string | null>) => keys.map((itemKey, i) => ({ id: String(i + 1), itemKey, parentId: null, requirements: [] as string[] }))
+    expect(newTaskLines(lines('NEX-1', 'NEX-2'), known)).toEqual({ count: 0, notNow: 0 })
+    expect(newTaskLines(lines('NEX-1', 'NEX-1', null, 'nope', 'NEX-9'), known)).toEqual({ count: 4, notNow: 0 })
+  })
+
+  test('new task lines: those only for requirements that are "not now" are counted apart (SCP-11)', () => {
+    const line = (id: string, requirements: string[], itemKey: string | null = null, parentId: string | null = null) => ({ id, itemKey, parentId, requirements })
+    const notNow = { ids: new Set(['2']), slug: 'cart' }
+    expect(newTaskLines([line('1', ['1.1']), line('2', ['2.1', 'cart:2.2']), line('3', ['1.1', '2.1']), line('4', ['other:2.1'])], new Set(), notNow)).toEqual({ count: 3, notNow: 1 })
+    // one that has an item keeps it, and one without a requirement is for everything
+    expect(newTaskLines([line('1', ['2.1'], 'NEX-1'), line('2', [])], new Set(['NEX-1']), notNow)).toEqual({ count: 1, notNow: 0 })
+    // a task that has only such tasks under it goes with them
+    expect(newTaskLines([line('1', []), line('1.1', ['2.1'], null, '1')], new Set(), notNow)).toEqual({ count: 0, notNow: 2 })
   })
 
   test('the change sent again after a conflict carries the current version and only the fields the person changed', () => {
@@ -258,6 +384,10 @@ describe('the model', () => {
   test('a dependency and a pull request in history are named', () => {
     const t = (k: string) => en(k)
     expect(historyWords({ field: 'dependencies', old: null, new: { waitsFor: 'NEX-1', origin: 'tasks' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Dependencies', value: 'NEX-1' } })
+    // JSY-2.2: what was changed in Jira and put right
+    expect(historyWords({ field: 'putRight', old: { field: 'status', value: 'Done' }, new: { field: 'status', value: 'In Progress' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.putRight', values: { field: 'Status', from: 'Done', to: 'In Progress' } })
+    expect(historyWords({ field: 'putRight', old: { field: 'priority', value: null }, new: { field: 'priority', value: 'high' } }, t, () => null).values).toEqual({ field: 'Priority', from: 'empty', to: 'High' })
+    expect(historyWords({ field: 'putRight', old: { field: 'purpose', value: null }, new: { field: 'purpose', value: null } }, t, () => null)).toEqual({ key: 'specs.workItems.history.putRightText', values: { field: 'Purpose' } })
     expect(historyWords({ field: 'links', old: { kind: 'pull_request', repo: 'acme/app', number: 7 }, new: null }, t, () => null).values.value).toBe('acme/app#7')
     expect(historyWords({ field: 'links', old: null, new: { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Links', value: 'https://example.atlassian.net/browse/ABC-1' } })
   })

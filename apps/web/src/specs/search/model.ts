@@ -72,15 +72,15 @@ export function searchProblem(error: unknown): SpecsProblem {
 
 export type SearchGroups = Record<SpecsSearchObjectType, SpecsSearchResult[]>
 
-/** The results by kind (documents, comments, work items, test cases), each kind in the order the search ranked them. */
+/** The results by kind (documents, comments, work items, test cases, open points), each kind in the order the search ranked them. */
 export function groupResults(items: readonly SpecsSearchResult[]): SearchGroups {
-  const groups: SearchGroups = { document: [], comment: [], work_item: [], test_case: [] }
+  const groups: SearchGroups = { document: [], comment: [], work_item: [], test_case: [], open_point: [] }
   for (const item of items) groups[item.objectType].push(item)
   return groups
 }
 
 /** The kinds in the order the page shows their groups. */
-export const SEARCH_KINDS: readonly SpecsSearchObjectType[] = ['document', 'comment', 'work_item', 'test_case']
+export const SEARCH_KINDS: readonly SpecsSearchObjectType[] = ['document', 'comment', 'work_item', 'test_case', 'open_point']
 
 /** Each kind's name on a result, and its group's heading on the page. */
 export const KIND_KEYS: Readonly<Record<SpecsSearchObjectType, string>> = {
@@ -88,6 +88,7 @@ export const KIND_KEYS: Readonly<Record<SpecsSearchObjectType, string>> = {
   comment: 'specs.search.kinds.comment',
   work_item: 'specs.search.kinds.workItem',
   test_case: 'specs.search.kinds.testCase',
+  open_point: 'specs.search.kinds.openPoint',
 }
 
 export const GROUP_KEYS: Readonly<Record<SpecsSearchObjectType, string>> = {
@@ -95,14 +96,16 @@ export const GROUP_KEYS: Readonly<Record<SpecsSearchObjectType, string>> = {
   comment: 'specs.search.groups.comments',
   work_item: 'specs.search.groups.items',
   test_case: 'specs.search.groups.tests',
+  open_point: 'specs.search.groups.openPoints',
+}
+
+/** The filter words of `words` whose kind of result is there: `in:tests` and `in:points` go with their switches. */
+export function wordsOf<T extends string | { token: string }>(words: readonly T[], on: { tests: boolean; openPoints: boolean }): T[] {
+  const off = new Set([...(on.tests ? [] : ['in:tests']), ...(on.openPoints ? [] : ['in:points'])])
+  return words.filter(word => !off.has(typeof word === 'string' ? word : word.token))
 }
 
 /** Ctrl+Shift+F (Cmd+Shift+F on macOS): the cursor to the search box from anywhere in Specs. */
-/** The filter words of `words` that are about test cases, left out while `specs.tests` is off. */
-export function withoutTests<T extends string | { token: string }>(words: readonly T[], testsOn: boolean): T[] {
-  return testsOn ? [...words] : words.filter(word => (typeof word === 'string' ? word : word.token) !== 'in:tests')
-}
-
 export function isSearchShortcut(event: Pick<KeyboardEvent, 'code' | 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>, mac: boolean): boolean {
   const primary = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
   return primary && event.shiftKey && !event.altKey && (event.code === 'KeyF' || event.key.toLowerCase() === 'f')
@@ -115,15 +118,16 @@ export function searchShortcutLabel(mac: boolean): string {
 
 // ---- filter chips ----
 
-/** The filter words the page's help shows: syntax, the same in every language. `in:tests` only while test cases are on (`specs.tests`). */
-export const FILTER_SYNTAX = ['in:documents', 'in:comments', 'in:items', 'in:tests', 'project:KEY', 'spec:name', 'kind:design', 'status:in_progress', 'assignee:me', 'is:open', 'is:resolved'] as const
+/** The filter words the page's help shows: syntax, the same in every language. `wordsOf` leaves out those that are switched off. */
+export const FILTER_SYNTAX = ['in:documents', 'in:comments', 'in:items', 'in:tests', 'in:points', 'project:KEY', 'spec:name', 'kind:design', 'status:in_progress', 'assignee:me', 'is:open', 'is:resolved'] as const
 
-/** The chips the page always offers, each one filter word (`in:tests` only while test cases are on). */
+/** The chips the page always offers, each one filter word (those of `wordsOf`). */
 export const FILTER_CHIPS = [
   { token: 'in:documents', key: 'specs.search.filters.inDocuments' },
   { token: 'in:comments', key: 'specs.search.filters.inComments' },
   { token: 'in:items', key: 'specs.search.filters.inItems' },
   { token: 'in:tests', key: 'specs.search.filters.inTests' },
+  { token: 'in:points', key: 'specs.search.filters.inPoints' },
   { token: 'is:open', key: 'specs.search.filters.isOpen' },
   { token: 'is:resolved', key: 'specs.search.filters.isResolved' },
   { token: 'assignee:me', key: 'specs.search.filters.assigneeMe' },
@@ -155,7 +159,7 @@ function filterOf(word: string): string | null {
 
 /** The filters of a query as canonical words: `in:documents`, `project:NEX`, `status:in_progress`, ... */
 export function filterTokens(filters: SpecsSearchFilters): string[] {
-  const IN: Record<SpecsSearchObjectType, string> = { document: 'in:documents', comment: 'in:comments', work_item: 'in:items', test_case: 'in:tests' }
+  const IN: Record<SpecsSearchObjectType, string> = { document: 'in:documents', comment: 'in:comments', work_item: 'in:items', test_case: 'in:tests', open_point: 'in:points' }
   return [
     ...(filters.types ?? []).map(type => IN[type]),
     ...(filters.projectKeys ?? []).map(key => `project:${key}`),
@@ -180,9 +184,9 @@ export function toggleFilter(q: string, token: string): string {
   return [...words, token].join(' ')
 }
 
-/** Where a result is, below its title: a section's heading path, an item's or a test case's key, a comment's document. */
+/** Where a result is, below its title: a section's heading path, the key of an item, a test case or an open point, a comment's document. */
 export function resultPlace(result: SpecsSearchResult): string {
-  if (result.objectType === 'work_item' || result.objectType === 'test_case') return result.anchor.key ?? ''
+  if (result.objectType !== 'document' && result.objectType !== 'comment') return result.anchor.key ?? ''
   if (result.objectType === 'document') return result.headingPath ?? ''
   return result.title
 }

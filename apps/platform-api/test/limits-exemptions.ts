@@ -116,6 +116,63 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'minute per person; specs.project.view and the chat\'s owner.',
   },
   {
+    route: 'specs.releases.export',
+    bound: 'exports',
+    reason:
+      'The ZIP of one release\'s documents as they were approved, not OPS-07\'s data export: texts the person already reads on ' +
+      'the release\'s page (never members, comments or activity), audited (specs.release.exported). 10 a minute per person; ' +
+      'releases.read.',
+  },
+  {
+    route: 'specs.comparisons.export',
+    bound: 'exports',
+    reason:
+      'RPO-16\'s Markdown file of one comparison of systems, not OPS-07\'s data export: what the person already sees on the ' +
+      'page, of at most nine features, built in one short transaction and audited (specs.feature_comparison.changed). 600 a minute ' +
+      'per person, as every read of a comparison; specs.project.view on every project in it.',
+  },
+  {
+    route: 'specs.changeRequests.export',
+    bound: 'exports',
+    reason:
+      'SCP-3\'s CSV of a project\'s change requests, not OPS-07\'s data export: what the person already sees on the page, at ' +
+      'most 10,000 rows, built in one short transaction and audited (specs.change_request.exported). 10 a minute per person; ' +
+      'specs.project.view.',
+  },
+  {
+    route: 'specs.urgentFixes.export',
+    bound: 'exports',
+    reason:
+      'IMP-5\'s CSV of one quarter\'s urgent fixes of a project, not OPS-07\'s data export: what the person already sees on the ' +
+      'page, built in one short transaction and audited (specs.urgent_fix.exported). 10 a minute per person; ' +
+      'specs.project.view.',
+  },
+  {
+    route: 'specs.parity.export',
+    bound: 'exports',
+    reason:
+      'RPL-1\'s CSV of one parity plan (names, rules, decisions with their reasons, people and days), not OPS-07\'s data ' +
+      'export: what the person already sees on the page, without the rules\' words of an old project they may not read, at ' +
+      'most 20,000 rows, built in one short transaction and audited (specs.parity.exported). 10 a minute per person; ' +
+      'specs.document.read.',
+  },
+  {
+    route: 'specs.programmeReleases.export',
+    bound: 'exports',
+    reason:
+      'SGN-4.2\'s CSV of one release of a programme (a row for each of its projects), not OPS-07\'s data export: what ' +
+      'the person already sees on the release\'s page. 10 a minute per person; specs.project.view.',
+  },
+  {
+    route: 'specs.places.export',
+    bound: 'exports',
+    reason:
+      'RPL-7\'s CSV of the places of one project (a row for each feature, a column for each place, the state in each cell), ' +
+      'not OPS-07\'s data export: what the page shows the person already, with the names of the places only when they ask for ' +
+      'them and have a role on the project, at most 300 places, built in one short transaction and audited ' +
+      '(specs.places.exported). 10 a minute per person; specs.document.read.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:
@@ -123,6 +180,24 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'with a ticket of specs.collab.ticket (60 a minute per person, valid 60 s, bound to the session that asked for it). ' +
       'An upgrade without a valid ticket costs one indexed lookup of its hash and closes with 4401; open connections are ' +
       'capped per document and per person, and messages per connection (SPECS_COLLAB_*).',
+  },
+  {
+    route: 'specs.codeImports.git.refs',
+    bound: 'public',
+    reason:
+      'What a runner\'s Git asks of an imported database (DBR-1.2): public only because no person calls it. Without a token the ' +
+      'platform signed for one workspace (an hour long) it answers 401 after a check of the signature, before it reads anything. ' +
+      'The runners of a deployment share a few addresses, and a workspace asks for each import of its project when it starts and ' +
+      'when there is a newer version: 60 a minute would stop the clones of a busy morning. 600 a minute per address.',
+  },
+  {
+    route: 'specs.codeImports.git.fetch',
+    bound: 'public',
+    reason:
+      'What a runner\'s Git asks of an imported database (DBR-1.2): public only because no person calls it. Without a token the ' +
+      'platform signed for one workspace (an hour long) it answers 401 after a check of the signature, before it reads anything. ' +
+      'The runners of a deployment share a few addresses, and a workspace asks for each import of its project when it starts and ' +
+      'when there is a newer version: 60 a minute would stop the clones of a busy morning. 600 a minute per address.',
   },
   {
     route: 'workspaces.rpc',

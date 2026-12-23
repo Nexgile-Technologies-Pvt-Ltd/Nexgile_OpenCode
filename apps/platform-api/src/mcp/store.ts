@@ -7,16 +7,17 @@
  * and sees only that organisation (`onlyOrgId`). An Ask the agent turn's token knows its turn (AGT-2, `agentTurn`), a test
  * agent turn's its agent run and execution (TST-4, `testTurn`).
  */
-import type { Db } from '@nexgile/db'
+import type { Db, Tx } from '@nexgile/db'
 import type { AgentPromptToolPolicy, OrgRole } from '@nexgile/platform-client'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
-import { agentChatTurnOfToken, testAgentTurnOfToken } from '../modules/oauth/store.ts'
+import { agentChatTurnOfToken, agentJobOfToken, testAgentTurnOfToken } from '../modules/oauth/store.ts'
 import { hashCredential, isCredential } from '../modules/oauth/tokens.ts'
 import type { McpClientInfo, McpPrincipal } from './actor.ts'
 import type { AgentTurnRef, AutomationTurnRef } from './agent-turn.ts'
 import type { TestTurnRef } from './test-turn.ts'
 import { heldCallMessage, holdAutomationCall } from '../automations/pending-calls.ts'
-import type { HeldCallAnswer } from './tools/define.ts'
+import { recoveryTurnOf } from '../specs/recovery/work-store.ts'
+import type { AgentJobRef, HeldCallAnswer } from './tools/define.ts'
 
 /**
  * The key of `oauth_grants.last_client_info` (HND-06 keeps `userAgent` there too) and of
@@ -34,8 +35,15 @@ export interface McpOrganisation {
   id: string
   slug: string
   name: string
+  /** `viewer`, the lowest, where the person is only a guest of projects (SGN-10): `inOrg` of tools/lookup.ts decides what that is. */
   role: OrgRole
 }
+
+/** Where a person has something: the organisations they are a member of, and those with a project they have a role on as a guest. */
+const ORGS_OF = (tx: Tx, userId: string) => tx.fragment`(
+  select m.org_id, m.role from memberships m where m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now())
+  union all
+  select distinct g.org_id, 'viewer' from guest_role_projects() g where not exists (select 1 from memberships m where m.org_id = g.org_id and m.user_id = ${userId}))`
 
 /** What the endpoint reads and writes besides the SPC services; tests pass their own. */
 export interface McpStore {
@@ -59,6 +67,8 @@ export interface McpStore {
    * execution), or null (absent: none). A token whose agent run is gone has none.
    */
   testTurn?(accessToken: string): Promise<TestTurnRef | null>
+  /** TRC-8: the agent job a `nexgile-specs-agent` access token was issued for, or null (absent: none). */
+  agentJob?(accessToken: string): Promise<AgentJobRef | null>
   /**
    * GRN-7: whether an Ask the agent turn is a Plan first one (its answer's `plan_only`): read only when such a turn's
    * read-only token calls a write tool, to answer `insufficient_scope` (absent: never).
@@ -90,24 +100,29 @@ interface AutomationTurnRow {
 /**
  * AUTO-1: the automation run of a turn, when the turn is the one an `agent_prompt` run started in its chat
  * (`automation_message_id`); null for a person's turn. The run's tools, status and chain depth come with it; a run or
- * automation deleted meanwhile leaves `runStatus` null (the turn calls nothing).
+ * automation deleted meanwhile leaves `runStatus` null (the turn calls nothing). With it, whether the person of the chat
+ * has a role on a part of its project only (SGN-7), or is a guest of the organisation (SGN-10).
  */
-async function automationOfTurn(db: Db, turn: AgentTurnRef): Promise<AutomationTurnRef | null> {
+async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: AutomationTurnRef | null; areas: boolean }> {
   const rows = await db.withOrg(
     turn.orgId,
-    (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow>`
+    (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow & { automated: boolean; areas: boolean }>`
       select a.id as "automationId", a.name, r.id as "runId", r.status as "runStatus", r.chain_depth as "chainDepth",
-             r.effective_permissions->'agentTools' as tools, r.test
+             r.effective_permissions->'agentTools' as tools, r.test,
+             coalesce(c.automation_message_id = ${turn.messageId}, false) as automated,
+             exists (select 1 from area_projects_of(c.user_id) p where p.project_id = c.project_id)
+               or exists (select 1 from guest_projects(c.user_id) g where g.project_id = c.project_id) as areas
       from spec_agent_chats c
       left join automation_runs r on r.org_id = c.org_id and r.id = c.automation_run_id
       left join automations a on a.org_id = c.org_id and a.id = c.automation_id
-      where c.org_id = ${tx.orgId} and c.id = ${turn.chatId} and c.automation_message_id = ${turn.messageId}`,
+      where c.org_id = ${tx.orgId} and c.id = ${turn.chatId}`,
     { name: 'mcp.agent_turn.automation' },
   )
   const r = rows[0]
-  if (!r) return null
+  const areas = r?.areas === true
+  if (!r?.automated) return { automation: null, areas }
   const live = r.automationId !== null && r.runId !== null && r.name !== null
-  return {
+  const automation: AutomationTurnRef = {
     automationId: r.automationId ?? '',
     name: r.name ?? '',
     runId: r.runId ?? '',
@@ -116,6 +131,7 @@ async function automationOfTurn(db: Db, turn: AgentTurnRef): Promise<AutomationT
     tools: r.tools && typeof r.tools === 'object' ? r.tools : {},
     ...(r.test ? { test: true } : {}),
   }
+  return { automation, areas }
 }
 
 export function dbMcpStore(db: Db): McpStore {
@@ -172,8 +188,8 @@ export function dbMcpStore(db: Db): McpStore {
           if (!user) return null
           const organisations = await tx.sql<{ id: string; slug: string; name: string }>`
             select o.id, o.slug, o.name
-            from memberships m join organizations o on o.id = m.org_id
-            where m.user_id = ${userId} and o.deleted_at is null and (${onlyOrgId}::uuid is null or o.id = ${onlyOrgId}::uuid)
+            from ${ORGS_OF(tx, userId)} m join organizations o on o.id = m.org_id
+            where o.deleted_at is null and (${onlyOrgId}::uuid is null or o.id = ${onlyOrgId}::uuid)
             order by o.name, o.id
             limit ${limit}`
           return { user: { id: user.id, email: user.email, name: user.name }, organisations: organisations.map((o) => ({ id: o.id, slug: o.slug, name: o.name })) }
@@ -184,8 +200,11 @@ export function dbMcpStore(db: Db): McpStore {
     async agentTurn(accessToken) {
       const turn = isCredential(accessToken, 'access') ? await agentChatTurnOfToken(db, hashCredential(accessToken)) : null
       if (!turn) return null
-      const automation = await automationOfTurn(db, turn)
-      return automation ? { ...turn, automation } : turn
+      const { automation, areas } = await detailsOfTurn(db, turn)
+      const bound = { ...turn, ...(areas ? { areas: true as const } : {}) }
+      if (automation) return { ...bound, automation }
+      const recovery = await db.withOrg(turn.orgId, (tx) => recoveryTurnOf(tx, turn.messageId), { name: 'mcp.agent_turn.recovery' })
+      return recovery ? { ...bound, recovery } : bound
     },
     async testTurn(accessToken) {
       const bound = isCredential(accessToken, 'access') ? await testAgentTurnOfToken(db, hashCredential(accessToken)) : null
@@ -200,6 +219,9 @@ export function dbMcpStore(db: Db): McpStore {
         { name: 'mcp.test_turn' },
       )
       return row ? { orgId: bound.orgId, projectId: row.projectId, agentRunId: bound.agentRunId, testRunId: row.runId, executionId: bound.executionId } : null
+    },
+    async agentJob(accessToken) {
+      return isCredential(accessToken, 'access') ? agentJobOfToken(db, hashCredential(accessToken)) : null
     },
     async turnPlanOnly(turn) {
       const rows = await db.withOrg(
@@ -220,8 +242,8 @@ export function dbMcpStore(db: Db): McpStore {
         userId,
         (tx) => tx.sql<McpOrganisation>`
           select o.id, o.slug, o.name, m.role
-          from memberships m join organizations o on o.id = m.org_id
-          where m.user_id = ${userId} and o.deleted_at is null and (${onlyOrgId}::uuid is null or o.id = ${onlyOrgId}::uuid)
+          from ${ORGS_OF(tx, userId)} m join organizations o on o.id = m.org_id
+          where o.deleted_at is null and (${onlyOrgId}::uuid is null or o.id = ${onlyOrgId}::uuid)
           order by o.name, o.id
           limit ${limit}`,
         { name: 'mcp.organisations' },

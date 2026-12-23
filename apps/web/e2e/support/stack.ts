@@ -32,6 +32,12 @@ export interface StackUrls {
   objectStorage: string
   /** WEB-16's fake OAuth MCP server, `http://127.0.0.1:4130`. */
   fakeOauthMcp: string
+  /** SRC-2's made-up Microsoft and Confluences, `http://127.0.0.1:4140` (its `/_dev/*` routes); tests call it, pages never do. */
+  fakeDocuments: string
+  /** RPO-3's made-up Azure DevOps and its Microsoft sign-in, `http://127.0.0.1:4141` (its `/_dev/*` routes); tests call it, pages never do. */
+  fakeAzureDevOps: string
+  /** RPO-4's made-up Bitbucket Cloud, `http://127.0.0.1:4142` (its `/_dev/*` routes); tests call it, pages never do. */
+  fakeBitbucket: string
   /** Mailpit's web UI and API (the stack's email inbox, WEB-15), `http://127.0.0.1:8025`; tests read it, pages never do. */
   mail: string
   /**
@@ -58,6 +64,9 @@ export const STACK_VARIABLES: ReadonlyArray<{ key: keyof StackUrls; env: string;
   },
   { key: 'objectStorage', env: 'NEXGILE_E2E_OBJECT_STORAGE_URL', fallback: e => e.OBJECT_STORAGE_PUBLIC_ENDPOINT || `http://127.0.0.1:${port(e, 'NEXGILE_DEV_S3_PORT', 9500)}` },
   { key: 'fakeOauthMcp', env: 'NEXGILE_E2E_FAKE_OAUTH_MCP_URL', fallback: e => `http://127.0.0.1:${port(e, 'NEXGILE_DEV_OAUTH_MCP_PORT', 4130)}` },
+  { key: 'fakeDocuments', env: 'NEXGILE_E2E_FAKE_DOCUMENTS_URL', fallback: e => `http://127.0.0.1:${port(e, 'NEXGILE_DEV_DOCUMENTS_PORT', 4140)}` },
+  { key: 'fakeAzureDevOps', env: 'NEXGILE_E2E_FAKE_AZURE_DEVOPS_URL', fallback: e => `http://127.0.0.1:${port(e, 'NEXGILE_DEV_AZURE_DEVOPS_PORT', 4141)}` },
+  { key: 'fakeBitbucket', env: 'NEXGILE_E2E_FAKE_BITBUCKET_URL', fallback: e => `http://127.0.0.1:${port(e, 'NEXGILE_DEV_BITBUCKET_PORT', 4142)}` },
   { key: 'mail', env: 'NEXGILE_E2E_MAIL_URL', fallback: e => `http://127.0.0.1:${port(e, 'NEXGILE_DEV_MAIL_UI_PORT', 8025)}` },
   // `localhost`: the name the fake's certificate holds and the address platform-api's connection stores
   { key: 'fakeGitlab', env: 'NEXGILE_E2E_FAKE_GITLAB_URL', fallback: e => `https://localhost:${port(e, 'NEXGILE_DEV_GITLAB_PORT', 4111)}` },

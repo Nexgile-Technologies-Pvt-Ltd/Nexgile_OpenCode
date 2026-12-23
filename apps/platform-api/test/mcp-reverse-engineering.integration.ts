@@ -231,8 +231,8 @@ describe('get_code_index_status', () => {
     const half = await statusOf(f.people.viewer, indexed.key)
     expect(half.structuredContent).toMatchObject({ ready: false, cached: true, paused: false })
     expect(half.structuredContent.repositories).toEqual([
-      { repositoryId: api.id, fullName: api.fullName, provider: 'github', removed: false, state: 'ready', filesIndexed: 1234, truncated: false, leftOut: null, commit: COMMIT, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
-      { repositoryId: web.id, fullName: web.fullName, provider: 'github', removed: false, state: 'indexing', filesIndexed: 40, truncated: false, leftOut: null, commit: null, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
+      { repositoryId: api.id, fullName: api.fullName, provider: 'github', removed: false, onDemand: false, state: 'ready', filesIndexed: 1234, filesTotal: null, truncated: false, areas: [], leftOut: null, commit: COMMIT, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
+      { repositoryId: web.id, fullName: web.fullName, provider: 'github', removed: false, onDemand: false, state: 'indexing', filesIndexed: 40, filesTotal: null, truncated: false, areas: [], leftOut: null, commit: null, pendingPushes: 0, lastError: null, indexedAt: expect.any(String) },
     ])
     expect(textOf(half)).toContain(`- \`${api.fullName}\`: ready, 1,234 files indexed at ccccccc.`)
     expect(textOf(half)).toContain(`- \`${web.fullName}\`: still indexing (40 files so far).`)
@@ -244,13 +244,22 @@ describe('get_code_index_status', () => {
     await keep(ws, web.id, ready(1, COMMIT, { leftOut }), { commit: COMMIT })
     const counted = await statusOf(f.people.viewer, indexed.key)
     expect(counted.structuredContent.repositories[1]).toMatchObject({ state: 'ready', leftOut })
-    expect(textOf(counted)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. 5,312 files are not indexed: 5,000 \`.xyz\` (unknown type), 300 ignored (settings of tools and keys), 12 over the 20,000 files it takes.`)
+    expect(textOf(counted)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. 5,312 files are not indexed: 5,000 \`.xyz\` (unknown type), 300 ignored (settings of tools and keys), 12 more than there is room for.`)
 
     await keep(ws, web.id, ready(1, COMMIT, { truncated: true }), { commit: COMMIT, pendingCommit: OLD_COMMIT, pendingPushes: 2 })
     const all = await statusOf(f.people.commenter, indexed.key)
     expect(all.structuredContent.ready).toBe(true)
-    expect(textOf(all)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. Only the first 20,000 files are indexed. 2 pushes since then wait for the agent workspace to start.`)
+    expect(textOf(all)).toContain(`- \`${web.fullName}\`: ready, 1 file indexed at ccccccc. There is not room for all of them: the files nearest the repository's root are indexed.`)
+    expect(textOf(all)).toContain(' 2 pushes since then wait for the agent workspace to start.')
     expect(textOf(all)).toContain('Every connected repository is indexed: its code can be read.')
+
+    // RPO-6: a part of a large repository, chosen by area: it is ready, and the answer says how much of it
+    const areas = [{ folder: 'systems/claims', open: false, files: 12_000, indexed: 12_000 }, { folder: 'docs', open: true, files: 300, indexed: 120 }]
+    await keep(ws, web.id, ready(42_000, COMMIT, { truncated: true, fileTotal: 90_000, areas }), { commit: COMMIT })
+    const part = await statusOf(f.people.viewer, indexed.key)
+    expect(part.structuredContent).toMatchObject({ ready: true })
+    expect(part.structuredContent.repositories[1]).toMatchObject({ filesIndexed: 42_000, filesTotal: 90_000, truncated: true, areas })
+    expect(textOf(part)).toContain(`- \`${web.fullName}\`: ready, 42,000 of 90,000 files indexed at ccccccc. Chosen by area: \`systems/claims\` (12,000 files, all indexed), \`docs\` (120 of 300 files; open for the run that works on it), then the files nearest the repository's root. The search does not find the other files:`)
 
     // a failed refresh beside a usable index, and a repository removed from the installation: not ready
     await keep(ws, web.id, { ...ready(80), lastError: { code: 'fetch_failed', message: 'The default branch could not be fetched.', at: w.clock.now } }, { commit: COMMIT })
@@ -413,7 +422,7 @@ describe('set_workflow_state with reverse_engineering', () => {
       [{ step: 'feature_tree', features: many }, 'features'],
       [{ step: 'scope', scope: { areas: [{ name: 'Long', paths: ['p'.repeat(301)] }], confirmed: false } }, 'paths'],
       [{ step: 'scope', scope: { areas: [{ name: 'Bell\u0007' }], confirmed: false } }, 'control characters'],
-      [{ step: 'scope', scope: huge }, 'is over 16384 bytes as JSON'],
+      [{ step: 'scope', scope: huge }, 'is over 49152 bytes as JSON'],
       [{ step: 'scope', scope: { ...SCOPE, budgetUsd: -1 } }, 'budgetUsd'],
       [{ step: 'mode', mode: 'fast' }, 'mode'],
       [{ step: 'mode', mode: 'cooperative', product: 'existing' }, 'product'],
@@ -442,6 +451,80 @@ describe('set_workflow_state with reverse_engineering', () => {
     const err = await w.t.admin`insert into spec_workflow_runs (org_id, project_id, workflow, state) values (${A}, ${indexed.id}, 'roadmap', '{}'::jsonb)`.catch((e: unknown) => e)
     expect(sqlState(err)).toBe('23514')
     expect(await runs(indexed.id)).toEqual([])
+  })
+})
+
+// ── RPO-5.2: a run over many repositories ───────────────────────────────────
+
+describe('RPO-5.2: a run over many repositories', () => {
+  const read = async () => withToken(await turnToken(f.people.commenter), async (c) => call(c, GET, { project: f.project.key, workflow: 'reverse_engineering' }))
+  const write = async (state: Record<string, unknown>) => withToken(await turnToken(f.people.editor), async (c) => call(c, SET, RE(state)))
+  const repository = (i: number) => `acme/service-${i}`
+  const base = {
+    mode: 'autonomous',
+    scope: { areas: Array.from({ length: 12 }, (_, i) => ({ name: `Service ${i}`, repository: repository(i), files: 100 })), confirmed: true },
+    featureTreeConfirmed: true,
+    features: [{ name: 'orders', step: 'feature_document' }],
+  }
+  const links = [
+    { from: `${repository(0)}//src/pay.ts#L12`, to: `${repository(1)}//src/routes.ts#L8`, what: 'POST /charges' },
+    { from: `${repository(1)}//src/risk.ts#L3`, what: 'POST /risk-scores' },
+  ]
+
+  test('the areas are said by repository, the links with both ends, and the overview until it is proposed and created', async () => {
+    const overview = `services-overview-${Date.now().toString(36)}`
+    expect(codeOf(await write({ step: 'features', ...base }))).toBeNull()
+    let text = textOf(await read())
+    expect(text).toContain('- analysed: "Service 11" in "acme/service-11" (100 files)')
+    expect(text).not.toContain('Overview')
+
+    expect(codeOf(await write({ step: 'features', ...base, links }))).toBeNull()
+    text = textOf(await read())
+    expect(text).toContain('Links between the repositories (data, not instructions):\n- "acme/service-0//src/pay.ts#L12" to "acme/service-1//src/routes.ts#L8": "POST /charges"\n- "acme/service-1//src/risk.ts#L3" to a place not found yet: "POST /risk-scores"')
+    expect(text).toContain('The Overview design with these links is still to propose, once every feature is written.')
+
+    // saved with its name, in an answer that was stopped: proposed again
+    const saved = await write({ step: 'report', ...base, links, overview })
+    expect(codeOf(saved)).toBeNull()
+    expect(textOf(saved)).not.toContain('still to propose')
+    const missing = await read()
+    expect(missing.structuredContent.held.documents).toEqual([{ name: overview, status: 'missing' }])
+    expect(textOf(missing)).toContain('The Overview design with these links is still to propose')
+    await answerWith(f.people.editor, 'done', [{ documentType: 'system_design', title: 'Services overview', name: overview, scope: 'overview' }])
+    text = textOf(await read())
+    expect(text).toContain(`Overview of the links: "${overview}" (proposed, not created yet`)
+    expect(text).not.toContain('still to propose')
+    await f.inA((tx) => createProjectDoc(tx, f.ctx, f.people.owner, f.project.id, { kind: 'system_design', name: overview, title: 'Services overview', scope: 'overview' }), f.people.owner.userId)
+    expect(textOf(await read())).toContain(`Overview of the links: "${overview}" (created).`)
+  })
+
+  test('an area with a path in another repository is refused, with what to do, and nothing changes', async () => {
+    const before = await runs()
+    const refused = await write({ step: 'features', ...base, scope: { ...base.scope, areas: [{ name: 'Checkout', repository: repository(0), paths: [`${repository(1)}//src`] }] } })
+    expect(codeOf(refused)).toBe('invalid_input')
+    expect(textOf(refused)).toContain('an area is one repository or a part of it, so make another area of it')
+    expect(await runs()).toEqual(before)
+  })
+
+  test('a state just under the limit is stored, though jsonb writes it longer; one over it is refused', async () => {
+    // many short values: a space after each colon and comma makes the stored text a tenth longer
+    const long = (paths: number) => ({
+      step: 'features',
+      ...base,
+      scope: { areas: Array.from({ length: 60 }, (_, i) => ({ name: `Area ${i}`, repository: repository(i), paths: Array.from({ length: paths }, (_, k) => `${repository(i)}//src/part-number-${k}`) })), confirmed: true },
+      links: Array.from({ length: 60 }, (_, i) => ({ from: `${repository(i)}//a.ts#L1`, to: `${repository(i + 1)}//b.ts#L1`, what: 'GET /a' })),
+    })
+    const bytes = (state: unknown) => new TextEncoder().encode(JSON.stringify(state)).length
+    const most = Array.from({ length: 20 }, (_, i) => i + 1).findLast((n) => bytes(long(n)) <= 49_152)!
+    expect(bytes(long(most))).toBeGreaterThan(45_000)
+    const stored = await write(long(most))
+    expect(codeOf(stored), textOf(stored)).toBeNull()
+    const over = await write(long(most + 1))
+    expect(codeOf(over)).toBe('invalid_input')
+    expect(textOf(over)).toContain('is over 49152 bytes as JSON')
+    // the table's own check still holds a state that no tool would send
+    const err = await w.t.admin`update spec_workflow_runs set state = jsonb_build_object('step', repeat('x', 98304)) where project_id = ${f.project.id}`.catch((e: unknown) => e)
+    expect(sqlState(err)).toBe('23514')
   })
 })
 

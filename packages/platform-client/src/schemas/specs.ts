@@ -32,7 +32,9 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { CodePageSchema } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 
 /** Project roles, highest first (the permission matrix is in apps/platform-api/src/specs/authz.ts and docs/specs/roles.md). */
 export const SPECS_ROLES = ['owner', 'admin', 'editor', 'commenter', 'viewer'] as const
@@ -76,14 +78,20 @@ export const SPEC_PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,5}$/
 export const SpecTypeSchema = z.enum(['feature', 'bugfix'])
 export const SpecFlowSchema = z.enum(['requirements-first', 'design-first', 'bugfix', 'quick'])
 export const SpecDesignLevelSchema = z.enum(['high-level', 'low-level'])
-/** The documents of a spec, and the project-level documents of later issues (project skills: SSK-1; a knowledge note's text: KB-3; features: DOC-1). */
-export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'skill', 'knowledge', 'feature'])
+/** The documents of a spec, and the project-level documents of later issues (project skills: SSK-1; a knowledge note's text: KB-3; features: DOC-1). `contract`: an API contract of a spec (DSI-1). */
+export const SpecDocumentKindSchema = z.enum(['requirements', 'bugfix', 'design', 'tasks', 'product', 'steering', 'system_design', 'skill', 'knowledge', 'feature', 'contract'])
 export const SpecDocumentLockSchema = z.enum(['none', 'approved'])
 export const SPEC_ACTIVITY_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api', 'github', 'system'] as const
 export const SpecActivitySourceSchema = z.enum(SPEC_ACTIVITY_SOURCES)
 
 /** Largest Markdown of one document, in UTF-8 bytes (SPECS_MAX_DOCUMENT_BYTES may lower it). */
 export const SPEC_DOCUMENT_MAX_BYTES = 524_288
+
+/** Largest text of an API contract (`contract`, DSI-1), in UTF-8 bytes. */
+export const SPEC_CONTRACT_MAX_BYTES = 2_097_152
+
+/** The most characters of a document's own name: a project document's has 64, an API contract's file name (DSI-1) 100. */
+export const SPEC_DOCUMENT_NAME_CHARS = 100
 
 /** Text on one line: no control characters (names, titles; and no bidirectional ones, `nameText`). */
 const ONE_LINE = /^[^\p{Cc}]*$/u
@@ -114,6 +122,13 @@ export const SpecProject = z.strictObject({
   name: z.string().max(120),
   description: z.string().max(2000).nullable(),
   visibility: SpecProjectVisibilitySchema,
+  /** SGN-4: it is a programme (schemas/specs-programmes.ts). Absent for every other project. */
+  kind: z.literal('programme').optional(),
+  /**
+   * RPL-9: the system it describes was switched off on this day, so the project can only be read. `replacedBy`: the
+   * project of the system that took its place, null when the caller may not see it. Absent for every other project.
+   */
+  switchedOff: z.strictObject({ on: z.string(), replacedBy: z.strictObject({ key: z.string(), name: z.string(), planId: Id }).nullable() }).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -138,6 +153,18 @@ export const SpecProjectDetail = SpecProject.extend({
    * the app shows them the page. Absent for anyone else, whether the project has findings or not.
    */
   securityFindings: z.literal(true).optional(),
+  /**
+   * SGN-7: the caller has a role on these parts of the project only: features, with everything under them and what belongs to
+   * those. Absent for everybody with a role on all of it. Empty when the features are gone.
+   */
+  areas: z.array(z.strictObject({ documentId: Id, title: z.string().max(200) })).max(20).optional(),
+  /**
+   * SGN-7: somebody else has a role on a part of this project only, so moving a feature can change who sees it. For people
+   * who may move one; absent when nobody has.
+   */
+  hasParts: z.literal(true).optional(),
+  /** SGN-10: the caller is a guest of the organisation, with this role on the project: its members, settings and other projects are not theirs. */
+  guest: z.literal(true).optional(),
 })
 
 export const SpecProjectsPage = Page(SpecProjectListItem)
@@ -236,11 +263,33 @@ export const SpecProjectMember = z.strictObject({
   updatedAt: Timestamp,
 })
 
-export const SpecProjectMembersPage = Page(SpecProjectMember)
+/** SGN-7: somebody with a role on a part of the project only, whom a comment there can mention and an item there be given to. */
+export const SpecProjectPartPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema })
+export type SpecProjectPartPerson = z.infer<typeof SpecProjectPartPerson>
+/** `domain`: of the mail address they accepted with, beside their name wherever they are one of several people. */
+export const SpecProjectGuestPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema, domain: z.string().max(253) })
+export type SpecProjectGuestPerson = z.infer<typeof SpecProjectGuestPerson>
+
+export const SpecProjectMembersPage = Page(SpecProjectMember).extend({
+  /** With the first page, when there are any: they are no members of the project. */
+  parts: z.array(SpecProjectPartPerson).max(500).optional(),
+  /** SGN-10: guests of the organisation with a role on the project. On the first page; absent when there are none. */
+  guests: z.array(SpecProjectGuestPerson).max(500).optional(),
+})
 
 export const PutSpecProjectMemberBody = z.strictObject({ role: SpecsRoleSchema })
 
 // ---- connected repositories ----
+
+/** The most repositories connected to one project. The agent checks five of them out; it opens the others on demand (RPO-5.1). */
+export const PROJECT_REPOSITORIES_MAX = 200
+
+export const AGENT_READS = ['kept_open', 'when_needed'] as const
+export const AgentReads = z.enum(AGENT_READS)
+export type AgentReads = z.infer<typeof AgentReads>
+
+/** Repositories a project's agent keeps checked out: what its workspace holds (`WORKSPACE_REPOSITORIES_MAX`). */
+export const AGENT_WORKSPACE_REPOSITORIES = 5
 
 export const SpecProjectRepository = z.strictObject({
   /** The connection's id (what a spec's `repositoryId` names). */
@@ -248,14 +297,25 @@ export const SpecProjectRepository = z.strictObject({
   /** The organisation's repository (`repositories.list`, PLT-05). */
   gitRepositoryId: Id,
   fullName: z.string().max(512),
+  /** RPO-2.2: the Git host's kind; absent from an older server. `import`: an imported database export (DBR-1.2); specs are never exported to it. */
+  provider: z.enum(SPECS_REPOSITORY_PROVIDERS).optional(),
   defaultBranch: z.string().max(255).nullable(),
-  /** True once the repository left its GitHub installation (the connection stays until someone disconnects it). */
+  /** True once the repository left its GitHub installation or its connection (it stays connected here until someone disconnects it). */
   removed: z.boolean(),
   specsRoot: z.string().max(200),
   steeringRoot: z.string().max(200),
+  /**
+   * RPO-5.1: how the project's agent reads it: `kept_open`, always checked out in the agent's workspace, for five of the
+   * project's repositories, or `when_needed`, opened when a question needs it. The first five connected are kept open
+   * unless a project admin chose (`agentReadsChosen`): a repository chosen to be kept open comes before the others.
+   */
+  agentReads: AgentReads,
+  agentReadsChosen: z.boolean(),
   workspaceId: Id.nullable(),
   connectedBy: Id.nullable(),
   connectedAt: Timestamp,
+  /** CIX-9: the EBCDIC code page of its mainframe files, where the project named one; absent from an older server. */
+  codePage: CodePageSchema.nullable().optional(),
 })
 
 export const SpecProjectRepositoriesPage = Page(SpecProjectRepository)
@@ -267,6 +327,9 @@ export const ConnectSpecRepositoryBody = z.strictObject({
   /** `.nexgile/steering` when left out. */
   steeringRoot: SpecRepositoryRoot.optional(),
 })
+
+/** RPO-5.1: what a project admin may change of a connected repository. */
+export const UpdateSpecRepositoryBody = z.strictObject({ agentReads: AgentReads })
 
 // ---- specs ----
 
@@ -354,10 +417,11 @@ export const SpecDocument = z.strictObject({
   /** null for a project-level document (product, steering, system design). */
   specId: Id.nullable(),
   kind: SpecDocumentKindSchema,
-  /** The name of a project-level document; null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  /** The name of a project-level document, the file name of an API contract (DSI-1); null for a spec's other documents. */
+  name: z.string().max(100).nullable(),
   title: z.string().max(200),
-  markdown: z.string().max(SPEC_DOCUMENT_MAX_BYTES),
+  /** The text: Markdown, at most 512 KB; an API contract's YAML or JSON, at most 2 MB. */
+  markdown: z.string().max(SPEC_CONTRACT_MAX_BYTES),
   markdownSha256: z.string().regex(/^[0-9a-f]{64}$/).max(64),
   sizeBytes: z.number().int().min(0),
   revision: z.number().int().min(1),
@@ -560,6 +624,16 @@ export const SPECS_ROUTES = {
     response: SpecProjectRepository,
     status: 201,
     idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.repositories.update': defineRoute({
+    id: 'specs.repositories.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId',
+    params: z.strictObject({ orgId: Id, projectId: Id, repositoryId: Id }),
+    body: UpdateSpecRepositoryBody,
+    response: SpecProjectRepository,
     auth: 'session',
     scope: 'org',
   }),

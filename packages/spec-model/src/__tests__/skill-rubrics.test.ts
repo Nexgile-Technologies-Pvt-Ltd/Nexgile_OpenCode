@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_SKILLS } from '../skills/builtin.ts';
 import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
-import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall } from '../skills/rubric-checks.ts';
+import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_CONNECTED, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, saysTicketNumbers, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall, type SkillRunTicketNumbers } from '../skills/rubric-checks.ts';
 
 const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
 const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
@@ -115,7 +115,7 @@ describe('the shipped rubrics', () => {
 
   it("Review requirements' rubric as written (GRN-4.1): 10 criteria, 20 points, 15 to pass, two Musts, two criteria for the judge, a second and a clean run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-requirements.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/review-requirements', version: 1, points: 20, pass: 15, title: 'Rubric: Review requirements (GRN-4.1, #681)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/review-requirements', version: 3, points: 20, pass: 15, title: 'Rubric: Review requirements (GRN-4.1, #681)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4]);
     expect(RUBRIC_CHECKS['builtin/review-requirements']!.judged).toEqual([8, 9]);
@@ -127,7 +127,7 @@ describe('the shipped rubrics', () => {
 
   it("Are the requirements done?'s rubric as written (GRN-8): 10 criteria, 20 points, 15 to pass, two Musts, three criteria for the judge, a second and a clean run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'requirements-done.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/requirements-done', version: 1, points: 20, pass: 15, title: 'Rubric: Are the requirements done? (GRN-8, #691)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/requirements-done', version: 2, points: 20, pass: 15, title: 'Rubric: Are the requirements done? (GRN-8, #691)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4]);
     expect(RUBRIC_CHECKS['builtin/requirements-done']!.judged).toEqual([7, 8, 9]);
@@ -149,7 +149,7 @@ describe('the shipped rubrics', () => {
 
   it("Link design to code's rubric as written (BRN-3.3): 8 criteria, 18 points, 14 to pass, three Musts, one for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'link-design-to-code.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 2, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 3, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
     expect(RUBRIC_CHECKS['builtin/link-design-to-code']!.judged).toEqual([8]);
@@ -160,7 +160,7 @@ describe('the shipped rubrics', () => {
 
   it("What is left to build's rubric as written (BRN-5): 10 criteria, 20 points, 15 to pass, three Musts, one for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'what-is-left-to-build.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/what-is-left-to-build', version: 2, points: 20, pass: 15, title: 'Rubric: What is left to build (BRN-5, #716)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/what-is-left-to-build', version: 3, points: 20, pass: 15, title: 'Rubric: What is left to build (BRN-5, #716)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([3, 4, 9]);
     expect(RUBRIC_CHECKS['builtin/what-is-left-to-build']!.judged).toEqual([10]);
@@ -184,13 +184,14 @@ describe('the shipped rubrics', () => {
 
   it("Import from Jira's rubric as written (BRN-6): 9 criteria, 20 points, 15 to pass, five Musts, one for the judge", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'import-from-jira.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/import-from-jira', version: 1, points: 20, pass: 15, title: 'Rubric: Import from Jira or old documents (BRN-6, #717)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/import-from-jira', version: 3, points: 20, pass: 15, title: 'Rubric: Import from Jira or old documents (BRN-6, #717)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8]);
     expect(RUBRIC_CHECKS['builtin/import-from-jira']!.judged).toEqual([9]);
     expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([9]);
     expect(rubric.scenario).toContain('greenfield-jira');
     expect(rubric.scenario).toContain('jira-export.csv');
+    expect(rubric.scenario).toContain('greenfield-jira-connected');
   });
 
   it('the Jira scenario: 57 tickets in four capabilities, 16 open; jiraTicketOf reads the key from the purpose, else the summary, else the link', () => {
@@ -207,6 +208,26 @@ describe('the shipped rubrics', () => {
     expect(jiraTicketOf({ title: "keep a guest's cart for 30 days", purpose: null })).toBe('SHOP-27');
     expect(jiraTicketOf({ title: 'Remember a guest cart', purpose: 'No key.', link: { url: 'https://acme-shop.atlassian.net/browse/SHOP-27', title: null } })).toBe('SHOP-27');
     expect(jiraTicketOf({ title: 'Improve things', purpose: null })).toBeNull();
+  });
+
+  it('the numbers an import from the connection says: of its group, all of them, on one line (JSY-1.2)', () => {
+    const C = IMPORT_FROM_JIRA_CONNECTED;
+    const sum = (n: SkillRunTicketNumbers) => n.proposed + n.imported + n.done + n.epics + n.leftOut;
+    const groups = Object.values(C.groups);
+    expect([...groups, C.all, C.again.numbers].map((n) => sum(n) - n.read)).toEqual(Array(8).fill(0));
+    for (const k of ['read', 'proposed', 'imported', 'done', 'epics', 'leftOut'] as const) expect([k, groups.reduce((a, n) => a + n[k], 0)]).toEqual([k, C.all[k]]);
+    expect(Object.values(C.open).flat()).toHaveLength(C.all.proposed);
+    const line = 'Plant catalogue (GARD-1): 51 read = 12 proposed + 0 imported before + 14 done + 1 epic + 24 left out (21 not changed since 2024-01-01, 3 closed without being built).';
+    expect(saysTicketNumbers(['Here it is.', line], 'GARD-1', C.groups['GARD-1']!)).toBe(true);
+    expect(saysTicketNumbers([line], 'GARD-2', C.groups['GARD-1']!)).toBe(false);
+    expect(saysTicketNumbers([line.replace('GARD-1', 'GARD-10')], 'GARD-1', C.groups['GARD-1']!)).toBe(false);
+    expect(saysTicketNumbers([line.replace('14 done', '15 done')], 'GARD-1', C.groups['GARD-1']!)).toBe(false);
+    expect(saysTicketNumbers([line.replace('24 left out', '124 left out')], 'GARD-1', C.groups['GARD-1']!)).toBe(false);
+    // the parts on different lines, or with 12 imported before unsaid
+    expect(saysTicketNumbers([line.replace(' + 14', '\n+ 14')], 'GARD-1', C.groups['GARD-1']!)).toBe(false);
+    expect(saysTicketNumbers(['GARD-1: 51 read = 3 proposed + 28 done + 1 epic + 7 left out'], 'GARD-1', C.again.numbers)).toBe(false);
+    expect(saysTicketNumbers(['- **All**: 300 read = 60 proposed + 0 imported before + 90 done + 5 epics + 145 left out'], 'all', C.all)).toBe(true);
+    expect(saysTicketNumbers(['In no epic: 45 tickets read = 9 to propose + 16 done + 20 left out'], '(none)', C.groups['(none)']!)).toBe(true);
   });
 
   it('linkedPaths: references and Markdown links to a path, from the root; not a web address, an image or a code span', () => {

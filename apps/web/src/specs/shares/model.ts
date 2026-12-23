@@ -10,6 +10,8 @@ import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types
 
 /** The file a shared document is in a repository (`requirements.md`, `tech.md`), shown beside its title. */
 export function sharedFileName(doc: Pick<SharedDocument, 'kind' | 'name'>): string {
+  // an API contract's name is its file's (DSI-1)
+  if (doc.kind === 'contract' && doc.name) return doc.name
   if (doc.name) return `${doc.name}.md`
   return Object.hasOwn(SPEC_DOC_FILE_NAMES, doc.kind) ? SPEC_DOC_FILE_NAMES[doc.kind as SpecDocKind] : `${doc.kind}.md`
 }

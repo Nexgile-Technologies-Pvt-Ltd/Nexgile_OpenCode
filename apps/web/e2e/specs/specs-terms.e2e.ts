@@ -184,7 +184,8 @@ test('the list: add, refuse, change, define an organisation term for the project
 
   await test.step('delete asks first; a term somebody else deleted leaves the list', async () => {
     await editor.page.locator('[data-terms-scope="project"]').check()
-    await page.locator('[data-term-delete="customer"]').click()
+    // by key: the width was just changed, and in WebKit the page still moves under the pointer
+    await page.locator('[data-term-delete="customer"]').press('Enter')
     await expect(page.getByRole('dialog')).toContainText(en('specs.terms.deleteBody'))
     await page.getByRole('dialog').getByRole('button', { name: en('specs.terms.delete'), exact: true }).click()
     await expect(row(page, 'customer')).toHaveCount(0)
@@ -267,9 +268,17 @@ test('reading: Tab reaches a term and its meaning shows, Escape closes it, and T
   await expect(editorContent(page).locator('.spec-term')).toHaveText(['shop', 'customer'])
 
   const reader = team.people[VIEWER]!.page
+  // the checks' underlines come after the terms, as on a slow machine: they draw the first paragraph again
+  let checksMayLoad = () => {}
+  const checksWait = new Promise<void>((resolve) => (checksMayLoad = resolve))
+  await reader.route('**/checks-worker*', async (route) => {
+    await checksWait
+    await route.continue()
+  })
   await openDocument(reader, team, target, 'requirements')
   const terms = editorContent(reader).locator('.spec-term')
   const card = reader.locator('[data-term-card]')
+  const checked = editorContent(reader).locator('[data-check-code~="SPEC_TERM"]')
   await expect(terms).toHaveText(['shop', 'customer'])
   await expect(reader.locator('[data-terms-toggle]')).toHaveAttribute('aria-pressed', 'true')
 
@@ -280,6 +289,11 @@ test('reading: Tab reaches a term and its meaning shows, Escape closes it, and T
     await expect(card).toContainText('A company that buys from us.')
     await expect(card).toContainText(en('specs.terms.reading.inCode', { name: 'Customer' }))
     await expect(terms.first()).toHaveAttribute('aria-description', 'A company that buys from us.')
+    await expect(checked).toHaveCount(0)
+    checksMayLoad()
+    await expect(checked).toHaveCount(1)
+    await expect(terms.first()).toBeFocused()
+    await expect(card).toBeVisible()
     await expectNoSeriousViolations(reader)
     await reader.keyboard.press('Escape')
     await expect(card).toHaveCount(0)

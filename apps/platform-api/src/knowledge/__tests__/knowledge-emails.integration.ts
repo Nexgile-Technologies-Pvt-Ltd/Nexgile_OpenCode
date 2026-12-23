@@ -1,0 +1,324 @@
+/**
+ * Saved emails and old Office files against PostgreSQL (DRD-11), through the routes and the jobs:
+ *
+ * - A `.msg` file with a PDF and a text attached becomes three files, each found by its own words; the email names them
+ *   and they name the email; they are in its folder and are its uploader's. No table holds a whole email address of it.
+ * - The job again adds nothing; a new version of the email changes the file that changed; a name another file has gets a
+ *   number; an email in an email is read three levels down; what does not fit is named in the email's report, also after
+ *   a newer converter read it again. Deleting the email leaves its files.
+ * - The kill switch and a missing LibreOffice: 415 `cannot_read_here`, the files that are here still searched, and the
+ *   job adds nothing.
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { KnowledgeFileDetail } from '@nexgile/platform-client'
+import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
+import { FlagService, staticFlagSource } from '../../flags/flags.ts'
+import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
+import { createAttachmentsHandler, type AttachmentsDeps, type AttachmentsRun } from '../attachments.ts'
+import { createSourceRemovalHandler } from '../connections/removal.ts'
+import { processExtractor } from '../extractor.ts'
+import { conversionPlaces, createIngestHandler } from '../ingest.ts'
+import { ATTACHMENTS_JOB, INGEST_JOB } from '../queue.ts'
+import { NOT_READ_YET, readerList, setFileAccess, storePrincipals } from '../readers/store.ts'
+import { createReconvertHandler } from '../reconvert.ts'
+import { emlFile, msgFile, type MadeMessage } from './message-file.ts'
+import { OLD_OFFICE } from './old-office-files.ts'
+
+setDefaultTimeout(60_000)
+
+const MSG = 'application/vnd.ms-outlook'
+const EML = 'message/rfc822'
+const DOC = 'application/msword'
+const pdf = new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', 'rate-limits.pdf')))
+const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
+
+let w: OrgsWorld
+let A = ''
+let project = ''
+const P = {} as Record<'owner' | 'editor' | 'viewer' | 'outsider', Person>
+const extractor = processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 })
+const places = conversionPlaces(() => 2)
+
+const files = () => `/api/v1/orgs/${A}/spec-projects/${project}/knowledge`
+const file = (fileId: string) => `/api/v1/orgs/${A}/knowledge/${fileId}`
+const jobCtx = () => ({ orgId: A, db: w.t.db, log: w.deps.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now: () => new Date(w.clock.now) })
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  const c = await twoOrgs(w, 'mail')
+  A = c.orgA.id
+  Object.assign(P, { owner: c.members.A.owner, editor: c.members.A.editor, viewer: c.members.A.viewer, outsider: c.members.B.owner })
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  project = await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+      const made = await createProject(tx, sctx, owner, { name: 'Emails', key: 'EML', description: 'DRD-11', visibility: 'private' })
+      await putMember(tx, sctx, owner, made.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, owner, made.id, P.viewer.userId, 'viewer')
+      return made.id
+    },
+    { userId: P.owner.userId },
+  )
+}, 120_000)
+afterAll(async () => {
+  await w?.close()
+})
+beforeEach(() => {
+  w.clock.now += 3_601_000
+})
+
+const ingest = createIngestHandler(
+  () => ({ objects: w.deps.objects, extractor, config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 }, enabled: () => true, auditSink: w.deps.auditSink }),
+  places,
+)
+const attach = (over: Partial<AttachmentsDeps> = {}) =>
+  createAttachmentsHandler({ objects: w.deps.objects, extractor, enabled: () => true, refuses: async () => false, audit: w.deps.auditSink, config: w.deps.config.knowledge, ...over }, places)
+
+/** Runs the queued jobs of a kind, oldest first, and what they answered. */
+async function run<T>(kind: string, work: (payload: Record<string, unknown>, ctx: ReturnType<typeof jobCtx>) => Promise<T>): Promise<T[]> {
+  const jobs = (await w.t.admin`select id, payload from jobs where kind = ${kind} and status = 'queued' order by created_at, id`) as Array<{ id: string; payload: Record<string, unknown> }>
+  const out: T[] = []
+  for (const job of jobs) {
+    out.push(await work(job.payload, jobCtx()))
+    await w.t.admin`update jobs set status = 'done' where id = ${job.id}`
+  }
+  return out
+}
+/** Converts what waits and adds what is attached to it, until nothing is left; the runs of the second kind. */
+async function work(over: Partial<AttachmentsDeps> = {}): Promise<Array<AttachmentsRun | 'skipped'>> {
+  const runs: Array<AttachmentsRun | 'skipped'> = []
+  for (;;) {
+    const read = await run(INGEST_JOB, ingest)
+    const added = await run(ATTACHMENTS_JOB, attach(over))
+    runs.push(...added)
+    if (read.length + added.length === 0) return runs
+  }
+}
+
+async function upload(name: string, bytes: Uint8Array, contentType: string, folderId?: string): Promise<string> {
+  const res = await w.call(P.editor, 'POST', files(), { files: [{ name, contentType, sizeBytes: bytes.byteLength, sha256: sha(bytes) }], ...(folderId ? { folderId } : {}) })
+  expect([res.status, res.body.error]).toEqual([201, undefined])
+  const sent = res.body.uploads[0] as { fileId: string; objectId: string; url: string; headers: Record<string, string> }
+  expect((await w.fetch(sent.url, { method: 'PUT', headers: { ...sent.headers, 'content-length': String(bytes.byteLength) }, body: bytes })).status).toBe(200)
+  expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/objects/${sent.objectId}/complete`)).status).toBe(200)
+  await w.deps.objects.verify(A, sent.objectId)
+  return sent.fileId
+}
+const detail = async (fileId: string, who = P.viewer) => {
+  const res = await w.call(who, 'GET', file(fileId))
+  expect(res.status).toBe(200)
+  return KnowledgeFileDetail.parse(res.body)
+}
+const found = async (q: string) => ((await w.call(P.viewer, 'GET', `${files()}/search?q=${encodeURIComponent(q)}`)).body.hits as Array<{ name: string }>).map((h) => h.name)
+const run0: AttachmentsRun = { added: 0, changed: 0, same: 0, leftOut: 0 }
+
+const OFFER: MadeMessage = {
+  subject: 'Offer for 2026',
+  from: ['Ada Example', 'ada.example@acme.test'],
+  to: [['Ben Sample', 'ben.sample@globex.test']],
+  date: '2026-03-05T09:30:00Z',
+  text: 'The vermilion tier starts in April. Ask ada.example@acme.test about it.',
+  attachments: [
+    { name: 'limits.pdf', bytes: pdf },
+    { name: 'terms.txt', bytes: 'The cobalt terms hold for two years. Write to ben.sample@globex.test.' },
+    { name: 'setup.exe', bytes: 'MZ' },
+  ],
+}
+
+describe('an email with attached files', () => {
+  let email = ''
+  let folderId = ''
+
+  test('becomes a file for each, found by its own words, and each names the other', async () => {
+    folderId = (await w.call(P.editor, 'POST', `${files()}-folders`, { name: 'Offers' })).body.folder.id
+    email = await upload('Offer.msg', msgFile(OFFER), MSG, folderId)
+    expect(await work()).toEqual([{ ...run0, added: 2 }])
+
+    const { file: message, attachments } = await detail(email)
+    expect([message.status, message.attachedFiles, message.attachedTo]).toEqual(['ready', 2, null])
+    expect(attachments.map((a) => a.name)).toEqual(['Offer - limits.pdf', 'Offer - terms.txt'])
+    expect(message.readingReport).toEqual([{ code: 'attachments_left_out', count: 1, places: ['setup.exe'] }])
+    for (const { id } of attachments) {
+      const attached = await detail(id)
+      expect(attached.file).toMatchObject({ status: 'ready', attachedTo: { id: email, name: 'Offer.msg' }, attachedFiles: 0, folderId, createdBy: P.editor.userId, projectId: project })
+      expect(attached.attachments).toEqual([])
+    }
+    const list = (await w.call(P.viewer, 'GET', files())).body.items as Array<{ name: string; attachedFiles: number; attachedTo: unknown }>
+    expect(list.map((f) => [f.name, f.attachedFiles, f.attachedTo])).toEqual([['Offer - limits.pdf', 0, { id: email, name: 'Offer.msg' }], ['Offer - terms.txt', 0, { id: email, name: 'Offer.msg' }], ['Offer.msg', 2, null]])
+
+    expect(await found('vermilion tier')).toEqual(['Offer.msg'])
+    expect(await found('burst allowance')).toEqual(['Offer - limits.pdf'])
+    expect(await found('cobalt terms')).toEqual(['Offer - terms.txt'])
+    // the file itself is what was attached
+    const download = await w.fetch(`${BASE}${file(attachments[0]!.id)}/versions/1/download`, { headers: { cookie: P.viewer.cookie }, redirect: 'manual' })
+    expect(sha(new Uint8Array(await (await w.fetch(download.headers.get('location')!)).arrayBuffer()))).toBe(sha(pdf))
+    // another organisation sees neither
+    expect((await w.call(P.outsider, 'GET', file(attachments[0]!.id))).status).toBe(404)
+  })
+
+  test('no table holds a whole address of the email, and the audit log names the email but not its files', async () => {
+    const tables = (await w.t.admin`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ name: string }>
+    const holding: string[] = []
+    for (const { name } of tables) {
+      const [row] = (await w.t.admin.unsafe(`select count(*)::int as n from "${name}" t where t::text like '%ada.example@%'`)) as Array<{ n: number }>
+      if (row!.n > 0) holding.push(name)
+    }
+    expect(holding).toEqual([])
+    const [chunk] = (await w.t.admin`select text from knowledge_chunks where file_id = ${email}`) as Array<{ text: string }>
+    expect(chunk!.text).toContain('Ada Example (acme.test)')
+    expect(chunk!.text).toContain('Ask …@acme.test about it.')
+    const audited = (await w.t.admin`select actor_id as actor, details from audit_events where org_id = ${A} and action = 'specs.knowledge.file_added'`) as Array<{ actor: string; details: Record<string, unknown> }>
+    expect(audited.map((r) => r.actor)).toEqual([P.editor.userId, P.editor.userId, P.editor.userId])
+    expect(audited.map((r) => r.details.attached_to ?? 'nothing').sort()).toEqual([email, email, 'nothing'])
+    expect(JSON.stringify(audited)).not.toContain('limits')
+  })
+
+  test('the job again adds nothing; a new version of the email changes the file that changed', async () => {
+    expect(await attach()({ fileId: email, version: 1 }, jobCtx())).toEqual({ ...run0, same: 2 })
+    await upload('Offer.msg', msgFile({ ...OFFER, attachments: [OFFER.attachments![0]!, { name: 'terms.txt', bytes: 'The cobalt terms hold for five years.' }] }), MSG)
+    expect(await work()).toEqual([{ ...run0, same: 1, changed: 1 }])
+    const { file: message, attachments } = await detail(email)
+    expect([message.currentVersion, message.attachedFiles, message.readingReport]).toEqual([2, 2, []])
+    expect((await detail(attachments[1]!.id)).versions.map((v) => v.version)).toEqual([2, 1])
+    expect(await found('five years')).toEqual(['Offer - terms.txt'])
+    // the job of the version before finds another one
+    expect(await attach()({ fileId: email, version: 1 }, jobCtx())).toBe('skipped')
+  })
+
+  test('deleting the email leaves its files, which name it no more', async () => {
+    const { attachments } = await detail(email)
+    expect((await w.call(P.editor, 'DELETE', file(email))).status).toBe(204)
+    expect((await detail(attachments[0]!.id)).file).toMatchObject({ status: 'ready', attachedTo: null })
+    expect(await found('burst allowance')).toEqual(['Offer - limits.pdf'])
+    await w.t.admin`delete from knowledge_files where id = ${email}`
+    expect((await detail(attachments[0]!.id)).file.attachedTo).toBeNull()
+  })
+})
+
+describe('what does not fit', () => {
+  test('a name that another file has gets a number; a file of that name is not touched', async () => {
+    const own = await upload('Plan - notes.txt', new TextEncoder().encode('My own notes.'), 'text/plain')
+    const email = await upload('Plan.eml', emlFile({ subject: 'Plan', text: 'The plan.', attachments: [{ name: 'notes.txt', bytes: 'Attached notes.' }] }), EML)
+    expect(await work()).toEqual([{ ...run0, added: 1 }])
+    expect((await detail(email)).attachments.map((a) => a.name)).toEqual(['Plan - notes (2).txt'])
+    expect((await detail(own)).versions).toHaveLength(1)
+  })
+
+  test('emails inside emails are read three levels down, and the last one names what stayed out', async () => {
+    const inside = (level: number): MadeMessage => ({
+      subject: `Level ${level}`,
+      text: `The text of level ${level}.`,
+      attachments: level === 5 ? [] : [{ name: `level ${level + 1}.eml`, type: EML, bytes: emlFile(inside(level + 1)) }],
+    })
+    const email = await upload('Deep.eml', emlFile(inside(1)), EML)
+    expect(await work()).toEqual([{ ...run0, added: 1 }, { ...run0, added: 1 }, { ...run0, added: 1 }, { ...run0, leftOut: 1 }])
+    let at = email
+    const names: string[] = []
+    for (let next = await detail(at); ; next = await detail(at)) {
+      names.push(next.file.name)
+      if (next.attachments.length === 0) {
+        expect(next.file.readingReport).toEqual([{ code: 'attachments_left_out', count: 1, places: ['level 5.eml'] }])
+        break
+      }
+      at = next.attachments[0]!.id
+    }
+    expect(names).toEqual(['Deep.eml', 'Deep - level 2.eml', 'Deep - level 2 - level 3.eml', 'Deep - level 2 - level 3 - level 4.eml'])
+  })
+
+  test('without room in the project the files stay out and the email says so, also after it was read again', async () => {
+    const [{ n }] = (await w.t.admin`select count(*)::int as n from knowledge_files where project_id = ${project} and status <> 'deleted'`) as [{ n: number }]
+    const email = await upload('Full.eml', emlFile({ subject: 'Full', text: 'A full house.', attachments: [{ name: 'one.txt', bytes: 'one' }, { name: 'two.txt', bytes: 'two' }, { name: 'x.exe', bytes: 'MZ' }] }), EML)
+    const limits: string[] = []
+    // room for the email and one file more
+    expect(await work({ config: { ...w.deps.config.knowledge, projectMaxFiles: n + 2 }, onLimit: (limit) => limits.push(limit) })).toEqual([{ ...run0, added: 1, leftOut: 1 }])
+    const left = [{ code: 'attachments_left_out', count: 2, places: ['x.exe', 'two.txt'] }]
+    expect((await detail(email)).file.readingReport).toEqual(left as never)
+    expect(limits).toEqual(['knowledge_project_files'])
+    // no object stays behind for the file that had no room
+    expect((await w.t.admin`select count(*)::int as n from objects where org_id = ${A} and state = 'uploading'`)[0]).toEqual({ n: 0 })
+
+    await w.t.admin`update knowledge_versions set converter_version = 1 where file_id = ${email}`
+    const again = createReconvertHandler(() => ({ objects: w.deps.objects, extractor, config: { fileMaxBytes: 50 * 1024 * 1024, versionsKept: 20, ingestConcurrency: 2 }, enabled: () => true, auditSink: w.deps.auditSink }), places)
+    expect(await again({}, jobCtx())).toMatchObject({ converted: 1 })
+    expect((await detail(email)).file.readingReport).toEqual(left as never)
+  })
+})
+
+test('an email that a connected source brought: its files are nobody\'s, and go with the source', async () => {
+  const email = await upload('Synced.eml', emlFile({ subject: 'Synced', text: 'From the source.', attachments: [{ name: 'inner.eml', type: EML, bytes: emlFile({ subject: 'Inner', text: 'Inside.', attachments: [{ name: 'deep.txt', bytes: 'The amber depth.' }] }) }] }), EML)
+  const source = Bun.randomUUIDv7()
+  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, state, readers_rule) values (${source}, ${A}, ${project}, 'sharepoint', 'Contracts', 'active', 'everyone')`
+  await w.t.admin`update knowledge_files set source_id = ${source}, external_id = 'mail-1', source_state = 'current', created_by = null where id = ${email}`
+  await w.t.admin`update knowledge_versions set uploaded_by = null where file_id = ${email}`
+  expect(await work()).toEqual([{ ...run0, added: 1 }, { ...run0, added: 1 }])
+  const [inner] = (await detail(email)).attachments
+  expect((await detail(inner!.id)).file).toMatchObject({ createdBy: null, source: null, attachedTo: { id: email, name: 'Synced.eml' } })
+  expect(await found('amber depth')).toEqual(['Synced - inner - deep.txt'])
+
+  await w.t.admin`update knowledge_sources set state = 'removing' where id = ${source}`
+  expect(await createSourceRemovalHandler()({ sourceId: source, step: 1 }, jobCtx())).toEqual({ files: 3, done: true })
+  expect(await found('amber depth')).toEqual([])
+  expect((await w.t.admin`select name from knowledge_files where name like 'Synced%' and status <> 'deleted'`)).toHaveLength(0)
+})
+
+test('SRC-6: what is attached to an email has the readers of the email, from the start and when they change', async () => {
+  const email = await upload('Board.eml', emlFile({ subject: 'Board', text: 'For the board.', attachments: [{ name: 'inner.eml', type: EML, bytes: emlFile({ subject: 'Inner', text: 'Inside.', attachments: [{ name: 'deep.txt', bytes: 'The copper ceiling.' }] }) }] }), EML)
+  const source = Bun.randomUUIDv7()
+  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, state, readers_rule) values (${source}, ${A}, ${project}, 'sharepoint', 'Board', 'active', 'source')`
+  await w.t.admin`update knowledge_files set source_id = ${source}, external_id = 'mail-2', source_state = 'current', created_by = null where id = ${email}`
+  const readBy = (...people: Person[]) =>
+    w.t.db.withOrg(A, async (tx) => {
+      const ids = await storePrincipals(tx, source, people.map((p) => ({ kind: 'person' as const, externalId: p.userId, address: p.email, signIn: null })))
+      await setFileAccess(tx, [email], people.length > 0 ? await readerList(tx, source, [[...ids.values()]]) : { state: 'unknown', reason: NOT_READ_YET })
+    })
+  const foundBy = async (who: Person) => ((await w.call(who, 'GET', `${files()}/search?q=copper%20ceiling`)).body.hits as Array<{ name: string }>).map((h) => h.name)
+  await readBy(P.editor)
+  expect(await work()).toEqual([{ ...run0, added: 1 }, { ...run0, added: 1 }])
+  expect([await foundBy(P.editor), await foundBy(P.viewer), await foundBy(P.owner)]).toEqual([['Board - inner - deep.txt'], [], []])
+  await readBy(P.viewer)
+  expect([await foundBy(P.editor), await foundBy(P.viewer)]).toEqual([[], ['Board - inner - deep.txt']])
+  await readBy()
+  expect([await foundBy(P.editor), await foundBy(P.viewer), await foundBy(P.owner)]).toEqual([[], [], []])
+})
+
+describe('where they cannot be read', () => {
+  const one = (name: string, contentType: string) => ({ files: [{ name, contentType, sizeBytes: 10, sha256: 'a'.repeat(64) }] })
+  const refused = [415, 'unsupported_media_type', { reason: 'cannot_read_here' }]
+
+  test('the kill switch: emails and old Office files answer 415, others are taken, and the job adds nothing', async () => {
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.knowledge_old_files', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    const off = w.app({ deps: { flags } })
+    for (const [name, type] of [['a.msg', MSG], ['a.eml', EML], ['a.doc', DOC], ['a.odt', 'application/vnd.oasis.opendocument.text']] as const) {
+      const res = await off.call(P.editor, 'POST', files(), one(name, type))
+      expect([res.status, res.body.error?.code, res.body.error?.details]).toEqual(refused as never)
+    }
+    expect((await off.call(P.editor, 'POST', files(), one('a.pdf', 'application/pdf'))).status).toBe(201)
+    await flags.stop()
+    const email = await upload('Late.eml', emlFile({ subject: 'Late', text: 'The indigo deadline.', attachments: [{ name: 'a.txt', bytes: 'a' }] }), EML)
+    expect(await work({ refuses: async (_, type) => type === EML })).toEqual(['skipped'])
+    expect((await detail(email)).file).toMatchObject({ status: 'ready', attachedFiles: 0 })
+    expect(await found('indigo deadline')).toEqual(['Late.eml'])
+  })
+
+  test('without LibreOffice an old Office file answers 415 and an email is taken', async () => {
+    const without = w.app({ deps: { knowledgeExtractor: { ...extractor, reads: async (type) => type !== DOC } } })
+    const res = await without.call(P.editor, 'POST', files(), one('b.doc', DOC))
+    expect([res.status, res.body.error?.code, res.body.error?.details]).toEqual(refused as never)
+    expect((await without.call(P.editor, 'POST', files(), one('b.eml', EML))).status).toBe(201)
+  })
+
+  test.skipIf(!Bun.which('soffice'))('with it, a .doc and an .xls file are uploaded, converted and found', async () => {
+    const doc = await upload('terms.doc', new Uint8Array(readFileSync(join(OLD_OFFICE, 'terms.doc'))), DOC)
+    const xls = await upload('rates.xls', new Uint8Array(readFileSync(join(OLD_OFFICE, 'rates.xls'))), 'application/vnd.ms-excel')
+    await work()
+    expect((await detail(doc)).file).toMatchObject({ status: 'ready', contentType: DOC, readingReport: [{ code: 'struck_text' }, { code: 'open_changes' }] })
+    expect(await found('Rücksendungen Zürich')).toEqual(['terms.doc'])
+    expect((await detail(xls)).file.readingReport.map((n) => n.code)).toEqual(['hidden_sheets', 'hidden_cells'])
+  })
+})

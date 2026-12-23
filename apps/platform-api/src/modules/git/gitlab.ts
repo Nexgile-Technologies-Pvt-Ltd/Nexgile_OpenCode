@@ -28,7 +28,7 @@ export type FetchRules = Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>
 export class ConnectionInputError extends Error {
   override readonly name = 'ConnectionInputError'
   constructor(
-    readonly path: 'baseUrl' | 'token' | 'username' | 'cloneUrls' | 'label',
+    readonly path: 'baseUrl' | 'token' | 'username' | 'cloneUrls' | 'label' | 'expiresAt' | 'signIn' | `signIn.${string}`,
     message: string,
     /** For the audit row and the log (`git.connection.validation_failed`). */
     readonly reason: string,
@@ -232,6 +232,22 @@ export async function listGitLabProjects(
     if (out.length >= max) return { projects: out, limitReached: true }
     page = a.nextPage
   }
+}
+
+/** SCP-9: one project by its path (`group/name`); null when the token does not see it. */
+export async function getGitLabProject(baseUrl: string, token: string, path: string, rules: FetchRules): Promise<GitLabProject | null> {
+  const a = await get(baseUrl, `/projects/${encodeURIComponent(path)}`, token, rules)
+  if (a.status === 401) throw new ConnectionInputError('token', 'the token was refused', 'token_refused')
+  if (a.status === 429) throw new HostUnavailableError('GitLab asks to slow down', 'http_429')
+  // a 403 for one path is a project the token may not read, not a refused token
+  return a.status < 300 ? projectOf(a.json) : null
+}
+
+/** SCP-9: a group's id by its path; null when the token does not see it. */
+export async function getGitLabGroupId(baseUrl: string, token: string, path: string, rules: FetchRules): Promise<string | null> {
+  const a = await get(baseUrl, `/groups/${encodeURIComponent(path)}?with_projects=false`, token, rules)
+  const id = obj(a.json).id
+  return a.status < 300 && typeof id === 'number' ? String(id) : null
 }
 
 /** Branches of one project (`search` is a prefix filter on GitLab's side), at most 1000. */

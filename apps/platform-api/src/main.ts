@@ -67,6 +67,8 @@ import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapsh
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
+import { openPointRemindersEnv, registerOpenPointsJob } from './specs/open-points/reminders.ts'
+import { closingRemindersEnv, registerClosingJob } from './specs/parity/closing/reminders.ts'
 import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
@@ -77,9 +79,17 @@ import { registerSpecAttachmentHooks } from './modules/storage/classes.ts'
 import { registerSavedViewHooks } from './specs/work-items/views.ts'
 import { startDesignDocs } from './specs/design-docs/index.ts'
 import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
+import { codeImportsEnv, comparisonEnv, registerCodeImportJobs, registerComparisonPushes } from './specs/code-imports/routes.ts'
+import { registerCodeImportResolver } from './specs/code-imports/store.ts'
+import { CODE_RELEASES_FLAG } from './specs/releases/code.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
 import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
 import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
+import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
+import { registerCompareFeaturesKind, registerComparisonJobs } from './specs/comparisons/index.ts'
+import { registerRecoveryJobs } from './specs/recovery/jobs.ts'
+import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
+import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
@@ -94,6 +104,9 @@ import { registerSavedViewsExportPart } from './specs/work-items/views-export.ts
 import { registerAttachmentsExportPart } from './specs/attachments-personal-export.ts'
 import { registerSuggestionResolver, startSuggestions, suggestionsEnv } from './specs/suggestions.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { codeCheckEnv } from './specs/rule-evidence/env.ts'
+import { registerEvidenceJobs } from './specs/rule-evidence/jobs.ts'
+import { registerEvidencePushes, registerEvidencePushJobs } from './specs/rule-evidence/pushes.ts'
 import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { startSearchIndex } from './specs/search/index.ts'
@@ -117,10 +130,23 @@ import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
+import { followControlsEnv, registerControlsJob } from './specs/controls/follow.ts'
+import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
+import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
+import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
+import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
+import { startCodeOwners } from './specs/code-owners/service.ts'
+import { startSecondLooks } from './specs/second-look/env.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
+import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
+import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
+import { registerRequestReminders, requestRemindersEnv } from './specs/project-requests/index.ts'
+import { guestExpiryEnv, registerGuestJobs } from './specs/guests/index.ts'
+import { registerNewCode, startNewCodePushes } from './specs/new-code/index.ts'
 import { registerUrgentFixJobs, registerUrgentFixResolver, startUrgentFixes, urgentFixesEnv } from './specs/urgent-fixes/index.ts'
 import { closeSpecsChecks } from './specs/checks/handlers.ts'
+import { closeSpecsContracts } from './specs/contracts/runner.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerKnowledgeResolvers } from './knowledge/authz.ts'
 import { registerFeedbackResolvers } from './feedback/authz.ts'
@@ -129,6 +155,7 @@ import { registerReleasesResolvers } from './specs/releases/authz.ts'
 import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
 import { startAutomationAccessPauses } from './automations/access.ts'
+import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
@@ -140,13 +167,37 @@ import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
 import { conversionPlaces, registerKnowledgeJobs } from './knowledge/ingest.ts'
+import { fileLimit, longFilesOf } from './knowledge/long-files.ts'
 import { registerPersonalDataJobs } from './knowledge/personal-data/jobs.ts'
 import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
-import { ConnectorRegistry } from './knowledge/connectors/connector.ts'
+import { registerRemoveGoneJobs } from './knowledge/removal/gone.ts'
+import { registerRemovalJob } from './knowledge/removal/job.ts'
+import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { commentsOnOf } from './trackers/comments.ts'
+import { registerTrackerRemovalJob } from './trackers/removal.ts'
+import { registerTrackerResolver } from './trackers/routes.ts'
+import { registerTrackerSendingJobs } from './trackers/send/jobs.ts'
+import { registerTrackerSyncJobs } from './trackers/sync/jobs.ts'
+import { sendingEnabled, syncEnabled } from './trackers/sync/routes.ts'
+import { registerAttachmentsJob } from './knowledge/attachments.ts'
+import { registerPageTextsJob } from './knowledge/page-corrections.ts'
 import { registerPicturesJob } from './knowledge/pictures/apply.ts'
+import { registerDescribeChaptersKind } from './knowledge/outline/describe-kind.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
+import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
+import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
+import { startSyncLateGauge } from './knowledge/sync-health.ts'
+import { registerCompareJob } from './knowledge/copies/compare-job.ts'
+import { registerStatesJob } from './knowledge/states/read.ts'
+import { registerReadDaysJob } from './knowledge/validity/read.ts'
+import { FIGMA_FRAMES_FLAG, registerFigmaJobs } from './specs/frames/read.ts'
+import { PUBLISHING_FLAG, registerPublishJobs, startPublishing } from './specs/publishing/job.ts'
+import { registerValidityJob } from './specs/source-changes/ending.ts'
+import { registerSourceChangesJob } from './specs/source-changes/job.ts'
+import { createSpecsNotifier } from './notifications/producers.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -173,8 +224,10 @@ import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { registerParityRunJobs } from './specs/parity/runs/keep.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
+import { pushLookDeps } from './specs/repo-sync/hosts.ts'
 import { exportEnv } from './specs/repo-sync/routes.ts'
 import { registerDocumentExportedCheck, registerExportResolver, registerImportResolver } from './specs/repo-sync/store.ts'
 import { registerRepoSyncPullRequests } from './specs/repo-sync/webhook.ts'
@@ -188,7 +241,10 @@ import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
 import { registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
+import { AZURE_DEVOPS_FLAG } from './modules/git/azure-devops/connection.ts'
+import { registerAzureWebhookJob } from './modules/git/azure-devops/webhooks.ts'
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
+import { registerPushLook } from './modules/git/push-look.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -253,11 +309,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const metrics = options.deps?.metrics ?? createHttpMetrics()
   const ownDb = !options.deps?.db
   const db = options.deps?.db ?? (await openDatabase(config, logger, metrics))
+  /** LNG-1: the database can search by meaning. */
+  let vectors = false
   try {
     if (options.migrationCheck !== false) {
       const { unknown } = await checkStartupMigrations(db)
       if (unknown.length > 0) logger.info('The database has migrations of a newer release', { event: 'migrations_newer', migration_ids: unknown })
-      await reportVectorSupport(db, logger)
+      vectors = await reportVectorSupport(db, logger)
     }
   } catch (err) {
     if (ownDb) await db.close()
@@ -302,6 +360,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
+  if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
   // check does not stop startup (the client's routes answer unknown_client until it is there).
   if (config.roles.has('api')) {
@@ -346,10 +406,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerFindingResolver()
   // IMP-5: an urgent fix resolves to its project (idempotent)
   registerUrgentFixResolver()
+  // JSY-1.1: a Jira project that is copied resolves to its Specs project (idempotent)
+  registerTrackerResolver()
   // SCP-4: a project's releases and a release resolve to releases.read, releases.write and releases.delete
   registerReleasesResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
+  // DBR-1.2: an imported database export resolves to its project (idempotent)
+  registerCodeImportResolver()
   registerImportResolver()
   // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
   registerAttachmentResolver()
@@ -370,6 +434,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
+  // SGN-9: what a person who leaves looked after is written down before anything forgets them
+  const stopHandover = startHandover(deps, logger)
+  deps.lifecycle.onShutdown('handover.left', async () => stopHandover())
   // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
   const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
   deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
@@ -523,6 +590,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // IMP-3: each new revision of a feature document reads its rules again (where the rooms are)
     const stopFeatureRules = startFeatureRules({ db, logger, now: deps.now, enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('specs.feature_rules', async () => stopFeatureRules())
+    // RUL-3: an expert's correction that is the document's text now confirms its rule
+    const stopRuleChecks = startRuleChecks(ruleChecksEnv(deps))
+    deps.lifecycle.onShutdown('specs.rule_checks', async () => stopRuleChecks())
     // SPC-14: each new revision rewrites the document's search chunks (where the rooms are); comment and work item
     // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
     const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
@@ -533,6 +603,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
     const stopWorkItems = startWorkItems(workItemsEnv(deps))
     deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
+    // SRC-17: an approval, and a phase that is reopened, make the spec due where its project publishes (a job)
+    const stopPublishing = startPublishing({ db, now: deps.now })
+    deps.lifecycle.onShutdown('specs.publishing', async () => stopPublishing())
     // SPC-12: links made on an item and repositories connected start reads (both roles enqueue them); GitHub deliveries
     // are taken where the github.webhook job runs (worker)
     const stopPrSync = startPrSync(prSyncEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
@@ -545,10 +618,22 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
     const stopFeatureUpdates = startFeatureUpdates({ db, logger, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx), jobs: configuredAgentJobsEnv, now: deps.now })
     deps.lifecycle.onShutdown('specs.feature_updates', async () => stopFeatureUpdates())
+    // IMP-6: open specs that change the same (both roles enqueue the subscriber's job in the change's transaction)
+    const stopOverlaps = startOverlaps(overlapsEnv(deps))
+    deps.lifecycle.onShutdown('specs.overlaps', async () => stopOverlaps())
     // IMP-5: the draft of a merged urgent fix (both roles), and the pull requests that carry its label (where the
     // hosts' webhook jobs run)
     const stopUrgentFixes = startUrgentFixes(urgentFixesEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
     deps.lifecycle.onShutdown('specs.urgent_fixes', async () => stopUrgentFixes())
+    // RUL-7: the agent reads what changed in the code of a feature
+    const stopRechecks = startRechecks(deps)
+    deps.lifecycle.onShutdown('specs.feature_rechecks', async () => stopRechecks())
+    // RUL-6: the agent reads the code of a feature again without seeing its rules
+    const stopSecondLooks = startSecondLooks(deps)
+    deps.lifecycle.onShutdown('specs.second_look', async () => stopSecondLooks())
+    // RPO-12: whoever leaves the organisation is nobody's code owner in it any more
+    const stopCodeOwners = startCodeOwners()
+    deps.lifecycle.onShutdown('specs.code_owners', async () => stopCodeOwners())
     // SAG-04: project events start automations (both roles enqueue the subscriber's job in the change's transaction);
     // GitHub pushes are taken where the github.webhook job runs (worker)
     const stopAutomations = startAutomationTriggers({ db, logger, bus: config.roles.has('worker') ? deps.git.bus : null })
@@ -565,6 +650,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   }
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
+  deps.lifecycle.onShutdown('specs.contracts', () => closeSpecsContracts())
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null
@@ -575,7 +661,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGitJobs(registry, deps.git)
     registerTokenJobs(registry, () => deps.gitTokens)
     registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
-    registerGitLabWebhookJob(registry, () => deps.gitTokens, () => deps.git.bus)
+    const gitlabPushes = (orgId: string) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId })
+    registerGitLabWebhookJob(registry, () => ({ ...deps.gitTokens, pushesEnabled: gitlabPushes }), () => deps.git.bus)
+    registerAzureWebhookJob(registry, () => ({ ...deps.gitTokens, enabled: (orgId) => deps.flags.isEnabled(AZURE_DEVOPS_FLAG, { orgId }) }), () => deps.git.bus)
+    // RPO-2.2: the pushes of repositories of GitLab and Azure DevOps without a webhook, looked for every 15 minutes
+    registerPushLook(registry, () => pushLookDeps(deps))
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start
@@ -604,8 +694,26 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
+    // REG-1: the people whose open point is due in two days, hourly
+    registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
+    // RPL-9: the archives of closed systems, read once a year, and their data deleted at its end
+    registerClosingJob(registry, () => closingRemindersEnv(deps))
+    // SCP-7: the controls of a regulation that went back, every 15 minutes
+    registerControlsJob(registry, () => followControlsEnv(deps))
+    // RUL-3: the people for whom rules wait, after 5 and after 10 working days
+    registerRuleChecksJob(registry, () => ruleChecksEnv(deps))
+    // TRC-5: whoever was asked about a source and did not answer, after 5 and after 10 working days
+    registerSourceQuestionsJob(registry, () => questionRemindersEnv(deps))
+    // DBR-3.2: the agent job behind "Why?" beside a rule, also where this process answers no request
+    registerExplainRuleKind()
+    // RPO-16: the agent job that compares the same capability of several systems, there too
+    registerCompareFeaturesKind()
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
     registerStandardsJobs(registry, () => standardsSweepEnv(deps))
+    // DBR-1.2: an upload read into a repository, its comparison with the project's other repositories (also after a push), and the sweep of lost ones
+    registerCodeImportJobs(registry, () => codeImportsEnv(deps), () => comparisonEnv(deps))
+    const removeComparisonPushes = registerComparisonPushes(deps.git.bus, comparisonEnv(deps))
+    deps.lifecycle.onShutdown('specs.code_imports.pushes', async () => removeComparisonPushes())
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones
     registerDocumentFileJobs(registry, () => documentFilesEnv(deps))
     // SSK-2: the writing-rules skills of the projects made before them, hourly
@@ -627,6 +735,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeatureUpdateJobs(registry)
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
     registerUrgentFixJobs(registry, () => urgentFixesEnv(deps))
+    registerRequestReminders(registry, () => requestRemindersEnv(deps))
+    // SGN-9: the owners are told of what somebody who left looked after
+    registerHandoverJobs(registry, () => deps)
+    // SGN-2: guests whose last day is over, every minute, and the daily tidying up
+    registerGuestJobs(registry, () => guestExpiryEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
@@ -648,31 +761,96 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFileTransferJobs(registry, deps.objects)
     // SAG-02: uploaded knowledge files are converted (in a child process or the extract service), checked and indexed
     const knowledgeExtractor = extractorFor(config.knowledge, { onResult: (result) => metrics.knowledgeExtractRequests.inc({ result }) })
+    const knowledgeRefuses = async (orgId: string, contentType: string) => (await deps.objects.classes.knowledge?.refuses?.(orgId, contentType)) ?? false
     const knowledgePlaces = conversionPlaces(() => config.knowledge.ingestConcurrency)
     const knowledgeDeps = {
       objects: deps.objects,
       extractor: knowledgeExtractor,
       config: config.knowledge,
       enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      scans: { enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: config.knowledge.ocrMaxPages },
+      long: longFilesOf(deps),
       auditSink: deps.auditSink,
+      onActivityJob: (subscriber: string) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
     }
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
+    // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
+    registerRecogniseJobs(registry, { ...knowledgeDeps, metrics: { pages: metrics.knowledgeRecognisedPages, seconds: metrics.knowledgeRecogniseSeconds } })
+    // DRD-5: a file's text with what a person corrected on its scanned pages
+    registerPageTextsJob(registry, knowledgeDeps)
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
     registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
-    // SRC-5: connected sources are listed and copied page by page; SRC-3 and later register their connectors here
+    const asksReaders = (orgId: string) => deps.flags.isEnabled('specs.knowledge_source_permissions', { orgId })
+    // SRC-5: connected sources are listed and copied page by page, by the connectors registered in `deps.knowledgeConnectors` (SRC-3 and later)
     registerSyncJobs(registry, {
-      connectors: new ConnectorRegistry(),
+      connectors: deps.knowledgeConnectors,
       objects: deps.objects,
       keys: deps.keys,
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
+      asksReaders,
+      refuses: knowledgeRefuses,
+      limitOf: (orgId, contentType) => fileLimit(knowledgeDeps, orgId, contentType),
       audit: deps.auditSink,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      notifier: deps.notifier,
+      metrics: { items: metrics.knowledgeSyncItems, bytes: metrics.knowledgeSyncBytes, waits: metrics.knowledgeSyncWaits, runs: metrics.knowledgeSyncRuns },
     })
+    // SRC-6.3: who may read the copied files is read again at their sources within the day
+    registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
+    // DRD-11: the files attached to a saved email become files beside it
+    registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
+    // SRC-5: knowledge_sync_late_seconds every minute
+    startSyncLateGauge({ db, enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }), gauge: metrics.knowledgeSyncLate, lifecycle: deps.lifecycle, logger })
     // DRD-8: a file's text with the descriptions of its pictures that a person confirmed
     registerPicturesJob(registry, knowledgeDeps, knowledgePlaces)
     // SRC-2: the copies of a removed connection, when the person asked for them to go too
     registerSourceRemovalJob(registry)
+    // SRC-19: files that are gone at their source go when its rule says so, and what is left of a removed file with them
+    registerRemoveGoneJobs(registry, { audit: deps.auditSink })
+    registerRemovalJob(registry, { objects: deps.objects })
+    // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
+    const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
+    const trackerComments = commentsOnOf(deps)
+    registerTrackerJobs(registry, { connections: deps.knowledgeConnections, enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }), comments: trackerComments, metrics: trackerMetrics })
+    registerTrackerRemovalJob(registry)
+    // JSY-2.1: what a ticket says is applied to its work item, the tickets that a webhook named are read, and the webhooks looked after
+    registerTrackerSyncJobs(registry, {
+      connections: deps.knowledgeConnections,
+      auditSink: deps.auditSink,
+      publicUrl: config.publicUrl,
+      enabled: (orgId) => syncEnabled(deps, orgId),
+      comments: trackerComments,
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      metrics: trackerMetrics,
+      syncMetrics: { changes: metrics.trackerChanges, checks: metrics.trackerWebhookChecks },
+    })
+    // JSY-2.2: what a person or an agent changed in a work item is sent to its ticket
+    registerTrackerSendingJobs(registry, {
+      connections: deps.knowledgeConnections,
+      auditSink: deps.auditSink,
+      publicUrl: config.publicUrl,
+      enabled: (orgId) => sendingEnabled(deps, orgId),
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      sends: metrics.trackerSends,
+    })
+    // DSI-5: the files in Figma whose frames requirements show, asked for when they are due or their webhook says so
+    registerFigmaJobs(registry, () => ({
+      connections: deps.knowledgeConnections,
+      objects: deps.objects,
+      enabled: (orgId) => deps.flags.isEnabled(FIGMA_FRAMES_FLAG, { orgId }),
+      publicUrl: config.publicUrl,
+      tell: { events: { audit: deps.auditSink, onActivityJob: (subscriber) => metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, notifier: createSpecsNotifier(deps.notifier) },
+      metrics: { reads: metrics.figmaReads, frames: metrics.figmaFrames },
+    }))
+    // SRC-17: approved specs written to Confluence and SharePoint, when an approval or a person made them due
+    registerPublishJobs(registry, () => ({
+      targets: deps.knowledgeConnections,
+      objects: deps.objects,
+      enabled: (orgId) => deps.flags.isEnabled(PUBLISHING_FLAG, { orgId }),
+      publicUrl: config.publicUrl,
+      publications: metrics.specPublications,
+    }))
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // LNG-1.2: each passage gets its vector for the search by meaning, from the model beside this service or in the extract service
@@ -682,6 +860,17 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       fillPercent: config.knowledge.embedFillPercent,
       metrics: { passages: metrics.knowledgeEmbedPassages, seconds: metrics.knowledgeEmbedSeconds },
     })
+    // REG-2: files whose texts say nearly the same, every 15 seconds
+    registerCompareJob(registry)
+    registerStatesJob(registry)
+    // TRC-4: the days a text names for itself, every minute; and who is told of what ends, every hour
+    registerReadDaysJob(registry)
+    const tellOfSources = {
+      events: { audit: deps.auditSink, onActivityJob: (subscriber: string) => metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
+      notifier: createSpecsNotifier(deps.notifier),
+    }
+    registerSourceChangesJob(registry, tellOfSources)
+    registerValidityJob(registry, tellOfSources)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {
@@ -742,6 +931,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-05 M3: the dispatcher builds Suggest themes' prompt and turns its answer into theme proposals
     registerGroupFeedbackKind()
     registerDescribeDrawingsKind()
+    // TRC-8: the chapters of a long file
+    registerDescribeChaptersKind()
+    // JSY-5: the approvals in an old file
+    registerReadPastVersionsKind()
     registerAutomationExportParts()
     registerAutomationDeletionStep()
     // OPS-16: flag changes are kept a year
@@ -776,17 +969,49 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-02: the hourly clean-up of collaboration tickets
     registerCollabJobs(registry)
     // SPC-06: the hourly retention of document versions
+    // RPL-6: the differences of compared runs older than 90 days, daily
+    registerParityRunJobs(registry)
     registerVersionJobs(registry, { config: config.specsVersions, auditSink: deps.auditSink, metrics: { pruned: metrics.specsVersionsPruned } })
     // SPC-13: exports to a repository (resumed from their last step) and the hourly sweep of abandoned ones
     registerRepoSyncJobs(registry, { env: () => exportEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // SPC-09: checks of documents' links against their repository, off with the same kill switch
+    // RUL-1: evidence from code that the host could not confirm when it was named
+    registerEvidenceJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    // RUL-1.2: a push to a connected repository's default branch is followed by the evidence that rests on its lines
+    registerEvidencePushJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    const removeEvidencePushes = registerEvidencePushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
+    deps.lifecycle.onShutdown('specs.rule_evidence.pushes', async () => removeEvidencePushes())
+    // IMP-1: what a spec touches, from the code graph and from Nexgile; a push makes the reports of its repository old
+    registerImpactJobs(registry, () => impactEnv(deps))
+    const impactOn = (orgId: string) => deps.flags.isEnabled(IMPACT_FLAG, { orgId })
+    registerImpactPushJobs(registry, { env: () => ({ ...codeCheckEnv(deps), events: impactEnv(deps).events }), enabled: impactOn })
+    const removeImpactPushes = registerImpactPushes({ bus: deps.git.bus, db, enabled: impactOn })
+    deps.lifecycle.onShutdown('specs.impact.pushes', async () => removeImpactPushes())
     registerLinkCheckJobs(registry, { env: () => linkCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
     // RPO-2.1: the lists of files of GitLab repositories, read page by page and kept
     registerTreeReadJobs(registry, treeReadDeps(deps))
+    // RPO-7: the plan of a long recovery run, the work on its areas, and those compared with the code once it ended
+    registerRecoveryJobs(registry, () => recoveryPlanEnv(deps))
+    registerRecoveryWork(registry, () => recoveryWorkEnv(deps))
+    // RUL-7: what changed in the code since the rules of the features were read, and the agent's reading of it
+    registerFeatureRecheckJobs(registry, deps)
+    // RPO-16: the look for features of several projects that are the same capability
+    registerComparisonJobs(registry, deps)
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it
     registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
-    const removeLinkRecheckPushes = registerLinkRecheckPushes({ bus: deps.git.bus, db, logger, enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    const removeLinkRecheckPushes = registerLinkRecheckPushes({
+      bus: deps.git.bus,
+      db,
+      logger,
+      now: deps.now,
+      enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
+      releases: (orgId) => deps.flags.isEnabled(CODE_RELEASES_FLAG, { orgId }),
+    })
     deps.lifecycle.onShutdown('specs.links.pushes', async () => removeLinkRecheckPushes())
+    // RPO-8: the files a push to the default branch added that no document links, and the notices about them
+    registerNewCode(registry, deps)
+    const removeNewCodePushes = startNewCodePushes(deps, deps.git.bus)
+    deps.lifecycle.onShutdown('specs.new_code.pushes', async () => removeNewCodePushes())
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

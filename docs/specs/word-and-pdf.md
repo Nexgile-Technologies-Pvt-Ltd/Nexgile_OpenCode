@@ -1,6 +1,6 @@
 # Word files and PDFs
 
-How a document, a spec or a page's documents become a Word file or a PDF (SGN-3, #1072), for support and for the web app's help
+How a document, a spec or a page's documents become a Word file or a PDF, and how comments come back from one (SGN-3, #1072), for support and for the web app's help
 link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what goes in, the job) and
 `apps/platform-api/src/doc-files/` (the maker, which knows no database); its API is in
 [`apps/platform-api/README.md`](../../apps/platform-api/README.md#word-files-and-pdfs).
@@ -12,9 +12,12 @@ link. The code is `apps/platform-api/src/specs/doc-files/` (who may ask, what go
 | A document's page: **Download as Word or PDF** in the toolbar | That document |
 | A spec's page: **Download as Word or PDF** beside **Download spec** | The spec's requirements or bugfix, design and tasks documents |
 | The Specs, Product and Design pages: **Download as Word or PDF** beside **Download as one file** | The same documents as [the Markdown file](repository.md#download-as-one-file), with the same filter |
+| A [parity plan](parity.md#export): **Download as Word or PDF** beside **Export CSV** | The plan's numbers, what is open, and every feature and rule with its decision |
+| A [plan for a switch-over](switch-over.md), or a run of it: **Download as Word or PDF** on its page | The window, how to reach people, and each step with its time, who does it, how to check it and how to undo it; for a run also what happened and the log |
 
 Everyone who may read the documents can make a file, also of a document that is only shared with them (without the
-approvals of its spec). Knowledge notes have no such file. The dialog asks for the type (**Word**, to work on it further,
+approvals of its spec). Knowledge notes have no such file, and an
+[API contract](api-contracts.md) downloads as the YAML or JSON file it is. The dialog asks for the type (**Word**, to work on it further,
 or **PDF**, to read, print or keep) and what to put in beside the text. Nothing is ticked at first: the file holds the
 accepted text and nothing else.
 
@@ -25,10 +28,12 @@ accepted text and nothing else.
 | **Approvals** | A table at the end: who approved each phase or step, when, and with which note | The same |
 | **Sources** | A table at the end: where each requirement comes from, with the quoted words | The same |
 
+A parity plan and a switch-over have none of these choices: the file is the whole list.
+
 Resolved comments stay out. Without **Open suggestions** the text is as if none existed.
 
 The file is made in the background, usually in a few seconds, and the dialog waits for it. You can close the dialog while
-a page's documents are made: a notification says when the file is ready. A file stays for 7 days, for you alone. A download is refused
+a page's documents or a parity plan's list are made: a notification says when the file is ready. A file stays for 7 days, for you alone. A download is refused
 once you may no longer read what is in it.
 
 ## What is in it
@@ -74,6 +79,60 @@ Known limits of a PDF:
 - The heading row of a table that goes over several pages is on each of them, unless it holds a link or a comment.
 - In a file whose language runs from left to right, Chrome's PDF viewer copies the words of an Arabic line in the
   opposite order; each word is right, and a search finds it. In an Arabic file the order is right too.
+
+## Comments back from Word
+
+Someone without an account can work on the Word file: comment on it, answer comments, and track changes. Whoever gets
+the file back brings that into the document: open the document, open **Comments** in the side panel, choose **From a Word
+file…** and pick the `.docx` file (at most 50 MB). It needs the right to comment on the document.
+
+Nothing is written yet. First comes a list:
+
+| In the file | In the list |
+|---|---|
+| A comment, with its answers | A comment on the same words |
+| An answer to a comment that was in the file already | An answer in that thread |
+| Text added, deleted or replaced with **Track changes** on | A suggestion of the same change, to accept or reject as any other |
+| A tracked change that no suggestion can hold: in code, in a diagram, a row of a table | A comment that says what was changed |
+
+Each one has the author and the date the file gives, the words it is on, and one of three places:
+
+- **found**: the words are where they were. It is ticked;
+- **the text changed since**: the paragraph is there, but it is not the one that was sent. The list shows what it says now,
+  and the box is not ticked: look at it first;
+- **not in the document any more**: it is ticked, and is added as a comment on the whole document with its old words, so
+  nothing is lost.
+
+A comment that was resolved in Word is in the list too, and not ticked. **Add** writes what is ticked and nothing else.
+A page's file has several documents: each has its own part of the list, and what you add goes to the document it belongs
+to. Comments on documents you may not comment on are counted and not shown.
+
+What to know before you add something is said above the list:
+
+- the file was made from another document, or does not say which (its marks are lost when the text is copied into a new
+  file). Then its text is compared with the document you have open;
+- the document changed since the file was made, with both versions, and more strongly when at least 4 of 10 paragraphs
+  are different;
+- some paragraphs were changed without tracking the change: only a person who compares the texts sees these;
+- changes of formatting are not brought back;
+- some of it is in the document already. The same file can be read again: what was added before is not in the list, and
+  comments and suggestions of ours that were in the file when it was sent are not either.
+
+What you add is yours: it is written as "<you>, from <name in the file> in Word". The name is only text. It is never matched to an
+account, that person gets no message, and an @name in the file mentions nobody. Each comment goes through the same checks as one you write: one that looks
+like it holds a password is not added, and the end of the dialog says so.
+
+Refused files: one that is not a `.docx`, one with macros, one that cannot be read, one with more than 1,000 comments and
+changes, and one that is too large when it is unpacked (about 20 MB of text and markup, which is far above any real document).
+Nothing in a file is run or loaded from the network, and the file is not kept.
+
+Limits of what can be found:
+
+- A comment on a picture of a diagram, or in the table of a component, becomes a comment on the whole document.
+- A comment on the title or the contents goes to the heading it names, as **the text changed since**, or to the whole
+  document where there is no such heading.
+- LibreOffice, Google Docs and Word online save such a file differently. LibreOffice 24.2 was tested; a file saved by Word
+  itself was not (#1104).
 
 ## The organisation's template
 

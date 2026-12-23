@@ -78,7 +78,7 @@ describe('the skill, the request and the chips', () => {
 
   test('the button and its one-line request', () => {
     expect(en(COMPARE_OLD_SPECS_ACTION_KEY)).toBe('Compare with old specs')
-    expect(en(COMPARE_OLD_SPECS_REQUEST_KEY)).toBe('Compare the old specs with this document and comment wherever they disagree.')
+    expect(en(COMPARE_OLD_SPECS_REQUEST_KEY)).toBe('Compare the old specs with this document and raise every place where they disagree.')
     expect(en(COMPARE_OLD_SPECS_REQUEST_KEY)).not.toContain('\n')
     // the skill's own text names the button
     const skill = BUILTIN_SKILLS.find((s) => s.source === CATALOGUE)!
@@ -89,8 +89,9 @@ describe('the skill, the request and the chips', () => {
     const skills = BUILTIN_SKILLS.map((s, i) => chatSkillOf({ id: ID(i + 1), name: s.name, title: s.title, description: s.description, category: s.category, source: s.source } as SkillSummary))
     const titles = (categories: ReturnType<typeof documentSkillCategories>) => suggestedSkills(skills, categories).map((s) => s.title)
     // the knowledge skills by title, the first four (more knowledge skills ship than there are chips: UX-3's Design system
-    // took Meeting notes' chip); Compare old specs is second, after Agent operating guide
-    const knowledge = skills.filter((s) => s.category === 'knowledge').map((s) => s.title).sort((a, b) => a.localeCompare(b))
+    // took Meeting notes' chip; Compare releases has none, but a button on the page Releases); Compare old specs is second,
+    // after Agent operating guide
+    const knowledge = skills.filter((s) => s.category === 'knowledge' && s.source !== 'builtin/compare-releases').map((s) => s.title).sort((a, b) => a.localeCompare(b))
     expect(knowledge.slice(0, 2)).toEqual(['Agent operating guide', 'Compare old specs'])
     for (const categories of [contextSkillCategories({ kind: 'page', page: 'knowledge' } as never), contextSkillCategories({ kind: 'knowledgeFile' } as never), documentSkillCategories('knowledge')]) {
       expect(titles(categories)).toEqual(knowledge.slice(0, 4))

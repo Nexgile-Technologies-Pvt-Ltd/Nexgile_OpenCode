@@ -20,8 +20,11 @@ import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { noteMarkdown } from '../documents.ts'
 import { ExtractError } from '../extractor.ts'
+import { recognisedText } from '../file-pages.ts'
 import { deleteFile, findFile } from '../files.ts'
-import { readAll, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { LARGE_FILE_BYTES, readAll, withRecognised, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { readAgain, storedLimit } from '../long-files.ts'
+import { pagesOf } from '../page-store.ts'
 import { lookedFor, personalDataOn, personalDataPolicy } from './policy.ts'
 import { discardVersion, listFound, setPersonalData } from './store.ts'
 
@@ -79,7 +82,7 @@ export async function sweepHeld(deps: SweepDeps, ctx: JobCtx): Promise<number> {
         )
         return (await discardVersion(tx, { objects: deps.objects, deleteFile }, file, v.version, ctx.now().getTime())).purge
       },
-      { name: 'knowledge.personal_data.expire' },
+      { name: 'knowledge.personal_data.expire', files: 'platform' },
     )
     if (!purge) continue
     for (const id of purge) await deps.objects.purge(v.orgId, id)
@@ -92,11 +95,12 @@ export async function sweepHeld(deps: SweepDeps, ctx: JobCtx): Promise<number> {
 interface Unchecked extends Found {
   objectId: string | null
   contentType: string
+  sizeBytes: number
   /** The text of a note written in the editor (its current version). */
   isNote: boolean
 }
 
-export interface ReviewDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'auditSink'> {
+export interface ReviewDeps extends Pick<IngestDeps, 'extractor' | 'enabled' | 'auditSink' | 'long'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
 }
@@ -152,7 +156,7 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
         }
         return listFound(tx, d.auditSink, at, lookedFor(await personalDataPolicy(tx), found), PERSONAL_DATA_REVIEW_JOB)
       },
-      { name: 'knowledge.personal_data.reviewed' },
+      { name: 'knowledge.personal_data.reviewed', files: 'platform' },
     )
   }
 
@@ -160,12 +164,13 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
   async function fileFindings(d: ReviewDeps, ctx: JobCtx, v: Unchecked): Promise<PersonalDataFinding[] | null | 'postponed'> {
     if (!v.objectId) return null
     const key = `${v.fileId}:${v.version}`
-    const release = await places.take()
+    const release = await places.take({ large: v.sizeBytes > LARGE_FILE_BYTES })
     try {
-      const bytes = await readAll(await d.objects.read(v.orgId, v.objectId), d.config.fileMaxBytes)
-      const { personalData } = await d.extractor.extract(bytes, v.contentType, { signal: ctx.signal })
+      const bytes = await readAll(await d.objects.read(v.orgId, v.objectId), storedLimit(d), v.sizeBytes)
+      const { personalData } = await readAgain(d, v.orgId, bytes, v.contentType, ctx.signal)
       crashes.delete(key)
-      if (personalData) return personalData
+      const found = withRecognised(personalData, await recognisedOf(ctx.db, v))
+      if (found) return found
       ctx.log.warn('The extract service is older than this API: deploy it first', { event: 'knowledge.personal_data_postponed', org_id: v.orgId, file_id: v.fileId, version: v.version, error: 'older_converter' })
       return 'postponed'
     } catch (err) {
@@ -184,6 +189,11 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
     }
   }
 
+  /** DRD-5: what was read of its scanned pages. */
+  function recognisedOf(db: Db, v: Unchecked): Promise<string> {
+    return db.withOrg(v.orgId, async (tx) => recognisedText(await pagesOf(tx, v)), { name: 'knowledge.personal_data.pages', files: 'platform' })
+  }
+
   async function noteFindings(db: Db, v: Unchecked): Promise<PersonalDataFinding[]> {
     const markdown = await db.withOrg(
       v.orgId,
@@ -191,7 +201,7 @@ export function createReviewHandler(deps: ReviewDeps | (() => ReviewDeps), place
         const file = await findFile(tx, v.fileId)
         return file?.documentId ? await noteMarkdown(tx, file.documentId) : ''
       },
-      { name: 'knowledge.personal_data.note' },
+      { name: 'knowledge.personal_data.note', files: 'platform' },
     )
     return findPersonalData(markdown)
   }
@@ -201,7 +211,7 @@ async function unchecked(db: Db, after: { fileId: string; version: number }, lim
   return db.system(
     'knowledge.personal_data',
     (tx) => tx.named('knowledge.personal_data.unchecked')<Unchecked>`
-      select v.org_id as "orgId", v.file_id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType",
+      select v.org_id as "orgId", v.file_id as "fileId", v.version, v.object_id as "objectId", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
         f.document_id is not null and v.version = f.current_version as "isNote"
       from knowledge_versions v
       join knowledge_files f on f.org_id = v.org_id and f.id = v.file_id

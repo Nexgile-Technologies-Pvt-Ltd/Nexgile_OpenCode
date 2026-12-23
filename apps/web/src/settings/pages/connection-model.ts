@@ -1,0 +1,538 @@
+/**
+ * The rules of the Connections page (SRC-2, #896), without React: the form's fields and what is wrong with them, the
+ * request a form makes, and the words for each right, state and refusal.
+ *
+ * `RIGHT_KEYS` has one sentence for each right the code asks a customer's administrator for
+ * (`KNOWLEDGE_CONNECTION_RIGHTS`); the guides under `docs/specs/` name the same ones
+ * (`../../guides/__tests__/guides.test.ts` compares the three).
+ */
+import {
+  KNOWLEDGE_CONNECTION_LIMITS,
+  type KnowledgeConnection,
+  type KnowledgeConnectionCreateBody,
+  type KnowledgeConnectionCredentialBody,
+  type KnowledgeConnectionKind,
+  type KnowledgeConnectionPlaceRight,
+  type KnowledgeConnectionRight,
+  type KnowledgeReaderPlaceRight,
+  type KnowledgeReaderRight,
+  tellsReaders,
+} from '@nexgile/platform-client'
+import { codeOf, reasonOf } from '../../shell/errors'
+import type { FieldProblems } from '../components/use-checked-form'
+import { settingsProblem, type SettingsProblem } from '../settings-errors'
+import { expiresAtOf, startOfLocalDay, type FieldProblem } from './secret-rules'
+
+export type { FieldProblem }
+
+// ── words ────────────────────────────────────────────────────────────────────
+
+export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
+  sharepoint: 'web.settings.connections.kind.sharepoint',
+  google_drive: 'web.settings.connections.kind.googleDrive',
+  confluence_cloud: 'web.settings.connections.kind.confluenceCloud',
+  confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
+  notion: 'web.settings.connections.kind.notion',
+  jira_cloud: 'web.settings.connections.kind.jiraCloud',
+  jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
+  figma: 'web.settings.connections.kind.figma',
+}
+
+/** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'jira' | 'figma'
+export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily =>
+  kind === 'sharepoint' || kind === 'google_drive' || kind === 'notion' || kind === 'figma' ? kind : kind === 'jira_cloud' || kind === 'jira_datacenter' ? 'jira' : 'confluence'
+/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, and Microsoft a tenant. */
+type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma'>
+export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
+/** Whether its places are typed in. What Google's account and Notion's connection see is found, and each project chooses its files of Figma. */
+export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
+
+interface FamilyWords {
+  /** Its places: sites, spaces or projects. */
+  places: string
+  placesHint: string
+  noPlaces: string
+  noAccess: string
+  placeInvalid: string
+  /** What the credential can change, before the places by name. */
+  writes: string
+  /** What is copied, with its number (`count`), and the words about it when the connection is removed. */
+  copied: string
+  editHelp: string
+  removeNone: string
+  removeQuestion: string
+  removeDelete: string
+  removedKept: string
+  removedDeleted: string
+}
+const COPIED_FILES = {
+  copied: 'web.settings.connections.files',
+  editHelp: 'web.settings.connections.editHelp',
+  removeNone: 'web.settings.connections.removeNoFiles',
+  removeQuestion: 'web.settings.connections.removeQuestion',
+  removeDelete: 'web.settings.connections.removeDelete',
+  removedKept: 'web.settings.connections.removedKept',
+  removedDeleted: 'web.settings.connections.removedDeleted',
+} as const
+export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
+  sharepoint: {
+    places: 'web.settings.connections.sites',
+    placesHint: 'web.settings.connections.form.sitesHint',
+    noPlaces: 'web.settings.connections.noPlaces',
+    noAccess: 'web.settings.connections.noAccessSite',
+    placeInvalid: 'web.settings.connections.form.siteInvalid',
+    writes: 'web.settings.connections.excess.appWrites',
+    ...COPIED_FILES,
+  },
+  google_drive: {
+    places: 'web.settings.connections.google.drives',
+    noPlaces: 'web.settings.connections.google.noDrives',
+    // nobody types a drive in, so nothing is said about how
+    placesHint: 'web.settings.connections.google.editHelp',
+    placeInvalid: 'web.settings.connections.google.editHelp',
+    noAccess: 'web.settings.connections.google.noAccess',
+    writes: 'web.settings.connections.google.writes',
+    ...COPIED_FILES,
+    editHelp: 'web.settings.connections.google.editHelp',
+  },
+  confluence: {
+    places: 'web.settings.connections.spaces',
+    placesHint: 'web.settings.connections.form.spacesHint',
+    noPlaces: 'web.settings.connections.noPlaces',
+    noAccess: 'web.settings.connections.noAccessSpace',
+    placeInvalid: 'web.settings.connections.form.spaceInvalid',
+    writes: 'web.settings.connections.excess.accountWrites',
+    ...COPIED_FILES,
+  },
+  notion: {
+    places: 'web.settings.connections.notion.pages',
+    noPlaces: 'web.settings.connections.notion.noPages',
+    // nobody types a page in, and what the token may change is said by the names of its rights
+    placesHint: 'web.settings.connections.notion.editHelp',
+    placeInvalid: 'web.settings.connections.notion.editHelp',
+    writes: 'web.settings.connections.notion.editHelp',
+    noAccess: 'web.settings.connections.notion.noAccess',
+    ...COPIED_FILES,
+    editHelp: 'web.settings.connections.notion.editHelp',
+  },
+  jira: {
+    places: 'web.settings.connections.jira.projects',
+    placesHint: 'web.settings.connections.jira.projectsHint',
+    noPlaces: 'web.settings.connections.jira.everyProject',
+    noAccess: 'web.settings.connections.jira.noAccess',
+    placeInvalid: 'web.settings.connections.jira.projectInvalid',
+    writes: 'web.settings.connections.jira.writes',
+    copied: 'web.settings.connections.jira.tickets',
+    editHelp: 'web.settings.connections.jira.editHelp',
+    removeNone: 'web.settings.connections.jira.removeNone',
+    removeQuestion: 'web.settings.connections.jira.removeQuestion',
+    removeDelete: 'web.settings.connections.jira.removeDelete',
+    removedKept: 'web.settings.connections.jira.removedKept',
+    removedDeleted: 'web.settings.connections.jira.removedDeleted',
+  },
+  figma: {
+    places: 'web.settings.connections.figma.files',
+    noPlaces: 'web.settings.connections.figma.perProject',
+    // a connection to Figma has no places, so nothing is said about one
+    placesHint: 'web.settings.connections.figma.perProject',
+    noAccess: 'web.settings.connections.figma.perProject',
+    placeInvalid: 'web.settings.connections.figma.perProject',
+    writes: 'web.settings.connections.figma.perProject',
+    copied: 'web.settings.connections.figma.frames',
+    editHelp: 'web.settings.connections.figma.editHelp',
+    removeNone: 'web.settings.connections.figma.removeNone',
+    removeQuestion: 'web.settings.connections.figma.removeQuestion',
+    removeDelete: 'web.settings.connections.figma.removeDelete',
+    removedKept: 'web.settings.connections.figma.removedKept',
+    removedDeleted: 'web.settings.connections.figma.removedDeleted',
+  },
+}
+
+/** The hint under the address and an example of it. */
+export const ADDRESS_WORDS: Readonly<Record<AddressedKind, { hint: string; example: string }>> = {
+  confluence_cloud: { hint: 'web.settings.connections.form.addressCloudHint', example: 'https://contoso.atlassian.net' },
+  confluence_datacenter: { hint: 'web.settings.connections.form.addressDataCenterHint', example: 'https://wiki.contoso.com' },
+  jira_cloud: { hint: 'web.settings.connections.jira.addressCloudHint', example: 'https://contoso.atlassian.net' },
+  jira_datacenter: { hint: 'web.settings.connections.jira.addressDataCenterHint', example: 'https://jira.contoso.com' },
+}
+/** The token of a cloud is a service account's, Notion's a connection's, and the other one a person's own at the server. */
+export const tokenHint = (kind: KnowledgeConnectionKind): string => (kind === 'notion' ? 'web.settings.connections.notion.tokenHint' : kind === 'confluence_cloud' || kind === 'jira_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint')
+/** A token of Figma always ends, at the latest after 90 days. */
+export const endsHint = (kind: KnowledgeConnectionKind): string => (kind === 'figma' ? 'web.settings.connections.figma.endsHint' : 'web.settings.connections.form.endsHint')
+
+export const STATE_KEYS: Readonly<Record<KnowledgeConnection['state'], string>> = {
+  ok: 'web.settings.connections.state.ok',
+  failing: 'web.settings.connections.state.failing',
+  expired: 'web.settings.connections.state.expired',
+  paused: 'web.settings.connections.state.paused',
+}
+
+export const CREDENTIAL_KEYS: Readonly<Record<KnowledgeConnection['credential'], string>> = {
+  secret: 'web.settings.connections.credential.secret',
+  certificate: 'web.settings.connections.credential.certificate',
+  token: 'web.settings.connections.credential.token',
+  key: 'web.settings.connections.credential.key',
+}
+
+/** Why each right is needed, in one sentence. */
+export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
+  'Sites.Selected': 'web.settings.connections.right.sitesSelected',
+  'https://www.googleapis.com/auth/drive.readonly': 'web.settings.connections.right.googleDrive',
+  'read:space:confluence': 'web.settings.connections.right.spaces',
+  'read:page:confluence': 'web.settings.connections.right.pages',
+  'read:folder:confluence': 'web.settings.connections.right.folders',
+  'read:label:confluence': 'web.settings.connections.right.labels',
+  'read:attachment:confluence': 'web.settings.connections.right.attachments',
+  'Read content': 'web.settings.connections.right.notionRead',
+  'read:jira-work': 'web.settings.connections.right.jiraWork',
+  'read:jira-user': 'web.settings.connections.right.jiraUser',
+  'file_content:read': 'web.settings.connections.right.figmaContent',
+  'file_metadata:read': 'web.settings.connections.right.figmaMetadata',
+}
+/** The same for the right on each chosen site, space, project or file. */
+export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, string>> = {
+  read: 'web.settings.connections.right.siteRead',
+  Viewer: 'web.settings.connections.right.googleViewer',
+  View: 'web.settings.connections.right.spaceView',
+  Connections: 'web.settings.connections.right.notionConnections',
+  // Jira Cloud and Jira Data Center write the same permission differently
+  'Browse projects': 'web.settings.connections.right.jiraBrowse',
+  'Browse Projects': 'web.settings.connections.right.jiraBrowse',
+  'can view': 'web.settings.connections.right.figmaView',
+}
+
+/** SRC-6.3: the same for the rights that tell who may open each file. */
+export const READER_RIGHT_KEYS: Readonly<Record<KnowledgeReaderRight, string>> = {
+  'GroupMember.ReadBasic.All': 'web.settings.connections.readers.right.groups',
+  'User.ReadBasic.All': 'web.settings.connections.readers.right.people',
+  'read:space.permission:confluence': 'web.settings.connections.readers.right.spaces',
+  'read:group:confluence': 'web.settings.connections.readers.right.groups',
+  'read:user:confluence': 'web.settings.connections.readers.right.people',
+}
+export const READER_PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeReaderPlaceRight, string>> = {
+  fullcontrol: 'web.settings.connections.readers.right.fullControl',
+  'Confluence Administrator': 'web.settings.connections.readers.right.administrator',
+}
+
+export const readersClosedKey = (kind: KnowledgeConnectionKind): string =>
+  kind === 'sharepoint' ? 'web.settings.connections.readers.closedSites' : kind === 'confluence_datacenter' ? 'web.settings.connections.readers.closedOwnSpaces' : 'web.settings.connections.readers.closedSpaces'
+
+/** What there is to say about reading who may open files: the rights that are missing by name, and the places. */
+export interface ReadersNotes {
+  rights: string[]
+  /** Nobody is told. */
+  closed: string[]
+  /** People who come in by a group of the site are not told. */
+  groups: string[]
+  /** We are told, by a role that could write too. */
+  writable: string[]
+}
+export function readersNotesOf(c: Pick<KnowledgeConnection, 'missingReaderRights' | 'places'>): ReadersNotes | null {
+  const named = (is: (place: KnowledgeConnection['places'][number]) => boolean) => c.places.filter(is).map(placeName)
+  const notes = { rights: c.missingReaderRights ?? [], closed: named((p) => p.readers === 'none'), groups: named((p) => p.readers === 'people'), writable: named((p) => p.writable && tellsReaders(p)) }
+  return Object.values(notes).some((names) => names.length > 0) ? notes : null
+}
+
+/** The words for a reason of the server (`KNOWLEDGE_CONNECTION_PROBLEMS`); an unknown one reads in general words. */
+const PROBLEM_KEYS: Readonly<Record<string, string>> = {
+  tenant_unknown: 'web.settings.connections.problem.tenantUnknown',
+  app_unknown: 'web.settings.connections.problem.appUnknown',
+  credential_refused: 'web.settings.connections.problem.credentialRefused',
+  credential_expired: 'web.settings.connections.problem.credentialExpired',
+  certificate_unknown: 'web.settings.connections.problem.certificateUnknown',
+  certificate_invalid: 'web.settings.connections.problem.certificateInvalid',
+  key_invalid: 'web.settings.connections.problem.keyInvalid',
+  key_mismatch: 'web.settings.connections.problem.keyMismatch',
+  rights_missing: 'web.settings.connections.problem.rightsMissing',
+  places_closed: 'web.settings.connections.problem.placesClosed',
+  address_invalid: 'web.settings.connections.problem.addressInvalid',
+  address_private: 'web.settings.connections.problem.addressPrivate',
+  address_unknown: 'web.settings.connections.problem.addressUnknown',
+  not_confluence: 'web.settings.connections.problem.notConfluence',
+  version_too_old: 'web.settings.connections.problem.versionTooOld',
+  not_jira: 'web.settings.connections.problem.notJira',
+  api_disabled: 'web.settings.connections.problem.apiDisabled',
+  policy_blocked: 'web.settings.connections.problem.policyBlocked',
+  personal_token: 'web.settings.connections.problem.personalToken',
+  unreachable: 'web.settings.connections.problem.unreachable',
+  too_many_requests: 'web.settings.connections.problem.tooManyRequests',
+}
+/** The same reason in other words where a kind has another credential and finds its places itself. */
+const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly<Record<string, string>>>>> = {
+  google_drive: {
+    key_invalid: 'web.settings.connections.google.keyInvalid',
+    credential_refused: 'web.settings.connections.google.keyRefused',
+    places_closed: 'web.settings.connections.google.drivesClosed',
+  },
+  notion: {
+    credential_refused: 'web.settings.connections.notion.tokenRefused',
+    places_closed: 'web.settings.connections.notion.nothingShared',
+  },
+}
+export function problemKey(reason: string | null | undefined, kind?: KnowledgeConnectionKind): string {
+  const own = kind && PROBLEM_KEYS_OF[kind]
+  if (reason && own && Object.hasOwn(own, reason)) return own[reason]!
+  return reason && Object.hasOwn(PROBLEM_KEYS, reason) ? PROBLEM_KEYS[reason]! : 'web.settings.connections.problem.other'
+}
+
+/** The name a person knows a site, space or project by, else its address or key. */
+export const placeName = (place: { name: string | null; ref: string }): string => place.name ?? place.ref
+
+/** The same in a sentence: a site whose name nobody could read is called by the end of its address. */
+export function shortPlaceName(place: { name: string | null; ref: string }): string {
+  if (place.name || !URL.canParse(place.ref)) return placeName(place)
+  const last = new URL(place.ref).pathname.split('/').filter(Boolean).at(-1)
+  try {
+    return last ? decodeURIComponent(last) : place.ref
+  } catch {
+    return place.ref
+  }
+}
+
+/** The credential ends within this time: the card says so before it does. */
+const ENDS_SOON_MS = 30 * 24 * 3_600_000
+export const endsSoon = (connection: Pick<KnowledgeConnection, 'credentialExpiresAt'>, now: number): boolean => {
+  if (!connection.credentialExpiresAt) return false
+  const left = Date.parse(connection.credentialExpiresAt) - now
+  return left > 0 && left <= ENDS_SOON_MS
+}
+
+// ── the form ─────────────────────────────────────────────────────────────────
+
+export interface ConnectionForm {
+  kind: KnowledgeConnectionKind
+  name: string
+  tenant: string
+  clientId: string
+  address: string
+  /** SharePoint: how the app proves who it is. */
+  proof: 'secret' | 'certificate'
+  secret: string
+  certificate: string
+  privateKey: string
+  token: string
+  /** Google Drive: the whole JSON file of the service account's key. */
+  keyFile: string
+  /** Confluence Cloud, optional: a key of the Atlassian organisation. */
+  organisationKey: string
+  /** `yyyy-mm-dd`, or empty. */
+  ends: string
+  /** One site, space or project a line. */
+  places: string
+}
+export type ConnectionField = Exclude<keyof ConnectionForm, 'kind' | 'proof'>
+export type FormProblems = FieldProblems<ConnectionField>
+
+export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): ConnectionForm => ({
+  kind,
+  name: '',
+  tenant: '',
+  clientId: '',
+  address: '',
+  proof: 'secret',
+  secret: '',
+  certificate: '',
+  privateKey: '',
+  token: '',
+  keyFile: '',
+  organisationKey: '',
+  ends: '',
+  places: '',
+})
+
+/** Without what must not stay in memory once the dialog closed. */
+export const withoutCredential = (form: ConnectionForm): ConnectionForm => ({ ...form, secret: '', certificate: '', privateKey: '', token: '', keyFile: '', organisationKey: '' })
+
+export const linesOf = (text: string): string[] => [...new Set(text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))]
+
+const TENANT = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/i
+const GUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const PRINTABLE = /^[\x21-\x7e]+$/
+
+export const isTenant = (text: string): boolean => TENANT.test(text.trim())
+/** An application's id in Microsoft Entra ID. */
+export const isAppId = (text: string): boolean => GUID.test(text.trim())
+
+export function secretProblem(value: string, empty: string, max: number = KNOWLEDGE_CONNECTION_LIMITS.secretChars): FieldProblem | null {
+  const text = value.trim()
+  if (!text) return { key: empty }
+  return text.length < 8 || text.length > max || !PRINTABLE.test(text) ? { key: 'web.settings.connections.form.secretInvalid' } : null
+}
+
+/** A certificate and its key as text; whether they fit each other is the server's to say. */
+export function certificateProblems(form: { certificate: string; privateKey: string }): FieldProblems<'certificate' | 'privateKey'> {
+  const out: FieldProblems<'certificate' | 'privateKey'> = {}
+  if (!/^\s*-----BEGIN CERTIFICATE-----/.test(form.certificate) || form.certificate.length > KNOWLEDGE_CONNECTION_LIMITS.pemChars) out.certificate = { key: 'web.settings.connections.problem.certificateInvalid' }
+  if (!/^\s*-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(form.privateKey) || form.privateKey.length > KNOWLEDGE_CONNECTION_LIMITS.pemChars) out.privateKey = { key: 'web.settings.connections.problem.keyInvalid' }
+  return out
+}
+
+/** The file that Google's console gives for a key of a service account; whether Google takes the key is the server's to find out. */
+export function keyFileProblem(text: string): FieldProblem | null {
+  if (!text.trim()) return { key: 'web.settings.connections.google.keyMissing' }
+  const invalid = { key: 'web.settings.connections.google.keyInvalid' }
+  if (text.length > KNOWLEDGE_CONNECTION_LIMITS.keyFileChars) return invalid
+  try {
+    const file = JSON.parse(text) as { type?: unknown; client_email?: unknown; private_key?: unknown } | null
+    return file?.type === 'service_account' && typeof file.client_email === 'string' && typeof file.private_key === 'string' ? null : invalid
+  } catch {
+    return invalid
+  }
+}
+
+/** The day a credential ends, when one is given. */
+export function endsProblem(ends: string, now: Date): FieldProblem | null {
+  if (!ends) return null
+  const day = startOfLocalDay(ends)
+  return !day || day.getTime() <= now.getTime() ? { key: 'web.settings.connections.form.endsPast' } : null
+}
+
+/** The credential's fields, for the kind and the way of the form. */
+function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
+  const out: FormProblems = {}
+  if (form.kind === 'google_drive') {
+    const keyFile = keyFileProblem(form.keyFile)
+    if (keyFile) out.keyFile = keyFile
+  } else if (form.kind !== 'sharepoint') {
+    const token = secretProblem(form.token, 'web.settings.connections.form.tokenMissing')
+    if (token) out.token = token
+    const key = form.kind === 'confluence_cloud' && form.organisationKey.trim() ? secretProblem(form.organisationKey, '') : null
+    if (key) out.organisationKey = key
+  } else if (form.proof === 'secret') {
+    const secret = secretProblem(form.secret, 'web.settings.connections.form.secretMissing')
+    if (secret) out.secret = secret
+  } else Object.assign(out, certificateProblems(form))
+  // a certificate says its end itself
+  const ends = form.kind === 'sharepoint' && form.proof === 'certificate' ? null : endsProblem(form.ends, now)
+  if (ends) out.ends = ends
+  return out
+}
+
+/** Jira may have none: then every project the account sees can be chosen from. */
+export function placesProblem(text: string, kind: KnowledgeConnectionKind): FieldProblem | null {
+  if (!hasPlaces(kind)) return null
+  const places = linesOf(text)
+  if (places.length === 0 && familyOf(kind) !== 'jira') return { key: 'web.settings.connections.form.placesMissing' }
+  if (places.length > KNOWLEDGE_CONNECTION_LIMITS.places) return { key: 'web.settings.connections.form.placesTooMany', values: { max: KNOWLEDGE_CONNECTION_LIMITS.places } }
+  return null
+}
+
+export function nameProblem(name: string, taken: readonly string[]): FieldProblem | null {
+  const text = name.trim()
+  if (!text) return { key: 'web.settings.connections.form.nameMissing' }
+  if (text.length > KNOWLEDGE_CONNECTION_LIMITS.nameChars) return { key: 'web.settings.connections.form.nameLong', values: { max: KNOWLEDGE_CONNECTION_LIMITS.nameChars } }
+  return taken.some((other) => other.toLowerCase() === text.toLowerCase()) ? { key: 'web.settings.connections.form.nameTaken' } : null
+}
+
+/** What is wrong with a new connection before it is sent. */
+export function connectProblems(form: ConnectionForm, taken: readonly string[], now: Date): FormProblems {
+  const name = nameProblem(form.name, taken)
+  const places = placesProblem(form.places, form.kind)
+  return {
+    ...(name ? { name } : {}),
+    ...(form.kind === 'sharepoint'
+      ? {
+          ...(isTenant(form.tenant) ? {} : { tenant: { key: 'web.settings.connections.form.tenantInvalid' } }),
+          ...(isAppId(form.clientId) ? {} : { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } }),
+        }
+      : !hasAddress(form.kind) || form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
+    ...credentialProblems(form, now),
+    ...(places ? { places } : {}),
+  }
+}
+
+/** What is wrong with a new credential of a connection that exists; an empty app id keeps the app. */
+export function credentialFormProblems(form: ConnectionForm, now: Date): FormProblems {
+  return {
+    ...(form.kind === 'sharepoint' && form.clientId.trim() && !isAppId(form.clientId) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
+    ...credentialProblems(form, now),
+  }
+}
+
+export const hasProblems = (problems: FormProblems): boolean => Object.keys(problems).length > 0
+
+const endOf = (form: ConnectionForm) => (form.kind === 'sharepoint' && form.proof === 'certificate' ? null : expiresAtOf(form.ends))
+const sharePointCredential = (form: ConnectionForm) => (form.proof === 'secret' ? { secret: form.secret.trim() } : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
+
+const tokenCredential = (form: ConnectionForm) => ({ token: form.token.trim(), ...(form.kind === 'confluence_cloud' && form.organisationKey.trim() ? { organisationKey: form.organisationKey.trim() } : {}) })
+/** What the form signs in with. */
+const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : form.kind === 'sharepoint' ? sharePointCredential(form) : tokenCredential(form))
+/** The credential's field, or its first: where a refused one is changed. */
+export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField => (form.kind === 'google_drive' ? 'keyFile' : form.kind !== 'sharepoint' ? 'token' : form.proof === 'secret' ? 'secret' : 'certificate')
+
+/** `accepted`: the person read which rights are too much and connects all the same. */
+export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCreateBody {
+  const common = { name: form.name.trim(), credentialExpiresAt: endOf(form), ...(accepted ? { acceptExcessRights: true } : {}) }
+  const places = linesOf(form.places)
+  const token = tokenCredential(form)
+  if (form.kind === 'google_drive') return { kind: form.kind, ...common, credential: { serviceAccountKey: form.keyFile.trim() } }
+  if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, tenant: form.tenant.trim(), clientId: form.clientId.trim(), credential: sharePointCredential(form) }
+  return form.kind === 'figma' || form.kind === 'notion' ? { kind: form.kind, ...common, credential: token } : { kind: form.kind, ...common, places, address: form.address.trim(), credential: token }
+}
+
+export function credentialBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCredentialBody {
+  return {
+    credential: credentialOf(form),
+    ...(form.kind === 'sharepoint' && form.clientId.trim() ? { clientId: form.clientId.trim() } : {}),
+    credentialExpiresAt: endOf(form),
+    ...(accepted ? { acceptExcessRights: true } : {}),
+  }
+}
+
+// ── refusals ─────────────────────────────────────────────────────────────────
+
+/** What the server found to be more than reading (409 `excess_rights`): the rights by name, and where it could write. */
+export interface Excess {
+  rights: string[]
+  places: string[]
+}
+
+export interface ConnectionProblem extends SettingsProblem {
+  fieldProblems?: FormProblems
+  excess?: Excess
+}
+
+const words = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '').slice(0, 50) : [])
+
+/** The form's field for a path of a 400. */
+function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField | null {
+  const at = path.replace(/^body\./, '')
+  if (at === 'credential.certificate') return 'certificate'
+  if (at === 'credential.privateKey') return 'privateKey'
+  if (at === 'credential.organisationKey') return 'organisationKey'
+  if (at.startsWith('credential') && at !== 'credentialExpiresAt') return credentialField(form)
+  if (at === 'credentialExpiresAt') return 'ends'
+  if (at.startsWith('places')) return 'places'
+  return at === 'name' || at === 'tenant' || at === 'clientId' || at === 'address' ? at : null
+}
+
+/** The words for a refused call of the page; the ones about a field go under it. */
+export function connectionProblem(error: unknown, form?: Pick<ConnectionForm, 'kind' | 'proof' | 'places'>): ConnectionProblem {
+  const details = (error as { details?: unknown } | null)?.details
+  const code = codeOf(error)
+  if (code === 'name_taken') return { key: 'web.settings.invalid', fieldProblems: { name: { key: 'web.settings.connections.form.nameTaken' } } }
+  if (code === 'limit_reached') return { key: 'web.settings.connections.limitReached', values: { max: KNOWLEDGE_CONNECTION_LIMITS.perOrg } }
+  if (code === 'conflict') {
+    const reason = reasonOf(error)
+    const found = details as { rights?: unknown; places?: unknown } | undefined
+    if (reason === 'excess_rights') return { key: 'web.settings.connections.excess.title', excess: { rights: words(found?.rights), places: words(found?.places) } }
+    if (reason === 'connection_paused') return { key: 'web.settings.connections.pausedNoCheck' }
+  }
+  if (code === 'validation_failed' && Array.isArray(details) && form) {
+    const fieldProblems: FormProblems = {}
+    for (const issue of details as Array<{ path?: unknown; reason?: unknown; rights?: unknown }>) {
+      const field = typeof issue?.path === 'string' ? fieldOf(issue.path, form) : null
+      if (!field || fieldProblems[field]) continue
+      const reason = typeof issue.reason === 'string' ? issue.reason : null
+      const rights = words(issue.rights)
+      const place = /places\.(\d+)$/.exec(issue.path as string)
+      if (reason === 'place_invalid' && place) {
+        fieldProblems[field] = { key: FAMILY_KEYS[familyOf(form.kind)].placeInvalid, values: { place: linesOf(form.places)[Number(place[1])] ?? '' } }
+      } else if (reason === 'rights_missing' && rights.length > 0) fieldProblems[field] = { key: 'web.settings.connections.problem.rightsMissingNamed', values: { rights: rights.join(', ') } }
+      else fieldProblems[field] = { key: reason ? problemKey(reason, form.kind) : 'web.settings.connections.form.refused' }
+    }
+    if (hasProblems(fieldProblems)) return { key: 'web.settings.invalid', fieldProblems }
+  }
+  return settingsProblem(error)
+}

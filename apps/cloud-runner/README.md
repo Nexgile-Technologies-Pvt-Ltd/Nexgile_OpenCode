@@ -190,6 +190,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_GIT_HELPERS_DIR` | `/opt/nexgile/bin` in the image, else `infra/runner/bin` of this checkout | Folder of `git-credential-nexgile` and the `gh` wrapper, put first on agent commands' `PATH` |
 | `NEXGILE_REAL_GH` | the next `gh` on `PATH`, else `/usr/bin/gh` | The GitHub CLI the wrapper runs (`/usr/bin/gh` in the image) |
 | `NEXGILE_GIT_CLONE_TIMEOUT_MS` | `600000` | Clone and fetch timeout (1,000 to 3,600,000) |
+| `NEXGILE_READING_CACHE_BYTES` | 30% of the volume, at most 10 GB | The most that the repositories opened on demand may use together (RPO-5.1; 1,048,576 to 1,099,511,627,776). See [Repositories opened on demand](#repositories-opened-on-demand) |
 | `NEXGILE_RPC_HOST`, `NEXGILE_RPC_PORT` | `127.0.0.1`, `9100` | WebSocket listener; RUN-02's image sets `NEXGILE_RPC_HOST=0.0.0.0` |
 | `NEXGILE_RPC_TLS_CERT`, `NEXGILE_RPC_TLS_KEY`, `NEXGILE_RPC_TLS_CA` | none | Required in `platform` mode unless `NEXGILE_ENV` is `development` or `test`; cert and key go together |
 | `NEXGILE_HEALTH_HOST` | `127.0.0.1` | Address of the health listener; RUN-02's image sets `0.0.0.0` for the provider's probes |
@@ -515,7 +516,10 @@ installation token (PLT-05 mints it) and keeps it in memory only: refreshed when
 at a time, and on a failure the cached token is used while it is valid and the next try waits a jittered 1 to 60 s.
 With no valid token, Git and `gh` print "GitHub access is not available right now (the platform could not be reached).
 Try again in a minute." An installation token covers the repositories it was minted for, so a connected list that names
-a repository the token does not cover makes the next request ask for a new one. Every token is registered with the log
+a repository the token does not cover makes the next request ask for a new one. A workspace's repositories can be of
+several GitHub accounts (RPO-5.1): the platform answers one token for each installation of the App, the broker keeps all of
+them, and Git gets the one of the repository it asks for; `gh` and the pull request watcher, which name no repository, get
+the first. Every token is registered with the log
 redaction as it arrives, and the log rules also mask the stateless `ghs_<app id>_<JWT>` shape; no length is assumed.
 
 **The credential socket** (`src/github/credential-socket.ts`): a Unix socket, mode 0600, at
@@ -546,7 +550,8 @@ At each start the runner writes `$HOME/.gitconfig` (`src/github/gitconfig.ts`, f
 plus `protocol.http.allow = always` only in development and test (the plain-HTTP fake), and `[user]` = the App's bot from
 the token answer (`nexgile-dev[bot]` with the fake). A `.gitconfig` without the marker (your own HOME in `dev` mode) is
 left alone (`github.git_home_config` `skipped`); put your own settings in `~/.config/git/config`. A `.gitmodules` or remote
-that uses `ext::`, `file://`, `ssh://` or `git://` fails with Git's "transport ... not allowed".
+that uses `ext::`, `file://`, `ssh://` or `git://` fails with Git's "transport ... not allowed". The runner itself never runs
+`git submodule` ([below](#submodules-and-large-files)).
 
 **Checkouts** (`src/github/checkouts.ts`). Each connected repository is checked out at its `mountPath`
 (`<NEXGILE_WORKSPACE_ROOT>/<owner>/<repo>`). An entry is used only when `fullName` is `owner/name`, the `mountPath` is
@@ -606,11 +611,31 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 |---|---|
 | `not_connected` | The repository is not in the workspace's connected list, or the App's installation does not include it (PLT-05). |
 | `invalid_repository` | The platform's entry: `fullName`, a `mountPath` outside `NEXGILE_WORKSPACE_ROOT` or under a link, or a `cloneUrl` for another host than `GITHUB_WEB_URL`. |
-| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). GitLab (RUN-19): GitLab refused the token (`HTTP Basic: Access denied`, or `You are not allowed to push code` without `write_repository`), or PLT-06 marked the connection invalid or its token expired: an owner or admin replaces it. |
+| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). GitLab (RUN-19): GitLab refused the token (`HTTP Basic: Access denied`, or `You are not allowed to push code` without `write_repository`), or PLT-06 marked the connection invalid or its token expired: an owner or admin replaces it. Azure DevOps (RPO-3.3): it did not take the sign-in, or the application may not read the repository (`TF401019`) or push to it. |
 | `clone_timeout` | Larger than `NEXGILE_GIT_CLONE_TIMEOUT_MS` allows, or GitHub is slow; the next sync tries again. |
 | `disk_full` | The volume is full (OPS-07's quota). |
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
 | `git_error` | Anything else; the message is Git's own. "The network policy refused <host> (<reason>)" (RUN-19): the network gateway refused the Git host (RUN-09's reason, `not_allowed` for a host not on the allow-list). |
+
+### Submodules and large files
+
+RPO-11, behind the switch `specs.submodules` (heard with the heartbeat). What people see is in
+[code-index.md](../../docs/cloud/code-index.md#submodules).
+
+**Submodules** (`src/github/submodules.ts`). `.gitmodules` is text that whoever can push to a repository wrote, so nothing acts on it.
+`parseGitmodules` and `locateSubmodule` (`@nexgile/shared/codebase-index/git-pointers`) read which repository an address
+means; a local path, a command (`ext::`), an option (`-u…`), another protocol or a user in the address names none. Only a
+repository that the platform listed for this workspace is fetched: from the `cloneUrl` of that list, with its connection's token.
+Each such repository is cloned once, bare and without files, into `<checkout>/.git/nexgile-modules/<id>.git`; the submodule's folder
+is a worktree of it at the pinned commit, and a thread's worktree gets worktrees of the same clone. A folder with files in it is left alone, except
+where nobody works (an agent's own checkout), which is moved to the commit that is pinned. Three levels, 100 submodules, and no clone with less than 1 GB of free disk. A submodule
+that cannot be read never fails its checkout.
+
+**Large files** (`src/github/large-files.ts`). A pointer of Git LFS is what the checkout has. The tool `fetch_large_file` of a
+session asks `<cloneUrl>/info/lfs/objects/batch` with the connection's token for one file; `.lfsconfig` is not read. The
+address of the answer must be on the repository's own host, or a public one over HTTPS, and gets the headers of the answer, never
+the token. At most 50 MB, of source and documents by their name. The content is written only when its size and SHA-256 are the
+pointer's, and the file is marked (`--assume-unchanged`) so that Git goes on seeing the pointer.
 
 ### GitLab and other Git hosts (RUN-19)
 
@@ -741,6 +766,54 @@ pipeline statuses, read 2026-12-04; PLT-06's fake GitLab (`apps/platform-api/tes
 fake-gitlab.ts`) serves Git smart HTTP over real bare repositories for the tests (`src/gitlab/__tests__/`,
 `test/gitlab.integration.test.ts`).
 
+### Azure DevOps (RPO-3.3)
+
+A repository of an Azure DevOps connection ([git-hosts.md](../../docs/cloud/git-hosts.md#azure-devops-services); a customer's
+administrator reads [azure-devops.md](../../docs/cloud/azure-devops.md)) works as one of GitLab does, through the same parts:
+`GitHostTokens`, the credential socket, the checkouts, `RunnerThreadGitHost`, the chat chip and the picker. What differs:
+
+- **Its name** is `organisation/project/repository` with spaces and any letters, 1 to 100 characters each, no slash, no control
+  character, and none that is `.` or `..`. The clone URL must be that repository's own, on `dev.azure.com`, once its percent-encoding
+  is taken off; a `%2F` or `%5C` in it is refused. The checkout is in `/data/workspace/<organisation>/<project>/<repository>`, with
+  the names as they are.
+- **The token** is the access token that Microsoft Entra ID gives the connection's application, for about an hour, and is asked for
+  again before it ends; the client secret and the certificate never come here. A connection with a personal access token gives that
+  one. Git sends either as the password of Basic authentication, a REST call as `Bearer` or `Basic` (the entry's `authScheme`).
+  A submodule whose address is the one for SSH (`git@ssh.dev.azure.com:v3/...`) or one from before 2018
+  (`https://<organisation>.visualstudio.com/...`) is read as the connected repository that it means, over HTTPS.
+- **The only host is `dev.azure.com`**, for Git, Git LFS and the REST API. The runner calls no other host of Microsoft: the sign-in
+  is platform-api's. RUN-09's gateway lets it through only for a workspace with such a repository.
+- **The client** (`src/azure-devops/client.ts`, REST 7.1) has the timeouts, tries and the limit of 4 calls in flight that GitLab's
+  has (`src/host-rest.ts`). Azure DevOps also slows a caller down with `Retry-After` in an answer of status 200: the organisation's
+  next call then waits, and one that would wait longer than 30 s fails with the time. A sign-in that is not taken answers 401, 203
+  or a redirect to a sign-in page: the entries are read again. Each try is one `azure_devops.request` line, counted in
+  `runner_azure_devops_requests_total{op,result}`.
+- **Pull requests** (`thread-azure-devops.ts`, `map.ts`). The thread commits and pushes its branch; the runner opens the pull request,
+  as the application. Its description has at most 4,000 characters. The card shows the statuses, the builds and the status checks that
+  branch policies ask for (one that nobody has posted yet is pending), the reviewers' votes, and whether it can be merged. The thread
+  hears of a failed check and of new comments; a comment counts as one of somebody who can write only in a private project or when
+  its author approved the pull request, because Azure DevOps does not say more.
+- **Merge it** completes the pull request at the commit that was read, with the first merge type that the policy **Limit merge types**
+  allows, and leaves the source branch. A policy is never overridden: one that is not met is named on the card. When somebody
+  pushed since the read, Azure DevOps answers 409 and nothing is merged. A pull request set to complete by itself counts as **Merge
+  when ready**.
+- **What an agent command can do** is what the application may do in the repositories of the workspace, as for GitLab. The token is for
+  the whole application, not for one repository, and ends within the hour: Azure DevOps has no narrower one. So give the application
+  only the projects that Nexgile needs, and protect the main branches with policies.
+
+| Call | Documentation (read on 2026-12-22) |
+|---|---|
+| `GET _apis/connectionData` | the application's own id and name; used by Microsoft's own clients |
+| `GET _apis/git/repositories/{repo}` | [Repositories - Get](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/get-repository?view=azure-devops-rest-7.1) |
+| `GET`, `POST .../pullrequests`, `GET`, `PATCH .../pullrequests/{id}` | [Pull Requests](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests?view=azure-devops-rest-7.1) |
+| `GET .../pullRequests/{id}/statuses` | [Pull Request Statuses](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-statuses?view=azure-devops-rest-7.1) |
+| `GET .../pullRequests/{id}/iterations` | [Pull Request Iterations](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-iterations?view=azure-devops-rest-7.1) |
+| `GET .../pullRequests/{id}/threads` | [Pull Request Threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads?view=azure-devops-rest-7.1) |
+| `GET _apis/policy/evaluations` | [Evaluations - List](https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/evaluations/list?view=azure-devops-rest-7.1) |
+
+Tests: `src/azure-devops/__tests__/`, and `test/azure-devops.integration.test.ts` with a whole runner against
+`apps/platform-api/test/fakes/fake-azure-devops.ts`, which serves Git over real bare repositories.
+
 ## Code index (SAG-07)
 
 With a platform, the runner keeps a code index of each connected repository (`src/code-index.ts`; the work is
@@ -778,6 +851,53 @@ with it.
   `incremental`, `full`, `rebuild`, `none`), result, code, a short `detail` (`timeout`, `auth_failed`, `permission`, ...),
   files and seconds.
 
+## Repositories opened on demand
+
+RPO-5.1, `src/github/reading.ts`. A Specs agent's workspace checks out at most five repositories; the project's others
+come with the connected list as `readingRepositories` and are neither cloned nor indexed until a chat or a job asks. What
+platform-api does with it is in [docs/cloud/code-index.md](../../docs/cloud/code-index.md#repositories-opened-on-demand).
+
+- **Channels.** `codeReading:open` (`{ repositoryId, session }`, `session` = `chat:<id>` or `job:<id>`) starts an opening or
+  joins the one that runs, and answers at once. `codeReading:status` lists every reading repository with its state, and
+  the disk. Both take platform callers only and are not on the desktop. `open` on a failed one tries again, so whoever
+  waits asks `status`.
+- **Opening.** `git clone --filter=blob:none` at the repository's `mountPath`, under the same credential helper and
+  transport rules as the main checkouts, then the code index. Git's own progress gives the per cent. Two clones run at once.
+- **Holding.** A repository is held by the sessions that opened it, at most five each; the next one closes the one that
+  session used longest ago. A chat lets go when its session ends, a job when it ends. Without a holder the index leaves the
+  memory and the clone stays, `kept`.
+- **Room.** The clones take at most `NEXGILE_READING_CACHE_BYTES` (30% of the volume, at most 10 GB). Past it the kept
+  ones go, the one used longest ago first; one that is held never does (`cache_full`). Below 2 GB of free disk nothing is opened
+  once the kept ones are gone (`low_disk`), and a clone that takes the disk below 1 GB is stopped.
+- **After a restart** `<config>/cloud-reading.json` says what is on disk, its size and how long it took; nobody holds one. A
+  repository that left the list is closed and its clone removed, unless it became a main one.
+- **Searching all of them** (RPO-5.2). `codeReading:search` (`{ query, repositoryIds, session, waitMs? }`) finds words in the index
+  of every repository it is given, open or not. An open one answers from memory; another from the index file on the disk,
+  read in parts and never loaded whole. Searches run one after another. The index file stays when a repository is closed and when
+  its clone goes, with the commit it is of; the files of those that are not open take at most 10% of the volume and never more
+  than 2 GB. One that was never indexed is read for the first time: one at a time, giving way to an opening that a chat waits for.
+- **Logs.** `github.reading` once an opening (repository, result, code, seconds, megabytes) and once a removal. Errors are
+  codes with a fixed sentence, never Git's text.
+
+### The code of a release
+
+RPO-10, `src/github/releases.ts` and `release-compare.ts`. A chat can read a repository at the branch, tag or commit that one of the
+project's releases names. What it is for is in [docs/cloud/code-index.md](../../docs/cloud/code-index.md#the-code-of-a-release).
+
+- **Channels.** `codeRelease:open` (`{ repositoryId, ref: { type, name }, session }`) starts a checkout or joins the one that
+  runs, and answers at once; `codeRelease:status` says how far it is; `codeRelease:search` finds words in the index of an open one;
+  `codeRelease:compare` lists what differs between two open ones, or one and the default branch. Platform callers only, not on the desktop.
+- **Where.** A detached worktree of the repository's clone at `${NEXGILE_WORKSPACE_ROOT}/.releases/<repository>@<name>`. `.ignore` in the workspace
+  root names the folder, so no search of today's code enters it. The ref is kept as `refs/nexgile/releases/<name>`, never as a branch.
+- **The index** starts from the one of the default branch (`startFrom`): only the files that differ are read. It is searched on the
+  disk. A code graph is built when `nxgraph_*` is asked about the release.
+- **Holding.** At most four a chat; while somebody holds one its files do not change. At most eight are on the disk, none is checked out
+  with less than 2 GB free, and one that nobody asked about for 7 days goes.
+- **Logs.** `github.release` once an opening and once a removal: repository, result, code, seconds. Never a ref, a path or Git's text.
+
+A Specs agent's main checkouts also follow their default branch at each sync, as the index does. Before RPO-5.1 they stayed
+at the commit of their first clone.
+
 ## Code graph
 
 The agent's `nxgraph_explore`, `nxgraph_callers`, `nxgraph_callees` and `nxgraph_impact` tools read a graph of the
@@ -795,8 +915,29 @@ repository's symbols and the links between them (`src/code-graph.ts`; the work i
 - **How hard.** A helper process per build, one at a time, `nice` 10, with what the cgroup has free less 384 MB. A build
   waits up to 10 minutes for that memory, ends itself above it, and is stopped when less than 160 MB are left; the kernel
   is told to end it before anything else (`oom_score_adj`). The reading process ends after 2 minutes without a question.
+- **For people.** platform-api's `code-index` service asks `codeGraph:uses` what uses a name (DBR-4, the project's Uses
+  page): names, files and lines, never source. It answers at once: from the last finished graph, or that one is being
+  built (`building`), cannot be (`failed` with the code) or did not answer (`error`). `symbol` is 1 to 300 characters,
+  `steps` 1 to 5, `limit` 1 to 200; anything else, or a repository that is not connected, is refused before the graph is
+  asked. A question counts as one of the last 7 days. `codeGraph:reach` asks once for everything a change starts from (IMP-1,
+  the impact report of a spec): up to 200 names, line ranges and files, answered in the same way. `codeGraph:settingTables` names
+  the tables that look like settings (DBR-2, the project's Configuration tables page).
 - **Off.** `cloud.code_graph` in the heartbeat's `disabledFeatures`, or the workspace's Settings → App: the tools are not
-  offered and the graphs are deleted.
+  offered, `codeGraph:uses`, `codeGraph:reach` and `codeGraph:settingTables` answer `failed` with `off`, and the graphs are deleted.
+
+## History of lines (DBR-3)
+
+The agent's `code_history` says which commits changed some lines (`src/code-history.ts`; the work is in
+`@nexgile/server-core/services/code-history`). [docs/cloud/code-history.md](../../docs/cloud/code-history.md) describes it.
+
+- **Where.** The checkout a chat works in, also a thread's worktree. A chat above the repositories names one of them.
+- **Old contents** are fetched with the runner's own credentials and transports (`runnerGitTransportArgs`) into a folder of
+  `TMPDIR` that is deleted with the answer: the clone does not grow. Every `git` is the shim, so it runs in the Git sandbox.
+- **How hard.** One question at a time, 30 seconds, 200 MB of old versions.
+- **`codeHistory:lines`** (DBR-3.2, `runnerCodeHistorySource`): the same question from platform-api's `specs-agent` service, for
+  **Why?** beside a rule. The repository is one of the workspace's; one that is opened on demand is opened for the
+  question's session and given back when it is answered.
+- **Off.** `cloud.code_history` in the heartbeat's `disabledFeatures`: the tool is not offered, and `codeHistory:lines` answers `off`.
 
 ## Repository trust (RUN-05)
 
@@ -1849,11 +1990,13 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
 `seconds`), `github.git_home_config` and `github.workspace`; RUN-19 adds `git.host_tokens` (`result`, `hosts`, `entries`,
 `refused`, `unavailable`, or `reason`, `failures`, `retryInMs`, `keptEntries`), `gitlab.request` (`op`, `host`, `status`,
-`seconds`, `attempt`, `result`; never a path or the token), and `github.checkout` `action` `identity` and `result`
-`retry` (`reason` `token_replaced`); SAG-07 adds `code_index.refresh` (`repository`, `commit`
+`seconds`, `attempt`, `result`; never a path or the token), the same `azure_devops.request` for Azure DevOps (RPO-3.3), and `github.checkout` `action` `identity` and `result`
+`retry` (`reason` `token_replaced`); RPO-11 adds `github.submodule` (`repository`, `action`, `result`, `seconds`) and
+`github.large_file` (`repository`, `result`, `megabytes`, `seconds`), never a path or an address; SAG-07 adds `code_index.refresh` (`repository`, `commit`
 (12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); the code graph adds `code_graph.ready`, `code_graph.unavailable`
 (`reason`), `code_graph.build` (`repository`, `commit`, `mode`, `result`, `code`, `files`, `symbols`, `links`, `bytes`,
-`seconds`, `peak_rss_mb`) and `code_graph.reader` (warn: the reading process ended by itself); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
+`seconds`, `peak_rss_mb`) and `code_graph.reader` (warn: the reading process ended by itself); DBR-3 adds `code_history.answer`
+(`result`, `seconds`, `changes`, `fetched_kb`; never a name, a text or a commit); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
 `runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
@@ -1956,6 +2099,8 @@ adds its metrics there and here.
 | `runner_clone_total`, `runner_clone_seconds` | counter, histogram | `result` | RUN-03 (`github.checkout`, clones) |
 | `runner_gitlab_requests_total` | counter | `op`, `result` (`ok`, `rate_limited`, `server_error`, `refused`, `timeout`, `unreachable`) | RUN-19 (`gitlab.request`, each try) |
 | `runner_gitlab_request_seconds` | histogram | | RUN-19 (`gitlab.request`, each try) |
+| `runner_azure_devops_requests_total` | counter | `op`, `result` (as `runner_gitlab_requests_total`) | RPO-3.3 (`azure_devops.request`, each try) |
+| `runner_azure_devops_request_seconds` | histogram | | RPO-3.3 (`azure_devops.request`, each try) |
 | `runner_volume_claim_total` | counter | `result` | RUN-04 (`volume.claim`) |
 | `runner_data_key_fetch_seconds` | histogram | | RUN-04 (`data_key.fetch`) |
 | `runner_credentials_locked` | gauge | | RUN-04 (`credentials.locked`) |

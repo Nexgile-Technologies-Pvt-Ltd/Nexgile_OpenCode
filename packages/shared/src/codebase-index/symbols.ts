@@ -4,10 +4,19 @@
  * Line-based patterns per language family: no parser, no network, fast enough to run on every
  * save. They find the definitions people ask about (functions, classes, interfaces, types,
  * methods, headings), which the index uses to boost matches and to chunk files at definitions.
- * The statements of a database span lines: sql-symbols.ts reads those.
+ * The statements of a database span lines: sql-symbols.ts reads those. The pages and settings of .NET are markup:
+ * dotnet-symbols.ts reads them, and Visual Basic. Of the pages and templates of other languages, template-symbols.ts
+ * reads the rules, the forms and what they define. The code of SAP and Salesforce is in platform-code.ts, and the rules
+ * in their configuration in metadata-symbols.ts.
  */
+import {
+  modelSymbols, pageSymbols, projectSymbols, resourceSymbols, settingsSymbols, visualBasicSymbols, xamlSymbols,
+} from './dotnet-symbols.ts'
 import { fileTypeOf } from './file-types.ts'
+import { metadataPlatform, metadataSymbols } from './metadata-symbols.ts'
+import { PLATFORM_READERS } from './platform-code.ts'
 import { sqlSymbols, withPackagesAndTriggers } from './sql-symbols.ts'
+import { TEMPLATE_LANGUAGES, templateSymbols } from './template-symbols.ts'
 
 export type SymbolKind =
   | 'function'
@@ -22,18 +31,60 @@ export type SymbolKind =
   | 'package'
   | 'procedure'
   | 'trigger'
+  /** The address of a Razor page. */
+  | 'page'
+  /** A named control of a page or a window. */
+  | 'control'
+  /** The routine that a control calls, where the page names it. */
+  | 'handler'
+  /** A setting or connection string of a configuration file. */
+  | 'setting'
+  /** A text or file of a resource file. */
+  | 'text'
+  /** A condition of a page or template that is a rule: who may see a button, from which amount on. Its text is the name. */
+  | 'condition'
+  /** A form of a page, by where it is sent. */
+  | 'form'
+  /** A rule of a platform's configuration (`CodeSymbol.text` says it): a check, a decision, who may do what. */
+  | 'rule'
+  /** A field of a table or an object. */
+  | 'field'
+  /** A process of BPMN, and a decision of DMN or a decision table (readers/). */
+  | 'process'
+  | 'decision'
+  /** A load package or one of its data flows, a report, one of its data sets, and a part of a notebook (CIX-10). */
+  | 'load'
+  | 'report'
+  | 'dataset'
+  | 'notebook'
+  /** A program of SAS, a step of it (`data`, `proc`), and a macro. */
+  | 'program'
+  | 'step'
+  | 'macro'
+  /** A table or a file that one of these reads, and one that it writes. */
+  | 'source'
+  | 'target'
 
 export interface CodeSymbol {
   name: string
   kind: SymbolKind
   /** 1-based line of the definition. */
   line: number
-  /** What it belongs to: the table or view of a trigger, the package or type of a procedure or function in it. */
+  /**
+   * What it belongs to: the table or view of a trigger, the package or type of a procedure or function in it, the control
+   * of a handler, the object of a rule.
+   */
   of?: string
   /** Which half of a package or type it is: Oracle keeps the specification and the body apart, often in two files. */
   half?: 'spec' | 'body'
   /** The schema such a half is written with, where it is. */
   schema?: string
+  /** The file that a page's directive says has its code, as written there. */
+  codeFile?: string
+  /** The names of a form's fields. */
+  fields?: string[]
+  /** What it says, where its name does not: the formula and message of a rule, the words of a label. */
+  text?: string
 }
 
 interface Rule {
@@ -165,34 +216,86 @@ export function isDatabaseCode(relPath: string): boolean {
   return language === 'SQL' || language === 'PL/SQL'
 }
 
+/** The languages whose files are read whole, not line by line. */
+const READERS: Record<string, (relPath: string, lines: readonly string[]) => CodeSymbol[]> = {
+  'SQL': (_, lines) => sqlSymbols(lines),
+  'PL/SQL': (_, lines) => sqlSymbols(lines),
+  'Visual Basic': (_, lines) => visualBasicSymbols(lines),
+  'ASP.NET Web Forms': (relPath, lines) => pageSymbols(relPath, lines, cSharpSymbol),
+  'Razor': (relPath, lines) => pageSymbols(relPath, lines, cSharpSymbol),
+  'XAML': (_, lines) => xamlSymbols(lines),
+  '.NET settings': (_, lines) => settingsSymbols(lines),
+  '.NET project': (_, lines) => projectSymbols(lines),
+  '.NET resources': (_, lines) => resourceSymbols(lines),
+  'Entity Framework model': (_, lines) => modelSymbols(lines),
+  ...Object.fromEntries(Object.entries(PLATFORM_READERS).map(([language, read]) => [language, (_: string, lines: readonly string[]) => read(lines)])),
+}
+
+const readerOf = (relPath: string) => {
+  const ext = fileExtension(relPath)
+  return ext in RULES_BY_EXTENSION ? undefined : READERS[fileTypeOf('', ext)?.language ?? '']
+}
+
 /** Whether symbol extraction knows this file's language. */
 export function hasSymbolRules(relPath: string): boolean {
-  return fileExtension(relPath) in RULES_BY_EXTENSION || isDatabaseCode(relPath)
+  return fileExtension(relPath) in RULES_BY_EXTENSION || readerOf(relPath) !== undefined || templateLanguage(relPath) !== undefined
+}
+
+const LINE_CHARS = 400
+
+/** What a line defines by the first of `rules` that finds a name in it. */
+function symbolOn(rules: readonly Rule[], line: string, at: number): CodeSymbol | null {
+  for (const rule of rules) {
+    const match = rule.re.exec(line)
+    if (!match) continue
+    const name = match[rule.group ?? 1]?.trim()
+    if (!name || CONTROL_WORDS.has(name)) continue
+    return { name: name.slice(0, 120), kind: rule.kind, line: at }
+  }
+  return null
+}
+
+const cSharpSymbol = (line: string, at: number): CodeSymbol | null => (line.length > LINE_CHARS ? null : symbolOn(JVM_LIKE_RULES, line, at))
+const phpSymbol = (line: string, at: number): CodeSymbol | null => (line.length > LINE_CHARS ? null : symbolOn(PHP_RULES, line, at))
+
+/** The language of a page or template that template-symbols.ts reads; undefined for every other file. */
+export function templateLanguage(relPath: string): string | undefined {
+  // Laravel's Blade ends as PHP does
+  if (/\.blade\.php$/i.test(relPath)) return 'Blade'
+  const language = fileTypeOf('', fileExtension(relPath))?.language
+  return language !== undefined && TEMPLATE_LANGUAGES.includes(language) ? language : undefined
+}
+
+const BY_LINE: ReadonlySet<string> = new Set(['Visual Basic', 'Visual Basic 6', 'Apex', 'ABAP CDS'])
+
+/** Whether every line of the file says by itself what it defines, so that a large one can be read in pieces. */
+export function isReadByLine(relPath: string): boolean {
+  const rules = RULES_BY_EXTENSION[fileExtension(relPath)]
+  if (templateLanguage(relPath) !== undefined) return false
+  return rules ? rules !== MARKDOWN_RULES && rules !== SQL_RULES : BY_LINE.has(fileTypeOf('', fileExtension(relPath))?.language ?? '')
 }
 
 /** Definitions in a file, in line order. Lines inside fenced code blocks of Markdown are skipped. */
 export function extractSymbols(relPath: string, lines: readonly string[]): CodeSymbol[] {
+  const platform = metadataPlatform(relPath, lines)
+  if (platform) return metadataSymbols(relPath, lines, platform)
+  const template = templateLanguage(relPath)
+  if (template !== undefined) return templateSymbols(template, lines, template === 'Blade' ? phpSymbol : cSharpSymbol)
   const rules = RULES_BY_EXTENSION[fileExtension(relPath)]
-  if (!rules) return isDatabaseCode(relPath) ? sqlSymbols(lines) : []
+  if (!rules) return readerOf(relPath)?.(relPath, lines) ?? []
   const isMarkdown = rules === MARKDOWN_RULES
   const symbols: CodeSymbol[] = []
   let inFence = false
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
-    if (line.length > 400) continue
+    if (line.length > LINE_CHARS) continue
     if (isMarkdown && /^\s*(```|~~~)/.test(line)) {
       inFence = !inFence
       continue
     }
     if (inFence) continue
-    for (const rule of rules) {
-      const match = rule.re.exec(line)
-      if (!match) continue
-      const name = match[rule.group ?? 1]?.trim()
-      if (!name || CONTROL_WORDS.has(name)) continue
-      symbols.push({ name: name.slice(0, 120), kind: rule.kind, line: i + 1 })
-      break
-    }
+    const symbol = symbolOn(rules, line, i + 1)
+    if (symbol) symbols.push(symbol)
   }
   return rules === SQL_RULES ? withPackagesAndTriggers(symbols, lines) : symbols
 }

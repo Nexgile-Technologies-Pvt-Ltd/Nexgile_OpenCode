@@ -2,8 +2,9 @@
  * Keeping what a frozen release holds when its document is deleted for good (SCP-4 step 4; `specs.purge` in ../jobs.ts).
  *
  * A deleted spec or project document is purged after 30 days, and its versions with it. A version a release holds must
- * stay, so before the purge deletes such a document, its held versions, the images and files their text shows and the
- * sources of the requirements in them (TRC-1) move to a kept document: a row without text, without a spec, deleted from the start (so no list, count, search or editor
+ * stay, so before the purge deletes such a document, its held versions, the images and files their text shows, the
+ * sources of the requirements in them (TRC-1) and what was taken over as the document's history (JSY-5) move to a kept
+ * document: a row without text, without a spec, deleted from the start (so no list, count, search or editor
  * ever finds it), named `frozen-<its own id>`. Everything else of the purged document goes as it always did: its other
  * versions, comments, suggestions, editing rows, approvals and its name.
  *
@@ -25,7 +26,8 @@ export const stillKept = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`(d.name = 
   select 1 from spec_document_versions v join spec_release_documents h on h.version_id = v.id where v.org_id = d.org_id and v.document_id = d.id))`
 
 /**
- * Moves the held versions of these specs' documents and of these project documents to kept documents, with their files.
+ * Moves the held versions of these specs' documents, and of these project documents and API contracts (a contract is
+ * deleted on its own, DSI-1), to kept documents, with their files.
  * Only of rows deleted at or before `cutoff`, whose rows it locks. Returns how many documents it kept. Run in the
  * transaction that then deletes them.
  */
@@ -35,7 +37,7 @@ export async function keepHeldVersions(tx: OrgTx, due: { specs: readonly string[
     select d.id, d.project_id as "projectId", d.title, coalesce(d.deleted_at, s.deleted_at) as "deletedAt"
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId}
-      and ((d.spec_id = any(${uuidArray(due.specs)}::uuid[]) and s.deleted_at <= ${cutoff}) or (d.id = any(${uuidArray(due.documents)}::uuid[]) and d.spec_id is null and d.deleted_at <= ${cutoff}))
+      and ((d.spec_id = any(${uuidArray(due.specs)}::uuid[]) and s.deleted_at <= ${cutoff}) or (d.id = any(${uuidArray(due.documents)}::uuid[]) and (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff}))
       and exists (select 1 from spec_document_versions v join spec_release_documents h on h.version_id = v.id where v.org_id = d.org_id and v.document_id = d.id)
     order by d.id for update of d`
   for (const d of held) {
@@ -52,6 +54,9 @@ export async function keepHeldVersions(tx: OrgTx, due: { specs: readonly string[
       where a.org_id = ${tx.orgId} and a.document_id = ${d.id} and a.target_type = 'document'
         and exists (select 1 from spec_document_versions v where v.org_id = a.org_id and v.document_id = ${kept}
                       and strpos(v.markdown, '/api/v1/orgs/' || a.org_id::text || '/attachments/' || a.id::text) > 0)`
+    // the history from before Nexgile (JSY-5), which the release's export names
+    await tx.named('specs.purge.keep_past_versions')`
+      update spec_past_versions set document_id = ${kept} where org_id = ${tx.orgId} and document_id = ${d.id} and state = 'taken_over'`
     // the sources a held version lists, and those the releases that hold it recorded in their moment
     await tx.named('specs.purge.keep_sources')`
       update requirement_sources r set document_id = ${kept}

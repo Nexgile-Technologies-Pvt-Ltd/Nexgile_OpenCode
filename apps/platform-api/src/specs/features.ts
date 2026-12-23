@@ -22,6 +22,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { notifyRightsChanged } from './collab/rights.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { featureConnected } from './feature-connected.ts'
 import { featureTree, moveFeature } from './feature-tree.ts'
@@ -96,6 +97,8 @@ export async function setSpecFeatures(tx: OrgTx, ctx: SpecsContext, actor: Specs
       meta: actor.meta,
     })
     await touchProject(tx, spec.projectId, at)
+    // SGN-7: who sees the spec because of a part of the project may be somebody else now
+    await notifyRightsChanged(tx, spec.projectId)
   }
   return { spec, features: await specFeatures(tx, spec.id) }
 }

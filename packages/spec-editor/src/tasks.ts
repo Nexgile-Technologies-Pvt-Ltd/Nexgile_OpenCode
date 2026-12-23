@@ -63,6 +63,8 @@ export interface NewSpecTask {
   parentId?: string | null
   /** The sibling to put it after (after that sibling's sub-tasks); left out for the end of its parent (or of the plan). */
   afterId?: string | null
+  /** Before the first task of the plan, at the top level; not together with `parentId` or `afterId`. */
+  first?: boolean
   /** The id to write; left out for the next free id at that level (none when its siblings have none). */
   id?: string
   state?: TaskStateChar
@@ -425,7 +427,7 @@ export function setTaskMeta(tr: Transaction, taskId: string, key: string, value:
 
 /**
  * Write a new task line (and its meta lines): after `afterId`'s sub-tasks, else at the end of
- * `parentId`'s, else at the end of the plan (a new task list at the end of the document when there is
+ * `parentId`'s, else with `first` before the plan's first task, else at the end of the plan (a new task list at the end of the document when there is
  * none). Its id is `id`, or the next free id at its level; its marker and indentation are its
  * siblings'. Returns its id as `readSpecTasks` of the transaction's document gives it, or null when
  * `parentId` or `afterId` names no task, or `afterId` is not under `parentId`.
@@ -445,12 +447,13 @@ export function insertTask(tr: Transaction, task: NewSpecTask): string | null {
 
   const walk = walkTasks(tr.doc)
   const siblings = parent ? parent.children : walk.tasks.filter((entry) => !entry.parent)
-  const reference = after ?? siblings[siblings.length - 1]
+  const before = task.first && !after && !parent ? siblings[0] : undefined
+  const reference = before ?? after ?? siblings[siblings.length - 1]
   const schema = tr.doc.type.schema
   const id = task.id ?? nextFreeId(walk, parent, siblings)
   const indentText = reference ? leadingWhitespaceOf(reference.node) : parent ? leadingWhitespaceOf(parent.node) + '  ' : ''
-  // A sibling's marker (the next number of an ordered one); a first sub-task's parent's bullet.
-  const marker = reference ? nextMarker(reference.node.attrs.marker) : /^[-*+]$/.test(String(parent?.node.attrs.marker)) ? String(parent!.node.attrs.marker) : '-'
+  // A sibling's marker (the next number of an ordered one, but not before it); a first sub-task's parent's bullet.
+  const marker = before ? String(before.node.attrs.marker) : reference ? nextMarker(reference.node.attrs.marker) : /^[-*+]$/.test(String(parent?.node.attrs.marker)) ? String(parent!.node.attrs.marker) : '-'
   const title = task.title.replace(/[\r\n]+/g, ' ').trim()
   const lines = [
     schema.nodes[N.specTaskItem]!.create(
@@ -465,7 +468,7 @@ export function insertTask(tr: Transaction, task: NewSpecTask): string | null {
   let pos: number
   if (anchor) {
     const list = tr.doc.nodeAt(anchor.listPos)!
-    pos = insertLines(tr, anchor.listPos, list, anchor.endIndex, lines)
+    pos = insertLines(tr, anchor.listPos, list, before ? before.index - 1 : anchor.endIndex, lines)
   } else {
     pos = tr.doc.content.size + 1
     tr.insert(tr.doc.content.size, schema.nodes[N.specTaskList]!.create(null, Fragment.from(withGaps(lines, eolOf(tr.doc)))))
@@ -551,11 +554,16 @@ function withGaps(lines: readonly ProseMirrorNode[], eol: string, lastGap: strin
 }
 
 /**
- * Insert lines into a task list after its line `afterIndex`, as a text edit would: the line before
- * keeps its line ending, and the last new line takes what followed it (its blank lines), so the
- * blank lines stay where they were. Returns the position of the first new line.
+ * Insert lines into a task list after its line `afterIndex` (-1: before its first), as a text edit
+ * would: the line before keeps its line ending, and the last new line takes what followed it (its
+ * blank lines), so the blank lines stay where they were. Returns the position of the first new line.
  */
 function insertLines(tr: Transaction, listPos: number, list: ProseMirrorNode, afterIndex: number, lines: readonly ProseMirrorNode[]): number {
+  if (afterIndex < 0) {
+    const eol = lineEndingOf(list.child(0).attrs.gap) ?? lineEndingOf(list.attrs.gap) ?? eolOf(tr.doc)
+    tr.insert(listPos + 1, Fragment.from(withGaps(lines, eol, eol)))
+    return listPos + 1
+  }
   let prevPos = listPos + 1
   list.forEach((_line, offset, index) => {
     if (index === afterIndex) prevPos = listPos + 1 + offset

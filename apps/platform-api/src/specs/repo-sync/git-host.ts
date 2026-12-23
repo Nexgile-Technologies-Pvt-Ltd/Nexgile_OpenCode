@@ -7,7 +7,14 @@
  *
  * `InMemoryGitHostClient` (`__tests__/memory-host.ts`) keeps one repository in memory for the unit tests.
  */
-import { GitHubAuthError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitChanges, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
+import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitChanges, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
+import { TreeParts } from './tree-parts.ts'
+
+/** What a reference or a tag object of GitHub points at. */
+interface GitObject {
+  object?: { type?: unknown; sha?: unknown }
+}
 
 export interface RepoRef {
   orgId: string
@@ -30,6 +37,16 @@ export interface GitTreeEntry {
 export interface TreePage {
   entries: GitTreeEntry[]
   next: string | null
+  /** The host did not give all of this page (a single folder with more than GitHub's 100,000 entries). */
+  truncated?: boolean
+}
+
+/** What is known of the tree of an earlier commit, for a host that reads one folder by folder. */
+export interface KnownTree {
+  /** The tree of the folder at `path`. */
+  folder(path: string): string | undefined
+  /** Every entry below the folder. */
+  below(path: string): GitTreeEntry[]
 }
 
 /** A file that differs between two commits: its mode at the later one, or null when it is not there any more. */
@@ -43,11 +60,38 @@ export interface GitFileChange {
   content: string | Uint8Array
 }
 
+/** RUL-1: a file of a commit. */
+export interface GitFileAt {
+  /** Its Git blob; null when it was too large to be read. */
+  sha: string | null
+  /** Its bytes; null when it is larger than the caller reads. */
+  bytes: Uint8Array | null
+}
+
+/** DBR-3.2: what was written at the host about a change: a pull request (GitLab's merge request) or an issue. */
+export interface HostChangeText {
+  /** `#45`; `!45` for a merge request. */
+  name: string
+  title: string
+  body: string
+  url: string | null
+  /** What people said on it, oldest first. */
+  comments: string[]
+  /** The accounts and names of who wrote these texts: only so that they can be taken out of them. */
+  people: string[]
+}
+/** Comments of one pull request, and characters of one text: more is not read. */
+export const CHANGE_COMMENTS_MAX = 20
+const CHANGE_TEXT_CHARS = 50_000
+export const changeText = (text: unknown): string => (typeof text === 'string' ? text.slice(0, CHANGE_TEXT_CHARS) : '')
+
 export interface GitHostClient {
   /** The branch's head commit and its tree; null when the branch does not exist. */
   getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null>
   /** The commit's tree; null when the commit does not exist. */
   getCommit(repo: RepoRef, sha: string): Promise<{ commitSha: string; treeSha: string } | null>
+  /** RPO-10: the commit a release names now, and its tree; null when the host has no such branch, tag or commit. */
+  getReleaseCommit(repo: RepoRef, ref: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null>
   /**
    * Every entry of a tree, recursively; a tree too large for one read fails. `roots`: only the entries under these
    * folders are needed (a host that lists by folder reads just those; GitHub reads the whole tree in one call).
@@ -55,7 +99,8 @@ export interface GitHostClient {
   readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]>
   /**
    * The entries of a tree, recursively, as far as one read goes: `truncated` when the host stopped early (GitHub's
-   * recursive tree stops at 100,000 entries or 7 MB), so a path not listed may still be there (SPC-09's link checks).
+   * recursive tree stops at 100,000 entries or 7 MB), so a path not listed may still be there (SPC-09's link checks;
+   * `readTreePart` has the rest).
    */
   readTreeListing(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }>
   readBlob(repo: RepoRef, sha: string): Promise<Uint8Array>
@@ -66,15 +111,36 @@ export interface GitHostClient {
    */
   readTreePage?(repo: RepoRef, commitSha: string, cursor: string | null): Promise<TreePage | null>
   /**
+   * RPO-6: the same for a host that gives a whole tree in one call and stops early at a large one (GitHub): the tree
+   * folder by folder, each as far down as one call goes. A folder that `known`, an earlier commit's tree, has with the same
+   * tree is copied from there. Only for a tree that `readTreeListing` did not give whole.
+   */
+  readTreePart?(repo: RepoRef, commitSha: string, cursor: string | null, known: () => Promise<KnownTree | null>): Promise<TreePage | null>
+  /**
    * RPO-2.1: the files that differ between two commits, whatever their history (a host with `readTreePage`); those that are
    * gone come first, a rename is one that is gone and one that came. `truncated`: there are more. Null when either commit
    * is not there.
    */
   changedFiles?(repo: RepoRef, from: string, to: string): Promise<{ files: ChangedTreeFile[]; truncated: boolean } | null>
+  /**
+   * RPO-3.3: only the paths of the same, for a host whose comparison does not tell a file from a link (Azure DevOps), so that
+   * no tree can be made of it.
+   */
+  changedPaths?(repo: RepoRef, from: string, to: string): Promise<{ paths: string[]; truncated: boolean } | null>
+  /**
+   * RPO-11: the entries of one folder of a commit (`''` is the root), without those of the folders in it, for a host with
+   * `readTreePage`; null when it is no folder there.
+   */
+  readFolder?(repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry[] | null>
   /** RPO-2.1: a file's blob and size at a commit, for a tree entry whose blob is not known; null when it is not there. */
   blobAt?(repo: RepoRef, commitSha: string, path: string): Promise<{ sha: string; size: number | null } | null>
   /** `readBlob` that stops at `maxBytes` (null): for a host whose tree does not tell the size of a file. */
   readBlobUpTo?(repo: RepoRef, sha: string, maxBytes: number): Promise<Uint8Array | null>
+  /**
+   * RUL-1: one file as it is at a commit, in one call (two for a file over 1 MB on GitHub), without the repository's
+   * tree; null when the commit has no file there (a folder, a symlink or a submodule is none) or is not known itself.
+   */
+  readFileAt(repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null>
   /**
    * Blobs, a tree on `baseTreeSha` and one commit with `parentSha` as its parent. `branch` is where the commit goes:
    * GitHub makes a commit on no branch (`createBranch` and `updateBranch` move the branch to it next), GitLab commits
@@ -97,13 +163,20 @@ export interface GitHostClient {
   readPullRequest?(repo: RepoRef, number: number): Promise<{ state: 'open' | 'closed' | 'merged'; branch: string; mergeCommitSha: string | null } | null>
   /**
    * BRN-3.2: the files changed from the merge base of `base` and `head` to `head` (renames with their old path), at
-   * most GitHub's 300 or GitLab's 3,000 (`truncated`: more may have changed); null when either commit is not there (a
+   * most GitHub's 300 or the others' 3,000 (`truncated`: more may have changed); null when either commit is not there (a
    * force push took it away). SYNC-1.1's `get_push_changes` also reads the commits counted and each file's line counts
-   * and diff.
+   * and diff: a host that gives no diffs (Azure DevOps) makes those of the first `diffs` files, none when it is left out.
    */
-  compareCommits?(repo: RepoRef, base: string, head: string): Promise<CommitChanges | null>
+  compareCommits?(repo: RepoRef, base: string, head: string, opts?: { diffs?: number }): Promise<CommitChanges | null>
   /** RPL-4: when the newest commit of `ref` that changed `path` (a file or folder) was made; null when none did. */
   lastChangeOf?(repo: RepoRef, ref: string, path: string): Promise<Date | null>
+  /**
+   * DBR-3.2: the pull requests that brought a commit in, merged ones first and at most `max`, each with its first
+   * `CHANGE_COMMENTS_MAX` comments of people. Empty for a commit without one, or that the host does not know.
+   */
+  pullRequestsOf?(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]>
+  /** DBR-3.2: an issue, or a merge request of GitLab, by the number people name it by, without its comments; null when there is none that everybody with the repository may read. */
+  readIssue?(repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null>
 }
 
 /** A blob's bytes, or null when it is larger than `maxBytes`. */
@@ -135,15 +208,52 @@ const SHA = /^[0-9a-f]{40,64}$/
 /** The largest text a tree entry carries inline (`content`); a larger file is sent as a blob first. */
 export const INLINE_TREE_BYTES = 256 * 1024
 
+/**
+ * GitHub's recursive tree stops at so many entries, or at 7 MB of its JSON: some 25,000 files with long paths. A folder
+ * whose earlier tree was clearly larger is not asked for whole again.
+ */
+const RECURSIVE_MAX_ENTRIES = 100_000
+const RECURSIVE_CLEARLY_OVER_BYTES = 9 * 1024 * 1024
+/** Of an entry beside its path: the mode, the type, the id, the size and the address. */
+const ENTRY_JSON_BYTES = 200
+const wasCut = (entries: readonly GitTreeEntry[]): boolean =>
+  entries.length >= RECURSIVE_MAX_ENTRIES || entries.length * ENTRY_JSON_BYTES + entries.reduce((sum, e) => sum + e.path.length, 0) > RECURSIVE_CLEARLY_OVER_BYTES
+
 /** A token for the repository: `fresh` after a 401 asks PLT-05 again instead of using the cached one. */
 export type TokenSource = (opts: { fresh: boolean }) => Promise<string>
 
+/** A pull request, an issue or a comment, as far as it is read. */
+interface GitHubText {
+  number?: unknown
+  title?: unknown
+  body?: unknown
+  html_url?: unknown
+  merged_at?: unknown
+  user?: { login?: unknown; type?: unknown } | null
+}
+const byPerson = (t: GitHubText) => t.user?.type !== 'Bot'
+const loginOf = (t: GitHubText) => (typeof t.user?.login === 'string' && byPerson(t) ? [t.user.login] : [])
+const githubText = (t: GitHubText): HostChangeText => ({ name: `#${t.number}`, title: changeText(t.title), body: changeText(t.body), url: typeof t.html_url === 'string' ? t.html_url : null, comments: [], people: loginOf(t) })
+
 export class GitHubHostClient implements GitHostClient {
+  readTreePart?: NonNullable<GitHostClient['readTreePart']>
+
   constructor(
     private readonly client: GitHubClient,
     private readonly token: TokenSource,
     private readonly rateLimitKey: string,
-  ) {}
+    /** `parts`: a tree that GitHub cuts may be read folder by folder (`specs.code_areas`). */
+    opts: { parts?: boolean } = {},
+  ) {
+    if (!opts.parts) return
+    const parts = new TreeParts({
+      list: (repo, treeSha, recursive) => this.listTree(repo, treeSha, recursive),
+      rootOf: async (repo, commitSha) => (await this.getCommit(repo, commitSha))?.treeSha ?? null,
+      wasCut,
+      badCursor: () => new GitHubRequestError('git.tree', 422, 'the list has no such place to go on from', false),
+    })
+    this.readTreePart = (repo, commitSha, cursor, known) => parts.read(repo, commitSha, cursor, known)
+  }
 
   private async call<T>(repo: RepoRef, req: Omit<GitHubRequest, 'auth' | 'path' | 'rateLimitKey'> & { path: string }): Promise<T> {
     const path = `/repos/${enc(repo.owner)}/${enc(repo.name)}${req.path}`
@@ -193,11 +303,71 @@ export class GitHubHostClient implements GitHostClient {
     }
   }
 
+  /** A list, or nothing where GitHub has none: an unknown commit is a 422, and a repository without issues has no comments. */
+  private async texts(repo: RepoRef, endpoint: string, path: string, perPage: number): Promise<GitHubText[]> {
+    try {
+      const list = await this.call<unknown>(repo, { endpoint, path, query: { per_page: perPage } })
+      return Array.isArray(list) ? list.filter((e): e is GitHubText => e !== null && typeof e === 'object') : []
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError || (err instanceof GitHubError && (err.status === 410 || err.status === 422))) return []
+      throw err
+    }
+  }
+
+  async pullRequestsOf(repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {
+    if (!SHA.test(commitSha)) throw new TypeError('pullRequestsOf takes a commit id')
+    const found = await this.texts(repo, 'repos.commit_pulls', `/commits/${commitSha}/pulls`, 20)
+    const pulls = found.filter((p) => Number.isSafeInteger(p.number)).sort((a, b) => Number(Boolean(b.merged_at)) - Number(Boolean(a.merged_at)))
+    return Promise.all(
+      pulls.slice(0, max).map(async (p) => {
+        // 50: those of bots (checks, coverage, previews) say no reason and are often the first ones
+        const said = (await this.texts(repo, 'issues.comments', `/issues/${p.number}/comments`, 50)).filter(byPerson)
+        const inCode = said.length < CHANGE_COMMENTS_MAX ? (await this.texts(repo, 'pulls.comments', `/pulls/${p.number}/comments`, 50)).filter(byPerson) : []
+        const comments = [...said, ...inCode].slice(0, CHANGE_COMMENTS_MAX)
+        return { ...githubText(p), comments: comments.map((c) => changeText(c.body)), people: [p, ...comments].flatMap(loginOf) }
+      }),
+    )
+  }
+
+  async readIssue(repo: RepoRef, _kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {
+    try {
+      // a pull request is an issue too, with the same number
+      const issue = await this.call<GitHubText>(repo, { endpoint: 'issues.get', path: `/issues/${number}` })
+      return issue && typeof issue === 'object' ? githubText({ ...issue, number }) : null
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError || (err instanceof GitHubError && err.status === 410)) return null
+      throw err
+    }
+  }
+
   async getCommit(repo: RepoRef, sha: string): Promise<{ commitSha: string; treeSha: string } | null> {
     try {
       const c = await this.call<{ sha?: unknown; tree?: { sha?: unknown } }>(repo, { endpoint: 'git.commit', path: `/git/commits/${enc(sha)}` })
       if (typeof c.sha !== 'string' || typeof c.tree?.sha !== 'string') throw new GitHubRequestError('git.commit', 200, 'the commit has no tree', false)
       return { commitSha: c.sha, treeSha: c.tree.sha }
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+  }
+
+  /**
+   * A branch as `getBranchHead`; a tag by its reference, through the tag object of an annotated one; a commit by its whole
+   * id, or by the beginning of it (`GET /commits?sha=`, which takes the name of a branch too: only an id that begins so is it).
+   */
+  async getReleaseCommit(repo: RepoRef, { type, name }: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null> {
+    if (type === 'branch') return this.getBranchHead(repo, name)
+    try {
+      if (type === 'commit') {
+        if (SHA.test(name)) return await this.getCommit(repo, name)
+        const [c] = await this.call<Array<{ sha?: unknown; commit?: { tree?: { sha?: unknown } } }>>(repo, { endpoint: 'repos.commits', path: `/commits?sha=${enc(name)}&per_page=1` })
+        const [commitSha, treeSha] = [c?.sha, c?.commit?.tree?.sha]
+        return typeof commitSha === 'string' && commitSha.startsWith(name.toLowerCase()) && typeof treeSha === 'string' ? { commitSha, treeSha } : null
+      }
+      let at = (await this.call<GitObject>(repo, { endpoint: 'git.ref', path: `/git/ref/tags/${name.split('/').map(enc).join('/')}` })).object
+      // a tag of a tag is rare, and a longer row of them nobody makes
+      for (let i = 0; i < 3 && at?.type === 'tag' && typeof at.sha === 'string'; i++) at = (await this.call<GitObject>(repo, { endpoint: 'git.tag', path: `/git/tags/${enc(at.sha)}` })).object
+      return at?.type === 'commit' && typeof at.sha === 'string' ? await this.getCommit(repo, at.sha) : null
     } catch (err) {
       if (err instanceof GitHubNotFoundError) return null
       throw err
@@ -210,11 +380,15 @@ export class GitHubHostClient implements GitHostClient {
     return t.entries
   }
 
-  async readTreeListing(repo: RepoRef, treeSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+  readTreeListing(repo: RepoRef, treeSha: string): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+    return this.listTree(repo, treeSha, true)
+  }
+
+  private async listTree(repo: RepoRef, treeSha: string, recursive: boolean): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const t = await this.call<{ tree?: Array<{ path?: unknown; mode?: unknown; type?: unknown; sha?: unknown; size?: unknown }>; truncated?: unknown }>(repo, {
       endpoint: 'git.tree',
       path: `/git/trees/${enc(treeSha)}`,
-      query: { recursive: 1 },
+      ...(recursive ? { query: { recursive: 1 } } : {}),
     })
     const entries = (Array.isArray(t.tree) ? t.tree : [])
       .filter((e) => typeof e.path === 'string' && typeof e.sha === 'string' && (e.type === 'blob' || e.type === 'tree' || e.type === 'commit'))
@@ -227,6 +401,23 @@ export class GitHubHostClient implements GitHostClient {
     if (typeof b.content !== 'string') throw new GitHubRequestError('git.blob', 200, 'the blob has no content', false)
     if (b.encoding === 'base64') return Uint8Array.from(Buffer.from(b.content.replace(/\s+/g, ''), 'base64'))
     return new TextEncoder().encode(b.content)
+  }
+
+  async readFileAt(repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('readFileAt takes a commit id')
+    let f: { type?: unknown; sha?: unknown; size?: unknown; content?: unknown; encoding?: unknown }
+    try {
+      // the `object` type answers a folder as one object too, and a file of 1 to 100 MB with its size and no content
+      f = await this.call(repo, { endpoint: 'repos.contents', path: `/contents/${path.split('/').map(enc).join('/')}`, query: { ref: commitSha }, accept: 'application/vnd.github.object+json' })
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
+    if (f.type !== 'file') return null
+    if (typeof f.sha !== 'string' || !SHA.test(f.sha)) throw new GitHubRequestError('repos.contents', 200, 'the file has no blob', false)
+    if (typeof f.size === 'number' && f.size > maxBytes) return { sha: f.sha, bytes: null }
+    if (f.encoding === 'base64' && typeof f.content === 'string') return { sha: f.sha, bytes: Uint8Array.from(Buffer.from(f.content.replace(/\s+/g, ''), 'base64')) }
+    return { sha: f.sha, bytes: await this.readBlob(repo, f.sha) }
   }
 
   async createCommit(repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }): Promise<{ commitSha: string }> {

@@ -353,7 +353,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
         </button>
       </header>
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
-      <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />
+      {!project.part && <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin]">
         <AskAgent
           store={store}
@@ -366,6 +366,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           pick={pick}
           skills={skills}
           share={share}
+          part={project.part === true}
           models={pick}
           tabs={tabs}
           canDownload={typeof client.download === 'function'}

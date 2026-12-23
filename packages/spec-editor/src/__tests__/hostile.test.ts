@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'bun:test'
 import type { JSONContent } from '@tiptap/core'
 import { parseSpecMarkdown, roundTrip, serializeSpecDoc } from '../codec.ts'
-import { SPEC_DOCUMENT_KINDS, SPECS_MAX_DOCUMENT_BYTES, SpecDocTooLarge, type SpecDocumentKind } from '../kinds.ts'
+import { MARKDOWN_DOCUMENT_KINDS, SPECS_MAX_DOCUMENT_BYTES, SpecDocTooLarge, type SpecDocumentKind } from '../kinds.ts'
 import { isSafeHref } from '../links.ts'
 import { N } from '../nodes.ts'
 import { specSchema } from '../schema.ts'
@@ -110,7 +110,7 @@ describe('10,000 seeded random strings', () => {
     const failures: string[] = []
     for (let i = 0; i < 10_000; i++) {
       const markdown = randomString(seed + i)
-      const kind: SpecDocumentKind = SPEC_DOCUMENT_KINDS[i % SPEC_DOCUMENT_KINDS.length]!
+      const kind: SpecDocumentKind = MARKDOWN_DOCUMENT_KINDS[i % MARKDOWN_DOCUMENT_KINDS.length]!
       try {
         if (roundTrip(markdown, kind) !== markdown) failures.push(`round trip (${kind}): ${JSON.stringify(markdown)}`)
         if (sourcesThatReadDifferently(markdown, kind).length) failures.push(`a source reads differently alone (${kind}): ${JSON.stringify(markdown)}`)

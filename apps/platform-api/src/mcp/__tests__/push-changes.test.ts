@@ -117,6 +117,14 @@ describe('pushChangesText (what a model reads: it is given the text, not the str
     expect(text).toContain('GitHub lists at most 300 files')
   })
 
+  test('RPO-2.2: of a GitLab repository: the list says its own limit, and a file without a diff has no line counts', () => {
+    const said = (files: ComparedFileChanges[], complete: boolean) => pushChangesText({ fullName: 'acme/shop', before: B, after: A, commits: 2, files: pushFiles(files).files, complete, provider: 'gitlab' })
+    const text = said([file('logo.png', null, { status: 'added', additions: 0, deletions: 0 }), file('a.ts')], false)
+    expect(text).toContain('- added logo.png [no diff: not given]\n- modified a.ts (+1 −1)\n')
+    expect(text).toContain('This list has at most 300 files: this push changed more, which are not listed.')
+    expect(text).not.toContain('GitHub')
+  })
+
   test('other scripts and emoji in paths and diffs are kept; no file changed says so', () => {
     const text = textOf([file('docs/ドキュメント 😀.md', '@@ -0,0 +1 @@\n+ドキュメント 😀 مرحبا')])
     expect(text).toContain('- modified docs/ドキュメント 😀.md (+1 −1)')

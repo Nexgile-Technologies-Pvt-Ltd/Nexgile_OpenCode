@@ -279,12 +279,15 @@ export const DeterministicFinding = z.object({
 })
 export type DeterministicFinding = z.infer<typeof DeterministicFinding>
 
+/** DSI-5: the agent also says where the document and the frames beside it differ. */
+export const AGENT_FINDING_CATEGORIES = [...ANALYZE_FINDING_CATEGORIES, 'frames'] as const
+
 /** Why an agent finding's rewrite was not proposed (it is listed as "No fix proposed"). */
 export const ANALYZE_REWRITE_DROPPED = ['not_ears', 'unknown_criterion', 'no_criterion', 'too_long', 'not_placed'] as const
 
 /** A finding of the agent pass, with the suggestion its rewrite became. */
 export const AgentFinding = z.object({
-  category: z.enum(ANALYZE_FINDING_CATEGORIES),
+  category: z.enum(AGENT_FINDING_CATEGORIES),
   severity: z.enum(ANALYZE_FINDING_SEVERITIES),
   requirementId: ReportId.optional(),
   criterionId: ReportId.optional(),
@@ -329,6 +332,15 @@ export type CheckReport = z.infer<typeof CheckReport>
 /** SYNC-6: the changed files a drift check's report lists by path (the rest are counted). */
 export const DRIFT_UNCOVERED_LISTED_MAX = 50
 
+/** DSI-1: the API contracts a drift check compares with the repository's API files, and the changes it lists of each. */
+export const DRIFT_CONTRACTS_MAX = 10
+export const DRIFT_CONTRACT_CHANGES_MAX = 10
+
+/** IMP-2: the files, and the rules held by tests, that a drift check lists. */
+export const DRIFT_HELD_FILES_MAX = 20
+export const DRIFT_HELD_RULES_MAX = 50
+const heldFiles = z.array(z.string().max(1000)).max(DRIFT_HELD_FILES_MAX)
+
 /** SAG-06: a drift check's verdict on one work item. */
 export const DRIFT_ITEM_VERDICTS = ['matches', 'partial', 'differs', 'not_addressed'] as const
 
@@ -358,6 +370,51 @@ export const DriftReport = z.object({
        * Absent when they could not be read, and on checks made before.
        */
       uncovered: z.object({ paths: z.array(z.string().max(1000)).max(DRIFT_UNCOVERED_LISTED_MAX), total: z.number().int().min(0), truncated: z.boolean() }).optional(),
+      /**
+       * DSI-1: the project's API contracts that name an API file of this repository, against that file at the head
+       * commit. `breaking` is what a client that follows the contract does not find; `changed` says that the pull request
+       * changes the file (only then is a difference part of the conclusion). Absent when there is none, or when the files
+       * could not be read.
+       */
+      contracts: z
+        .object({
+          items: z
+            .array(
+              z.object({
+                documentId: Id,
+                /** The spec's slug and the contract's file name. */
+                spec: z.string().max(100),
+                name: z.string().max(100),
+                /** The file in the repository. */
+                path: z.string().max(1000),
+                changed: z.boolean(),
+                state: z.enum(['compared', 'file_missing', 'file_unreadable', 'contract_unreadable', 'other_format']),
+                breaking: z.number().int().min(0),
+                notes: z.number().int().min(0),
+                changes: z.array(z.object({ breaking: z.boolean(), message: z.string().max(500) })).max(DRIFT_CONTRACT_CHANGES_MAX),
+              }),
+            )
+            .max(DRIFT_CONTRACTS_MAX),
+          total: z.number().int().min(0),
+        })
+        .optional(),
+      /**
+       * IMP-2: tests that hold how the code behaves today. `product`, of a pull request for an item that asks for such
+       * tests: the files it changes that are neither tests nor texts; `others` are those of the build, such as a list of
+       * packages. `kept`, of another one: the test files it changes that hold only rules which its specs do not change.
+       * `rules`: the rules of the items that ask for tests, or else those that the specs change or whose tests are
+       * changed, by their id (null without one). `isChanged`: a spec changes the rule, so its test needs a new value.
+       * `isTouched`: the pull request changes a test of it. `tests`: the files of its tests in this repository. Absent when
+       * no such test is about the pull request.
+       */
+      heldBehavior: z
+        .object({
+          product: z.object({ files: heldFiles, total: z.number().int().min(0), others: heldFiles }).nullable(),
+          kept: z.object({ files: heldFiles, total: z.number().int().min(0) }),
+          rules: z.array(z.object({ rule: z.string().max(80).nullable(), isChanged: z.boolean(), isTouched: z.boolean(), tests: heldFiles })).max(DRIFT_HELD_RULES_MAX),
+          total: z.number().int().min(0),
+        })
+        .optional(),
     })
     .optional(),
   counts: z.record(z.string(), z.number().int().min(0)),
@@ -403,7 +460,63 @@ export const UrgentFixJobReport = z.object({
 })
 export type UrgentFixJobReport = z.infer<typeof UrgentFixJobReport>
 
-export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, ClearedReport])
+/**
+ * JSY-5's `read_past_versions` report (Read the approvals in a file): the knowledge file and, with the answer, how many
+ * entries it proposed and how many it left out. The entries themselves are in `specs.pastVersions.list`.
+ */
+export const ReadPastVersionsReport = z.object({
+  kind: z.literal('read_past_versions'),
+  fileId: Id,
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+
+/** TRC-8's `describe_chapters` report (what each chapter of a long file is about): the file, which reading of it, and counts. The sentences are in the file's outline. */
+export const DescribeChaptersReport = z.object({
+  kind: z.literal('describe_chapters'),
+  fileId: Id,
+  reading: z.string(),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+
+/** REG-4's `point_changes` report (an assumption that was wrong): counts only here. What it changed is on the point's page (`specs.openPoints.restsOnIt`). */
+export const PointChangesJobReport = z.object({
+  kind: z.literal('point_changes'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type PointChangesJobReport = z.infer<typeof PointChangesJobReport>
+
+/** DBR-3.2's `explain_rule` report ("Why?" beside a rule): counts only here. The answer is beside its rule (`specs.ruleWhy.get`). */
+export const ExplainRuleJobReport = z.object({
+  kind: z.literal('explain_rule'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type ExplainRuleJobReport = z.infer<typeof ExplainRuleJobReport>
+
+/** RUL-7's `feature_recheck` report (what changed in the code of a feature): counts. What was found is in `specs.rechecks.latest`. */
+export const FeatureRecheckJobReport = z.object({
+  kind: z.literal('feature_recheck'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type FeatureRecheckJobReport = z.infer<typeof FeatureRecheckJobReport>
+
+/** RUL-6's `feature_second_look` report: counts only here. What was found is beside its feature (`specs.secondLook.get`). */
+export const SecondLookJobReport = z.object({
+  kind: z.literal('feature_second_look'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+  cleared: z.literal(true).optional(),
+})
+export type SecondLookJobReport = z.infer<typeof SecondLookJobReport>
+
+/** RPO-16's `compare_features` report (the same capability in several systems): counts. The table is in `specs.comparisons.get`, for who may read every one of them. */
+export const CompareFeaturesJobReport = z.object({
+  kind: z.literal('compare_features'),
+  counts: z.record(z.string(), z.number().int().min(0)),
+})
+export type CompareFeaturesJobReport = z.infer<typeof CompareFeaturesJobReport>
+
+export const AgentJobReport = z.union([AnalyzeReport, CheckReport, DriftReport, GroupFeedbackReport, DescribeDrawingsReport, UrgentFixJobReport, FeatureRecheckJobReport, ReadPastVersionsReport, DescribeChaptersReport, PointChangesJobReport, ExplainRuleJobReport, SecondLookJobReport, CompareFeaturesJobReport, ClearedReport])
 export type AgentJobReport = z.infer<typeof AgentJobReport>
 
 export const AgentJobAnswer = z.strictObject({ job: AgentJob })
@@ -432,9 +545,10 @@ export const AgentJobList = z.strictObject({
  * shared with selected workspaces only, and the project's agent workspace is not one of them (or does not exist yet).
  * `connection_failing`: a workspace reported an error of the default connection that lasts until a person changes it
  * (`AGENT_BLOCKING_CONNECTION_ERRORS`; replacing the key or editing the models clears it). `feature_disabled`: the kill
- * switch `specs.agent_drafting` is off.
+ * switch `specs.agent_drafting` is off. `guests_off`: the caller is a guest, and the organisation does not let its guests ask
+ * the agent (SGN-10).
  */
-export const AGENT_NOT_READY_REASONS = ['no_default_connection', 'connection_not_shared', 'connection_failing', 'feature_disabled'] as const
+export const AGENT_NOT_READY_REASONS = ['no_default_connection', 'connection_not_shared', 'connection_failing', 'feature_disabled', 'guests_off'] as const
 export type AgentNotReadyReason = (typeof AGENT_NOT_READY_REASONS)[number]
 
 /**

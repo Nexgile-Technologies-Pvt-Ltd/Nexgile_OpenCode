@@ -27,12 +27,19 @@ longer change.
 | Description | Purpose (Markdown), Acceptance (one line each), Out of scope (Markdown), each at most 16 KB | the item page; Purpose starts as the task's detail lines, or for an item made without one, as the project's work item [template](templates.md) |
 | Requirements | criterion ids such as `1.2` or `E1`; the page shows each one's text from the spec now | the task's `_Requirements:` line |
 | Dependencies | the items it waits for ("Waits for") and those waiting for it ("Blocks"), at most 50 | the task's `_Depends:` line, plus any added on the item page |
+| Requests between projects | what the item needs from other projects by a date, and what it delivers to them (SGN-5) | the item page ([project-requests.md](project-requests.md)); accepting a request makes or takes the item that delivers it |
 | Blocked reason | text, 1 to 2,000 characters, needed for Blocked | whoever sets Blocked |
 | Links | pull requests of a repository connected to the project, cloud threads, and web addresses (`https` only, with an optional title, at most 20), at most 50 in all | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
 | Context | documents of the project (all of one, or one of its headings), knowledge files, feedback items and themes, at most 50 together, besides the links (WI-3) | the item page's **Context** section, or the API |
 
+An item that links a ticket of a copied Jira project can follow it: the fields that Jira sets are read-only then, on the item
+page, in every view, in `tasks.md`, for agents and in the API
+([jira.md](jira.md#work-items-that-follow-their-tickets)). Other fields can go [to the ticket](jira.md#changes-that-go-to-jira):
+the top of the item's page then says which, and what Jira refused, with **Try again**. An item without a ticket has
+**Make a ticket** under its links while changes are sent to a Jira project.
+
 Every change is in the item's **History**: who made it, from where (a person, an agent, an automation, an MCP client,
-an API token, `tasks.md`, GitHub or Nexgile itself) and when. Changes to the description are listed without their text.
+an API token, `tasks.md`, GitHub, a ticket of Jira or Nexgile itself) and when. Changes to the description are listed without their text.
 
 ## Statuses
 
@@ -93,12 +100,22 @@ The line is found by that key, never by the task's number, so renumbering or mov
 another project, a key nobody has, or a key already used by an earlier line is treated as no key: the line gets a new
 item of its own, its `_Item:` line is rewritten, and the new item's history says "copied from NEX-2".
 
+An item that needs something from another project has a line `_Request: NEX-R4_` too, with the keys of its requests that
+are open or done ([project-requests.md](project-requests.md)). Nexgile writes it when a request is sent, and takes a key
+out when it is refused or withdrawn. An export and an import keep the line. Changing it by hand sends or withdraws
+nothing: Nexgile puts the right keys back, and leaves other words on that line alone.
+
 **Making the items.** Items are made for every task line without one:
 
 - when the spec's tasks phase is approved, as the person who approved it;
 - when an Editor, Admin or Owner chooses **Create work items** in the bar above the spec's `tasks.md`. The bar shows
   how many lines have no item yet ("3 new task lines") and is hidden when there are none. A Quick spec gets its items
   this way only.
+
+A line that is only for requirements the team left out for now ([not now](scope.md#what-not-now-does)) gets no item, and
+neither does a line that has only such lines under it; the bar says how many. An item for such a requirement alone is
+refused everywhere else too (409 `requirement_not_now`). Once the requirement is wanted again, the next **Create work items**
+makes them.
 
 Each new item takes the line's title, its parent from the nesting, its requirement ids, its detail lines as Purpose and
 its status from the checkbox (below; an empty box gives Ready). Making them again never makes an item twice.
@@ -119,6 +136,8 @@ its status from the checkbox (below; an empty box gives Ready). Making them agai
   | `[~]` (written by the Conductor while it runs a task) | unchanged | any |
   | `[-]` | In progress | In progress, In review |
   | `[x]` or `[X]` | Done | Done |
+
+  When the item's ticket in Jira sets its status, the box only follows: one that was changed here is put back.
 
 - Deleting a task line from the document leaves its item without a line. The item page says so, its title and
   requirements can then be changed there, and it offers **Cancel item** or **Put back in tasks.md**, which writes a
@@ -149,9 +168,12 @@ case, a design file. The address must start with `https://` and may not hold a u
 and opens in a new tab; Nexgile never opens or reads the address itself. The same address is linked once (typed
 another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unlink** removes it.
 
-Items the agent imports from a Jira export (BRN-6, [Import from Jira or old documents](skills.md#import-from-jira-or-old-documents))
-get their ticket linked this way when you press **Create work items**, added by you: the proposal shows each item's
-ticket (its key and the site's host) before anything is made.
+Items the agent imports from Jira (BRN-6 from an export, JSY-1 from the [tickets that are copied](jira.md#the-import),
+[Import from Jira or old documents](skills.md#import-from-jira-or-old-documents)) get their ticket linked this way when you
+press **Create work items**, added by you: the proposal shows each item's ticket (its key and the site's host) before
+anything is made. Work items that Nexgile makes [of new tickets](jira.md#new-tickets), and tickets that you make of an item, are
+linked in the same way. For copied tickets this link is how Nexgile knows that a ticket has its work item: **Unlink** it, or cancel
+the item, and the next import proposes the ticket again.
 
 ## Context
 
@@ -252,4 +274,5 @@ changes within 5 minutes give one notification.
 20,000 items a project, 50 dependencies and 50 links an item (of them at most 20 web addresses), 50 Context links an item, 500 labels a project and 20 an item, 20 statuses a project; titles of 1 to 300
 characters and description sections of at most 16 KB; 120 changes a minute per person on each route (each change route counts on its own), which an agent, MCP client or
 API token acting for that person shares ([limits.md](../cloud/limits.md)). Removing a person from the project unassigns their open items there; a person
-who leaves the organisation stays shown as "Former member" until someone changes the assignee.
+who leaves the organisation stays shown as "Former member" until someone changes the assignee, or **Pass on** gives all
+their open items to somebody ([handover.md](handover.md)).

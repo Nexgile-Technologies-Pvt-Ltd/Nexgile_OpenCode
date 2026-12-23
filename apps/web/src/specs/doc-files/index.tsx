@@ -1,6 +1,6 @@
 /**
  * SGN-3 on the document pages: **Download as Word or PDF** in the document toolbar (`registerSpecDocumentAction`), for everyone
- * who reads the document, on a document shared with the person too. Knowledge notes have none. The same button for a
+ * who reads the document, on a document shared with the person too. Knowledge notes and API contracts have none. The same button for a
  * spec and for a page's documents is `DocumentFileButton`. Imported once by each document page.
  */
 import { useTranslation } from 'react-i18next'
@@ -12,7 +12,7 @@ import { DOCUMENT_FILES_FLAG, openFileDialog, type FileTarget } from './model'
 export const DOCUMENT_FILE_ACTION_ID = 'doc-files.download'
 
 export function documentFileShown(ctx: Pick<SpecDocumentContext, 'orgId' | 'kind'>, isOn: (orgId: string) => boolean = (orgId) => flagsStore.isOn(orgId, DOCUMENT_FILES_FLAG)): boolean {
-  return ctx.kind !== 'knowledge' && isOn(ctx.orgId)
+  return ctx.kind !== 'knowledge' && ctx.kind !== 'contract' && isOn(ctx.orgId)
 }
 
 if (typeof window !== 'undefined') {
@@ -21,6 +21,7 @@ if (typeof window !== 'undefined') {
     labelKey: 'specs.docFiles.action',
     placement: 'toolbar',
     shared: true,
+    part: true,
     visible: documentFileShown,
     run: (ctx) => openFileDialog(ctx.orgId, { of: 'document', documentId: ctx.documentId, projectId: ctx.projectId, kind: ctx.kind, shared: ctx.shared === true }),
   })

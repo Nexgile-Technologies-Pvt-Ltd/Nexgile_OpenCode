@@ -17,16 +17,18 @@
  * The schemas, names and descriptions come from `SPECS_MCP_TOOLS` (`@nexgile/platform-client/mcp-tools`).
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { CallToolRequestSchema, ErrorCode, McpError, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
+import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
-import { isDbUnavailable } from '@nexgile/db'
+import { asReader, isDbUnavailable } from '@nexgile/db'
 import type { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
-import { automationHoldsCall, automationRefusalScope, automationToolRefusal, confirmUnavailable, turnCallerKey, type AgentTurnRef } from '../agent-turn.ts'
+import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCallerKey, turnToolRefusal, type AgentTurnRef } from '../agent-turn.ts'
+import { AREA_TOOLS } from '../area-tools.ts'
 import { newCallScope, type McpCallScope, type ToolCallRecorder } from '../audit.ts'
 import { toolError, toolErrorOf } from '../errors.ts'
 import { withRequestId } from '../idempotency.ts'
@@ -59,6 +61,8 @@ export interface McpToolContext {
   agentTurn?: AgentTurnRef | null
   /** TST-4: the test agent turn of a `nexgile-specs-agent` token bound to one (test-turn.ts); absent otherwise. */
   testTurn?: TestTurnRef | null
+  /** TRC-8: the agent job of a `nexgile-specs-agent` token bound to one; absent otherwise. */
+  agentJob?: AgentJobRef | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
   recordCall?: ToolCallRecorder
   /**
@@ -70,6 +74,12 @@ export interface McpToolContext {
 
 /** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
 export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }
+
+/** TRC-8: the agent job a token was issued for. */
+export interface AgentJobRef {
+  orgId: string
+  jobId: string
+}
 
 export interface SpecsMcpToolModule {
   name: string
@@ -115,29 +125,37 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
  * API token) and `requestId` (idempotency.ts): a retry gets the first answer. AGT-2: an Ask the agent turn's
  * `requestId`s are its own (`turnCallerKey`): the chat's grant is the person's for every turn, and a model that numbers
  * its requests from 1 again in the next turn must not get the last turn's answer back.
+ *
+ * `timeoutMs`: a tool that waits for something (RPO-5.1's `open_repository`), below the 30 s of the endpoint's requests.
  */
 export function defineSpecsTool<N extends SpecsMcpToolName>(
   name: N,
   handler: ToolHandler<N>,
-  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void> } = {},
+  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; timeoutMs?: number } = {},
 ): SpecsMcpToolModule {
   return {
     name,
     register(server, deps, ctx) {
       const write = SPECS_MCP_TOOLS[name].access === 'write'
       const beforeHold = opts.beforeHold
+      // SGN-7: as the person, so that nothing the call reads on the way is outside the parts they see; SGN-10: or the project they are a guest of
+      const reader = {
+        userId: ctx.principal.userId,
+        areas: AREA_TOOLS.has(name) && (['specs.areas', 'specs.project_guests'] as const).some((flag) => deps.app.flags.isEnabled(flag, { ...(ctx.agentTurn ? { orgId: ctx.agentTurn.orgId } : {}), userId: ctx.principal.userId })),
+      }
       registerSpecsTool(
         server,
         name,
         (input, call) => {
-          const run = () => handler(deps, input as SpecsMcpToolInput<N>, call)
+          const run = () => asReader(reader, () => handler(deps, input as SpecsMcpToolInput<N>, call))
           // TST-4: a test agent turn's `requestId`s are its own too
           const turn = call.agentTurn ?? (call.testTurn ? testTurnKeyOf(call.testTurn) : null)
           return write ? withRequestId(deps.app.idempotency, turnCallerKey(callerKeyOf(call.principal), turn), name, input as Record<string, unknown>, run) : run()
         },
         ctx,
         undefined,
-        beforeHold ? (input, call) => beforeHold(deps, input as SpecsMcpToolInput<N>, call) : undefined,
+        beforeHold ? (input, call) => asReader(reader, () => beforeHold(deps, input as SpecsMcpToolInput<N>, call)) : undefined,
+        opts.timeoutMs,
       )
     },
   }
@@ -167,8 +185,9 @@ export function registerSpecsTool(
   ctx: McpToolContext,
   def: ToolDefinitionLike = SPECS_MCP_TOOLS[name as SpecsMcpToolName],
   beforeHold?: ToolBeforeHold,
+  timeoutMs: number = TOOL_TIMEOUT_MS,
 ): void {
-  const call: ToolCall = (args) => runTool(name, def, run, args, ctx, TOOL_TIMEOUT_MS, beforeHold)
+  const call: ToolCall = (args) => runTool(name, def, run, args, ctx, timeoutMs, beforeHold)
   server.registerTool(
     name,
     {
@@ -224,8 +243,9 @@ export async function runTool(
     await ctx.recordCall?.({ tool: name, code, durationMs: performance.now() - started, input: args, scope: call.scope })
     return out
   }
-  // AUTO-1: an automation's turn calls only what its run allows (Deny, Confirm until approvals exist, an ended run)
-  const refusal = automationToolRefusal(ctx.agentTurn ?? null, name)
+  // AUTO-1: an automation's turn calls only what its run allows (Deny, Confirm until approvals exist, an ended run);
+  // RPO-7.2: an area of a long recovery run only what its work needs
+  const refusal = turnToolRefusal(ctx.agentTurn ?? null, name)
   if (refusal) {
     call.scope = automationRefusalScope(ctx.agentTurn ?? null)
     return finish('forbidden', toolError('forbidden', refusal))
@@ -311,7 +331,7 @@ export function installToolCalls(
     const call = calls.get(name)
     if (call) return call(request.params.arguments)
     if (known.includes(name)) {
-      const refusal = automationToolRefusal(ctx?.agentTurn ?? null, name)
+      const refusal = turnToolRefusal(ctx?.agentTurn ?? null, name)
       const off = refusal ? null : (switchedOff?.(name) ?? null)
       if (off !== null) {
         await ctx?.recordCall?.({ tool: name, code: 'feature_disabled', durationMs: 0, input: request.params.arguments, scope: newCallScope() })
@@ -328,4 +348,86 @@ export function installToolCalls(
     }
     throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`)
   })
+}
+
+/** Patterns that the description of their argument says in words: of an organisation's slug and of a request id. */
+const SAID_IN_WORDS: readonly unknown[] = ['^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$', '^[A-Za-z0-9_-]+$']
+const saidInWords = ({ pattern, description }: Record<string, unknown>): boolean =>
+  // a work item's key or id: only where the description shows such a key
+  typeof description === 'string' && (SAID_IN_WORDS.includes(pattern) || (pattern === WORK_ITEM_REF_PATTERN.source && description.includes('NEX-12')))
+
+/**
+ * A definition without what tells a model nothing: the pattern zod writes for each UUID and each date (190 characters
+ * next to `"format": "uuid"`, which says the same), a pattern that the description says in words, and `"minLength": 1`,
+ * which says that a text is not empty. The last two were 1,600 of the 32,000 tokens that the tools of one chat may take.
+ * The arguments are checked by the tool's own schema all the same.
+ */
+export function shortDefinition<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(shortDefinition) as T
+  if (value === null || typeof value !== 'object') return value
+  const definition = value as Record<string, unknown>
+  const saidTwice = (k: string) =>
+    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || saidInWords(definition))) || (k === 'minLength' && definition.minLength === 1)
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
+}
+
+/** The arguments without `additionalProperties: false` in the objects inside them (450 tokens in the tools of one chat): the tool's own list says it once. */
+function closedOnce<T>(value: T, inside = false): T {
+  if (Array.isArray(value)) return value.map((v) => closedOnce(v, true)) as T
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
+}
+
+/** Arguments that mean the same in every tool, thirty times each: their words stand in the first tool of a turn's list that takes them. */
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor'])
+
+/**
+ * The arguments with each description once: one of the same name that has the same words further down goes without them
+ * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`). `inList` has what the tools
+ * before this one said of the arguments of `SAID_ONCE_A_LIST` (900 tokens).
+ */
+function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(), name?: string): T {
+  if (Array.isArray(value)) return value.map((v) => describedOnce(v, inList, said)) as T
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([k, v]) => {
+      if (name !== undefined && k === 'description' && typeof v === 'string') {
+        const words = JSON.stringify([name, v])
+        const before = SAID_ONCE_A_LIST.has(name) ? inList : said
+        if (before.has(words)) return []
+        before.add(words)
+      }
+      // under `properties` a key is an argument's own name
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, describedOnce(p, inList, said, n)]))]]
+      return [[k, describedOnce(v, inList, said)]]
+    }),
+  ) as T
+}
+
+/**
+ * A list as clients get it: short definitions, and arguments without `$schema`. Its address is 50 characters in each of
+ * eighty tools and tells a model nothing; the keywords the arguments use mean the same in every draft (tools-snapshot.test.ts).
+ * `oneOrganisation`: the caller's token sees one organisation only, as a turn of the agent does, so no tool asks for
+ * `organisation` (1,500 tokens in fifty tools). A call that names it is answered as before. The same turn reads once in
+ * each tool that no other argument is taken (`closedOnce`) and what an argument is (`describedOnce`); an argument that a tool does not know is refused by name.
+ */
+export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
+  const saidInList = new Set<string>()
+  const short = (tool: ListToolsResult['tools'][number]) => {
+    const { $schema: _, ...inputSchema } = shortDefinition(tool.inputSchema)
+    if (oneOrganisation && inputSchema.properties && !inputSchema.required?.includes('organisation')) {
+      const { organisation: _organisation, ...properties } = inputSchema.properties
+      inputSchema.properties = properties
+    }
+    return { ...shortDefinition(tool), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), saidInList) : inputSchema }
+  }
+  return { ...rest, tools: tools.map(short) }
+}
+
+type Listing = (request: unknown, extra: unknown) => Promise<ListToolsResult>
+/** Answer `tools/list` with the SDK's own list, made shorter (`shortList`). Call it after the tools are registered. */
+export function installToolList(server: McpServer, oneOrganisation = false): void {
+  // the SDK has no public way to its own list; without it the list stays as the SDK answers it
+  const list = (server.server as unknown as { _requestHandlers?: Map<string, Listing> })._requestHandlers?.get('tools/list')
+  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra), oneOrganisation))
 }

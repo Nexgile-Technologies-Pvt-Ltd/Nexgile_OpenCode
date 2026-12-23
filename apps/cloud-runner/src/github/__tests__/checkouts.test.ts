@@ -48,7 +48,7 @@ beforeAll(async () => {
   host = hostOf(fake.webUrl)
   dir = mkdtempSync(join(tmpdir(), 'checkouts-'))
   const t = fake.state.createInstallationToken(1001, ['hello-world'])
-  access = { token: t.token, expiresAt: t.expiresAt, repositories: ['acme-dev/hello-world'], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
+  access = { token: t.token, expiresAt: t.expiresAt, repositories: ['acme-dev/hello-world'], installations: [{ token: t.token, repositories: ['acme-dev/hello-world'] }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
   const sock = UNIX_SOCKETS ? join(mkdtempSync('/tmp/co-'), 'git.sock') : ''
   if (UNIX_SOCKETS) socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
   mkdirSync(join(dir, 'home'))

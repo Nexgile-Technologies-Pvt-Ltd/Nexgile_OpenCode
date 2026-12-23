@@ -16,6 +16,7 @@ import {
   fieldChange,
   indexOfPlace,
   lanesOf,
+  mayMoveTo,
   neighboursAt,
   prStateOf,
   shownOf,
@@ -86,6 +87,14 @@ describe('the move', () => {
     expect(dropNeeds('priority', 'urgent')).toBeNull()
   })
 
+  test('JSY-2: a card whose ticket sets the field stays in its column, but for own statuses of the same category', () => {
+    const statuses = [{ value: 'todo-1', category: 'ready' }, { value: 'todo-2', category: 'ready' }, { value: 'late', category: 'done' }] as never
+    const follows = { status: 'ready', ticket: { key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['status', 'priority'], problems: [] } } as never
+    expect([mayMoveTo(follows, 'status', 'done'), mayMoveTo(follows, 'priority', 'high'), mayMoveTo(follows, 'assignee', 'u-ana'), mayMoveTo(follows, 'phase', null)]).toEqual([false, false, true, true])
+    expect(['todo-1', 'todo-2', 'late', 'gone'].map((value) => mayMoveTo(follows, 'status', value, statuses))).toEqual([true, true, false, false])
+    expect(mayMoveTo({ status: 'ready' } as never, 'status', 'done', statuses)).toBe(true)
+  })
+
   test('the card shows the change at once: a person moved to Unassigned loses the name; a new person takes theirs', () => {
     expect(shownOf({ status: 'blocked', blockedReason: 'Waiting for the API key' })).toEqual({ status: 'blocked', blockedReason: 'Waiting for the API key' })
     expect(shownOf({ assigneeId: null }, { assigneeName: 'Ana' })).toEqual({ assigneeId: null, assigneeName: null })
@@ -154,6 +163,8 @@ describe('the card', () => {
     ]
     expect(waitingOn(item(1, { waitsFor: waits }))).toBe(2)
     expect(waitingOn(item(1))).toBe(0)
+    // SGN-5: open requests to other projects count too
+    expect(waitingOn(item(1, { waitsFor: waits, openRequests: 3 }))).toBe(5)
     const pr = (number: number, state: 'open' | 'draft' | 'merged' | 'closed' | null) => ({ repo: 'acme/app', number, url: `https://github.com/acme/app/pull/${number}`, title: null, state, checks: null, review: null })
     expect(prStateOf(item(1, { pullRequests: [pr(1, 'merged'), pr(2, 'open')] }))).toBe('open')
     expect(prStateOf(item(1, { pullRequests: [pr(1, 'closed'), pr(2, 'merged')] }))).toBe('merged')

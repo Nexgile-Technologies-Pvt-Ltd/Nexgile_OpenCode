@@ -15,9 +15,13 @@
  * - Canceled items have no line (a line of a canceled item is removed again). A linked line that disappears detaches
  *   its item; restoring an item, or an item made on the record for a spec, asks for a line (`task_ref.line` `wanted`, or
  *   no `task_ref` yet), which the sync inserts under the line of its parent with the next free id and its `_Item:` line.
+ * - A line of an item that holds today's behaviour (IMP-2) goes to the start of the plan: its tests come before the change.
+ * - A `_Request:_` line follows the records: the keys of the item's requests to other projects that stand (sent, accepted
+ *   or done, SGN-5). Whatever else people wrote on such a line stays after them.
  */
-import { RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, type WorkItemStatus } from '@nexgile/platform-client'
+import { PROJECT_REQUEST_KEY_PATTERN, RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, type WorkItemStatus } from '@nexgile/platform-client'
 import { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type CollabDocAdapter, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
+import { tasksLeftOut } from '@nexgile/spec-model/scope'
 import { cutToBytes } from './brief.ts'
 import { chars } from './rules.ts'
 import { initialStatusOf, keepsMark, markForStatus, statusFromMark } from './status-mapping.ts'
@@ -48,6 +52,12 @@ export interface PlanItem {
   taskRef: StoredTaskRef | null
   pendingLink: boolean
   detached: boolean
+  /** SGN-5: the keys of its requests to other projects that stand, by number (`NEX-R4`). */
+  requests?: string[]
+  /** JSY-2: its ticket in Jira sets the status; the box follows it. */
+  statusInTicket?: boolean
+  /** IMP-2: it holds today's behaviour with tests, so its new line goes before the spec's own tasks. */
+  holds?: boolean
 }
 
 // ---- reading lines ----
@@ -75,6 +85,22 @@ export function requirementsOf(task: Pick<SpecTaskNode, 'requirements'>): string
 /** The purpose a new item takes from its line's other lines (at most 16 KB). */
 export function purposeOf(task: Pick<SpecTaskNode, 'details'>): string {
   return cutToBytes(task.details.filter((d) => d.trim()).join('\n'), WORK_ITEM_LIMITS.sectionBytes)
+}
+
+/** The values of a line's `_Request:_` lines, one by one. */
+const requestValues = (task: Pick<SpecTaskNode, 'meta'>): string[] => (task.meta.request ?? []).flatMap((v) => v.split(',')).map((v) => v.trim()).filter(Boolean)
+
+/**
+ * SGN-5: what the line of `item` should say under `_Request:_` when it says something else: the keys of its requests, then
+ * whatever else people wrote there; null removes the line. Undefined when it is right as it is.
+ */
+export function requestLineOf(item: Pick<PlanItem, 'key' | 'requests'>, task: Pick<SpecTaskNode, 'meta'>): string | null | undefined {
+  const written = requestValues(task)
+  const own = `${item.key.slice(0, item.key.lastIndexOf('-'))}-R`
+  const others = written.filter((v) => !(v.toUpperCase().startsWith(own) && PROJECT_REQUEST_KEY_PATTERN.test(v.toUpperCase())))
+  const wanted = [...(item.requests ?? []), ...others]
+  if (sameList(written, wanted) && (task.meta.request?.length ?? 0) <= 1) return undefined
+  return wanted.length > 0 ? wanted.join(', ') : null
 }
 
 export interface LineLinks {
@@ -117,8 +143,13 @@ export type DocOp =
   | { kind: 'remove'; key: string }
   /** Write `_Item: <key>_` on the line `taskId` names (a line generation linked). */
   | { kind: 'link'; taskId: string; key: string }
-  /** A new line for an item: under the line of `parentKey`'s item (else at the end of the plan), with its `_Item:` line. */
-  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[] }
+  /**
+   * A new line for an item: under the line of `parentKey`'s item (else at the end of the plan), with its `_Item:` line.
+   * With `before` (IMP-2) it goes to the start of the plan, after the lines of these items that are there already.
+   */
+  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[]; requests?: string[]; before?: readonly string[] }
+  /** Write `_Request: <value>_` on the line of the item with this key, or remove it (SGN-5). */
+  | { kind: 'request'; key: string; value: string | null }
 
 export interface DocOpsResult {
   /** The task ids of the lines inserted, by item id. */
@@ -148,6 +179,11 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
       if (line && setTaskState(tr, line.id, op.mark)) result.marked.set(op.key, op.mark)
     } else if (op.kind === 'link') {
       if (ids.has(op.taskId) && setTaskMeta(tr, op.taskId, 'Item', op.key)) result.linked.add(op.key)
+    } else if (op.kind === 'request') {
+      const line = lineOfKey.get(op.key.toUpperCase())
+      // several such lines become one
+      if (line && (op.value === null || (line.meta.request?.length ?? 0) > 1)) setTaskMeta(tr, line.id, 'Request', null)
+      if (line && op.value !== null) setTaskMeta(tr, line.id, 'Request', op.value)
     }
   }
   for (const op of ops) {
@@ -161,6 +197,7 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
     const meta: Array<[string, string]> = []
     if (op.requirements.length) meta.push(['Requirements', op.requirements.join(', ')])
     meta.push(['Item', op.key])
+    if (op.requests?.length) meta.push(['Request', op.requests.join(', ')])
     const taken = new Set(readSpecTasks(tr.doc).map((t) => t.writtenId))
     // the id the line had, when it is free and fits the level it goes to; else the next free id there
     const fits = (under: SpecTaskNode | undefined) => {
@@ -169,10 +206,23 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
       return under.writtenId !== null && op.id.startsWith(`${under.writtenId}.`) && !op.id.slice(under.writtenId.length + 1).includes('.')
     }
     const base = { title: op.title, state: op.mark, meta }
-    const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, parentId: null, ...(fits(undefined) ? { id: op.id } : {}) })
+    const at = op.before && !parent ? startOfPlan(readSpecTasks(tr.doc), op.before) : {}
+    const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, ...('first' in at ? {} : { parentId: null }), ...at, ...(fits(undefined) ? { id: op.id } : {}) })
     if (id) result.inserted.set(op.itemId, id)
   }
   return result
+}
+
+/** After the lines of `keys` that the plan starts with, else before its first line. */
+function startOfPlan(tasks: readonly SpecTaskNode[], keys: readonly string[]): { afterId: string } | { first: true } {
+  const theirs = new Set(keys.map((k) => k.toUpperCase()))
+  let last: SpecTaskNode | null = null
+  for (const task of tasks) {
+    if (task.parentId !== null) continue
+    if (!theirs.has(lineKey(task) ?? '')) break
+    last = task
+  }
+  return last ? { afterId: last.id } : { first: true }
 }
 
 // ---- a sync ----
@@ -234,7 +284,11 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
         if (!sameList(requirements, item.requirementIds)) change(item.id, { requirementIds: requirements })
         if (item.detached) change(item.id, { detached: false })
         const stored = item.taskRef?.mark
-        if (stored === undefined || task.state !== stored) {
+        if (item.statusInTicket && task.state !== stored) {
+          // its ticket in Jira sets the status (JSY-2): a box that was changed here is put back
+          if (!keepsMark(item.status, task.state)) plan.docOps.push({ kind: 'mark', key: item.key, mark: markForStatus(item.status) })
+          ref.mark = task.state
+        } else if (stored === undefined || task.state !== stored) {
           // the document changed the box (or the sync has not seen this line before): the status follows it
           const status = statusFromMark(task.state, item.status)
           if (status) change(item.id, { status })
@@ -250,6 +304,8 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
           if (otherItem && otherItem.id !== item.id && !waits.includes(otherItem.id)) waits.push(otherItem.id)
         }
         plan.dependencies.set(item.id, waits)
+        const request = requestLineOf(item, task)
+        if (request !== undefined) plan.docOps.push({ kind: 'request', key: item.key, value: request })
       }
     } else if (item.status === 'canceled') {
       delete ref.line
@@ -266,6 +322,8 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
         ...(item.taskRef?.taskId ? { id: item.taskRef.taskId } : {}),
         mark: markForStatus(item.status),
         requirements: item.requirementIds,
+        ...(item.requests?.length ? { requests: item.requests } : {}),
+        ...(item.holds ? { before: items.filter((i) => i.holds).map((i) => i.key) } : {}),
       })
       continue
     } else if (!item.detached) {
@@ -290,13 +348,16 @@ export interface NewItemPlan {
 
 /**
  * What a generation does with the lines that have no item: link each to a pending item made for the same task id by a
- * run that stopped before writing its `_Item:` line, and make an item for each line still unmatched.
+ * run that stopped before writing its `_Item:` line, and make an item for each line still unmatched. SCP-11: a line that
+ * is only for requirements that are "not now" is left out (`notNow` counts them).
  */
-export function planGeneration(tasks: readonly SpecTaskNode[], items: readonly PlanItem[]): { relink: Array<{ task: SpecTaskNode; item: PlanItem }>; create: NewItemPlan[]; orphanedPending: PlanItem[] } {
+export function planGeneration(tasks: readonly SpecTaskNode[], items: readonly PlanItem[], notNow: { ids: ReadonlySet<string>; slug: string } = { ids: new Set(), slug: '' }): { relink: Array<{ task: SpecTaskNode; item: PlanItem }>; create: NewItemPlan[]; orphanedPending: PlanItem[]; notNow: number } {
   const links = linkLines(tasks, items)
   const pending = items.filter((i) => i.pendingLink && !links.taskOfItem.has(i.id))
   const taken = new Set<string>()
   const relink: Array<{ task: SpecTaskNode; item: PlanItem }> = []
+  const hasItem = (task: SpecTaskNode) => links.itemOfTask.has(task.id) || pending.some((p) => p.taskRef?.taskId === task.id)
+  const left = tasksLeftOut(tasks.map((t) => ({ id: t.id, parentId: t.parentId, requirements: requirementsOf(t), hasItem: hasItem(t) })), notNow.ids, notNow.slug)
   const create: NewItemPlan[] = []
   for (const { task, copiedFrom } of links.unlinked) {
     const item = pending.find((p) => !taken.has(p.id) && p.taskRef?.taskId === task.id)
@@ -305,6 +366,7 @@ export function planGeneration(tasks: readonly SpecTaskNode[], items: readonly P
       relink.push({ task, item })
       continue
     }
+    if (left.has(task.id)) continue
     create.push({
       task,
       title: titleOf(task),
@@ -315,7 +377,7 @@ export function planGeneration(tasks: readonly SpecTaskNode[], items: readonly P
       copiedFrom,
     })
   }
-  return { relink, create, orphanedPending: pending.filter((p) => !taken.has(p.id)) }
+  return { relink, create, orphanedPending: pending.filter((p) => !taken.has(p.id)), notNow: left.size }
 }
 
 /** How many lines of a document have no item yet (the "3 new task lines" of the tasks toolbar). */

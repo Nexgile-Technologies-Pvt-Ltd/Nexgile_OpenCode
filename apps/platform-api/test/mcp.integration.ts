@@ -32,6 +32,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { serverHasVector } from '@nexgile/db/src/testing.ts'
 import { FIRST_PARTY_CLIENT_ID, type OAuthScope, WorkItemComment, WorkItemEvent } from '@nexgile/platform-client'
 import {
   SPECS_MCP_AGENT_ONLY_TOOLS,
@@ -53,7 +54,7 @@ import { addQuote, createTheme, triageItem, updateTheme } from '../src/feedback/
 import { createTestCase, deleteTestCase } from '../src/testing/service.ts'
 import { readItem as readFeedbackItem, readTheme } from '../src/feedback/store.ts'
 import { createLegalGate } from '../src/legal/acceptance.ts'
-import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
+import { OPENED_FOR_A_TURN, SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { FIRST_PARTY_SEED } from '../src/modules/oauth/clients.ts'
 import { applyServerChange, startCollab, type CollabService } from '../src/specs/collab/index.ts'
@@ -65,7 +66,10 @@ import { replaceStatuses, resetStatuses } from '../src/specs/work-items/statuses
 import { addContext } from '../src/specs/work-items/context.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
+import { fillMeaning, pretendMeaning } from './helpers/pretend-meaning.ts'
 import { BASE, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
+
+const hasVector = await serverHasVector()
 
 /**
  * Every tool a client lists: all but the proposal tools of an Ask the agent turn (AGT-2.2), listed for a turn's token
@@ -686,8 +690,8 @@ describe('clients and instances', () => {
 
   test("a token of the nexgile-specs-agent client lists only the read tools; its writes answer forbidden", async () => {
     await withClient(await clientOf(P.dana, 'Ask the agent', { scopes: ['specs:read'], clientId: SPECS_AGENT_CLIENT_ID }), async (c) => {
-      // without a turn, not GRN-2's Questions card either (a turn's own)
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t)).sort())
+      // without a turn, not GRN-2's Questions card nor the code opened for a turn (RPO-5, RPO-10) either
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t)).sort())
       expect((await call(c, 'get_work_item', { item: K[1]! })).isError).toBeUndefined()
       for (const [name, args] of [
         ['update_work_item_status', { item: K[1]!, status: 'in_review' }],
@@ -706,7 +710,8 @@ describe('clients and instances', () => {
 
 describe('knowledge (SAG-02)', () => {
   /** A word no other test file writes, so organisation A's other notes never match. */
-  const WORD = `quokkaflume${Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 6)}`
+  // fixed: the pretended meaning of a text is a number made from it, and two texts with one number are found together
+  const WORD = 'quokkaflumezeb'
   const ingest = createIngestHandler(() => ({
     objects: w.deps.objects,
     extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }),
@@ -736,6 +741,26 @@ describe('knowledge (SAG-02)', () => {
     long = await note(f.project.id, 'Long history.md', `# History\n\n${paragraph.repeat(75)}`)
   }, 120_000)
 
+  test.skipIf(!hasVector)('LNG-1: search_knowledge says what found a hit, and that one found by meaning is read before it is quoted', async () => {
+    const embedder = pretendMeaning()
+    const extra = await note(null, 'Leave.md', '# Leave\n\nEveryone has 25 days of annual leave.\n')
+    await fillMeaning(w, embedder)
+    await withClient(await clientOf(P.dana, 'Dana agent', { via: w.app({ deps: { flags, embedder } }) }), async (c) => {
+      const hitsOf = (r: ToolResult) => r.structuredContent.hits.map((h: { fileId: string; match?: string }) => [h.fileId, h.match])
+      const byMeaning = await call(c, 'search_knowledge', { project: f.project.key, query: 'How much vacation do I get?' })
+      expect(byMeaning.isError).toBeUndefined()
+      expect(hitsOf(byMeaning)).toEqual([[extra, 'meaning']])
+      expect(byMeaning.content[0]?.text).toContain(`(file ${extra}, found by meaning)`)
+      expect(byMeaning.content[0]?.text).toContain('read it with read_knowledge_file before you quote it')
+      const both = await call(c, 'search_knowledge', { organisation: f.orgA.slug, query: 'annual leave' })
+      expect(hitsOf(both)).toEqual([[extra, 'both']])
+      expect(both.content[0]?.text).not.toContain('found by meaning')
+      expect(hitsOf(await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} glossary` }))).toEqual([[orgNote, 'words']])
+      expect((await call(c, 'search_knowledge', { project: f.project.key, query: 'xylophonequartz' })).content[0]?.text).toContain('No knowledge file matches')
+    })
+    await w.t.admin`delete from knowledge_files where id = ${extra}`
+  })
+
   test('search_knowledge finds the NEX note in the project and the organisation\'s note without one; read_knowledge_file reads it whole and one section', async () => {
     await withClient(await clientOf(P.dana), async (c) => {
       const inProject = await call(c, 'search_knowledge', { project: f.project.key, query: `${WORD} train` })
@@ -751,6 +776,9 @@ describe('knowledge (SAG-02)', () => {
       const none = await call(c, 'search_knowledge', { project: f.project.key, query: 'xylophonequartz' })
       expect(none.structuredContent.hits).toEqual([])
       expect(none.content[0]?.text).toContain('No knowledge file matches')
+
+      // no model: nothing says what found a hit
+      expect(inProject.structuredContent.hits.every((h: object) => !('match' in h))).toBe(true)
 
       const whole = await call(c, 'read_knowledge_file', { fileId: handbook })
       expect(whole.isError).toBeUndefined()
@@ -816,11 +844,23 @@ describe('knowledge (SAG-02)', () => {
       expect(read.structuredContent.text).not.toContain('Company handbook')
       expect(read.content[0]?.text).toContain(`[A copy from the source Company handbook. The original: ${url}]\n\n# Leave policy`)
 
+      // TRC-3: a withdrawn file is left out and counted, until it is asked for
       await set(url, 'withdrawn')
-      expect((await search()).hit.sourceState).toBe('withdrawn')
+      await w.t.admin`update knowledge_files set withdrawn_at = '2026-11-03T09:30:00Z', withdrawn_reason = 'archived' where id = ${kept}`
+      const withdrawn = { at: '2026-11-03T09:30:00.000Z', reason: 'archived' }
+      const without = await call(c, 'search_knowledge', { project: f.project.key, query: word })
+      expect(without.structuredContent).toEqual({ hits: [], withdrawnLeftOut: 1 })
+      expect(without.content[0]?.text).toContain('1 withdrawn file left out: it does not say what holds now. Asked for what held before, search again with includeWithdrawn')
+      const asked = await call(c, 'search_knowledge', { project: f.project.key, query: word, includeWithdrawn: true })
+      expect(asked.structuredContent).toMatchObject({ hits: [{ fileId: kept, sourceState: 'withdrawn', withdrawn }] })
+      expect(asked.structuredContent).not.toHaveProperty('withdrawnLeftOut')
+      expect(asked.content[0]?.text).toContain('Withdrawn on 2026-11-03')
       const gone = await call(c, 'read_knowledge_file', { fileId: kept })
+      expect(gone.structuredContent).toMatchObject({ sourceState: 'withdrawn', withdrawn })
       expect(gone.structuredContent.text).toContain('25')
-      expect(gone.content[0]?.text).toContain('It is no longer there, so it may be out of date.')
+      expect(gone.content[0]?.text).toContain('Withdrawn on 2026-11-03')
+      expect(gone.content[0]?.text).toContain('It says what held before, not what holds now.')
+      await w.t.admin`update knowledge_files set withdrawn_at = null, withdrawn_reason = null where id = ${kept}`
 
       // an address that holds a secret goes no further than the file's own page
       await set('https://docs.example.test/leave?token=abcdefghijklmnop1234567890', 'current')

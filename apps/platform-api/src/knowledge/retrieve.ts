@@ -8,7 +8,11 @@
  *   security definer function (first migration 0072's `knowledge_search`), which reads only rows whose `org_id` is that transaction's
  *   `app.org_id`, the org_isolation policy's own condition, so the GIN index can serve `@@` (under row-level security
  *   it cannot: `@@` is not leakproof).
+ * - SRC-6: a passage of a file copied from a document system is found by the people who may open it there and nobody else:
+ *   the functions ask `knowledge_readable()` for the viewer, whoever `tx` is for.
  * - PostgreSQL full-text search, ranked by `ts_rank_cd`, at most 2 hits per file, linked files (`preferFileIds`) first.
+ * - SRC-3.2: where a person may read more than 10,000 passages, at most 10,000 of the matches are ranked: those with the
+ *   rarest words and those nearest to the start of their files (migration 0230_knowledge_search_many says which).
  *   A person's query needs every word (web search syntax: quotes, `or`, `-`); the agent's (`match: 'any'`, a spec's
  *   name, titles and text) needs one of its words, since a passage rarely holds them all, and the rank puts the closest
  *   first.
@@ -19,25 +23,60 @@
  * - KB-2: each hit gives its file's folder path (`folderPath`, the folders' names from the top; empty for none).
  * - SRC-1: a hit in a file with a source gives the source's name, the original's address and state (origins.ts).
  * - DRD-1: a hit in a file with a reading report gives it (`readingReport`), so nobody takes the text for all of it.
- * - Each snippet is at most `maxChars / limit` characters and passes `redactSecretsInText` before it leaves, a second
- *   guard after the ingest's secret check.
- *
- * The interface leaves room for an embeddings retriever later (out of scope here).
+ * - LNG-1.3: the question is asked by meaning too (meaning.ts, the function `knowledge_search_meaning`),
+ *   with the same scopes, and both lists become one; each hit then says where it is from (`match`). The answer is the
+ *   words' alone, as before, without a model or pgvector, while the kill switch `specs.knowledge_meaning` is off, for a
+ *   phrase in quotes, and when the question's vector does not come in time.
+ * - REG-2: files that another one replaces (copies/store.ts) come after all the others for a person, each with the file
+ *   that counts. An agent gets the files that count alone (`searchCounting`), and how many others would have been there.
+ * - TRC-3: so do withdrawn files, before the replaced ones, each with since when and why; an agent gets them when it asks.
+ * - TRC-4: of the files that count, those that hold today come before those that hold no more or not yet, each with its days
+ *   (`validity`): both can be what was asked for.
+ * - Each snippet is at most `maxChars / limit` characters, of a table the rows that were asked for (`snippet.ts`), and
+ *   passes `redactSecretsInText` before it leaves, a second guard after the ingest's secret check.
  */
 import type { OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import type { KnowledgeHit } from '@nexgile/platform-client'
+import type { KnowledgeFileRef, KnowledgeHit, KnowledgeMatch } from '@nexgile/platform-client'
+import type { AppDeps } from '../http/deps.ts'
 import { textArray } from '../modules/oauth/clients.ts'
-import type { Histogram } from '../observability/metrics.ts'
-import { knowledgeReadScopes, type KnowledgeCaller } from './authz.ts'
+import type { Counter, Histogram } from '../observability/metrics.ts'
+import { knowledgeReadScopes, readerOfCaller, type KnowledgeCaller } from './authz.ts'
 import { breakTags, unbreakTags } from './chunker.ts'
+import { moreHits, type MatchesAsked, type MoreHits } from './outline/more-hits.ts'
+import { outlinesOn } from './outline/switch.ts'
+import { hitPassages } from './passages/store.ts'
+import { passagesOn } from './passages/switch.ts'
+import type { KnowledgeEmbedder } from './embed/embedder.ts'
+import { vectorLiteral } from './embed/fill.ts'
 import { fileFolderPaths } from './folders.ts'
+import { hasReplaced, replacementsOf } from './copies/store.ts'
+import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { originFields, originsOf } from './origins.ts'
-import { anyWordQueries, questionQueries } from '../text-search/store.ts'
+import { unchecked } from './readers/fresh.ts'
+import { stateMarksOf } from './states/read.ts'
+import { validityMarksOf } from './validity/store.ts'
+import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
+import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
 import { readingReportsOf } from './report-store.ts'
+import { snippetOf } from './snippet.ts'
 
 export type { KnowledgeHit }
+
+/** What sets a file aside: another one counts instead (REG-2), or it was withdrawn (TRC-3). One that is both is `replaced`. */
+export type SetAside = 'replaced' | 'withdrawn'
+/** In the order a person reads them in, after the files that count. */
+const SET_ASIDE = ['withdrawn', 'replaced'] as const satisfies readonly SetAside[]
+
+export interface FoundCounting {
+  /** TRC-8: with `more`, the first hit of a file says how many passages of it match beyond those shown, and where. */
+  hits: Array<KnowledgeHit & { moreHits?: MoreHits }>
+  /** How many files of each kind would have been among the hits. */
+  leftOut: Record<SetAside, number>
+  /** SRC-6.3: the sources that did not say just now who may open files that would have been among the hits. */
+  notChecked: string[]
+}
 
 export interface KnowledgeSearchInput {
   /** The project searched from: its files and the organisation's. Without it, the organisation's files only. */
@@ -51,14 +90,24 @@ export interface KnowledgeSearchInput {
   maxChars?: number
   /** Files linked to the target (step 8): their hits come first. */
   preferFileIds?: readonly string[]
+  /** `searchCounting` only: also files of these kinds, after those that count. */
+  include?: readonly SetAside[]
+  /** `searchCounting` only: also what matches in each file beyond the hits (TRC-8). */
+  more?: boolean
   /** `all` (default): every word of the query, as `websearch_to_tsquery` reads it; `any`: one of them (agent snippets). */
   match?: 'all' | 'any'
 }
 
 export interface KnowledgeRetriever {
   search(tx: OrgTx, input: KnowledgeSearchInput): Promise<KnowledgeHit[]>
+  /** `search`, with what could not be shown. */
+  answer(tx: OrgTx, input: KnowledgeSearchInput): Promise<Pick<FoundCounting, 'hits' | 'notChecked'>>
+  /** Without the files that another one replaces, and those that were withdrawn, but for the kinds that `include` names. */
+  searchCounting(tx: OrgTx, input: KnowledgeSearchInput): Promise<FoundCounting>
 }
 
+/** `c_ranked` of migration 0230_knowledge_search_many: how many passages a search by words ranks for each language. */
+export const SEARCH_RANKED_PASSAGES = 10_000
 export const DEFAULT_SEARCH_LIMIT = 8
 export const MAX_SEARCH_LIMIT = 20
 export const DEFAULT_SEARCH_MAX_CHARS = 6000
@@ -74,19 +123,17 @@ export interface RetrieverOptions {
   seconds?: Pick<Histogram, 'observe'>
   /** The kill switch `specs.search_languages` for the organisation (LNG-2); absent: on. */
   languages?: (orgId: string) => boolean
+  /** LNG-1.3: the search by meaning; absent: words alone. */
+  meaning?: {
+    questions: QuestionReader
+    /** The kill switch `specs.knowledge_meaning` for the organisation. */
+    enabled: (orgId: string) => boolean
+    /** Searches that could ask by meaning, by what came of it. */
+    results?: Pick<Counter, 'inc'>
+  }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** `text` cut to at most `max` characters, at a space when there is one near the end, with an ellipsis. */
-export function cutSnippet(text: string, max: number): string {
-  const flat = text.trim()
-  if (flat.length <= max) return flat
-  if (max <= 1) return flat.slice(0, Math.max(0, max))
-  const room = flat.slice(0, max - 1)
-  const space = room.lastIndexOf(' ')
-  return `${space > room.length * 0.6 ? room.slice(0, space) : room}…`
-}
 
 interface HitRow {
   fileId: string
@@ -96,52 +143,206 @@ interface HitRow {
   headingPath: string[]
   text: string
   score: number
+  match?: KnowledgeMatch
+}
+
+/** The hits with the rows they were made of, in the same order. */
+interface Found {
+  hits: KnowledgeHit[]
+  leftOut: FoundCounting['leftOut']
+  rows: readonly HitRow[]
+  /** What was asked of PostgreSQL; null when nothing was. */
+  asked: MatchesAsked | null
+  notChecked: string[]
+}
+
+interface AskInput {
+  scopes: { org: boolean; projectId: string | null }
+  prefer: readonly string[]
+  languages: boolean
+  /** What sets a file aside here, and which files are asked for: those that count, or those of one kind; null: all of them. */
+  aside: readonly SetAside[]
+  standing: 'counts' | SetAside | null
+}
+
+/** The hits by words, those of preferred files first, then the best of each file by rank. */
+async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, aside, standing }: AskInput, limit: number): Promise<HitRow[]> {
+  if (!questions) return []
+  // A function (migration 0274_knowledge_search_once, after SRC-6's 0269, SCP-2's 0257, TRC-3's 0249, SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
+  // this transaction's organisation (app.org_id), and the scopes say which files.
+  return tx.named('knowledge.search')<HitRow>`
+    select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
+    from knowledge_search_languages(
+      ${questions.english}::tsquery, ${languages ? questions.configs : null}::text[], ${languages ? questions.queries : null}::text[]::tsquery[],
+      ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}, ${textArray(aside)}::text[], ${standing}::text
+    ) k`
+}
+
+/** The passages nearest to the question, by the same rights; the least similar ones are left out. */
+async function byMeaning(tx: OrgTx, model: string, vector: Float32Array, { scopes, aside, standing }: AskInput): Promise<HitRow[]> {
+  return tx.named('knowledge.search_meaning')<HitRow>`
+    select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.similarity::float8 as score
+    from knowledge_search_meaning(${model}, ${vectorLiteral(vector)}::real[], ${scopes.org}, ${scopes.projectId}::uuid, ${NEAREST}, ${LEAST_SIMILARITY}::real, ${textArray(aside)}::text[], ${standing}::text) k`
+}
+
+/**
+ * One list of both, as `mergeHits` orders it. A question that names a code beside other words also asks for the code
+ * alone: no passage may have all the words of "What does ERR-4711 mean?".
+ */
+async function byBoth(tx: OrgTx, asked: { query: string; any: boolean; model: string; vector: Float32Array }, words: readonly HitRow[], ask: AskInput, limit: number): Promise<HitRow[]> {
+  const near = await byMeaning(tx, asked.model, asked.vector, ask)
+  const codes = codesOf(asked.query)
+  const exact = codes.length > 0 && !asked.any ? await byWords(tx, await questionQueries(tx, readQuestion(codes.map((code) => `"${code}"`).join(' or ')), { asWritten: false }), ask, NEAREST) : []
+  return mergeHits({
+    words: [...words.toSorted((a, b) => b.score - a.score), ...exact],
+    meaning: near,
+    key: (r) => [r.fileId, ...r.headingPath, r.text].join('\n'),
+    file: (r) => r.fileId,
+    prefer: ask.prefer,
+    code: (r) => codes.length > 0 && holdsCode([r.name, ...r.headingPath, unbreakTags(r.text)].join('\n'), codes),
+    perFile: HITS_PER_FILE,
+    limit,
+  }).map(({ hit, match, score }) => ({ ...hit, match, score }))
+}
+
+/** One reader a model, for every retriever of this service: they share the last questions and one look at the database. */
+const readers = new WeakMap<KnowledgeEmbedder, QuestionReader>()
+function readerOf(embedder: KnowledgeEmbedder): QuestionReader {
+  const known = readers.get(embedder)
+  if (known) return known
+  const reader = createQuestionReader(embedder)
+  readers.set(embedder, reader)
+  return reader
+}
+
+/** The search as platform-api's routes, tools and agent jobs use it: with the service's switches, metrics and model. */
+export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | 'embedder'>, route: SearchRoute): KnowledgeRetriever {
+  return createPgKnowledgeRetriever({
+    route,
+    seconds: deps.metrics.knowledgeSearchSeconds,
+    languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }),
+    ...(deps.embedder ? { meaning: { questions: readerOf(deps.embedder), enabled: (orgId: string) => deps.flags.isEnabled('specs.knowledge_meaning', { orgId }), results: deps.metrics.knowledgeSearchMeaning } } : {}),
+  })
 }
 
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
+  async function find(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
+    const nothing: Found = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 }, asked: null, notChecked: [] }
+    // PostgreSQL's text takes no NUL
+    const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
+    const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
+    const maxChars = Math.max(limit, Math.trunc(input.maxChars ?? DEFAULT_SEARCH_MAX_CHARS))
+    if (!query) return nothing
+    const scopes = await knowledgeReadScopes(tx, input.viewerId, input.projectId)
+    if (!scopes.org && !scopes.projectId) return nothing
+    const prefer = (input.preferFileIds ?? []).filter((id) => UUID.test(id)).slice(0, 100)
+    const any = input.match === 'any'
+    const { meaning } = options
+    // the model reads the question while PostgreSQL looks for its words
+    const asked = meaning?.enabled(tx.orgId) && asksForMeaning(query, any ? 'any' : 'all') && (await meaning.questions.ready(tx)) ? meaning.questions.read(query) : null
+    const questions = any ? await anyWordQueries(tx, breakTags(plainWords(query) ?? query), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
+    const languages = options.languages?.(tx.orgId) ?? true
+    const has: Record<SetAside, boolean> = { replaced: await hasReplaced(tx, scopes), withdrawn: await hasWithdrawn(tx, scopes) }
+
+    const aside = SET_ASIDE.filter((kind) => has[kind])
+    async function read(standing: AskInput['standing'], most: number): Promise<HitRow[]> {
+      const ask: AskInput = { scopes, prefer, languages, aside, standing }
+      const words = await byWords(tx, questions, ask, asked ? NEAREST : most)
+      const vector = await asked
+      if (!vector) return words
+      if (!('vector' in vector)) return words.slice(0, most).map((r) => ({ ...r, match: 'words' }))
+      return byBoth(tx, { query, any, model: meaning!.questions.model, vector: vector.vector }, words, ask, most)
+    }
+
+    // with something to leave out, first everything: to say how much was, and mostly that is the answer
+    const counts = aside.some((kind) => !include.includes(kind))
+    let rows = await read(aside.length > 0 && !counts ? 'counts' : null, limit)
+    const { leftOut } = nothing
+    let replacements = new Map<string, KnowledgeFileRef>()
+    if (counts) {
+      const fileIds = [...new Set(rows.map((r) => r.fileId))]
+      const replaced = has.replaced ? await replacementsOf(tx, fileIds) : replacements
+      const withdrawn = has.withdrawn ? await withdrawnOf(tx, fileIds) : new Map<string, unknown>()
+      leftOut.replaced = include.includes('replaced') ? 0 : replaced.size
+      leftOut.withdrawn = include.includes('withdrawn') ? 0 : fileIds.filter((id) => withdrawn.has(id) && !replaced.has(id)).length
+      if (replaced.size > 0 || withdrawn.size > 0) rows = await read('counts', limit)
+    }
+    // what holds today first; nothing is left out for its days
+    const validity = await validityMarksOf(tx, rows.map((r) => r.fileId))
+    const holds = (r: HitRow) => (validity.get(r.fileId)?.holds ?? 'now') === 'now'
+    if (validity.size > 0) rows = [...rows.filter(holds), ...rows.filter((r) => !holds(r))]
+    for (const kind of aside) {
+      if (!include.includes(kind) || rows.length >= limit) continue
+      const more = await read(kind, limit - rows.length)
+      if (kind === 'replaced') replacements = await replacementsOf(tx, more.map((r) => r.fileId))
+      rows = [...rows, ...more]
+    }
+    const vector = await asked
+    if (vector) meaning!.results?.inc({ route: options.route ?? 'rest', result: 'vector' in vector ? 'used' : vector.without })
+
+    // SRC-6.3: words of a file only when its source said lately who may open it
+    const late = await unchecked(tx, rows.map((r) => r.fileId))
+    rows = rows.filter((r) => !late.has(r.fileId))
+
+    const each = Math.max(1, Math.floor(maxChars / limit))
+    // KB-2: where each file is filed (the names of its folders from the top)
+    const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
+    const reports = await readingReportsOf(tx, rows)
+    const origins = await originsOf(tx, rows.map((r) => r.fileId))
+    const states = await stateMarksOf(tx, rows.map((r) => r.fileId))
+    const hits = rows.map((r) => ({
+      fileId: r.fileId,
+      name: r.name,
+      version: r.version,
+      projectId: r.projectId,
+      folderPath: folders.get(r.fileId) ?? [],
+      headingPath: r.headingPath,
+      snippet: redactSecretsInText(snippetOf(unbreakTags(r.text), each, query)),
+      score: Number(r.score),
+      ...(r.match ? { match: r.match } : {}),
+      ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
+      ...(replacements.has(r.fileId) ? { replacedBy: replacements.get(r.fileId)! } : {}),
+      ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
+      ...originFields(origins.get(r.fileId)),
+    }))
+    return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].sort((a, b) => a.localeCompare(b, 'en')) }
+  }
+
+  async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
+    const started = performance.now()
+    try {
+      return await find(tx, input, include)
+    } finally {
+      options.seconds?.observe({ route: options.route ?? 'rest' }, (performance.now() - started) / 1000)
+    }
+  }
+
+  // SRC-6: whoever asks, a search reads as its viewer
+  const answer: KnowledgeRetriever['answer'] = (tx, input) =>
+    tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
+      const { hits, rows, notChecked } = await timed(tx, input, SET_ASIDE)
+      const passages = passagesOn(tx.orgId) ? await hitPassages(tx, rows) : []
+      return { hits: hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit)), notChecked }
+    })
   return {
-    async search(tx, input) {
-      const started = performance.now()
-      try {
-        const query = input.query.trim().slice(0, QUERY_MAX_CHARS)
-        const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
-        const maxChars = Math.max(limit, Math.trunc(input.maxChars ?? DEFAULT_SEARCH_MAX_CHARS))
-        if (!query) return []
-        const scopes = await knowledgeReadScopes(tx, input.viewerId, input.projectId)
-        if (!scopes.org && !scopes.projectId) return []
-        const prefer = (input.preferFileIds ?? []).filter((id) => UUID.test(id)).slice(0, 100)
-        const any = input.match === 'any'
-        const questions = any ? await anyWordQueries(tx, breakTags(plainWords(query) ?? query), anyRun(query)) : await questionQueries(tx, readQuestion(query), { asWritten: false })
-        if (!questions) return []
-        const languages = options.languages?.(tx.orgId) ?? true
-        // A function (migration 0160, after SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
-        // this transaction's organisation (app.org_id), and the scopes above say which files.
-        const rows = await tx.named('knowledge.search')<HitRow>`
-          select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
-          from knowledge_search_languages(
-            ${questions.english}::tsquery, ${languages ? questions.configs : null}::text[], ${languages ? questions.queries : null}::text[]::tsquery[],
-            ${scopes.org}, ${scopes.projectId}::uuid, ${textArray(prefer)}::uuid[], ${HITS_PER_FILE}, ${limit}
-          ) k`
-        const each = Math.max(1, Math.floor(maxChars / limit))
-        // KB-2: where each file is filed (the names of its folders from the top)
-        const folders = await fileFolderPaths(tx, rows.map((r) => r.fileId))
-        const reports = await readingReportsOf(tx, rows)
-        const origins = await originsOf(tx, rows.map((r) => r.fileId))
-        return rows.map((r) => ({
-          fileId: r.fileId,
-          name: r.name,
-          version: r.version,
-          projectId: r.projectId,
-          folderPath: folders.get(r.fileId) ?? [],
-          headingPath: r.headingPath,
-          snippet: redactSecretsInText(cutSnippet(unbreakTags(r.text), each)),
-          score: Number(r.score),
-          ...(reports.has(r.fileId) ? { readingReport: reports.get(r.fileId)! } : {}),
-          ...originFields(origins.get(r.fileId)),
-        }))
-      } finally {
-        options.seconds?.observe({ route: options.route ?? 'rest' }, (performance.now() - started) / 1000)
-      }
-    },
+    answer,
+    search: async (tx, input) => (await answer(tx, input)).hits,
+    searchCounting: (tx, input) =>
+      tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
+        const { hits, leftOut, rows, asked, notChecked } = await timed(tx, input, input.include ?? [])
+        if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut, notChecked }
+        const passages = await hitPassages(tx, rows)
+        const more = await moreHits(tx, asked, rows.map((r, i) => ({ fileId: r.fileId, passage: passages[i] })))
+        const first = new Set<string>()
+        return {
+          hits: hits.map((hit) => {
+            const beyond = first.has(hit.fileId) ? undefined : more.get(hit.fileId)
+            first.add(hit.fileId)
+            return beyond ? { ...hit, moreHits: beyond } : hit
+          }),
+          leftOut,
+          notChecked,
+        }
+      }),
   }
 }

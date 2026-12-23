@@ -172,7 +172,8 @@ WEB-03 gives every later page these (keep the names; the person-facing guide is 
   no request.
 - **Invitations**: `src/shell/invite-token.ts` reads `#token=…` and removes it from the address bar at once. Signed out,
   the token waits in `sessionStorage` (`nexgile.web.pendingInvitation`, at most an hour) through the sign-in, which
-  returns to `/invite` (the token never goes into `returnTo`). That is the only token the web app writes to browser
+  returns to `/invite` (the token never goes into `returnTo`). A guest's invitation does the same with a key of its own
+  (`nexgile.web.pendingGuestInvitation`) and its own page. Those are the only tokens the web app writes to browser
   storage.
 - Names (organisations, inviters, people) are React text, cut to 80 characters with the whole value in `title`
   (`src/shell/display.ts`).
@@ -408,6 +409,30 @@ address):
 - **Strings:** `specs.project.*` and `specs.members.*` in `packages/shared/src/i18n/locales/en.json`; the New spec
   dialog reuses the desktop's `SpecTypeToggle` and `SpecFlowPicker` (`packages/app-ui`), whose `specs.type.*`,
   `specs.flow.*` and `specs.designLevel.*` keys are listed in `SHARED_SPECS_KEYS` (`packages/shared/src/i18n/prefixes.ts`).
+- **API contracts** (DSI-1): `src/specs/contracts/`, one part of the spec's page and a page of its own at
+  `…/s/:slug/contract/:documentId`. The file is edited in the spec editor as source text; its checks and the reading view
+  run in a worker (`contract-worker.ts`, `worker-client.ts`), which is loaded with the first contract that is opened.
+  Tests: `contracts/__tests__/`, `e2e/specs/specs-api-contract.e2e.ts`.
+- **Imported databases** (DBR-1.2): `src/specs/database/`. `DatabaseImports.tsx` is the section on the **Repositories** tab of
+  the settings, `DatabasePanel` the lists on the Design page, and `DatabaseImportPage.tsx` a page of its own at
+  `/:KEY/database/:importId`: a version with what came in, was hidden and could not be read, a file
+  (`?file=<path>&commit=<commit>#L5-L9`), and what changed in it (`&before=<commit>`). The file is in the query, because the
+  web server answers a path that ends in `.sql` with a file of the build.
+  Tests: `database/__tests__/`, `e2e/specs/specs-database-import.e2e.ts`.
+- **What uses a table or a routine** (DBR-4.2): `src/specs/code-uses/`. `CodeUsesPage.tsx` is the page at `/:KEY/uses`, whose
+  question is in the query (`?repository=…&name=…&match=…&column=…&kind=…&tests=false`), so a link opens the same answer;
+  `UsesPanel.tsx` is **Uses of** a name beside a rule's lines (`sources/`) and on a component's page (`design-docs/`). Both
+  read through `UsesStore` (`store.ts`), which asks again by itself while the agent's machine starts or builds the graph,
+  every 5 seconds for two minutes and every 15 after that, and not while the tab is hidden. Only **Start** wakes the machine.
+  All of it is hidden while `cloud.code_graph` is off.
+  Tests: `code-uses/__tests__/`, `e2e/specs/specs-code-uses.e2e.ts`.
+- **Configuration tables** (DBR-2): `src/specs/config-tables/`. `ConfigTablesPage.tsx` at `/:KEY/config-tables` lists the imported tables and,
+  below them, `Candidates.tsx`: the tables that the code reads like settings (`candidates-store.ts`, which waits for the agent's machine as
+  the page about uses does, `code-uses/graph-question.ts`). `ConfigTablePage.tsx` at `/:KEY/config-tables/:tableId` shows the rows and the
+  imports. `ImportTableDialog.tsx` imports and imports again: it sends the file to be looked through, shows what is left out, and sends
+  it once more with what was chosen. A cell as a source is `sources/ConfigCellView.tsx`. While `specs.config_tables` is off the pages say so
+  and the Design page has no link to them.
+  Tests: `config-tables/__tests__/`, `sources/__tests__/config-cell.test.tsx`, `e2e/specs/specs-config-tables.e2e.ts`.
 - **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
   its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
   the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by

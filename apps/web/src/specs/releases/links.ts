@@ -102,11 +102,13 @@ export function frozenLink(raw: string, place: FrozenPlace): FrozenLink | null {
             ? find((d) => d.spec === null && (d.kind === 'product' || d.kind === 'steering') && d.name === route.name)
             : route.page === 'designDoc'
               ? find((d) => d.kind === 'system_design' && d.name === route.name)
-              : route.page === 'feature'
-                ? find((d) => d.kind === 'feature' && d.name === route.name)
-                : route.page === 'skill'
-                  ? find((d) => d.kind === 'skill' && d.name === route.name)
-                  : null
+              : route.page === 'contract'
+                ? find((d) => d.documentId === route.documentId)
+                : route.page === 'feature'
+                  ? find((d) => d.kind === 'feature' && d.name === route.name)
+                  : route.page === 'skill'
+                    ? find((d) => d.kind === 'skill' && d.name === route.name)
+                    : null
       if (inside) return inside
       return { kind: 'elsewhere', now, path: null }
     }

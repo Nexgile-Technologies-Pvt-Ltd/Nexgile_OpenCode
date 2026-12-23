@@ -44,7 +44,8 @@ export function showThreadText(editor: Pick<Editor, 'isDestroyed' | 'view'> | nu
   if (!editor || editor.isDestroyed || !range) return false
   try {
     const at = editor.view.domAtPos(range.from)
-    const node = at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement
+    // its own highlight first: the text may stand in one long block (an API contract, DSI-1)
+    const node = editor.view.dom.querySelector<HTMLElement>(`[data-comment-thread="${CSS.escape(id)}"]`) ?? (at.node.nodeType === 1 ? (at.node as HTMLElement) : at.node.parentElement)
     node?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
   } catch {
     // a position the view has not drawn yet

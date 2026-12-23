@@ -175,7 +175,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
     >
       {phase.kind === 'loading' && <SkeletonRows rows={4} label={t('specs.repo.import.loading')} />}
       {phase.kind === 'form' && (
-        <fieldset disabled={busy} className="flex flex-col gap-3">
+        <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
           <label className="flex flex-col gap-1 text-label-sm">
             <span className="font-medium">{t('specs.repo.repository')}</span>
             <select
@@ -256,6 +256,7 @@ export function Plan({ plan, files, choices, onChoice, busy, changes }: { plan: 
                 {f.reason && <> ({t(refusalKey(f)!)})</>}
                 {f.approvals.length > 0 && <> · {t('specs.repo.import.approves', { files: f.approvals.map((p) => SPEC_DOC_FILE_NAMES[p]).join(', ') })}</>}
                 {!f.reason && (f.sources ?? 0) > 0 && <> · {t('specs.repo.import.sources', { count: f.sources })}</>}
+                {!f.reason && (f.confirmations ?? 0) > 0 && <> · {t('specs.repo.import.confirmations', { count: f.confirmations })}</>}
                 {applied.has(f.path) && <> · {t('specs.repo.import.done')}</>}
               </td>
             </tr>

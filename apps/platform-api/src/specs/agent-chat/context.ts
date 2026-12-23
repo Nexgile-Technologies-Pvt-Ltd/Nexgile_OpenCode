@@ -17,7 +17,7 @@ import type { OrgTx } from '@nexgile/db'
 import { AgentChatContext, AgentChatMessageContext, testBugKey, testBugTitle, testCaseKey } from '@nexgile/platform-client'
 import { AGENT_CHAT_PROMPT_CONTEXT_CHARS, AGENT_CHAT_PROMPT_THEME_ITEMS, type AgentChatPromptContext, type AgentChatPromptSelection } from '@nexgile/shared/specs/agent-chat-prompt'
 import { readItem as readFeedbackItem, readTheme } from '../../feedback/store.ts'
-import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
+import { mayOnKnowledgeFile, type WhenUnchecked } from '../../knowledge/authz.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { bugCases, readBug } from '../../testing/bug-store.ts'
 import { knowledgeFileText } from '../../knowledge/text.ts'
@@ -86,22 +86,23 @@ async function readableDocument(tx: OrgTx, who: ContextReader, documentId: strin
   return (await documentAccess(tx, { userId: who.userId }, documentId)) !== 'none'
 }
 
-async function readableKnowledgeFile(tx: OrgTx, who: ContextReader, fileId: string): Promise<boolean> {
+async function readableKnowledgeFile(tx: OrgTx, who: ContextReader, fileId: string, whenUnchecked: WhenUnchecked): Promise<boolean> {
   if (!who.knowledgeOn) return false
-  const rows = await tx.named('specs.agent_chat.context_knowledge')<{ projectId: string | null }>`
-    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
+  const rows = await tx.readFilesAs({ userId: who.userId }, () => tx.named('specs.agent_chat.context_knowledge')<{ projectId: string | null }>`
+    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`)
   const file = rows[0]
   // a file of this project, or of the organisation (every project reads those)
   if (!file || (file.projectId !== null && file.projectId !== who.projectId)) return false
-  return mayOnKnowledgeFile(tx, who.userId, fileId, 'knowledge.read')
+  return mayOnKnowledgeFile(tx, who.userId, fileId, 'knowledge.read', whenUnchecked)
 }
 
 /**
  * Whether `who` may put `context` in a chat of their project: the target is in that project (or, for a knowledge file,
  * in its organisation), not deleted, and theirs to read. The route checked `specs.project.view` on the project, which
- * reads its work items and feedback (any role on the project, `docs/specs/roles.md`).
+ * reads its work items and feedback (any role on the project, `docs/specs/roles.md`). `whenUnchecked`: SRC-6.3, for a file
+ * whose source could not say just now who may open it.
  */
-export async function readableContext(tx: OrgTx, who: ContextReader, context: ChatContext | MessageContext): Promise<boolean> {
+export async function readableContext(tx: OrgTx, who: ContextReader, context: ChatContext | MessageContext, whenUnchecked: WhenUnchecked = 'leave_out'): Promise<boolean> {
   switch (context.kind) {
     case 'document':
       return readableDocument(tx, who, context.documentId)
@@ -119,7 +120,7 @@ export async function readableContext(tx: OrgTx, who: ContextReader, context: Ch
       return theme?.projectId === who.projectId
     }
     case 'knowledgeFile':
-      return readableKnowledgeFile(tx, who, context.fileId)
+      return readableKnowledgeFile(tx, who, context.fileId, whenUnchecked)
     case 'page':
       return true
     case 'testBug': {
@@ -135,7 +136,7 @@ export async function readableContext(tx: OrgTx, who: ContextReader, context: Ch
  * `details.reason` `context_not_found` so that the web app tells it from a chat that is gone (AGT-1).
  */
 export async function requireReadableContext(tx: OrgTx, who: ContextReader, context: ChatContext | MessageContext): Promise<void> {
-  if (!(await readableContext(tx, who, context))) throw new ApiError('not_found', 'What the question is about is not in this project, or you may not read it.', { details: { reason: 'context_not_found' } })
+  if (!(await readableContext(tx, who, context, 'refuse'))) throw new ApiError('not_found', 'What the question is about is not in this project, or you may not read it.', { details: { reason: 'context_not_found' } })
 }
 
 /**
@@ -185,9 +186,9 @@ export async function promptContextOf(tx: OrgTx, who: ContextReader, context: Me
       return { kind: 'theme', theme: { id: theme.id, number: theme.number, title: theme.title, status: theme.status, description: theme.description, itemCount: count?.n ?? items.length, items } }
     }
     case 'knowledgeFile': {
-      const file = await knowledgeFileText(tx, context.fileId)
+      const file = await tx.readFilesAs({ userId: who.userId }, () => knowledgeFileText(tx, context.fileId))
       if (!file) return null
-      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_CONTEXT_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}) } }
+      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_CONTEXT_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}), ...(file.state ? { state: file.state } : {}) } }
     }
     case 'page':
       return { kind: 'page', page: context.page }

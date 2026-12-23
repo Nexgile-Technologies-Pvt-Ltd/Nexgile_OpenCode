@@ -5,8 +5,8 @@
  * the code graph does is named with its language, so the agent asks the graph before it reads such files one by one.
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
-import { fileTypeOf, INDEXED_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
-import { ATTRIBUTES_FILE, IGNORE_FILE, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
+import { fileTypeOf, INDEXED_FILE_MAX_BYTES, METADATA_LABEL, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
+import { ATTRIBUTES_FILE, IGNORE_FILE, LFS_LABEL, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { codeSpan } from './code-span.ts'
 
 /** Rows named in the text (the structured result has every one). */
@@ -48,15 +48,19 @@ function rowText(row: LeftOutRow): string {
       return inFolder(row.label, "left out by the project's settings", "left out by the project's settings")
     case 'ignored':
       if (row.label === IGNORE_FILE) return `left out by ${codeSpan(IGNORE_FILE)}`
+      // CIX-7: nothing to read for a rule there
+      if (row.label === METADATA_LABEL) return 'of Salesforce metadata without rules (page layouts, translations, and the version file beside each class)'
       return inFolder(row.label, "a tool's folder", 'ignored (settings of tools and keys)')
     case 'binary':
       return 'binary (pictures, fonts, archives, office files)'
     case 'lock_file':
       return row.files === 1 ? 'lock file' : 'lock files'
     case 'too_large':
-      return `over ${INDEXED_FILE_MAX_BYTES / 1024} KB`
+      // RPO-11: what is in the repository is a pointer of three lines
+      if (row.label === LFS_LABEL) return `kept in Git LFS: large ${row.files === 1 ? 'file' : 'files'}, not read (fetch_large_file gets one, where that tool is offered)`
+      return `over the size limit (${SOURCE_FILE_MAX_BYTES / 1024 ** 2} MB for source code, ${INDEXED_FILE_MAX_BYTES / 1024} KB for other files)`
     case 'over_limit':
-      return 'over the 20,000 files it takes'
+      return 'more than there is room for'
     case 'project_document':
       return "of the project's own documents"
   }
@@ -70,4 +74,15 @@ export function leftOutText(leftOut: { files: number; groups: readonly LeftOutRo
   const rows = named.map((g) => `${number(g.files)} ${rowText(g)}`)
   if (rest > 0) rows.push(`${number(rest)} more in the structured result`)
   return `${number(leftOut.files)} ${leftOut.files === 1 ? 'file is' : 'files are'} not ${verb}: ${rows.join(', ')}.`
+}
+
+/**
+ * The files that are searched as plain text because the reader of their type could not read them (CIX-8), so that the
+ * agent does not take a process or a decision table for read; '' without any.
+ */
+export function asTextText(leftOut: { asText: ReadonlyArray<{ label: string; files: number }> } | null): string {
+  if (!leftOut || leftOut.asText.length === 0) return ''
+  const total = leftOut.asText.reduce((n, r) => n + r.files, 0)
+  const rows = leftOut.asText.map((r) => `${number(r.files)} ${codeSpan(r.label)}`)
+  return `${number(total)} ${total === 1 ? 'file is' : 'files are'} searched as plain text only, because ${total === 1 ? 'it is' : 'they are'} damaged or ${total === 1 ? 'names' : 'name'} other documents: ${rows.join(', ')}. No rule was read in ${total === 1 ? 'it' : 'them'}: say so in your answer.`
 }

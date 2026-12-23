@@ -6,18 +6,21 @@
  * - ping (one connection on the app URL): the readiness check, so a busy pool does not fail readiness.
  *
  * Each transaction sets `statement_timeout` (DATABASE_STATEMENT_TIMEOUT_MS) and passes a gate that waits at most
- * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection.
+ * DATABASE_ACQUIRE_TIMEOUT_MS for a free connection. It also sets `jit` off: PostgreSQL compiles a statement whose
+ * estimated cost is high, which takes 1 to 4 s for one with row policies such as `knowledge.search` and saves
+ * nothing for the few rows that a request reads.
  *
  * Development and test: when `DATABASE_URL` connects as a superuser (the local container's user), the app pool
  * connects as `nexgile_app` instead (password `nexgile-dev`, set by `migrate.ts up`), because a superuser bypasses
  * even forced row-level security and isolation bugs would stay hidden; `DATABASE_SYSTEM_URL` may be left unset.
  */
 import { SQL } from 'bun'
-import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type ListenOptions, type OrgTx, type SystemTask, type Tx, type TxOptions } from './db.ts'
+import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type OrgTx, type SystemTask, type Tx, type TxOptions } from './db.ts'
 import { DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { createListener } from './listen.ts'
 import { PoolGate } from './pool-gate.ts'
+import { currentReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
@@ -45,6 +48,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function assertUuid(kind: string, value: string): void {
   if (typeof value !== 'string' || !UUID.test(value)) throw new TypeError(`db: ${kind} must be a UUID`)
+}
+
+/** `FileReader` as the setting `app.file_reader` has it, which the policy `source_readers` reads. */
+function readerSetting(reader: FileReader): string {
+  if (typeof reader === 'string') return reader === 'platform' ? reader : ''
+  assertUuid('userId', reader.userId)
+  return reader.userId
 }
 
 /** True when the URL's user is a PostgreSQL superuser. Throws DbUnavailableError when the server cannot be reached. */
@@ -89,7 +99,51 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     fragment: createFragmentTag(raw),
   })
 
-  async function run<T>(pool: SQL, gate: PoolGate, name: string, orgId: string, userId: string, fn: (raw: SQL) => Promise<T>): Promise<T> {
+  const orgTx = (raw: SQL, name: string, orgId: string, reader?: FileReader, areasOf?: string): OrgTx => {
+    let current = reader ?? 'nobody'
+    // `nobody` that was named stays: a service token's transaction opens no file for the person who made the token
+    let held = reader === 'nobody'
+    const readAs = async (next: FileReader) => {
+      await raw`select set_config('app.file_reader', ${readerSetting(next)}, true)`
+      current = next
+    }
+    return {
+      ...makeTx(raw, name),
+      orgId,
+      ...(areasOf === undefined ? {} : { areasOf }),
+      get fileReader() {
+        return current
+      },
+      async readFilesAs(named, fn) {
+        const before = current
+        const wasHeld = held
+        const next = held && typeof named === 'object' ? 'nobody' : named
+        const isSame = readerSetting(next) === readerSetting(before)
+        if (!isSame) await readAs(next)
+        held ||= named === 'nobody'
+        try {
+          return await fn()
+        } finally {
+          held = wasHeld
+          current = before
+          // refused only in a transaction that failed: nothing is read in it any more, and a rolled back savepoint has the old setting
+          if (!isSame) await readAs(before).catch(() => {})
+        }
+      },
+    }
+  }
+
+  interface RunAs {
+    orgId?: string
+    userId?: string
+    reader?: FileReader
+    /** SGN-7: whose parts of a project the transaction keeps to, where `userId` does not say it (`app.reader_id`). */
+    partsOf?: string
+    guest?: { orgId: string; userId: string }
+    isServiceToken?: boolean
+  }
+
+  async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
     if (closed) throw new DbUnavailableError('connection', 'The database client is closed', name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -97,7 +151,9 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       // Boxed: Bun's begin() treats an array returned by the callback as queries to await and rebuilds it, which
       // would drop a result's `count`.
       const box = (await pool.begin(async (raw) => {
-        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true)`
+        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
+        if (guest) await raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`
+        if (isServiceToken) await raw`select set_config('app.service_token', 'on', true)`
         return { value: await fn(raw) }
       })) as { value: T }
       return box.value
@@ -113,22 +169,38 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       assertUuid('orgId', orgId)
       if (opts.userId !== undefined) assertUuid('userId', opts.userId)
       const name = opts.name ?? 'tx'
-      return run(appSql, appGate, name, orgId, opts.userId ?? '', (raw) => fn({ ...makeTx(raw, name), orgId } satisfies OrgTx))
+      const files = opts.files ?? (opts.userId ? { userId: opts.userId } : undefined)
+      const reader = currentReader()
+      const person = opts.userId ?? reader?.userId
+      const areas = person !== undefined && opts.isServiceToken !== true && (opts.areas ?? (reader?.areas === true && reader.userId === person))
+      return run(
+        appSql,
+        appGate,
+        name,
+        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, isServiceToken: opts.isServiceToken },
+        (raw) => fn(orgTx(raw, name, orgId, files, areas ? person : undefined)),
+      )
+    },
+    withGuest(orgId, userId, fn, opts: TxOptions = {}) {
+      assertUuid('orgId', orgId)
+      assertUuid('userId', userId)
+      const name = opts.name ?? 'tx'
+      return run(appSql, appGate, name, { guest: { orgId, userId } }, (raw) => fn(Object.assign(orgTx(raw, name, orgId, 'nobody'), { guestUserId: userId })))
     },
     withUser(userId, fn, opts: TxOptions = {}) {
       assertUuid('userId', userId)
       const name = opts.name ?? 'tx'
-      return run(appSql, appGate, name, '', userId, (raw) => fn(makeTx(raw, name)))
+      return run(appSql, appGate, name, { userId }, (raw) => fn(makeTx(raw, name)))
     },
     system(task: SystemTask, fn, opts: TxOptions = {}) {
       if (!(SYSTEM_TASKS as readonly string[]).includes(task)) throw new TypeError(`db: unknown system task ${JSON.stringify(task)}`)
       observer?.onSystemAccess?.(task)
       const name = opts.name ?? `system.${task}`
-      return run(systemSql, systemGate, name, '', '', (raw) => fn(makeTx(raw, name)))
+      return run(systemSql, systemGate, name, { reader: 'platform' }, (raw) => fn(makeTx(raw, name)))
     },
     async notify(channel, payload) {
       if (!NOTIFY_CHANNEL.test(channel)) throw new TypeError(`db: notify channel must match ${NOTIFY_CHANNEL}`)
-      await run(appSql, appGate, 'notify', '', '', (raw) => raw`select pg_notify(${channel}, ${payload})`)
+      await run(appSql, appGate, 'notify', {}, (raw) => raw`select pg_notify(${channel}, ${payload})`)
     },
     async listen(channel, onPayload, opts: ListenOptions = {}) {
       if (!NOTIFY_CHANNEL.test(channel)) throw new TypeError(`db: listen channel must match ${NOTIFY_CHANNEL}`)
@@ -152,7 +224,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     },
     [INTERNAL]: {
       env: options.env,
-      appTx: (name, fn) => run(appSql, appGate, name, '', '', (raw) => fn(makeTx(raw, name))),
+      appTx: (name, fn) => run(appSql, appGate, name, {}, (raw) => fn(makeTx(raw, name))),
     },
   }
   return db

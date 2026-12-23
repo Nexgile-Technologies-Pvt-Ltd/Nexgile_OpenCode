@@ -16,7 +16,9 @@
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
+import { importsLastSql } from './link-repository.ts'
 import { ApiError } from '../../http/errors.ts'
 import { unsafePathReason } from '../repo-sync/paths.ts'
 import { DEFAULT_SPECS_ROOT, DEFAULT_STEERING_ROOT } from '../store.ts'
@@ -32,7 +34,7 @@ export interface PathDocument {
 
 /** The file of a document in the repository (SPC-13's layout); null for a project document without a name. */
 export function documentFilePath(roots: Pick<DesignRoots, 'specsRoot' | 'steeringRoot'>, d: PathDocument): string | null {
-  if (d.specSlug) return `${roots.specsRoot}/${d.specSlug}/${d.kind}.md`
+  if (d.specSlug) return `${roots.specsRoot}/${d.kind === 'contract' ? contractPath(d.specSlug, d.name ?? '') : `${d.specSlug}/${d.kind}.md`}`
   if (d.kind === 'system_design') return d.exportPath ?? (d.name ? defaultDesignExportPath(roots.steeringRoot, d.name) : null)
   if ((d.kind === 'product' || d.kind === 'steering') && d.name) return `${roots.steeringRoot}/${d.name}.md`
   return null
@@ -70,8 +72,8 @@ export function assertDesignExportPath(path: string, roots: Pick<DesignRoots, 's
 export async function designRoots(tx: OrgTx, projectId: string, repositoryId?: string | null): Promise<DesignRoots> {
   const rows = await tx.named('specs.design_docs.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
     select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
-    where org_id = ${tx.orgId} and project_id = ${projectId} and (${repositoryId ?? null}::uuid is null or id = ${repositoryId ?? null}::uuid)
-    order by created_at, id limit 1`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (${repositoryId ?? null}::uuid is null or (id = ${repositoryId ?? null}::uuid and not ${importsLastSql(tx, 'spec_project_repositories')}))
+    order by ${importsLastSql(tx, 'spec_project_repositories')}, created_at, id limit 1`
   const row = rows[0]
   if (!row) {
     if (repositoryId) throw new ApiError('not_found', 'The repository is not connected to this project.')

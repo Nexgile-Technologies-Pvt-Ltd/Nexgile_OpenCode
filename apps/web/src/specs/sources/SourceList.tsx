@@ -1,16 +1,35 @@
 /**
  * The sources of a document by place (TRC-1.3), as the Sources tab lists them: what each one names, with its version,
  * the headings above the words and the words themselves, who named it and when. A source whose file or item the reader
- * may not open is "A source you cannot open" and nothing more: the server sends no more either.
+ * may not open is "A source you cannot open" and nothing more: the server sends no more either. Lines of code (RUL-1)
+ * come with their file, lines and commit, and open on the repository's host (`CodeLines.tsx`). A passage that a new
+ * version of its file changed is shown as it was and as it is (TRC-2, `PassageChange.tsx`), and one in a file that was
+ * withdrawn asks whether it still holds (TRC-3, `SourceWithdrawn.tsx`), a frame in Figma with its
+ * pictures (DSI-5, `FrameView.tsx`), a cell of a configuration table with its value and its day (DBR-2,
+ * `ConfigCellView.tsx`). A ticket in Jira, or a comment of it, opens there; whose words they are and whether it
+ * still says them stands below (JSY-3).
+ * **Ask the owner** sends a question about a file's passage to who keeps the file (TRC-5, `source-questions/`); a reply that
+ * became a source says who wrote it and when.
+ * What was measured of today's system (IMP-8, `MeasurementLines.tsx`) shows the limit it was set with, and the values since.
  */
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { RequirementSource } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, type KnowledgeValidityBody, type RequirementSource, type RequirementSourceCode, type RequirementSourceTicket } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
+import { StateBadge } from '../knowledge/FileState'
 import { knowledgeDownloadPath } from '../knowledge/model'
-import { ShellLink } from '../components/parts'
-import { workItemPath } from '../paths'
+import { ShellLink, SpecsProblemNotice } from '../components/parts'
+import { configTablesPath, knowledgeFileHref, openPointPath, projectOfPath, workItemPath } from '../paths'
+import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
-import { groupName, SOURCE_KIND_KEYS, type SourceGroup } from './model'
+import { CodeLines } from './CodeLines'
+import { ConfigCellView } from './ConfigCellView'
+import { FrameView } from './FrameView'
+import { askedOf, ASSUMPTION_KEYS, assumptionOf, groupName, HIDDEN_KEYS, SOURCE_KIND_KEYS, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
+import { MeasurementLines } from './MeasurementLines'
+import { PassageChange, StillRight } from './PassageChange'
+import { SourceEnds, SourceValidity } from './SourceValidity'
+import { SourceWithdrawn } from './SourceWithdrawn'
 
 /** Where a work item opens, from the address of the page the person is on; null on a page outside its project (a shared document). */
 export function workItemHref(name: string | null, pathname: string): string | null {
@@ -19,8 +38,30 @@ export function workItemHref(name: string | null, pathname: string): string | nu
   return page && key && key.startsWith(`${decodeURIComponent(page[2]!)}-`) ? workItemPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), key) : null
 }
 
+/** The page of an open point (REG-1) that stands as a source, or whose decision does; null for any other source. */
+export function openPointHref(source: Pick<RequirementSource, 'kind' | 'name' | 'refId'>, pathname: string): string | null {
+  if (!source.refId || (source.kind !== 'open_point' && source.kind !== 'statement')) return null
+  const page = /^\/o\/([^/]+)\/specs\/([^/]+)\//.exec(pathname)
+  const key = (source.name ?? '').split(' ')[0]!
+  return page && OPEN_POINT_KEY_PATTERN.test(key) ? openPointPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), Number(key.slice(3))) : null
+}
+
+/** TRC-6: the passage in the version of the file it was read in; null for any other source, and for a file that is not there. */
+export function passageHref(source: Pick<RequirementSource, 'id' | 'kind' | 'fileId' | 'fileState' | 'fileVersion'>, pathname: string): string | null {
+  if (source.kind !== 'knowledge' || !source.fileId || source.fileState !== 'here') return null
+  return knowledgeFileHref(pathname, source.fileId, { version: source.fileVersion, passage: source.id })
+}
+
+/** DBR-2: the page of the configuration table that a source names a cell of; null outside its project. */
+export function configTableHref(source: Pick<RequirementSource, 'configRow'>, pathname: string): string | null {
+  const page = projectOfPath(pathname)
+  return page && source.configRow ? configTablesPath(page.orgSlug, page.key, source.configRow.tableId) : null
+}
+
 export interface SourceItemProps {
   orgId: string
+  /** The project of the document, whose people see the pictures of frames; null on a document that is only shared. */
+  projectId?: string | null
   source: RequirementSource
   /** The page's path, for the link to a work item. */
   pathname: string
@@ -28,14 +69,37 @@ export interface SourceItemProps {
   onRemove: ((source: RequirementSource) => void) | null
   /** The thread of a comment in this document opens; null when it is not known here. */
   onOpenComment?: ((commentId: string) => void) | null
+  /** RUL-1.2, TRC-2, DSI-5: what changed is still what the place rests on; null when this person may not say so. */
+  onStillRight?: ((source: RequirementSource) => void) | null
+  /** TRC-3: another source is chosen for the place of one that was withdrawn; null when this person may not. */
+  onReplace?: ((source: RequirementSource) => void) | null
+  /** TRC-5: asks who keeps the source's file about it; null when this person may not. */
+  onAsk?: ((source: RequirementSource) => void) | null
+  /** TRC-4: the passage's own days, or with null its file's; answers why it failed, or null. Absent when this person may not say them. */
+  onDays?: ((source: RequirementSource, body: KnowledgeValidityBody) => Promise<string | null>) | null
+  /** The source whose days are on their way. */
+  dating?: string | null
+  /** `specs.rule_evidence`: off, nothing is said of lines of code. */
+  codeOn?: boolean
+  /** `specs.figma_frames`: off, nothing is said of frames. */
+  framesOn?: boolean
+  /** `specs.config_tables`: off, nothing is said of configuration tables. */
+  configTablesOn?: boolean
+  /** The source whose "still right" is on its way. */
+  confirming?: string | null
+  /** Why the last "still right" was refused, and of which source. */
+  confirmProblem?: { sourceId: string; problem: SpecsProblem } | null
+  /** DBR-4: what else uses the code that a source names; null when this person may not ask. */
+  usesOf?: ((code: RequirementSourceCode) => ReactNode) | null
 }
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
-  const remove = onRemove && (
+  // a point is taken off its place on its own page
+  const remove = onRemove && source.kind !== 'open_point' && (
     <button type="button" className="w-fit rounded-sm text-label-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.sources.removeOf', { name })} onClick={() => onRemove(source)} data-source-remove="">
       {t('specs.sources.remove')}
     </button>
@@ -43,27 +107,28 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
   if (!source.readable)
     return (
       <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-readable="false">
-        <p>{name}</p>
+        <p>{source.change ? t('specs.sourcesToCheck.hidden') : source.withdrawn || source.validity ? t(HIDDEN_KEYS[askedOf(source)]) : name}</p>
         {remove}
       </li>
     )
   const version = source.fileVersion
+  const assumption = assumptionOf(source)
   const newer = version !== null && source.fileCurrentVersion !== null && source.fileCurrentVersion > version
-  const item = source.kind === 'work_item' ? workItemHref(source.name, pathname) : null
+  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : (passageHref(source, pathname) ?? openPointHref(source, pathname))
   return (
-    <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind}>
-      <p className="text-foreground/70">{t(SOURCE_KIND_KEYS[source.kind])}</p>
-      {source.kind === 'web' && source.url ? (
+    <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
+      <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : SOURCE_KIND_KEYS[source.kind])}</p>
+      {(source.kind === 'web' || source.kind === 'change' || source.kind === 'ticket') && source.url ? (
         <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium`} data-source-name="">
           {name}
           <span className="sr-only"> {t('specs.sources.newTab')}</span>
         </a>
-      ) : item ? (
-        <ShellLink href={item} className={`${LINK} font-medium`} data-source-name="">
+      ) : page ? (
+        <ShellLink href={page} className={`${LINK} font-medium`} data-source-name="">
           {name}
         </ShellLink>
-      ) : source.kind !== 'statement' ? (
-        <p className="min-w-0 break-words font-medium" dir="auto" data-source-name="">
+      ) : source.kind !== 'statement' && source.kind !== 'conclusion' ? (
+        <p className={`min-w-0 font-medium ${source.code ? 'break-all font-mono' : 'break-words'}`} dir="auto" data-source-name="">
           {name}
         </p>
       ) : null}
@@ -78,17 +143,79 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
           )}
         </p>
       )}
+      {assumption && (
+        <p>
+          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 ${assumption === 'wrong' ? 'border-destructive/40 bg-destructive/10' : 'border-info/40 bg-info/10'}`} data-source-assumption={assumption}>
+            {t(ASSUMPTION_KEYS[assumption])}
+          </span>
+        </p>
+      )}
+      {source.documentState && (
+        <p>
+          <StateBadge mark={source.documentState} />
+        </p>
+      )}
+      {source.kind === 'knowledge' && <SourceValidity name={name} validity={source.validity} busy={dating !== null} {...(onDays && source.fileState === 'here' ? { onSet: (body: KnowledgeValidityBody) => onDays(source, body) } : {})} />}
       {source.fileState === 'deleted' && <p className="text-foreground/70" data-source-file="deleted">{t('specs.sources.fileDeleted')}</p>}
+      {source.passageRemovedAt && <p className="text-foreground/70" data-source-file="removed">{t('specs.sources.passageRemoved', { date: formatDate(source.passageRemovedAt) })}</p>}
       {source.fileState === 'not_in_project' && source.name !== null && <p className="text-foreground/70" data-source-file="not_in_project">{t('specs.sources.fileNotHere')}</p>}
       {source.headingPath && source.headingPath.length > 0 && (
         <p className="min-w-0 break-words text-foreground/70" dir="auto" data-source-headings="">
           {source.headingPath.join(' › ')}
         </p>
       )}
-      {source.quote && (
+      {source.ticket && <TicketFacts ticket={source.ticket} />}
+      {source.code && <CodeLines code={source.code} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {source.code && usesOf?.(source.code)}
+      {source.frame && <FrameView orgId={orgId} projectId={projectId} source={source} name={name} frame={source.frame} onStillRight={onStillRight && framesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {source.configRow && <ConfigCellView name={name} cell={source.configRow} href={configTablesOn ? configTableHref(source, pathname) : null} onStillRight={onStillRight && configTablesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {source.measurement && <MeasurementLines measurement={source.measurement} name={name} pathname={pathname} onStillRight={onStillRight ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {/* what was read of the frame is no longer kept: its address is */}
+      {source.kind === 'frame' && !source.frame && source.url && (
+        <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} w-fit`} data-frame-open="">
+          {t('specs.sources.frame.open')}
+          <span className="sr-only"> {name} {t('specs.sources.newTab')}</span>
+        </a>
+      )}
+      {confirmProblem?.sourceId === source.id && (
+        <div data-source-confirm-problem={confirmProblem.problem.key}>
+          <SpecsProblemNotice problem={confirmProblem.problem} />
+        </div>
+      )}
+      {source.withdrawn && (
+        <>
+          <SourceWithdrawn withdrawn={source.withdrawn} />
+          {onStillRight && source.withdrawn.toCheck && !source.change && <StillRight name={name} busy={confirming === source.id} onStillRight={() => onStillRight(source)} hintKey="specs.sources.withdrawn.stillRightHint" />}
+        </>
+      )}
+      {source.validity?.asks && (
+        <>
+          <SourceEnds validity={source.validity} />
+          {onStillRight && askedOf(source) === 'validity' && <StillRight name={name} busy={confirming === source.id} onStillRight={() => onStillRight(source)} hintKey="specs.sources.validity.stillRightHint" />}
+        </>
+      )}
+      {source.change && (
+        <>
+          <PassageChange change={source.change} version={version} />
+          {onStillRight && source.change.now && <StillRight name={name} busy={confirming === source.id} onStillRight={() => onStillRight(source)} />}
+        </>
+      )}
+      {source.quote && !source.change?.was && !source.configRow && (
         <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
           {source.quote}
         </blockquote>
+      )}
+      {source.said && (
+        <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-said="">
+          {t('specs.sourceQuestions.said', { name: source.said.byName ?? t('specs.comments.deletedUser'), date: formatDate(source.said.at) })}
+        </p>
+      )}
+      {/* TRC-2: it was looked at after a change */}
+      {source.confirmed && (
+        <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-confirmed="">
+          {t('specs.sources.confirmedBy', { name: source.confirmed.byName ?? t('specs.members.unnamed'), date: formatDate(source.confirmed.at) })}
+          {source.confirmed.note && <> <span dir="auto">{t('specs.sources.confirmedNote', { note: source.confirmed.note })}</span></>}
+        </p>
       )}
       {source.origin === 'note' && <p className="text-foreground/70" data-source-origin="note">{t('specs.sources.foundInNote')}</p>}
       {source.origin === 'imported' && <p className="text-foreground/70" data-source-origin="imported">{t('specs.sources.imported')}</p>}
@@ -100,9 +227,19 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
             {t('specs.knowledge.versions.download')}
           </a>
         )}
-        {source.kind === 'comment' && source.refId && onOpenComment && (
+        {(source.kind === 'comment' || source.said) && source.refId && onOpenComment && (
           <button type="button" className={LINK} onClick={() => onOpenComment(source.refId!)} data-source-comment="">
             {t('specs.sources.showComment')}
+          </button>
+        )}
+        {source.kind === 'knowledge' && source.fileState === 'here' && onAsk && (
+          <button type="button" className={LINK} aria-label={t('specs.sourceQuestions.ask.actionOf', { name })} onClick={() => onAsk(source)} data-source-ask="">
+            {t('specs.sourceQuestions.ask.action')}
+          </button>
+        )}
+        {(source.withdrawn || source.validity?.asks) && onReplace && (
+          <button type="button" className={LINK} aria-label={t('specs.sources.replace.actionOf', { name })} onClick={() => onReplace(source)} data-source-replace="">
+            {t('specs.sources.replace.action')}
           </button>
         )}
         {remove}
@@ -113,10 +250,26 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+/** Who wrote the comment and when, and whether the copy of the tickets still says these words. */
+function TicketFacts({ ticket }: { ticket: RequirementSourceTicket }) {
+  const { t } = useTranslation()
+  const state = ticketStateKey(ticket)
+  return (
+    <>
+      {ticket.at && (
+        <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-ticket-by="">
+          {ticket.author ? t('specs.sources.ticket.by', { name: ticket.author, date: formatDate(ticket.at) }) : t('specs.sources.ticket.on', { date: formatDate(ticket.at) })}
+        </p>
+      )}
+      {state && <p data-source-ticket={ticket.state}>{t(state)}</p>}
+    </>
+  )
+}
+
 /** What a source is called: a name, a page's address, the start of what a person said. */
 export function nameOf(source: RequirementSource, t: Translate): string {
   if (!source.readable) return t('specs.sources.notOpen')
-  if (source.name) return source.kind === 'comment' ? t('specs.sources.commentBy', { name: source.name }) : source.name
+  if (source.name) return source.kind === 'comment' ? t('specs.sources.commentBy', { name: source.name }) : source.kind === 'ticket' ? ticketName(source.name, t) : source.name
   if (source.url) return source.url
   if (source.fileState === 'not_in_project') return t('specs.sources.fileNotHere')
   return t(SOURCE_KIND_KEYS[source.kind])

@@ -14,7 +14,7 @@ text, never as a link or markup, and is never run.
 | | Viewer, Commenter | Editor, Admin, Owner |
 |---|---|---|
 | Read the inbox, items, themes and Suggest themes' proposals | yes | yes |
-| Send feedback as a member (**New feedback**) | yes | yes |
+| Send feedback as a member (**New feedback**), unless the project's system [was switched off](close-old-system.md#close-it) | yes | yes |
 | See an outsider's name and email | no ("Someone outside the organisation") | yes |
 | Change status and theme, mark duplicates, add and remove links | no | yes |
 | Read quotes on items and themes | yes | yes |
@@ -98,7 +98,8 @@ saved as soon as it is picked. Viewers and Commenters read them.
 | **Brief** | A short write-up in Markdown, at most 8 KB counted in bytes of UTF-8 (an emoji counts 4). **Write a brief** or **Edit brief** opens it; the counter under it shows the bytes used; **Esc** or **Cancel** leaves it unsaved. The project agent proposes its updates (FB-3, below): a person applies them. |
 
 - An assignee who leaves the project, or becomes a Viewer or Commenter on it, stops owning their themes: they become
-  unassigned. One who leaves the organisation shows as **Former member** until someone picks another assignee.
+  unassigned. One who leaves the organisation shows as **Former member** until someone picks another assignee, or passes
+  on everything they looked after ([handover.md](handover.md)).
 - Deleting a label removes it from every theme. Two people changing the same theme at once both get saved, field by
   field: the last change of a field wins.
 - The activity log records which fields changed, never the brief's text.

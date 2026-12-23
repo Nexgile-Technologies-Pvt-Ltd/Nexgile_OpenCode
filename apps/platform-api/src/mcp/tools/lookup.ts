@@ -11,7 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { decide, defaultResourceGrants } from '../../authz/authorize.ts'
+import { decide, decideProjectGuest, defaultResourceGrants } from '../../authz/authorize.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
 import { authorizeSpecs, findLiveProject, SpecsNotFound, specsAction, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getDocument, getProjectByKey, getSpecBySlug } from '../../specs/reads.ts'
@@ -46,6 +46,7 @@ export class OrgRefused extends McpToolFailure {}
 async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: McpOrganisation): Promise<void> {
   const decision = await decide(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.app.config.sso.enforcementOff })
   if (decision.allow) return
+  if (decision.reason === 'not_member' && tx.areasOf === ctx.principal.userId && guestsOn(deps, ctx, org) && (await decideProjectGuest(tx, ctx.principal, specsAction('project.view'), { orgId: tx.orgId })).decision.allow) return
   if (decision.reason === 'not_member') throw new OrgRefused('not_found', `You are no longer a member of ${org.slug}.`)
   if (decision.reason === 'suspended') throw new OrgRefused('forbidden', `The organisation ${org.slug} is suspended.`, { reason: 'org_suspended', organisation: org.slug })
   if (decision.reason === 'sso_required') {
@@ -55,6 +56,10 @@ async function orgGate(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, org: M
     })
   }
 }
+
+/** Whether guests with a role on a project come in here (SGN-10): the tools that are made for them say so by `OrgTx.areasOf`. */
+const guestsOn = (deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation): boolean =>
+  (['specs.guests', 'specs.project_guests'] as const).every((flag) => deps.app.flags.isEnabled(flag, { orgId: org.id, userId: ctx.principal.userId }))
 
 /** Runs `fn` in a transaction of `org` as the person, after the organisation's gate. */
 export function inOrg<T>(deps: McpToolDeps, ctx: McpToolContext, org: McpOrganisation, name: string, fn: (tx: OrgTx) => Promise<T>): Promise<T> {
@@ -199,7 +204,8 @@ export async function findVisibleSpecDocument(deps: McpToolDeps, tx: OrgTx, acto
   const visible: typeof rows = []
   for (const r of rows) if (await canSee(deps, tx, actor, 'document.read', { projectId: r.projectId, documentId: r.documentId })) visible.push(r)
   if (visible.length > 1) {
-    const keys = visible.map((r) => r.projectKey)
+    const keys = [...new Set(visible.map((r) => r.projectKey))]
+    if (keys.length === 1) throw new McpToolFailure('ambiguous_item', `The spec ${specRef} has ${visible.length} API contracts: pass document, the id of one of them (list_spec_documents names them).`, { documents: visible.map((r) => r.documentId) })
     throw new McpToolFailure('ambiguous_item', `The spec ${specRef} is in more than one project (${keys.join(', ')}): pass project.`, { projects: keys })
   }
   const one = visible[0]
@@ -226,7 +232,8 @@ export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, 
  * steering document's `…/product/<name>`: `specs/search/query.ts`); the project's page otherwise.
  */
 export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string | null, kind: string, documentId?: string, name?: string | null): string => {
-  if (specSlug) return `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}`
+  // DSI-1: a spec may have several API contracts, each at its file name
+  if (specSlug) return `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/${enc(kind)}${kind === 'contract' && name ? `/${enc(name)}` : ''}`
   if (kind === 'knowledge' && documentId) return `${issuerOf(deps.app.config.publicUrl)}/o/${enc(orgSlug)}/specs/knowledge/${enc(documentId)}`
   if (!name) return projectUrl(deps, orgSlug, projectKey)
   const part = kind === 'feature' ? 'features' : kind === 'system_design' ? 'design' : kind === 'skill' ? 'skills' : 'product'
@@ -236,7 +243,7 @@ export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: stri
 /** Where a document's page is: its project's key, its spec's slug and its name (null for a spec's document). */
 export async function documentPlaceOf(tx: OrgTx, documentId: string): Promise<{ projectKey: string; specSlug: string | null; name: string | null } | null> {
   const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null }>`
-    select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null then d.name end as "name"
+    select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name"
     from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.id = ${documentId}`
   return rows[0] ?? null

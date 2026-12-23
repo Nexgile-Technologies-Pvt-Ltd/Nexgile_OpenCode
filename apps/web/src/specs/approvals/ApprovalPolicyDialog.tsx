@@ -16,7 +16,8 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
 import type { ApprovalCallTarget } from './ApproveDialog'
-import { approvalProblem, nameOf, type ApprovalProblem } from './model'
+import { approvalProblem, approverName, type ApprovalProblem } from './model'
+import { nameWords } from './name-words'
 import { draftComplete, draftOf, policyChanges, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
 import { PolicyFields } from './PolicyFields'
 
@@ -25,10 +26,12 @@ export { policyChanges }
 /** The value of "Standard" in the choice of a template (a template's own value is its id). */
 const STANDARD = 'standard'
 
-export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesData, onClose, onDone }: { target: ApprovalCallTarget; policy: ApprovalPolicy; phases: readonly SpecPhase[]; approvers: SpecApprovals['approvers']; movesData: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
+export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesData, hasContracts = false, onClose, onDone }: { target: ApprovalCallTarget; policy: ApprovalPolicy; phases: readonly SpecPhase[]; approvers: SpecApprovals['approvers']; movesData: boolean; hasContracts?: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
   const { t } = useTranslation()
   const id = useId()
   const stepsAllowed = useFlag('specs.approval_steps', target.orgId)
+  const openPoints = useFlag('specs.open_points', target.orgId)
+  const impact = useFlag('specs.impact', target.orgId)
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(policy))
   /** The people who can be named; null while they load. */
   const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
@@ -67,8 +70,10 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
     }
   }, [target.client, target.orgId, target.specId])
 
-  const short = useMemo(() => (complete && candidates ? shortOf(draft, candidates) : []), [draft, candidates, complete])
+  const short = useMemo(() => (complete && candidates ? shortOf(draft, candidates, phases) : []), [draft, candidates, complete, phases])
   const savedStepIds = useMemo(() => stepIdsOf(policy), [policy])
+  // DSI-1: for a spec with an API contract, and where the policy or the chosen template asks for reasons already
+  const asksReasons = hasContracts || policy.requireBreakingChangeReasons === true || templates.find((x) => x.id === template)?.policy.requireBreakingChangeReasons === true
   const ready = draftComplete(draft) && short.length === 0
 
   function change(next: PolicyDraft) {
@@ -107,7 +112,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   }
 
   if (dropped) {
-    const someone = t('specs.approvals.someone')
+    const words = nameWords(t)
     return (
       <SettingsDialog
         key="dropped"
@@ -122,8 +127,8 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
           {dropped.approvals.map((a) => (
             <li key={a.approvalId} className="break-words">
               {a.stepName
-                ? t('specs.approvals.policy.dropped.inStep', { name: nameOf(a.displayName, someone), file: SPEC_DOC_FILE_NAMES[a.phase], step: a.stepName })
-                : t('specs.approvals.policy.dropped.item', { name: nameOf(a.displayName, someone), file: SPEC_DOC_FILE_NAMES[a.phase] })}
+                ? t('specs.approvals.policy.dropped.inStep', { name: approverName(a, words), file: SPEC_DOC_FILE_NAMES[a.phase], step: a.stepName })
+                : t('specs.approvals.policy.dropped.item', { name: approverName(a, words), file: SPEC_DOC_FILE_NAMES[a.phase] })}
             </li>
           ))}
         </ul>
@@ -171,7 +176,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
           <p id={`${id}-template-hint`} className="text-label-sm text-foreground/70">{t('specs.approvals.policy.startFromHint')}</p>
         </div>
       )}
-      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} rehearsal={movesData || policy.requireRehearsal} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
+      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} impact={impact} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

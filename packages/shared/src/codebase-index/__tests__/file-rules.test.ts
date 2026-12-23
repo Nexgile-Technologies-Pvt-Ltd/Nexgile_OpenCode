@@ -8,6 +8,7 @@ import {
   LeftOutCounter,
   leftOutLabel,
   manyUnknownTypes,
+  METADATA_LABEL,
   type PathVerdict,
 } from '../file-rules.ts'
 import { DEFAULT_WALK_LIMITS, isIndexableFileName } from '../walker.ts'
@@ -39,7 +40,7 @@ describe('isIndexedPath (BRN-2: the index rules on a repository path)', () => {
 
   test('the walker uses the same rules and size', () => {
     expect(ALWAYS_SKIPPED_DIRS.has('node_modules')).toBe(true)
-    expect(DEFAULT_WALK_LIMITS.maxFileBytes).toBe(INDEXED_FILE_MAX_BYTES)
+    expect(DEFAULT_WALK_LIMITS.maxFileBytes).toBeNull()
     expect(isIndexableFileName('src/a.ts')).toBe(isIndexedPath('src/a.ts'))
   })
 })
@@ -94,7 +95,7 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
       ['src/ünï/文件.py'], ['src/emoji-🙂/a.go'], ['web/index.html'], ['web/app.css'], ['db/001_init.sql'], ['docs/guide.md'], ['config/app.yaml'],
       ['config/prod.env'], ['data/exact.json', INDEXED_FILE_MAX_BYTES], ['dist/app.js'], ['src/empty.ts', 0], ['.github/workflows/ci.yml'],
     ],
-    unknown_type: [['rules/a.xyz'], ['rules/b.xyz'], ['rules/HUGE.XYZ', 9_000_000], ['src/billing.cbl'], ['src/legacy.vb'], ['bin/run'], ['data/rows.csv'], ['a.b c']],
+    unknown_type: [['rules/a.xyz'], ['rules/b.xyz'], ['rules/HUGE.XYZ', 9_000_000], ['src/billing.cbl'], ['src/legacy.pas'], ['bin/run'], ['data/rows.csv'], ['a.b c']],
     dependency: [['node_modules/left-pad/index.js'], ['web/node_modules/x/logo.png'], ['venv/lib/a.py'], ['ios/Pods/Lib/A.swift'], ['bower_components/jq/package.json']],
     generated: [['.next/server/app.js'], ['src/__pycache__/a.pyc'], ['web/app.min.js'], ['web/app.min.css'], ['web/app.js.map'], ['src/__snapshots__/a.test.ts.snap']],
     binary: [['assets/logo.png'], ['assets/font.woff2'], ['lib/core.jar'], ['docs/contract.docx'], ['data/app.sqlite'], ['tools/run.exe']],
@@ -139,7 +140,7 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
       { reason: 'ignored', label: '.nexgile', files: 1 },
       { reason: 'unknown_type', label: '.cbl', files: 1 },
       { reason: 'unknown_type', label: '.csv', files: 1 },
-      { reason: 'unknown_type', label: '.vb', files: 1 },
+      { reason: 'unknown_type', label: '.pas', files: 1 },
     ])
   })
 
@@ -147,7 +148,7 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
     const pick = <T>(items: readonly T[], n: number): T => items[n % items.length]!
     const folders = ['', 'src', 'lib/a', 'docs', 'dist', 'vendor/x', 'Docs/API', 'node_modules2', 'my.git', ...OLD.dirs]
     const stems = ['index', 'a.b', '.hidden', 'x.min', 'UPPER', '文件', 'emoji-🙂', 'with space', 'tail.', '.env', 'package-lock']
-    const endings = [...OLD.extensions, '', 'xyz', 'png', 'map', 'snap', 'min.js', 'min.css', 'lock', 'vb', 'cbl', 'jsp', 'TS', 'Md', 'pem', 'PNG', 'd.ts', 'gitignore', 'so', 'pdf']
+    const endings = [...OLD.extensions, '', 'xyz', 'png', 'map', 'snap', 'min.js', 'min.css', 'lock', 'pas', 'cbl', 'dat', 'TS', 'Md', 'pem', 'PNG', 'd.ts', 'gitignore', 'so', 'pdf']
     const names = [...OLD.names, ...OLD.locks, 'README', 'Dockerfile', 'LICENSE', 'Gemfile.lock', '.gitignore', '.env', '.npmrc']
     const paths = new Set<string>()
     let n = 0
@@ -199,11 +200,52 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
     expect(leftOutLabel('assets/logo.png', 'binary')).toBeNull()
   })
 
+  test('the metadata of Salesforce: what holds rules is indexed, what holds none is ignored with a label of its own (CIX-7)', () => {
+    const at = (path: string) => `force-app/main/default/${path}`
+    for (const path of [
+      'objects/Order__c/Order__c.object-meta.xml', 'objects/Order__c/fields/Amount__c.field-meta.xml', 'objects/Order__c/validationRules/A.validationRule-meta.xml', 'flows/A.flow-meta.xml',
+      'permissionsets/A.permissionset-meta.xml', 'profiles/Admin.profile-meta.xml', 'labels/CustomLabels.labels-meta.xml', 'customMetadata/A.B.md-meta.xml', 'classes/A.cls', 'triggers/A.trigger', 'pages/A.page',
+      'aura/A/A.cmp', 'aura/A/A.evt', 'aura/A/A.app', 'lwc/a/a.js',
+    ]) expect({ path, is: classifyPath(at(path), 900) }).toEqual({ path, is: 'indexed' })
+    for (const path of [
+      'layouts/A-B Layout.layout-meta.xml', 'translations/de.translation-meta.xml', 'objectTranslations/A-de/A-de.objectTranslation-meta.xml', 'classes/A.cls-meta.xml', 'triggers/A.trigger-meta.xml',
+      'lwc/a/a.js-meta.xml', 'tabs/A.tab-meta.xml', 'flexipages/A.flexipage-meta.xml', 'staticresources/logo.resource-meta.xml', 'LAYOUTS/OLD.LAYOUT',
+    ]) {
+      expect({ path, is: classifyPath(at(path), 900) }).toEqual({ path, is: 'ignored' })
+      expect(leftOutLabel(at(path), 'ignored')).toBe(METADATA_LABEL)
+    }
+    // a folder's rule comes first, and so does the size of a file that would be read
+    expect(classifyPath('node_modules/x/A.layout-meta.xml', 1)).toBe('dependency')
+    expect(classifyPath(at('objects/A/A.object-meta.xml'), 3_000_000)).toBe('indexed')
+    expect(classifyPath(at('objects/A/A.object-meta.xml'), 5_000_000)).toBe('too_large')
+    // another tool's folder and a secret keep what they said before
+    expect(leftOutLabel('.claude/settings.json', 'ignored')).toBe('.claude')
+    expect(leftOutLabel('deploy/server.key', 'ignored')).toBeNull()
+  })
+
+  test('the exports of platforms are known by the names that the platforms give them (DBR-9)', () => {
+    for (const path of ['crm/Purchasing_1_2_0_5.zip', 'crm/Purchasing_1_2_0_5_managed.zip', 'CRM/PURCHASING_1_0.ZIP', 'now/sys_remote_update_set_0a1b.xml', 'sap/data/t169g.tabu.json']) {
+      expect({ path, is: classifyPath(path, 3_000_000) }).toEqual({ path, is: 'indexed' })
+      expect({ path, is: classifyPath(path, 5_000_000) }).toEqual({ path, is: 'too_large' })
+    }
+    // any other package stays closed, whatever its size, and a folder's rule comes first
+    for (const path of ['crm/Purchasing.zip', 'dist2/shop-1.2.0.zip', 'a/b_1.zip', 'a/b_1_2.tar.gz', 'a/b_1_2.jar']) expect({ path, is: classifyPath(path, 900) }).toEqual({ path, is: 'binary' })
+    expect(classifyPath('node_modules/x/Purchasing_1_2_0_5.zip', 900)).toBe('dependency')
+    // other XML and JSON keep the limit they had
+    for (const path of ['now/table.xml', 'sap/rows.json']) expect({ path, is: classifyPath(path, 3_000_000) }).toEqual({ path, is: 'too_large' })
+  })
+
   test('the reasons are the ones the platform\'s answers name', async () => {
     const { LEFT_OUT_GROUPS } = await import('../file-rules.ts')
     const client = await import('../../../../platform-client/src/schemas/code-index.ts')
     expect([...client.LEFT_OUT_REASONS]).toEqual([...LEFT_OUT_REASONS])
     expect(client.LEFT_OUT_GROUPS).toBe(LEFT_OUT_GROUPS)
+  })
+
+  test("the code pages are the ones a project's setting offers (CIX-9)", async () => {
+    const { CODE_PAGES } = await import('../charset.ts')
+    const client = await import('../../../../platform-client/src/schemas/code-index.ts')
+    expect([...client.CODE_PAGES]).toEqual([...CODE_PAGES])
   })
 })
 

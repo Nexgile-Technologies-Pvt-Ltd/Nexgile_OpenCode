@@ -44,10 +44,10 @@ export function recentQuarters(now: number, count = 8): string[] {
 /** `Q1 2027`. */
 export const quarterWords = (quarter: string): string => quarter.split('-').reverse().join(' ')
 
-/** `shop#12`, or `shop!12` for a merge request of GitLab; the number alone once the repository is gone. */
+/** `shop#12`, or `shop!12` on GitLab and Azure DevOps; the number alone once the repository is gone. */
 export function pullRequestLabel(pr: NonNullable<UrgentFixSummary['pullRequest']>): string {
   const name = pr.repository?.split('/').at(-1) ?? ''
-  return `${name}${pr.provider === 'gitlab' ? '!' : '#'}${pr.number}`
+  return `${name}${pr.provider === 'gitlab' || pr.provider === 'azure_devops' ? '!' : '#'}${pr.number}`
 }
 
 export const PULL_REQUEST_STATE_KEYS: Readonly<Record<'open' | 'closed' | 'merged', string>> = {
@@ -132,12 +132,12 @@ export interface OwnerChoice {
 }
 
 /** Who may owe the spec: the person themselves first, then the others by name. */
-export function ownerChoices(members: readonly SpecProjectMember[], me: string, words: { me: string; unnamed: string }): OwnerChoice[] {
+export function ownerChoices(members: readonly SpecProjectMember[], me: string | null, words: { me: string; unnamed: string }): OwnerChoice[] {
   const others = members
     .filter((m) => m.userId !== me && WRITERS.includes(m.role))
     .map((m) => ({ userId: m.userId, name: m.displayName ?? words.unnamed }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  return [{ userId: me, name: words.me }, ...others]
+  return me === null ? others : [{ userId: me, name: words.me }, ...others]
 }
 
 // ── failed calls ────────────────────────────────────────────────────────────

@@ -1,0 +1,46 @@
+/**
+ * SRC-6 (#908): the folders that a sync made (nobody is `created_by`) have the names they have at the source, and a name can
+ * say as much as a file. So such a folder is there for who may read a file in it or below it, and for nobody else. A folder
+ * that a person made is there for everyone, as long as they have an account: after that nobody is its `created_by` either. In a
+ * place where everyone reads every source nothing is hidden, also not a folder that a sync left empty.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { API_SOURCE } from '../source-kind.ts'
+
+/** The folders of a place that the transaction's reader is not told of, with the folder each is in. */
+export async function hiddenFolders(tx: OrgTx, projectId: string | null): Promise<Map<string, string | null>> {
+  if (tx.fileReader === 'platform') return new Map()
+  const rows = await tx.named('knowledge.folders.hidden')<{ id: string; parentId: string | null }>`
+    with recursive place as materialized (
+      select id, parent_id, created_by from knowledge_folders where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid
+        and exists (select 1 from knowledge_sources s where s.org_id = ${tx.orgId} and s.project_id is not distinct from ${projectId}::uuid and s.kind <> ${API_SOURCE} and coalesce(s.readers_rule, 'source') <> 'everyone')
+    ),
+    told (id) as (
+      select p.id from place p where p.created_by is not null
+        or exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.folder_id = p.id and f.status <> 'deleted')
+      union
+      select p.parent_id from place p join told t on t.id = p.id where p.parent_id is not null
+    )
+    select id, parent_id as "parentId" from place where id not in (select id from told)`
+  return new Map(rows.map((r) => [r.id, r.parentId]))
+}
+
+/** Whether the folder of this place is there for the transaction's reader. */
+export async function isFolderShown(tx: OrgTx, folderId: string, projectId: string | null): Promise<boolean> {
+  return !(await hiddenFolders(tx, projectId)).has(folderId.toLowerCase())
+}
+
+/** A source whose files not everyone read is gone with them: the folders a sync made that hold nothing now go too, or their names would be there for everyone. */
+export async function dropEmptyFolders(tx: OrgTx, projectId: string | null): Promise<void> {
+  await tx.readFilesAs('platform', () => tx.named('knowledge.folders.drop_empty')`
+    with recursive place as materialized (
+      select id, parent_id, created_by from knowledge_folders where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid
+    ),
+    kept (id) as (
+      select p.id from place p where p.created_by is not null
+        or exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.folder_id = p.id and f.status <> 'deleted')
+      union
+      select p.parent_id from place p join kept k on k.id = p.id where p.parent_id is not null
+    )
+    delete from knowledge_folders where org_id = ${tx.orgId} and id in (select id from place where id not in (select id from kept))`)
+}

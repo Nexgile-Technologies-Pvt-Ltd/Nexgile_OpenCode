@@ -6,7 +6,9 @@
 
 export type SpecsRoleName = 'owner' | 'admin' | 'editor' | 'commenter' | 'viewer'
 export type SpecProjectVisibility = 'private' | 'organisation'
-export type SpecDocumentKindName = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'product' | 'steering' | 'system_design' | 'skill' | 'feature'
+/** What a project is: a project of people, the organisation's knowledge (KB-3), or a programme (SGN-4). */
+export type SpecProjectKind = 'project' | 'org_knowledge' | 'programme'
+export type SpecDocumentKindName = 'requirements' | 'bugfix' | 'design' | 'tasks' | 'product' | 'steering' | 'system_design' | 'skill' | 'feature' | 'contract'
 export type SpecDocumentVersionKind = 'auto' | 'named' | 'approval' | 'import' | 'export' | 'restore' | 'baseline'
 export type SpecActivitySource = 'person' | 'agent' | 'automation' | 'mcp' | 'api' | 'github' | 'system'
 
@@ -17,6 +19,7 @@ export interface SpecProjectRow {
   name: string
   description: string | null
   visibility: SpecProjectVisibility
+  kind: SpecProjectKind
   nextItemNumber: number
   createdBy: string | null
   archivedAt: Date | null
@@ -70,7 +73,7 @@ export interface SpecDocumentRow {
   /** null for a project-level document. */
   specId: string | null
   kind: SpecDocumentKindName
-  /** The slug of a project-level document; null for a spec's document. */
+  /** The slug of a project-level document, the file name of a contract (DSI-1); null for a spec's other documents. */
   name: string | null
   title: string
   markdown: string

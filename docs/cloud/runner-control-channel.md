@@ -232,6 +232,8 @@ repo, event }]`, where `event` is an event name such as `push` or `event.action`
   `gitlab:<delivery id>`. A GitLab project's `repo` is its path (`group/subgroup/project`, up to 20 segments and 200
   characters). A GitLab installed under a sub-path names its projects with that path in front, so its events match
   no watch, and its workspaces are not woken by webhooks.
+  RPO-3.3: the pull request events of an Azure DevOps connection's service hooks wake with the reason `azure_devops_event` and the
+  actor `azure_devops:<delivery id>`; the `repo` is `organisation/project/repository`, as people see the names.
 - **At most once per workspace per 5 minutes** (`runner.github_wake:<workspace id>` in the rate-limit store, counted
   only when it woke): a busy repository never keeps a workspace from its idle stop. A held-back wake logs
   `runner_github_wake_limited`.

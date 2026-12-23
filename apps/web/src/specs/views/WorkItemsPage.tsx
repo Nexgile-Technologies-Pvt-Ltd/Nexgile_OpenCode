@@ -4,6 +4,7 @@
  * (`ViewsWorkspace`). The people of the project (assignee choices), its phases (read again when one changes: the
  * roadmap's lanes and bands, the board's phase columns) and its specs (the Spec column, spec swimlanes) are read here.
  * IMP-5: **Urgent fix** and the way to the project's urgent fixes, beside the views.
+ * SGN-5: the way to the project's requests to and from other projects, there too.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { SpecProjectDetail, WorkItemPhase } from '@nexgile/platform-client'
@@ -16,6 +17,9 @@ import { useProjectStatuses } from '../items/use-statuses'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
 import type { ExportClient } from './ExportCsv'
+import { peopleOf } from '../areas/model'
+import { onPartsOnly } from '../permissions'
+import { ProjectRequestsLink } from '../requests/parts'
 import { UrgentFixActions } from '../urgent/RecordUrgentFix'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
@@ -35,7 +39,7 @@ export function useProjectPeople(client: SpecsClient, orgId: string, projectId: 
       try {
         for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
           const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-          out.push(...answer.items.map((m) => ({ userId: m.userId, displayName: m.displayName })))
+          out.push(...peopleOf(answer))
           if (!answer.nextCursor || answer.nextCursor === cursor) break
           cursor = answer.nextCursor
         }
@@ -75,7 +79,7 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   )
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items">
-      <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={<UrgentFixActions org={org} project={project} client={client} />} />
+      <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={onPartsOnly(project) ? null : <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>} />
     </ProjectFrame>
   )
 }

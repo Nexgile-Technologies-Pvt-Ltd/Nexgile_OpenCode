@@ -4,7 +4,8 @@
 #
 # No label carries an organisation, project, person, file or file name: ingests are counted by status and the extract
 # service's answers by result. A dead `knowledge.purge` job leaves a deleted file's bytes in the store past the 24 hours
-# the privacy notice promises, so dead knowledge jobs are a ticket of their own.
+# the privacy notice promises, so dead knowledge jobs are a ticket of their own. SRC-5: how late the worst connected
+# source is comes from platform-api as one number, without the source's name or organisation.
 
 groups:
   - name: specs-knowledge
@@ -39,10 +40,20 @@ groups:
           runbook_url: docs/runbooks/specs-knowledge.md#the-extract-service
       - alert: SpecsKnowledgeJobsDead
         expr: |
-          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"knowledge\\.(ingest|purge|document_index|reconvert)"}[1h])) > 0
+          sum(increase(jobs_dead_total{job="nexgile-platform-api",kind=~"knowledge\\.(ingest|purge|document_index|reconvert|recognise)"}[1h])) > 0
         labels: { severity: ticket, owner: SAG-02, service: nexgile-platform-api }
         annotations:
           title: Knowledge jobs dead
-          summary: 'A knowledge.ingest, knowledge.purge, knowledge.document_index or knowledge.reconvert job failed its last attempt in the last hour.'
-          description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit; a dead reading again (DRD-1) leaves the files after it with the text of an older converter. The job_dead lines of the worker name the job and the error.'
+          summary: 'A knowledge.ingest, knowledge.purge, knowledge.document_index, knowledge.reconvert or knowledge.recognise job failed its last attempt in the last hour.'
+          description: 'A dead purge leaves a deleted file and its bytes until it is purged by hand; a dead ingest leaves a file Processing; a dead note indexing (KB-3) leaves a note of the editor Processing until its next edit; a dead reading again (DRD-1) leaves the files after it with the text of an older converter; a dead text recognition (DRD-5) leaves scanned pages unread for 10 minutes, until the next look. The job_dead lines of the worker name the job and the error.'
           runbook_url: docs/runbooks/specs-knowledge.md#dead-jobs
+      - alert: SpecsKnowledgeSyncLate
+        expr: |
+          max(knowledge_sync_late_seconds{job="nexgile-platform-api"}) > 86400
+        for: 15m
+        labels: { severity: ticket, owner: SRC-5, service: nexgile-platform-api }
+        annotations:
+          title: A connected document source is a day late
+          summary: 'No sync of at least one connected source ended well for 24 hours after its next one was due.'
+          description: 'Its files here are older than their originals, and people may not know it. Paused sources, sources of a suspended organisation and those whose sync is switched off do not count. The runbook has the query that finds the source.'
+          runbook_url: docs/runbooks/knowledge-sync.md

@@ -5,15 +5,26 @@
  * `react-dom/server` and the real English strings (three states, the filters, "What is live today" without a plan, an
  * empty feature, loading, a failed read, the kill switch; proposals, links, a viewer, a spec without criteria or
  * features, the form).
+ *
+ * RUL-2: the state of each rule as a symbol and words in the tab and after its line, the numbers, the filter, who may
+ * confirm, what a press sends and what a refused one says, and that the marks and the line above the text are one reading.
+ * RUL-4: what was decided about a rule that looks wrong, as its mark and in the tab, and the buttons that ask or go on.
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { EditorState } from '@tiptap/pm/state'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, type FeatureRuleView } from '@nexgile/platform-client'
+import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, RULE_FIX_STAGES, type FeatureRuleCertainty, type FeatureRuleDecision, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
 import { parseSpecMarkdown, specSchema, suggestionMark } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
+import { countRules, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { CERTAINTY_WORDS, countsWords } from '../certainty'
+import { CountsLine } from '../CountsBar'
+import { confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
+import type { RuleDecisions } from '../RuleDecision'
+import { lastRules, rulesChanged } from '../rule-list'
+import { numberedKey, numberProblem, NumberRulesView, rulesWithoutId } from '../NumberRules'
 import { filterRules, markWords, placeRules, ruleLabel } from '../model'
 import { RuleChangeForm, RuleChangesList, searchRules, type FeatureRulesOption } from '../RuleChangesPanel'
 import { RulesList } from '../RulesPanel'
@@ -42,13 +53,25 @@ function rules(o: { changes?: FeatureRuleView['changes'] } = {}): FeatureRuleLis
     heading: r.heading,
     state: i === 0 ? 'changing' : 'live',
     inText: true,
+    certainty: null,
+    decision: null,
     liveSince: i === 1 ? '2026-12-01T10:00:00.000Z' : null,
     liveSpec: i === 1 ? { id: id(51), slug: 'receipts', title: 'Receipts' } : null,
     changes: i === 0 ? (o.changes ?? [change()]) : [],
     retired: null,
   }))
   const retired: FeatureRuleView = { ...inText[1]!, id: id(9), ref: 'REQ-PAY-009', text: 'The system shall take cheques.', state: 'retired', inText: false, liveSince: null, liveSpec: null, retired: { at: '2026-11-20T10:00:00.000Z', reason: 'Nobody pays by cheque.', spec: { id: id(52), slug: 'no-cheques', title: 'No cheques' }, replacedBy: { id: id(2), ref: 'REQ-PAY-010', text: 'Wallets' } } }
-  return FeatureRuleList.parse({ documentId: id(100), items: [...inText, retired], counts: { live: 3, changing: 1, retired: 1 } })
+  return FeatureRuleList.parse({ documentId: id(100), items: [...inText, retired], counts: { live: 3, changing: 1, retired: 1 }, certainty: null })
+}
+
+const certainty = (o: Partial<FeatureRuleCertainty> = {}): FeatureRuleCertainty => ({ state: 'read', reason: null, confirmation: null, evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0 }, ...o })
+const by = (o: Partial<NonNullable<FeatureRuleCertainty['confirmation']>> = {}) => ({ at: '2026-12-21T09:00:00.000Z', by: id(60), byName: 'Ada Editor', text: 'A cart is kept for 5 days.', current: true, ...o })
+const NONE = { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0 }
+
+/** The same rules: read, concluded, confirmed, and one with nothing to show. */
+function marked(states: FeatureRuleCertainty[] = [certainty(), certainty({ state: 'concluded', reason: 'Two mail templates name it.', evidence: NONE }), certainty({ state: 'confirmed', confirmation: by() }), certainty({ state: 'without_evidence', evidence: NONE })]): FeatureRuleList {
+  const list = rules()
+  return FeatureRuleList.parse({ ...list, items: list.items.map((r, i) => (r.inText ? { ...r, certainty: states[i]! } : r)), certainty: countRules(states.map((s) => s.state)) })
 }
 
 const lineAt = (doc: ProseMirrorNode, pos: number) => doc.resolve(pos).parent.textContent
@@ -131,7 +154,7 @@ describe('the marks', () => {
 })
 
 describe('reading the marks', () => {
-  const setup = (answers: Array<() => Promise<FeatureRuleList>>) => {
+  const setup = (answers: Array<() => Promise<FeatureRuleList>>, documentId = id(3)) => {
     let state = stateOf(FEATURE)
     const editor = {
       get state() {
@@ -143,8 +166,8 @@ describe('reading the marks', () => {
     let asked = 0
     let listener: ((e: { verb: string }) => void) | null = null
     const api = { call: () => answers[Math.min(asked++, answers.length - 1)]!() }
-    const stop = startRuleMarks(editor as never, { orgId: id(1), projectId: id(2), documentId: id(3) }, { api: api as never, t, settleMs: 1, win: null, onEvent: (_o, _p, l) => ((listener = l), () => (listener = null)) })
-    return { stop, asked: () => asked, event: () => listener?.({ verb: 'specs.work_item.updated' }), marks: () => ruleMarksKey.getState(state)!.find().length, stopped: () => listener === null }
+    const stop = startRuleMarks(editor as never, { orgId: id(1), projectId: id(2), documentId }, { api: api as never, t, settleMs: 1, win: null, onEvent: (_o, _p, l) => ((listener = l), () => (listener = null)) })
+    return { stop, asked: () => asked, event: () => listener?.({ verb: 'specs.work_item.updated' }), marks: () => ruleMarksKey.getState(state)!.find().length, numbers: () => lastRules(documentId)?.certainty ?? null, stopped: () => listener === null }
   }
   const soon = (ms = 10) => new Promise((r) => setTimeout(r, ms))
 
@@ -178,6 +201,26 @@ describe('reading the marks', () => {
     late(rules())
     await soon()
     expect(slow.marks()).toBe(0)
+  })
+
+  test('RUL-2: the line above the text shows the same reading; a press in the Rules tab reads at once; both go when it stops or is refused', async () => {
+    const confirmed = marked([1, 2, 3, 4].map(() => certainty({ state: 'confirmed', confirmation: by() })))
+    const r = setup([async () => marked(), async () => confirmed, async () => Promise.reject(new PlatformApiError({ status: 403, code: 'feature_disabled', message: 'off' }))], id(4))
+    await soon()
+    expect([r.marks(), r.numbers()?.confirmed]).toEqual([5, 1])
+    rulesChanged(id(99))
+    expect(r.asked()).toBe(1)
+    rulesChanged(id(4))
+    // without the wait of an event
+    expect(r.asked()).toBe(2)
+    await soon()
+    expect(r.numbers()?.confirmed).toBe(4)
+    r.event()
+    await soon()
+    expect([r.marks(), r.numbers()]).toEqual([0, null])
+    r.stop()
+    rulesChanged(id(4))
+    expect(r.asked()).toBe(3)
   })
 })
 
@@ -221,7 +264,7 @@ describe('the Rules tab', () => {
   })
 
   test('nothing to show, loading, a failed read with Retry, the kill switch without it; no address to link to', () => {
-    const none = FeatureRuleList.parse({ documentId: id(100), items: [], counts: { live: 0, changing: 0, retired: 0 } })
+    const none = FeatureRuleList.parse({ documentId: id(100), items: [], counts: { live: 0, changing: 0, retired: 0 }, certainty: null })
     expect(textOf(list({ state: { status: 'ready', value: none } }))).toContain('No rules yet.')
     expect(textOf(list({ state: { status: 'ready', value: { ...rules(), items: rules().items.slice(1, 3) } }, filter: 'retired' }))).toContain('No rule was retired yet.')
     expect(list({ state: { status: 'loading' } })).toContain('aria-busy="true"')
@@ -244,6 +287,147 @@ describe('the Rules tab', () => {
     left.items[0]!.inText = false
     expect(textOf(list({ state: { status: 'ready', value: left } }))).toContain('Its line is not in the text any more')
     expect(list({ state: { status: 'ready', value: left } })).not.toContain('data-rule-show')
+  })
+})
+
+describe('RUL-2: how far a rule can be relied on', () => {
+  const list = (o: Partial<Parameters<typeof RulesList>[0]> = {}) => render(createElement(RulesList, { state: { status: 'ready', value: marked() }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onOnlyNotConfirmed: noop, onShow: noop, onRetry: noop, ...o }))
+  const IDLE: ConfirmState = { busy: null, problem: null, said: null }
+  const confirm = (o: Partial<ConfirmState> = {}) => ({ state: { ...IDLE, ...o }, onPress: noop })
+  const statesIn = (html: string) => [...html.matchAll(/data-rule-certainty="([^"]+)"/g)].map((m) => m[1])
+  const refs = (html: string) => [...html.matchAll(/data-rule="([^"]+)"/g)].map((m) => m[1])
+  const one = (c: FeatureRuleCertainty, isMarked = true) => render(createElement(RuleCertaintyState, { certainty: c, marked: isMarked, date: (iso) => iso.slice(0, 10) }))
+
+  test('each state has its own symbol, its own word and its own sentence, and the symbol is not read out', () => {
+    for (const part of ['symbol', 'word', 'sentence'] as const) expect(new Set(RULE_CERTAINTIES.map((s) => (part === 'symbol' ? CERTAINTY_WORDS[s].symbol : en(CERTAINTY_WORDS[s][part])))).size).toBe(4)
+    for (const state of RULE_CERTAINTIES) {
+      const html = one(certainty({ state, ...(state === 'confirmed' ? { confirmation: by() } : {}) }))
+      expect(html).toContain(`<span aria-hidden="true">${CERTAINTY_WORDS[state].symbol}</span>`)
+      expect(textOf(html)).toContain(en(CERTAINTY_WORDS[state].sentence))
+    }
+  })
+
+  test('the numbers are the server’s, in the words agents are given, with what has no evidence when there is any', () => {
+    const counts = marked().certainty!
+    const words = countsWords(counts)
+    expect(en(words.key, words.values)).toBe('4 rules: 1 read, 1 concluded, 1 confirmed, 1 without evidence')
+    for (const c of [counts, { read: 30, concluded: 9, confirmed: 3, withoutEvidence: 0 }, { read: 0, concluded: 0, confirmed: 1, withoutEvidence: 0 }]) expect(en(countsWords(c).key, countsWords(c).values)).toBe(ruleCountsText(c))
+    expect(textOf(list())).toContain('4 rules: 1 read, 1 concluded, 1 confirmed, 1 without evidence')
+    const bar = render(createElement(CountsLine, { counts: { read: 30, concluded: 9, confirmed: 3, withoutEvidence: 0 }, onOpen: noop }))
+    expect(textOf(bar)).toContain('42 rules: 30 read, 9 concluded, 3 confirmed')
+    expect(textOf(bar)).toContain('Show the rules')
+  })
+
+  test('why, who and when, the words of an earlier wording, and what the code says since', () => {
+    expect(statesIn(list())).toEqual(['read', 'concluded', 'confirmed', 'without_evidence'])
+    expect(textOf(list())).toContain('Why: Two mail templates name it.')
+    expect(textOf(one(certainty({ state: 'confirmed', confirmation: by() })))).toContain('By Ada Editor on 2026-12-21')
+    // an account that was deleted, or a person of another organisation: no name and no gap
+    expect(textOf(one(certainty({ state: 'confirmed', confirmation: by({ by: null, byName: null }) })))).toContain('On 2026-12-21')
+    const earlier = textOf(one(certainty({ state: 'without_evidence', confirmation: by({ current: false }), evidence: { pieces: 2, unchecked: 0, changed: 0, earlierWording: 2 } })))
+    for (const part of ['No evidence', 'Confirmed in an earlier wording', 'A cart is kept for 5 days.', 'By Ada Editor', '2 places in the code were named for an earlier wording']) expect(earlier).toContain(part)
+    const moved = textOf(one(certainty({ evidence: { pieces: 3, unchecked: 1, changed: 2, earlierWording: 0 } })))
+    expect(moved).toContain('The code of 2 places changed since it was read.')
+    expect(moved).toContain('1 place in the code is not compared with its file yet.')
+    expect(one(certainty({ state: 'concluded', reason: '<img src=x onerror=alert(1)>' }))).not.toContain('<img')
+  })
+
+  test('Show what is not confirmed: the rules of the text without a confirmation of their words; a retired rule is none of them', () => {
+    expect(refs(list({ onlyNotConfirmed: true }))).toEqual([id(1), id(2), id(4)])
+    expect(refs(list({ onlyNotConfirmed: true, filter: 'retired' }))).toEqual([])
+    const all = marked([1, 2, 3, 4].map(() => certainty({ state: 'confirmed', confirmation: by() })))
+    expect(textOf(list({ state: { status: 'ready', value: all }, onlyNotConfirmed: true }))).toContain('A person confirmed every rule shown here.')
+    // reworded since: it is back in the list
+    const reworded = marked([certainty({ state: 'confirmed', confirmation: by() }), certainty({ state: 'without_evidence', confirmation: by({ current: false }), evidence: NONE }), certainty(), certainty()])
+    expect(refs(list({ state: { status: 'ready', value: reworded }, onlyNotConfirmed: true }))).toEqual([id(2), id(3), id(4)])
+  })
+
+  test('a feature nobody said anything of shows no state, no numbers and no filter, only the way to confirm', () => {
+    const plain = marked([1, 2, 3, 4].map(() => certainty({ state: 'without_evidence', evidence: NONE })))
+    const html = list({ state: { status: 'ready', value: plain }, onlyNotConfirmed: true, confirm: confirm() })
+    expect(statesIn(html)).toEqual([])
+    expect(html).not.toContain('data-rules-counts')
+    expect(html).not.toContain('data-rules-not-confirmed')
+    expect(refs(html)).toHaveLength(5)
+    expect(html.match(/data-rule-confirm="confirm"/g)).toHaveLength(4)
+    expect(ruleMarksOf(plain, t).map((m) => m.certainty)).toEqual([undefined])
+    // the switch off: nothing at all
+    const off = list({ state: { status: 'ready', value: rules() }, confirm: confirm() })
+    for (const part of ['data-rule-certainty', 'data-rule-confirm', 'data-rules-counts', 'data-rules-not-confirmed']) expect(off).not.toContain(part)
+  })
+
+  test('Confirm for a rule that is not, Take back for one that is; a reader has neither; a retired rule has none', () => {
+    const html = list({ confirm: confirm() })
+    expect([...html.matchAll(/data-rule-confirm="([^"]+)"/g)].map((m) => m[1])).toEqual(['confirm', 'confirm', 'take-back', 'confirm'])
+    expect(html).toContain('aria-label="Confirm that this is right: REQ-PAY-001 The system shall take cards up to 100 euros."')
+    expect(html).toContain('aria-label="Take back the confirmation of A cart is kept for 7 days."')
+    expect(list()).not.toContain('data-rule-confirm="')
+    expect(html.match(/data-rule-show=/g)).toHaveLength(4)
+    expect(list({ confirm: confirm({ busy: id(2) }) }).match(/aria-disabled="true"/g)).toHaveLength(1)
+    expect(textOf(list({ confirm: confirm({ said: { key: 'specs.rules.confirm.done', values: { rule: 'REQ-PAY-001' } } }) }))).toContain('Confirmed: REQ-PAY-001')
+    const failed = list({ confirm: confirm({ problem: { ruleId: id(2), problem: { key: 'specs.rules.confirm.reworded' } } }) })
+    expect(failed.match(/data-rule-confirm-problem=/g)).toHaveLength(1)
+    expect(textOf(failed)).toContain('Somebody changed the words of this rule.')
+  })
+
+  test('who may confirm: who edits the document, also while it is approved; nobody through a share', () => {
+    expect(mayConfirmRules({ allowed: ['document.read', 'document.edit'] })).toBe(true)
+    expect(mayConfirmRules({ allowed: ['document.read', 'document.suggest'] })).toBe(false)
+    expect(mayConfirmRules({ allowed: ['document.read', 'suggestion.decide'], locked: true })).toBe(true)
+    expect(mayConfirmRules({ allowed: ['document.read', 'suggestion.decide'] })).toBe(false)
+    expect(mayConfirmRules({ allowed: ['document.edit'], shared: true })).toBe(false)
+  })
+
+  test('a refused press says why', () => {
+    const refused = (status: number, code: PlatformErrorCode, reason?: string) => confirmProblem(new PlatformApiError({ status, code, message: 'no', ...(reason ? { details: { reason } } : {}) })).key
+    expect(refused(409, 'conflict', 'reworded')).toBe('specs.rules.confirm.reworded')
+    expect(refused(409, 'conflict', 'not_in_text')).toBe('specs.rules.confirm.notInText')
+    expect(refused(403, 'feature_disabled')).toBe('specs.rules.confirm.off')
+    expect(en(refused(403, 'forbidden'))).not.toContain('specs.')
+  })
+
+  test('the marks in the text: each rule’s word after its line, before what is planned, named in full for a screen reader', () => {
+    const marks = ruleMarksOf(marked(), t)
+    expect(marks.map((m) => [m.rule.id, m.certainty, m.text])).toEqual([
+      [id(1), 'read', 'read'],
+      [id(1), undefined, 'Will change with Raise the limit'],
+      [id(2), 'concluded', 'concluded'],
+      [id(3), 'confirmed', 'confirmed'],
+      [id(4), 'without_evidence', 'no evidence'],
+    ])
+    expect(marks[2]!.label).toBe('Concluded, not read in the code. Show the rule')
+    let state = stateOf(FEATURE)
+    state = state.apply(setRuleMarks(state.tr, marks))
+    const decos = ruleMarksKey.getState(state)!.find()
+    expect(decos.map((d) => lineAt(state.doc, d.from))).toEqual(['REQ-PAY-001 The system shall take cards up to 100 euros.', 'REQ-PAY-001 The system shall take cards up to 100 euros.', 'The system shall send a receipt.', 'A cart is kept for 7 days.', 'A cart is kept for 7 days.'])
+    const sides = decos.slice(0, 2).map((d) => (d as unknown as { type: { side: number } }).type.side)
+    expect(sides[0]).toBeLessThan(sides[1]!)
+    const attrs = new Map<string, string>()
+    const el = { setAttribute: (k: string, v: string) => attrs.set(k, v), addEventListener: noop } as Record<string, unknown>
+    markElement(marks[2]!, noop, { createElement: () => el } as unknown as Document)
+    expect([el.textContent, attrs.get('data-rule-certainty'), attrs.get('aria-label')]).toEqual(['≈ concluded', 'concluded', 'Concluded, not read in the code. Show the rule'])
+  })
+})
+
+describe('Number the rules', () => {
+  const show = (over: Partial<Parameters<typeof NumberRulesView>[0]> = {}) => render(createElement(NumberRulesView, { count: 3, busy: false, made: null, problem: null, onNumber: noop, ...over }))
+
+  test('how many rules of the text have no id: a retired one and one with an id do not count', () => {
+    expect(rules().items.map((r) => [r.ref, r.inText])).toEqual([['REQ-PAY-001', true], [null, true], [null, true], [null, true], ['REQ-PAY-009', false]])
+    expect(rulesWithoutId(rules().items)).toBe(3)
+    expect(rulesWithoutId([{ ...rules().items[1]!, inText: false, state: 'retired' }])).toBe(0)
+  })
+  test('the button, a press under way, what it led to and a failure', () => {
+    expect(textOf(show())).toContain('3 rules have no id.')
+    expect(textOf(show({ count: 1 }))).toContain('1 rule has no id.')
+    expect(textOf(show())).toContain('Number the rules')
+    expect(show({ busy: true })).toContain('aria-disabled="true"')
+    expect(textOf(show({ made: { numbered: 3, waiting: 0 } }))).toContain('Ids for 3 rules are suggested in the text.')
+    expect(textOf(show({ made: { numbered: 0, waiting: 1 } }))).toContain('The id of 1 rule waits in the text already')
+    expect(numberedKey({ numbered: 0, waiting: 0 })).toEqual({ key: 'specs.rules.number.nothing' })
+    const off = numberProblem(new PlatformApiError({ status: 403, code: 'feature_disabled', message: 'off' }))
+    expect(textOf(show({ problem: off }))).toContain(en('specs.rules.number.off'))
+    expect(show({ problem: { key: 'specs.project.errors.unexpected', silent: true } })).not.toContain('role="alert"')
   })
 })
 
@@ -307,5 +491,64 @@ describe('the Rule changes tab of a spec', () => {
     expect([all.features[0]!.rules.length, all.more]).toEqual([200, 100])
     expect(searchRules(many, 'nothing like it')).toEqual({ features: [], more: 0 })
     expect(ruleLabel({ ref: null, text: '🧾'.repeat(200) }, 10)).toBe(`${'🧾'.repeat(9)}…`)
+  })
+})
+
+describe('RUL-4: what was decided about a rule that looks wrong', () => {
+  const decision = (o: Partial<FeatureRuleDecision> = {}): FeatureRuleDecision => ({ point: 12, verdict: null, reason: null, byName: null, at: null, changed: false, right: null, stage: null, bug: null, ...o })
+  const keep = (o: Partial<FeatureRuleDecision> = {}) => decision({ verdict: 'keep', reason: 'Customers rely on it.', byName: 'Ada Editor', at: '2026-12-21T09:00:00.000Z', ...o })
+  const fix = (stage: NonNullable<FeatureRuleDecision['stage']>, o: Partial<FeatureRuleDecision> = {}) => decision({ verdict: 'fix', reason: 'The law', byName: 'Ada Editor', at: '2026-12-21T09:00:00.000Z', right: 'A receipt is sent twice.', stage, bug: 31, ...o })
+  const withDecision = (d: FeatureRuleDecision | null, inText = true) => {
+    const value = rules()
+    value.items = [{ ...value.items[1]!, decision: d, inText }]
+    return value
+  }
+  const all: RuleDecisions = { ask: noop, suggest: noop, busy: null }
+  const list = (d: FeatureRuleDecision | null, o: Partial<Parameters<typeof RulesList>[0]> = {}, inText = true) => render(createElement(RulesList, { state: { status: 'ready', value: withDecision(d, inText) }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, decisions: all, place: { orgSlug: 'acme-dev', projectKey: 'NEX' }, ...o }))
+  const mark = (d: FeatureRuleDecision | null) => ruleMarksOf(withDecision(d), t).map((m) => m.text)
+
+  test('the mark in the text: in question, why it stays, the bug that changes it; none without a decision', () => {
+    expect(mark(null)).toEqual([])
+    expect(mark(decision())).toEqual(['In question: OP-12'])
+    expect(mark(decision({ verdict: 'unknown' }))).toEqual(['In question: OP-12'])
+    expect(mark(keep())).toEqual(['Stays so: Customers rely on it.'])
+    expect(mark(fix('bug'))).toEqual(['Will change: BUG-31'])
+    expect(mark(fix('no_bug', { bug: null }))).toEqual(['Will change: OP-12'])
+    expect(mark(fix('declined'))).toEqual(['Not fixed: BUG-31'])
+    expect(mark(fix('wording'))).toEqual(['Needs new words: BUG-31'])
+    // a long reason is cut, and stays on one line
+    const [long] = mark(keep({ reason: `${'😀'.repeat(50)}\n\n${'word '.repeat(40)}` }))
+    expect(Array.from(long!).length).toBeLessThan(75)
+    expect(long).toMatch(/…$/)
+    expect(long).not.toContain('\n')
+    // no mark says what is right: the text says what the product does today
+    for (const stage of RULE_FIX_STAGES) expect(mark(fix(stage)).join()).not.toContain('sent twice')
+  })
+
+  test('the tab says it with the way to the point and the bug, the reason, who and when', () => {
+    const stays = list(keep({ changed: true }))
+    for (const part of ['It stays as it is: OP-12', 'Reason: Customers rely on it.', 'By Ada Editor on', 'The rule or its code has changed since.']) expect(textOf(stays)).toContain(part)
+    expect(stays).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-12"')
+    const wrong = list(fix('bug'))
+    expect(textOf(wrong)).toContain('Will change: BUG-31 OP-12')
+    expect(textOf(wrong)).toContain('What is right: A receipt is sent twice.')
+    expect(wrong).toContain('href="/o/acme-dev/specs/NEX/tests/bugs/31"')
+    const stages = RULE_FIX_STAGES.map((stage) => /data-rule-stage="">([^<]+)/.exec(list(fix(stage)))![1]!)
+    expect(new Set(stages).size).toBe(RULE_FIX_STAGES.length)
+    expect(textOf(list(decision()))).toContain('In question: OP-12')
+    expect(list(keep({ reason: '<img src=x onerror=alert(1)>' }))).not.toContain('<img')
+    expect(list(keep(), { place: null })).not.toContain('<a ')
+    // its mark is in the text, so there is a way to it
+    expect(list(keep())).toContain('data-rule-show')
+  })
+
+  test('It looks wrong stands at a rule nobody asked about, and again once a kept one has changed; the new words when it is time', () => {
+    const buttons = (d: FeatureRuleDecision | null, decisions: RuleDecisions | null = all, inText = true) => [...list(d, { decisions }, inText).matchAll(/data-rule-(ask|suggest-wording)/g)].map((m) => m[1])
+    expect(buttons(null)).toEqual(['ask'])
+    expect(buttons(null, all, false)).toEqual([])
+    expect([buttons(decision()), buttons(keep()), buttons(keep({ changed: true })), buttons(fix('bug'))]).toEqual([[], [], ['ask'], []])
+    expect(buttons(fix('wording'))).toEqual(['suggest-wording'])
+    for (const none of [null, { ask: null, suggest: null, busy: null }]) for (const d of [null, keep({ changed: true }), fix('wording')]) expect(buttons(d, none)).toEqual([])
+    expect(list(null)).toContain('aria-label="It looks wrong: ')
   })
 })

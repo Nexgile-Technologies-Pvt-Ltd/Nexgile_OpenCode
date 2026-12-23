@@ -26,6 +26,7 @@ export const AUTOMATION_TRIGGER_TYPES = [
   'work_item_created',
   'work_item_status',
   'knowledge_file_added',
+  'knowledge_file_changed',
   'feedback_created',
   'test_case_created',
   'test_case_edited',
@@ -232,6 +233,8 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
     to: z.array(z.enum(AUTOMATION_WORK_ITEM_STATUSES)).min(1).max(7),
   }),
   z.strictObject({ type: z.literal('knowledge_file_added') }),
+  // TRC-2: once for each later version, when its text was read
+  z.strictObject({ type: z.literal('knowledge_file_changed') }),
   z.strictObject({ type: z.literal('feedback_created'), themeId: Uuid.optional() }),
   // TST-6: no filters; a case's edits wait for a quiet period, as a document's do
   z.strictObject({ type: z.literal('test_case_created') }),
@@ -328,14 +331,27 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'read_spec_document',
   'search_specs',
   'search_knowledge',
+  'read_knowledge_outline',
   'read_knowledge_file',
   'list_knowledge_folders',
   'view_knowledge_image',
   'read_wireframe',
+  'read_frames',
+  'read_config_tables',
   'read_chat_attachment',
   'list_skills',
   'read_skill',
   'list_terms',
+  'list_quality_questions',
+  'list_measurements',
+  'list_parity',
+  'list_live_features',
+  'list_tracker_items',
+  'read_tracker_item',
+  'list_repository_templates',
+  'get_spec_impact',
+  'list_open_points',
+  'read_programme_state',
   'read_shared_chats',
   'list_feedback_themes',
   'get_feedback_item',
@@ -345,12 +361,23 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'get_test_case',
   'get_code_coverage',
   'get_code_index_status',
+  'read_code_file_as_rules',
+  'open_repository',
+  'search_code_all',
+  'open_code_release',
+  'compare_code_releases',
   'get_push_changes',
   'list_linked_documents',
   'get_document_changes',
   'list_backlinks',
 ] as const
-export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
+export const AGENT_PROMPT_WRITE_TOOL_NAMES = ['suggest_spec_change', 'comment_on_document', 'add_comment', 'propose_document', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
+/** RPO-8: writes that make something at once instead of suggesting it: a person approves each call (Confirm), or none is made (Deny, the default). */
+export const AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES = ['propose_document'] as const satisfies ReadonlyArray<(typeof AGENT_PROMPT_WRITE_TOOL_NAMES)[number]>
+/** Writes that are Deny until a policy names them, so that a run of any other automation is told nothing of them: those above, and SGN-4.2's page of a programme's week, which only a programme has. */
+export const AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES = [...AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, 'write_programme_week'] as const satisfies ReadonlyArray<(typeof AGENT_PROMPT_WRITE_TOOL_NAMES)[number]>
+/** SGN-4.2: the tools only a programme has a use for: the editor shows them in a programme's automations. */
+export const AGENT_PROMPT_PROGRAMME_TOOL_NAMES = ['read_programme_state', 'write_programme_week'] as const
 
 /** The name of a Specs MCP tool (`suggest_spec_change`). */
 export const AgentToolName = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, 'is not a tool name')

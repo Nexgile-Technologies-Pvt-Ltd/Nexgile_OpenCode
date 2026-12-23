@@ -14,6 +14,7 @@ import { DEFAULT_APPROVAL_POLICY, DOCX_CONTENT_TYPE } from '@nexgile/platform-cl
 import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
+import { importExport } from '../../../test/helpers/code-imports.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { specsActionsOf, type SpecsAction, type SpecsRole } from '../authz.ts'
@@ -23,6 +24,7 @@ import { changeFlag } from '../../flags/store.ts'
 import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
 import { createCategory } from '../design-docs/categories.ts'
+import { createContract } from '../contracts/store.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { useCatalogueForTests } from '../builtin-skills.ts'
 import { addLibrarySkill } from '../library-skills.ts'
@@ -41,6 +43,10 @@ import { createPhase, createView } from '../work-items/views.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
 import type { Tracer } from '../../observability/tracing.ts'
 import { aRuleChange } from '../../../test/helpers/feature-rules.ts'
+import { anOverlap, AREA_KEY } from '../../../test/helpers/overlaps.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
+import { anEntry, anImpactReport, aRuleEntry } from '../../../test/helpers/impact.ts'
+import { ruleKeyOf } from '../impact/read.ts'
 import { anUrgentFix } from '../../../test/helpers/urgent-fixes.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 import { createAttachmentMetrics, inspectAttachmentJob } from '../attachments.ts'
@@ -83,6 +89,8 @@ afterAll(async () => {
 
 const api = (who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>, app: WorldApp = w) => app.call(who, method, path, body, headers)
 const org = (orgId = A) => `/api/v1/orgs/${orgId}`
+/** A small table, as DBR-2's routes take it. */
+const EXPORT = { name: 'limits.csv', content: Buffer.from('CODE;MAX\nA;1').toString('base64') }
 
 let keys = 0
 const nextKey = () => `T${(++keys).toString(36).toUpperCase().padStart(4, '0')}`
@@ -139,6 +147,13 @@ interface Scene {
   contextLinkId: string | null
   /** TRC-1: a source of the requirements document, the owner's, when asked for one. */
   sourceId: string | null
+  /** An API contract of the spec (DSI-1). */
+  contractId: string | null
+  /** A database whose definitions the owner imported (DBR-1.2). */
+  codeImportId: string | null
+  /** REG-1: an open point of the project about the spec, the owner's, when asked for one. */
+  openPoint: { number: number; updatedAt: string; linkId: string } | null
+  changeRequest: { number: number; version: number } | null
   /** A named version of the design document (SPC-06's routes), when asked for one. */
   versionId: string | null
   /** SPC-17: a ready image of the design document and a ready file of the first item, both the owner's, when asked for them. */
@@ -161,6 +176,10 @@ interface Scene {
   /** IMP-3: a rule of that feature and the spec's change of it, when asked for one. */
   ruleId: string | null
   ruleChangeId: string | null
+  /** IMP-6: the pair of the spec with another open one that changes the same feature, when asked for one. */
+  overlapId: string | null
+  /** A finished impact report with one rule (IMP-1's routes), when asked for one. */
+  impactReportId: string | null
   /** IMP-5: an urgent fix of the project whose pull request is merged, open or closed, when asked for one. */
   fixId: string | null
   /** SSK-4: the project's copy of A's Specs agent library skill, holding version 1 of 2, when asked for one. */
@@ -177,7 +196,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -202,9 +221,11 @@ async function scene(
       const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
       const skill = opts.skill ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'skill', name: 'write-api-errors', title: 'Write API errors', category: 'design', description: 'Use when wording API errors.' }) : null
       const category = opts.category ? await createCategory(tx, sctx, owner, project.id, { name: 'Integrations', startingText: '## Systems' }) : null
-      const feature = opts.feature || opts.ruleChange ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
+      const feature = opts.feature || opts.ruleChange || opts.overlap ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
       if (feature) await setSpecFeatures(tx, sctx, owner, spec.id, [feature.id])
+      const pair = feature && opts.overlap ? await anOverlap(tx, sctx, owner, { projectId: project.id, specId: spec.id, featureId: feature.id, agreedHow: 'We talked.' }) : null
       const change = feature && opts.ruleChange ? await aRuleChange(tx, sctx, owner, { featureId: feature.id, specId: spec.id, requirementsId: documents.find((d) => d.kind === 'requirements')!.id }) : null
+      const impact = opts.impact ? await anImpactReport(tx, { projectId: project.id, specId: spec.id, askedBy: P.owner.userId, name: 'employees', now: w.clock.now, groups: { rules: [anEntry('Raise is paid'), ...(change ? [aRuleEntry({ id: change.ruleId, documentId: feature!.id, ref: 'REQ-PAY-001', text: 'Pay' })] : [])] } }) : null
       // queued: no worker runs in this file, so it never reaches a runner
       const agentJob = opts.agentJob
         ? await createAgentJobWith(agentJobsEnvOf(w.deps), tx, { projectId: project.id, kind: 'draft', target: 'requirements', specId: spec.id, requestedBy: P.owner.userId, source: 'person' })
@@ -227,6 +248,8 @@ async function scene(
         featureId: feature?.id ?? null,
         ruleId: change?.ruleId ?? null,
         ruleChangeId: change?.changeId ?? null,
+        overlapId: pair?.overlapId ?? null,
+        impactReportId: impact,
         fixId: opts.urgentFix ? await anUrgentFix(tx, { projectId: project.id, ownerId: P.owner.userId, text: 'Payments no longer fail', now: sctx.now(), merged: true, state: opts.urgentFix === 'closed' ? 'done' : 'open' }) : null,
         agentJobId: agentJob?.id ?? null,
         threadId: null,
@@ -250,6 +273,10 @@ async function scene(
         knowledgeDocumentId: null as string | null,
         libraryCopyId: null as string | null,
         sourceId: null as string | null,
+        contractId: opts.contract ? (await createContract(tx, sctx, owner, spec.id, { name: 'orders.yaml', from: 'starter' })).id : null,
+        codeImportId: null as string | null,
+        openPoint: null as Scene['openPoint'],
+        changeRequest: null as Scene['changeRequest'],
       }
     },
     { userId: P.owner.userId },
@@ -269,7 +296,10 @@ async function scene(
     if (opts.thread === 'resolved') await setThreadStatus(env, by, A, thread.id, 'resolved')
     result = { ...result, threadId: thread.id, commentId: thread.comments[0]!.id }
   }
+  if (opts.changeRequest) result = { ...result, changeRequest: await changeRequestOf(made.projectId, made.requirementsId, opts.changeRequest) }
+  if (opts.openPoint) result = { ...result, openPoint: await openPointOf(made.projectId, made.specId) }
   if (opts.source) result = { ...result, sourceId: ((await addSourceAs(P.owner, made.requirementsId)).body as { id: string }).id }
+  if (opts.codeImport) result = { ...result, codeImportId: (await importExport(w.deps, { orgId: A, projectId: made.projectId, userId: P.owner.userId, name: made.key })).importId }
   if (opts.approval) await approvalScene(made, opts.approval, author ?? P.owner)
   if (opts.workItems) result = { ...result, ...(await workItemScene(made, opts.workItems === 'canceled')) }
   if (opts.attachments) {
@@ -290,7 +320,8 @@ async function scene(
   if (opts.knowledge === 'sourced' || opts.knowledge === 'connected') {
     const sourceId = Bun.randomUUIDv7()
     const kind = opts.knowledge === 'sourced' ? 'api' : 'memory'
-    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, 'Handbook', ${P.owner.userId})`
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, created_by, readers_rule) values (${sourceId}, ${A}, ${made.projectId}, ${kind}, 'Handbook', ${P.owner.userId}, 'everyone')`
+    if (opts.knowledge === 'connected') await w.t.admin`update knowledge_sources set withdrawal_id = id, withdrawal_asked_at = now() where id = ${sourceId}`
     await w.t.admin`update knowledge_files set source_id = ${sourceId}, external_id = 'original-1', source_state = 'current' where id = ${result.knowledgeFileId}`
     result = { ...result, knowledgeSourceId: sourceId }
   }
@@ -325,6 +356,9 @@ async function knowledgeDocument(projectId: string): Promise<string> {
   })
   return file.documentId!
 }
+
+/** DBR-1.2: an upload request for an export of a database. */
+const AN_EXPORT = { fileName: 'export.txt', contentType: 'text/plain', sizeBytes: 64, sha256: 'b'.repeat(64) }
 
 /** SAG-02: an upload request for one small Markdown file with a new name. */
 const knowledgeUpload = () => ({ files: [{ name: `matrix-${nextKey()}.md`, contentType: 'text/markdown', sizeBytes: 64, sha256: 'b'.repeat(64) }] })
@@ -421,6 +455,38 @@ const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
 
 const addSourceAs = (who: Person | null, documentId: string) => api(who, 'POST', `/api/v1/orgs/${A}/documents/${documentId}/sources`, { anchor: '#introduction', target: { kind: 'statement', statement: 'Agreed in the kick-off' } })
 
+const checksPath = (s: Pick<Scene, 'projectId'>) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/rule-checks`
+/** RUL-3: the scene's rule waits for this person, whatever they may do. */
+async function aCheckFor(s: Pick<Scene, 'ruleId'>, who: Person | null): Promise<string> {
+  const [check] = (await w.t.admin`
+    insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at)
+    select ${Bun.randomUUIDv7()}, org_id, project_id, document_id, id, ${who?.userId ?? null}, text, ${'a'.repeat(64)}, ${'0'.repeat(32)}, ${P.owner.userId}, now() from feature_rules where id = ${s.ruleId}
+    on conflict (org_id, rule_id, expert_user_id) where expert_user_id is not null do update set updated_at = now()
+    returning id`) as [{ id: string }]
+  return check.id
+}
+
+const addPointAs = (who: Person | null, projectId: string, specId: string) =>
+  api(who, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/open-points`, {
+    title: 'Which limit holds?',
+    sides: [{ target: { kind: 'statement', statement: 'Refunds take five days' } }, { target: { kind: 'statement', statement: 'Refunds take two days' } }],
+    links: [{ specId }],
+  })
+async function openPointOf(projectId: string, specId: string): Promise<NonNullable<Scene['openPoint']>> {
+  const { point } = (await addPointAs(P.owner, projectId, specId)).body as { point: { number: number; updatedAt: string; links: Array<{ id: string }> } }
+  return { number: point.number, updatedAt: point.updatedAt, linkId: point.links[0]!.id }
+}
+const pointPath = (s: Scene) => `/api/v1/orgs/${A}/spec-projects/${s.projectId}/open-points/${s.openPoint!.number}`
+
+const changePath = (projectId: string, number?: number) => `/api/v1/orgs/${A}/spec-projects/${projectId}/change-requests${number ? `/${number}` : ''}`
+async function changeRequestOf(projectId: string, documentId: string, state: 'draft' | 'sent' | 'accepted'): Promise<NonNullable<Scene['changeRequest']>> {
+  let { request } = (await api(P.owner, 'POST', changePath(projectId), { title: 'Refunds in two days', askedBy: 'The customer', why: 'Their law changed', what: 'Two days', places: [{ documentId, anchor: null, change: 'changed' }], effortDays: 3, dateStays: true })).body as { request: { number: number; version: number } }
+  if (state !== 'draft') ({ request } = (await api(P.owner, 'POST', `${changePath(projectId, request.number)}/send`, { version: request.version })).body as { request: { number: number; version: number } })
+  if (state === 'accepted') ({ request } = (await api(P.owner, 'POST', `${changePath(projectId, request.number)}/decisions`, { decision: 'accepted', reason: 'Agreed', version: request.version })).body as { request: { number: number; version: number } })
+  return { number: request.number, version: request.version }
+}
+const changeOf = (s: Scene) => changePath(s.projectId, s.changeRequest!.number)
+
 interface RouteCase {
   /**
    * A project action (its matrix row), `org.read` (every member), `project.create` (organisation writers) or
@@ -429,7 +495,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; codeImport?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -500,6 +566,13 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: async (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: (await aRepository()).id }),
   },
+  'specs.repositories.update': {
+    action: 'repositories.manage',
+    ok: 200,
+    fresh: { repository: true },
+    call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/repositories/${s.connectionId}`, { agentReads: 'when_needed' }),
+  },
+  'specs.codeRepositories.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-repositories`) },
   'specs.repositories.disconnect': {
     action: 'repositories.manage',
     ok: 204,
@@ -542,9 +615,59 @@ const MATRIX: Record<string, RouteCase> = {
   // EDT-2's review bar: the project's documents with pending suggestions, for whoever may view the project
   // TRC-1: what a criterion rests on (sources of a pending suggestion: requirement-sources.integration.ts)
   'specs.sources.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/sources`) },
+  'specs.sources.toCheck': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/sources-to-check`) },
+  'specs.sources.without': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/requirements-without-source`) },
   'specs.sources.version': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/document-versions/${s.versionId}/sources`) },
   'specs.sources.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => addSourceAs(who, s.requirementsId) },
   'specs.sources.remove': { action: 'document.edit', ok: 204, fresh: { source: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}`) },
+  // REG-1: a person who may only comment changes and unlinks their own points: open-points.integration.ts
+  // SCP-3: who edits writes, sends, takes back and copies; Standard's Owners and Admins decide and say that one is done
+  'specs.changeRequests.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', changePath(s.projectId)) },
+  'specs.changeRequests.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', changePath(s.projectId), { title: 'Refunds in two days' }) },
+  'specs.changeRequests.get': { action: 'project.view', ok: 200, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'GET', changeOf(s)) },
+  'specs.changeRequests.update': { action: 'document.edit', ok: 200, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'PATCH', changeOf(s), { title: 'Another title', version: s.changeRequest!.version }) },
+  'specs.changeRequests.delete': { action: 'document.edit', ok: 204, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'DELETE', changeOf(s)) },
+  'specs.changeRequests.effect': { action: 'project.view', ok: 200, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'GET', `${changeOf(s)}/effect`) },
+  'specs.changeRequests.send': { action: 'document.edit', ok: 200, fresh: { changeRequest: 'draft' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/send`, { version: s.changeRequest!.version }) },
+  'specs.changeRequests.takeBack': { action: 'document.edit', ok: 200, fresh: { changeRequest: 'sent' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/take-back`, { version: s.changeRequest!.version }) },
+  'specs.changeRequests.decide': { action: 'project.manage', ok: 200, fresh: { changeRequest: 'sent' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/decisions`, { decision: 'refused', reason: 'Too late', version: s.changeRequest!.version }) },
+  'specs.changeRequests.finish': { action: 'project.manage', ok: 200, fresh: { changeRequest: 'accepted' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/done`) },
+  'specs.changeRequests.copy': { action: 'document.edit', ok: 201, fresh: { changeRequest: 'accepted' }, call: (s, who) => api(who, 'POST', `${changeOf(s)}/copies`) },
+  'specs.changeRequests.export': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/change-requests.csv`) },
+  'specs.changeRequests.places': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/change-request-places?q=login`) },
+  'specs.changeRequests.settings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/change-request-settings`, { required: true, templateId: null }) },
+  'specs.changeRequests.ofPhase': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/phases/requirements/change-requests`) },
+  'specs.openPoints.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/open-points`) },
+  'specs.openPoints.get': { action: 'project.view', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'GET', pointPath(s)) },
+  'specs.openPoints.create': { action: 'document.comment', ok: 201, fresh: {}, call: (s, who) => addPointAs(who, s.projectId, s.specId) },
+  'specs.openPoints.update': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'PATCH', pointPath(s), { title: 'Another title', updatedAt: s.openPoint!.updatedAt }) },
+  'specs.openPoints.decide': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decisions`, { outcome: 'decided', decision: 'Five days', reason: 'The contract says so', updatedAt: s.openPoint!.updatedAt }) },
+  // an open point has no decision to write down: decided ones are open-points.integration.ts
+  'specs.openPoints.log': { action: 'document.edit', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decision-log`, { updatedAt: s.openPoint!.updatedAt }) },
+  // REG-4 (the rest of their cases: open-points-assumptions.integration.ts)
+  'specs.openPoints.restsOnIt': { action: 'project.view', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'GET', `${pointPath(s)}/rests-on-it`) },
+  // a chat of nobody's: who may do it learns that there is none, which is not "you may not"
+  'specs.openPoints.keepQuestions': { action: 'document.comment', ok: 404, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/from-questions`, { chatId: crypto.randomUUID() }) },
+  'specs.openPoints.changes': { action: 'document.edit', ok: 422, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/changes`) },
+  'specs.openPoints.followUp': { action: 'workItem.write', ok: 404, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/follow-ups`, { itemId: crypto.randomUUID() }) },
+  // the point is not a rule that is to be fixed (open-points-behaviour.integration.ts files bugs and suggests words)
+  'specs.openPoints.fileBug': { action: 'document.edit', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/bug`, { updatedAt: s.openPoint!.updatedAt }) },
+  // IMP-7: the made-up point is a contradiction: only what is kept on purpose is held by a test
+  'specs.openPoints.holdTest': { action: 'workItem.write', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/test`, { updatedAt: s.openPoint!.updatedAt }) },
+  'specs.openPoints.suggestWording': { action: 'document.suggest', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/wording`) },
+  'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
+  'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
+  'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },
+  'specs.sources.codeFiles': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/code-files`) },
+  // RUL-1.2: the source is a statement, which no push changes: who may confirm gets as far as that (rule-evidence/__tests__/pushes.integration.ts)
+  'specs.sources.confirm': { action: 'document.edit', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/confirm`, { changedAt: new Date().toISOString() }) },
+  // TRC-4: the source is a statement, which has no days: who may say them gets as far as that (src/knowledge/validity/__tests__/validity.integration.ts)
+  'specs.sources.validity.set': { action: 'document.edit', ok: 400, fresh: { source: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/validity`, { validity: null }) },
+  // TRC-5: the source is a statement, which nobody keeps, and the comment answers no question: who may ask and take an answer gets as far as that (src/specs/source-questions/__tests__/source-questions.integration.ts)
+  'specs.sourceQuestions.get': { action: 'document.comment', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/question`) },
+  'specs.sourceQuestions.ask': { action: 'document.comment', ok: 409, fresh: { source: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/${s.sourceId}/question`, { question: 'Is that still so?' }) },
+  'specs.sourceQuestions.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/source-questions`) },
+  'specs.sourceQuestions.takeReply': { action: 'document.edit', ok: 404, fresh: { thread: 'open' }, call: (s, who) => api(who, 'POST', `${org()}/comments/${s.commentId}/source`) },
   'specs.suggestions.pendingDocuments': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/pending-suggestions`) },
   'specs.suggestions.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/suggestions/${s.suggestionId}`) },
   'specs.suggestions.accept': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/accept`) },
@@ -634,6 +757,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.designDocs.backlinks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/backlinks`) },
   // it reads GitHub: this world has no GitHub App, so a caller the matrix allows gets 503 github_app_not_configured
   'specs.designDocs.check': { action: 'document.read', ok: 503, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/links/check`) },
+  // RPO-10 the release a document is about (the rest of its cases: src/specs/design-docs/__tests__/document-release.integration.ts)
+  'specs.designDocs.setRelease': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.projectDocId}/release`, { releaseId: null }) },
   // RPO-2.1: a GitLab repository needs no GitHub App, so the repository is looked for first: this project has none
   'specs.designDocs.paths': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/paths?q=todo`) },
   // RPO-1 missing links in the project's other repositories (the rest of its cases: src/specs/design-docs/__tests__/elsewhere.integration.ts)
@@ -645,7 +770,26 @@ const MATRIX: Record<string, RouteCase> = {
   // CIX-5 the folders that are not counted: this project has no repository, so a caller the matrix allows gets 404 (the rest: code-rules.integration.ts)
   'specs.codeRules.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules`) },
   'specs.codeRules.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules`, { folder: 'vendor', choice: 'count' }) },
+  'specs.codeAreas.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-areas`) },
+  'specs.codeAreas.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-areas`, { folders: ['src'], previous: [] }) },
+  'specs.codePage.set': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-page`, { codePage: 'ibm273' }) },
   'specs.codeRules.noteSeen': { action: 'repositories.manage', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories/${crypto.randomUUID()}/code-rules/note-seen`) },
+  // RPO-12 who owns the code: this project has no repository (the rest: src/specs/code-owners/__tests__/code-owners.integration.ts)
+  'specs.codeOwners.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-owners`) },
+  'specs.codeOwners.read': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/code-owners/read`, { repositoryId: crypto.randomUUID() }) },
+  'specs.codeOwners.setPeople': { action: 'document.edit', ok: 400, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/code-owners/people`, { owner: '@acme/billing', userIds: [], previous: [] }) },
+  'specs.codeOwners.ofSpec': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/code-owners`) },
+  // DBR-4 what uses a name: this project has no repository (the rest: src/specs/code-uses/__tests__/code-uses.integration.ts)
+  'specs.codeUses.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-uses?repository=${crypto.randomUUID()}&symbol=orders`) },
+  'specs.codeUses.start': { action: 'project.view', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/code-uses/start`) },
+  // DBR-2 configuration tables: no table is here, and the project has no repository (the rest: src/specs/config-tables/__tests__/config-tables.integration.ts)
+  'specs.configTables.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables`) },
+  'specs.configTables.check': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/check`, { file: EXPORT }) },
+  'specs.configTables.create': { action: 'document.edit', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables`, { file: EXPORT, name: `T_${crypto.randomUUID()}`, key: ['CODE'], takenOn: '2026-01-02' }) },
+  'specs.configTables.candidates': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/candidates?repository=${crypto.randomUUID()}`) },
+  'specs.configTables.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
+  'specs.configTables.import': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/imports`, { file: EXPORT, takenOn: '2026-01-02', version: 1 }) },
+  'specs.configTables.remove': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
   // DOC-4 mentions (the rest of their cases: src/specs/design-docs/__tests__/mentions.integration.ts)
   'specs.designDocs.mentions': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/mentions`) },
   'specs.designDocs.mentionedIn': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/mentions?kind=work_item&ref=NEX-1`) },
@@ -666,10 +810,46 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // IMP-3: a feature's rules and what a spec does to them (the rest of their cases: feature-rules.integration.ts)
   'specs.featureRules.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules`) },
+  // RUL-2: a person says that a rule is right (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
+  'specs.featureRules.confirm': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'PUT', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/confirmation`, { text: 'The system shall take cards up to 100 euros.' }) },
+  'specs.featureRules.unconfirm': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/confirmation`) },
+  // DBR-3.2: why a rule is as it is (this one names no code, which who may ask is told; the rest: rule-why/__tests__/rule-why.integration.ts)
+  'specs.ruleWhy.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why`) },
+  'specs.ruleWhy.ask': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why`) },
+  // RUL-6: a second look at the code of a feature (no repository is connected here, which who may start one is told; the rest: second-look/__tests__/second-look.integration.ts)
+  'specs.secondLook.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/second-look`) },
+  'specs.secondLook.start': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look`) },
+  'specs.secondLook.take': { action: 'document.suggest', ok: 404, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look/take`, { jobId: crypto.randomUUID(), as: 'suggestion', rules: [0] }) },
+  'specs.ruleWhy.keep': { action: 'document.edit', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why/source`, { jobId: crypto.randomUUID() }) },
+  // RUL-3: rules sent to people who know them (the rest of their cases: rule-checks/__tests__/rule-checks.integration.ts)
+  'specs.ruleChecks.progress': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', checksPath(s)) },
+  'specs.ruleChecks.areas': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/areas`) },
+  'specs.ruleChecks.rules': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/rules`) },
+  'specs.ruleChecks.mine': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${checksPath(s)}/mine`) },
+  'specs.ruleChecks.send': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', checksPath(s), { areas: [{ documentId: s.featureId, personIds: [P.owner.userId] }] }) },
+  'specs.ruleChecks.passOn': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'POST', `${checksPath(s)}/pass-on`, { from: P.owner.userId, to: null }) },
+  'specs.ruleChecks.answer': { action: 'document.suggest', ok: 200, fresh: { ruleChange: true }, call: async (s, who) => api(who, 'PUT', `${checksPath(s)}/${await aCheckFor(s, who)}/answer`, { answer: 'unknown' }) },
+  // RUL-1: ids for the rules of a feature (the rest of their cases: rule-evidence/__tests__/rule-evidence.integration.ts)
+  'specs.ruleIds.create': { action: 'document.suggest', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rule-ids`) },
   'specs.ruleChanges.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/rule-changes`) },
   'specs.ruleChanges.create': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/rule-changes`, { criterionId: '1.1', ruleId: s.ruleId, action: 'change' }) },
   'specs.ruleChanges.update': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}/rule-changes/${s.ruleChangeId}`, { reason: 'The bank asks for it' }) },
   'specs.ruleChanges.delete': { action: 'document.edit', ok: 204, fresh: { ruleChange: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/rule-changes/${s.ruleChangeId}`) },
+  // IMP-1: what the spec touches (the rest of its cases: impact/__tests__/impact.integration.ts)
+  'specs.impact.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/impact`) },
+  'specs.impact.look': { action: 'document.edit', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/impact`, { names: [{ name: 'employees' }] }) },
+  'specs.impact.mark': { action: 'document.edit', ok: 200, fresh: { impact: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/impact/marks`, { reportId: s.impactReportId, keys: [anEntry('Raise is paid').key], mark: 'looked_at' }) },
+  // the rest of its cases: holds/__tests__/holds.integration.ts
+  'specs.impact.hold': { action: 'workItem.write', ok: 201, fresh: { impact: true, ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/impact/holds`, { reportId: s.impactReportId, rules: [{ key: ruleKeyOf(s.ruleId!) }] }) },
+  'specs.overlaps.list': { action: 'document.read', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/overlaps`) },
+  'specs.overlaps.agree': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`, { how: 'Login flow goes first', key: AREA_KEY }) },
+  'specs.overlaps.withdraw': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`) },
+  // RPO-8: new code without a document (a scene has none, so a change of a folder answers 404 to whoever may make it)
+  'specs.newCode.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/new-code`) },
+  'specs.newCode.leaveOut': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/leave-out`, { reason: 'Copied from another product' }) },
+  'specs.newCode.putBack': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/put-back`) },
+  'specs.newCode.link': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/link`, { documentId: crypto.randomUUID() }) },
+  'specs.newCode.settings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/new-code/settings`, { weekly: false, alert: { files: 10, days: 14 } }) },
   // IMP-5: urgent fixes: everyone who may view the project reads and exports them, whoever may edit work items records, changes and closes them
   'specs.urgentFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/urgent-fixes`) },
   'specs.urgentFixes.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/urgent-fixes`, { text: 'Payments no longer fail' }) },
@@ -693,7 +873,25 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.agentJobs.readiness': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/agent-readiness`) },
   // the scene's job is the owner's: its requester or a project Admin cancels it (a requester who is not an Admin: jobs.integration.ts)
   'specs.agentJobs.cancel': { action: 'project.manage', ok: 200, fresh: { agentJob: true }, call: (s, who) => api(who, 'POST', `${org()}/agent-jobs/${s.agentJobId}/cancel`) },
+  // DBR-1.2's imported databases (the rest of their cases: src/specs/code-imports/__tests__/code-imports.integration.ts)
+  'specs.codeImports.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-imports`) },
+  'specs.codeImports.create': { action: 'repositories.manage', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/code-imports`, AN_EXPORT) },
+  'specs.codeImports.addVersion': { action: 'repositories.manage', ok: 201, fresh: { codeImport: true }, call: (s, who) => api(who, 'POST', `${org()}/code-imports/${s.codeImportId}/versions`, AN_EXPORT) },
+  'specs.codeImports.delete': { action: 'repositories.manage', ok: 204, fresh: { codeImport: true }, call: (s, who) => api(who, 'DELETE', `${org()}/code-imports/${s.codeImportId}`) },
+  'specs.codeImports.get': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}`) },
+  'specs.codeImports.version': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}/versions/1`) },
+  'specs.codeImports.file': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}/file?path=README.md`) },
+  'specs.codeImports.comparison': { action: 'document.read', ok: 200, fresh: { codeImport: true }, call: (s, who) => api(who, 'GET', `${org()}/code-imports/${s.codeImportId}/comparison`) },
+  'specs.codeImports.compare': { action: 'document.read', ok: 202, fresh: { codeImport: true }, call: (s, who) => api(who, 'POST', `${org()}/code-imports/${s.codeImportId}/comparison`) },
   // SPC-08 checks (the rest of their cases: src/specs/__tests__/checks.integration.ts)
+  // DSI-1's API contracts (the rest of their cases: src/specs/contracts/__tests__/contracts.integration.ts)
+  'specs.contracts.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/contracts`) },
+  'specs.contracts.ofProject': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/contracts`) },
+  'specs.contracts.create': { action: 'document.edit', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/contracts`, { name: 'orders.yaml' }) },
+  'specs.contracts.update': { action: 'document.edit', ok: 200, fresh: { contract: true }, call: (s, who) => api(who, 'PATCH', `${org()}/contracts/${s.contractId}`, { name: 'sales.yaml' }) },
+  'specs.contracts.replace': { action: 'document.edit', ok: 200, fresh: { contract: true }, call: (s, who) => api(who, 'PUT', `${org()}/contracts/${s.contractId}/text`, { revision: 1, text: 'openapi: 3.1.0\ninfo: { title: Orders, version: "2" }\npaths: {}\n' }) },
+  'specs.contracts.delete': { action: 'document.edit', ok: 204, fresh: { contract: true }, call: (s, who) => api(who, 'DELETE', `${org()}/contracts/${s.contractId}`) },
+  'specs.contracts.compare': { action: 'document.read', ok: 200, fresh: { contract: true }, call: (s, who) => api(who, 'GET', `${org()}/contracts/${s.contractId}/compare?base=approved`) },
   'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
   'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
   'specs.traceability.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/traceability`) },
@@ -879,6 +1077,16 @@ const MATRIX: Record<string, RouteCase> = {
   // the organisation's template: an upload that is no Word file is refused, after the caller's role was checked
   'specs.documentFiles.createForDocument': { action: 'document.read', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/files`, { format: 'docx' }) },
   'specs.documentFiles.create': { action: 'document.read', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/document-files`, { format: 'docx', of: { specId: s.specId } }) },
+  // SGN-3.3: no Word file, and an item: src/specs/doc-files/__tests__/returned.integration.ts has the rest
+  'specs.returnedFiles.read': { action: 'document.comment', ok: 422, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/returned-file`, undefined, { 'content-type': DOCX_CONTENT_TYPE }) },
+  'specs.returnedFiles.add': {
+    action: 'document.comment',
+    ok: 200,
+    call: (s, who) =>
+      api(who, 'POST', `${org()}/documents/${s.requirementsId}/returned-items`, {
+        items: [{ key: '1'.repeat(32), kind: 'comment', author: 'Ben Miller', at: null, text: 'From Word', words: '', answers: [], paragraph: null, anchor: null, threadId: null, as: 'comment' }],
+      }),
+  },
   'specs.wordTemplate.get': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/word-template`) },
   'specs.wordTemplate.put': { action: 'org.manage', ok: 422, call: (_s, who) => api(who, 'PUT', `${org()}/word-template?name=a.docx`, undefined, { 'content-type': DOCX_CONTENT_TYPE }) },
   'specs.wordTemplate.delete': { action: 'org.manage', ok: 204, call: (_s, who) => api(who, 'DELETE', `${org()}/word-template`) },
@@ -967,6 +1175,14 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: { knowledge: 'sourced' },
     call: (s, who) => api(who, 'DELETE', `${org()}/knowledge-sources/${s.knowledgeSourceId}/files?externalId=original-1`),
   },
+  'specs.knowledge.sources.notCopied': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'GET', `${org()}/knowledge-sources/${s.knowledgeSourceId}/not-copied`) },
+  'specs.knowledge.sources.retry': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/retry`) },
+  'specs.knowledge.sources.withdrawal': {
+    action: 'project.manage',
+    ok: 200,
+    fresh: { knowledge: 'connected' },
+    call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/withdrawal`, { id: s.knowledgeSourceId, answer: 'keep' }),
+  },
   'specs.knowledge.sources.sync': { action: 'workItem.write', ok: 200, fresh: { knowledge: 'connected' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge-sources/${s.knowledgeSourceId}/sync`) },
   'specs.knowledge.completeUpload': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/complete`) },
   // EDT-7: a document's shares are its project's Owners' and Admins' (src/specs/__tests__/shares.integration.ts); every
@@ -992,10 +1208,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.search.query': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/specs-search?q=matrix`) },
   'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
   'specs.knowledge.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}`) },
+  'specs.knowledge.text': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/text`) },
   'specs.knowledge.quotes': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/quotes`) },
   'specs.knowledge.update': { action: 'workItem.write', ok: 200, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${org()}/knowledge/${s.knowledgeFileId}`, { name: 'renamed.md' }) },
   'specs.knowledge.delete': { action: 'workItem.write', ok: 204, fresh: { knowledge: true }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge/${s.knowledgeFileId}`) },
   'specs.knowledge.retry': { action: 'workItem.write', ok: 202, fresh: { knowledge: 'failed' }, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/retry`, {}) },
+  // DRD-13: a file that needs no password answers 409 to whoever may enter one (knowledge-passwords.integration.ts)
+  'specs.knowledge.unlock': { action: 'workItem.write', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/knowledge/${s.knowledgeFileId}/password`, { version: 1, password: 'maple' }) },
   'specs.knowledge.download': { action: 'project.view', ok: 302, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/download`) },
   // KB-1.3: the bytes of a version to show inline (its types, sizes and switch: knowledge-routes.integration.ts)
   'specs.knowledge.preview': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/versions/1/preview`) },
@@ -1230,7 +1449,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_SCOPE_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1251,8 +1470,39 @@ describe('the permission matrix over HTTP', () => {
             // SGN-3: a made file is its person's, whatever their role (src/specs/doc-files/__tests__/files.integration.ts)
             id !== 'specs.documentFiles.get' &&
             id !== 'specs.documentFiles.download' &&
+            // DBR-1.2: a runner's Git has a token of its workspace and no person (src/specs/code-imports/__tests__/code-imports.integration.ts)
+            !id.startsWith('specs.codeImports.git.') &&
             // DSI-6: the decision about a file's personal data, with its own (src/knowledge/__tests__/personal-data.integration.ts)
             !id.startsWith('specs.knowledge.personalData.') &&
+            // DRD-8: the pictures of a file, with their own (src/knowledge/__tests__/knowledge-pictures.integration.ts)
+            !id.startsWith('specs.knowledge.pictures.') &&
+            // DRD-5.3: the text read on scanned pages, with its own (src/knowledge/__tests__/recognise-job.integration.ts)
+            !id.startsWith('specs.knowledge.pages.') &&
+            // REG-2: the near-copies of files, with their own (src/knowledge/copies/__tests__/copies.integration.ts)
+            !id.includes('.copies.') &&
+            // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)
+            id !== 'specs.knowledge.state.set' &&
+            // TRC-3: a file is withdrawn by hand, with its own (src/knowledge/withdrawals/__tests__/withdrawals.integration.ts)
+            id !== 'specs.knowledge.withdrawal.set' &&
+            // TRC-5: who keeps a file, with its own (src/knowledge/owners/__tests__/owners.integration.ts)
+            id !== 'specs.knowledge.owner.set' &&
+            // TRC-4: from which and until which day a file holds, with its own (src/knowledge/validity/__tests__/validity.integration.ts)
+            id !== 'specs.knowledge.validity.set' &&
+            // TRC-2: two versions of a file, for who may open it (src/specs/source-changes/__tests__/to-check.integration.ts)
+            id !== 'specs.knowledge.versions.compare' &&
+            // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)
+            !id.startsWith('specs.knowledgeConnections.') &&
+            // JSY-1.1: Jira projects are chosen by the organisation's Owners and Admins, with its own (src/trackers/__tests__/trackers.integration.ts)
+            !id.startsWith('specs.trackers.') &&
+            // JSY-2.1: and so is keeping one in step (src/trackers/sync/__tests__/sync.integration.ts)
+            !id.startsWith('specs.trackerSync.') &&
+            // JSY-2.2: sending to Jira, and tickets for work items (src/trackers/send/__tests__/making.integration.ts)
+            !id.startsWith('specs.trackerSending.') &&
+            // DSI-5: files in Figma are chosen by the organisation's Owners and Admins, with its own (src/specs/frames/__tests__/frames.integration.ts)
+            !id.startsWith('specs.figma.') &&
+            // SRC-17: places to publish to are of the organisation's Owners and Admins, and publishing has its own (src/specs/publishing/__tests__/publishing.integration.ts)
+            !/^specs\.(publishTargets|publishing|publication)\./.test(id) &&
+            !['specs.workItems.makeTicket', 'specs.workItems.retryTicket', 'specs.workItems.ticketTargets'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
             !(id in SPECS_THEME_CASES_ROUTES) &&
@@ -1260,12 +1510,60 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_FINDING_ROUTES) &&
             // DSI-4: the terms of a project and of its organisation, with their own (src/specs/__tests__/terms.integration.ts)
             !(id in SPECS_TERM_ROUTES) &&
+            // SCP-5: the organisation's entries of the quality targets, with their own (src/specs/__tests__/quality.integration.ts)
+            !(id in SPECS_QUALITY_ROUTES) &&
+            // SCP-1: the lists of demands, with their own (src/specs/demands/__tests__/demands.integration.ts);
+            // SCP-2: who a list is for, and what stands outside a contract (contract-scope.integration.ts beside it)
+            !(id in SPECS_DEMAND_ROUTES) &&
+            // SCP-7: the controls of a regulation, with their own (src/specs/controls/__tests__/controls.integration.ts)
+            !(id in SPECS_CONTROL_ROUTES) &&
+            // SCP-12: the topics of a project and the organisation's own, with their own (src/specs/topics/__tests__/topics.integration.ts)
+            !(id in SPECS_TOPIC_ROUTES) &&
+            // SCP-11: what a requirement is worth and what fits, with their own (src/specs/scope/__tests__/scope.integration.ts)
+            !(id in SPECS_SCOPE_ROUTES) &&
             // DSI-2: the company's standards, whose rules belong to people of the organisation (src/standards/__tests__/standards.integration.ts)
             !(id in SPECS_STANDARDS_ROUTES) &&
+            // JSY-5: the history from before Nexgile, with its own (src/specs/past-versions/__tests__/past-versions.integration.ts)
+            !(id in SPECS_PAST_VERSION_ROUTES) &&
+            // SGN-5: who answers a request depends on the side and the person a project names (src/specs/__tests__/project-requests.integration.ts)
+            !(id in SPECS_PROJECT_REQUEST_ROUTES) &&
+            // SGN-2: what a project's Owners and Admins do about guests, with their own (src/specs/__tests__/guests.integration.ts)
+            !(id in GUEST_ROUTES) &&
+            // SGN-8: whose deputy somebody may set depends on the person who is away, with its own (src/specs/deputies/__tests__/deputies.integration.ts)
+            !(id in SPECS_DEPUTY_ROUTES) &&
+            // SGN-4: programmes, whose people and whose projects' people have different rights, with their own table (src/specs/programmes/__tests__/programmes.integration.ts)
+            !(id in SPECS_PROGRAMME_ROUTES) &&
+            // SGN-4.2: their releases and weekly pages, with theirs (src/specs/programmes/__tests__/programme-releases.integration.ts)
+            !(id in SPECS_PROGRAMME_RELEASE_ROUTES) &&
+            // SGN-7: a role on a part of a project, with their own (src/specs/areas/__tests__/areas.integration.ts)
+            !(id in SPECS_AREA_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
-            // SCP-8: a theme's business case takes the feedback.* actions, with its own (src/feedback/__tests__/theme-cases.integration.ts)
-            !(id in SPECS_THEME_CASES_ROUTES) &&
+            // SCP-9: the organisation's repository templates and the repositories started from them, with their own (src/specs/__tests__/repository-templates.integration.ts)
+            !(id in SPECS_REPOSITORY_TEMPLATE_ROUTES) &&
+            // RPL-1: a parity plan is between two projects, and the roles on both decide (src/specs/__tests__/parity.integration.ts)
+            !(id in SPECS_PARITY_ROUTES) &&
+            // RPL-5's have their own role test (cutover.integration.ts)
+            !(id in SPECS_CUTOVER_ROUTES) &&
+            // RPO-7's too (recovery-runs.integration.ts)
+            !(id in SPECS_RECOVERY_ROUTES) &&
+            // RPO-16's are of several projects, with their own role test (comparisons.integration.ts)
+            !(id in SPECS_COMPARISON_ROUTES) &&
+            // RUL-7's have their own role test (rechecks.integration.ts)
+            !(id in SPECS_RECHECK_ROUTES) &&
+            // SRC-19's are for the organisation's Owners and Admins (src/knowledge/removal/__tests__/removal.integration.ts)
+            !(id in KNOWLEDGE_REMOVAL_ROUTES) &&
+            // RPL-6's have their own role test, with an API token's import (parity-runs.integration.ts)
+            !(id in SPECS_PARITY_RUN_ROUTES) &&
+            !(id in SPECS_MEASUREMENT_ROUTES) &&
+            // RPL-9's have their own role test, with who keeps the dates of a closed project (parity-closing.integration.ts)
+            !(id in SPECS_CLOSING_ROUTES) &&
+            // RPL-8's have their own role test, over the target and its old products (product-merges.integration.ts)
+            !(id in SPECS_PRODUCT_MERGE_ROUTES) &&
+            // RPL-7's have their own role test, with who sees the names (places.integration.ts)
+            !(id in SPECS_PLACE_ROUTES) &&
+            // RPL-3's have their own role test (transition.integration.ts)
+            !(id in SPECS_TRANSITION_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
             !(id in SPECS_RELEASES_ROUTES) &&
@@ -1293,6 +1591,34 @@ describe('the permission matrix over HTTP', () => {
     }
     expect(problems).toEqual([])
     expect(calls).toBe(Object.keys(MATRIX).length * CALLERS.length)
+    // Nearly all of the time makes projects: a route that changes something has a new one for each caller (some 1,500 in all),
+    // and a new project gets a copy of each built-in skill. 300 s were no longer enough on a machine with 4 cores.
+  }, 900_000)
+
+  test('RPL-9: in the project of a system that was switched off its Owner only reads, with every route; they keep its members, and may archive it', async () => {
+    w.clock.now += 3_601_000
+    const other = await scene()
+    const shared = await scene({ suggestion: true, agentJob: true, workItems: true, version: true, attachments: true, knowledge: true })
+    await switchOff(w.t.admin, A, shared.projectId, other.projectId)
+    const kept: string[] = []
+    const problems: string[] = []
+    for (const [id, route] of Object.entries(MATRIX)) {
+      const s = route.fresh ? await scene(route.fresh) : shared
+      const turnOn = route.fresh ? await switchOff(w.t.admin, A, s.projectId, other.projectId) : null
+      const ofProject = !['org.read', 'project.create', 'org.manage', 'project.copy'].includes(route.action)
+      // a run or job of their own is stopped, and a view only they see is theirs: neither changes the project
+      const own = ['specs.agentJobs.cancel', 'specs.cloudRuns.stop', 'specs.views.update', 'specs.views.delete'].includes(id)
+      const writes = ofProject && !own && !specsActionsOf('viewer', 'owner').includes(route.action as SpecsAction)
+      if (writes && ['members.manage', 'project.delete'].includes(route.action)) kept.push(id)
+      const want = writes && !kept.includes(id) ? 403 : expectedStatus(route, 'owner')
+      const before = want >= 400 ? await count('spec_activity', {}) : 0
+      const answer = await route.call(s, P.owner)
+      if (answer.status !== want) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}), expected ${want}`)
+      if (want === 403 && (await count('spec_activity', {})) !== before) problems.push(`${id}: a refused call wrote activity`)
+      await turnOn?.()
+    }
+    expect(problems).toEqual([])
+    expect(kept.sort()).toEqual(['specs.members.put', 'specs.members.remove', 'specs.shares.list', 'specs.shares.put', 'specs.shares.remove'])
   }, 300_000)
 
   test('an organisation editor creates a project and is its owner; the view-only member gets 403', async () => {
@@ -1839,11 +2165,11 @@ describe('pagination', () => {
   test('specs, members and projects page with nextCursor and no item twice', async () => {
     const s = await scene()
     for (let i = 0; i < 4; i++) await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: `Paged ${i}`, type: 'feature' })
-    const collect = async (path: string) => {
+    const collect = async (path: string, limit = 2) => {
       const ids: string[] = []
       let cursor: string | null = null
       do {
-        const page: Answer = await api(P.owner, 'GET', `${path}${path.includes('?') ? '&' : '?'}limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+        const page: Answer = await api(P.owner, 'GET', `${path}${path.includes('?') ? '&' : '?'}limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`)
         expect(page.status).toBe(200)
         ids.push(...page.body.items.map((x: { id?: string; userId?: string }) => x.id ?? x.userId))
         cursor = page.body.nextCursor
@@ -1855,7 +2181,9 @@ describe('pagination', () => {
     expect(new Set(specs).size).toBe(5)
     const members = await collect(`${org()}/spec-projects/${s.projectId}/members`)
     expect(new Set(members)).toEqual(new Set([P.owner.userId, P.admin.userId, P.editor.userId, P.commenter.userId, P.viewer.userId, P.orgViewer.userId]))
-    const projects = await collect(`${org()}/spec-projects`)
+    // the matrix above made hundreds of projects: two a page would be more requests than a person may send in a minute
+    const projects = await collect(`${org()}/spec-projects`, 20)
+    expect(projects.length).toBeGreaterThan(20)
     expect(new Set(projects).size).toBe(projects.length)
     expect(projects).toContain(s.projectId)
   })
@@ -2026,7 +2354,8 @@ describe('the specs.enabled kill switch (OPS-16)', () => {
       await setSpecsEnabled(true)
       await w.deps.flags.stop()
     }
-  }, 120_000)
+    // a project for every route, as in the matrix above
+  }, 400_000)
 })
 
 // ---- request spans ----

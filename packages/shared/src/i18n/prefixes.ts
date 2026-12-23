@@ -256,29 +256,106 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   skillsLibrary: 'specs',
   // Specs product: TRC epic (the sources of a requirement, TRC-1).
   sources: 'specs',
+  sourcesToCheck: 'specs',
+  sourceQuestions: 'specs',
+  // Specs product: DBR epic (imported databases, DBR-1.2).
+  database: 'specs',
+  // Specs product: DSI epic (API contracts of a spec, DSI-1).
+  contracts: 'specs',
   // Specs product: RPL epic (a spec that moves data and its rehearsals, RPL-2).
   migration: 'specs',
   // Specs product: SCP epic (the business case of a feedback theme, SCP-8).
   cases: 'specs',
-  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3).
+  // Specs product: SCP epic (a new repository made from one of the organisation's templates, SCP-9).
+  newRepository: 'specs',
+  // Specs product: RPL epic (does the new system do everything the old one did, RPL-1; the steps in which both run, RPL-3;
+  // what both answered differently on the same input, RPL-6; closing the old one, RPL-9;
+  // two or three products that become one, RPL-8).
+  closing: 'specs',
+  productMerge: 'specs',
+  parity: 'specs',
+  parityRuns: 'specs',
+  // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
+  measurements: 'specs',
+  cutover: 'specs',
+  places: 'specs',
+  transition: 'specs',
+  // Specs product: RPO epic (the page of a long recovery run, RPO-7).
+  recovery: 'specs',
+  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
+  // passing on what somebody looks after, SGN-9; who stands in for whom, SGN-8).
   docFiles: 'specs',
-  // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5).
+  projectRequests: 'specs',
+  guests: 'specs',
+  handover: 'specs',
+  deputies: 'specs',
+  // SGN-7: access to a part of a project
+  areas: 'specs',
+  programmes: 'specs',
+  // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
+  // specs that change the same, IMP-6).
   security: 'specs',
   urgentFixes: 'specs',
+  overlaps: 'specs',
+  impact: 'specs',
+  // Specs product: RPO epic (new code that no document links, RPO-8).
+  newCode: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).
   leftOut: 'specs',
   // CIX-5: the folders of a repository that are not its own code (project settings, the Design page's note).
   codeFolders: 'specs',
+  // Specs product: REG epic (a project's open points, REG-1).
+  openPoints: 'specs',
+  // RPO-6: the folders of a large repository that are indexed first (project settings, the Design page, the index dialog).
+  codeAreas: 'specs',
+  // RPO-11: the submodules of a repository that are not read, and why.
+  submodules: 'specs',
+  // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
+  codeUses: 'specs',
+  configTables: 'specs',
+  // CIX-9: the code page of a repository's mainframe files, in the project's settings
+  codePage: 'specs',
   // Specs product: DSI-4 (a project's terms).
   terms: 'specs',
+  // Specs product: JSY-5 (the history a document had before Nexgile).
+  pastVersions: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).
   personalData: 'specs',
+  // Specs product: JSY-1 (tickets copied from the organisation's Jira).
+  trackers: 'specs',
+  // Specs product: DSI-5 (frames in Figma as sources of requirements).
+  figma: 'specs',
+  // Specs product: SRC-17 (approved specs as pages in Confluence and SharePoint).
+  publishing: 'specs',
   // Specs product: DSI-2 (the company's standards for designs).
   standards: 'specs',
+  // Specs product: SCP-5 (the catalogue of quality targets).
+  quality: 'specs',
+  // Specs product: SCP-7 (the controls of a regulation, their proofs and the organisation's lists).
+  controls: 'specs',
+  // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
+  demands: 'specs',
+  // Specs product: SCP-12 (the topics a project's documents should speak of).
+  topics: 'specs',
+  // Specs product: SCP-11 (value, effort and what fits before a date).
+  scope: 'specs',
+  // Specs product: SCP-3 (the change requests of a project).
+  changes: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).
   rules: 'specs',
+  // RUL-3: rules sent to the people who know them.
+  ruleChecks: 'specs',
+  // IMP-7: what looks wrong and somebody relies on.
+  oddities: 'specs',
+  // RUL-7: what changed in the code since the rules of the features were read.
+  whatChanged: 'specs',
+  // RUL-6: the rules of a second look at the code beside those of a feature.
+  secondLook: 'specs',
+  // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).
+  codeOwners: 'specs',
+  compareSystems: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',
@@ -328,6 +405,13 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // SCP-7: the file for an auditor, by its columns and parts, and the last result of a test case.
+  'specs.controls.file.columns.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
+  'specs.controls.file.parts.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
+  'specs.controls.file.none.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
+  'specs.controls.result.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
+  // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
+  'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/filters-model.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
@@ -345,6 +429,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.productDocs.insertEars.field.*': 'apps/web/src/specs/checks/InsertEarsMenu.tsx',
   // RPL-2: what the checks of a data migration's tables say, by the finding's key (`SpecCheckFinding.messageKey`).
   'specs.migration.checks.*': 'packages/spec-model/src/checks.ts',
+  // DSI-1: the problems of an API contract by their code, the changes between two by the comparison's key, and the small
+  // choices of the contract pages (a view, where a new one comes from, where a parameter goes).
+  'specs.contracts.problems.*': 'packages/spec-model/src/contracts/findings.ts',
+  'specs.contracts.changes.*': 'apps/web/src/specs/contracts/model.ts',
+  'specs.contracts.view.*': 'apps/web/src/specs/contracts/ContractDocument.tsx',
+  'specs.contracts.add.*': 'apps/web/src/specs/contracts/ContractDialogs.tsx',
+  'specs.contracts.read.in.*': 'apps/web/src/specs/contracts/ContractReading.tsx',
+  // SCP-1: the column names of the CSV of a list, by the column.
+  'specs.demands.export.columns.*': 'apps/platform-api/src/specs/demands/export.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

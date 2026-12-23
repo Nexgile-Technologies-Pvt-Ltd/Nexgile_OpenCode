@@ -11,14 +11,17 @@
  *   An older version that becomes ready late changes nothing (it stays downloadable).
  * - `onRejected`: the current version's upload was refused (size, type or checksum): the file is `failed` with
  *   `upload_rejected`.
- * The class's size limit is KNOWLEDGE_FILE_MAX_BYTES (`withKnowledgeLimits`, used where the service builds its
- * objects service), so a larger upload is PLT-17's 413 `payload_too_large`.
+ * The class's size limit is KNOWLEDGE_FILE_MAX_BYTES, and KNOWLEDGE_LARGE_FILE_MAX_BYTES for a PDF or a Word file (`withKnowledgeLimits`, used where the service builds its
+ * objects service), so a larger upload is PLT-17's 413 `payload_too_large`. DRD-11: old Office files and saved emails are
+ * refused (415) while nobody can read them (`olderFilesOff`), as knowledge and as files of a chat.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { RequestContext } from '../http/context.ts'
 import type { ObjectClassSpec, ObjectRow } from '../modules/storage/classes.ts'
 import { KNOWLEDGE_FILE_RESOURCE, knowledgeResolvers } from './authz.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from './config.ts'
+import { isMessageType, isOldOfficeType } from './convert/file-types.ts'
+import type { KnowledgeExtractor } from './extractor.ts'
 import { KNOWLEDGE_CONTENT_TYPES } from './limits.ts'
 import { fileIdOfOwnerRef } from './object-ref.ts'
 import { versionIsOpen } from './personal-data/store.ts'
@@ -59,8 +62,12 @@ async function versionOf(tx: OrgTx | Tx, object: ObjectRow): Promise<(VersionSta
   return rows[0] ? { ...rows[0], fileId } : null
 }
 
+/** SRC-6: the storage service tells of an object whoever may read its file; a system transaction sees every file anyway. */
+const onAnyFile = (work: (tx: OrgTx | Tx, object: ObjectRow) => Promise<void>) => (tx: OrgTx | Tx, object: ObjectRow): Promise<void> =>
+  'readFilesAs' in tx ? tx.readFilesAs('platform', () => work(tx, object)) : work(tx, object)
+
 /** `onReady`: the current version of an uploading file goes to the ingest job. */
-export async function knowledgeObjectReady(tx: OrgTx | Tx, object: ObjectRow): Promise<void> {
+export const knowledgeObjectReady = onAnyFile(async (tx, object) => {
   const v = await versionOf(tx, object)
   if (!v || v.status !== 'uploading' || v.currentVersion !== v.version) return
   await tx.named('knowledge.processing')`
@@ -68,16 +75,16 @@ export async function knowledgeObjectReady(tx: OrgTx | Tx, object: ObjectRow): P
     where id = ${v.fileId} and org_id = ${object.orgId} and status = 'uploading' and current_version = ${v.version}`
   // the object's id: a version that was not stored after all (DSI-6) gives its number to the next upload
   await enqueueIngest(tx, { orgId: object.orgId!, fileId: v.fileId, version: v.version, suffix: object.id })
-}
+})
 
 /** `onRejected`: the current version's upload was refused by PLT-17's checks. */
-export async function knowledgeObjectRejected(tx: OrgTx | Tx, object: ObjectRow): Promise<void> {
+export const knowledgeObjectRejected = onAnyFile(async (tx, object) => {
   const v = await versionOf(tx, object)
   if (!v || v.status !== 'uploading' || v.currentVersion !== v.version) return
   await tx.named('knowledge.upload_rejected')`
     update knowledge_files set status = 'failed', failed_reason = 'upload_rejected', updated_at = now()
     where id = ${v.fileId} and org_id = ${object.orgId} and status = 'uploading' and current_version = ${v.version}`
-}
+})
 
 /** The class as PLT-17's registry holds it (classes.ts), with the default size limit. */
 export const KNOWLEDGE_OBJECT_CLASS: ObjectClassSpec = {
@@ -94,9 +101,23 @@ export const KNOWLEDGE_OBJECT_CLASS: ObjectClassSpec = {
   onRejected: knowledgeObjectRejected,
 }
 
-/** `classes` with the `knowledge` class's size limit set to KNOWLEDGE_FILE_MAX_BYTES. */
-export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(classes: T, fileMaxBytes: number): T {
-  const spec = classes.knowledge
-  if (!spec) return classes
-  return { ...classes, knowledge: { ...spec, maxBytes: fileMaxBytes } }
+/**
+ * DRD-11: whether a file of this type cannot be taken now: an old Office file or a saved email while the kill switch
+ * `specs.knowledge_old_files` is off for the organisation, and an old Office file where LibreOffice is missing.
+ */
+export function olderFilesOff(deps: { enabled(orgId: string): boolean; extractor(): Pick<KnowledgeExtractor, 'reads'> }): (orgId: string, contentType: string) => Promise<boolean> {
+  return async (orgId, contentType) => {
+    if (!isOldOfficeType(contentType) && !isMessageType(contentType)) return false
+    return !deps.enabled(orgId) || !(await deps.extractor().reads(contentType))
+  }
+}
+
+/** `classes` with the `knowledge` class's size limits (`limitOf`: those of some types), and the types refused that nobody can read now, there and for a chat's files. */
+export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(classes: T, fileMaxBytes: number, refuses?: ObjectClassSpec['refuses'], limitOf?: ObjectClassSpec['limitOf']): T {
+  const { knowledge, agent_chat_attachment: chat } = classes
+  return {
+    ...classes,
+    ...(knowledge ? { knowledge: { ...knowledge, maxBytes: fileMaxBytes, ...(refuses ? { refuses } : {}), ...(limitOf ? { limitOf } : {}) } } : {}),
+    ...(chat && refuses ? { agent_chat_attachment: { ...chat, refuses } } : {}),
+  }
 }

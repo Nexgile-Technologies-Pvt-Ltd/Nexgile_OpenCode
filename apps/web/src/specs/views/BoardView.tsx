@@ -28,9 +28,9 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import type { MoveWorkItemBody, WorkItemListItem } from '@nexgile/platform-client'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { ITEM_TYPE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
+import { ITEM_TYPE_KEYS, PRIORITY_KEYS, setInJira, STATUS_KEYS } from '../items/model'
 import { CardFace } from './BoardCard'
 import { BoardColumnBox, MoreCards } from './BoardColumn'
 import type { TableLookups } from './cells'
@@ -41,6 +41,7 @@ import {
   fieldChange,
   indexOfPlace,
   lanesOf,
+  mayMoveTo,
   shownOf,
   valueOf,
   type BoardColumn,
@@ -52,6 +53,7 @@ import type { Lanes } from './model/query-url'
 import { NONE, type Section } from './model/sections'
 import type { MoveTarget } from './model/table-store'
 import { isStatusId, statusChoices } from '../items/statuses'
+import { SetInJira } from '../items/ticket'
 
 export interface BoardViewProps {
   label: string
@@ -127,6 +129,8 @@ export function BoardView(props: BoardViewProps) {
   const [pending, setPending] = useState<Pending | null>(null)
   const [reason, setReason] = useState('')
   const [moving, setMoving] = useState<WorkItemListItem | null>(null)
+  // JSY-2: the card that was dropped on another value of a field that its ticket in Jira sets; it stays where it was
+  const [refused, setRefused] = useState<WorkItemListItem | null>(null)
   // after "Move to…" the card is in another column (a new button): the focus follows it there once it is there, or
   // stays with it where it is when the move is not saved
   const [follow, setFollow] = useState<{ id: string; key: string; columnId: string } | null>(null)
@@ -151,6 +155,8 @@ export function BoardView(props: BoardViewProps) {
   const request = (item: WorkItemListItem, column: BoardColumn, index: number) => {
     const from = columnOf(item.id)
     const across = from?.id !== column.id
+    if (across && !mayMoveTo(item, field, column.value, statuses)) return setRefused(item)
+    setRefused(null)
     const change = across ? fieldChange(field, column.value) : {}
     const needs = across ? dropNeeds(field, column.value, statuses) : null
     if (needs) {
@@ -168,6 +174,7 @@ export function BoardView(props: BoardViewProps) {
   const onDragStart = (event: DragStartEvent) => {
     const itemId = String(event.active.data.current?.itemId ?? '')
     setDraggingId(itemId)
+    setRefused(null)
     const item = findItem(itemId)
     picked.current = item ? { id: item.id, version: item.version } : null
   }
@@ -226,6 +233,11 @@ export function BoardView(props: BoardViewProps) {
       onDragEnd={onDragEnd}
       accessibility={{ announcements, screenReaderInstructions: { draggable: t('specs.views.board.dragHint') } }}
     >
+      {refused && (
+        <div className="pb-3" data-board-refused={refused.key}>
+          <Notice>{refused.key}: {field !== 'type' && <SetInJira item={refused} field={field} inline />}</Notice>
+        </div>
+      )}
       <div ref={regionRef} className="overflow-x-auto pb-2" data-board-region="" aria-label={props.label} role="region">
         <div className="flex w-max flex-col gap-3">
           {laneList.map((lane, laneIndex) => (
@@ -284,7 +296,7 @@ export function BoardView(props: BoardViewProps) {
           item={moving}
           field={field}
           lanes={lanes}
-          columns={columns}
+          columns={columns.filter((c) => c.id === columnOf(moving.id)?.id || mayMoveTo(moving, field, c.value, statuses))}
           nameOf={nameOf}
           inLane={inLane}
           laneList={laneList}
@@ -395,6 +407,7 @@ function MoveToDialog(props: {
               </option>
             ))}
           </select>
+          {props.field !== 'type' && setInJira(item, props.field) && <SetInJira item={item} field={props.field} />}
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-place`} className="text-label-sm font-medium">{t('specs.views.board.movePlace')}</label>

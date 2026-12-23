@@ -112,7 +112,7 @@ export function SpecRestoreDialog({ client, orgId, specId, onClose, onRestored }
         <ul className="flex flex-col gap-1 text-label-sm" data-spec-restore-list="">
           {preview.documents.map((d) => (
             <li key={d.documentId} className="flex flex-wrap items-baseline gap-x-2" data-spec-restore-document={d.documentKind} data-spec-restore-action={d.action}>
-              <span className="font-mono">{SPEC_DOC_FILE_NAMES[d.documentKind as SpecDocKind] ?? `${d.documentKind}.md`}</span>
+              <span className="font-mono">{d.documentName ?? SPEC_DOC_FILE_NAMES[d.documentKind as SpecDocKind] ?? `${d.documentKind}.md`}</span>
               <span className="text-foreground/70">
                 {d.action === 'restore' && d.version
                   ? t('specs.versions.specRestore.takes', { name: titleOf(d.version) })

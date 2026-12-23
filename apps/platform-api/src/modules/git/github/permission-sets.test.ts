@@ -40,6 +40,16 @@ describe('permission sets', () => {
     expect(permissionProblem({ checks: 'write' }, { purpose: 'runner' })).toContain('more than a runner may hold')
   })
 
+  test('nothing may create, delete or administer a repository (SCP-9): a person does it on GitHub', () => {
+    const everything: Array<readonly [string, Record<string, string>]> = [['the registration', APP_PERMISSIONS], ...Object.entries(PERMISSION_SETS)]
+    for (const [name, set] of everything) expect({ name, administration: Object.keys(set).filter((k) => k.includes('administration')) }).toEqual({ name, administration: [] })
+    for (const level of ['read', 'write', 'admin']) {
+      for (const purpose of ['runner', 'platform'] as const) expect(permissionProblem({ administration: level }, { purpose })).toContain('administration')
+      // not even on an installation that was granted it
+      expect(permissionProblem({ administration: level }, { granted: { administration: 'admin' } })).toContain('administration')
+    }
+  })
+
   test('refusals: workflows, administration, admin level, more than registered, more than granted, nothing', () => {
     expect(permissionProblem({ workflows: 'write' })).toBe('asks for workflows, which the App is not registered with')
     expect(permissionProblem({ administration: 'read' })).toContain('administration')

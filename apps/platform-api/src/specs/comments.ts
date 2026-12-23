@@ -14,6 +14,8 @@
  *   author's, within 7 days (403 `edit_window_closed`); deleting is the author's or `specs.comment.moderate`'s; resolving
  *   and reopening the thread author's or `specs.comment.moderate`'s. A reply reopens a resolved thread only with
  *   `reopen: true` (the same right as reopening).
+ * - Guests (SGN-2): on a document given to them, a guest reads the threads, and as a Commenter or Approver writes and
+ *   answers them, by the same rules (`guests: true` on each route). They resolve and reopen their own threads only.
  * - Bodies: Markdown of at most 4,000 characters; mentions `@[Name](user:<uuid>)` of people who can read the document
  *   (422 `mention_not_member`), at most 10 (422 `too_many_mentions`). A body that `findSecretsInContent` flags is refused
  *   with 422 `secret_in_comment` naming the rule, never the value, and nothing is stored.
@@ -55,12 +57,14 @@ import {
   type CommentThreadStatus,
   type SPECS_COMMENTS_ROUTES,
   type SuggestionSourceRef,
+  type ThreadQuestion,
   type AttachmentSummary,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { isFindingBody, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
+import { guestDocument } from '../authz/guest.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -76,12 +80,16 @@ import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsReso
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { questionsOfThreads } from './source-questions/store.ts'
+import { sourceRefOf, type WordWritten } from './source-ref.ts'
 import type { SpecsChangeActor } from './store.ts'
 
 /** The caller of a comment change: a person, or a program acting for one, with what to show on its badge. */
 export interface CommentActor extends SpecsChangeActor {
   /** The agent run, MCP client or API token behind a non-person source (shown on the badge). */
   sourceDetails?: SuggestionSourceRef
+  /** SGN-3.3: who wrote it in the Word file the caller brings it back from. */
+  word?: WordWritten
 }
 
 /** A comment can be edited by its author this long after it was written. */
@@ -260,7 +268,7 @@ export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | und
   return c.source === 'automation' && !!(c.sourceRef?.agentRunId || c.sourceRef?.agentChatMessageId)
 }
 
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean) {
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -281,6 +289,7 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     ratedByName: t.ratedByName,
     ratedAt: iso(t.ratedAt),
     unread,
+    ...(question ? { question } : {}),
     comments: comments.map(commentJson),
   }
 }
@@ -292,7 +301,7 @@ async function threadView(tx: OrgTx, userId: string, id: string): Promise<Thread
   if (!t) throw new ApiError('not_found')
   const comments = await commentsOf(tx, [id])
   const unread = await unreadOf(tx, userId, [id])
-  return threadJson(t, comments.get(id) ?? [], unread.has(id))
+  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id))
 }
 
 // ── the service ─────────────────────────────────────────────────────────────
@@ -356,10 +365,10 @@ export function checkBody(env: CommentsEnv, body: string, ids: Record<string, st
   return mentions
 }
 
-/** 422 `mention_not_member` when a mentioned person cannot read the document (by their project role: a share, EDT-7, does not count). */
+/** 422 `mention_not_member` when a mentioned person cannot read the document: by their project role (a share, EDT-7, does not count) or as a guest (SGN-2). */
 async function checkMentions(env: CommentsEnv, tx: OrgTx, documentId: string, mentions: readonly string[], ids: Record<string, string>): Promise<void> {
   const outside: string[] = []
-  for (const userId of mentions) if ((await documentAccess(tx, { userId }, documentId)) === 'none') outside.push(userId)
+  for (const userId of mentions) if ((await documentAccess(tx, { userId }, documentId)) === 'none' && !(await guestDocument(tx, userId, documentId))) outside.push(userId)
   if (outside.length > 0) throw refuse(env, 'mention_not_member', ids, new ApiError('mention_not_member', undefined, { details: { userIds: outside } }))
 }
 
@@ -370,17 +379,6 @@ export async function checkCommentRate(env: CommentsEnv, actor: CommentActor): P
   if (hit.allowed) return
   const seconds = Math.max(1, Math.ceil((hit.resetAt - env.now()) / 1000))
   throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
-}
-
-/** The badge details of a source, as stored (empty for a person). */
-function sourceRefOf(actor: CommentActor): SuggestionSourceRef | null {
-  if (actor.source === 'person') return null
-  const out: Record<string, string | true> = {}
-  for (const [k, v] of Object.entries(actor.sourceDetails ?? {})) {
-    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
-    else if (v === true) out[k] = true // AUTO-3's `testRun`
-  }
-  return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
 }
 
 interface DocumentInfo {
@@ -405,7 +403,7 @@ const toQuote = (q: { exact: string; prefix?: string | undefined; suffix?: strin
  * The stored anchor of a new thread. A quote is found in the live document (409 `anchor_ambiguous` or
  * `anchor_not_found`) and turned into a range there.
  */
-async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<{ anchor: CommentAnchor; block: string | null }> {
+export async function anchorOf(env: CommentsEnv, orgId: string, documentId: string, input: CommentAnchorInput): Promise<{ anchor: CommentAnchor; block: string | null }> {
   if (input.type === 'document') return { anchor: { type: 'document' }, block: null }
   if (input.type === 'range') return { anchor: { type: 'range', start: input.start, end: input.end, quote: toQuote(input.quote) } as CommentAnchor, block: null }
   const read = env.readLiveDocument ?? readLiveDocument
@@ -433,14 +431,18 @@ interface DocumentLink {
   specSlug: string | null
   documentKind: SpecDocumentKind
   documentId: string
+  /** An API contract's (DSI-1). */
+  fileName?: string
 }
 
 async function documentLink(tx: OrgTx, documentId: string): Promise<DocumentLink | null> {
-  const rows = await tx.named('specs.comments.document_link')<DocumentLink>`
-    select p.key as "projectKey", s.slug as "specSlug", d.kind as "documentKind", d.id as "documentId"
+  const rows = await tx.named('specs.comments.document_link')<Omit<DocumentLink, 'fileName'> & { fileName: string | null }>`
+    select p.key as "projectKey", s.slug as "specSlug", d.kind as "documentKind", d.id as "documentId", case when d.kind = 'contract' then d.name end as "fileName"
     from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id
     where d.id = ${documentId} and d.org_id = ${tx.orgId}`
-  return rows[0] ?? null
+  if (!rows[0]) return null
+  const { fileName, ...link } = rows[0]
+  return { ...link, ...(fileName ? { fileName } : {}) }
 }
 
 type CommentNoticeType = 'specs.comment.mentioned' | 'specs.comment.replied' | 'specs.comment.resolved'
@@ -546,6 +548,11 @@ async function sameOpenThread(tx: OrgTx, documentId: string, anchor: CommentAnch
   return same?.id ?? null
 }
 
+/** Until the transaction ends, nobody else begins a thread in the document. */
+export async function lockThreadsOf(tx: OrgTx, documentId: string): Promise<void> {
+  await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
+}
+
 /**
  * `createThread`'s writes in the caller's transaction, on a resolved anchor and a checked body (`checkBody`,
  * `checkCommentRate`): the organisation's rules for personal data (DSI-6), the limit of the document, the mentions, the
@@ -564,7 +571,7 @@ export async function insertThread(
   if (!doc) throw new ApiError('not_found')
   const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
-  await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
+  await lockThreadsOf(tx, documentId)
   if (input.unlessSame) {
     const same = await sameOpenThread(tx, documentId, anchor, input.unlessSame.block, body)
     if (same) return { ...(await threadView(tx, actor.userId, same)), existing: true as const }
@@ -687,44 +694,48 @@ async function rate(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, actor: CommentActo
   return true
 }
 
+/**
+ * `replyToThread`'s writes in the caller's transaction, on a checked body (`checkBody`, `checkCommentRate`): the
+ * organisation's rules for personal data (DSI-6), the limit of the thread, the mentions, the comment, its event and its
+ * notifications.
+ */
+export async function insertReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, threadId: string, input: { body: string; mentions: readonly string[]; reopen?: boolean | undefined }): Promise<ThreadView> {
+  const ids = { thread_id: threadId }
+  const { mentions } = input
+  const t = await lockThread(tx, threadId)
+  const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
+  if (input.reopen && t.status === 'resolved') await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
+  const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId}`
+  if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
+    throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This thread has as many comments as it may.', { details: { limit: 'comments_per_thread', max: COMMENT_LIMITS.commentsPerThread } }))
+  }
+  await checkMentions(env, tx, t.documentId, mentions, ids)
+  const before = await participants(tx, threadId)
+  const now = new Date(env.now())
+  const commentId = Bun.randomUUIDv7()
+  await tx.named('specs.comments.insert')`
+    insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
+    values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
+  await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${now} where id = ${threadId} and org_id = ${tx.orgId}`
+  await recordSpecsEvent(tx, env.events, {
+    ...commentEvent('specs.comment.replied', { thread: t, specId: t.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
+    ...eventActor(actor),
+    meta: actor.meta,
+  })
+  if (input.reopen) await setStatus(env, tx, actor, t, 'open')
+  await notify(env, tx, actor, t, [
+    { type: 'specs.comment.mentioned', to: mentions },
+    { type: 'specs.comment.replied', to: before },
+  ])
+  return threadView(tx, actor.userId, threadId)
+}
+
 /** A reply, in the order it arrived; it reopens a resolved thread only with `reopen: true`. */
 export async function replyToThread(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, input: { body: string; reopen?: boolean | undefined }): Promise<ThreadView> {
-  const ids = { thread_id: threadId }
-  const written = input.body.trim()
-  const mentions = checkBody(env, written, ids)
+  const body = input.body.trim()
+  const mentions = checkBody(env, body, { thread_id: threadId })
   await checkCommentRate(env, actor)
-  const view = await env.db.withOrg(
-    orgId,
-    async (tx) => {
-      const t = await lockThread(tx, threadId)
-      const body = await enforceText(tx, written, COMMENT_LIMITS.bodyChars)
-      if (input.reopen && t.status === 'resolved') await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
-      const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId}`
-      if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
-        throw refuse(env, 'limit', ids, new ApiError('limit_reached', 'This thread has as many comments as it may.', { details: { limit: 'comments_per_thread', max: COMMENT_LIMITS.commentsPerThread } }))
-      }
-      await checkMentions(env, tx, t.documentId, mentions, ids)
-      const before = await participants(tx, threadId)
-      const now = new Date(env.now())
-      const commentId = Bun.randomUUIDv7()
-      await tx.named('specs.comments.insert')`
-        insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
-        values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
-      await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${now} where id = ${threadId} and org_id = ${tx.orgId}`
-      await recordSpecsEvent(tx, env.events, {
-        ...commentEvent('specs.comment.replied', { thread: t, specId: t.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
-        ...eventActor(actor),
-        meta: actor.meta,
-      })
-      if (input.reopen) await setStatus(env, tx, actor, t, 'open')
-      await notify(env, tx, actor, t, [
-        { type: 'specs.comment.mentioned', to: mentions },
-        { type: 'specs.comment.replied', to: before },
-      ])
-      return threadView(tx, actor.userId, threadId)
-    },
-    { userId: actor.userId, name: 'specs.comments.reply' },
-  )
+  const view = await env.db.withOrg(orgId, (tx) => insertReply(env, tx, actor, threadId, { body, mentions, reopen: input.reopen }), { userId: actor.userId, name: 'specs.comments.reply' })
   env.metrics.created.inc({ source: actor.source })
   return view
 }
@@ -925,8 +936,9 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
   const threadIds = page.map((t) => t.id)
   const comments = await commentsOf(tx, threadIds)
   const unread = await unreadOf(tx, userId, threadIds)
+  const questions = await questionsOfThreads(tx, userId, threadIds)
   const last = page[page.length - 1]
-  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null }
+  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null }
 }
 
 // ── orphans ─────────────────────────────────────────────────────────────────
@@ -1014,7 +1026,7 @@ export function startComments(env: CommentsEnv): () => void {
 
 type R = typeof SPECS_COMMENTS_ROUTES
 
-function commentActorOf(ctx: RequestContext): CommentActor {
+export function commentActorOf(ctx: RequestContext): CommentActor {
   return actorOf(ctx)
 }
 
@@ -1022,7 +1034,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
   const env = () => commentsEnv(deps)
   return {
     'specs.comments.listThreads': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource, guests: true },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
@@ -1031,7 +1043,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.createThread': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: sharedDocumentResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1042,7 +1054,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.reply': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1053,7 +1065,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.edit': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1062,7 +1074,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.delete': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: commentResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
@@ -1071,7 +1083,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.resolve': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -1082,7 +1094,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.reopen': {
-      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only', guests: true },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
@@ -1093,7 +1105,7 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.comments.markRead': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: threadResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: threadResource, guests: true },
       // a write of the caller's own row: the state-changing bound
       rateLimit: WRITES,
       audit: { none: 'marks a thread read for the caller only (its unread dot); nothing anyone else sees changes' },

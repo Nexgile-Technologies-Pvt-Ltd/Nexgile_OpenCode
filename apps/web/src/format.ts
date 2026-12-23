@@ -75,6 +75,12 @@ export function browserTimeZone(): string | null {
   return localTimeZone()
 }
 
+/** The time zones to choose from, by their current names and in their order; `selected` is always one of them. */
+export function timeZones(selected: string): string[] {
+  const known = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone').map(currentZoneName) : []
+  return [...new Set(['UTC', selected, ...known])].sort()
+}
+
 /** A time from the server (ISO string or epoch milliseconds) or the browser, or null when it does not parse. */
 function toDate(d: Date | number | string): Date | null {
   const at = d instanceof Date ? d.getTime() : typeof d === 'number' ? d : Date.parse(d)
@@ -176,9 +182,9 @@ export function formatBytes(bytes: number, options: Pick<FormatOptions, 'locale'
   return numberFormat(options.locale ?? activeLanguage(), { style: 'unit', unit: BYTE_UNITS[i], unitDisplay: 'short', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(bytes / 1024 ** i)
 }
 
-/** Names joined as the person's language joins a list: "Acme, Globex and Initech". */
-export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle } = {}): string {
-  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: 'conjunction' }).format(items)
+/** Names joined as the person's language joins a list: "Acme, Globex and Initech" (`disjunction`: "… or Initech"). */
+export function formatList(items: readonly string[], options: Pick<FormatOptions, 'locale'> & { style?: Intl.ListFormatStyle; type?: 'conjunction' | 'disjunction' } = {}): string {
+  return listFormat(options.locale ?? activeLanguage(), { style: options.style ?? 'long', type: options.type ?? 'conjunction' }).format(items)
 }
 
 /** The name of the language `code` in the person's language ("German" for `de`); the code where `Intl` has no name. */

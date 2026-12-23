@@ -19,7 +19,7 @@
  *   an opaque origin that cannot read a cookie or reach the page, whose scripts, handlers, forms and links do nothing.
  *   A refused preview says why (turned off, too large) with the download, a failed one offers Try again; a Viewer
  *   previews too. Axe with every preview open.
- * - DRD-1: a scanned PDF becomes Ready with "No text was found", in words, for a Viewer too; its details open and close
+ * - DRD-1: a PDF without a letter becomes Ready with "No text was found", in words, for a Viewer too; its details open and close
  *   with the keyboard; a PDF with text says nothing. Axe with the details open, at 320 px too.
  * - DRD-2: Word files with open changes, comments and struck-through text say so with their number; search shows both
  *   texts of a change, marked, and a page header.
@@ -44,8 +44,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { signedInRequestContext } from '../support/people.ts'
+import { platformClient } from '../support/platform.ts'
 import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
+import { pdfFile, type PdfPage } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
@@ -407,19 +410,25 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
   await page.goto(knowledgePath(team.orgSlug, project.key))
   await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
 
-  await page.locator('[data-knowledge-file-input]').setInputFiles([join(FIXTURES, 'scan-2-pages.pdf'), join(FIXTURES, 'one-line-10-pages.pdf'), join(FIXTURES, 'rate-limits.pdf')])
-  await Promise.all(['scan-2-pages.pdf', 'one-line-10-pages.pdf', 'rate-limits.pdf'].map((name) => readyWithin(page, name)))
+  // pages with lines on them and no letter, which text recognition leaves without text too (DRD-5), and a cover before empty pages
+  const pdf = (name: string, pages: PdfPage[]) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(pdfFile(pages)) })
+  await page.locator('[data-knowledge-file-input]').setInputFiles([
+    pdf('drawings.pdf', [{ drawn: true }, { drawn: true }]),
+    pdf('cover-only.pdf', [{ lines: ['The signed pages follow'] }, ...Array.from({ length: 9 }, () => ({}))]),
+    { name: 'rate-limits.pdf', mimeType: 'application/pdf', buffer: readFileSync(join(FIXTURES, 'rate-limits.pdf')) },
+  ])
+  await Promise.all(['drawings.pdf', 'cover-only.pdf', 'rate-limits.pdf'].map((name) => readyWithin(page, name)))
 
-  const scan = row(page, 'scan-2-pages.pdf')
+  const scan = row(page, 'drawings.pdf')
   await expect(scan.locator('[data-knowledge-reading-note="no_text"]')).toContainText('No text was found in this file. It may be a scan.')
-  await expect(row(page, 'one-line-10-pages.pdf').locator('[data-knowledge-reading-note="little_text"]')).toContainText('very little text for its number of pages')
+  await expect(row(page, 'cover-only.pdf').locator('[data-knowledge-reading-note="little_text"]')).toContainText('very little text for its number of pages')
   await expect(row(page, 'rate-limits.pdf').locator('[data-knowledge-reading]')).toHaveCount(0)
 
   // the details, by the keyboard alone
-  const toggle = scan.getByRole('button', { name: 'Show what was found in scan-2-pages.pdf' })
+  const toggle = scan.getByRole('button', { name: 'Show what was found in drawings.pdf' })
   await toggle.focus()
   await page.keyboard.press('Enter')
-  const details = scan.getByRole('list', { name: 'What was found in scan-2-pages.pdf' })
+  const details = scan.getByRole('list', { name: 'What was found in drawings.pdf' })
   await expect(details.getByRole('listitem')).toHaveCount(1)
   await expect(details).toContainText('Upload a version with real text')
   await expectNoSeriousViolations(page)
@@ -428,15 +437,15 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(page)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await scan.getByRole('button', { name: 'Hide what was found in scan-2-pages.pdf' }).press('Enter')
+  await scan.getByRole('button', { name: 'Hide what was found in drawings.pdf' }).press('Enter')
   await expect(details).toHaveCount(0)
 
   // the note stays after a reload, and a Viewer reads the same words
   await page.reload()
-  await expect(row(page, 'scan-2-pages.pdf').locator('[data-knowledge-reading-note]')).toBeVisible()
+  await expect(row(page, 'drawings.pdf').locator('[data-knowledge-reading-note]')).toBeVisible()
   const viewer = team.people[VIEWER]!.page
   await viewer.goto(knowledgePath(team.orgSlug, project.key))
-  await expect(row(viewer, 'scan-2-pages.pdf').locator('[data-knowledge-reading-note]')).toContainText('No text was found in this file. It may be a scan.')
+  await expect(row(viewer, 'drawings.pdf').locator('[data-knowledge-reading-note]')).toContainText('No text was found in this file. It may be a scan.')
   await expect(viewer.locator('[data-knowledge-choose]')).toHaveCount(0)
 })
 
@@ -514,8 +523,11 @@ test('SRC-1: documents a script pushed show their source and open their original
   const project = await createProject(team, { name: 'Pushed', key: 'PSH' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
 
-  // the script: a token, no session
-  const { token } = await clientOf(team).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'Nightly push', scopes: ['knowledge:write'], expiresInDays: 30 } })
+  // the script: a token, no session. Making one needs a sign-in within 15 minutes, and the run's cached one can be older (#820)
+  const owner = await signedInRequestContext(team.owner.email)
+  const { token } = await platformClient(owner.request)
+    .call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'Nightly push', scopes: ['knowledge:write'], expiresInDays: 30 } })
+    .finally(() => owner.request.dispose())
   const api = async (method: string, path: string, body?: unknown) => {
     const res = await fetch(`${stack.web}/api/v1/orgs/${team.orgId}${path}`, {
       method,
@@ -552,7 +564,7 @@ test('SRC-1: documents a script pushed show their source and open their original
   const leave = row(page, 'leave.md')
   await expect(leave.locator('[data-knowledge-source-from]')).toHaveText(/^From Company handbook, changed there on Dec 1, 2026/)
   await expect(leave.locator('[data-knowledge-source-managed]')).toHaveText('Its name and content come from there. To rename or replace it, change the original.')
-  await expect(page.locator('[data-knowledge-source-withdrawn]')).toHaveCount(0)
+  await expect(page.locator('[data-knowledge-withdrawn]')).toHaveCount(0)
 
   // Open the original, by the keyboard: a new tab, which learns nothing about where the person came from
   requestGuard.allow('https://docs.example.test')
@@ -567,17 +579,19 @@ test('SRC-1: documents a script pushed show their source and open their original
   expect([original.url(), referer, await original.evaluate(() => [document.referrer, window.opener])]).toEqual(['https://docs.example.test/handbook/leave', undefined, ['', null]])
   await original.close()
 
-  // the next full run does not name two of them
+  // the next full run does not name two of them (TRC-3: since when, and why)
+  const gone = /^Withdrawn on \w+ \d{1,2}, \d{4}$/
   await api('POST', `/knowledge-sources/${source.id}/seen`, { externalIds: ['travel'] })
   await reloadShown(page, team, leave)
-  await expect(leave.locator('[data-knowledge-source-withdrawn]')).toHaveText('No longer at the source')
-  await expect(row(page, 'travel.md').locator('[data-knowledge-source-withdrawn]')).toHaveCount(0)
+  await expect(leave.locator('[data-knowledge-withdrawn]')).toHaveText(gone)
+  await expect(leave.locator('[data-knowledge-withdrawn-reason]')).toHaveText('Its source no longer has it.')
+  await expect(row(page, 'travel.md').locator('[data-knowledge-withdrawn]')).toHaveCount(0)
   await leave.locator('[data-knowledge-preview-toggle]').click()
   await expect(leave).toContainText('The quillwort rule of leave.')
   await search(page, 'quillwort leave')
   const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'leave.md' })
   await expect(hit.locator('[data-knowledge-hit-source]')).toContainText('From Company handbook')
-  await expect(hit.locator('[data-knowledge-hit-source]')).toContainText('No longer at the source')
+  await expect(hit.locator('[data-knowledge-hit-source] [data-knowledge-withdrawn]')).toHaveText(gone)
   await expect(hit.locator('[data-knowledge-original]')).toHaveAttribute('href', 'https://docs.example.test/handbook/leave')
 
   // the file is not replaced by hand, and the page says why
@@ -592,7 +606,7 @@ test('SRC-1: documents a script pushed show their source and open their original
 
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, knowledgePath(team.orgSlug, project.key), row(viewer, 'leave.md'))
-  await expect(row(viewer, 'leave.md').locator('[data-knowledge-source]')).toContainText('No longer at the source')
+  await expect(row(viewer, 'leave.md').locator('[data-knowledge-withdrawn]')).toHaveText(gone)
   await expect(row(viewer, 'travel.md').locator('[data-knowledge-original]')).toBeVisible()
   await expect(viewer.locator('[data-knowledge-source-managed]')).toHaveCount(0)
 })

@@ -10,7 +10,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { createElement } from 'react'
 import { render } from '../../specs/__tests__/fixtures'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
-import { gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
+import { gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
 
 const words = en as Record<string, string>
 
@@ -78,13 +78,27 @@ describe('what an installation is', () => {
     expect(installationTypeKey({ provider: 'github', accountType: 'Organization' })).toBe('web.settings.git.type.githubOrganization')
     expect(installationTypeKey({ provider: 'github', accountType: 'User' })).toBe('web.settings.git.type.githubUser')
     expect(installationTypeKey({ provider: 'gitlab', accountType: 'group' })).toBe('web.settings.git.type.gitlab')
+    expect(installationTypeKey({ provider: 'azure_devops', accountType: 'organisation' })).toBe('web.settings.git.type.azureDevOps')
     expect(installationTypeKey({ provider: 'generic', accountType: 'host' })).toBe('web.settings.git.type.generic')
     expect(selectionKey('all')).toBe('web.settings.git.selection.all')
     expect(selectionKey('selected')).toBe('web.settings.git.selection.selected')
     expect(selectionKey(null)).toBeNull()
-    for (const key of ['web.settings.git.type.githubOrganization', 'web.settings.git.type.githubUser', 'web.settings.git.type.gitlab', 'web.settings.git.type.generic', 'web.settings.git.selection.all', 'web.settings.git.selection.selected']) {
+    // RPO-4: how much of Bitbucket is connected
+    expect(['workspace', 'project', 'repository'].map(accountType => words[installationTypeKey({ provider: 'bitbucket', accountType })])).toEqual(['Bitbucket workspace', 'Bitbucket project', 'Bitbucket repository'])
+    for (const key of ['web.settings.git.type.githubOrganization', 'web.settings.git.type.githubUser', 'web.settings.git.type.gitlab', 'web.settings.git.type.azureDevOps', 'web.settings.git.type.generic', 'web.settings.git.selection.all', 'web.settings.git.selection.selected']) {
       expect(words[key], key).toBeString()
     }
+  })
+})
+
+describe('what is left to do at the host after a removal', () => {
+  test('uninstall the App, revoke the token, or take the application out of the Azure DevOps organisation', () => {
+    const connection = (signIn: 'token' | 'client_secret' | 'certificate') => ({ signIn }) as NonNullable<Parameters<typeof removedLinkKey>[0]['connection']>
+    expect(removedLinkKey({ provider: 'github', connection: null })).toBe('web.settings.git.uninstallLink')
+    expect(removedLinkKey({ provider: 'gitlab', connection: connection('token') })).toBe('web.settings.git.revokeTokenLink')
+    for (const provider of ['azure_devops', 'bitbucket'] as const) expect(removedLinkKey({ provider, connection: connection('token') })).toBe('web.settings.git.revokeTokenLink')
+    for (const signIn of ['client_secret', 'certificate'] as const) expect(removedLinkKey({ provider: 'azure_devops', connection: connection(signIn) })).toBe('web.settings.git.azure.removeUserLink')
+    for (const key of ['uninstallLink', 'revokeTokenLink', 'azure.removeUserLink']) expect(words[`web.settings.git.${key}`], key).toBeString()
   })
 })
 
@@ -93,10 +107,10 @@ describe('RPO-2.1: what works with a GitLab connection', () => {
     Object.fromEntries(gitlabFunctions({ scopes: ['read_api', 'read_repository'], webhook: false, credentialState: 'valid', ...o }).map(f => [f.key.split('.').at(-1)!, f.scope ? `${f.state} ${f.scope}` : f.state]))
 
   test('each function by the scopes of the token and the webhook, naming the scope that is missing', () => {
-    expect(states({})).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', export: 'scope api', drift: 'both api' })
-    expect(states({ scopes: ['api', 'read_repository', 'write_repository'], webhook: true })).toEqual({ clone: 'works', push: 'works', code: 'works', export: 'works', drift: 'works' })
-    expect(states({ scopes: ['api'] })).toEqual({ clone: 'works', push: 'works', code: 'works', export: 'works', drift: 'webhook' })
-    expect(states({ scopes: ['read_repository'], webhook: true })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'scope read_api', export: 'scope api', drift: 'scope api' })
+    expect(states({})).toEqual({ clone: 'works', push: 'scope write_repository', code: 'works', pushes: 'later', export: 'scope api', drift: 'both api' })
+    expect(states({ scopes: ['api', 'read_repository', 'write_repository'], webhook: true })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', export: 'works', drift: 'works' })
+    expect(states({ scopes: ['api'] })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', export: 'works', drift: 'webhook' })
+    expect(states({ scopes: ['read_repository'], webhook: true })).toEqual({ clone: 'works', push: 'scope write_repository', code: 'scope read_api', pushes: 'scope read_api', export: 'scope api', drift: 'scope api' })
     // no list of scopes from an old GitLab: nothing is claimed to work
     expect(Object.values(states({ scopes: [] }))).not.toContain('works')
   })
@@ -106,11 +120,13 @@ describe('RPO-2.1: what works with a GitLab connection', () => {
   })
 
   test('the list says each in words, with a mark that is not the only sign', () => {
-    const html = render(createElement(ConnectionFunctions, { connection: { scopes: ['read_api', 'read_repository'], webhook: false, credentialState: 'valid' } }))
+    const html = render(createElement(ConnectionFunctions, { provider: 'gitlab', connection: { scopes: ['read_api', 'read_repository'], canPush: false, webhook: false, credentialState: 'valid' } }))
     expect(html).toContain('What works with this token')
     expect(html).toContain('Needs a token with the scope api')
     expect(html).toContain('Needs the webhook and a token with the scope api')
     expect(html.match(/data-state="works"/g)).toHaveLength(2)
+    // RPO-2.2: a push without the webhook
+    expect(html).toContain('Works within 15 minutes, for the default branch. With the webhook: at once, and for every branch')
     expect(html).not.toContain('{{')
     expect(html).not.toContain('GitHub')
   })

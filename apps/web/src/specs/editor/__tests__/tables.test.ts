@@ -1,5 +1,5 @@
 /**
- * EDT-4's tables on the page: each table's box as the keyboard reaches it (`markTableRegion`), and what the table menu
+ * EDT-4's tables on the page: each table's box as the keyboard reaches it (`markScrollRegion`), and what the table menu
  * offers for a state (`tableMenuState`, without an editor area: the browser test places it). The editing itself is
  * tested in `@nexgile/spec-editor` (tables.test.ts) and in the browser (specs-tables.e2e.ts).
  */
@@ -8,7 +8,7 @@ import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
 import { parseSpecMarkdown, setColumnAlign, specSchema, TABLE_COMMANDS, type TableCommandId } from '@nexgile/spec-editor'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { markTableRegion } from '../extensions'
+import { markScrollRegion } from '../extensions'
 import { TABLE_ACTION_LABELS, TABLE_MENU_GROUPS, tableMenuState, tablePosAt } from '../tables/TableMenu'
 
 const messages = LOCALE_REGISTRY.en.messages as Record<string, string>
@@ -34,25 +34,25 @@ function fakeElement() {
 describe("a table's box", () => {
   test('while editing it says it is editable (the caret reaches every cell and the box scrolls to it), with no tab stop of its own', () => {
     const { element, attributes } = fakeElement()
-    markTableRegion(element, true, 'Table')
+    markScrollRegion(element, true, 'Table')
     expect(Object.fromEntries(attributes)).toEqual({ contenteditable: 'true' })
   })
 
   test('read-only it is a region named by the label, in the tab order, so the arrow keys scroll it', () => {
     const { element, attributes } = fakeElement()
-    markTableRegion(element, false, 'Table')
+    markScrollRegion(element, false, 'Table')
     expect(Object.fromEntries(attributes)).toEqual({ tabindex: '0', role: 'region', 'aria-label': 'Table' })
   })
 
   test('changes back and forth when the editor does, and writes nothing that is already there', () => {
     const { element, attributes, writes } = fakeElement()
-    markTableRegion(element, false, 'Table')
-    markTableRegion(element, true, 'Table')
+    markScrollRegion(element, false, 'Table')
+    markScrollRegion(element, true, 'Table')
     expect(Object.fromEntries(attributes)).toEqual({ contenteditable: 'true' })
-    markTableRegion(element, false, 'Table')
+    markScrollRegion(element, false, 'Table')
     expect(Object.fromEntries(attributes)).toEqual({ tabindex: '0', role: 'region', 'aria-label': 'Table' })
     writes.length = 0
-    markTableRegion(element, false, 'Table')
+    markScrollRegion(element, false, 'Table')
     expect(writes).toEqual([])
   })
 

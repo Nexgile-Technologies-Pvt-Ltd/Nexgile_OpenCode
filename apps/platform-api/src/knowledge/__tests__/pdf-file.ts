@@ -2,6 +2,8 @@
 
 export interface PdfPage {
   lines?: string[]
+  /** A drawing on it: without lines, the page is one that text recognition reads. */
+  drawn?: boolean
   /** The page's own /Rotate, clockwise. */
   rotate?: 0 | 90 | 180 | 270
   /** The lines are drawn turned by this much, as a sheet put wrongly into a scanner. */
@@ -23,10 +25,10 @@ const TURNS: Record<number, (w: number, h: number) => string> = {
 export function pdfFile(pages: readonly PdfPage[]): Uint8Array {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>']
   const kids: string[] = []
-  for (const { lines = [], rotate = 0, turned = 0, width = 595, height = 842, damaged = false } of pages) {
+  for (const { lines = [], drawn = false, rotate = 0, turned = 0, width = 595, height = 842, damaged = false } of pages) {
     const flat = turned % 180 === 0 ? height : width
     const text = lines.map((line) => `(${line.replace(/[()\\]/g, '\\$&')}) Tj T*`).join(' ')
-    const content = `q ${TURNS[turned]!(width, height)} cm BT /F 14 Tf 60 ${flat - 90} Td 20 TL ${text} ET Q`
+    const content = `q ${TURNS[turned]!(width, height)} cm BT /F 14 Tf 60 ${flat - 90} Td 20 TL ${text} ET${drawn ? ' 60 60 200 120 re S' : ''} Q`
     objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
     const stream = objects.length
     objects.push(damaged ? '(not a page)' : `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Rotate ${rotate} /Resources << /Font << /F 3 0 R >> >> /Contents ${stream} 0 R >>`)

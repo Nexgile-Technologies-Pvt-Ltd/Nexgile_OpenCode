@@ -45,6 +45,12 @@ export function detailStrings(error: unknown, key: string): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : []
 }
 
+/** All of the details, as the server sent them; none when there are none. */
+export function detailsOf(error: unknown): Record<string, unknown> {
+  const details = asError(error).details
+  return details && typeof details === 'object' ? (details as Record<string, unknown>) : {}
+}
+
 export function requestIdOf(error: unknown): string | undefined {
   const id = asError(error).requestId
   return typeof id === 'string' && id ? id : undefined

@@ -1,7 +1,9 @@
 /**
  * Reports what only this runner can see of a repository's files to platform-api (CIX-5,
- * `POST /internal/v1/runner/code-index`): the files whose content says that they are generated or no text. platform-api
- * counts a repository's files from GitHub's list and leaves out the same ones.
+ * `POST /internal/v1/runner/code-index`): the files whose content says that they are generated, no text, no
+ * template (`.vm`), or the pointer of a large file (RPO-11). platform-api
+ * counts a repository's files from GitHub's list and leaves out the same ones. RPO-6: of a repository with more files
+ * than the index has room for, also how often each folder changed in the last year (`changes`).
  *
  * The newest report of each repository is sent after the index job that made it. One that could not be sent is kept and
  * tried again after the next job or sync; an answer of 4xx (the repository is no longer the workspace's) drops it. A
@@ -27,6 +29,9 @@ export interface CodeIndexReporter {
   flush(): Promise<void>
 }
 
+/** At most this much of a body is for the folders' changes. */
+const CHANGES_BYTES = 200_000
+
 /** The request of a report: the rows for the most files first, as many as fit. */
 export function reportBody(repositoryId: string, read: CodeIndexContentRead): CodeIndexContentReport {
   let bytes = 0
@@ -39,7 +44,20 @@ export function reportBody(repositoryId: string, read: CodeIndexContentRead): Co
     bytes += Buffer.byteLength(row) + 4
     return true
   }).slice(0, CODE_INDEX_REPORT_LIMITS.rows)
-  return { repositoryId, commit: read.commit, generated: fit(read.report.generated), binary: fit(read.report.binary), tooLarge: fit(read.report.too_large), cut }
+  // The changes first, in a part of their own: a repository this large may well have rows for the whole body
+  const changes = (read.changes ?? []).slice(0, CODE_INDEX_REPORT_LIMITS.changes).filter(({ folder }) => {
+    if (folder.length > CODE_INDEX_REPORT_LIMITS.pathChars || bytes + folder.length * 3 > CHANGES_BYTES) return false
+    // the other half of a row: `{"folder":"","changes":12345},`
+    bytes += Buffer.byteLength(folder) + 32
+    return true
+  })
+  const generated = fit(read.report.generated)
+  const binary = fit(read.report.binary)
+  const tooLarge = fit(read.report.too_large)
+  const unknownType = fit(read.report.unknown_type)
+  const pointers = fit(read.report.pointer)
+  const damaged = fit(read.report.damaged)
+  return { repositoryId, commit: read.commit, generated, binary, tooLarge, ...(unknownType.length > 0 ? { unknownType } : {}), ...(pointers.length > 0 ? { pointers } : {}), ...(damaged.length > 0 ? { damaged } : {}), ...(changes.length > 0 ? { changes } : {}), cut }
 }
 
 export function createCodeIndexReporter(opts: CodeIndexReporterOptions): CodeIndexReporter {

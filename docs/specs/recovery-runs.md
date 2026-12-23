@@ -1,0 +1,211 @@
+# Long recovery runs
+
+The agent writes the documents of a product that has none from its code ([reverse-engineering.md](reverse-engineering.md)):
+in the chat, one area at a time, with you beside it. A product with thousands of files takes many such areas. A **long
+recovery run** (RPO-7) plans all of them at once, with what they may cost, so that the agent can work through them without
+somebody who says "continue". Nothing it makes becomes part of your documents by itself: everything is a proposal that a
+person accepts.
+
+You find it on the project's **Design** page, under the code coverage, or when you ask the agent for the documents of a large
+product: when 500 files or more have none, it offers a long run before it starts on one area.
+
+## Who
+
+| | |
+| --- | --- |
+| Reads runs and their areas | everyone who reads the project's documents |
+| Plans a run, starts, pauses, continues and stops it, changes its areas | Editors and above |
+| Says what a run may cost | the project's owners and admins |
+| Opens the chat of an area and creates what it proposed | the person the agent worked for, while they may edit the project |
+
+A project has **one run at a time** that has not ended.
+
+## The plan
+
+The plan is made from the head of each connected repository's default branch, with the rules of the
+[code coverage](design-documents.md#code-coverage): what counts as code there is planned here, and the numbers are the same.
+A run reads the code of today: the code of a release is asked about in a chat
+([Ask about the code of a release](releases.md#ask-about-the-code-of-a-release)).
+Every code file is in **exactly one area**, or the plan says why it is in none:
+
+| Left out because | |
+| --- | --- |
+| it is a test | tests and what belongs to them: folders such as `tests/` and `__tests__/`, names such as `invoice.test.ts` and `InvoiceTest.java`. `withTests` plans them too |
+| a document describes it | a code link of a live document names the file or a folder above it. `withCovered` plans them again |
+| the plan is full | a run has at most 2,000 areas; make them larger, or run some repositories first |
+
+For each reason the plan names the ten folders with the most of these files. A repository that cannot be read is in the plan
+with the reason and without areas; only when none can be read, the run fails. While a host still lists the files of a large
+repository, the plan waits for it. An imported database is planned like any other repository.
+
+**An area** is a folder with everything below it, with at most as many files as you choose (100; 20 to 300). A larger folder is
+divided into its folders and its own files. Small neighbours are put together, because an area costs something however few
+files it has. An area has the name of its largest folder until you give it another one.
+
+When a repository has a `CODEOWNERS` file, the plan follows it as far as possible: folders of different owners become different
+areas, and each area says whose code it is ([code-owners.md](code-owners.md#the-areas-of-a-run)). The agent gets no name from it.
+
+You can change the plan as long as an area **has not started**, also while the run is going on: its name, its place in the
+order, leave it out (with a reason) or take it back, divide it between its folders, or put two areas of one repository
+together (at most 300 files). Dividing and putting together never lose a file. An area that failed can be taken back; its
+tries are then counted again. If somebody else changed the area meanwhile, you are told so and nothing is written.
+
+## What it costs
+
+A run starts only when an owner or admin of the project has said what it may cost: 1 to 10,000 US dollars. The amount can be
+changed while the run goes on, but not to less than what is spent.
+
+The estimate is a range for the whole run, with what is spent in it, and says what it rests on:
+
+- **assumed**, until three areas have ended: 0.01 to 0.05 US dollars a file, and at least 0.10 to 0.50 an area;
+- **measured** after that: what a file cost in the areas that ended, tries that failed included. The range is wide when
+  the areas differ much from each other and becomes narrower with each one that ends.
+
+## States
+
+| State | |
+| --- | --- |
+| planning | the areas are being listed |
+| planned | the plan is there; nobody started the run |
+| running | |
+| paused | by a person, or by the run itself ([below](#when-it-pauses-by-itself)) |
+| done, stopped, failed | ended |
+
+An area waits, is worked on, is done, failed, or is left out. When a run has ended, each area that is done says **how many of
+its files changed** since the run read them: changed, new or gone. Nothing is said when the host cannot tell.
+
+## How the agent works on it
+
+**Nobody has to say "continue".** The areas are worked on in the order of the plan, at most two at the same time and each of those
+in another repository. For each area the agent has a chat of its own and follows the skill *Reverse engineering* (your project's
+copy when it has one): it writes the features of the area and a design for each, and asks at the end what the code does not say.
+It asks for no scope and writes no product document, no overview and no report.
+
+- **It reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
+  from other folders, whatever the agent asks for; it has no terminal and no web. What the area calls elsewhere it names as the
+  code names it, and says that it did not read it.
+- **It works for the person who started the run**, with their rights. Another person who has the run go on after a pause takes that
+  over. Each proposal waits in the chat of its area until that person creates it; the chats are not in the list of your chats.
+- **Areas know of each other by one list only:** names and titles of the features that the project has and that other areas proposed.
+  The agent gets it marked as data. It never sees what another area answered or wrote.
+- **A name and a title are used once in a run.** When two areas find "Invoice", the first one has it, and the other is told so and
+  writes only what it adds, under that feature. Two workers at the same moment change nothing about that.
+- **At the end**, one more answer reads the list and names the features of different areas that are the same under two names
+  ("Invoices" and "Billing documents"). Those pairs are a proposal (`merges` of the run); nothing is put together by itself.
+
+An answer may take 15 minutes. One that runs out of time after it proposed something goes on in the same chat, while money for
+the area is left.
+
+### When something fails
+
+An area is **tried three times**, each time after the areas that still wait. Then it has failed, with the reason, and the run goes on
+with the others: `turn_failed` (the model or the workspace answered with an error), `timeout`, `cost_limit`, `lost` (the service was
+started again in the middle), `no_documents` (it proposed nothing), `tools_unreachable`, `repository_removed` (the repository is
+no longer connected). What an earlier try proposed stays, and the next one is told of it.
+
+After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
+started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more
+(3 minutes).
+
+### What counts as spent
+
+The cost of every answer, as its workspace reports it, those that failed included. When a workspace is gone and cannot say, the
+limit of that answer counts. An area may cost 5 US dollars for each try (`SPECS_RECOVERY_AREA_MAX_COST_USD`), and what is being
+worked on counts with its limit, so a run never spends **more than its budget and one area's limit**.
+
+A model whose price Nexgile does not know, such as one on a server of your own, is reported as 0 US dollars. The budget and the
+limits then hold nothing back, only the time and the tries of an area do.
+
+All long runs of an organisation together may cost 25 US dollars in a day, UTC (`SPECS_RECOVERY_ORG_DAILY_COST_USD`). That is apart
+from the daily limit of the agent's other work, and no run takes away from anybody's questions of the day. With
+[Nexgile's own model](../cloud/organisation-ai.md#nexgiles-model) its limit of the day and of the plan hold for both together.
+
+### When it pauses by itself
+
+| | |
+| --- | --- |
+| `budget` | the budget has no room for another area. Raise it, then have the run go on |
+| `daily_limit` | the limit of the day is reached. It goes on the next day by itself |
+| `failures` | five tries failed one after another. Look at the reasons, then have it go on |
+| `agent_unavailable` | the agent cannot work: no AI connection, the person it works for may no longer edit, the agent or its tools are turned off. What it worked on is stopped |
+
+Pausing starts nothing more at once, and lets what is being worked on end. Stopping ends that too, within 30 seconds; what was
+proposed until then stays in its chats.
+
+## The page
+
+`/o/<organisation>/specs/<KEY>/recovery` shows the run that goes on, or the last one; `?run=<id>` another one. It is read again every
+five seconds while the agent works, and as soon as something happens in the project, so nobody has to reload it. The areas are
+read again only when one of them changed.
+
+- **Where it is:** its state in a sentence, with what it waits for; how many areas and files are finished; what it cost of its budget.
+- **What the whole run will cost**, as a range. Before three areas are done that is a guess from the number of files; after
+  that it is worked out from what each file of the finished areas cost. The page says which of the two it is.
+- **The time that is left**, as a range, once three areas are done: from how long each file of them took, with at most two areas at
+  a time and one in each repository. When the limit of the day makes the run wait for another day, that is in it, and the page
+  says so. For a paused run the time counts from when it goes on.
+- **The areas** in their order, a hundred at a time, by state and by repository. **To look at** has those that ended with documents
+  that nobody created yet. An area that waits, failed or was left out can be renamed, moved, split, put together with another one of
+  its repository, left out with a reason, taken back in, or tried again.
+- **Whose code it is**, when a repository has a `CODEOWNERS` file: each area names its owners and who they are here, and the list
+  can be filtered by one of them or by "Nobody named". Above the areas an Editor says once who an owner is that is not known
+  yet; nobody is told of it ([code-owners.md](code-owners.md)).
+- **What is in no area:** for each repository, how many files and why.
+
+### Look through what an area proposed
+
+**Create all of this area** shows once what the area proposed, in the order in which it is created: a feature before the ones that go
+under it. Everything is ticked but what is there already and a feature that is the same as one of another area. One press creates
+what is ticked, one document after another. The words of the agent arrive in each as suggestions that somebody accepts, as always when you
+create a document from a chat. A name that is in use by now is named, and the others are created; another refusal ends it, and
+pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.
+
+Two areas can be created in any order. A feature that goes under one of an area that is created later is at the top until then, and
+moves under it when that one is created, unless somebody moved it meanwhile.
+
+A project has at most 200 features and 200 system designs ([limits.md](../cloud/limits.md)). The run does not stop at that; creating does,
+and the rest stays proposed.
+
+### When it is over
+
+The page is then a report: the areas that are done, failed and left out, the documents that were proposed and created, the questions,
+what it cost and how long it took, how many files changed since, and **the same under two names**: the features that the agent would put
+together, with the reason. Nothing is put together by itself.
+
+### Notifications
+
+The person the agent works for is told, in the app and by email as they [chose](../cloud/notifications.md):
+
+| | |
+| --- | --- |
+| areas are ready | documents to create or questions to answer; at most one an hour, by email only for who turns that on |
+| most of the budget is spent | at 80 %, once for each budget |
+| the run is paused | with the reason; the limit of the day only the first time |
+| the run ended | done, or stopped |
+
+Nobody is told of what they did themselves.
+
+## For programs
+
+Below `/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs`
+(`packages/platform-client/src/schemas/specs-recovery.ts`):
+
+| Route | |
+| --- | --- |
+| `GET /`, `POST /` | the newest 50 runs; plan a run (201, `Idempotency-Key`) |
+| `GET /:runId`, `GET /:runId/areas?state=&repositoryId=&after=&limit=` | one run; its areas in their order, at most 200 an answer |
+| `GET /:runId/areas/:areaId/documents` | what the area proposed, in the order to create it; each names the chat, the answer and the proposal to [apply](ask-the-agent.md) |
+| `PUT /:runId/budget` | what it may cost |
+| `POST /:runId/start`, `/pause`, `/continue`, `/stop` | |
+| `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | change an area; `version` is the one you read |
+
+An area says how many documents it proposed and questions it asked, what it cost, its tries, why the last one failed, and the chat
+(`chatId`) of the person the agent worked for (`chatOf`). `areasMark` of the run is another value whenever one of its areas changed.
+
+What does not fit the state is a 409 `conflict` with `details.reason`, one of `RECOVERY_REFUSALS`: `recovery_active` names
+the run that goes on. An area that changed meanwhile is a 409 `version_conflict`. Without an AI connection a run does not start (409
+`agent_not_ready`). Limits: [limits.md](../cloud/limits.md).
+
+With the kill switch `specs.recovery_runs` off, runs can be read and nothing can be changed, and a run that works pauses with
+`agent_unavailable` within a minute. Log lines and the audit log hold
+ids, codes and counts, never a path, a name or a reason.

@@ -2,6 +2,7 @@
  * A project's history, `/o/:orgSlug/specs/:projectKey/history` (SPC-06 step 6): every version of the documents the
  * person can read, newest first, grouped by day, narrowed by spec, document, person, kind and dates (`?documentId=`
  * from a document's History panel starts narrowed to it). Each row names its document and opens that version there.
+ * Admins and Owners take over the earlier history of many documents from a table here (JSY-5).
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +17,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectSpecs } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
+import { PastVersionTableButton } from '../past-versions/TableDialog'
 import { historyGroups, KIND_KEYS } from './history-model'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
 import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
@@ -34,6 +36,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const titleOf = useVersionTitle()
   const specs = useProjectSpecs(org.orgId, project.id, client).snapshot
   const [projectDocs, setProjectDocs] = useState<ReadonlyArray<{ id: string; name: string; title: string }>>([])
+  const [contracts, setContracts] = useState<Parameters<typeof timelineDocuments>[4]>([])
   const [members, setMembers] = useState<readonly SpecProjectMember[]>([])
   const [filters, setFilters] = useState<TimelineFilters>(() => filtersOfSearch(typeof window === 'undefined' ? '' : window.location.search))
   const [page, setPage] = useState<Page>({ status: 'loading' })
@@ -42,6 +45,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   useEffect(() => {
     let live = true
     client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((list) => live && setProjectDocs(list.items), () => undefined)
+    client.call('specs.contracts.ofProject', { params: { orgId: org.orgId, projectId: project.id } }).then((list) => live && setContracts(list.items), () => undefined)
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then((list) => live && setMembers(list.items), () => undefined)
     return () => {
       live = false
@@ -72,7 +76,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     }
   }
 
-  const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs), [org.slug, project.key, specs.items, projectDocs])
+  const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs, contracts), [org.slug, project.key, specs.items, projectDocs, contracts])
   const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
   const groups = page.status === 'ready' ? historyGroups(page.items) : []
   const set = (change: Partial<TimelineFilters>) => setFilters((f) => ({ ...f, ...change }))
@@ -82,7 +86,10 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="history">
       <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-project-history="">
-        <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
+          <PastVersionTableButton client={client} orgId={org.orgId} project={project} />
+        </div>
         <fieldset className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-border bg-raised p-3 sm:grid-cols-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_repeat(4,minmax(0,1fr))] [&>label]:min-w-0" data-history-filters="">
           <legend className="sr-only">{t('specs.versions.timeline.filters')}</legend>
           <label className="flex flex-col gap-1 text-label-sm">

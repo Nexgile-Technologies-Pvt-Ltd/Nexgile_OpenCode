@@ -16,6 +16,12 @@ takes longer is stopped (its thread is ended and a new one started), the call an
 `specs.checks.stopped` with the document ids, the size in bytes and the time (never the text). The alert fires when
 more than 10 runs are stopped in 15 minutes.
 
+The counter also counts the runs over a spec's API contracts (DSI-1, [api-contracts.md](../specs/api-contracts.md)):
+checks and comparisons of OpenAPI and AsyncAPI files of up to 2 MB, on two threads of their own, at most 10 s a run. A
+stopped one logs `specs.contracts.stopped` with the contract's id, and its call answers 503 (a check then says that the
+contract was not checked). Their kill switch is `specs.contracts`
+([kill-switches.md](kill-switches.md#specscontracts)); it stops new contracts and changes, not the reading of those there.
+
 What people feel: little. The Checks tab of the web app runs the same checks in the browser and still shows them; only
 the credential warnings (`SPEC_SECRET`), which the server adds, are missing for those documents. Agents that read the
 route (SAG-01, HND-01) get no checks for those documents until a run finishes.

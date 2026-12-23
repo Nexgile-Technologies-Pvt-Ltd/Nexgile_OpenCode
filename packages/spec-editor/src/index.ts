@@ -9,25 +9,30 @@
 export {
   SPEC_DOCUMENT_KINDS,
   KNOWLEDGE_DOCUMENT_MAX_BYTES,
+  MARKDOWN_DOCUMENT_KINDS,
   SPECS_MAX_DOCUMENT_BYTES,
   SpecDocTooLarge,
   assertSpecDocSize,
   documentByteLimit,
+  documentMaxBytes,
   isSpecDocumentKind,
   kindHasFrontMatter,
   kindHasLanguageOnly,
+  kindIsSource,
   utf8Length,
   type SpecDocumentKind,
 } from './kinds.ts'
 export { BLOCK_SUGGESTION_NODES, END_OF_DOCUMENT, MARK_ATTRS, MARK_ORDER, N, NODE_ATTRS, SOURCE_ATTRS, SOURCED_NODES, TASK_STATES, type MarkJSON, type NodeName, type SourceAttr, type TaskStateChar } from './nodes.ts'
 export { specEditorExtensions, specSchema } from './schema.ts'
 export { parseSpecMarkdown, roundTrip, serializeSpecDoc, serializeSpecDocWithLines, specDocMetaOf, splitSpecBlocks, type SpecDocMeta } from './codec.ts'
+export { isSourceDoc, lineChanges, sourceBlockText, sourceLines, type TextChange } from './source-text.ts'
 export { SpecSerializeError } from './serialize.ts'
 export { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
 export { blocksOfPastedMarkdown } from './paste.ts'
 export {
   NODE_USE,
+  PICTURE_CHARACTER,
   acceptedOffset,
   acceptedTree,
   documentTree,
@@ -36,7 +41,9 @@ export {
   inlineText,
   placeFingerprint,
   placeOfPosition,
+  placedTexts,
   textBlocks,
+  type PlacedText,
   type PlacedTextBlock,
   type TaskState,
   type TreeBlock,
@@ -91,6 +98,7 @@ export {
   isSuggestionMark,
   mayAddSuggestions,
   proposeBlockSuggestion,
+  proposeInsertions,
   proposeSuggestion,
   suggestionIdOf,
   suggestionIdsAt,

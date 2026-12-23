@@ -1,0 +1,401 @@
+/**
+ * SRC-19 (#922) against PostgreSQL: nothing of a removed file stays where nobody looks.
+ *
+ * - Every table that can hold words is in one list here: its words go with the file, are cleared, are listed in the
+ *   report, or it cannot hold any. A migration that adds a table fails this test until somebody says which.
+ * - A file with its words in every table of the first two kinds is removed: then no table of the database holds them, but
+ *   those the report names. Its stored objects are gone, and no row points at it.
+ * - Each query of the report reads every column of its tables that can hold a sentence. A new one fails here too.
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { KNOWLEDGE_REMOVAL_PLACE_KINDS, type KnowledgeRemovalPlaceKind } from '@nexgile/platform-client'
+import { DEFAULT_KNOWLEDGE_CONFIG } from '../../config.ts'
+import { processExtractor } from '../../extractor.ts'
+import { conversionPlaces, createIngestHandler } from '../../ingest.ts'
+import { MemoryConnector } from '../../__tests__/memory-connector.ts'
+import { A, clearSources, connected, connection, depsWith, files, log, MANY, now, openSyncWorld, P, project, sync, w } from '../../__tests__/sync-world.ts'
+import { lockKnowledge } from '../../files.ts'
+import { createRemovalHandler } from '../job.ts'
+import { QUALITY_TABLE, SCANS } from '../places.ts'
+import { removeFile } from '../remove.ts'
+import { getRemoval } from '../report.ts'
+
+setDefaultTimeout(120_000)
+
+beforeAll(() => openSyncWorld('kremovaltables'), 120_000)
+afterAll(async () => {
+  await w?.close()
+})
+
+/** The file's own rows: they are deleted with it. */
+const GOES = [
+  'knowledge_files',
+  'knowledge_versions',
+  'knowledge_version_texts',
+  'knowledge_chunks',
+  'knowledge_chunk_vectors',
+  'knowledge_parts',
+  'knowledge_pages',
+  'knowledge_picture_descriptions',
+  // what answers of the agent cite of it
+  'knowledge_passages',
+  // what an agent wrote of its chapters
+  'knowledge_chapters',
+  'knowledge_links',
+  'knowledge_fingerprints',
+  'knowledge_sync_items',
+  // its paragraph under a quote, before and after a change
+  'requirement_source_files',
+  // a file marked as Standards: its rules, and what the checks said of each
+  'design_standards',
+  'design_standard_rules',
+  'design_standard_results',
+  'objects',
+]
+
+/** What others quote of it: the row stays, its words go. */
+const CLEARED = ['requirement_sources', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes']
+
+/** Made from texts that the report reads: they change when a person changes those. */
+const FROM_REPORTED = [
+  'spec_search_chunks',
+  'spec_document_snapshots',
+  'spec_document_updates',
+  'spec_sync_states',
+  'spec_design_components',
+  'spec_imports',
+  // the exact words of a proposal that a person has not taken yet; they come from feedback, which the report reads
+  'theme_proposals',
+  // SRC-17: the title and the address of a page made from an approved spec, whose text the report reads
+  'published_pages',
+]
+
+/** Names and answers that go by themselves within days (removed-files.md names them). */
+const SHORT_LIVED = ['idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs']
+
+/** Tables that hold no sentence of a file, by what they hold instead. */
+const HOLDS_NONE: Record<string, string> = {
+  'who may do what, and how people sign in': `api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
+    oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
+    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists`,
+  'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
+    org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
+    tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
+    project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications spec_code_owner_people`,
+  'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
+  'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
+  'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
+    schema_migrations design_standard_checks drift_checks spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters test_counters spec_exports knowledge_removals knowledge_removal_places
+    knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals`,
+  'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
+    spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
+    feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
+  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks source_questions
+    recovery_documents recovery_jobs product_merge_sides feature_comparison_cells`,
+  'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
+  'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
+  'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
+  'what was measured of a system that runs, from a file of numbers that a person sends to the project': `measurement_imports measurement_series requirement_source_measurements`,
+  'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
+}
+const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))
+const REPORTED = [...new Set([...SCANS.flatMap((s) => s.tables), QUALITY_TABLE])]
+
+interface Column {
+  table: string
+  column: string
+  type: string
+}
+/** The columns that can hold words: text, JSON, bytes and lists of text. */
+async function wordColumns(): Promise<Column[]> {
+  return (await w.t.admin`
+    select c.table_name as "table", c.column_name as "column", case when c.data_type = 'ARRAY' then c.udt_name else c.data_type end as type
+    from information_schema.columns c join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
+    where c.table_schema = 'public' and (c.data_type in ('text', 'character varying', 'json', 'jsonb', 'bytea') or c.udt_name in ('_text', '_varchar'))
+    order by c.table_name, c.ordinal_position`) as Column[]
+}
+
+/** The tables that hold these words now, also in JSON, in a list or as bytes. */
+async function tablesWith(words: string): Promise<string[]> {
+  const out: string[] = []
+  const byTable = Map.groupBy(await wordColumns(), (c) => c.table)
+  for (const [table, columns] of byTable) {
+    const any = columns.map((c) => (c.type === 'bytea' ? `position(convert_to($1, 'UTF8') in "${c.column}") > 0` : `position(lower($1) in lower("${c.column}"::text)) > 0`)).join(' or ')
+    const [row] = (await w.t.admin.unsafe(`select exists (select 1 from "${table}" where ${any}) as there`, [words])) as Array<{ there: boolean }>
+    if (row!.there) out.push(table)
+  }
+  return out.sort()
+}
+
+test('every table that can hold words is in one of the lists, once', async () => {
+  const listed = [...GOES, ...CLEARED, ...REPORTED, ...FROM_REPORTED, ...SHORT_LIVED, ...NONE]
+  const tables = [...new Set((await wordColumns()).map((c) => c.table))]
+  // a new table: say above whether a removed file's words can be in it, and what happens to them (remove.ts, places.ts)
+  expect(tables.filter((t) => !listed.includes(t))).toEqual([])
+  expect(listed.filter((t) => !tables.includes(t) && t !== 'knowledge_fingerprints')).toEqual([])
+  // the quotes of sources, open points and histories are cleared, and what a person wrote beside them is read
+  const twice = listed.filter((t, i) => listed.indexOf(t) !== i)
+  expect(twice.sort()).toEqual(['open_point_sides', 'requirement_source_files', 'requirement_sources', 'spec_past_versions'])
+})
+
+const MARK = 'zanzibarfalke'
+const SENTENCE = `The ${MARK} contract ends on 30 June and no other customer may ever hear of its price.`
+const KEY = 'a'.repeat(64)
+
+describe('a file whose words stand everywhere', () => {
+  test('after its removal no table holds them, but those that the report names; its objects and every row about it are gone', async () => {
+    await clearSources()
+    const c = await connection()
+    const m = new MemoryConnector().put({ id: 'original-7', name: `${MARK} closure.md`, text: `# The ${MARK} deal\n\nVersion one: ${SENTENCE}`, url: `https://docs.example.test/${MARK}`, modifiedBy: `Ada ${MARK}` })
+    const source = await connected({ projectId: null, connectionId: c })
+    const deps = depsWith([m])
+    const ingest = createIngestHandler({ objects: w.deps.objects, extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }), config: DEFAULT_KNOWLEDGE_CONFIG, enabled: () => true, auditSink: w.deps.auditSink }, conversionPlaces(() => 1), { synced: true })
+    const convert = async (version: number) => {
+      const [f] = await files(source)
+      expect(await ingest({ fileId: f!.id, version }, { orgId: A, db: w.t.db, log: log.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now })).toBe('ready')
+      return f!.id
+    }
+    await sync(source, { deps, options: MANY })
+    await convert(1)
+    m.change('original-7', { text: `# The ${MARK} deal\n\nVersion two: ${SENTENCE}\n\nAnd a second paragraph of the ${MARK} deal.` })
+    await sync(source, { deps, options: MANY })
+    const file = await convert(2)
+
+    // the rest of the file's own rows, and what quotes it
+    const sql = w.t.admin
+    const org = A
+    await sql`insert into knowledge_pages (org_id, file_id, version, page, state, read_text, confidence) values (${org}, ${file}, 2, 1, 'read', ${SENTENCE}, 90)`
+    await sql`insert into knowledge_passages (id, org_id, file_id, version, heading_path, quote, key) values (gen_random_uuid(), ${org}, ${file}, 2, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY})`
+    await sql`insert into knowledge_chapters (org_id, file_id, reading, part_from, part_to, about) values (${org}, ${file}, 1, 0, 1, ${`About the ${MARK} deal.`})`
+    await sql`insert into knowledge_parts (org_id, file_id, version, part, total, markdown, facts) values (${org}, ${file}, 2, 9, 9, ${SENTENCE}, '{}') on conflict do nothing`
+    await sql`insert into knowledge_picture_descriptions (org_id, file_id, picture_key, state, by_agent, description) values (${org}, ${file}, ${'b'.repeat(32)}, 'confirmed', true, ${SENTENCE})`
+    await sql`insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding) select id, org_id, 'made-up', '{0.5}' from knowledge_chunks where file_id = ${file} limit 1`
+    await sql`insert into knowledge_fingerprints (file_id, org_id, version, hashes, bands) values (${file}, ${org}, 2, array_fill(1, array[128]), array_fill(1, array[64])) on conflict do nothing`
+    const run = ((await sql`select id from knowledge_sync_runs where source_id = ${source} limit 1`) as Array<{ id: string }>)[0]!.id
+    await sql`insert into knowledge_sync_items (org_id, source_id, external_id, run_id, action, state, item) values (${org}, ${source}, ${'original-7'}, ${run}, 'copy', 'skipped', ${{ name: `${MARK} closure.md` }}::jsonb)`
+    await sql`insert into knowledge_source_nodes (org_id, source_id, node_id, kind, name, url, listing) values (${org}, ${source}, ${'original-7'}, 'page', ${`${MARK} closure`}, ${`https://docs.example.test/${MARK}`}, ${run})`
+
+    const doc = Bun.randomUUIDv7()
+    const other = Bun.randomUUIDv7()
+    for (const [id, name, markdown] of [
+      [doc, 'pricing', `# Pricing\n\n${SENTENCE}`],
+      [other, 'quoting', '# Quoting\n\nNothing of it here.'],
+    ] as const)
+      await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${id}, ${org}, ${project}, 'steering', ${name}, ${name}, ${markdown}, ${KEY}, ${markdown.length})`
+    await sql`insert into knowledge_links (id, org_id, file_id, target_type, target_id) values (gen_random_uuid(), ${org}, ${file}, 'document', ${doc})`
+    const quoting = Bun.randomUUIDv7()
+    await sql`insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, source, file_id, file_version, label, heading_path, quote, quote_sha256, activated_at)
+      values (${quoting}, ${org}, ${project}, ${other}, '1.1', 'knowledge', 'person', ${file}, 2, ${`${MARK} closure.md`}, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY}, now())`
+    await sql`insert into requirement_source_files (source_id, org_id, project_id, file_id, passage, passage_key) values (${quoting}, ${org}, ${project}, ${file}, ${SENTENCE}, ${KEY})`
+    const point = Bun.randomUUIDv7()
+    await sql`insert into open_points (id, org_id, project_id, number, kind, state, title, source) values (${point}, ${org}, ${project}, 1, 'contradiction', 'open', 'Which date holds?', 'person')`
+    await sql`insert into open_point_sides (id, org_id, project_id, point_id, position, kind, file_id, file_version, label, heading_path, quote, quote_sha256) values (gen_random_uuid(), ${org}, ${project}, ${point}, 1, 'knowledge', ${file}, 2, ${`${MARK} closure.md`}, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY})`
+    await sql`insert into spec_past_versions (id, org_id, project_id, document_id, state, origin, taken_over_at, dated_on, quote, proof_file_id, proof_file_version, proof_file_name, proof_sha256, proof_url)
+      values (gen_random_uuid(), ${org}, ${project}, ${other}, 'taken_over', 'file', now(), '2024-01-01', ${SENTENCE}, ${file}, 2, ${`${MARK} closure.md`}, ${KEY}, ${`https://docs.example.test/${MARK}`})`
+    const list = Bun.randomUUIDv7()
+    await sql`insert into demand_lists (id, org_id, project_id, name, kind) values (${list}, ${org}, ${project}, 'Tender', 'tender')`
+    await sql`insert into demand_sections (id, org_id, list_id, edition, position, file_id, file_version, text_hash, chars, places, title, heading_path) values (gen_random_uuid(), ${org}, ${list}, 1, 0, ${file}, 2, ${KEY}, 10, 1, ${`The ${MARK} deal`}, ${`{"The ${MARK} deal"}`}::text[])`
+    const standard = Bun.randomUUIDv7()
+    const rule = Bun.randomUUIDv7()
+    await sql`insert into design_standards (id, org_id, file_id, created_at) values (${standard}, ${org}, ${file}, now())`
+    await sql`insert into design_standard_rules (id, org_id, standard_id, number, position, text, level, changed_at, created_at) values (${rule}, ${org}, ${standard}, '1', 0, ${SENTENCE}, 'must', now(), now())`
+
+    const before = await tablesWith(MARK)
+    // each table of the lists has the words now (or a row of the file, where it keeps no words)
+    const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'design_standards', 'design_standard_results']
+    expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
+    for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
+    const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
+    expect(keys.length).toBe(2)
+    for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).not.toBeNull()
+
+    const at = now()
+    const { removals } = await w.t.db.withOrg(A, async (tx) => {
+      await lockKnowledge(tx)
+      return removeFile(tx, { audit: w.deps.auditSink }, { userId: P.admin.userId }, file, { reason: 'legal' }, at)
+    })
+    expect(removals.map((r) => r.fileId)).toEqual([file])
+    expect(await createRemovalHandler({ objects: w.deps.objects })({}, { orgId: A, db: w.t.db, log: log.logger, now, signal: new AbortController().signal })).toEqual({ files: 1, places: 1 })
+
+    // what is left is the document, and the report names it
+    expect(await tablesWith(MARK)).toEqual(['spec_documents'])
+    const report = await w.t.db.withOrg(A, (tx) => getRemoval(tx, removals[0]!.id, P.admin.userId))
+    expect(report.removal).toMatchObject({ state: 'removed', placesState: 'known', versions: 2, quotesCleared: 3, reason: 'legal' })
+    expect(report.places).toMatchObject([{ kind: 'document', objectId: doc, title: 'pricing', current: true, gone: false }])
+    for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).toBeNull()
+
+    // no row points at the file, in any table with a key to it
+    const pointing = (await sql`
+      select k.conrelid::regclass::text as "table", a.attname as "column" from pg_constraint k join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any(k.conkey)
+      where k.contype = 'f' and k.confrelid = 'knowledge_files'::regclass and a.attname <> 'org_id' order by 1, 2`) as Array<{ table: string; column: string }>
+    expect(pointing.length).toBeGreaterThan(15)
+    for (const p of pointing) expect([p.table, p.column, Number(((await sql.unsafe(`select count(*)::int as n from ${p.table} where "${p.column}" = $1`, [file])) as Array<{ n: number }>)[0]!.n)]).toEqual([p.table, p.column, 0])
+    // and its id is in its removal, the logs of what happened and the finished jobs only
+    expect((await tablesWith(file)).filter((t) => !['audit_events', 'jobs', 'spec_activity', 'activity_events'].includes(t))).toEqual([])
+  })
+})
+
+describe('what the report reads', () => {
+  /** Columns that cannot hold 40 characters of a file: one word of ours, a name of a branch, an id, a digest, a cursor, an address. */
+  const NOT_READ: Record<string, string> = {
+    spec_documents: 'kind name markdown_sha256 lock sources_since_version design_scope export_path skill_source position repository_path authors_since_version agent_chats_since_version',
+    spec_document_versions: 'kind name state markdown_sha256 source authors sources agent_chats requirement_sources',
+    requirement_sources: 'anchor anchor_text kind url label heading_path quote_sha256 origin source source_ref wording_key confirm_note valid_seen_step valid_told_step',
+    requirement_source_files: 'passage_key state now_heading_path now_key now_quote',
+    spec_past_versions: 'state origin version_label author approved_by source_name proof_file_name proof_sha256 proof_url',
+    feature_rules: 'ref section heading text_key confirmed_key',
+    rule_checks: 'state wording_key evidence_key right_key',
+    rule_check_answers: 'state',
+    feature_recheck_items: 'verdict reason commits pairs state error rights',
+    feature_comparison_rows: 'result',
+    design_standard_exceptions: 'state',
+    spec_suggestions: 'source source_ref source_key kind after_sha256 status',
+    spec_comment_threads: 'status agent_rating rated_skill_ids',
+    spec_comments: 'source source_ref mentions',
+    specs: 'slug type workflow approval_policy approval_steps',
+    spec_phase_approvals: 'phase source step_id step_name contracts guest_domain signed_name',
+    spec_phase_reopens: 'phase source cause phases step_name',
+    spec_rule_changes: 'criterion_id action status source source_ref',
+    spec_agent_chats: 'context model_connection model_id',
+    spec_agent_chat_messages: 'role status model',
+    spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
+    automation_pending_calls: 'tool status',
+    agent_jobs: 'kind target source status base_versions runner_session_id model error_code base_commit',
+    work_items: 'status priority type requirement_ids blocked_source canceled_from task_ref order_key',
+    work_item_comments: 'source source_ref',
+    spec_work_item_shared_chats: '',
+    work_item_events: 'source field source_ref',
+    work_item_runs: 'base_branch source mode forced_waits status status_sync thread_id runner_project_id branch pr_url thread_state sync_key error_code error_message enabled_source_slugs',
+    work_item_status_proposals: 'proposed_status verdict base_commit state',
+    work_item_context_links: 'kind heading',
+    test_cases: 'status source source_ref',
+    test_comments: 'target_type source source_ref mentions',
+    test_case_events: 'source source_ref field',
+    test_executions: 'result recorded_source',
+    test_execution_events: 'source source_ref field',
+    test_runs: 'environment status',
+    test_agent_runs: 'status environment_url browser_environment execution_ids turn_evidence error_code',
+    test_bugs: 'status evidence_ids source source_ref',
+    test_bug_events: 'source source_ref field',
+    demands: 'number number_key text_key kind heading_path status pending change previous_number source',
+    demand_answers: 'state reopened_from',
+    demand_requirements: 'anchor status source',
+    requirement_scope: 'anchor importance effort_size cut_from',
+    control_proofs: 'kind url',
+    open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
+    open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
+    open_point_events: 'event source',
+    feedback_items: 'source submitter status',
+    feedback_quotes: '',
+    feedback_themes: 'status type priority',
+    feedback_theme_cases: 'state figures result',
+    feedback_theme_decisions: 'decision',
+    tracker_items: 'key type_id status_id type status category parent_key left_out digest state comments_out',
+    tracker_comments: 'author',
+    spec_terms: 'term_key language allowed avoid code_name state source',
+    spec_templates: 'template_type markdown_sha256',
+    parity_items: 'level old_ref old_digest old_gone state decision look_again',
+    parity_targets: 'ref digest gone',
+    parity_proposals: 'state features rules',
+    parity_events: 'kind',
+    parity_plans: 'new_feature_title old_project_name old_feature_title synced',
+    parity_steps: 'features records places_answer',
+    parity_run_rules: 'field condition groups',
+    parity_run_groups: 'field pattern key state again',
+    parity_closing_points: 'kind made_by proof_kind',
+    parity_closing_dates: 'kind made_by role',
+    product_merge_rows: 'choice side difference_rules difference_from',
+    product_merge_features: 'side risk',
+    cutover_plans: 'time_zone starts_at ends_at',
+    cutover_steps: 'kind owner_name deputy_name starts_at waits_for',
+    cutover_runs: 'kind outcome',
+    cutover_entries: 'kind open_steps',
+    spec_releases: 'kind state scope counts specs_root steering_root',
+    spec_release_records: 'section',
+    spec_release_documents: 'kind name position export_path spec_slug spec_type',
+    automations: 'restrictions accepted_restrictions paused_reason recommended_id',
+    spec_projects: 'key visibility settings drift_checks drift_conclusion_on_difference kind release_policy standards_kinds places_word scope_settings',
+    spec_design_categories: '',
+    repository_creations: 'template_name full_name host_group_id state',
+    handover_things: 'kind object_id state from_name',
+    library_skills: 'state target',
+    project_requests: 'to_project_name state',
+    urgent_fixes: 'origin pr_url pr_author pr_state draft_state draft_reason state test_path',
+    restricted_findings: 'kind severity state source_ref',
+    change_requests: 'state release_name currency policy outside_name outside_domain decision source',
+    change_request_decisions: 'step_id step_name decision guest_domain signed_name source',
+    spec_impact_marks: 'entry_key print mark',
+    spec_impact_reports: 'status counts missing starts_key design_sha256',
+    uncovered_code: 'folder files first_commit',
+    recovery_areas: 'repository_name name paths state commit_sha last_error',
+    programme_releases: 'state',
+    programme_release_projects: 'project_name project_release_name numbers',
+    programme_weeks: 'numbers written_by',
+    project_topics: 'topic finding',
+  }
+
+  /** Tables that a query needs for the project or the document of a row; they hold none of the words. */
+  const ONLY_JOINED = ['demand_lists', 'tracker_projects', 'feature_comparison_features', 'feature_comparison_cells']
+
+  test('each query finds a sentence in every column of its tables that can hold one', async () => {
+    const sql = w.t.admin
+    const columns = await wordColumns()
+    // tables with the same columns and no conditions: the queries run on them, a row in each, every id the same
+    await sql.unsafe('create schema scans')
+    const id = Bun.randomUUIDv7()
+    const missing: string[] = []
+    for (const table of new Set([...SCANS.flatMap((s) => s.tables), ...ONLY_JOINED])) {
+      await sql.unsafe(`create table scans."${table}" (like public."${table}")`)
+      const all = (await sql`select column_name as name, data_type as type, is_nullable = 'NO' as needed from information_schema.columns where table_schema = 'scans' and table_name = ${table}`) as Array<{ name: string; type: string; needed: boolean }>
+      for (const c of all.filter((x) => x.needed)) await sql.unsafe(`alter table scans."${table}" alter column "${c.name}" drop not null`)
+      const words = new Map(columns.filter((c) => c.table === table).map((c) => [c.column, c.type]))
+      const values = all.flatMap(({ name, type }): Array<[string, string]> => {
+        if (name === 'org_id') return [[name, `'${A}'`]]
+        if (type === 'uuid') return [[name, `'${id}'`]]
+        const kind = words.get(name)
+        const sentence = `This sentence stands in the column ${table}.${name} and nowhere else.`
+        if (kind === 'jsonb' || kind === 'json') return [[name, `'${JSON.stringify([{ deep: { down: sentence } }])}'`]]
+        if (kind === '_text') return [[name, `array['${sentence}']`]]
+        if (kind === 'text') return [[name, `'${sentence}'`]]
+        return []
+      })
+      await sql.unsafe(`insert into scans."${table}" (${values.map(([n]) => `"${n}"`).join(', ')}) values (${values.map(([, v]) => v).join(', ')})`)
+      for (const c of all.filter((x) => x.name === 'created_at')) await sql.unsafe(`update scans."${table}" set "${c.name}" = now()`)
+    }
+    await sql.unsafe('grant usage on schema scans to public; grant select on all tables in schema scans to public')
+
+    for (const scan of SCANS) {
+      // both kinds of comments of tests are in one table
+      if (scan.tables.includes('test_comments')) await sql`update scans.test_comments set target_type = ${scan.kind === 'test_case' ? 'test_case' : 'test_bug'}`
+      const read = async () =>
+        JSON.stringify(
+          await w.t.db.withOrg(A, async (tx) => {
+            await tx.sql`select set_config('search_path', 'scans, public', true)`
+            return [await scan.read(tx, '00000000-0000-0000-0000-000000000000', 10), scan.kind === 'document' ? await tx.sql`select markdown from spec_document_versions where org_id = ${A}` : []]
+          }),
+        )
+      let seen = await read()
+      if (scan.kind === 'document') {
+        // a source that is not removed says what its quote was
+        await sql`update scans.requirement_sources set removed_at = null`
+        seen += await read()
+      }
+      for (const table of scan.tables) {
+        const skipped = (NOT_READ[table] ?? '').split(' ')
+        for (const c of columns.filter((x) => x.table === table && x.type !== 'bytea')) {
+          const found = seen.includes(`the column ${table}.${c.column} and`)
+          if (found === skipped.includes(c.column)) missing.push(`${table}.${c.column}: ${found ? 'is read, and the list says it is not' : 'is not read'}`)
+        }
+      }
+    }
+    await sql.unsafe('drop schema scans cascade')
+    expect(missing).toEqual([])
+  })
+
+  test('every kind of place has a query or is found by itself', () => {
+    const kinds = new Set<KnowledgeRemovalPlaceKind>([...SCANS.map((s) => s.kind), 'quality_question', 'knowledge_file'])
+    expect([...kinds].sort()).toEqual([...KNOWLEDGE_REMOVAL_PLACE_KINDS].sort())
+  })
+})

@@ -7,7 +7,8 @@ import { documentTree, parseSpecMarkdown } from '@nexgile/spec-editor'
 import { strFromU8, unzipSync, zipSync } from 'fflate'
 import type { DocFileHead } from '../content.ts'
 import { makeWord } from '../word.ts'
-import { cleanTemplate, readTemplate, TEMPLATE_LIMITS, TemplateRefused } from '../word-template.ts'
+import { WORD_PACKAGE_LIMITS, WordRefused } from '../word-package.ts'
+import { cleanTemplate, readTemplate, TEMPLATE_LIMITS } from '../word-template.ts'
 import { fileWords, translator } from '../../specs/doc-files/words.ts'
 import { GERMAN_STYLES, line, picture, PIXEL, templateFile, type TemplateParts } from './template-fixtures.ts'
 import { wordFile } from './word-files.ts'
@@ -28,7 +29,7 @@ const refusal = (bytes: Uint8Array): string => {
   try {
     cleanTemplate(bytes)
   } catch (err) {
-    if (err instanceof TemplateRefused) return err.reason
+    if (err instanceof WordRefused) return err.reason
     throw err
   }
   return 'accepted'
@@ -154,8 +155,8 @@ describe('what is refused', () => {
     expect(refusal(templateFile({ type: 'application/vnd.ms-word.template.macroEnabledTemplate.main+xml' }))).toBe('macros')
     expect(refusal(templateFile({ parts: { 'word/vbaProject.bin': PIXEL } }))).toBe('macros')
     expect(refusal(templateFile({ parts: { 'word/document.xml': new TextEncoder().encode('no XML') } }))).toBe('unreadable')
-    expect(refusal(templateFile({ parts: { 'word/styles.xml': new Uint8Array(TEMPLATE_LIMITS.partBytes + 1).fill(32) } }))).toBe('too_large')
-    expect(refusal(templateFile({ parts: Object.fromEntries(Array.from({ length: TEMPLATE_LIMITS.parts }, (_, i) => [`x/${i}`, new Uint8Array(0)])) }))).toBe('too_large')
+    expect(refusal(templateFile({ parts: { 'word/styles.xml': new Uint8Array(WORD_PACKAGE_LIMITS.partBytes + 1).fill(32) } }))).toBe('too_large')
+    expect(refusal(templateFile({ parts: Object.fromEntries(Array.from({ length: WORD_PACKAGE_LIMITS.parts }, (_, i) => [`x/${i}`, new Uint8Array(0)])) }))).toBe('too_large')
     const large = new Uint8Array(TEMPLATE_LIMITS.pictureBytes - 10)
     const two = { header: picture('rId1') + picture('rId2'), relationships: [['rId1', 'image', 'media/a.png'], ['rId2', 'image', 'media/b.png']] as const, parts: { 'word/media/a.png': large, 'word/media/b.png': large } }
     expect(refusal(templateFile(two))).toBe('too_large')

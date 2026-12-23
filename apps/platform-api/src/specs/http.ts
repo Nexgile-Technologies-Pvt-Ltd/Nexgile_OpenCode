@@ -11,9 +11,11 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
+import { areasOf, hasParts } from './areas/store.ts'
 import { allowedSpecsActions, type SpecsRole } from './authz.ts'
 import type { OrgTx } from '@nexgile/db'
 import { seesFindings } from './finding-access.ts'
+import { switchedOffJson } from './parity/closing/switched-off.ts'
 import type { MemberView, RepositoryView, SpecView } from './reads.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
 
@@ -73,6 +75,8 @@ export const projectResource = (i: Params<'projectId'>): ResourceRef => ({ type:
 export const anyProjectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_any', id: i.params.projectId, orgId: i.params.orgId })
 /** KB-3: the project event stream's project, also the organisation's knowledge project (`spec_project_events`). */
 export const projectEventsResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_events', id: i.params.projectId, orgId: i.params.orgId })
+/** SCP-7: the project of a list of demands, also the organisation's knowledge project, where its own lists are. */
+export const demandProjectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project_demands', id: i.params.projectId, orgId: i.params.orgId })
 export const projectKeyResource = (i: Params<'key'>): ResourceRef => ({ type: 'spec_project_key', id: i.params.key, orgId: i.params.orgId })
 export const specResource = (i: Params<'specId'>): ResourceRef => ({ type: 'spec', id: i.params.specId, orgId: i.params.orgId })
 export const documentResource = (i: Params<'documentId'>): ResourceRef => ({ type: 'spec_document', id: i.params.documentId, orgId: i.params.orgId })
@@ -90,6 +94,7 @@ export function projectJson(p: SpecProjectRow) {
     name: p.name,
     description: p.description,
     visibility: p.visibility,
+    ...(p.kind === 'programme' ? { kind: p.kind } : {}),
     createdBy: p.createdBy,
     createdAt: iso(p.createdAt),
     updatedAt: iso(p.updatedAt),
@@ -98,10 +103,16 @@ export function projectJson(p: SpecProjectRow) {
 
 /** The project with the caller's effective role and what it allows (read in `tx`). 404 when the caller has no role. */
 export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjectRow): Promise<z.input<typeof SpecProjectDetail>> {
-  const { role, allowed } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
+  const { role, allowed, areas, guest } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
   if (!role) throw new ApiError('not_found')
+  // SGN-7: with a role on parts of the project: which these are, and not what the project says about all of it
+  if (areas) return { ...projectJson(p), description: null, myRole: role, allowed, areas: await areasOf(tx, p.id, userId) }
   // IMP-10: whether the app shows the caller the project's security findings page
-  return { ...projectJson(p), myRole: role, allowed, ...((await seesFindings(tx, p.id, userId)) ? { securityFindings: true as const } : {}) }
+  const findings = await seesFindings(tx, p.id, userId)
+  const parts = allowed.includes('document.edit') && (await hasParts(tx, p.id))
+  // RPL-9: its system was switched off, and what took its place
+  const switchedOff = (await switchedOffJson(tx, userId, [p.id])).get(p.id)
+  return { ...projectJson(p), ...(switchedOff ? { switchedOff } : {}), myRole: role, allowed, ...(findings ? { securityFindings: true as const } : {}), ...(parts ? { hasParts: true as const } : {}), ...(guest ? { guest } : {}) }
 }
 
 export function memberJson(m: MemberView) {
@@ -113,12 +124,16 @@ export function repositoryJson(r: RepositoryView) {
     id: r.id,
     gitRepositoryId: r.gitRepositoryId,
     fullName: r.fullName,
+    provider: r.provider,
     defaultBranch: r.defaultBranch,
     removed: r.removed,
     specsRoot: r.specsRoot,
     steeringRoot: r.steeringRoot,
+    agentReads: r.agentReads,
+    agentReadsChosen: r.agentReadsChosen,
     workspaceId: r.workspaceId,
     connectedBy: r.connectedBy,
+    codePage: r.codePage,
     connectedAt: iso(r.connectedAt),
   }
 }

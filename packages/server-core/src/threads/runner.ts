@@ -104,6 +104,7 @@ import {
 import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
   isPrAddress,
+  requestName,
   prBaseBranch,
   projectLanding,
   THREAD_PR_INSTRUCTIONS,
@@ -143,6 +144,7 @@ import {
   type FolderAnswer,
   type ThreadFolderAccess,
 } from '@nexgile/shared/threads/folders'
+import { placeRunContracts } from './contract-files'
 import { countAddressed, fileStamps, folderChanges, runSecondOpinion, runVerifyCheck, type ThreadCheckAsk } from './verify'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { projectThreadSettings, projectThreadsAtOnce, threadEditsApproved, threadModel, threadsRunInAutoMode } from '@nexgile/shared/threads/project-settings'
@@ -697,6 +699,8 @@ export class ThreadRunner {
         th.snapshotRef = undefined
         th.setup = undefined
       }) ?? current
+      const failed = this.contractsPlaced(project, current, current.worktree!)
+      if (failed) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} came back without its API contracts: ${failed.detail}`)
       const command = config.environment?.setupCommand?.trim()
       if (command) this.startSetup(workspaceId, project, current, command, !current.sessionId)
     }
@@ -1472,6 +1476,8 @@ export class ThreadRunner {
       th.snapshotRef = undefined
       th.setup = undefined
     }) ?? thread
+    const failed = this.contractsPlaced(project, current, current.worktree!)
+    if (failed) throw new Error(failed.detail)
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} got its worktree back before working again`)
     this.host.changed(workspaceId, config.id)
     const command = config.environment?.setupCommand?.trim()
@@ -1672,12 +1678,12 @@ export class ThreadRunner {
     if (folder === 'none') return { kind: 'folder', dir: folder, git: false, plain: false }
     const repoRoot = await this.worktrees.repoRootOf(folder)
     if (!wantsWorktree(thread) || !repoRoot) {
-      return { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
+      return this.contractsPlaced(project, thread, folder) ?? { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
     }
     // A repository without a commit yet has nothing to branch from: the thread works in the folder.
     if (!thread.worktree && !(await this.worktrees.hasCommits(repoRoot))) {
       this.host.log?.info(`[threads] ${config.slug}: ${repoRoot} has no commit yet, so thread ${thread.id} works in the folder itself`)
-      return { kind: 'folder', dir: folder, git: true, plain: false }
+      return this.contractsPlaced(project, thread, repoRoot) ?? { kind: 'folder', dir: folder, git: true, plain: false }
     }
     let current = thread
     if (!current.worktree || !existsSync(current.worktree)) {
@@ -1728,6 +1734,9 @@ export class ThreadRunner {
       current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? current
     }
     if (!current.worktree || !current.branch || !current.base) return { kind: 'failed', detail: 'Its worktree could not be made' }
+    // DSI-1: the API contracts of its work item's spec, before its setup command runs
+    const contractsFailed = this.contractsPlaced(project, current, current.worktree)
+    if (contractsFailed) return contractsFailed
     // THR-13: a worktree and branch in each of its other repositories.
     const reposFailed = await this.prepareRepos(workspaceId, project, current)
     if (reposFailed) return { kind: 'failed', detail: reposFailed }
@@ -1740,6 +1749,20 @@ export class ThreadRunner {
     }
     if (setupBlocksStart(current.setup)) return { kind: 'wait' }
     return { kind: 'worktree', dir: current.workDir ?? current.worktree, branch: current.branch, base: current.base }
+  }
+
+  /**
+   * DSI-1: puts the API contracts its run came with into `checkout` (git ignores them there). Returns why they could
+   * not be put there, or undefined.
+   */
+  private contractsPlaced(project: LoadedProject, thread: ThreadRecord, checkout: string): { kind: 'failed'; detail: string } | undefined {
+    try {
+      const placed = placeRunContracts(project.workspaceRootPath, project.config.slug, thread.workItem?.runId, checkout)
+      if (placed.length) this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} has ${placed.length} API contract file(s) in its checkout`)
+      return undefined
+    } catch (error) {
+      return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
+    }
   }
 
   /**
@@ -1881,7 +1904,7 @@ export class ThreadRunner {
     // A task that starts with /goal (the person's /goal in the project chat, or the coordinator's): the
     // thread's chat gets the goal and works under it, the judge checking after each turn
     const goal = this.applyGoal(sessionId, thread.task, config.slug, thread.id)
-    // RUN-19: a repository whose merge requests the host opens (GitLab on the cloud runner): the thread only pushes
+    // RUN-19: a repository whose requests the host opens (GitLab and Azure DevOps on the cloud runner): the thread only pushes
     const requests = place.kind === 'worktree' ? await requestsByOf(this.github, place.dir) : 'agent'
     const message = [buildThreadFirstMessage({
       projectName: config.name,
@@ -1896,7 +1919,7 @@ export class ThreadRunner {
       ...(place.kind === 'worktree'
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
         // HND-02: a work item thread's PR title starts with the item's key; a cloud run without a PR has no landing.
-        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests === 'host' ? { requests } : {}) } }) }
+        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
         : { plainFolder: place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,
@@ -2444,7 +2467,7 @@ export class ThreadRunner {
           title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
           body: threadPrBody(thread),
         })
-        this.host.log?.info(`[threads] ${config.slug}: opened merge request !${created.number} for thread ${threadId}`)
+        this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
         return this.adoptPr(workspaceId, project, threadId, created)
       }
       if (pushed === (thread.pushed ?? false)) return thread
@@ -2458,14 +2481,14 @@ export class ThreadRunner {
   }
 
   /**
-   * RUN-19: whether the host opens this thread's merge request now: its host opens them (`requestsBy` is `host`), the
+   * RUN-19: whether the host opens this thread's merge request now: its host opens them (`requestsBy` is not `agent`), the
    * project's landing is **Open a pull request**, and the thread is one that lands (not an attempt, not a cloud run
    * without one). Other landings wait for the person's Create PR.
    */
   private async hostOpensRequest(project: LoadedProject, thread: ThreadRecord, cwd: string): Promise<boolean> {
     if (thread.attempt || thread.noPullRequest || !thread.branch) return false
     if (projectLanding(project.config).landing !== 'pr') return false
-    return (await requestsByOf(this.github, cwd)) === 'host'
+    return (await requestsByOf(this.github, cwd)) !== 'agent'
   }
 
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
@@ -2533,17 +2556,18 @@ export class ThreadRunner {
       return { pr: created }
     }
     if (!THREAD_PR_INSTRUCTIONS.includes(action) || !pr) return {}
-    // RUN-19: a merge request the host opens is merged by it, at the head it reads now; the thread never merges
+    // RUN-19: a request the host opens is merged by it, at the head it reads now; the thread never merges
     const cwd = this.prPlace(project, thread)
     const requests = cwd ? await requestsByOf(this.github, cwd) : 'agent'
-    if (requests === 'host' && action === 'merge_it') {
-      if (!cwd) throw new Error('This thread has no folder to merge its merge request from.')
+    if (requests !== 'agent' && action === 'merge_it') {
+      if (!cwd) throw new Error('This thread has no folder to merge its request from.')
       const view = await this.github.prView(cwd, pr)
       const head = view.headRefOid
-      if (!head) throw new Error(`Merge request !${pr.number} could not be read, so it was not merged.`)
+      const name = requestName(pr.url, pr.number)
+      if (!head) throw new Error(`${name.charAt(0).toUpperCase()}${name.slice(1)} could not be read, so it was not merged.`)
       const method = await this.github.mergeMethod(cwd, pr)
       await this.github.prMerge(cwd, pr, { method, head })
-      this.host.log?.info(`[threads] ${project.config.slug}: merged merge request !${pr.number} of thread ${threadId} (${method})`)
+      this.host.log?.info(`[threads] ${project.config.slug}: merged ${name} of thread ${threadId} (${method})`)
       // The card shows it merged now; the watcher reads it too, so the thread is resolved as for any merged request
       await this.refreshPr(workspaceId, project.config.id, threadId).catch(() => undefined)
       this.host.prFound?.(workspaceId, project, threadId)

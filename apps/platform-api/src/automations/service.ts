@@ -38,14 +38,15 @@ import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automation
 import type { z } from 'zod'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
-import { mayOnKnowledgeFile } from '../knowledge/authz.ts'
+import { mayOnKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { agentJobKind } from '../specs/agent-jobs/service.ts'
+import { refuseReadOnly } from '../specs/authz.ts'
 import type { SpecsLimits } from '../specs/store.ts'
 import { enqueueRun, enqueueStop } from './actions/queue.ts'
-import { agentToolWords, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
+import { agentToolWords, toolsThatAlwaysAsk, toolsTheRoleMayNotAllow, unknownAgentTools } from './agent-prompt.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import { recommendedViewOf, SHIPPED_CATALOGUE, type RecommendedCatalogue } from './recommended-catalogue.ts'
 import { automationState, effectivePermissions, loopGuardTrips, nextRunAs, nextRunTimeOf, permitsAction, riskyChanges, sameJson, scheduleProblem } from './rules.ts'
@@ -100,6 +101,11 @@ export interface AutomationsEnv {
    * (absent in unit tests: no copy is made).
    */
   specsLimits?: SpecsLimits
+  /**
+   * RPO-2.2: every path a push to a project's connection changed, by the host's comparison; null when the host cannot tell
+   * them all, throws when it may answer later. Absent (unit tests): not known.
+   */
+  pushedPaths?(orgId: string, push: { projectId: string; connectionId: string; before: string; after: string }): Promise<readonly string[] | null>
   /** Step 13's metrics (none in unit tests). */
   metrics?: AutomationMetrics
   /** The request of a person's change (null for a trigger). */
@@ -177,20 +183,20 @@ async function checkTriggers(
  */
 export async function checkKnowledgeFile(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, callerId: string, projectId: string, fileId: string, path: string): Promise<void> {
   if (env.flagEnabled?.('specs.knowledge', tx.orgId) === false) throw invalid(path, 'cannot be used: knowledge is turned off for this organisation')
-  if (!(await knowledgeFileReadable(tx, env, callerId, projectId, fileId))) throw invalid(path, 'is not a knowledge file of this project or its organisation that you may read')
+  if (!(await knowledgeFileReadable(tx, env, callerId, projectId, fileId, 'refuse'))) throw invalid(path, 'is not a knowledge file of this project or its organisation that you may read')
 }
 
 /**
  * SYNC-5: whether a person may read a knowledge file for an automation of a project: a file of the project or of its
  * organisation, not deleted, theirs to read, while knowledge is on for the organisation. A run checks it as the run-as
- * person when it starts.
+ * person when it starts. `whenUnchecked`: SRC-6.3, for a file whose source could not say just now who may open it.
  */
-export async function knowledgeFileReadable(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, userId: string, projectId: string, fileId: string): Promise<boolean> {
+export async function knowledgeFileReadable(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, userId: string, projectId: string, fileId: string, whenUnchecked: WhenUnchecked = 'leave_out'): Promise<boolean> {
   if (env.flagEnabled?.('specs.knowledge', tx.orgId) === false) return false
-  const [file] = await tx.named('automations.knowledge_file')<{ projectId: string | null }>`
-    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
+  const [file] = await tx.readFilesAs({ userId }, () => tx.named('automations.knowledge_file')<{ projectId: string | null }>`
+    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`)
   if (!file || (file.projectId !== null && file.projectId !== projectId)) return false
-  return mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read')
+  return mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read', whenUnchecked)
 }
 
 /**
@@ -201,6 +207,8 @@ async function checkAction(tx: OrgTx, env: Pick<AutomationsEnv, 'flagEnabled'>, 
   if (action.type === 'agent_prompt') {
     const unknown = unknownAgentTools(action.tools)
     if (unknown.length > 0) throw invalid(`body.action.tools.${unknown[0]}`, 'is not a tool of the project agent')
+    const asks = toolsThatAlwaysAsk(action.tools)
+    if (asks.length > 0) throw invalid(`body.action.tools.${asks[0]}`, 'must be confirm or deny: a person approves each call of this tool')
     const before = previous?.type === 'agent_prompt' ? (previous.knowledgeFileId ?? null) : null
     if (action.knowledgeFileId && action.knowledgeFileId !== before) await checkKnowledgeFile(tx, env, callerId, projectId, action.knowledgeFileId, 'body.action.knowledgeFileId')
     return
@@ -649,6 +657,7 @@ export async function acceptRunAs(tx: OrgTx, env: AutomationsEnv, callerId: stri
   if (row.pendingRunAsUserId !== callerId) {
     throw new ApiError('forbidden', 'Only the member this automation asks to run as may take it over.', { details: { reason: 'not_requested' } })
   }
+  await refuseReadOnly(tx, row.projectId)
   const now = new Date(env.now())
   const unpause = row.pausedReason !== null && RUN_AS_PAUSES.includes(row.pausedReason)
   const saved = await saveAutomation(tx, row, {

@@ -74,6 +74,7 @@ export function repoJson(s: FakeState, r: FixtureRepository, b: Bases, permissio
     id: r.id, node_id: nodeId('R', r.id), name, full_name: r.fullName, private: r.private, visibility: r.private ? 'private' : 'public',
     owner: accountJson(account, b), html_url: `${b.web}/${r.fullName}`, description: r.description ?? null, fork: false,
     url: `${b.api}/repos/${r.fullName}`, clone_url: `${b.web}/${r.fullName}.git`, default_branch: r.defaultBranch,
+    is_template: r.isTemplate === true, ...(r.templateOf ? { template_repository: { full_name: r.templateOf } } : {}),
     archived: false, disabled: false, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true, allow_auto_merge: true,
     delete_branch_on_merge: false, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', pushed_at: '2026-01-01T00:00:00Z',
     ...(permissions ? { permissions: { ...permissions, maintain: permissions.admin, triage: permissions.push } } : {}),
@@ -86,7 +87,7 @@ function refJson(s: FakeState, p: Pull, branch: string, sha: string | null, b: B
 }
 
 export function authorJson(s: FakeState, login: string, b: Bases) {
-  return loginJson(s, login, b) ?? { login, id: 0, type: 'User' }
+  return loginJson(s, login, b) ?? { login, id: 0, type: login.endsWith('[bot]') ? 'Bot' : 'User' }
 }
 
 const FILE_STATUS: Record<string, string> = { A: 'added', D: 'removed', M: 'modified', R: 'renamed', C: 'copied', T: 'changed' }

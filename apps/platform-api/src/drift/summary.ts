@@ -7,7 +7,9 @@
  * - public repository: the title, the counts and the link to Nexgile only (no evidence, path, item title or spec text);
  * - private repository: a table of the linked items (key with a link, verdict, evidence of at most 300 characters),
  *   the changed files no item covers, the changed files no document covers (SYNC-6, information only: at most 50 by
- *   path, the rest counted), and how many spec sections would change with the link to review them; never quoted spec
+ *   path, the rest counted), the API files compared with the project's API contracts (DSI-1: the file's path and how many
+ *   breaking differences it has, never what they are), the files that tests of today's behaviour say should not change with
+ *   the rules by their ids (IMP-2), and how many spec sections would change with the link to review them; never quoted spec
  *   text (not even a heading) and never an item's title. A public repository gets the uncovered files' count only.
  *
  * The agent's words come from a model that read untrusted pull request text: each sits in a code span (no mention,
@@ -18,6 +20,8 @@ import type { OrgTx } from '@nexgile/db'
 import type { DriftCounts, DriftReport } from '@nexgile/platform-client'
 import type { DriftEnv } from './env.ts'
 import { OUTPUT_MAX_CHARS } from './github-writes.ts'
+import { contractDiffers, type DriftContract } from './contracts.ts'
+import type { DriftHeld } from './held.ts'
 import type { CheckOutput } from './output.ts'
 import { DRIFT_MAX_FILES } from './pull-request-job.ts'
 import type { DriftCheckRow } from './store.ts'
@@ -44,9 +48,10 @@ export function codeSpan(text: string, max = GITHUB_EVIDENCE_MAX_CHARS): string 
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** "2 of 3 work items match the spec". */
-export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches'>): string {
-  return c.items === 1 ? `${c.matches} of 1 work item matches the spec` : `${c.matches} of ${c.items} work items match the spec`
+/** "2 of 3 work items match the spec"; IMP-2: and what it changes that should have stayed, because a host's list of checks shows no more than this. */
+export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches' | 'heldChanges'>): string {
+  const matches = c.items === 1 ? `${c.matches} of 1 work item matches the spec` : `${c.matches} of ${c.items} work items match the spec`
+  return c.heldChanges ? `${matches}, but ${plural(c.heldChanges, 'changed file should stay as it is', 'changed files should stay as they are')}` : matches
 }
 
 /** The counts in words (the whole summary of a public repository's check). */
@@ -54,7 +59,56 @@ export function countsLine(c: DriftCounts): string {
   const parts = [`${c.matches} match`, `${c.partial} partial`, `${c.differs} differ`, `${c.notAddressed} not addressed`]
   // SYNC-6: the changed files no document covers, when they could be read (information only)
   const uncovered = c.uncovered === undefined ? '' : `; ${plural(c.uncovered, 'changed file no document covers', 'changed files no document covers')}`
-  return `${verdictTitle(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${uncovered}.`
+  // DSI-1: absent when no API contract of the project names a file of the repository
+  const contracts = c.contractChanges === undefined ? '' : `; ${plural(c.contractChanges, 'breaking difference from an API contract', 'breaking differences from an API contract')}`
+  return `${verdictTitle(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${uncovered}${contracts}.`
+}
+
+/** The heading of DSI-1's list of API files compared with their contracts. */
+export const CONTRACTS_HEADING = '**API contracts**'
+
+const CONTRACT_STATES: Record<Exclude<DriftContract['state'], 'compared'>, string> = {
+  file_missing: 'the file is not in this commit',
+  file_unreadable: 'the file cannot be read as an API description',
+  contract_unreadable: 'its contract cannot be read as an API description',
+  other_format: 'the file and its contract follow different standards',
+}
+
+/** The heading of IMP-2's list. */
+export const HELD_HEADING = "**Tests of today's behaviour**"
+
+/** The rules by id; those without one by their number, because their words are the spec's. */
+function rulesNamed(rules: DriftHeld['rules']): string {
+  const ids = rules.flatMap((r) => (r.rule === null ? [] : codeSpan(r.rule, 80)))
+  const others = rules.length - ids.length
+  return [...ids.slice(0, 10), ...(ids.length > 10 ? [`${ids.length - 10} more`] : []), ...(others > 0 ? [plural(others, 'rule without an id', 'rules without an id')] : [])].join(', ')
+}
+
+const filesNamed = (files: readonly string[], total: number) => [...files.slice(0, 10).map((f) => codeSpan(f, 200)), ...(total > Math.min(files.length, 10) ? [`${total - Math.min(files.length, 10)} more`] : [])].join(', ')
+
+/** What to say of the held rules, the warnings first. */
+export function heldLines(h: DriftHeld): string[] {
+  const out: string[] = []
+  if (h.product) {
+    if (h.product.total > 0) out.push(`- Warning: this pull request is for tests of how the code behaves today, and it changes files of the product: ${filesNamed(h.product.files, h.product.total)}`)
+    else out.push('- No file of the product is changed: only tests, and what tests read')
+    if (h.product.others.length > 0) out.push(`- Files of the build, to look at: ${filesNamed(h.product.others, h.product.others.length)}`)
+    const without = h.rules.filter((r) => !r.isTouched)
+    if (without.length > 0) out.push(`- No test here names ${rulesNamed(without)}`)
+    return out
+  }
+  if (h.kept.total > 0) out.push(`- Warning: these tests hold only rules that no spec of this pull request changes, so they should stay as they are: ${filesNamed(h.kept.files, h.kept.total)}`)
+  for (const r of h.rules.filter((x) => x.isChanged)) {
+    const name = r.rule === null ? 'A rule without an id' : codeSpan(r.rule, 80)
+    out.push(r.tests.length === 0 ? `- ${name} changes; no test of this repository is known to hold it` : `- ${name} changes, so its tests need a new value: ${filesNamed(r.tests, r.tests.length)}${r.isTouched ? '' : ' (not changed yet)'}`)
+  }
+  return out
+}
+
+/** One API file and what the comparison found, in the repository's words only. */
+function contractLine(c: DriftContract): string {
+  const found = c.state === 'compared' ? (c.breaking === 0 ? 'no breaking difference' : plural(c.breaking, 'breaking difference', 'breaking differences')) : CONTRACT_STATES[c.state]
+  return `- ${codeSpan(c.path, 200)}: ${found}${c.changed ? '' : ' (not changed by this pull request, information only)'}`
 }
 
 /** The heading of SYNC-6's list of changed files no document covers. */
@@ -120,6 +174,36 @@ export function verdictOutput(input: VerdictSummaryInput): CheckOutput {
       lines.push(line)
       used += line.length + 1
     }
+  }
+  if (verdict.heldBehavior) {
+    const list = heldLines(verdict.heldBehavior)
+    lines.push('', HELD_HEADING)
+    used += HELD_HEADING.length + 2
+    for (const [i, line] of list.entries()) {
+      if (!fits(line)) {
+        lines.push(`- and ${list.length - i} more`)
+        break
+      }
+      lines.push(line)
+      used += line.length + 1
+    }
+  }
+  const contracts = verdict.contracts
+  if (contracts && contracts.items.length > 0) {
+    const head = ['', CONTRACTS_HEADING]
+    lines.push(...head)
+    used += head.join('\n').length + 1
+    // the ones this pull request breaks first
+    const list = [...contracts.items].sort((a, b) => Number(contractDiffers(b)) - Number(contractDiffers(a)))
+    let shown = 0
+    for (const c of list) {
+      const line = contractLine(c)
+      if (!fits(line)) break
+      lines.push(line)
+      used += line.length + 1
+      shown++
+    }
+    if (contracts.total > shown) lines.push(`- and ${contracts.total - shown} more`)
   }
   const uncovered = verdict.uncovered
   if (uncovered && uncovered.total > 0) {

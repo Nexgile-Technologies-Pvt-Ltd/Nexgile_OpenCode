@@ -21,7 +21,7 @@
  * - Autonomous on `shop-demo` (`brownfield-shop`, three areas and the knowledge note "Old checkout spec"): no card in
  *   any answer; a question becomes a comment on the product document; after Ana creates the proposals and accepts
  *   their sections, a turn that stops at its cost limit shows the usual message and the saved step is kept; "continue"
- *   then comments on the checkout feature document, citing the note and the code, and the run is done.
+ *   then proposes an open point about the checkout feature's rule, with the note's words (RUL-4), and the run is done.
  *
  * Needs runner containers (`NEXGILE_DEV_RUNNERS=provider`) and the fake GitHub; skips without them. Its nightly
  * real-model variant is `skills-real/reverse-engineering.ts` in specs-skills-real.nightly.e2e.ts.
@@ -38,6 +38,7 @@ import { REPO_ROOT } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { buildSkillProject, untilIndexed, type BuiltSkillProject } from './support/skill-projects.ts'
+import { storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
@@ -225,8 +226,10 @@ const SHOP: ReProject = {
 /** The starter text's line of guidance each steering document's first section holds. */
 const GUIDANCE = { product: 'What the product does, and the problem it solves.', tech: 'Languages, frameworks, services and the versions that matter.', structure: 'Each top-level folder and what it holds.' }
 const USERS_GUIDANCE = 'Who uses it, and what they need from it.'
-const OLD_SPEC_COMMENT =
-  'This differs from the knowledge file "Old checkout spec" (section "Who can check out"), which says guests check out without an account. The code refuses a guest with `sign_in_required` (`src/checkout/checkout.ts`, lines 16 to 18), so this feature document follows the code. Which one is meant?'
+/** RUL-4: the point about the checkout feature's rule, and what the old spec says against it. */
+const OLD_SPEC_TITLE = 'Can guests check out without an account?'
+const OLD_SPEC_SAYS = 'Guests can check out without an account: they give an email address at checkout, and the receipt goes there.'
+const SIGNED_IN = 'Only a signed-in customer can check out.'
 
 /** What one test's scripted run needs to know of its project, and what the model saw. */
 interface Run {
@@ -372,7 +375,7 @@ function reResponder(runs: Map<string, Run>) {
         return { toolCalls: [state({ step: 'scope', mode: 'autonomous', scope: scope(p, true) })] }
       }
       // autonomous: the scope and the tree settled, the steering documents, a question as a comment, the old spec,
-      // then the proposals; the comment on the checkout feature waits for it to be created
+      // then the proposals; the point about the checkout feature's rule waits for the document to be created
       const settled = { mode: 'autonomous', scope: scope(p, true), features: tree(p), featureTreeConfirmed: true }
       if (step === 2) return { toolCalls: [state({ step: 'steering', ...settled })] }
       if (step === 3) return { toolCalls: [...suggestions(), call('comment_on_document', { document: run.steering.product, quote: { exact: USERS_GUIDANCE }, body: 'Who uses the shop: customers only, or staff who manage the products too? The code has no staff roles.' })] }
@@ -384,7 +387,7 @@ function reResponder(runs: Map<string, Run>) {
       if (step === 6) return { toolCalls: proposals() }
       if (step === 7) {
         record()
-        return { toolCalls: [state({ step: 'features', ...settled, steering: ['product', 'tech', 'structure'], features: tree(p, 'done'), note: 'Comment on the checkout feature: the Old checkout spec lets guests check out; the code refuses them.' })] }
+        return { toolCalls: [state({ step: 'features', ...settled, steering: ['product', 'tech', 'structure'], features: tree(p, 'done'), note: 'Propose a point on the checkout feature: the Old checkout spec lets guests check out; the code refuses them.' })] }
       }
       // the answer's text is its last message: what it saved and wrote, and what the person does next
       record()
@@ -421,7 +424,7 @@ function reResponder(runs: Map<string, Run>) {
     // a turn that runs into its cost limit: held until the test ends it as the runner would
     if (said.includes(RE_HOLD)) return step === 0 ? { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' })] } : { content: 'Reading the saved run…', delayMs: 240_000 }
 
-    // autonomous, after Ana created the documents: the comments, then done
+    // autonomous, after Ana created the documents: the point and the comment, then done
     if (said.includes(RE_CONTINUE)) {
       const settled = { mode: 'autonomous', scope: scope(p, true), features: tree(p, 'done'), featureTreeConfirmed: true, steering: ['product', 'tech', 'structure'] }
       if (step === 0) return { toolCalls: [call('get_workflow_state', { project: key, workflow: 'reverse_engineering' })] }
@@ -429,7 +432,7 @@ function reResponder(runs: Map<string, Run>) {
         record()
         return {
           toolCalls: [
-            call('comment_on_document', { document: run.created.checkout, quote: { exact: 'Only a signed-in customer can check out.' }, body: OLD_SPEC_COMMENT }),
+            call('propose_open_point', { kind: 'behaviour', title: OLD_SPEC_TITLE, rule: { documentId: run.created.checkout, rule: SIGNED_IN }, sides: [{ fileId: run.oldSpecFileId, section: 'Who can check out', quote: OLD_SPEC_SAYS }] }),
             call('comment_on_document', { document: run.created.sessions, body: 'Is 30 minutes the idle time you want for a session? The code ends a session 30 minutes after it was last used (`src/accounts/sessions.ts`).' }),
           ],
         }
@@ -438,7 +441,7 @@ function reResponder(runs: Map<string, Run>) {
         record()
         return { toolCalls: [state({ step: 'done', ...settled })] }
       }
-      return { content: 'I commented on the checkout feature (the old spec against the code) and asked about the session time on the sessions feature. The run is done.' }
+      return { content: 'I proposed an open point about the checkout feature (the old spec against the code) and asked about the session time on the sessions feature. The run is done.' }
     }
     return undefined
   }
@@ -661,7 +664,7 @@ test.describe('BRN-1.3: Reverse engineering with runner containers', () => {
     expect(capsOf(onChat)).toEqual([{ maxCostUsd: 5, workflow: 'reverse_engineering' }])
   })
 
-  test('autonomous on shop-demo: no card; a question becomes a comment; a turn stopped at its cost limit keeps the saved step; "continue" comments on the checkout feature citing the old spec and the code', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+  test('autonomous on shop-demo: no card; a question becomes a comment; a turn stopped at its cost limit keeps the saved step; "continue" proposes an open point about the checkout feature\'s rule, with the old spec\'s words', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
     test.setTimeout(1_200_000)
     const runs = new Map<string, Run>()
     const model = await scriptedModel(reResponder(runs), { reply: 'ok' })
@@ -715,16 +718,18 @@ test.describe('BRN-1.3: Reverse engineering with runner containers', () => {
     await expect(answer(ana)).toContainText(en('specs.agent.chat.errors.costLimit'), { timeout: 30_000 })
     expect(await savedRun(built.projectId)).toMatchObject({ step: 'features', note: expect.stringContaining('Old checkout spec') })
 
-    // "continue": the comments on the created feature documents, then done
+    // "continue": the point and the comment on the created feature documents, then done
     await ask(ana, RE_CONTINUE)
     await answered(ana)
     await expect(answer(ana)).toContainText('The run is done.')
-    const onCheckout = await threadsOn(team, run.created.checkout!)
-    expect(onCheckout).toHaveLength(1)
-    const cited = JSON.stringify(onCheckout[0])
-    expect(cited).toContain('Old checkout spec')
-    expect(cited).toContain('src/checkout/checkout.ts')
-    expect(cited).toContain('Only a signed-in customer can check out.')
+    // RUL-4: one point, the rule beside the old spec's words; no comment, and the document says what the code does
+    expect(await threadsOn(team, run.created.checkout!)).toEqual([])
+    const points = await clientOf(team).call('specs.openPoints.list', { params: { orgId: team.orgId, projectId: built.projectId }, query: { state: 'proposed' } as never })
+    expect(points.items).toMatchObject([{ kind: 'behaviour', state: 'proposed', title: OLD_SPEC_TITLE }])
+    const { point } = await clientOf(team).call('specs.openPoints.get', { params: { orgId: team.orgId, projectId: built.projectId, number: String(points.items[0]!.number) } as never })
+    expect(point.rule).toMatchObject({ text: SIGNED_IN, document: { id: run.created.checkout } })
+    expect(point.sides).toMatchObject([{ name: 'Old checkout spec', says: OLD_SPEC_SAYS }])
+    expect(await storedMarkdown(team, run.created.checkout!)).toContain(SIGNED_IN)
     expect(await threadsOn(team, run.created.sessions!)).toHaveLength(1)
     expect(await savedRun(built.projectId)).toMatchObject({ step: 'done' })
     await expect(chat(ana).locator('[data-chat-questions]')).toHaveCount(0)
@@ -1061,8 +1066,9 @@ test.describe('BRN-2.2: Reverse engineering one area at a time, with runner cont
     expect(resumedAt).toContain('Features to propose again (their documents are missing): "Checkout".')
     const again = answer(ana).locator('[data-proposal-kind="document"]')
     await expect(again).toHaveCount(2)
-    await expect(again.nth(0)).toContainText('Checkout')
-    await expect(again.nth(1)).toContainText('Checkout design')
+    // the two are proposed by one step, so either can be shown first
+    await expect(again.filter({ hasText: 'Checkout design' })).toHaveCount(1)
+    await expect(again.filter({ hasText: 'Checkout' })).toHaveCount(2)
     expect(await savedRun(built.projectId)).toMatchObject({ step: 'report', scope: { covered: ['Catalogue'] } })
     await expectNoSeriousViolations(ana, { include: '[data-agent-chat]' })
   })

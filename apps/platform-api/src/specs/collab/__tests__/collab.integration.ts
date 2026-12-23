@@ -17,6 +17,7 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
+import { createContract, deleteContract } from '../../contracts/store.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
@@ -1023,6 +1024,27 @@ describe('the project event stream (M3)', () => {
     await r.close()
     // another organisation still cannot open the stream
     expect((await w.call(P.outsider, 'GET', eventsPath())).status).toBe(404)
+  })
+
+  test('DSI-1: the delete of an API contract reaches the project\'s streams while its spec is there, so an open page drops its tab', async () => {
+    const { spec: mine } = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, ownerActor, projectId, { name: 'Contracts come and go', type: 'feature' }), { userId: P.owner.userId })
+    const before = await newestActivity()
+    const [kept, gone] = await w.t.db.withOrg(A, async (tx) => [await createContract(tx, sctx, ownerActor, mine.id, { name: 'kept.yaml', from: 'starter' }), await createContract(tx, sctx, ownerActor, mine.id, { name: 'gone.yaml', from: 'starter' })], { userId: P.owner.userId })
+    await w.t.db.withOrg(A, (tx) => deleteContract(tx, sctx, ownerActor, gone!.id), { userId: P.owner.userId })
+    const r = await openEvents(P.viewer, { lastEventId: before })
+    await until(() => r.events.some((e) => e.verb === 'specs.contract.deleted'), 'the delete', 3000)
+    await tick(100)
+    expect(r.events.filter((e) => e.documentId === gone!.id).map((e) => e.verb)).toEqual(['specs.contract.deleted'])
+    expect(r.events.filter((e) => e.documentId === kept!.id).map((e) => e.verb)).toEqual(['specs.contract.created'])
+    expect(r.text).not.toContain('gone.yaml')
+    await r.close()
+    // with its spec gone too, nothing is said of the contract
+    await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, ownerActor, mine.id), { userId: P.owner.userId })
+    const later = await openEvents(P.viewer, { lastEventId: before })
+    await until(() => later.events.some((e) => e.objectType === 'spec'), 'the spec\'s delete', 3000)
+    await tick(100)
+    expect(later.events.filter((e) => e.documentId === gone!.id || e.documentId === kept!.id)).toEqual([])
+    await later.close()
   })
 
   test('the 6th stream of a person and project answers 429; signed out 401; another organisation 404; not in the project 404', async () => {

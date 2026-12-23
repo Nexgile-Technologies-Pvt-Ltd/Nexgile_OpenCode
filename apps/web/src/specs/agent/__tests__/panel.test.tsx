@@ -92,18 +92,23 @@ describe('the Agent tab', () => {
     expect(textOf(view({ status: 'loading' }))).toContain('Loading the agent job…')
   })
 
-  test('queued and running: a polite live status line, who started it and how long it runs, Cancel for who may (A22)', () => {
+  test('queued and running: a polite live status line, who started it and how long it waits or runs, Cancel for who may (A22)', () => {
     const queued = view({ job: job(), canCancel: true })
     const status = element(queued, 'data-agent-status')
     expect(status).toContain('role="status"')
     expect(status).toContain('aria-live="polite"')
     expect(textOf(status)).toBe('Draft: Queued')
     expect(textOf(queued)).toContain('Started by Ann Owner')
-    expect(textOf(queued)).toContain('Running for 1 min 10 s')
+    expect(textOf(queued)).toContain('Waiting for 1 min 10 s')
+    expect(textOf(queued)).not.toContain('Running for')
+    // nobody has to wait on the page
+    expect(textOf(element(queued, 'data-agent-wait'))).toStartWith('It starts by itself')
     expect(queued).toContain('data-agent-cancel')
     expect(textOf(element(queued, 'data-agent-cancel'))).toBe('Cancel job')
     const running = view({ job: job({ status: 'running', startedAt: '2026-12-02T10:00:05.000Z', model: 'deepseek-chat' }) })
     expect(textOf(element(running, 'data-agent-status'))).toBe('Draft: Running')
+    expect(textOf(running)).toContain('Running for 1 min 05 s')
+    expect(textOf(element(running, 'data-agent-wait'))).toContain('You can leave this page')
     expect(textOf(running)).toContain('Model deepseek-chat')
     expect(running).not.toContain('data-agent-cancel')
     // no cost while it runs
@@ -114,6 +119,7 @@ describe('the Agent tab', () => {
     const done = job({ status: 'succeeded', model: 'deepseek-chat', costUsd: 0.0123, suggestionCount: 3, startedAt: '2026-12-02T10:00:05.000Z', finishedAt: '2026-12-02T10:00:47.000Z' })
     const html = view({ job: done, runPending: 3 })
     expect(textOf(element(html, 'data-agent-status'))).toBe('Draft: Done, 3 suggestions')
+    expect(html).not.toContain('data-agent-wait')
     expect(textOf(html)).toContain('Took 42 s')
     expect(textOf(html)).toContain('Cost $0.0123')
     expect(textOf(element(html, 'data-agent-run-header'))).toBe('Agent run by Ann Owner, deepseek-chat')

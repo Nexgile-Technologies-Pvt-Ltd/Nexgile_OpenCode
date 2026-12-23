@@ -104,7 +104,9 @@ export function runEndFor(change: Pick<ThreadChangeInput, 'state' | 'summary' | 
   if (status === 'failed') return { status, errorCode: 'thread_failed', errorMessage: change.summary || workItemStopReasonWords(change.stopReason) || null }
   if (status === 'stopped') {
     const code = change.stopReason === 'cost_limit' ? 'budget_reached' : change.stopReason === 'person' ? 'stopped_by_person' : 'thread_stopped'
-    return { status, errorCode: code, errorMessage: workItemStopReasonWords(change.stopReason) || change.summary || null }
+    // the coordinator says why it stopped a thread in its summary ("Stopped by the coordinator: …"): that says more than the reason's words
+    const why = change.stopReason === 'coordinator' && change.summary ? change.summary : workItemStopReasonWords(change.stopReason) || change.summary
+    return { status, errorCode: code, errorMessage: why || null }
   }
   return null
 }

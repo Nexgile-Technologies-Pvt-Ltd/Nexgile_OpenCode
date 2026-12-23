@@ -36,7 +36,7 @@ SRC-3 (#897) and SRC-4 (#900) copy documents from SharePoint and Confluence into
 - SharePoint Online: an app registration in the customer's Entra ID with `Sites.Selected` and nothing else, the role `read` on each chosen site, and a secret or a certificate. Specs signs in with the client credentials flow.
 - Confluence Cloud: a service account of the customer and an API token with the scopes in `KNOWLEDGE_CONNECTION_RIGHTS`, used at `api.atlassian.com`, the only address where such a token works.
 - Confluence Data Center: a personal access token of an account that only reads.
-- `KNOWLEDGE_CONNECTION_RIGHTS` (`apps/platform-api/src/knowledge/connections/kinds.ts`) is the one list of what is asked for. The guides for the customer's administrator explain each entry (SRC-2.3, #896).
+- `KNOWLEDGE_CONNECTION_RIGHTS` (`packages/platform-client/src/schemas/knowledge-connections.ts`) is the one list of what is asked for. The guides for the customer's administrator explain each entry (SRC-2.3, #896).
 
 ## Consequences
 

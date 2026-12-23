@@ -20,7 +20,9 @@ function repo(overrides: Partial<CodeIndexRepository> = {}): CodeIndexRepository
     fileCount: 12_345,
     chunkCount: 40_000,
     symbolCount: 9_000,
+    fileTotal: null,
     truncated: false,
+    areas: [],
     leftOut: null,
     commit: COMMIT,
     pendingCommit: null,
@@ -74,7 +76,12 @@ describe('the line', () => {
   })
 
   test('the file limit', () => {
-    expect(codeIndexLine(repo({ truncated: true }), format).notes.map(say)).toEqual(['Only the first 20,000 files are indexed.'])
+    expect(codeIndexLine(repo({ truncated: true }), format).notes.map(say)).toEqual(['There is not room for all files: those nearest the root of the repository are indexed.'])
+    const part = repo({ truncated: true, fileCount: 42_000, fileTotal: 90_000, areas: [{ folder: 'src', open: false, files: 1, indexed: 1 }] })
+    expect(say(codeIndexLine(part, format).main)).toStartWith('Ready, 42,000 of 90,000 files, chosen by area, at ')
+    expect(say(codeIndexLine({ ...part, indexedAt: null }, format).main)).toMatch(/^Ready, 42,000 of 90,000 files, chosen by area, at [0-9a-f]{7}$/)
+    expect(codeIndexLine(part, format).notes.map(say)).toEqual(['These folders come first:'])
+    expect(say(codeIndexLine({ ...part, areas: [], indexedAt: null }, format).main)).toMatch(/^Ready, 42,000 of 90,000 files, at [0-9a-f]{7}$/)
   })
 
   test('the runner\'s message is never shown (a fixed sentence per code)', () => {

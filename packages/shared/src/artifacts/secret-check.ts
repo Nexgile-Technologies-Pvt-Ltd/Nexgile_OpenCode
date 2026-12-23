@@ -27,7 +27,7 @@
  */
 
 import { createLogger } from '../utils/debug.ts';
-import { ARTIFACT_SECRET_RULES, credentialsInText, PLACEHOLDER_PASSWORD, URL_CREDENTIAL, URL_USERINFO } from './secret-patterns.ts';
+import { ARTIFACT_SECRET_RULES, credentialLines, credentialsInText, HIDDEN_SECRET_LINE, PLACEHOLDER_PASSWORD, URL_CREDENTIAL, URL_USERINFO, type CredentialLines } from './secret-patterns.ts';
 import { ArtifactStoreError, readArtifactVersion } from './store.ts';
 
 export { ARTIFACT_SECRET_RULES, type ArtifactSecretRule } from './secret-patterns.ts';
@@ -65,23 +65,23 @@ function findIn(text: string, place: ArtifactSecretPlace, withLines: boolean): A
   return credentialsInText(text).map(({ rule, label, line }) => ({ rule, label, place, ...(withLines ? { line } : {}) }));
 }
 
-/** What the `data:` URIs in `text` hold, decoded (Latin-1 keeps every byte of an image as one character). */
-function embeddedTexts(text: string): string[] {
-  const decoded: string[] = [];
+/** What the `data:` URIs in `text` hold, decoded (Latin-1 keeps every byte of an image as one character), and where each begins. */
+function embeddedTexts(text: string): Array<{ at: number; decoded: string }> {
+  const found: Array<{ at: number; decoded: string }> = [];
   let bytes = 0;
   for (const match of text.matchAll(EMBEDDED_DATA)) {
-    if (decoded.length >= MAX_EMBEDDED || bytes >= MAX_EMBEDDED_BYTES) break;
+    if (found.length >= MAX_EMBEDDED || bytes >= MAX_EMBEDDED_BYTES) break;
     const data = Buffer.from(match[1]!, 'base64');
     bytes += data.length;
-    decoded.push(data.toString('latin1'));
+    found.push({ at: match.index, decoded: data.toString('latin1') });
   }
-  return decoded;
+  return found;
 }
 
 /** Secrets in a version's text: the text itself, then what its `data:` URIs hold. */
 export function findSecretsInContent(content: string, place: ArtifactSecretPlace = { in: 'content' }): ArtifactSecretFinding[] {
   const found = findIn(content, place, true);
-  const embedded = embeddedTexts(content).flatMap(text => findIn(text, { in: 'embedded' }, false));
+  const embedded = embeddedTexts(content).flatMap(({ decoded }) => findIn(decoded, { in: 'embedded' }, false));
   const seen = new Set(found.map(f => f.rule));
   for (const finding of embedded) {
     if (!seen.has(`embedded:${finding.rule}`)) {
@@ -90,6 +90,58 @@ export function findSecretsInContent(content: string, place: ArtifactSecretPlace
     }
   }
   return found;
+}
+
+export interface HiddenPlace {
+  rules: string[];
+  from: number;
+  to: number;
+}
+
+export interface HiddenSecrets {
+  /** The text with as many lines as before. */
+  text: string;
+  /** Where they were, in their order: lines from 1, with every rule that names them. Lines that overlap are one place. */
+  places: HiddenPlace[];
+  /** How many lines were hidden, and how many of the text's lines have something on them. */
+  hidden: number;
+  lines: number;
+}
+
+/**
+ * DRD-9: the text with `HIDDEN_SECRET_LINE` in place of every line that holds what `findSecretsInContent` finds, a private
+ * key from its first line to its last. A row of a Markdown table stays one. `keep`: parts of a hidden line that the caller
+ * wrote itself, which stay behind the words.
+ *
+ * Whoever stores the result checks it again: a secret that this does not see line by line must refuse the whole.
+ */
+export function maskSecretLines(content: string, keep?: RegExp): HiddenSecrets {
+  const lines = content.split('\n');
+  const found: CredentialLines[] = credentialLines(content);
+  for (const { at, decoded } of embeddedTexts(content)) {
+    const inside = credentialsInText(decoded);
+    if (inside.length === 0) continue;
+    let line = 1;
+    for (let i = content.indexOf('\n'); i !== -1 && i < at; i = content.indexOf('\n', i + 1)) line += 1;
+    found.push(...inside.map(({ rule }) => ({ rule, from: line, to: line })));
+  }
+  found.sort((a, b) => a.from - b.from || a.to - b.to);
+  const places: HiddenPlace[] = [];
+  for (const { rule, from, to } of found) {
+    const last = places.at(-1);
+    if (last && from <= last.to) {
+      last.to = Math.max(last.to, to);
+      if (!last.rules.includes(rule)) last.rules.push(rule);
+    } else places.push({ rules: [rule], from, to });
+  }
+  const hidden = places.flatMap(({ from, to }) => Array.from({ length: to - from + 1 }, (_, i) => from - 1 + i));
+  const filled = lines.filter(line => line.trim() !== '').length;
+  for (const i of hidden) {
+    const line = lines[i]!;
+    const words = [HIDDEN_SECRET_LINE, ...(keep ? line.match(keep) ?? [] : [])].join(' ');
+    lines[i] = `${/^\s*\|.*\|\s*$/.test(line) ? `| ${words} |` : words}${line.endsWith('\r') ? '\r' : ''}`;
+  }
+  return { text: lines.join('\n'), places, hidden: hidden.length, lines: filled };
 }
 
 /** Secrets in the `new` text of edit pairs, each by its position. */
@@ -195,7 +247,7 @@ export function assertNoSecretInMeta(meta: { name?: unknown; description?: unkno
 function ruleCounts(text: string): Map<string, number> {
   const counts = new Map<string, number>();
   const add = (rule: string, n: number) => { if (n > 0) counts.set(rule, (counts.get(rule) ?? 0) + n); };
-  for (const source of [text, ...embeddedTexts(text)]) {
+  for (const source of [text, ...embeddedTexts(text).map(({ decoded }) => decoded)]) {
     for (const rule of ARTIFACT_SECRET_RULES) {
       const flags = rule.pattern.flags.includes('g') ? rule.pattern.flags : `${rule.pattern.flags}g`;
       add(rule.id, [...source.matchAll(new RegExp(rule.pattern.source, flags))].length);

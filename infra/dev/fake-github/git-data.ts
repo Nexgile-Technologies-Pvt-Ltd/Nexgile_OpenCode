@@ -5,11 +5,14 @@
  *
  * | Route | Answer |
  * |---|---|
- * | `GET /repos/:owner/:repo/git/trees/:sha[?recursive=1]` | the tree (a commit or branch is read as its tree), `truncated: false` |
+ * | `GET /repos/:owner/:repo/git/trees/:sha[?recursive=1]` | the tree (a commit or branch is read as its tree); RPO-6: after 100,000 entries or 7 MB it stops with `truncated: true`, as GitHub does |
  * | `GET …/git/blobs/:sha` | the blob, base64 |
+ * | `GET …/contents/:path[?ref=]` | RUL-1: a file at a branch or commit: `sha`, `size` and its content in base64 (over 1 MB `encoding: "none"` and no content, as GitHub's `object` type answers); a folder is `type: "dir"`; 404 for a path or commit that is not there |
  * | `POST …/git/blobs` `{ content, encoding? }` | 201 `{ sha }` |
  * | `POST …/git/trees` `{ base_tree?, tree: [{ path, mode, type, sha \| content }] }` | 201 the new tree (`sha: null` removes a path) |
  * | `GET …/git/commits/:sha` | the commit, with its tree and parents |
+ * | `GET …/git/ref/tags/:tag` | RPO-10: the tag's reference: at a commit, or at the tag object of an annotated one |
+ * | `GET …/git/tags/:sha` | RPO-10: a tag object, with what it points at |
  * | `POST …/git/commits` `{ message, tree, parents }` | 201 the commit, by the App's bot at the fake's clock |
  * | `POST …/git/refs` `{ ref, sha }` | 201; 422 "Reference already exists" |
  * | `PATCH …/git/refs/heads/:branch` `{ sha, force? }` | 200; without `force`, 422 "Update is not a fast forward" as on GitHub |
@@ -31,7 +34,13 @@ const invalid = (message: string, errors?: unknown[]) => json({ message, ...(err
 const notFound = () => json({ message: 'Not Found', documentation_url: 'https://docs.github.com/rest' }, 404)
 
 const SHA = /^[0-9a-f]{40}$/
+/** GitHub gives a file's content with `/contents/` up to 1 MB. */
+const CONTENTS_INLINE_BYTES = 1024 * 1024
 const MODES = new Set(['100644', '100755', '120000', '160000'])
+
+/** Where GitHub stops with a tree. */
+export const TREE_MAX_ENTRIES = 100_000
+export const TREE_MAX_BYTES = 7 * 1024 * 1024
 
 interface Ran {
   code: number
@@ -185,6 +194,23 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const paging = perPage === null && page === null ? null : { perPage: Math.min(100, Math.max(1, Number(perPage) || 30)), page: Math.max(1, Number(page) || 1) }
     return compareJson(s, fullName, rest.slice(1).join('/'), b, paging)
   }
+  if (req.method === 'GET' && rest[0] === 'contents' && rest.length >= 2) {
+    const dir = s.gitDir(fullName)
+    const path = rest.slice(1).join('/')
+    const ref = url.searchParams.get('ref') ?? s.repo(fullName)?.defaultBranch ?? 'main'
+    const tree = treeOf(dir, ref)
+    if (!tree) return json({ message: `No commit found for the ref ${ref}`, documentation_url: 'https://docs.github.com/v3/repos/contents/' }, 404)
+    if (pathProblem(path)) return notFound()
+    const [entry] = gitBytes(dir, ['--literal-pathspecs', 'ls-tree', '-z', '-l', tree, '--', path]).stdout.toString('utf8').split('\0').filter(Boolean)
+    if (!entry) return notFound()
+    const [mode, kind, sha] = entry.split(/\s+/) as [string, string, string]
+    const shared = { name: path.split('/').at(-1), path, sha, url: `${b.api}/repos/${fullName}/contents/${path}?ref=${ref}` }
+    if (kind !== 'blob' || mode === '120000') return json({ ...shared, type: kind === 'tree' ? 'dir' : kind === 'commit' ? 'submodule' : 'symlink', size: 0, ...(kind === 'tree' ? { entries: [] } : {}) })
+    const bytes = gitBytes(dir, ['cat-file', 'blob', sha]).stdout
+    const large = bytes.byteLength > CONTENTS_INLINE_BYTES
+    const content = large ? '' : (bytes.toString('base64').match(/.{1,60}/g) ?? []).map((line) => `${line}\n`).join('')
+    return json({ ...shared, type: 'file', size: bytes.byteLength, encoding: large ? 'none' : 'base64', content })
+  }
   if (rest[0] !== 'git') return null
   const dir = s.gitDir(fullName)
   const api = `${b.api}/repos/${fullName}`
@@ -197,7 +223,10 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
     const tree = treeOf(dir, rest.slice(2).join('/'))
     if (!tree) return notFound()
     const recursive = !!url.searchParams.get('recursive') && url.searchParams.get('recursive') !== '0' && url.searchParams.get('recursive') !== 'false'
-    return json({ sha: tree, url: `${api}/git/trees/${tree}`, tree: treeEntries(dir, tree, recursive, api), truncated: false })
+    const all = treeEntries(dir, tree, recursive, api)
+    let bytes = 0
+    const over = all.findIndex((e, i) => i >= TREE_MAX_ENTRIES || (bytes += JSON.stringify(e).length + 1) > TREE_MAX_BYTES)
+    return json({ sha: tree, url: `${api}/git/trees/${tree}`, tree: over < 0 ? all : all.slice(0, over), truncated: over >= 0 })
   }
 
   if (method === 'GET' && rest[1] === 'blobs' && rest.length === 3) {
@@ -271,6 +300,22 @@ export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, ful
   if (method === 'GET' && rest[1] === 'commits' && rest.length === 3) {
     if (typeOf(dir, rest[2]!) !== 'commit') return notFound()
     return json(commitJson(dir, rest[2]!, api, web))
+  }
+
+  if (method === 'GET' && rest[1] === 'ref' && rest[2] === 'tags' && rest.length >= 4) {
+    const ref = `refs/tags/${rest.slice(3).join('/')}`
+    const r = gitBytes(dir, ['rev-parse', '--verify', '--quiet', ref])
+    const sha = r.stdout.toString('utf8').trim()
+    const type = r.code === 0 ? typeOf(dir, sha) : null
+    return type ? json({ ...refJson(ref, sha, api), object: { sha, type, url: `${api}/git/${type}s/${sha}` } }) : notFound()
+  }
+
+  if (method === 'GET' && rest[1] === 'tags' && rest.length === 3) {
+    if (typeOf(dir, rest[2]!) !== 'tag') return notFound()
+    const [head, ...message] = ok(dir, ['cat-file', 'tag', rest[2]!]).split('\n\n')
+    const field = (name: string) => head!.split('\n').find((l) => l.startsWith(`${name} `))!.slice(name.length + 1)
+    const object = { sha: field('object'), type: field('type'), url: `${api}/git/${field('type')}s/${field('object')}` }
+    return json({ sha: rest[2], url: `${api}/git/tags/${rest[2]}`, tag: field('tag'), message: message.join('\n\n'), object })
   }
 
   if (method === 'POST' && rest[1] === 'commits' && rest.length === 2) {

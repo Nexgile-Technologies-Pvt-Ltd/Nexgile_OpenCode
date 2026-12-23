@@ -37,12 +37,15 @@
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
 import type { OrgTx } from '@nexgile/db'
+import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentCodeSnippet, type SpecAgentJobRequest, type SpecAgentJobResult, type SpecAgentJobTools, type SpecAgentKnowledgeSnippet } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
+import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
+import { validityOn } from '../../knowledge/validity/switch.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -72,9 +75,13 @@ import {
   type AgentJobRequestPlan,
   type AgentJobsEnv,
   type FinishInput,
+  type RunnerQuestions,
 } from './service.ts'
-import { promptTerms } from '../terms.ts'
+import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
+import { promptTerms, usableTerms } from '../terms.ts'
+import { connectedRepositories, opensOnDemand, readingSplit } from './project-repositories.ts'
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
+import { openPointsOn } from '../open-points/service.ts'
 import { readJob, type AgentJobRow } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -92,8 +99,6 @@ export const RESULT_RETENTION_DAYS = 90
 export const CHECKOUT_CALL_TIMEOUT_MS = 300_000
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 const RETENTION_BATCH = 500
-/** The project's agent workspace gets at most this many repositories (PLT-07's limit). */
-const AGENT_WORKSPACE_REPOSITORIES = 5
 
 const PUSH = 'specs:agentJobFinished'
 
@@ -173,8 +178,12 @@ interface Prepared {
   /** `owner/name` of the project's repositories (SAG-07's code search). */
   repositoryNames: string[]
   repositoryIds: string[]
+  /** RPO-5.1: the project's other repositories, which the agent opens on demand. */
+  readingIds: string[]
+  readingNames: string[]
   /** The repositories the project's agent workspace has now (empty without one). */
   workspaceRepositoryIds: string[]
+  workspaceReadingIds: string[]
   /** BRN-4: the agent workspace of only the repositories the person who asked may read (null: the project's own). */
   accessKey: string | null
   /** BRN-4: the project's repositories not read for that person. */
@@ -185,10 +194,24 @@ interface Prepared {
 
 type PhaseOne = { kind: 'skip' } | { kind: 'requeued' } | { kind: 'ended'; row: AgentJobRow } | ({ kind: 'go' } & Prepared)
 
-export async function projectRunnerFacts(
-  tx: OrgTx,
-  projectId: string,
-): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[]; repositoryNames: string[]; workspaceRepositoryIds: string[] }> {
+/** What a project's agent work runs on: its agent workspace, whose it is, and the repositories it reads. */
+export interface ProjectRunnerFacts {
+  workspaceId: string | null
+  ownerUserId: string | null
+  /** The main repositories, which the workspace checks out: the first five connected that are not set to be opened on demand. */
+  repositoryIds: string[]
+  repositoryNames: string[]
+  /** RPO-5.1: the others, opened when a chat or a job needs one (empty while `specs.open_repository` is off). */
+  readingIds: string[]
+  readingNames: string[]
+  /** The connected repositories the agent cannot read at all: the others while `specs.open_repository` is off. */
+  unreadNames: string[]
+  /** What the workspace has now, by the same two kinds. */
+  workspaceRepositoryIds: string[]
+  workspaceReadingIds: string[]
+}
+
+export async function projectRunnerFacts(tx: OrgTx, projectId: string, onDemand: boolean): Promise<ProjectRunnerFacts> {
   const [project] = await tx.named('specs.agent_jobs.project')<{ workspaceId: string | null; createdBy: string | null; kind: string }>`
     select agent_workspace_id as "workspaceId", created_by as "createdBy", kind from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
   // The owner: the project's creator while still an owner, else its longest-standing owner. The organisation's
@@ -197,15 +220,24 @@ export async function projectRunnerFacts(
     select user_id as "userId" from memberships where org_id = ${tx.orgId} and role = 'owner' order by created_at, user_id limit 1` : await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
     select user_id as "userId" from spec_project_members where org_id = ${tx.orgId} and project_id = ${projectId} and role = 'owner' order by created_at, user_id`
   const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
-  const repos = await tx.named('specs.agent_jobs.project_repositories')<{ id: string; fullName: string }>`
-    select c.git_repository_id as id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by c.created_at, c.id limit ${AGENT_WORKSPACE_REPOSITORIES}`
+  const { main, reading } = readingSplit(await connectedRepositories(tx, projectId))
   const workspaceId = project?.workspaceId ?? null
   const held = workspaceId
-    ? await tx.named('specs.agent_jobs.workspace_repositories')<{ id: string }>`
-        select repository_id::text as id from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by position`
+    ? await tx.named('specs.agent_jobs.workspace_repositories')<{ id: string; reading: boolean }>`
+        select repository_id::text as id, reading from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} order by position, repository_id`
     : []
-  return { workspaceId, ownerUserId, repositoryIds: repos.map((r) => r.id), repositoryNames: repos.map((r) => r.fullName), workspaceRepositoryIds: held.map((r) => r.id) }
+  const opened = onDemand ? reading : []
+  return {
+    workspaceId,
+    ownerUserId,
+    repositoryIds: main.map((r) => r.id),
+    repositoryNames: main.map((r) => r.fullName),
+    readingIds: opened.map((r) => r.id),
+    readingNames: opened.map((r) => r.fullName),
+    unreadNames: onDemand ? [] : reading.map((r) => r.fullName),
+    workspaceRepositoryIds: held.filter((r) => !r.reading).map((r) => r.id),
+    workspaceReadingIds: held.filter((r) => r.reading).map((r) => r.id),
+  }
 }
 
 /**
@@ -225,11 +257,17 @@ export function notReadNote(notRead: readonly RepositoryNotRead[]): string {
   return `\n\nNot read for the person who asked: ${names}. The organisation lets you read only the repositories that person can open on GitHub, so their code is not in your working folder. Never guess or describe their code.`
 }
 
-/** Whether the project's agent workspace holds other repositories than the project's connected ones. */
-export function agentWorkspaceRepositoriesDiffer(facts: { repositoryIds: readonly string[]; workspaceRepositoryIds: readonly string[] }): boolean {
-  const want = new Set(facts.repositoryIds.map((id) => id.toLowerCase()))
-  const held = new Set(facts.workspaceRepositoryIds.map((id) => id.toLowerCase()))
-  return want.size !== held.size || [...want].some((id) => !held.has(id))
+/** What `followProjectRepositories` compares: the project's repositories and the workspace's, by kind. */
+export type FollowedRepositories = Pick<ProjectRunnerFacts, 'repositoryIds' | 'readingIds' | 'workspaceRepositoryIds' | 'workspaceReadingIds'>
+
+/** Whether the project's agent workspace holds other repositories than the project's connected ones (of either kind). */
+export function agentWorkspaceRepositoriesDiffer(facts: FollowedRepositories): boolean {
+  const differ = (wanted: readonly string[], has: readonly string[]) => {
+    const want = new Set(wanted.map((id) => id.toLowerCase()))
+    const held = new Set(has.map((id) => id.toLowerCase()))
+    return want.size !== held.size || [...want].some((id) => !held.has(id))
+  }
+  return differ(facts.repositoryIds, facts.workspaceRepositoryIds) || differ(facts.readingIds, facts.workspaceReadingIds)
 }
 
 /**
@@ -242,12 +280,12 @@ export async function followProjectRepositories(
   logger: Logger,
   orgId: string,
   workspaceId: string,
-  facts: { repositoryIds: readonly string[]; workspaceRepositoryIds: readonly string[] },
+  facts: FollowedRepositories,
   ids: Record<string, string>,
 ): Promise<void> {
   if (!agentWorkspaceRepositoriesDiffer(facts)) return
   try {
-    const change = await runners.setAgentWorkspaceRepositories(orgId, workspaceId, facts.repositoryIds)
+    const change = await runners.setAgentWorkspaceRepositories(orgId, workspaceId, facts.repositoryIds, facts.readingIds)
     logger.info('The project agent workspace took the project\'s repositories', { event: 'specs.agent_workspace.repositories_changed', org_id: orgId, workspace_id: workspaceId, added: change.added.length, removed: change.removed.length, ...ids })
   } catch (err) {
     logger.warn('The project agent workspace could not take the project\'s repositories', { event: 'specs.agent_workspace.repositories_failed', org_id: orgId, workspace_id: workspaceId, detail: detailOf(err), ...ids })
@@ -276,6 +314,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'refused', errorCode: 'feature_disabled' }) }
       }
       if (!job.requestedBy) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: 'target_gone', errorDetail: 'requester_deleted' }) }
+      const askedBy = job.requestedBy
       // ACC-2: no default AI connection that reaches the project's agent workspace: no runner is woken
       const readiness = await agentReadiness(tx, job.projectId, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })
       if (!readiness.ready) {
@@ -290,26 +329,33 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
         )
         return { kind: 'requeued' }
       }
-      const facts = narrowFacts(await projectRunnerFacts(tx, job.projectId), job.source === 'person' ? scope : null)
+      const facts = narrowFacts(await projectRunnerFacts(tx, job.projectId, opensOnDemand(env.flagEnabled, orgId)), job.source === 'person' ? scope : null)
       let plan: AgentJobRequestPlan
       try {
         const specsTools = await specsToolsOf(env, tx, job)
         // GRN-6.2: a draft or refine is asked where it had to guess while `specs.agent_job_guesses` is on for the person who asked
         const guesses = Boolean(kind.takesSources && job.requestedBy && env.flagEnabled('specs.agent_job_guesses', { orgId: job.orgId, userId: job.requestedBy }))
-        plan = await kind.buildRequest(tx, job, {
+        // SRC-6: what the prompt says of files is what that person may read of them
+        plan = await tx.readFilesAs({ userId: askedBy }, async () => kind.buildRequest(tx, job, {
           repositoryAvailable: facts.repositoryIds.length > 0,
+          openOnDemand: facts.unreadNames.length === 0,
           specsTools,
           sources: await sourcesOf(env, tx, job, specsTools),
-          drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: job.requestedBy }),
+          drawings: env.flagEnabled('specs.knowledge_drawings', { orgId, userId: askedBy }),
+          pastVersions: env.flagEnabled('specs.past_versions', { orgId, userId: askedBy }) && env.flagEnabled('specs.knowledge', { orgId, userId: askedBy }),
           guesses,
           namedSources: await namesSources(env, tx, job, Boolean(kind.takesSources)),
+          openPoints: await namesOpenPoints(env, tx, job, Boolean(kind.takesSources)),
+          // REG-4: what nobody could tell the agent is an assumption, with or without knowledge files
+          assumptions: Boolean(kind.takesSources && job.requestedBy && env.openPoints && openPointsOn(env.openPoints, orgId, job.requestedBy)),
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
-          skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
+          skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: askedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
-          terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, ...(job.requestedBy ? { userId: job.requestedBy } : {}) }),
-          // IMP-3: which rules of its features the spec changes
-          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: job.requestedBy }) ? { at: ctx.now() } : null,
-        })
+          terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, userId: askedBy }),
+          allTerms: () => usableTerms(tx, env, job.projectId, askedBy),
+          // IMP-3: which rules of its features the spec changes; RUL-2: and which of them are uncertain
+          ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: askedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: askedBy }) } : null,
+        }))
       } catch (err) {
         if (err instanceof AgentJobTargetGone) return { kind: 'ended', row: await finishJob(env, tx, job, { status: 'failed', errorCode: err.code, errorDetail: err.detail }) }
         throw err
@@ -352,6 +398,13 @@ async function namesSources(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, writ
   return env.flagEnabled('specs.requirement_sources', who) && env.flagEnabled('specs.knowledge', who) && (await hasReadableKnowledge(tx, job.requestedBy, job.projectId))
 }
 
+/** REG-1: whether a draft or refine is asked to name an open point where its sources contradict each other. */
+async function namesOpenPoints(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, writes: boolean): Promise<boolean> {
+  if (!writes || !job.requestedBy || !env.openPoints) return false
+  const who = { orgId: tx.orgId, userId: job.requestedBy }
+  return openPointsOn(env.openPoints, who.orgId, who.userId) && env.flagEnabled('specs.knowledge', who) && (await hasReadableKnowledge(tx, job.requestedBy, job.projectId))
+}
+
 /**
  * KB-1.2: the Specs read tools a job's kind may give its turn: the organisation's slug and the project's key, and
  * whether the knowledge tools answer. Null without an MCP address or a person who asked, or while
@@ -364,7 +417,7 @@ async function specsToolsOf(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow): Pro
   const [names] = await tx.named('specs.agent_jobs.tools_names')<{ key: string; orgSlug: string }>`
     select p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${job.projectId}`
   if (!names?.key || !names.orgSlug) return null
-  return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who) }
+  return { organisation: names.orgSlug, project: names.key, knowledge: env.flagEnabled('specs.knowledge', who), outline: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, who), validity: validityOn(tx.orgId) }
 }
 
 /**
@@ -394,6 +447,7 @@ async function jobToken(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, pl
       scopes: ['specs:read'],
       ttlSeconds: agentJobTokenSeconds(env.config.jobTimeoutMs),
       now: new Date(env.now()),
+      jobId: job.id,
     })
     return issued.accessToken
   } catch (err) {
@@ -435,9 +489,10 @@ const detailOf = (err: unknown): string => {
  * own (after the dispatch: a failed search must not undo it), and the file versions they quote kept in
  * `agent_jobs.knowledge_used`. The kill switch off, no hit, or a search that fails: none, and the job goes on.
  */
-async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Promise<SpecAgentKnowledgeSnippet[]> {
+async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Promise<{ knowledge: SpecAgentKnowledgeSnippet[]; knowledgeNotChecked: string[] }> {
   const input = p.plan.knowledgeSearch
-  if (!input || !env.searchKnowledge) return []
+  const none = { knowledge: [], knowledgeNotChecked: [] }
+  if (!input || !env.searchKnowledge) return none
   const search = env.searchKnowledge
   try {
     return await env.db.withOrg(
@@ -448,13 +503,13 @@ async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Pr
           // an array is bound inside an object: Bun's driver sends a bare array as a PostgreSQL array
           await tx.named('specs.agent_jobs.knowledge_used')`update agent_jobs set knowledge_used = ${{ used: found.used }}::jsonb -> 'used' where id = ${job.id} and org_id = ${tx.orgId}`
         }
-        return found.snippets
+        return { knowledge: found.snippets, knowledgeNotChecked: found.notChecked }
       },
       { userId: input.viewerId, name: 'specs.agent_jobs.knowledge' },
     )
   } catch (err) {
     env.logger.warn('Agent job: the knowledge search failed, the job goes on without it', { event: 'specs.agent_job.knowledge_search_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
-    return []
+    return none
   }
 }
 
@@ -484,13 +539,21 @@ async function codeOf(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, 
 }
 
 /**
- * SAG-06: the plan's `prepare` (the prompt made outside the transaction). Null when the job ended or was put back (then
- * the PLT-02 job is failed, to be tried again).
+ * SAG-06: the plan's `prepare`, or DBR-3.2's `collect` (the prompt made outside the transaction). Null when the job ended
+ * or was put back (then the PLT-02 job is failed, to be tried again).
  */
-async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, prepare: () => Promise<string>): Promise<string | null> {
+async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, prepare: () => Promise<string | AgentJobOutcome>): Promise<string | null> {
   try {
-    return await prepare()
+    const made = await prepare()
+    if (typeof made === 'string') return made
+    await endJob(env, job.orgId, job.id, endOf(made))
+    return null
   } catch (err) {
+    // `collect` asks the runner
+    if (err instanceof RunnerCallError) {
+      await unreachable(env, ctx, job, err, detailOf(err))
+      return null
+    }
     if (err instanceof AgentJobTargetGone) {
       await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: err.code, errorDetail: err.detail })
       return null
@@ -507,11 +570,17 @@ async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobR
 
 /** The prompt with what the searches found: the plan's own when they found nothing. */
 async function promptWithContext(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, p: Prepared, actingFor: PlatformCallActingFor): Promise<string> {
-  const knowledge = await knowledgeOf(env, job, p)
+  const { knowledge, knowledgeNotChecked } = await knowledgeOf(env, job, p)
   const codeSnippets = await codeOf(env, job, workspaceId, p, actingFor)
-  if (knowledge.length === 0 && codeSnippets.length === 0) return p.plan.prompt
-  if (p.plan.render) return p.plan.render({ knowledge, codeSnippets })
+  if (knowledge.length === 0 && knowledgeNotChecked.length === 0 && codeSnippets.length === 0) return p.plan.prompt
+  if (p.plan.render) return p.plan.render({ knowledge, knowledgeNotChecked, codeSnippets })
   return codeSnippets.length > 0 && p.plan.codeSearch ? p.plan.codeSearch.render(codeSnippets) : p.plan.prompt
+}
+
+/** RPO-11: what the job is told of the submodules in its checkouts; nothing for a job without a working folder. */
+async function submodulesOfJob(env: AgentJobsEnv, orgId: string, workspaceId: string, p: Prepared): Promise<string> {
+  if (p.plan.noFiles || p.repositoryIds.length === 0) return ''
+  return submodulesNote(await env.db.withOrg(orgId, (tx) => checkoutSubmodules(tx, workspaceId, p.repositoryIds), { name: 'specs.agent_jobs.submodules' }))
 }
 
 async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<void> {
@@ -525,14 +594,14 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   if (p.accessKey) {
     if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
     try {
-      workspaceId = (await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, accessKey: p.accessKey })).id
+      workspaceId = (await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds, accessKey: p.accessKey })).id
     } catch (err) {
       return unreachable(env, ctx, job, err, `workspace:${detailOf(err)}`)
     }
   } else if (!workspaceId) {
     if (!p.ownerUserId) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'runner_unavailable', errorDetail: 'no_project_owner' }))
     try {
-      const ws = await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds })
+      const ws = await env.runners.createAgentWorkspace({ orgId: job.orgId, ownerUserId: p.ownerUserId, specProjectId: job.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds })
       workspaceId = ws.id
       await env.db.withOrg(
         job.orgId,
@@ -553,7 +622,11 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   } catch (err) {
     return unreachable(env, ctx, job, err, detailOf(err))
   }
-  const prompt = (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '')
+  const { collect } = p.plan
+  const runner: RunnerQuestions = { ask: (channel, payload, timeoutMs) => env.runnerCalls.callRunner(target, channel, [runnerWs.id, payload], { service: 'specs-agent', actingFor, timeoutMs }) }
+  const collected = collect ? await preparedPrompt(env, ctx, job, () => collect(runner)) : undefined
+  if (collected === null) return
+  const prompt = collected ?? (prepared ?? (await promptWithContext(env, job, workspaceId, p, actingFor))) + (p.notRead.length > 0 ? notReadNote(p.notRead) : '') + (await submodulesOfJob(env, job.orgId, workspaceId, p))
   // KB-1.2: the Specs read tools, as the person who asked; revoked when the wait ends, or below when there is none
   const token = await jobToken(env, ctx, job, p.plan)
   if (p.plan.needsTools && !token) return void (await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'turn_failed', errorDetail: 'no_tools' }))
@@ -741,6 +814,12 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
   }
 }
 
+/** How a job ends with what its kind made of it. */
+function endOf(outcome: AgentJobOutcome) {
+  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0, guessCount: outcome.guessCount ?? 0 }
+  return 'error' in outcome ? { status: outcome.status ?? ('failed' as const), errorCode: outcome.error, errorDetail: outcome.detail ?? null, ...counts } : { status: 'succeeded' as const, ...counts }
+}
+
 const RUNNER_ERRORS: Readonly<Record<string, AgentJobErrorCode>> = { cost_limit: 'cost_limit', timeout: 'timeout', canceled: 'canceled', turn_failed: 'turn_failed' }
 
 /** The runner's answer: a failed turn ends with its code; a reply becomes suggestions through the kind. */
@@ -767,16 +846,10 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
     env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }
   }
-  const counts = { suggestionCount: outcome.suggestionCount ?? 0, skippedCount: outcome.skippedCount ?? 0, guessCount: outcome.guessCount ?? 0 }
-  const ended = await endJob(
-    env,
-    job.orgId,
-    job.id,
-    'error' in outcome ? { status: outcome.status ?? 'failed', errorCode: outcome.error, errorDetail: outcome.detail ?? null, ...counts, usage } : { status: 'succeeded', ...counts, usage },
-  )
-  if (!ended && counts.suggestionCount > 0) {
+  const ended = await endJob(env, job.orgId, job.id, { ...endOf(outcome), usage })
+  if (!ended && outcome.suggestionCount) {
     // cancelled while its suggestions were written: they stay pending until a person accepts or rejects them (logged, ids only)
-    env.logger.warn('Agent job ended before its suggestions were counted', { event: 'specs.agent_job.late_suggestions', job_id: job.id, org_id: job.orgId, suggestion_count: counts.suggestionCount })
+    env.logger.warn('Agent job ended before its suggestions were counted', { event: 'specs.agent_job.late_suggestions', job_id: job.id, org_id: job.orgId, suggestion_count: outcome.suggestionCount })
   }
 }
 

@@ -22,6 +22,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeOfChange, codeOfPaths, type ProjectRepository } from '../specs/design-docs/code-rules.ts'
 import { exclusionsOf, readProject, unreadable, type CoverageExclusions } from '../specs/design-docs/coverage.ts'
 import { defaultBranchTree } from '../specs/design-docs/link-check.ts'
+import { connectedDriftHost } from './connected-host.ts'
 import type { DriftEnv } from './env.ts'
 
 /** One changed file as the host lists it. */
@@ -29,6 +30,10 @@ export interface ChangedFile {
   path: string
   /** The change removes the file. */
   removed: boolean
+  /** Where a file that moved was before. */
+  from?: string
+  /** Its difference; null or absent for a binary file, or one the host finds too large. */
+  patch?: string | null
 }
 
 export interface UncoveredFiles {
@@ -49,9 +54,9 @@ export interface RepositoryCoverageLinks {
 
 const tidy = (p: string): string => p.replace(/^\.?\/+/, '').replace(/\/+$/, '')
 
-/** Whether `path` is named by a link target or sits in a folder one names. */
+/** Whether `path` is named by a link target or sits in a folder one names (`''`: a link to the whole repository, as a submodule). */
 export function isCovered(path: string, targets: ReadonlySet<string>): boolean {
-  if (targets.has(path)) return true
+  if (targets.has(path) || targets.has('')) return true
   for (let i = path.lastIndexOf('/'); i > 0; i = path.lastIndexOf('/', i - 1)) if (targets.has(path.slice(0, i))) return true
   return false
 }
@@ -78,7 +83,7 @@ export async function coverageLinksOf(tx: OrgTx, projectId: string, gitRepositor
   const connection = project.repositories.find((r) => r.gitRepositoryId === gitRepositoryId)
   if (!connection) return null
   return {
-    targets: new Set(project.links.filter((l) => l.repositoryId === connection.id).map((l) => tidy(l.targetPath)).filter((p) => p.length > 0)),
+    targets: new Set(project.links.filter((l) => l.repositoryId === connection.id).flatMap((l) => (l.targetPath === '' ? [''] : tidy(l.targetPath) || []))),
     excluded: exclusionsOf(project, connection),
     repository: connection,
   }
@@ -119,11 +124,38 @@ export async function githubChangedFiles(env: DriftEnv, orgId: string, repo: { i
       auth: { kind: 'token', token },
     })
     env.metrics?.githubRequests.inc({ op: 'read_files', status: String(res.status) })
-    const list = Array.isArray(res.data) ? (res.data as Array<{ filename?: unknown; status?: unknown }>) : []
-    for (const f of list) if (typeof f.filename === 'string') files.push({ path: f.filename, removed: f.status === 'removed' })
+    const list = Array.isArray(res.data) ? (res.data as Array<{ filename?: unknown; previous_filename?: unknown; status?: unknown; patch?: unknown }>) : []
+    for (const f of list) if (typeof f.filename === 'string') files.push({ path: f.filename, removed: f.status === 'removed', ...(f.status === 'renamed' && typeof f.previous_filename === 'string' ? { from: f.previous_filename } : {}), patch: typeof f.patch === 'string' ? f.patch : null })
     if (list.length < 100) return { files, truncated: false }
   }
   return { files, truncated: true }
+}
+
+/** The files the pull request (or merge request) of a check changes. Throws when the repository is gone or the host does not answer. `diffs`: with what changed in each, which some hosts are asked for by the file. */
+export async function readChangedFiles(env: DriftEnv, orgId: string, check: { repositoryId: string; prNumber: number }, opts: { diffs?: boolean } = {}): Promise<{ files: ChangedFile[]; truncated: boolean }> {
+  const repo = await env.db.withOrg(orgId, (tx) => checkedRepository(tx, check.repositoryId), { name: 'drift.changed_repository' })
+  if (!repo) throw new Error('repository_gone')
+  return changedFilesOf(env, orgId, repo, check, opts)
+}
+
+interface CheckedRepository {
+  installationId: string
+  fullName: string
+  provider: string
+}
+
+async function checkedRepository(tx: OrgTx, repositoryId: string): Promise<CheckedRepository | null> {
+  const [repo] = await tx.named('drift.uncovered_repository')<{ installationId: string | null; fullName: string; provider: string; removed: boolean }>`
+    select installation_id as "installationId", full_name as "fullName", provider, removed_at is not null as removed
+    from repositories where org_id = ${tx.orgId} and id = ${repositoryId}`
+  return repo && !repo.removed && repo.installationId ? { installationId: repo.installationId, fullName: repo.fullName, provider: repo.provider } : null
+}
+
+async function changedFilesOf(env: DriftEnv, orgId: string, repo: CheckedRepository, check: { repositoryId: string; prNumber: number }, opts: { diffs?: boolean } = {}): Promise<{ files: ChangedFile[]; truncated: boolean }> {
+  if (repo.provider === 'github') return githubChangedFiles(env, orgId, { installationId: repo.installationId, repositoryId: check.repositoryId, fullName: repo.fullName }, check.prNumber)
+  const host = connectedDriftHost(env, repo.provider, orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId })
+  if (!host) throw new Error('provider_not_supported')
+  return host.listChangedFiles(check.prNumber, opts)
 }
 
 /**
@@ -135,23 +167,16 @@ export async function readUncoveredFiles(env: DriftEnv, orgId: string, check: { 
     const found = await env.db.withOrg(
       orgId,
       async (tx) => {
-        const repo = (
-          await tx.named('drift.uncovered_repository')<{ installationId: string | null; fullName: string; provider: string; removed: boolean }>`
-            select installation_id as "installationId", full_name as "fullName", provider, removed_at is not null as removed
-            from repositories where org_id = ${tx.orgId} and id = ${check.repositoryId}`
-        )[0]
-        if (!repo || repo.removed || !repo.installationId) return null
-        const links = await coverageLinksOf(tx, check.projectId, check.repositoryId)
-        return links ? { repo: { ...repo, installationId: repo.installationId }, links } : null
+        const repo = await checkedRepository(tx, check.repositoryId)
+        const links = repo ? await coverageLinksOf(tx, check.projectId, check.repositoryId) : null
+        return repo && links ? { repo, links } : null
       },
       { name: 'drift.uncovered_read' },
     )
     if (!found) return null
     const { repo, links } = found
-    let changed: { files: ChangedFile[]; truncated: boolean }
-    if (repo.provider === 'github') changed = await githubChangedFiles(env, orgId, { installationId: repo.installationId, repositoryId: check.repositoryId, fullName: repo.fullName }, check.prNumber)
-    else if (repo.provider === 'gitlab' && env.gitlab) changed = await env.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId }).listMergeRequestFiles(check.prNumber)
-    else return null
+    if (repo.provider !== 'github' && !connectedDriftHost(env, repo.provider, orgId, { installationId: repo.installationId, gitRepositoryId: check.repositoryId })) return null
+    const changed = await changedFilesOf(env, orgId, repo, check)
     const code = links.repository ? await changedCode(env, orgId, links.repository, changed.files) : undefined
     return uncoveredFilesOf(changed.files, { ...links, excluded: { ...links.excluded, ...(code ? { code } : {}) } }, changed.truncated)
   } catch (err) {

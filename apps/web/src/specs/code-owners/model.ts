@@ -1,0 +1,91 @@
+/**
+ * RPO-12: what the pages say of code owners (docs/specs/code-owners.md): which owners the areas of a recovery run have, who
+ * they are here, and what the API refuses. No React. An owner's name is text from a file of a repository.
+ */
+import type { CodeOwner, CodeOwnerRepository, CodeOwners, RecoveryArea, SpecCodeOwners } from '@nexgile/platform-client'
+import { codeOf } from '../../shell/errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+/** The same owner written in another case. */
+export const ownerKey = (name: string): string => name.toLowerCase()
+
+export interface OwnedFiles {
+  name: string
+  files: number
+}
+
+/** The owners of an area's files, whoever has the most of them first. */
+export function ownersOfArea({ paths }: Pick<RecoveryArea, 'paths'>): OwnedFiles[] {
+  const by = new Map<string, OwnedFiles>()
+  for (const { owners = [] } of paths) {
+    for (const { name, files } of owners) {
+      const known = by.get(ownerKey(name))
+      if (known) known.files += files
+      else by.set(ownerKey(name), { name, files })
+    }
+  }
+  return [...by.values()].sort((a, b) => b.files - a.files || (a.name < b.name ? -1 : 1))
+}
+
+/** What an owner has in a run. */
+export interface InRun {
+  name: string
+  areas: number
+  files: number
+}
+
+export function ownersOfRun(areas: ReadonlyArray<Pick<RecoveryArea, 'paths'>>): Map<string, InRun> {
+  const by = new Map<string, InRun>()
+  for (const area of areas) {
+    for (const { name, files } of ownersOfArea(area)) {
+      const known = by.get(ownerKey(name)) ?? { name, areas: 0, files: 0 }
+      by.set(ownerKey(name), { ...known, areas: known.areas + 1, files: known.files + files })
+    }
+  }
+  return by
+}
+
+/** The filter for areas that nobody is named for. */
+export const NO_OWNER = '-'
+export const isOwnedBy = (area: Pick<RecoveryArea, 'paths'>, owner: string): boolean =>
+  owner === NO_OWNER ? area.paths.every((p) => !p.owners?.length) : area.paths.some((p) => p.owners?.some((o) => ownerKey(o.name) === ownerKey(owner)))
+
+/** The owners to show: of a run those that it has; whoever has nobody here comes first, for that is what there is to do. */
+export function shownOwners(owners: readonly CodeOwner[], run: ReadonlyMap<string, InRun> | null): CodeOwner[] {
+  const files = (o: CodeOwner) => run?.get(ownerKey(o.name))?.files ?? 0
+  return owners.filter((o) => !run || run.has(ownerKey(o.name))).sort((a, b) => Number(a.match !== null) - Number(b.match !== null) || files(b) - files(a))
+}
+
+/** Who each owner is here, in a word, by the owner's name; null: nobody. */
+export const peopleByOwner = (view: CodeOwners | null): ReadonlyMap<string, CodeOwner['people']> => new Map((view?.owners ?? []).map((o) => [ownerKey(o.name), o.people]))
+
+/** For a request for review: which owners each person is, by their id, and the first owners that nobody here is known for. */
+export function reviewOwners(owners: SpecCodeOwners['owners']): { owns: Map<string, string[]>; withoutPeople: string[] } {
+  const owns = new Map<string, string[]>()
+  for (const { name, people } of owners) {
+    for (const { id } of people) {
+      const known = owns.get(id) ?? []
+      // the owners come with the most links of the spec first
+      if (known.length < 3) owns.set(id, [...known, name])
+    }
+  }
+  return { owns, withoutPeople: owners.filter((o) => o.people.length === 0).slice(0, 5).map((o) => o.name) }
+}
+
+/** Which of a repository's files the owners are from, or why there are none. */
+export function fileText(r: CodeOwnerRepository): { key: string; values: Record<string, string | number> } {
+  if (r.state === 'none') return { key: 'specs.codeOwners.file.none', values: {} }
+  if (r.state === 'not_read') return { key: 'specs.codeOwners.file.notRead', values: {} }
+  if (r.state === 'too_large') return { key: 'specs.codeOwners.file.tooLarge', values: { path: r.path ?? '' } }
+  return { key: 'specs.codeOwners.file.read', values: { path: r.path ?? '', count: r.rules } }
+}
+
+export type OwnersProblem = SpecsProblem & { stale?: boolean }
+
+export function ownersProblem(error: unknown): OwnersProblem {
+  const code = codeOf(error)
+  // the file names it no more, or the person left meanwhile: what is there now is read again
+  if (code === 'validation_failed') return { key: 'specs.codeOwners.errors.changed', stale: true }
+  if (code === 'conflict') return { key: 'specs.codeOwners.errors.others', stale: true }
+  return { ...specsProblem(error), ...(code === 'feature_disabled' ? { stale: true } : {}) }
+}

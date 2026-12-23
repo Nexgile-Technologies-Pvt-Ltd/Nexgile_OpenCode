@@ -2,9 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { GUEST_PROJECT_ROLES, GUEST_ROLES, RECOVERY_PAUSES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
-import { NOTIFICATION_TYPES, type NotificationType } from '../../catalogue.ts'
+import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
 import { headerValue, html, link, safe, subjectLine, TemplateLinkError } from '../templates/html.ts'
 import { EMAIL_TEMPLATES, renderDigest, renderEmail, threadPath, type DigestItem } from '../templates/index.ts'
@@ -13,6 +13,8 @@ import { SAMPLE_ORG, SAMPLE_PAYLOADS, SAMPLE_PUBLIC_URL } from '../templates/sam
 
 const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 const TYPES = Object.keys(NOTIFICATION_TYPES) as NotificationType[]
+/** SGN-2: what a guest of the organisation is sent too. */
+const FOR_GUESTS = TYPES.filter((type) => notificationTypeSpec(type).guests !== undefined)
 const WS = SAMPLE_PAYLOADS['thread.needs_you'].workspaceId
 
 /** A context whose `t` records every key it is asked for. */
@@ -71,11 +73,75 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
   // TST-1: a test case's notices without the actor's name
+  one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], withdrawn: true }, ctx)
+  for (const period of ['ending', 'ended'] as const) one('specs.source.changed', { ...SAMPLE_PAYLOADS['specs.source.changed'], period }, ctx)
   for (const type of ['specs.test_case.assigned', 'specs.test_case.mentioned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // TST-3: a test run's notice without the actor's name
   one('specs.test_run.assigned', { ...SAMPLE_PAYLOADS['specs.test_run.assigned'], actorName: null }, ctx)
+  // RPL-1: asked by someone whose account is gone, about a rule
+  one('specs.parity.asked', { ...SAMPLE_PAYLOADS['specs.parity.asked'], level: 'rule', actorName: null }, ctx)
+  // RPO-7.3: one area by its name (not with minimal email detail), one thing each, every reason of a pause, and a run that was stopped
+  const ready = SAMPLE_PAYLOADS['specs.recovery_run.areas_ready']
+  one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 1, questions: 1, name: 'src/billing' }, ctx)
+  one('specs.recovery_run.areas_ready', { ...ready, areas: 1, documents: 2, questions: 0, name: 'src/billing' }, { ...ctx, detail: 'minimal' })
+  for (const reason of RECOVERY_PAUSES) one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], reason }, ctx)
+  one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state: 'stopped', done: 1, failed: 1, documents: 1 }, ctx)
+  one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], done: 2, failed: 0, documents: 0 }, ctx)
+  // RPL-9: data to delete, and another date of a closed system
+  for (const kind of ['delete', 'other'] as const) one('specs.closing.due', { ...SAMPLE_PAYLOADS['specs.closing.due'], kind }, ctx)
+  // REG-1: an open point's notices without the actor's name, and one that was dismissed
+  one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
+  one('specs.open_point.overdue', { ...SAMPLE_PAYLOADS['specs.open_point.overdue'], ownerName: null }, ctx)
+  for (const outcome of ['decided', 'confirmed', 'wrong', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
+  // RUL-3: one rule to check, from somebody whose account is gone
+  one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
+  one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
+  one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
+  one('specs.source_questions.reminder', { ...SAMPLE_PAYLOADS['specs.source_questions.reminder'], count: 1 }, ctx)
+  // SCP-3: a change request that waits, without the actor's name, and each decision on one
+  one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)
+  for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
+  // SRC-5: a source's notices without its name (minimal email detail)
+  for (const type of ['specs.knowledge_source.failing', 'specs.knowledge_source.withdrawal'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // SGN-5: each change, answer and warning of a request between projects
+  for (const kind of ['edited', 'withdrawn', 'asking_canceled'] as const) one('specs.project_request.changed', { ...SAMPLE_PAYLOADS['specs.project_request.changed'], kind }, ctx)
+  for (const kind of ['accepted', 'refused', 'done'] as const) one('specs.project_request.answered', { ...SAMPLE_PAYLOADS['specs.project_request.answered'], kind }, ctx)
+  for (const kind of ['late', 'moved', 'reopened', 'unanswered', 'item_canceled'] as const) one('specs.project_request.warning', { ...SAMPLE_PAYLOADS['specs.project_request.warning'], kind }, ctx)
+  // SGN-9: what somebody left in one project, or in several, whose account may be gone; and each kind of passing on
+  for (const project of [{}, { projectId: null, projectKey: null }]) {
+    for (const count of [1, 3]) one('handover.left', { ...SAMPLE_PAYLOADS['handover.left'], ...project, count, personName: count === 1 ? null : 'Kim Lee' }, ctx)
+  }
+  for (const kind of ['passed', 'asked', 'declined'] as const) {
+    for (const count of [1, 3]) one('handover.passed_on', { ...SAMPLE_PAYLOADS['handover.passed_on'], kind, count, actorName: count === 1 ? null : 'Sam Rivera' }, ctx)
+  }
+  // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
+  // is sent, whose links and reason are a guest's (a personal space has none)
+  for (const role of GUEST_ROLES) {
+    for (const inviterName of ['Sam Rivera', null]) {
+      one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role, inviterName }, ctx)
+      for (const documents of [1, 4]) one('guest.document_added', { ...SAMPLE_PAYLOADS['guest.document_added'], role, inviterName, documents }, { ...ctx, guest: true })
+    }
+  }
+  one('guest.invitation_accepted', { ...SAMPLE_PAYLOADS['guest.invitation_accepted'], guestName: null }, ctx)
+  // SGN-10: a role on a whole project, with and without the name of who gives it; and what is asked before an access ends
+  for (const role of GUEST_PROJECT_ROLES) {
+    for (const inviterName of ['Sam Rivera', null]) {
+      one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], wholeProject: true, role, inviterName }, ctx)
+      one('guest.project_added', { ...SAMPLE_PAYLOADS['guest.project_added'], role, inviterName }, { ...ctx, guest: true })
+    }
+  }
+  for (const guests of [1, 4]) for (const type of ['guest.review_due', 'guest.access_paused'] as const) one(type, { ...SAMPLE_PAYLOADS[type], guests }, ctx)
+  one('guest.access_ending', { ...SAMPLE_PAYLOADS['guest.access_ending'], guestName: null, days: 1 }, ctx)
+  one('member.access_ending', { ...SAMPLE_PAYLOADS['member.access_ending'], memberName: null, days: 1 }, ctx)
+  // SGN-8: what became of a deputy, to either of the two; and why a deputy hears of a request
+  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
+  for (const standsInFor of ['Kim Example', null]) {
+    one('specs.review.requested', { ...SAMPLE_PAYLOADS['specs.review.requested'], standsInFor }, ctx)
+    one('specs.open_point.due', { ...SAMPLE_PAYLOADS['specs.open_point.due'], standsInFor }, ctx)
+  }
+  if (!ctx.personal) for (const type of FOR_GUESTS) one(type, SAMPLE_PAYLOADS[type], { ...ctx, guest: true, detail: 'minimal' })
   // SAG-04: both requests, with and without the requester's name and the automation's name (minimal email detail),
   // and each pause reason
   for (const reason of ['new_person', 'wider_restrictions'] as const) {
@@ -88,6 +154,41 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
   return out
 }
+
+describe('what a guest of an organisation is sent (SGN-2)', () => {
+  test('leads to their own page of it, and says neither the project, the spec nor a comment', () => {
+    expect([...FOR_GUESTS].sort()).toEqual([
+      'guest.document_added',
+      'specs.change_request.waiting',
+      'specs.comment.mentioned',
+      'specs.comment.replied',
+      'specs.comment.resolved',
+      'specs.phase.approval_outdated',
+      'specs.phase.approved',
+      'specs.phase.reopened',
+      'specs.phase.sent_back',
+      'specs.phase.step_opened',
+      'specs.phase.step_reminder',
+      'specs.review.requested',
+    ])
+    const { ctx } = ctxRecording({ guest: true, detail: 'minimal' })
+    for (const type of FOR_GUESTS) {
+      const e = renderEmail(type, SAMPLE_PAYLOADS[type], ctx)
+      const { documentId, requestId } = SAMPLE_PAYLOADS[type] as { documentId: string; requestId?: string }
+      const link = new URL(urlsOf(e.html)[0]!)
+      // SCP-3: a change request has a page of its own
+      expect([type, `${link.origin}${link.pathname}`]).toEqual([type, `${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}/${requestId ? `changes/${requestId}` : documentId}`])
+      const text = `${e.subject}\n${e.text}\n${e.html}`
+      expect([type, text.includes('/o/')]).toEqual([type, false])
+      for (const [field, value] of Object.entries(SAMPLE_PAYLOADS[type])) {
+        if (['projectKey', 'specSlug', 'specTitle', 'documentTitle', 'excerpt', 'reason', 'title'].includes(field) && typeof value === 'string') expect([type, field, text.includes(value)]).toEqual([type, field, false])
+      }
+    }
+    const digest = renderDigest(FOR_GUESTS.slice(0, 3).map((type) => ({ type, data: SAMPLE_PAYLOADS[type] })), ctx)
+    expect(digest.text).toContain(`${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}`)
+    expect(digest.text).not.toContain('/o/')
+  })
+})
 
 describe('every type', () => {
   test('has a template; renders with sample data; every key it uses is in en.json (i18next plural forms included)', () => {
@@ -125,9 +226,9 @@ describe('every type', () => {
 })
 
 describe("a person's personal space (ADR 0014)", () => {
-  // Nobody is invited to a personal space or joins it, it has no single sign-on and it is not deleted by itself
+  // Nobody is invited to a personal space, joins it, leaves it on a day somebody set or is its guest, it has no single sign-on and it is not deleted by itself
   // (PERSONAL_SPACE_BLOCKED_ACTIONS), so these emails are never about one and keep the organisation's wording
-  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'org.deletion_scheduled' || type.startsWith('sso.')
+  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type.startsWith('sso.') || type.startsWith('guest.')
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx
@@ -210,7 +311,7 @@ describe('escaping and header values', () => {
     expect(e.subject).toBe('A thread failed: Build Bcc: victim@example.test')
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
-    expect(headerValue('a b\u0000c\td')).toBe('a b c d')
+    expect(headerValue('a\u2028b\u0000c\td')).toBe('a b c d')
   })
 
   test('a subject is at most 120 characters', () => {
@@ -303,6 +404,16 @@ describe('organisation detail', () => {
 })
 
 describe('payloads', () => {
+  test('SGN-4.2: the weekly state of a programme says its day and links to its page, and the programme by name only with full detail', () => {
+    const data = SAMPLE_PAYLOADS['specs.programme.week_sent']
+    const full = renderEmail('specs.programme.week_sent', data, ctxRecording().ctx)
+    expect(full.text).toContain(data.programme)
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/${data.projectKey}/programme/weeks/${data.weekId}`)
+    const minimal = renderEmail('specs.programme.week_sent', data, ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.html + minimal.text).not.toContain(data.programme)
+    expect(minimal.subject).toBe(full.subject)
+  })
+
   test('a payload that does not match its type is refused before rendering', () => {
     const { ctx } = ctxRecording()
     expect(() => renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], content: 'secret' }, ctx)).toThrow()

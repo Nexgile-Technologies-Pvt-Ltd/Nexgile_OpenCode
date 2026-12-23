@@ -1,17 +1,21 @@
 /**
  * SRC-1: where a knowledge file comes from, on the Knowledge page and in a search hit: the source's name, when the
  * original was changed there, **Open the original** (a new tab, no referrer, `https` only), and in words when the
- * original is no longer at the source (the copy here stays readable). People who may change files also read why the
+ * original is no longer at the source (the copy here stays readable; since when and why is FileWithdrawn.tsx's). People who may change files also read why the
  * page has no rename or replace for it. A source of a kind this page does not know reads the same: by its name.
+ * SRC-3: and who changed it there, when the source says.
+ * SRC-19: a copy whose original is gone says on which day the source's rule deletes it.
+ * SRC-2: a file that came through a connection names it, and says when that connection was removed.
  */
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
 import type { KnowledgeFileSource, KnowledgeHit } from '@nexgile/platform-client'
 import { formatShortDateTime } from '../../settings/format'
+import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { originalHref } from './model'
 
 /** The link to the original; nothing without an `https` address. */
-function OriginalLink({ name, url }: { name: string; url: string | null | undefined }) {
+export function OriginalLink({ name, url }: { name: string; url: string | null | undefined }) {
   const { t } = useTranslation()
   const href = originalHref(url)
   if (!href) return null
@@ -31,45 +35,63 @@ function OriginalLink({ name, url }: { name: string; url: string | null | undefi
   )
 }
 
-/** The words that the original is gone. */
+const CHIP = 'inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-xs text-foreground'
+
+/** The words that the original is gone, of a file that says nothing more about it (`specs.knowledge_withdrawals` off). */
 function Withdrawn() {
   const { t } = useTranslation()
-  return (
-    <span className="inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-xs text-foreground" data-knowledge-source-withdrawn="">
-      {t('specs.knowledge.source.withdrawn')}
-    </span>
-  )
+  return <span className={CHIP} data-knowledge-source-withdrawn="">{t('specs.knowledge.source.withdrawn')}</span>
 }
 
 /** Under a file's name on the Knowledge page; nothing for a file without a source. */
-export function FileSource({ name, source, canManage, locale }: { name: string; source: KnowledgeFileSource | null; canManage: boolean; locale: string }) {
+export function FileSource({ name, source, withdrawn = false, canManage, locale, now = Date.now() }: { name: string; source: KnowledgeFileSource | null; withdrawn?: boolean; canManage: boolean; locale: string; now?: number }) {
   const { t } = useTranslation()
   if (!source) return null
   const when = source.modifiedAt ? formatShortDateTime(source.modifiedAt, locale) : null
+  const from =
+    when && source.modifiedBy
+      ? t('specs.knowledge.source.fromChangedBy', { source: source.name, when, who: source.modifiedBy })
+      : when
+        ? t('specs.knowledge.source.fromChanged', { source: source.name, when })
+        : t('specs.knowledge.source.from', { source: source.name })
   return (
     <div className="flex flex-col gap-1 text-label-sm text-foreground/70" data-knowledge-source={source.kind}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <span className="min-w-0 break-words" data-knowledge-source-from="">
-          {when ? t('specs.knowledge.source.fromChanged', { source: source.name, when }) : t('specs.knowledge.source.from', { source: source.name })}
+          {from}
         </span>
-        {source.state === 'withdrawn' && <Withdrawn />}
+        {source.connectionName && <span className="min-w-0 break-words" data-knowledge-source-connection="">{t('specs.knowledge.source.through', { connection: source.connectionName })}</span>}
+        {source.state === 'withdrawn' && !withdrawn && <Withdrawn />}
+        {source.disconnected && <span className={CHIP} data-knowledge-source-disconnected="">{t('specs.knowledge.source.disconnected')}</span>}
         <OriginalLink name={name} url={source.url} />
       </div>
       {canManage && (
-        <p data-knowledge-source-managed="">{t(source.state === 'withdrawn' ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>
+        <p data-knowledge-source-managed="">{t(source.deletesAt ? 'specs.knowledge.source.managed' : source.state === 'withdrawn' || source.disconnected ? 'specs.knowledge.source.managedWithdrawn' : 'specs.knowledge.source.managed')}</p>
+      )}
+      {source.deletesAt && (
+        <p className="text-foreground" data-knowledge-source-deletes={source.deletesAt}>
+          {Date.parse(source.deletesAt) > now ? t('specs.knowledge.removal.file.deletesAt', { when: formatShortDateTime(source.deletesAt, locale) ?? '' }) : t('specs.knowledge.removal.file.deletesSoon')}
+        </p>
       )}
     </div>
   )
 }
 
-/** The same in a search hit, in one line. */
-export function HitSource({ hit }: { hit: Pick<KnowledgeHit, 'name' | 'sourceName' | 'sourceUrl' | 'sourceState'> }) {
+/** The same in a search hit, in one line; of an uploaded file that a person marked, that it was withdrawn (TRC-3). */
+export function HitSource({ hit }: { hit: Pick<KnowledgeHit, 'name' | 'sourceName' | 'sourceUrl' | 'sourceState' | 'withdrawn'> }) {
   const { t } = useTranslation()
-  if (hit.sourceName === undefined) return null
+  if (hit.sourceName === undefined && !hit.withdrawn) return null
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-foreground/70" data-knowledge-hit-source="">
-      <span className="min-w-0 break-words">{t('specs.knowledge.source.from', { source: hit.sourceName })}</span>
-      {hit.sourceState === 'withdrawn' && <Withdrawn />}
+      {hit.sourceName !== undefined && <span className="min-w-0 break-words">{t('specs.knowledge.source.from', { source: hit.sourceName })}</span>}
+      {hit.withdrawn ? (
+        <>
+          <WithdrawnBadge mark={hit.withdrawn} />
+          <WithdrawnReason mark={hit.withdrawn} />
+        </>
+      ) : (
+        hit.sourceState === 'withdrawn' && <Withdrawn />
+      )}
       <OriginalLink name={hit.name} url={hit.sourceUrl} />
     </span>
   )

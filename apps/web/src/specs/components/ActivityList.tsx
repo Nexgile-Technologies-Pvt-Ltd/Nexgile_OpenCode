@@ -6,7 +6,7 @@
  * approval entries name the phase's file and the spec (`data.specId`, `data.phase`).
  */
 import { useTranslation } from 'react-i18next'
-import type { SpecActivityEntry, SpecsRole } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_KEY_PATTERN, OPEN_POINT_KEY_PATTERN, type SpecActivityEntry, type SpecsRole } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
 import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -35,18 +35,82 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // RPL-4: the next step of an area of a product partly built, partly new (the entry holds no area's name)
   'specs.area_step.dismissed': 'specs.project.activity.areaStepDismissed',
   'specs.area_step.restored': 'specs.project.activity.areaStepRestored',
+  // RPO-13: Not now on the offer to turn Detect code drift on
+  'specs.code_drift_offer.hidden': 'specs.project.activity.codeDriftOfferHidden',
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',
+  'specs.area_member.changed': 'specs.project.activity.partChanged',
+  'specs.area_member.removed': 'specs.project.activity.partRemoved',
   'specs.repository.connected': 'specs.project.activity.repositoryConnected',
+  // RPL-1: what the new system keeps from the old one
+  'specs.parity_plan.created': 'specs.project.activity.parityPlanCreated',
+  'specs.parity_plan.updated': 'specs.project.activity.parityPlanUpdated',
+  'specs.parity_plan.deleted': 'specs.project.activity.parityPlanDeleted',
+  'specs.parity.paired': 'specs.project.activity.parityPaired',
+  'specs.parity.decided': 'specs.project.activity.parityDecided',
+  'specs.parity.answered': 'specs.project.activity.parityAnswered',
+  'specs.parity.proved': 'specs.project.activity.parityProved',
+  'specs.parity.proposed': 'specs.project.activity.parityProposed',
+  'specs.parity.proposals_answered': 'specs.project.activity.parityProposalsAnswered',
+  'specs.parity.undone': 'specs.project.activity.parityUndone',
+  'specs.parity.exported': 'specs.project.activity.parityExported',
+  // RPL-3: the steps in which the old and the new system run side by side
+  'specs.transition.changed': 'specs.project.activity.transitionChanged',
+  // RPL-6: a run of differences, a decision on them, or an expected one
+  'specs.parity_runs.changed': 'specs.project.activity.parityRunsChanged',
+  // IMP-8: what was measured of the system that runs today
+  'specs.measurement.imported': 'specs.project.activity.measurementsImported',
+  'specs.measurement.deleted': 'specs.project.activity.measurementsDeleted',
+  // RPL-9: closing the old system, on the plan's project and on the old system's
+  'specs.closing.changed': 'specs.project.activity.closingChanged',
+  'specs.closing.closed': 'specs.project.activity.closingClosed',
+  'specs.closing.reopened': 'specs.project.activity.closingReopened',
+  'specs.cutover.changed': 'specs.project.activity.cutoverChanged',
+  'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
+  'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
+  'specs.cutover.run_ended': 'specs.project.activity.cutoverRunEnded',
+  // RPL-8: the products that become this one, their rows and the choices
+  'specs.product_merge.changed': 'specs.project.activity.productMergeChanged',
+  'specs.recovery_run.changed': 'specs.project.activity.recoveryRunChanged',
+  // RUL-7: somebody looked what changed in the code, or had the agent read it
+  'specs.feature_recheck.changed': 'specs.project.activity.featureRecheckChanged',
+  // RPL-7: where the features are live (the entry names no place)
+  'specs.places.changed': 'specs.project.activity.placesChanged',
+  'specs.places.exported': 'specs.project.activity.placesExported',
+  // DBR-1.2: a database's definitions as code (the entry names no database)
+  'specs.code_import.version_added': 'specs.project.activity.databaseImported',
+  'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
+  // DBR-2: a configuration table (the entry names no table)
+  'specs.config_table.imported': 'specs.project.activity.configTableImported',
+  'specs.config_table.removed': 'specs.project.activity.configTableRemoved',
+  // SCP-9: a repository a person makes on the host from one of the organisation's templates
+  'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
+  'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',
   'specs.repository.disconnected': 'specs.project.activity.repositoryDisconnected',
+  // RPO-5.1: whether the agent keeps a repository open or opens it when a question needs it
+  'specs.repository.reading_changed': 'specs.project.activity.repositoryReadingChanged',
   // CIX-5: a folder of a repository counts, is left out, or follows the rules again (the entry names no folder)
   'specs.repository.code_rules_changed': 'specs.project.activity.repositoryFoldersChanged',
+  'specs.repository.code_areas_changed': 'specs.project.activity.repositoryAreasChanged',
+  'specs.repository.code_page_changed': 'specs.project.activity.repositoryCodePageChanged',
+  // RPO-12: who an owner in a CODEOWNERS file is (the entry names neither the owner nor the people)
+  'specs.code_owner.people_changed': 'specs.project.activity.codeOwnerChanged',
   'specs.spec.created': 'specs.project.activity.specCreated',
   'specs.spec.updated': 'specs.project.activity.specUpdated',
   'specs.spec.deleted': 'specs.project.activity.specDeleted',
   'specs.spec.restored': 'specs.project.activity.specRestored',
   'specs.document.changed': 'specs.project.activity.documentChanged',
+  // IMP-6: other open specs that change the same (the entry names no other spec)
+  'specs.overlap.found': 'specs.project.activity.overlapFound',
+  'specs.overlap.agreed': 'specs.project.activity.overlapAgreed',
+  'specs.overlap.agreement_withdrawn': 'specs.project.activity.overlapAgreementWithdrawn',
+  // IMP-1: what a spec touches (the entry holds counts, never a name or a file)
+  'specs.impact.asked': 'specs.project.activity.impactAsked',
+  'specs.impact.reported': 'specs.project.activity.impactReported',
+  'specs.impact.outdated': 'specs.project.activity.impactOutdated',
+  'specs.impact.marked': 'specs.project.activity.impactMarked',
+  'specs.impact.held': 'specs.project.activity.impactHeld',
   // SPC-08: product and steering documents (named by kind; the entry holds no name)
   'specs.project_document.created': 'specs.project.activity.projectDocCreated',
   'specs.project_document.renamed': 'specs.project.activity.projectDocRenamed',
@@ -55,6 +119,14 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.project_document.moved': 'specs.project.activity.projectDocMoved',
   'specs.steering.front_matter_changed': 'specs.project.activity.frontMatterChanged',
   // SPC-07: approvals (named by the phase's file)
+  // SGN-4.2: what a programme alone has
+  'specs.programme_release.created': 'specs.project.activity.programmeReleasePlanned',
+  'specs.programme_release.updated': 'specs.project.activity.programmeReleaseChanged',
+  'specs.programme_release.deleted': 'specs.project.activity.programmeReleaseDeleted',
+  'specs.programme_release.frozen': 'specs.project.activity.programmeReleaseFrozen',
+  'specs.programme_week.written': 'specs.project.activity.programmeWeekWritten',
+  'specs.programme_week.sent': 'specs.project.activity.programmeWeekSent',
+  'specs.programme_week.deleted': 'specs.project.activity.programmeWeekDeleted',
   'specs.phase.approval_added': 'specs.project.activity.phaseApprovalAdded',
   'specs.phase.approved': 'specs.project.activity.phaseApproved',
   'specs.phase.approval_withdrawn': 'specs.project.activity.phaseApprovalWithdrawn',
@@ -77,6 +149,25 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.term.created': 'specs.project.activity.termCreated',
   'specs.term.updated': 'specs.project.activity.termUpdated',
   'specs.term.deleted': 'specs.project.activity.termDeleted',
+  // SCP-1: lists of demands (the entry holds counts and states, never a demand or an answer)
+  'specs.demand_list.created': 'specs.project.activity.demandListCreated',
+  'specs.demand_list.updated': 'specs.project.activity.demandListUpdated',
+  'specs.demand_list.deleted': 'specs.project.activity.demandListDeleted',
+  'specs.demand_list.edition_started': 'specs.project.activity.demandListEdition',
+  'specs.demands.found': 'specs.project.activity.demandsFound',
+  'specs.demands.decided': 'specs.project.activity.demandsDecided',
+  'specs.demand.created': 'specs.project.activity.demandCreated',
+  'specs.demand.updated': 'specs.project.activity.demandUpdated',
+  'specs.demand.requirement_linked': 'specs.project.activity.demandRequirementLinked',
+  'specs.demand.requirement_unlinked': 'specs.project.activity.demandRequirementUnlinked',
+  'specs.demands.requirements_proposed': 'specs.project.activity.demandRequirementsProposed',
+  'specs.demands.requirements_decided': 'specs.project.activity.demandRequirementsDecided',
+  'specs.demands.changed': 'specs.project.activity.demandsChanged',
+  'specs.demands.reopened': 'specs.project.activity.demandsReopened',
+  'specs.demand_list.exported': 'specs.project.activity.demandListExported',
+  // SCP-2: who a list is for, and what stands outside the contract (the entry holds counts, never a name)
+  'specs.demand_list.people_changed': 'specs.project.activity.demandListPeople',
+  'specs.contract_scope.marked': 'specs.project.activity.contractScopeMarked',
   // SSK-2: the writing-rules skills, added by the system
   'specs.project.writing_rules_added': 'specs.project.activity.writingRulesAdded',
   'specs.skill.builtin_updated': 'specs.project.activity.skillBuiltinUpdated',
@@ -86,13 +177,75 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.skill.library_updated': 'specs.project.activity.skillLibraryUpdated',
   'specs.skill.library_kept': 'specs.project.activity.skillLibraryKept',
   'specs.skill.library_merged': 'specs.project.activity.skillLibraryMerged',
+  // SCP-11: the Scope board (which requirement is not in the entry)
+  'specs.scope.changed': 'specs.project.activity.scopeChanged',
+  'specs.scope.plan_set': 'specs.project.activity.scopePlanSet',
+  'specs.scope.cut_taken': 'specs.project.activity.scopeCutTaken',
+  'specs.scope.cut_undone': 'specs.project.activity.scopeCutUndone',
+  'specs.scope.settings_changed': 'specs.project.activity.scopeSettingsChanged',
+  // REG-1: open points, by their key
+  // SCP-12: the topics of a project; the entry has the topic's id, not its name
+  'specs.topics.systems_set': 'specs.project.activity.topicsSystemsSet',
+  'specs.topics.checked': 'specs.project.activity.topicsChecked',
+  'specs.topic.excluded': 'specs.project.activity.topicExcluded',
+  'specs.topic.included': 'specs.project.activity.topicIncluded',
+  'specs.topic.point_set': 'specs.project.activity.topicPointSet',
+  'specs.open_point.created': 'specs.project.activity.openPointCreated',
+  'specs.open_point.updated': 'specs.project.activity.openPointUpdated',
+  'specs.open_point.decided': 'specs.project.activity.openPointDecided',
+  'specs.open_point.commented': 'specs.project.activity.openPointCommented',
+  'specs.open_point.linked': 'specs.project.activity.openPointLinked',
+  'specs.open_point.unlinked': 'specs.project.activity.openPointUnlinked',
+  // RUL-3: rules sent to people to check (the entry holds counts, never a rule)
+  'specs.rule_check.sent': 'specs.project.activity.ruleChecksSent',
+  'specs.rule_check.answered': 'specs.project.activity.ruleCheckAnswered',
+  'specs.rule_check.passed_on': 'specs.project.activity.ruleChecksPassedOn',
+  'specs.rule_check.taken_back': 'specs.project.activity.ruleChecksTakenBack',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
+  // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)
+  'specs.past_version.taken_over': 'specs.project.activity.pastVersionTakenOver',
+  'specs.past_version.removed': 'specs.project.activity.pastVersionRemoved',
   // EDT-7: one document shared with someone outside the project
   'specs.document.shared': 'specs.project.activity.documentShared',
   'specs.document.share_changed': 'specs.project.activity.documentShareChanged',
   'specs.document.unshared': 'specs.project.activity.documentUnshared',
+  // DSI-1: API contracts (the entry names the spec, never the file)
+  'specs.contract.created': 'specs.project.activity.contractCreated',
+  'specs.contract.updated': 'specs.project.activity.contractUpdated',
+  'specs.contract.deleted': 'specs.project.activity.contractDeleted',
+  // SGN-5: requests between projects, by key; what the other project did has no person
+  'specs.project_request.sent': 'specs.project.activity.requestSent',
+  'specs.project_request.edited': 'specs.project.activity.requestEdited',
+  'specs.project_request.withdrawn': 'specs.project.activity.requestWithdrawn',
+  'specs.project_request.accepted': 'specs.project.activity.requestAccepted',
+  'specs.project_request.refused': 'specs.project.activity.requestRefused',
+  'specs.project_request.moved': 'specs.project.activity.requestMoved',
+  'specs.project_request.done': 'specs.project.activity.requestDone',
+  'specs.project_request.reopened': 'specs.project.activity.requestReopened',
+  'specs.project_request.settings_changed': 'specs.project.activity.requestSettingsChanged',
+  // SGN-2: guests (named by nothing: the entry holds no address)
+  'specs.guest.invited': 'specs.project.activity.guestInvited',
+  'specs.guest.invitation_resent': 'specs.project.activity.guestInvitationResent',
+  'specs.guest.invitation_revoked': 'specs.project.activity.guestInvitationRevoked',
+  'specs.guest.access_changed': 'specs.project.activity.guestAccessChanged',
+  'specs.guest.access_ended': 'specs.project.activity.guestAccessEnded',
+  'specs.guest.access_confirmed': 'specs.project.activity.guestAccessConfirmed',
+  'specs.guest.access_paused': 'specs.project.activity.guestAccessPaused',
+  // SGN-9: what somebody looked after, passed on in one step
+  'specs.handover.passed_on': 'specs.project.activity.handoverPassedOn',
+  // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
+  'specs.source.changed': 'specs.project.activity.sourceChanged',
+  // TRC-3: files that were withdrawn under them, or count again
+  'specs.source.withdrawn': 'specs.project.activity.sourceWithdrawn',
+  'specs.source.returned': 'specs.project.activity.sourceReturned',
+  // TRC-4: what they say that ends within 30 days, or is over
+  'specs.source.ending': 'specs.project.activity.sourceEnding',
+  'specs.source.ended': 'specs.project.activity.sourceEnded',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
+  'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
+  'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
+  'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
   'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',
@@ -100,6 +253,17 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.urgent_fix.reopened': 'specs.project.activity.urgentFixReopened',
   'specs.urgent_fix.settings_changed': 'specs.project.activity.urgentFixSettingsChanged',
   'specs.urgent_fix.exported': 'specs.project.activity.urgentFixesExported',
+  // SCP-3: change requests, by their key
+  'specs.change_request.created': 'specs.project.activity.changeCreated',
+  'specs.change_request.updated': 'specs.project.activity.changeUpdated',
+  'specs.change_request.deleted': 'specs.project.activity.changeDeleted',
+  'specs.change_request.sent': 'specs.project.activity.changeSent',
+  'specs.change_request.taken_back': 'specs.project.activity.changeTakenBack',
+  'specs.change_request.approval_given': 'specs.project.activity.changeApprovalGiven',
+  'specs.change_request.decided': 'specs.project.activity.changeDecided',
+  'specs.change_request.done': 'specs.project.activity.changeDone',
+  'specs.change_request.exported': 'specs.project.activity.changesExported',
+  'specs.change_request.settings_changed': 'specs.project.activity.changeSettingsChanged',
 }
 
 const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
@@ -119,6 +283,34 @@ function isRole(value: unknown): value is SpecsRole {
   return typeof value === 'string' && Object.hasOwn(ROLE_KEYS, value)
 }
 
+/**
+ * SGN-4: what happened between a programme and a project, seen from one of them. Who did it is named in their own; the
+ * other reads only what happened.
+ */
+function programmeKey(entry: SpecActivityEntry): string | undefined {
+  const inProgramme = entry.data.side === 'programme'
+  const own = entry.source !== 'system'
+  switch (entry.verb) {
+    case 'specs.programme.project_added':
+      return inProgramme ? 'specs.project.activity.programmeAdded' : 'specs.project.activity.programmeJoined'
+    case 'specs.programme.project_removed':
+      if (inProgramme) return own ? 'specs.project.activity.programmeRemoved' : 'specs.project.activity.programmeOneLeft'
+      return own ? 'specs.project.activity.programmeLeft' : 'specs.project.activity.programmeTakenOut'
+    case 'specs.programme.publishing_changed':
+      if (inProgramme) return entry.data.publishes === true ? 'specs.project.activity.programmeOnePublishes' : 'specs.project.activity.programmeOneStopped'
+      return entry.data.publishes === true ? 'specs.project.activity.programmePublished' : 'specs.project.activity.programmeStopped'
+    case 'specs.programme_release.left_out':
+      if (inProgramme) return entry.data.left_out === true ? 'specs.project.activity.programmeReleaseLeftOut' : 'specs.project.activity.programmeReleaseTakenIn'
+      return entry.data.left_out === true ? 'specs.project.activity.programmeReleaseOut' : 'specs.project.activity.programmeReleaseIn'
+    case 'specs.programme_release.named':
+      if (entry.data.readiness === 'none') return inProgramme ? 'specs.project.activity.programmeOneUnnamed' : 'specs.project.activity.programmeUnnamed'
+      if (entry.data.readiness === 'named') return inProgramme ? 'specs.project.activity.programmeOneNamed' : 'specs.project.activity.programmeNamed'
+      return inProgramme ? 'specs.project.activity.programmeOneReady' : 'specs.project.activity.programmeReady'
+    default:
+      return undefined
+  }
+}
+
 /** The sentence of one entry: an i18n key and its values (names already cut to 80 characters). */
 export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string) => string): ActivityWords {
   const someone = t('specs.project.activity.someone')
@@ -127,7 +319,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
   const aboutApproval = entry.verb.startsWith('specs.phase.') || entry.verb === 'specs.approval_policy.changed'
-  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || aboutApproval) {
+  if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || entry.verb.startsWith('specs.impact.') || aboutApproval) {
     const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
@@ -139,9 +331,24 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (aboutDocument && docKey) values.document = t(docKey)
   const role = entry.verb === 'specs.member.role_changed' || entry.verb === 'specs.document.share_changed' ? entry.data.to : entry.data.role
   if (isRole(role)) values.role = t(ROLE_KEYS[role])
-  const key = VERB_KEYS[entry.verb]
-  if (!key || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
+  // REG-1: a point by its key, never its title
+  const aboutPoint = entry.verb.startsWith('specs.open_point.')
+  if (aboutPoint && typeof entry.data.point === 'string' && OPEN_POINT_KEY_PATTERN.test(entry.data.point)) values.point = entry.data.point
+  // SCP-3: a change request by its key, never its title; an accepted one that is done may have nobody who did it
+  const request = entry.verb.startsWith('specs.change_request.') && entry.objectType === 'change_request'
+  if (request && typeof entry.data.request === 'string' && CHANGE_REQUEST_KEY_PATTERN.test(entry.data.request)) values.request = entry.data.request
+  const key = programmeKey(entry) ?? VERB_KEYS[entry.verb]
+  if (!key || (request && !values.request) || (aboutPoint && !values.point) || (aboutDocument && !values.document) || (entry.verb.startsWith('specs.phase.') && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
+  }
+  if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
+  // SGN-10: an extension reads as one, with its new last day
+  if (entry.verb === 'specs.guest.access_changed' && typeof entry.data.ends_on === 'string' && typeof entry.data.ended_on_before === 'string' && entry.data.ends_on > entry.data.ended_on_before) return { key: 'specs.project.activity.guestAccessExtended', values }
+  if (entry.verb === 'specs.guest.invited' && entry.data.whole_project === true) return { key: 'specs.project.activity.guestInvitedToProject', values }
+  if (entry.verb === 'specs.area_member.changed' && entry.data.added === true && values.role) return { key: 'specs.project.activity.partGiven', values }
+  if (entry.verb === 'specs.handover.passed_on') {
+    const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null
+    return from ? { key, values: { ...values, person: shortName(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }
   }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }

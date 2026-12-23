@@ -6,7 +6,8 @@
  *   since. One opens at `…/:documentId`, beside the list; its links stay in the release (`links.ts`), and one that leads
  *   to something the release does not hold says so and offers it as it is now.
  * - **Approvals**, **Work items**, **Test cases** and **Open points** (`?view=…`): the states it recorded.
- * - **Compare** and **Download**.
+ * - **Scope** (SCP-11): what was decided about its requirements, when something was.
+ * - **Compare**, **Download** and, for a release that names code, **Ask about this release** (RPO-10).
  *
  * Nothing on this page writes: there is no editor bound to a document, no suggestion, no comment and no status to change.
  * A planned release has nothing to show yet, and one that was deleted is the not-found page.
@@ -22,16 +23,21 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
+import { approverName } from '../approvals/model'
+import { nameWords } from '../approvals/name-words'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
 import { RELEASE_VIEWS, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, type ReleaseView } from '../paths'
+import { FrozenScope } from '../scope/frozen'
 import { useVersionTimes } from '../versions/parts'
+import { AskAboutRelease } from './AskAgentButtons'
 import { FrozenDocument } from './FrozenDocument'
 import type { FrozenLink, FrozenPlace } from './links'
 import { DOCUMENT_KIND_KEYS, documentGroups, filterGroups, releaseProblem, retryUnlessGone } from './model'
 import { ApprovedMark, DownloadRelease, Fact, ReleaseKindBadge, useHolds, type ReleasesClient } from './parts'
+import { ReleaseControls } from './ReleaseControls'
 import { ReleaseStates } from './ReleaseStates'
 import { useLoaded, useReleaseContents } from './useFrozenRelease'
 
@@ -44,6 +50,8 @@ const VIEW_KEYS: Readonly<Record<ReleaseView, string>> = {
   items: 'specs.releases.view.items',
   tests: 'specs.releases.view.tests',
   points: 'specs.releases.view.points',
+  controls: 'specs.releases.view.controls',
+  scope: 'specs.scope.title',
 }
 const SECTIONS = { items: 'workItems', tests: 'testCases', points: 'openPoints' } as const
 
@@ -109,6 +117,7 @@ export function FrozenBanner({ orgSlug, projectKey, orgId, contents, client }: {
       <div className="flex min-w-0 flex-wrap gap-2">
         <ShellLink href={releaseComparePath(orgSlug, projectKey, r.id)} className={SECONDARY_BUTTON_CLASS} data-release-compare="">{t('specs.releases.compare.button')}</ShellLink>
         <DownloadRelease orgId={orgId} release={r} client={client} />
+        <AskAboutRelease orgId={orgId} release={r} />
       </div>
     </section>
   )
@@ -128,6 +137,9 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
     { view: 'items', count: counts.workItems },
     { view: 'tests', count: counts.testCases },
     { view: 'points', count: counts.openPoints },
+    // SCP-7: only a release of the whole project records the lists of controls
+    ...(contents.controlLists.length > 0 ? [{ view: 'controls' as const, count: contents.controlLists.length }] : []),
+    ...(contents.requirementScope?.length || view === 'scope' ? [{ view: 'scope' as const, count: contents.requirementScope?.length ?? 0 }] : []),
   ]
   const documentPath = (id: string) => releaseDocumentPath(org.slug, project.key, releaseId, id)
   // the page's own heading takes the focus when the page shows; a document opened from here takes it after that
@@ -152,6 +164,8 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
       </nav>
       {view === 'documents' && <Documents org={org} project={project} releaseId={releaseId} documentId={documentId} client={client} contents={contents} settled={settled} />}
       {view === 'approvals' && <Approvals contents={contents} />}
+      {view === 'controls' && <ReleaseControls orgId={org.orgId} release={contents.release} lists={contents.controlLists} client={client} />}
+      {view === 'scope' && <FrozenScope contents={contents} documentPath={documentPath} />}
       {(view === 'items' || view === 'tests' || view === 'points') && (
         <section aria-label={t(VIEW_KEYS[view])}>
           <ReleaseStates key={`${releaseId}:${view}:${mark ?? ''}`} orgId={org.orgId} releaseId={releaseId} section={SECTIONS[view]} client={client} mark={mark} documents={byId} documentPath={documentPath} />
@@ -163,6 +177,7 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
 
 function DocumentList({ contents, documentId, path }: { contents: ReleaseContents; documentId: string | null; path(id: string): string }) {
   const { t } = useTranslation()
+  const nameInSpec = useNameInSpec()
   const [filter, setFilter] = useState('')
   const groups = useMemo(() => documentGroups(contents.documents, contents.specs), [contents.documents, contents.specs])
   const shown = filterGroups(groups, filter)
@@ -186,7 +201,7 @@ function DocumentList({ contents, documentId, path }: { contents: ReleaseContent
               {g.documents.map(({ document: d, depth }) => (
                 <li key={d.documentId} ref={d.documentId === documentId ? current : undefined} style={{ paddingInlineStart: `${Math.min(depth, 8) * 0.75}rem` }}>
                   <ShellLink href={path(d.documentId)} aria-current={d.documentId === documentId ? 'page' : undefined} className={`flex min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1.5 text-label-sm focus-visible:ring-inset ${d.documentId === documentId ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-fill-hover'}`} data-release-document={d.documentId}>
-                    <span className="min-w-0 wrap-anywhere">{d.spec ? t(DOCUMENT_KIND_KEYS[d.kind]) : d.title}</span>
+                    <span className="min-w-0 wrap-anywhere">{nameInSpec(d) ?? d.title}</span>
                     {d.approved && <span className="shrink-0 text-foreground/70">{t('specs.releases.view.approved')}</span>}
                   </ShellLink>
                 </li>
@@ -212,6 +227,7 @@ function Documents({ org, project, releaseId, documentId, client, contents, sett
 
 function OpenDocument({ org, project, releaseId, documentId, client, contents, settled }: PageProps & { documentId: string; contents: ReleaseContents; settled: RefObject<boolean> }) {
   const { t } = useTranslation()
+  const documentName = useDocumentName()
   const [text, retry] = useLoaded(`${releaseId}:${documentId}`, () => client.call('specs.releases.document', { params: { orgId: org.orgId, releaseId, documentId } }))
   const [elsewhere, setElsewhere] = useState<Extract<FrozenLink, { kind: 'elsewhere' }> | null>(null)
   const notice = useRef<HTMLDivElement>(null)
@@ -235,13 +251,13 @@ function OpenDocument({ org, project, releaseId, documentId, client, contents, s
   }
 
   if (!held || !place) return <p role="status" className="text-label-sm" data-release-document-missing="">{t('specs.releases.view.documentNotHeld')}</p>
-  const title = held.spec ? `${held.spec.title}: ${t(DOCUMENT_KIND_KEYS[held.kind])}` : held.title
+  const title = documentName(held)
   return (
     <article className="flex min-w-0 flex-col gap-3" data-release-open-document={documentId}>
       <div className="flex min-w-0 flex-col gap-1">
         <h2 ref={heading} tabIndex={-1} className="text-xl font-semibold tracking-tight wrap-anywhere outline-none">{title}</h2>
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm text-foreground/70">
-          {!held.spec && <span>{t(DOCUMENT_KIND_KEYS[held.kind])}</span>}
+          {(!held.spec || held.kind === 'contract') && <span>{t(DOCUMENT_KIND_KEYS[held.kind])}</span>}
           {held.approved && <ApprovedMark approved />}
           <code className="min-w-0 font-mono wrap-anywhere">{held.path}</code>
         </div>
@@ -304,7 +320,7 @@ function Approvals({ contents }: { contents: ReleaseContents }) {
                     {given.map((a, i) => (
                       <span key={i} className="text-foreground/70 wrap-anywhere">
                         {a.step && <>{a.step}: </>}
-                        {t('specs.releases.view.approvedBy', { name: a.name ?? t('specs.releases.view.formerPerson'), time: dateTime(a.approvedAt) })}
+                        {t('specs.releases.view.approvedBy', { name: approverName({ displayName: a.name, guest: a.guest, standingInFor: a.standingInFor }, nameWords(t, 'specs.releases.view.formerPerson')), time: dateTime(a.approvedAt) })}
                       </span>
                     ))}
                   </li>
@@ -318,8 +334,16 @@ function Approvals({ contents }: { contents: ReleaseContents }) {
   )
 }
 
-/** A document's name as the comparison and the lists say it: its spec with its kind, or its own title. */
-export function useDocumentName(): (d: { kind: ReleaseDocument['kind']; title: string; spec: { title: string } | null }) => string {
+type Named = { kind: ReleaseDocument['kind']; title: string; spec: { title: string } | null }
+
+/** What a document of a spec is called beside its spec: its kind, or an API contract's file name (a spec can have several); null for another document. */
+export function useNameInSpec(): (d: Named) => string | null {
   const { t } = useTranslation()
-  return (d) => (d.spec ? `${d.spec.title}: ${t(DOCUMENT_KIND_KEYS[d.kind])}` : d.title)
+  return (d) => (d.spec === null ? null : d.kind === 'contract' ? d.title : t(DOCUMENT_KIND_KEYS[d.kind]))
+}
+
+/** A document's name as the comparison and the lists say it: its spec with its kind, or its own title. */
+export function useDocumentName(): (d: Named) => string {
+  const nameInSpec = useNameInSpec()
+  return (d) => (d.spec ? `${d.spec.title}: ${nameInSpec(d)}` : d.title)
 }

@@ -34,8 +34,9 @@
  */
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
-import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, type RepositoryNotRead } from '@nexgile/platform-client'
+import { asReader, type OrgTx } from '@nexgile/db'
+import { checkoutSubmodules } from '../../code-index/submodules.ts'
+import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -54,21 +55,27 @@ import {
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
   agentChatLanguageLines,
+  agentChatPartLines,
 } from '@nexgile/shared/specs/agent-chat-prompt'
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
+import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
+import { todayOf } from '../../knowledge/validity/store.ts'
+import { validityOn } from '../../knowledge/validity/switch.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
-import { narrowFacts, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
+import { narrowFacts, withoutCode, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
+import { opensOnDemand, searchesAllCode } from '../agent-jobs/project-repositories.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
+import { areasOf } from '../areas/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { inTreeOrder } from '../feature-tree.ts'
 import { openRuleSpecs, type OpenSpecState } from '../feature-rules-agent.ts'
@@ -79,10 +86,22 @@ import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { turnModelOf } from './models.ts'
-import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput } from './service.ts'
+import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, startNext, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers } from './store.ts'
+import { LEASE_RENEW_MS, recoveryTurnOf, renewLease } from '../recovery/work-store.ts'
+import { readPlans as readCutoverPlans } from '../cutover/store.ts'
+import { hasPlaces } from '../places/store.ts'
+import { isProgramme } from '../programmes/store.ts'
+import { hasOpenClosing } from '../parity/closing/store.ts'
+import { hasOpenMerge } from '../product-merges/store.ts'
+import { hasOpenDifferences } from '../parity/runs/store.ts'
+import { countImports } from '../measurements/store.ts'
+import { readPlans } from '../parity/sync.ts'
+import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
+import { hasRepositoryTemplates } from '../repository-templates.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
+import { recoveryPrompt } from './recovery-turn.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
@@ -112,7 +131,7 @@ export interface AgentChatTurnsDeps {
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
    * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.rule_states', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.contracts' | 'specs.tests' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.open_points' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.places' | 'specs.programmes', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -145,6 +164,10 @@ interface HeldTurn {
   lost: boolean
   /** Ends the hold (the answer was ended elsewhere); the caller tells the runner. */
   stop(): void
+  /** RPO-7.2: the agent took the turn, so it may have cost something. */
+  began: boolean
+  /** What the turn used, once its runner was told to stop it. */
+  usage: TurnUsage | null
 }
 
 const held = new Map<string, HeldTurn>()
@@ -237,6 +260,7 @@ interface DocumentRow {
 /**
  * The project's documents for the prompt (the context document first), with text for those within the budget. The
  * project's skills come last: their text matters least without the tools, and the built-in copies alone fill the budget.
+ * DSI-1: its API contracts come before those: one alone may be longer than the budget.
  * GRN-5.1: feature documents come in the feature tree's order, each with its name and parent, so the agent reads the
  * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
  */
@@ -247,7 +271,7 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge'
-    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
+    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
     limit ${PROMPT_DOCUMENTS_MAX}`
   // the context document stays first (its text first within the budget), with its place in the tree
   const arranged = inTreeOrder(listed)
@@ -318,6 +342,9 @@ type Prepared =
       ownerUserId: string | null
       repositoryIds: string[]
       workspaceRepositoryIds: string[]
+      /** RPO-5.1: the repositories the agent opens on demand, and those its workspace has as such now. */
+      readingIds: string[]
+      workspaceReadingIds: string[]
       /** BRN-4: the agent workspace of the repositories the person may read (null: the project's own). */
       accessKey: string | null
       notRead: RepositoryNotRead[]
@@ -329,6 +356,7 @@ type Prepared =
 
 /** Reads what the turn needs as the person who asks, and makes its prompts. */
 async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
+  if (turn.recovery) return prepareRecovery(env, deps, turn)
   const tools = deps.toolFlag('specs.mcp', { orgId: turn.orgId, userId: turn.userId })
   const knowledge = tools && deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId })
   // GRN-7: a Plan first question's turn writes nothing, whatever these switches say (read with the question below)
@@ -340,8 +368,21 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const itemChangesOn = writesOn && deps.toolFlag('specs.agent_work_item_changes', { orgId: turn.orgId, userId: turn.userId })
   // UX-1: wireframes while their kill switch is on (the tool is not listed otherwise)
   const wireframesOn = writesOn && deps.toolFlag('specs.agent_wireframes', { orgId: turn.orgId, userId: turn.userId })
+  // DSI-1: API contracts while theirs is
+  const contractsOn = writesOn && deps.toolFlag('specs.contracts', { orgId: turn.orgId, userId: turn.userId })
   // DSI-4: the project's list of terms while its kill switch is on (the tools are not listed otherwise)
   const termsOn = tools && deps.toolFlag('specs.terms', { orgId: turn.orgId, userId: turn.userId })
+  // SCP-5: the quality questions, the same way
+  const qualityOn = tools && deps.toolFlag('specs.quality_targets', { orgId: turn.orgId, userId: turn.userId })
+  // SCP-1: the lists of demands, the same way
+  const demandsOn = tools && deps.toolFlag('specs.demands', { orgId: turn.orgId, userId: turn.userId })
+  const topicsOn = tools && deps.toolFlag('specs.missing_topics', { orgId: turn.orgId, userId: turn.userId })
+  // REG-1: the project's open points, the same way
+  const openPointsOn = tools && deps.toolFlag('specs.open_points', { orgId: turn.orgId, userId: turn.userId })
+  // IMP-1: what a spec touches, the same way
+  const impactOn = tools && deps.toolFlag('specs.impact', { orgId: turn.orgId, userId: turn.userId })
+  // CIX-8: processes and decision tables in words, the same way
+  const ruleFilesOn = tools && deps.toolFlag('specs.rule_files', { orgId: turn.orgId, userId: turn.userId })
   // FB-3: the feedback writes while their kill switch is on
   const feedbackOn = writesOn && deps.toolFlag('specs.feedback_agent', { orgId: turn.orgId, userId: turn.userId })
   // IMP-10: reporting a security weakness while its kill switch is on (a turn that only reads reports too)
@@ -358,12 +399,17 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const chat = await readChat(tx, turn.chatId)
       const project = await findLiveProject(tx, turn.projectId)
       if (!chat || chat.deletedAt || !project) return { kind: 'gone', detail: 'project_or_chat_gone' }
-      const { allowed } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
+      const { allowed, areas, guest } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
       if (!allowed.includes('project.view')) return { kind: 'gone', detail: 'no_access' }
+      // SGN-7: the parts of somebody who has a role on nothing else of the project
+      const parts = areas ? await areasOf(tx, project.id, turn.userId) : null
+      // SGN-10: nor does a guest of the organisation see the project's code, which is in its repositories
+      const narrow = areas === true || guest === true
       const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
         select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
-      const facts = narrowFacts(await projectRunnerFacts(tx, project.id), scope)
+      const projectFacts = await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId))
+      const facts = narrow ? withoutCode(projectFacts, turn.userId) : narrowFacts(projectFacts, scope)
       // AGT-7: the chat's model, checked again now: one no longer offered gives way to the default, and the answer says so
       const modelsOn = env.flagEnabled('specs.agent_chat_models', { orgId: turn.orgId, userId: turn.userId })
       const chatModel = chat.modelConnection !== null && chat.modelId !== null ? { connection: chat.modelConnection, model: chat.modelId } : null
@@ -379,10 +425,11 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // GRN-7: a Plan first question's turn reads only (its token too: `specs:read`), whatever the skill
       const planOnly = question.planOnly
       const writes = writesOn && !planOnly
-      const testCases = testCasesOn && !planOnly
+      const testCases = testCasesOn && !planOnly && !narrow
       const itemChanges = itemChangesOn && !planOnly
-      const wireframes = wireframesOn && !planOnly
-      const feedbackAvailable = feedbackOn && !planOnly
+      const wireframes = wireframesOn && !planOnly && !narrow
+      const contracts = contractsOn && !planOnly && !narrow
+      const feedbackAvailable = feedbackOn && !planOnly && !narrow
       // AGT-1: what the question is about (a question from before AGT-1 has the chat's), read again as the person now
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }) }
       const asked = question.context === undefined ? chat.context : question.context
@@ -475,20 +522,52 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
           }
         })
       messages.push({ role: 'person', text: question.text })
+      const submodules = await checkoutSubmodules(tx, facts.workspaceId, facts.repositoryIds)
+      const codeReleases = env.flagEnabled(CODE_RELEASES_FLAG, { orgId: turn.orgId }) ? await releasesWithCode(tx, project.id, new Set([...facts.repositoryIds, ...facts.readingIds])) : []
+      const today = await todayOf(tx, new Date(env.now()))
       const base = {
         project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
-        // KB-4: the agent dates a decision log's entries and meeting notes with it
-        today: new Date(env.now()).toISOString().slice(0, 10),
+        // KB-4: the agent dates a decision log's entries and meeting notes with it; TRC-4: the day that decides which files hold
+        today: today.day,
+        timeZone: today.timeZone,
         context,
         documents: docs.others,
         repositories: facts.repositoryNames,
         ...(facts.notRead.length > 0 ? { repositoriesNotRead: facts.notRead.map((n) => n.fullName) } : {}),
+        // RPO-5.1: opened with a tool of the turn, so without the tools they cannot be read
+        ...(facts.readingNames.length > 0 ? { repositoriesOnDemand: facts.readingNames } : {}),
+        ...(facts.readingNames.length > 0 && searchesAllCode(env.flagEnabled, turn.orgId) ? { searchesAllCode: true } : {}),
+        ...(facts.unreadNames.length > 0 ? { repositoriesUnread: facts.unreadNames } : {}),
+        // RPO-10: of the repositories read here, for this person
+        ...(codeReleases.length > 0 ? { codeReleases: codeReleases.map((r) => ({ name: r.name, repositories: r.code.map((c) => c.fullName) })) } : {}),
+        // RPO-11: what the runner said of the submodules in these checkouts
+        ...(submodules.length > 0 ? { submodules } : {}),
         knowledgeAvailable: knowledge,
+        outlineAvailable: env.flagEnabled(KNOWLEDGE_OUTLINE_FLAG, { orgId: turn.orgId, userId: turn.userId }),
+        validityAvailable: validityOn(turn.orgId),
         // TRC-1: the files its suggestions rest on are named with them, where there is a file to name
         ...(knowledge && deps.toolFlag('specs.requirement_sources', { orgId: turn.orgId, userId: turn.userId }) && (await hasReadableKnowledge(tx, turn.userId, project.id)) ? { namedSourcesAvailable: true } : {}),
         attachmentsAvailable,
         skills,
         writingRules,
+        // SCP-9: the tool is named where there is something to propose
+        ...(tools && deps.toolFlag('specs.repository_templates', { orgId: turn.orgId, userId: turn.userId }) && (await hasRepositoryTemplates(tx)) ? { repositoryTemplatesAvailable: true } : {}),
+        // IMP-8: the same with what was measured of the system that runs today
+        ...(tools && deps.toolFlag('specs.measurements', { orgId: turn.orgId, userId: turn.userId }) && (await countImports(tx, project.id)) > 0 ? { measurementsAvailable: true } : {}),
+        // RPL-1: the same with a parity plan
+        ...(tools && deps.toolFlag('specs.parity', { orgId: turn.orgId, userId: turn.userId }) && (await readPlans(tx, project.id)).length > 0 ? { parityAvailable: true } : {}),
+        // RPL-6: the same with differences that wait for a decision
+        ...(tools && deps.toolFlag('specs.parity_runs', { orgId: turn.orgId, userId: turn.userId }) && (await hasOpenDifferences(tx, project.id)) ? { runDifferencesAvailable: true } : {}),
+        // RPL-5: the same with a plan for a switch-over
+        ...(tools && deps.toolFlag('specs.cutover', { orgId: turn.orgId, userId: turn.userId }) && (await readCutoverPlans(tx, project.id)).length > 0 ? { cutoverAvailable: true } : {}),
+        // RPL-9: the same with a list for closing the old system
+        ...(tools && deps.toolFlag('specs.closing', { orgId: turn.orgId, userId: turn.userId }) && (await hasOpenClosing(tx, project.id)) ? { closingAvailable: true } : {}),
+        // RPL-8: the same with products that become one, while rows have no choice
+        ...(tools && deps.toolFlag('specs.product_merge', { orgId: turn.orgId, userId: turn.userId }) && (await hasOpenMerge(tx, project.id)) ? { mergeAvailable: true } : {}),
+        // RPL-7: the project says where its features are live
+        ...(tools && deps.toolFlag('specs.places', { orgId: turn.orgId, userId: turn.userId }) && (await hasPlaces(tx, project.id)) ? { placesAvailable: true } : {}),
+        // SGN-4.2: a programme's numbers and its weekly page, in a chat of a programme
+        ...(tools && deps.toolFlag('specs.programmes', { orgId: turn.orgId, userId: turn.userId }) && (await isProgramme(tx, project.id)) ? { programmeAvailable: true } : {}),
       }
       // AGT-2.3: the limits the MCP server holds the turn to, as the prompt states them
       const writeLimits = {
@@ -520,19 +599,28 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // LNG-3: the language of the project's documents, and of the one the question is about, when one is not English
       const language = (await projectWritingStandard(tx, project.id)).language
       const about = context?.kind === 'document' && context.document.markdown ? writingLanguageOf({ kind: context.document.kind, markdown: context.document.markdown }, [], language) : null
+      const partLines = parts ? agentChatPartLines(parts.map((a) => a.title)) : []
       // each prompt within what the runner takes: the references' text gives way first (turn-prompt.ts)
       const prompts = agentChatTurnPrompts({
-        base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings },
+        base: { ...base, webSearch, feedbackAvailable, securityFindingsAvailable: securityFindings && !narrow },
         writes,
         writeLimits,
         questions,
         testCases,
         itemChanges,
         wireframes,
-        terms: termsOn,
+        contracts,
+        // SGN-7: the tools of a part (mcp/area-tools.ts) have none of these
+        terms: termsOn && !narrow,
+        quality: qualityOn && !narrow,
+        demands: demandsOn && !narrow,
+        topics: topicsOn && !narrow,
+        openPoints: openPointsOn && !narrow,
+        impact: impactOn && !narrow,
+        ruleFiles: ruleFilesOn && !narrow,
         messages,
-        skill: (withTools) => [...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
-        followUpSkill: [...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
+        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
+        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
@@ -547,7 +635,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         maxCostUsd: turn.maxCostUsd,
         timeoutMs: turnTimeoutMs(env, turn),
         // RUN-03 checks each repository out at `<REPOSITORY_MOUNT_ROOT>/<owner>/<name>`; the agent reads them there
-        ...(facts.repositoryNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
+        ...(facts.repositoryNames.length + facts.readingNames.length > 0 ? { workingDirectory: REPOSITORY_MOUNT_ROOT, repositories: facts.repositoryNames } : {}),
         // AGT-7: the chat's model while it is offered; ACC-5: otherwise Nexgile's own model when the project is on it
         ...(turnModel.llmConnection && turnModel.model
           ? { llmConnection: turnModel.llmConnection, model: turnModel.model }
@@ -565,6 +653,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         ownerUserId: facts.ownerUserId,
         repositoryIds: facts.repositoryIds,
         workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        readingIds: facts.readingIds,
+        workspaceReadingIds: facts.workspaceReadingIds,
         accessKey: facts.accessKey,
         notRead: facts.notRead,
         chosenSkillId: chosen?.id ?? planSkill?.id ?? null,
@@ -572,6 +662,72 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       }
     },
     { userId: turn.userId, name: 'specs.agent_chat.prepare' },
+  )
+}
+
+/** RPO-7.2: the same for an answer that works on a long recovery run: only its area, and nothing else of the project (recovery-turn.ts). */
+async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart): Promise<Prepared> {
+  const who = { orgId: turn.orgId, userId: turn.userId }
+  const tools = deps.toolFlag('specs.mcp', who)
+  const scope = deps.personScope ? await deps.personScope({ orgId: turn.orgId, projectId: turn.projectId, userId: turn.userId }) : null
+  return env.db.withOrg(
+    turn.orgId,
+    async (tx): Promise<Prepared> => {
+      const answer = await readMessage(tx, turn.messageId)
+      if (answer?.status !== 'streaming') return { kind: 'final' }
+      const chat = await readChat(tx, turn.chatId)
+      const project = await findLiveProject(tx, turn.projectId)
+      const work = await recoveryTurnOf(tx, turn.messageId)
+      if (!chat || chat.deletedAt || !project || !work) return { kind: 'gone', detail: 'project_or_chat_gone' }
+      const { allowed } = await allowedSpecsActions(tx, { userId: turn.userId }, project)
+      if (!allowed.includes('document.edit')) return { kind: 'gone', detail: 'no_access' }
+      const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
+        select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
+        where p.id = ${project.id} and p.org_id = ${tx.orgId}`
+      const facts = narrowFacts(await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId)), scope)
+      // what failed or waits is not part of the conversation; the common list says what an answer that failed proposed
+      const messages = (await readMessages(tx, chat.id)).filter((m) => m.id !== answer.id && m.createdAt <= answer.createdAt && (m.status === 'done' || (m.role === 'agent' && m.status === 'canceled')))
+      const writes = tools && deps.toolFlag('specs.agent_writes', who)
+      const prompt = await recoveryPrompt(env, tx, {
+        work,
+        base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: new Date(env.now()).toISOString().slice(0, 10) },
+        messages,
+        repositoryNames: facts.repositoryNames,
+        readingNames: facts.readingNames,
+        several: facts.repositoryNames.length + facts.readingNames.length + facts.unreadNames.length + facts.notRead.length > 1,
+        writes,
+        questions: tools && deps.toolFlag('specs.agent_questions', who),
+        securityFindings: tools && deps.toolFlag('specs.security_findings', who),
+        maxChars: deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
+      })
+      if (!prompt) return { kind: 'gone', detail: 'repository_not_read' }
+      const hosted = (await agentReadiness(tx, project.id, { flagOn: true, canFix: false, hosted: env.hostedModel ?? null })).hostedModel === 'in_use'
+      return {
+        kind: 'go',
+        request: {
+          chatId: turn.chatId,
+          messageId: turn.messageId,
+          ...prompt,
+          maxCostUsd: turn.maxCostUsd,
+          timeoutMs: turnTimeoutMs(env, turn),
+          ...(hosted ? { llmConnection: HOSTED_RUNNER_SLUG } : { ...(deps.llmConnection ? { llmConnection: deps.llmConnection } : {}), ...(deps.model ? { model: deps.model } : {}) }),
+          ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
+        },
+        tools,
+        writes,
+        workspaceId: facts.workspaceId,
+        ownerUserId: facts.ownerUserId,
+        repositoryIds: facts.repositoryIds,
+        workspaceRepositoryIds: facts.workspaceRepositoryIds,
+        readingIds: facts.readingIds,
+        workspaceReadingIds: facts.workspaceReadingIds,
+        accessKey: facts.accessKey,
+        notRead: [],
+        chosenSkillId: null,
+        skillReads: [],
+      }
+    },
+    { userId: turn.userId, name: 'specs.recovery.prepare' },
   )
 }
 
@@ -585,7 +741,7 @@ type TurnRef = Pick<AgentChatTurnStart, 'orgId' | 'chatId' | 'messageId' | 'user
 
 export function agentChatTurns(deps: AgentChatTurnsDeps): {
   start: (env: AgentChatEnv, turn: AgentChatTurnStart) => void
-  stop: (env: AgentChatEnv, turn: TurnRef) => Promise<void>
+  stop: (env: AgentChatEnv, turn: TurnRef) => Promise<TurnUsage | null>
   steer: (env: AgentChatEnv, turn: TurnRef & { text: string }) => Promise<boolean>
 } {
   /** The chat's agent workspace on its runner (any instance may reach it), or null when the project has none. */
@@ -617,7 +773,9 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
         track(finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, status: 'failed', errorCode: 'lost', queue: 'later' }).then(() => undefined, () => undefined))
         return
       }
-      track(runTurn(env, deps, turn))
+      // SGN-7, SGN-10: as the person who asks, so that nothing the turn reads is outside the parts they see, or the project they are a guest of
+      const areas = (['specs.areas', 'specs.project_guests'] as const).some((flag) => env.flagEnabled(flag, { orgId: turn.orgId, userId: turn.userId }))
+      track(asReader({ userId: turn.userId, areas }, () => runTurn(env, deps, turn)))
     },
     async stop(env, turn) {
       const here = held.get(turn.messageId)
@@ -625,7 +783,7 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
       // the runner is told here too: the instance that holds the turn may be another one (it also sees the answer
       // end at its next status read, within 2 s), or gone
       const runner = await runnerOf(env, turn, 10_000)
-      if (runner) await cancelOnRunner(env, deps, runner.target, runner.runnerWsId, turn)
+      return runner ? cancelOnRunner(env, deps, runner.target, runner.runnerWsId, turn) : null
     },
     async steer(env, turn) {
       // AGT-9: any instance may give the turn a message, wherever the turn is held; a runner asleep has no turn
@@ -642,12 +800,15 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
   }
 }
 
-async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: TurnRef): Promise<void> {
+/** Stops the turn on its runner, which says what the turn used (RPO-7.2; null: an older runner, one that is gone, or a turn it does not know). */
+async function cancelOnRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: TurnRef): Promise<TurnUsage | null> {
   try {
     // AGT-9: the answer is named, so a stop that comes late never ends the chat's next turn
-    await deps.runnerCalls.callRunner(target, 'specs:agentChatCancel', [runnerWsId, turn.chatId, turn.messageId], { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
+    const out = await deps.runnerCalls.callRunner<SpecAgentChatStopped>(target, 'specs:agentChatCancel', [runnerWsId, turn.chatId, turn.messageId], { service: SERVICE, actingFor: actingForOf(turn), wake: false, timeoutMs: 10_000 })
+    return usageOf(out ?? {}) ?? null
   } catch (err) {
     env.logger.info('Ask the agent: the runner was not told to stop', { event: 'specs.agent_chat.cancel_unsent', org_id: turn.orgId, chat_id: turn.chatId, reason: detailOf(err) })
+    return null
   }
 }
 
@@ -662,6 +823,8 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     turn,
     stopped: false,
     lost: false,
+    began: false,
+    usage: null,
     stop: () => {
       self.stopped = true
       abort.abort()
@@ -671,11 +834,12 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const end = async (input: Omit<FinishTurnInput, 'orgId' | 'messageId'>) => {
     await finishTurn(env, { orgId: turn.orgId, messageId: turn.messageId, ...input })
   }
-  const unavailable = async (detail: string) => {
+  const unavailable = async (detail: string, usage: TurnUsage | null = null) => {
     env.logger.warn('Ask the agent: the runner could not be reached', { event: 'specs.agent_chat.runner_unavailable', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, detail })
-    await end({ status: 'failed', errorCode: 'runner_unavailable' })
+    await end({ status: 'failed', errorCode: 'runner_unavailable', usage })
   }
   let token: string | null = null
+  const lease = turn.recovery ? keepLease(env, turn, self) : null
   try {
     const p = await prepare(env, deps, turn)
     if (p.kind === 'final') return
@@ -689,14 +853,14 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     if (p.accessKey) {
       if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
       try {
-        workspaceId = (await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, accessKey: p.accessKey })).id
+        workspaceId = (await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds, accessKey: p.accessKey })).id
       } catch (err) {
         return void (await unavailable(`workspace:${detailOf(err)}`))
       }
     } else if (!workspaceId) {
       if (!p.ownerUserId) return void (await unavailable('no_project_owner'))
       try {
-        const ws = await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds })
+        const ws = await deps.runners.createAgentWorkspace({ orgId: turn.orgId, ownerUserId: p.ownerUserId, specProjectId: turn.projectId, repositoryIds: p.repositoryIds, readingRepositoryIds: p.readingIds })
         workspaceId = ws.id
         await env.db.withOrg(
           turn.orgId,
@@ -712,10 +876,12 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     // BRN-4: the answer names its runner (a stop, a steer and the web tools reach it) and what it did not read (its note)
     const ranOn = workspaceId
     const notRead = p.notRead.length > 0 ? JSON.stringify(p.notRead) : null
+    // RPO-5.1: and how much of the code it can open on demand
+    const codeRead = p.readingIds.length > 0 ? JSON.stringify({ main: p.repositoryIds.length, onDemand: p.readingIds.length, opened: [] } satisfies AgentChatCodeRead) : null
     await env.db.withOrg(
       turn.orgId,
       (tx) => tx.named('specs.agent_chat.turn_workspace')`
-        update spec_agent_chat_messages set workspace_id = ${ranOn}, repositories_not_read = ${notRead}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`,
+        update spec_agent_chat_messages set workspace_id = ${ranOn}, repositories_not_read = ${notRead}::text::jsonb, code_read = ${codeRead}::text::jsonb where id = ${turn.messageId} and org_id = ${tx.orgId}`,
       { name: 'specs.agent_chat.turn_workspace' },
     )
     if (p.notRead.length > 0) {
@@ -758,7 +924,9 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         env.logger.warn('Ask the agent: the runner refused the turn', { event: 'specs.agent_chat.turn_refused', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, detail: detailOf(err) })
         return void (await end({ status: 'failed', errorCode: 'turn_failed' }))
       }
-      return void (await unavailable(detailOf(err)))
+      // the runner may have taken it all the same: it must not work on for nobody
+      const usage = err instanceof RunnerCallError && err.reason === 'timeout' ? await cancelOnRunner(env, deps, target, runnerWsId, turn) : null
+      return void (await unavailable(detailOf(err), usage))
     }
     env.logger.info('Ask the agent turn running', {
       event: 'specs.agent_chat.turn_running',
@@ -777,21 +945,28 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         .withOrg(turn.orgId, (tx) => recordChosenSkill(tx, turn, skillId), { name: 'specs.agent_chat.skill_chosen' })
         .catch((err: unknown) => env.logger.warn('Ask the agent: the chosen skill was not recorded on the answer', { event: 'specs.agent_chat.skill_not_recorded', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
     }
+    self.began = true
+    await lease?.renew()
+    const cancel = async () => {
+      self.usage = await cancelOnRunner(env, deps, target, runnerWsId, turn)
+      return self.usage
+    }
     if (self.stopped) {
       abort.abort()
-      return void (await cancelOnRunner(env, deps, target, runnerWsId, turn))
+      return void (await cancel())
     }
-    await hold(env, deps, turn, self, { it, first, abort, deadline }, () => cancelOnRunner(env, deps, target, runnerWsId, turn))
+    await hold(env, deps, turn, self, { it, first, abort, deadline }, cancel)
   } catch (err) {
     env.logger.error('Ask the agent turn failed', { event: 'specs.agent_chat.turn_error', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' })
     await end({ status: 'failed', errorCode: 'turn_failed' }).catch(() => {})
   } finally {
+    lease?.stop()
     abort.abort()
     held.delete(turn.messageId)
     if (self.lost) {
       env.logger.warn('Ask the agent turn ended: this instance shuts down', { event: 'specs.agent_chat.lost', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
       // AGT-9: a message that waited for this answer is started by an instance that stays
-      await end({ status: 'failed', errorCode: 'lost', queue: 'later' }).catch(() => {})
+      await end({ status: 'failed', errorCode: 'lost', queue: 'later', usage: self.usage }).catch(() => {})
     }
     if (token) {
       await revokeInternalAgentToken(env.db, token, new Date(env.now())).catch((err: unknown) => {
@@ -799,6 +974,21 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       })
     }
   }
+}
+
+/**
+ * RPO-7.2: says every `LEASE_RENEW_MS` that this instance still works on an answer of a long recovery run. An instance
+ * that is gone says nothing, and the area is tried again once its lease is over (recovery/work.ts). `renew` says it now.
+ */
+function keepLease(env: AgentChatEnv, turn: AgentChatTurnStart, self: Pick<HeldTurn, 'began'>): { renew: () => Promise<void>; stop: () => void } {
+  const renew = async () => {
+    await env.db
+      .withOrg(turn.orgId, (tx) => renewLease(tx, turn.messageId, new Date(env.now()), self.began), { name: 'specs.recovery.lease' })
+      .catch((err: unknown) => env.logger.warn('Recovery run: the lease of an area was not renewed', { event: 'specs.recovery.lease_not_renewed', org_id: turn.orgId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
+  }
+  const timer = setInterval(() => void renew(), LEASE_RENEW_MS)
+  timer.unref?.()
+  return { renew, stop: () => clearInterval(timer) }
 }
 
 /**
@@ -854,7 +1044,7 @@ async function stillStreaming(env: AgentChatEnv, turn: AgentChatTurnStart): Prom
   )
 }
 
-function usageOf(e: SpecAgentChatEvent): FinishTurnInput['usage'] {
+function usageOf(e: Pick<SpecAgentChatEvent, 'usage'>): FinishTurnInput['usage'] {
   const u = e.usage
   if (!u || typeof u !== 'object') return null
   return {
@@ -879,7 +1069,7 @@ function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'mes
   return { status: 'failed', errorCode: 'turn_failed', ...common }
 }
 
-async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, cancel: () => Promise<void>): Promise<void> {
+async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, cancel: () => Promise<TurnUsage | null>): Promise<void> {
   const flushMs = deps.flushMs ?? 250
   const statusPollMs = deps.statusPollMs ?? 2_000
   const flagPollMs = deps.flagPollMs ?? 10_000
@@ -914,17 +1104,17 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     const now = Date.now()
     if (now >= sub.deadline) {
       await flush().catch(() => true)
-      await cancel()
+      const usage = await cancel()
       log.warn('Ask the agent turn passed its deadline', { event: 'specs.agent_chat.deadline', ...ids })
-      return void (await finish({ status: 'failed', errorCode: 'timeout' }))
+      return void (await finish({ status: 'failed', errorCode: 'timeout', usage }))
     }
     if (now - lastFlag >= flagPollMs) {
       lastFlag = now
       if (!env.flagEnabled('specs.agent_chat', { orgId: turn.orgId, userId: turn.userId })) {
         await flush().catch(() => true)
-        await cancel()
+        const usage = await cancel()
         log.info('Ask the agent turn stopped by the kill switch', { event: 'specs.agent_chat.kill_switch', ...ids })
-        return void (await finish({ status: 'canceled', errorCode: 'feature_disabled' }))
+        return void (await finish({ status: 'canceled', errorCode: 'feature_disabled', usage }))
       }
     }
     if (now - lastStatus >= statusPollMs) {
@@ -947,8 +1137,8 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
       // the connection to the runner was lost: its events cannot reach this instance any more
       await flush().catch(() => true)
       log.warn('Ask the agent: the runner connection was lost during the turn', { event: 'specs.agent_chat.runner_lost', ...ids, detail: step.type === 'error' ? detailOf(step.e) : 'subscription_closed' })
-      await cancel()
-      return void (await finish({ status: 'failed', errorCode: 'runner_unavailable' }))
+      const usage = await cancel()
+      return void (await finish({ status: 'failed', errorCode: 'runner_unavailable', usage }))
     }
     next = sub.it.next()
     const e = specAgentChatEventOf(step.r.value)

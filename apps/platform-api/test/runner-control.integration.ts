@@ -156,6 +156,20 @@ async function repositories(orgId: string, count = 2, fullNames?: string[]): Pro
   return { ids, names, externalIds, installationExternalId: String(15_000_000 + k) }
 }
 
+/** RPO-3.3: a repository of Azure DevOps as `repositories` holds it (`<repository id>@<installation>`), with a name of spaces and umlauts. */
+async function azureRepository(orgId: string): Promise<{ ids: string[]; names: string[] }> {
+  const [inst, id, now, k] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now), ++n]
+  const fullName = `rc-az-${k}/Rückgaben & Zahlung/Web Shop`
+  const url = `https://dev.azure.com/rc-az-${k}/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop`
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+    values (${inst}, ${orgId}, 'azure_devops', ${inst}, ${`rc-az-${k}`}, 'organization', 'selected', ${now}, ${now})`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+    values (${id}, ${orgId}, ${inst}, 'azure_devops', ${`${crypto.randomUUID()}@${inst}`}, ${fullName}, 'main', true, ${url}, ${url}, ${now})`
+  return { ids: [id], names: [fullName] }
+}
+
 /** RUN-19: a PLT-06 GitLab connection's project as `repositories` holds it (`<project id>@<installation>`), under a subgroup. */
 async function gitlabProject(orgId: string): Promise<{ ids: string[]; names: string[] }> {
   const inst = Bun.randomUUIDv7()
@@ -612,16 +626,16 @@ describe("a repository's own code (CIX-5)", () => {
 
     const res = await rc('POST', 'code-index', r.session, contentReport(first, { generated: ['src/secret-client.ts', 'api/generated-日本語/'], binary: ['data/a.txt'] }))
     expect([res.status, res.body]).toEqual([200, { kept: true }])
-    expect(await kept(first)).toEqual({ content: { generated: ['src/secret-client.ts', 'api/generated-日本語/'], binary: ['data/a.txt'], tooLarge: [] }, commit: 'c'.repeat(40), at: new Date(w.clock.now) })
+    expect(await kept(first)).toEqual({ content: { generated: ['src/secret-client.ts', 'api/generated-日本語/'], binary: ['data/a.txt'], tooLarge: [], unknownType: [], pointers: [], damaged: [] }, commit: 'c'.repeat(40), at: new Date(w.clock.now) })
     expect((await kept(second)).content).toBeNull()
 
     w.clock.now += 1000
-    expect((await rc('POST', 'code-index', r.session, contentReport(first, { commit: 'd'.repeat(40), tooLarge: ['big.json'], cut: true }))).status).toBe(200)
-    expect(await kept(first)).toEqual({ content: { generated: [], binary: [], tooLarge: ['big.json'] }, commit: 'd'.repeat(40), at: new Date(w.clock.now) })
+    expect((await rc('POST', 'code-index', r.session, contentReport(first, { commit: 'd'.repeat(40), tooLarge: ['big.json'], unknownType: ['tools/secret-sum.vm'], pointers: ['media/secret-film.mp4'], damaged: ['rules/secret-table.dmn'], cut: true }))).status).toBe(200)
+    expect(await kept(first)).toEqual({ content: { generated: [], binary: [], tooLarge: ['big.json'], unknownType: ['tools/secret-sum.vm'], pointers: ['media/secret-film.mp4'], damaged: ['rules/secret-table.dmn'] }, commit: 'd'.repeat(40), at: new Date(w.clock.now) })
 
     const lines = app.logs().filter((e) => e.event === 'code_index.reported')
-    expect(lines.at(-1)).toMatchObject({ workspace_id: r.id, repository_id: first, generated: 0, binary: 0, too_large: 1, cut: true })
-    expect(app.lines.join('\n')).not.toMatch(/secret-client|big\.json|data\/a\.txt/)
+    expect(lines.at(-1)).toMatchObject({ workspace_id: r.id, repository_id: first, generated: 0, binary: 0, too_large: 1, unknown_type: 1, pointers: 1, damaged: 1, cut: true })
+    expect(app.lines.join('\n')).not.toMatch(/secret-client|secret-sum|secret-film|secret-table|big\.json|data\/a\.txt/)
     expect(await auditRows('code_index.reported')).toEqual([])
   })
 
@@ -641,6 +655,7 @@ describe("a repository's own code (CIX-5)", () => {
       { commit: 'main' },
       { generated: ['x'.repeat(1001)] },
       { generated: [''] },
+      { damaged: ['x'.repeat(1001)] },
       { generated: Array.from({ length: 5001 }, (_, i) => `f${i}`) },
       { workspaceId: other.id },
       { cut: 'no' },
@@ -1684,6 +1699,34 @@ describe('platform calls and GitHub wakes (M3)', () => {
     await second.publish()
     expect((await row(r.id)).desired_state).toBe('stopped')
     expect(m3.log.entries().find((l) => l.event === 'runner_github_wake_limited' && l.delivery_id === second.deliveryId)).toMatchObject({ workspace_id: r.id, provider: 'gitlab' })
+    w.clock.now += 10 * 60_000
+  })
+
+  test("RPO-3.3: watch a pull request of Azure DevOps (a name with spaces and umlauts), stop, its event wakes the workspace (azure_devops_event); another one's and a push do not", async () => {
+    const repository = await azureRepository(A())
+    const [repo] = repository.names
+    const r = await m3Running(A(), { ...repository, externalIds: [], installationExternalId: '' })
+    expect((await rc('POST', 'heartbeat', r.session, heartbeatBody({ watchedPullRequests: [{ repo: repo!, number: 12 }] }), { via: m3.app })).status).toBe(200)
+    expect((await watchRows(r.id)).map(({ xmin: _x, ...rest }) => rest)).toEqual([{ kind: 'pull_request', repo: repo!.toLowerCase(), number: 12, event: null }])
+    await m3Stop(r.id)
+    // as the azure_devops.webhook job publishes them
+    const event = (number: number, over: Record<string, unknown> = {}) => {
+      const deliveryId = `${Bun.randomUUIDv7()}:${crypto.randomUUID()}`
+      const payload = { repositoryId: crypto.randomUUID(), defaultBranch: 'main', pullRequest: { number, state: 'active', branch: 'feature/x', headSha: 'a'.repeat(40), mergeCommitSha: null } }
+      return { deliveryId, publish: () => w.deps.git.bus.publish({ provider: 'azure_devops', orgId: A(), repositoryId: repository.ids[0]!, event: 'git.pullrequest.updated', action: 'active', deliveryId, payload, ...over }) }
+    }
+    await event(13).publish()
+    await event(12, { event: 'git.push', payload: null, push: { branch: 'main', tag: null, change: 'updated', forced: null, before: 'a'.repeat(40), after: 'b'.repeat(40), files: [], complete: false, defaultBranch: 'main' } }).publish()
+    expect((await row(r.id)).desired_state).toBe('stopped')
+    const first = event(12)
+    await first.publish()
+    await m3Until(async () => (await row(r.id)).desired_state === 'running', 'the wake', 30_000)
+    await m3.runners.idle()
+    await m3Until(async () => (await row(r.id)).state === 'running', 'the workspace runs')
+    const started = await auditRows('workspace.started', { orgId: A(), targetId: r.id })
+    expect(started).toHaveLength(1)
+    expect(started[0]).toMatchObject({ actor_type: 'webhook', actor_id: `azure_devops:${first.deliveryId}`, details: { reason: 'azure_devops_event', from_state: 'stopped' } })
+    expect(m3.log.entries().find((l) => l.event === 'runner_github_wake' && l.workspace_id === r.id)).toMatchObject({ provider: 'azure_devops', github_event: 'git.pullrequest.updated' })
     w.clock.now += 10 * 60_000
   })
 

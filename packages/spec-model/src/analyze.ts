@@ -14,7 +14,9 @@
  * Pure: no filesystem access.
  */
 import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage, type VagueKind } from './ears-languages.ts';
-import { lintEarsRequirements, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
+import { lintEarsRequirements, parseEarsStatement, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
+import type { QualityTopic } from './quality-catalogue.ts';
+import { isQualityTitle, qualityTopicOfVague } from './quality-note.ts';
 
 export type FindingCategory = 'inconsistency' | 'ambiguity' | 'missing-edge-case' | 'structure' | 'ears';
 export type FindingSeverity = 'error' | 'warning' | 'info';
@@ -30,6 +32,8 @@ export interface RequirementsFinding {
   criterionId?: string;
   /** 0-based line in requirements.md. */
   line?: number;
+  /** SCP-5: for a vague word that a quality target can put a number to: the topic of the catalogue that asks for it. */
+  qualityTopic?: QualityTopic;
 }
 
 export interface RequirementsAnalysis {
@@ -93,11 +97,11 @@ function quantityReader(language: SpecLanguage): QuantityReader | null {
   else {
     const units = words.units.map((u) => u.read).join('|');
     const number =
-      language === 'en' ? '\\d+(?:\\.\\d+)?' : `\\d{1,3}(?:[${words.thousands}]\\d{3})+(?:${words.decimal}\\d+)?|\\d+(?:[${words.decimal}.]\\d+)?`;
+      language === 'en' ? `\\d{1,3}(?:[${words.thousands}]\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?` : `\\d{1,3}(?:[${words.thousands}]\\d{3})+(?:${words.decimal}\\d+)?|\\d+(?:[${words.decimal}.]\\d+)?`;
     const thousands = words.thousands ? new RegExp(`[${words.thousands}](?=\\d{3}(?!\\d))`, 'g') : null;
     reader = {
       // (`\b` knows only A to Z)
-      re: language === 'en' ? new RegExp(`(${number})\\s*(${units})\\b`, 'gi') : new RegExp(`(?<![\\p{L}\\d.,])(${number})\\s*(${units})(?![\\p{L}\\p{N}])`, 'giu'),
+      re: language === 'en' ? new RegExp(`(?<![\\d.,])(${number})\\s*(${units})\\b`, 'gi') : new RegExp(`(?<![\\p{L}\\d.,])(${number})\\s*(${units})(?![\\p{L}\\p{N}])`, 'giu'),
       units: words.units.map((u) => ({ read: new RegExp(`^(?:${u.read})$`, 'iu'), unit: u.unit, factor: u.factor ?? 1 })),
       value: (text) => Number((thousands ? text.replace(thousands, '') : text).replace(words.decimal, '.')),
     };
@@ -317,6 +321,45 @@ export function inconsistencyPairs(prepared: readonly PreparedCriterion[], optio
   return out;
 }
 
+/** What two criteria say about each other: the same words, SHALL against SHALL NOT, two limits for one behaviour, or almost the same. */
+export type CriteriaRelation = 'same' | 'contradiction' | 'limits' | 'merge';
+
+interface JudgedCriterion {
+  criterion: Pick<AcceptanceCriterion, 'text' | 'ears' | 'quality'>;
+  prepared: PreparedCriterion;
+}
+
+function judgePair(a: JudgedCriterion, b: JudgedCriterion, documentLanguage: SpecLanguage): CriteriaRelation | null {
+  const pa = a.prepared;
+  const pb = b.prepared;
+  if (pa.text && pa.text === pb.text) return 'same';
+  if (!pa.ears || !pb.ears) return null;
+  const sameCondition = pa.conditionKey === pb.conditionKey;
+  const looseCondition = sameCondition || jaccardOfSets(pa.condition, pb.condition) >= LOOSE_CONDITION;
+  if (!looseCondition) return null;
+  const overlap = jaccardOfSets(pa.response, pb.response);
+  if (pa.negative !== pb.negative && overlap >= 0.6) return 'contradiction';
+  const clash = pa.quantities.some((x) => pb.quantities.some((y) => y.unit === x.unit && y.value !== x.value));
+  // SCP-5: "95 of 100 within 800 ms" and "99 of 100 within 2 s" are two targets, not two limits for one behaviour
+  if (clash && a.criterion.quality && b.criterion.quality && otherNumbers(a.criterion.text, documentLanguage) !== otherNumbers(b.criterion.text, documentLanguage)) return null;
+  if (clash && overlap >= 0.4) return 'limits';
+  return overlap >= 0.85 && sameCondition ? 'merge' : null;
+}
+
+/**
+ * What two criteria of different documents say about each other (IMP-6), judged as two of one document are; null: neither
+ * the same nor a contradiction. Each is read in `language`, or in English when it is no EARS sentence of that language.
+ */
+export function compareCriteria(a: string, b: string, language: SpecLanguage = 'en'): CriteriaRelation | null {
+  const read = (text: string): JudgedCriterion => {
+    const own = parseEarsStatement(text, language);
+    const english = !own && language !== 'en' ? parseEarsStatement(text) : null;
+    const criterion: AcceptanceCriterion = { id: '', text, line: 0, ears: own ?? english, ...(english ? { language: 'en' } : {}) };
+    return { criterion, prepared: prepareCriterion(criterion, language) };
+  };
+  return judgePair(read(a), read(b), language);
+}
+
 // ---------------------------------------------------------------------------
 // Analysis
 // ---------------------------------------------------------------------------
@@ -371,7 +414,8 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         message: `Requirement ${req.id}'s user story is not in the "${documentLanguage === 'en' ? 'As a …, I want …, so that …' : vocabulary.userStory.replace(/<[^>]*>/g, '…')}" form.`,
       });
     }
-    if (req.criteria.length === 0) {
+    // SCP-5: quality targets that were all found not relevant, with the reasons, are an answer too
+    if (req.criteria.length === 0 && !(isQualityTitle(req.title) && req.notes.length > 0)) {
       add({ category: 'structure', severity: 'error', requirementId: req.id, line: req.line, message: `Requirement ${req.id} has no acceptance criteria.` });
     }
     for (const c of req.criteria) {
@@ -398,6 +442,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
       const m = re.exec(c.text);
       if (m && !hits.has(m[0].toLowerCase())) {
         hits.add(m[0].toLowerCase());
+        const qualityTopic = qualityTopicOfVague(kind, m[0]);
         add({
           category: 'ambiguity',
           severity: 'warning',
@@ -406,6 +451,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
           line: c.line,
           message: `Criterion ${c.id} uses the vague term "${m[0]}".`,
           suggestion: VAGUE_HINTS[kind],
+          ...(qualityTopic ? { qualityTopic } : {}),
         });
       }
     }
@@ -438,16 +484,10 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
     const pa = prepared[i]!;
     const pb = prepared[j]!;
     const reqId = allCriteria[i]!.req.id === allCriteria[j]!.req.id ? allCriteria[i]!.req.id : undefined;
-    if (pa.text && pa.text === pb.text) {
+    const relation = judgePair({ criterion: a, prepared: pa }, { criterion: b, prepared: pb }, documentLanguage);
+    if (relation === 'same') {
       add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} say the same thing.` });
-      continue;
-    }
-    if (!a.ears || !b.ears) continue;
-    const sameCondition = pa.conditionKey === pb.conditionKey;
-    const looseCondition = sameCondition || jaccardOfSets(pa.condition, pb.condition) >= LOOSE_CONDITION;
-    if (!looseCondition) continue;
-    const overlap = jaccardOfSets(pa.response, pb.response);
-    if (a.ears.negative !== b.ears.negative && overlap >= 0.6) {
+    } else if (relation === 'contradiction') {
       const { shall, shallNot } = EARS_LANGUAGES[b.language ?? documentLanguage].keywords;
       add({
         category: 'inconsistency',
@@ -455,14 +495,9 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         requirementId: reqId,
         criterionId: b.id,
         line: b.line,
-        message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says ${shall[0]} and the other ${shallNot} "${b.ears.response}".`,
+        message: `Criteria ${a.id} and ${b.id} contradict each other: under the same condition one says ${shall[0]} and the other ${shallNot} "${b.ears!.response}".`,
       });
-      continue;
-    }
-    const qa = pa.quantities;
-    const qb = pb.quantities;
-    const clash = qa.find((x) => qb.some((y) => y.unit === x.unit && y.value !== x.value));
-    if (clash && overlap >= 0.4) {
+    } else if (relation === 'limits') {
       add({
         category: 'inconsistency',
         severity: 'error',
@@ -472,9 +507,7 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
         message: `Criteria ${a.id} and ${b.id} give different limits for the same behaviour.`,
         suggestion: 'keep one value',
       });
-      continue;
-    }
-    if (overlap >= 0.85 && sameCondition) {
+    } else if (relation === 'merge') {
       add({ category: 'inconsistency', severity: 'warning', requirementId: reqId, criterionId: b.id, line: b.line, message: `Criteria ${a.id} and ${b.id} overlap almost entirely; merge them.` });
     }
   }
@@ -483,8 +516,8 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   const subjects = new Map<string, string>();
   for (const { c } of allCriteria) {
     if (!c.ears) continue;
-    // a criterion in another language names the system in that language
-    if (c.language) continue;
+    // a criterion in another language names the system in that language; a quality target may be the help desk's
+    if (c.language || c.quality) continue;
     const s = c.ears.system.toLowerCase().replace(SUBJECT_ARTICLE[documentLanguage], '');
     if (!subjects.has(s)) subjects.set(s, c.id);
   }
@@ -499,7 +532,8 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
   // --- missing edge cases (per requirement) ---
   const withEdgeCase = new Set<string>();
   for (const req of doc.requirements) {
-    if (req.criteria.length === 0) continue;
+    // SCP-5: a list of quality targets describes no feature whose errors and empty lists could be missing
+    if (req.criteria.length === 0 || req.criteria.every((c) => c.quality)) continue;
     const subject = [req.title, req.userStory ?? '', ...req.notes, ...req.criteria.map((c) => c.text)].join(' ');
     const criteriaText = req.criteria.map((c) => c.text).join(' ');
     for (const [id, ec] of Object.entries(vocabulary.checks.edgeCases ?? {}) as Array<[EdgeCaseId, EdgeCaseWords]>) {
@@ -544,6 +578,12 @@ export function analyzeRequirements(input: string | ParsedRequirementsMd, option
     ...(doc.language ? { language: doc.language } : {}),
     ...(unavailable ? { unavailable } : {}),
   };
+}
+
+/** The numbers of a target that are not amounts with a unit: how many people, how many of 100. */
+function otherNumbers(text: string, language: SpecLanguage): string {
+  const reader = quantityReader(language);
+  return ((reader ? text.replace(reader.re, ' ') : text).match(/\d[\d.,]*/g) ?? []).join(' ');
 }
 
 /** The article before the system's name, left out when names are compared. */

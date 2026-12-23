@@ -22,7 +22,7 @@ import type { Action } from '../authz/actions.ts'
 import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
-import { effectiveRole, findLiveProject, type SpecsRole } from '../specs/authz.ts'
+import { effectiveAccess, findLiveProject, type SpecsRole } from '../specs/authz.ts'
 
 export const TESTS_ACTION_NAMES = TESTS_ACTIONS
 export type { TestsAction }
@@ -63,7 +63,11 @@ export function narrowedTestsActions(principal: Principal, actions: ReadonlySet<
 export async function testsActionsOn(tx: OrgTx, userId: string, projectId: string): Promise<Set<TestsAction> | null> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return null
-  return testsActionsOf(await effectiveRole(tx, { userId }, project))
+  const { role, areas } = await effectiveAccess(tx, { userId }, project)
+  const actions = testsActionsOf(role)
+  // SGN-7: a role for a part of the project reads and comments on its tests; which cases there are is for the whole project
+  if (actions && areas) for (const a of ['tests.write', 'tests.manage'] as const) actions.delete(a)
+  return actions
 }
 
 /** Whether `userId` may do `action` in the project (for code that is not a route: MCP tools, assignees, mentions). */

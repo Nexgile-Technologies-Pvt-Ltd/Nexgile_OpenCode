@@ -257,7 +257,9 @@ describe('eleven languages', () => {
       select p.proname as name, p.prosecdef as definer, p.proconfig as config, has_function_privilege('nexgile_app', p.oid, 'execute') as app,
         has_function_privilege('nexgile_system', p.oid, 'execute') as system, exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0) as public
       from pg_proc p where p.proname in ('knowledge_search_languages', 'spec_search_languages') order by 1`) as unknown[]
-    expect([...fns]).toEqual(['knowledge_search_languages', 'spec_search_languages'].map((name) => ({ name, definer: true, config: ['search_path=pg_catalog, public'], app: true, system: false, public: false })))
+    // three for knowledge: the one that asks which files are hidden from the person (SRC-6.2), REG-2's, which leaves out
+    // replaced files, and the one that the release before that asks
+    expect([...fns]).toEqual(['knowledge_search_languages', 'knowledge_search_languages', 'knowledge_search_languages', 'spec_search_languages'].map((name) => ({ name, definer: true, config: ['search_path=pg_catalog, public'], app: true, system: false, public: false })))
   })
 
   test('while the kill switch is off, every passage is asked in English, as before', async () => {

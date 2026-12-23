@@ -30,6 +30,13 @@ import { ssoSamlHandlers } from './modules/sso/saml-handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 import { knowledgeHandlers } from './knowledge/routes.ts'
 import { knowledgeConnectionHandlers } from './knowledge/connections/routes.ts'
+import { knowledgeRemovalHandlers } from './knowledge/removal/routes.ts'
+import { configTableHandlers } from './specs/config-tables/routes.ts'
+import { figmaHandlers } from './specs/frames/routes.ts'
+import { publishingHandlers } from './specs/publishing/routes.ts'
+import { trackerHandlers } from './trackers/routes.ts'
+import { trackerSendingHandlers } from './trackers/send/routes.ts'
+import { trackerSyncHandlers } from './trackers/sync/routes.ts'
 import { searchHandlers } from './specs/search/routes.ts'
 import { feedbackHandlers } from './feedback/routes.ts'
 import { themeCaseHandlers } from './feedback/case-routes.ts'
@@ -39,6 +46,7 @@ import { skillsLibraryHandlers } from './skills-library/routes.ts'
 import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { automationHandlers } from './automations/routes.ts'
 import { handoffHandlers } from './handoff/handlers.ts'
+import { handoverHandlers } from './handover/routes.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
 import { usageHandlers } from './modules/usage/handlers.ts'
@@ -71,6 +79,13 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...specsHandlers(deps),
     ...knowledgeHandlers(deps),
     ...knowledgeConnectionHandlers(deps),
+    ...knowledgeRemovalHandlers(deps),
+    ...trackerHandlers(deps),
+    ...trackerSyncHandlers(deps),
+    ...trackerSendingHandlers(deps),
+    ...figmaHandlers(deps),
+    ...publishingHandlers(deps),
+    ...configTableHandlers(deps),
     ...searchHandlers(deps),
     ...feedbackHandlers(deps),
     ...themeCaseHandlers(deps),
@@ -79,6 +94,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...skillsLibraryHandlers(deps),
     ...skillsLibraryRunnerHandlers(deps),
     ...automationHandlers(deps),
+    ...handoverHandlers(deps),
     ...handoffHandlers(deps),
     ...storageHandlers(deps),
     ...fileTransferHandlers(deps),

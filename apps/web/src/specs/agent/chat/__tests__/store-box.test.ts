@@ -254,14 +254,16 @@ describe('files', () => {
   test('the platform refuses at create (413, 415, 422): the file leaves the box with the same sentence', async () => {
     let n = 0
     const { store } = setup({
-      'specs.agentChats.createAttachment': () => [apiError(413, 'payload_too_large', { maxBytes: 25 * MB }), apiError(415, 'unsupported_media_type'), apiError(422, 'limit_reached')][n++]!,
+      'specs.agentChats.createAttachment': () => [apiError(413, 'payload_too_large', { maxBytes: 25 * MB }), apiError(415, 'unsupported_media_type'), apiError(422, 'limit_reached'), apiError(415, 'unsupported_media_type', { reason: 'cannot_read_here' })][n++]!,
     })
-    await store.addFiles([file('a.pdf'), file('b.pdf'), file('c.pdf')])
+    await store.addFiles([file('a.pdf'), file('b.pdf'), file('c.pdf'), file('old.doc')])
     expect(store.snapshot().files).toEqual([])
     expect(store.snapshot().notices.map((n) => [n.key, n.values?.name])).toEqual([
       ['specs.agent.chat.files.refused.tooLarge', 'a.pdf'],
       ['specs.agent.chat.files.refused.type', 'b.pdf'],
       ['specs.agent.chat.files.refused.tooMany', 'c.pdf'],
+      // DRD-11: a type a chat takes, but this server has nothing that reads it
+      ['specs.agent.chat.files.refused.cannotReadHere', 'old.doc'],
     ])
   })
 

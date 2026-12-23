@@ -56,6 +56,13 @@ describe('a policy as a draft and back', () => {
     expect(policyOfDraft(draftOf(on)).requireRehearsal).toBe(true)
   })
 
+  test('IMP-1’s look at the impact is sent when it changes, and kept beside steps', () => {
+    const on: ApprovalPolicy = { ...three(), requireImpactLookedAt: true }
+    expect(policyChanges(three(), on)).toEqual({ requireImpactLookedAt: true })
+    expect(policyChanges(on, three())).toEqual({ requireImpactLookedAt: false })
+    expect(policyOfDraft(draftOf(on)).requireImpactLookedAt).toBe(true)
+  })
+
   test('a rule of one phase, one person in several steps, earlier approvals and reminders: sent when they change, `null` to take them away', () => {
     const own = { ...three(), phases: { design: { approverRoles: ['owner' as const], approvers: [], required: 1 } }, remindAfterDays: 3, allowSamePerson: true, earlierApprovals: 'withdraw' as const }
     expect(policyChanges(three(), own)).toEqual({ phases: own.phases, remindAfterDays: 3, allowSamePerson: true, earlierApprovals: 'withdraw' })
@@ -126,6 +133,24 @@ describe('what is said before a policy is saved', () => {
     const named = policy([step('Legal', 1, { approverRoles: [], approvers: [ANN, id(99)], required: 2 })])
     expect(shortOf(draftOf(named), people)).toEqual([{ scope: null, step: 'Legal', people: 1, required: 2, shared: false }])
     expect(shortOf(draftOf(policy([step('Legal', 1, { approvers: [BEN], required: 2 })])), people)).toEqual([])
+  })
+
+  test('a guest who may approve counts for the phases they were invited for: in a list as anyone, in a step when named', () => {
+    const GUS = id(41)
+    const phases = ['requirements', 'design', 'tasks'] as const
+    const withGuest: PolicyCandidate[] = [...people, { userId: GUS, displayName: 'Gus', role: 'guest', guest: { domain: 'client.test', phases: ['requirements'] } }]
+    const all: PolicyCandidate[] = [...people, { userId: GUS, displayName: 'Gus', role: 'guest', guest: { domain: 'client.test', phases: [...phases] } }]
+    const list = draftOf({ ...DEFAULT_APPROVAL_POLICY, approverRoles: ['owner'], required: 2 })
+    expect(shortOf(list, all, phases)).toEqual([])
+    expect(shortOf(list, withGuest, phases)).toEqual([{ scope: null, step: null, people: 1, required: 2, shared: false }])
+    const client = (approvers: string[]) => policy([step('Client', 1, { approverRoles: [], approvers })])
+    expect(shortOf(draftOf(client([GUS])), all, phases)).toEqual([])
+    // no role of a step takes a guest in
+    expect(shortOf(draftOf(policy([step('Client', 1, { approverRoles: ['admin'], approvers: [] })])), all, phases)).toEqual([{ scope: null, step: 'Client', people: 0, required: 1, shared: false }])
+    // named for every phase, and invited for one: the others could not be approved
+    expect(shortOf(draftOf(client([GUS])), withGuest, phases)).toEqual([{ scope: null, step: 'Client', people: 0, required: 1, shared: false }])
+    const onlyThere = { ...policy([step('Legal', 1)]), phases: { requirements: { approverRoles: [], approvers: [], required: 1, steps: [step('Client', 1, { approverRoles: [], approvers: [GUS] })] } } }
+    expect(shortOf(draftOf(onlyThere), withGuest, phases)).toEqual([])
   })
 
   test('an organisation’s template: a role stands for anyone who gets it, a list of names for itself', () => {

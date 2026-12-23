@@ -27,6 +27,9 @@
  * BRN-7 adds **Compare with old specs** after What is left to build, on a feature document, for those who may comment
  * (`chat/compare-old-specs.ts`): the drawer opens on a new chat with its request and the skill Compare old specs.
  *
+ * `DocumentAgentBar.tsx` is the bar above a spec's document: Draft with agent while nobody wrote it yet, and on a narrow
+ * page the status of the job at work.
+ *
  * Draft with agent, Refine with agent and Ask agent open the box in the Agent tab (Ask agent with the selected
  * passage), where the person may pick the sources the agent works from (GRN-6.2's "Use these sources") and write an
  * instruction; its button starts the job. While the project's agent is known to have no AI connection it can use
@@ -38,8 +41,9 @@ import { i18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { sessionStore } from '../../shell/session'
 import { wordingOfSpace } from '../../shell/space-wording'
-import { registerSpecDocumentAction, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
+import { registerSpecDocumentAction, registerSpecDocumentBar, registerSpecSidePanel, showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { AgentJobPanel } from './AgentJobPanel'
+import { DocumentAgentBar } from './DocumentAgentBar'
 import { AnalyzePanel, analyzeStoreFor, startAnalysis } from './AnalyzePanel'
 import { analyzeActionShown, analyzePanelVisible, ANALYZE_PANEL_ID } from './checks-model'
 import { agentActionsShown, agentTargetOf, AGENT_PANEL_ID, selectionQuote, selectionText, targetBody } from './model'
@@ -218,11 +222,16 @@ function compareOldSpecs(ctx: SpecDocumentContext): void {
 
 if (typeof window !== 'undefined') {
   const removals = [
+    registerSpecDocumentBar({
+      id: 'agent.start',
+      component: ({ ctx }) => createElement(DocumentAgentBar, { ctx, client: platform, onDraft: () => draft(ctx), onShowJob: () => showSpecSidePanel(AGENT_PANEL_ID) }),
+      visible: (ctx) => ctx.specId !== null && agentActionsShown(ctx),
+    }),
     registerSpecDocumentAction({ id: 'agent.draft', labelKey: 'specs.agent.actions.draft', placement: 'toolbar', visible: agentActionsShown, run: draft }),
     registerSpecDocumentAction({ id: 'agent.refine', labelKey: 'specs.agent.actions.refine', placement: 'toolbar', visible: agentActionsShown, run: refine }),
     registerSpecDocumentAction({ id: 'agent.ask', labelKey: 'specs.agent.actions.ask', placement: 'selection', visible: agentActionsShown, run: ask }),
     // AGT-4.3: for everyone with a role on the project, in every mode (not on a document only shared with the person)
-    registerSpecDocumentAction({ id: 'agent.add-to-chat', labelKey: 'specs.agent.chat.addToChat', placement: 'selection', visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
+    registerSpecDocumentAction({ id: 'agent.add-to-chat', labelKey: 'specs.agent.chat.addToChat', placement: 'selection', part: true, visible: (ctx) => addToChatShown(ctx.orgId), run: addSelectionToChat }),
     // SAG-08, after Draft and Refine with agent
     registerSpecDocumentAction({ id: 'agent.analyze', labelKey: 'specs.agent.analyze.run', placement: 'toolbar', visible: analyzeActionShown, run: analyze }),
     // GRN-4.3: beside Analyze requirements, on the documents a review skill reviews, for those who may comment
@@ -254,7 +263,7 @@ if (typeof window !== 'undefined') {
       visible: () => true,
     }),
     // AGT-1: Ask the agent in the toolbar opens the drawer, for everyone, in every mode
-    registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', visible: () => true, run: () => openAgentDrawer() }),
+    registerSpecDocumentAction({ id: 'agent.chat', labelKey: 'specs.agent.chat.tab', placement: 'toolbar', part: true, visible: () => true, run: () => openAgentDrawer() }),
     // GRN-3.2: after Ask the agent, on the documents a Quick Q&A skill asks about, for those who may suggest changes
     registerSpecDocumentAction({ id: 'agent.qa', labelKey: 'specs.agent.qa.action', placement: 'toolbar', visible: (ctx) => askMeQuestionsShown(ctx), run: askMeQuestions }),
     // BRN-3.3: after Ask me questions, on the documents Link design to code links, for those who may suggest changes

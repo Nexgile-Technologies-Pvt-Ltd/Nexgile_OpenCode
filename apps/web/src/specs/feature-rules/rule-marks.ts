@@ -1,7 +1,9 @@
 /**
- * The marks of a feature document's changing rules in its editor (IMP-3): after the line of a rule that an open spec
- * changes, a button "Will change with <spec>" opens its new wording beside the text. They are decorations: the
- * document's Markdown is unchanged, and a rule nobody plans to change has none.
+ * The marks of a feature document's rules in its editor: after the line of a rule that an open spec changes, a button
+ * "Will change with <spec>" opens its new wording beside the text (IMP-3); before it, once anybody said how far the
+ * feature's rules can be relied on, the rule's state as a symbol and a word, "≈ concluded" (RUL-2); between the two what
+ * became of the question whether the rule is wrong, "Will change: BUG-31" (RUL-4). They are
+ * decorations: the document's Markdown is unchanged, and a copied passage does not hold them.
  *
  * `useRuleMarks` reads the rules and hands them over with `setRuleMarks`; the plugin finds each rule's line
  * (`placeRules`) and maps the marks through every edit until the next reading. A line that is deleted takes its mark
@@ -12,28 +14,37 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { FeatureRuleView } from '@nexgile/platform-client'
 import { editMapping } from '../editor/edit-mapping'
+import type { RuleCertainty } from '@nexgile/spec-model/rule-certainty'
+import { CERTAINTY_WORDS } from './certainty'
 import { placeRules } from './model'
 
 export interface RuleMark {
   rule: Pick<FeatureRuleView, 'id' | 'ref' | 'text'>
-  /** "Will change with Raise the card limit". */
+  /** "Will change with Raise the card limit", or the word of its state. */
   text: string
-  /** What a screen reader hears: the same, and that it opens the new wording. */
+  /** What a screen reader hears: the same, and that it opens the rule. */
   label: string
+  /** The state the mark says (RUL-2); without it the mark says what is planned. */
+  certainty?: RuleCertainty
+  /** The mark says what was decided about a rule that looks wrong (RUL-4). */
+  decision?: 'open' | 'unknown' | 'keep' | 'fix'
 }
 
 export const ruleMarksKey = new PluginKey<DecorationSet>('specRuleMarks')
 
 export type OpenRule = (ruleId: string) => void
 
-/** The button after a changing rule. */
+/** The button after a rule. */
 export function markElement(mark: RuleMark, open: OpenRule, doc: Document = document): HTMLElement {
   const el = doc.createElement('button')
   el.type = 'button'
   el.contentEditable = 'false'
-  el.className = 'spec-rule-mark'
+  el.className = mark.certainty ? 'spec-rule-certainty' : 'spec-rule-mark'
   el.setAttribute('data-rule-mark', mark.rule.id)
-  el.textContent = mark.text
+  if (mark.certainty) el.setAttribute('data-rule-certainty', mark.certainty)
+  if (mark.decision) el.setAttribute('data-rule-decided', mark.decision)
+  // the button's name is its `aria-label`: the symbol is not read out
+  el.textContent = mark.certainty ? `${CERTAINTY_WORDS[mark.certainty].symbol} ${mark.text}` : mark.text
   el.setAttribute('aria-label', mark.label)
   // the caret stays where it was
   el.addEventListener('mousedown', (event) => event.preventDefault())
@@ -46,11 +57,12 @@ export function markElement(mark: RuleMark, open: OpenRule, doc: Document = docu
 
 export function ruleDecorations(doc: ProseMirrorNode, marks: readonly RuleMark[], open: OpenRule): DecorationSet {
   if (marks.length === 0) return DecorationSet.empty
-  const byId = new Map(marks.map((m) => [m.rule.id, m]))
-  const decos = placeRules(doc, marks.map((m) => m.rule)).map(({ ruleId, pos }) => {
-    const mark = byId.get(ruleId)!
-    return Decoration.widget(pos, () => markElement(mark, open), { side: 1, key: `rule-mark:${ruleId}:${mark.text}`, ignoreSelection: true, stopEvent: () => true, ruleId })
-  })
+  const byId = new Map<string, RuleMark[]>()
+  for (const mark of marks) byId.set(mark.rule.id, [...(byId.get(mark.rule.id) ?? []), mark])
+  // the state stands before what was decided, and that before what is planned; all after the count of a place's tests
+  const decos = placeRules(doc, [...byId.values()].map((of) => of[0]!.rule)).flatMap(({ ruleId, pos }) =>
+    byId.get(ruleId)!.map((mark) => Decoration.widget(pos, () => markElement(mark, open), { side: mark.certainty ? 1 : mark.decision ? 1.2 : 1.5, key: `rule-mark:${ruleId}:${mark.certainty ?? mark.decision ?? ''}:${mark.text}`, ignoreSelection: true, stopEvent: () => true, ruleId })),
+  )
   return decos.length > 0 ? DecorationSet.create(doc, decos) : DecorationSet.empty
 }
 

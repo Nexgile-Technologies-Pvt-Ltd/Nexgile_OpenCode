@@ -16,19 +16,22 @@ import { SPEC_FEATURE_LIMITS, type FeatureTreeNode, type MoveFeatureBody, type S
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { Layers3 } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useMoveQuestion } from '../areas/PartReaders'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featurePath } from '../paths'
-import { projectAllows } from '../permissions'
+import { MEASUREMENTS_FLAG } from '../measurements/flag'
+import { compareSystemsPath, cutoverPath, featurePath, measurementsPath, mergePath, parityPath, placesPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
+import { mayChangeFeatures, projectAllows, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
-import { FeatureTree, FeatureTreeControls, type MoveOutcome } from './FeatureTree'
+import { FeatureTree, FeatureTreeControls, type FeatureTreeProps, type MoveOutcome } from './FeatureTree'
 import { FEATURE_VIEWS, keyMove, shownInTree, visibleRows, type FeatureView, type MovePlan } from './tree-model'
 import { useFeatureTree, type FeatureTreeState } from './useFeatureTree'
 
@@ -59,12 +62,14 @@ export interface FeatureListProps {
   onDelete(feature: FeatureTreeNode): void
   onMoveButton(arrow: (typeof MOVE_BUTTONS)[number]['arrow']): void
   onMove(featureId: string, body: MoveFeatureBody): Promise<MoveOutcome>
+  /** SGN-7: the question before a move that changes who sees the feature. */
+  askMove?: FeatureTreeProps['askMove']
   onRetry(): void
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function FeatureList(props: FeatureListProps) {
-  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onView, onFilter, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, onRetry } = props
+  const { orgSlug, projectKey, state, now, view, filter, selected, mayCreate, mayEdit, mayDelete, request, onView, onFilter, onSelect, onNew, onRename, onDelete, onMoveButton, onMove, askMove, onRetry } = props
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.features.page.loading')} />
@@ -132,6 +137,7 @@ export function FeatureList(props: FeatureListProps) {
           selectedId={chosen?.id ?? null}
           onSelect={onSelect}
           onMove={onMove}
+          askMove={askMove}
           request={request}
         />
       ) : (
@@ -170,6 +176,17 @@ function focusAfterDelete(): void {
 function FeaturesView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
+  const { ask, question } = useMoveQuestion(client, org.orgId, project)
+  const parityOn = useFlag('specs.parity', org.orgId)
+  const cutoverOn = useFlag('specs.cutover', org.orgId)
+  const mergeOn = useFlag('specs.product_merge', org.orgId)
+  const placesOn = useFlag('specs.places', org.orgId)
+  const measurementsOn = useFlag(MEASUREMENTS_FLAG, org.orgId)
+  // RUL-3: one's own rules to check, and how far those that were sent are
+  const checksOn = useFlag('specs.rule_checks', org.orgId)
+  // RUL-7: while the switch is off nobody can look, and what was found before is not offered
+  const rechecksOn = useFlag('specs.feature_rechecks', org.orgId)
+  const compareOn = useFlag('specs.compare_systems', org.orgId)
   const [query, setQuery] = useState(() => (typeof window === 'undefined' ? { view: 'tree' as FeatureView, filter: '' } : readTreeQuery(window.location.search)))
   const [selected, setSelected] = useState<FeatureTreeNode | null>(null)
   const [request, setRequest] = useState<{ plan: MovePlan; seq: number } | null>(null)
@@ -200,8 +217,25 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
     if (now !== selected) setSelected(now)
   }, [nodes, selected])
 
+  // SGN-7: they are about the whole project
+  const links = seesLess(project) ? [] : [
+    ...(parityOn ? [{ id: 'parity', href: parityPath(org.slug, project.key), label: t('specs.parity.link') }] : []),
+    ...(cutoverOn ? [{ id: 'cutover', href: cutoverPath(org.slug, project.key), label: t('specs.cutover.link') }] : []),
+    ...(mergeOn ? [{ id: 'merge', href: mergePath(org.slug, project.key), label: t('specs.productMerge.title') }] : []),
+    ...(placesOn ? [{ id: 'places', href: placesPath(org.slug, project.key), label: t('specs.places.link') }] : []),
+    ...(measurementsOn ? [{ id: 'measurements', href: measurementsPath(org.slug, project.key), label: t('specs.measurements.link') }] : []),
+    ...(rechecksOn ? [{ id: 'what-changed', href: whatChangedPath(org.slug, project.key), label: t('specs.whatChanged.link') }] : []),
+    ...(compareOn ? [{ id: 'compare-systems', href: compareSystemsPath(org.slug, [project.key]), label: t('specs.compareSystems.linkFromFeatures') }] : []),
+    ...(checksOn && projectAllows(project, 'document.suggest') ? [{ id: 'rule-checks', href: ruleChecksPath(org.slug, project.key), label: t('specs.ruleChecks.title') }] : []),
+    ...(checksOn && projectAllows(project, 'document.edit') ? [{ id: 'rule-check-progress', href: ruleCheckProgressPath(org.slug, project.key), label: t('specs.ruleChecks.overview.title') }] : []),
+  ]
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}>
+      {links.length > 0 && (
+        <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
+          {links.map((l) => <ShellLink key={l.id} href={l.href} className="text-foreground/70 underline underline-offset-2 hover:text-accent" {...{ [`data-${l.id}-link`]: '' }}>{l.label}</ShellLink>)}
+        </p>
+      )}
       <FeatureList
         orgSlug={org.slug}
         projectKey={project.key}
@@ -211,7 +245,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
         filter={query.filter}
         selected={selected}
         mayCreate={projectAllows(project, 'spec.create')}
-        mayEdit={projectAllows(project, 'document.edit')}
+        mayEdit={mayChangeFeatures(project)}
         mayDelete={projectAllows(project, 'spec.delete')}
         request={request}
         onView={(view) => setQuery((q) => ({ ...q, view }))}
@@ -226,8 +260,10 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
           setRequest((prev) => ({ plan, seq: (prev?.seq ?? 0) + 1 }))
         }}
         onMove={move}
+        askMove={ask}
         onRetry={() => void reload(false)}
       />
+      {question}
       {dialog?.kind === 'new' && (
         <NewFeatureDialog
           orgId={org.orgId}
@@ -255,6 +291,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
       {dialog?.kind === 'delete' && (
         <DeleteFeatureDialog
           orgId={org.orgId}
+          projectId={project.id}
           client={client}
           feature={dialog.feature}
           onClose={() => setDialog(null)}

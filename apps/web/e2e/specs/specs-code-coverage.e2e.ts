@@ -16,6 +16,9 @@
  *   counted, 40 of unknown type", never a percentage; with a share, a note beside it; of more types than fit, the rest is
  *   one press away; a name in another script and one that looks like HTML show as text; the files of a row that are
  *   gone, and a read that fails, say so. A person outside the project gets neither the numbers nor the names.
+ * - Submodules (RPO-11): the panel names each one that is not read and why; an Owner goes from **Connect** to the project's
+ *   repositories and connects one, a Viewer reads who can. Then the link into it is found, its file counts in its own
+ *   repository, and the submodule is no longer named as unread. A local path and another host in `.gitmodules` stay refused.
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -54,16 +57,33 @@ async function setUp(team: SpecsTeam, fake: { installApp(org: SpecsTeam['org'], 
  * A system design document whose text links `area`, saved through the editor so its links are stored (a seeded text is
  * stored without them until someone edits it): the area's run writing its document.
  */
-async function areaDoc(page: Page, team: SpecsTeam, projectId: string, key: string, area: string): Promise<void> {
+async function areaDoc(page: Page, team: SpecsTeam, projectId: string, key: string, area: string, link = `#[[folder:src/${area}]]`): Promise<void> {
   const name = `area-${area}`
   const doc = await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'system_design', name, title: `Area ${area}`, scope: 'module' } })
-  await seedDocument(team, doc.id, `# Area ${area}\n\n## Code\n\nThe area's code: #[[folder:src/${area}]]\n\nDone.\n`)
+  await seedDocument(team, doc.id, `# Area ${area}\n\n## Code\n\nThe area's code: ${link}\n\nDone.\n`)
   await page.goto(`${designPage(team, key)}/${name}`)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await caretAtEndOf(page, 'Done.')
   await page.keyboard.type(' Checked.')
   await untilStored(team, doc.id, md => md.includes('Done. Checked.'), `area ${area}'s edit`)
 }
+
+test('CIX-2: an older .NET shop: its pages, settings and project files count, the designer file does not, and a link to a page covers it', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const shop = (await fakeGithub.installApp(team.org, { repositories: ['dotnet-demo'] })).repositories[0]!
+  const project = await createProject(team, { name: 'Shop', key: 'SHP', visibility: 'organisation' })
+  const client = clientOf(team)
+  await client.call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: shop.id } })
+  const coverage = async () => (await client.call('specs.designDocs.coverage', { params: { orgId: team.orgId, projectId: project.id } })).repositories[0]!
+  await areaDoc(page, team, project.id, 'SHP', 'orders', '#[[file:Shop.Web/Orders/Order.aspx]] and #[[file:Shop.Web/Orders/Order.aspx.designer.vb]]')
+  await expect.poll(async () => (await coverage()).covered, { timeout: 30_000 }).toBe(1)
+  expect(await coverage()).toMatchObject({ files: 23, covered: 1, leftOut: { files: 1, groups: [{ reason: 'generated', label: null, files: 1 }] }, error: null })
+  await page.goto(designPage(team, 'SHP'))
+  await expect(panel(page).locator('[data-left-out-row]')).toContainText('1 generated')
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
 
 test('the panel counts what the documents link: area A leaves B and C uncovered by name, area B leaves C; Refresh by keyboard; a Viewer; 320 px', async ({ page, browser, specsTeam, fakeGithub }) => {
   test.setTimeout(180_000)
@@ -98,6 +118,7 @@ test('the panel counts what the documents link: area A leaves B and C uncovered 
       { reason: 'binary', label: null, files: 1 },
       { reason: 'dependency', label: 'node_modules', files: 1 },
     ],
+    asText: [],
     manyUnknown: false,
   })
   await expect(card.locator('[data-coverage-left-out]')).toHaveAttribute('data-coverage-left-out', '5')
@@ -144,6 +165,65 @@ test('the panel counts what the documents link: area A leaves B and C uncovered 
   await expect(card.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '5/9/2')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await panel(page).screenshot({ path: test.info().outputPath('coverage-320.png') })
+})
+
+test('RPO-11: a submodule nobody connected is named with Connect, by role; connected, a link into it is found and counts in its own repository; hostile addresses are only named; 320 px', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const installed = await fakeGithub.installApp(team.org, { repositories: ['specs-demo', 'hello-world'] })
+  const shop = installed.repositories.find(r => r.fullName.endsWith('/specs-demo'))!
+  const hello = installed.repositories.find(r => r.fullName.endsWith('/hello-world'))!
+  const pinned = await fakeGithub.pushCommit(hello.fullName, { 'src/greet.ts': "export const greet = () => 'hello'\n" }, 'Greet')
+  await fakeGithub.pushCommit(
+    shop.fullName,
+    { '.gitmodules': '[submodule "hello"]\n\tpath = libs/hello\n\turl = ../hello-world.git\n[submodule "disk"]\n\tpath = libs/disk\n\turl = /srv/git/disk\n[submodule "far"]\n\tpath = libs/far\n\turl = https://git.example.test/acme/far.git\n' },
+    'Submodules',
+    { submodules: { 'libs/hello': pinned, 'libs/disk': 'a'.repeat(40), 'libs/far': 'b'.repeat(40) } },
+  )
+  const project = await createProject(team, { name: 'Shop', key: 'SUB', visibility: 'organisation' })
+  const client = clientOf(team)
+  const connect = (id: string) => client.call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: id } })
+  await connect(shop.id)
+  await areaDoc(page, team, project.id, 'SUB', 'hello', '[greet](../../libs/hello/src/greet.ts)')
+  const read = async () => (await client.call('specs.designDocs.coverage', { params: { orgId: team.orgId, projectId: project.id } })).repositories
+
+  await page.goto(designPage(team, 'SUB'))
+  const list = repoCard(page).locator('[data-submodules]')
+  await expect(list).toHaveAttribute('data-submodules', '3/3')
+  await expect(list.locator('[data-submodule]')).toHaveText([
+    /^libs\/disk: its address in \.gitmodules is not a repository that can be connected\.$/,
+    /^libs\/far: git\.example\.test\/acme\/far is on another Git host\.$/,
+    new RegExp(`^libs/hello: ${hello.fullName} is not connected\\. Connect$`),
+  ])
+  await expectNoSeriousViolations(page)
+  await panel(page).screenshot({ path: test.info().outputPath('submodules-not-connected.png') })
+  // a Viewer reads the same, with who can do it instead of the link
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(designPage(team, 'SUB'))
+  const theirs = repoCard(viewer).locator('[data-submodules]')
+  await expect(theirs).toContainText(`${hello.fullName} is not connected.`)
+  await expect(theirs).toContainText('A project admin can connect a repository.')
+  await expect(theirs.getByRole('link')).toHaveCount(0)
+  // 320 px: nothing scrolls sideways
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // by keyboard to the project's repositories, where it is connected
+  const go = list.getByRole('link', { name: `Connect ${hello.fullName}` })
+  await go.focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`${specsPaths.project(team.orgSlug, 'SUB')}/settings/repositories$`))
+  await expect(page.locator('[data-repositories-settings]')).toContainText(shop.fullName)
+  await connect(hello.id)
+  // the link into it is checked again without an edit, and its file counts in its own repository
+  await expect.poll(async () => (await read()).map(r => [r.fullName, r.covered]), { timeout: 90_000, intervals: [2_000] }).toEqual([[shop.fullName, 0], [hello.fullName, 1]])
+  await page.goto(designPage(team, 'SUB'))
+  await expect(list).toHaveAttribute('data-submodules', '2/3')
+  await expect(list).toContainText('1 submodule is read. Its files count in its own repository.')
+  await expect(list.getByRole('link')).toHaveCount(0)
+  await expect(panel(page).locator(`[data-coverage-repo="${hello.fullName}"] [data-coverage-summary]`)).toHaveAttribute('data-coverage-summary', /^1\/\d+\/1$/)
+  await panel(page).screenshot({ path: test.info().outputPath('submodules-connected.png') })
 })
 
 test('a repository of files the search cannot read says so instead of a share; its files by name; types past the first six; a failed read; 320 px; nobody outside the project', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {

@@ -33,11 +33,33 @@ export function projectAllows(project: Pick<SpecProjectDetail, 'allowed'>, actio
   return project.allowed.includes(action)
 }
 
+/** SGN-7: the person has a role on parts of the project only (`areas` names them). */
+export function onPartsOnly(project: Pick<SpecProjectDetail, 'areas'>): boolean {
+  return project.areas !== undefined
+}
+
+/**
+ * The person is shown less than a member of the project: a part of it (SGN-7), or all of its work as a guest of the organisation
+ * (SGN-10), and then nothing of its code, its settings, or what it asks of others.
+ */
+export function seesLess(project: Pick<SpecProjectDetail, 'areas' | 'guest'>): boolean {
+  return onPartsOnly(project) || project.guest === true
+}
+
+/** Whether the person may rename, move and connect features: what a part is made of is for people with a role on all of the project. */
+export function mayChangeFeatures(project: Pick<SpecProjectDetail, 'allowed' | 'areas'>): boolean {
+  return projectAllows(project, 'document.edit') && !onPartsOnly(project)
+}
+
 /** The settings tabs the person may open, in order. */
-export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> & Partial<Pick<SpecProjectDetail, 'myRole'>>): SettingsTab[] {
+export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> & Partial<Pick<SpecProjectDetail, 'myRole' | 'kind'>>): SettingsTab[] {
   const tabs: SettingsTab[] = []
   if (projectAllows(project, 'project.manage')) tabs.push('general')
   if (projectAllows(project, 'project.view')) tabs.push('members')
+  // SGN-7: who works on a part of the project only (not on a programme, which has no features, nor in a personal space)
+  if (projectAllows(project, 'members.manage') && project.kind !== 'programme') tabs.push('parts')
+  // SGN-2.2: who from outside can open documents, for the people who may invite them (not in a personal space)
+  if (projectAllows(project, 'members.manage')) tabs.push('guests')
   if (projectAllows(project, 'repositories.manage')) tabs.push('repositories')
   // SPC-12: the switches need project.manage, Re-scan repositories.manage
   if (projectAllows(project, 'project.manage') || projectAllows(project, 'repositories.manage')) tabs.push('pull-requests')
@@ -63,6 +85,16 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('standards')
   // IMP-5: every member reads the label, the date and the limit of urgent fixes; project.manage changes them
   if (projectAllows(project, 'project.view')) tabs.push('urgent-fixes')
+  // SGN-5: every member reads whether other projects may send requests; project.manage changes it
+  if (projectAllows(project, 'project.view')) tabs.push('requests')
+  // SGN-4: which programmes the project is in, and what they may read, for its admins; a programme is in none
+  if (projectAllows(project, 'project.manage') && project.kind !== 'programme') tabs.push('programmes')
+  // JSY-1.1: every member reads what is copied from Jira; the organisation's Owners and Admins change it (the answer says so)
+  if (projectAllows(project, 'project.view')) tabs.push('tickets')
+  // DSI-5: the same for the files in Figma
+  if (projectAllows(project, 'project.view')) tabs.push('figma')
+  // SRC-17: every member reads where approved specs are published; project.manage chooses it (the tab says so)
+  if (projectAllows(project, 'project.view')) tabs.push('publishing')
   return tabs
 }
 

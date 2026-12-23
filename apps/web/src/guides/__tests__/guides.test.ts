@@ -1,0 +1,157 @@
+/**
+ * SRC-2 (#896): the guides for a customer's administrators (`docs/specs/connect-*.md`) against the code. The rights the
+ * code asks for (`KNOWLEDGE_CONNECTION_RIGHTS`, which the check compares with), the sentence for each in the form, and the
+ * guides' tables name the same ones: a right that is added to one of them alone fails here. The guides can be shown as they
+ * are written, and say what an administrator has to be told: what is kept and how to stop it.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
+import { inlineText, parseMarkdown, type Block } from '../../legal/markdown'
+import { PLACE_RIGHT_KEYS, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, RIGHT_KEYS } from '../../settings/pages/connection-model'
+import { rightsOf } from '../../settings/pages/publish-model'
+import { en } from '../../specs/__tests__/fixtures'
+import { CONNECTION_GUIDES, GUIDE_FILES, guidePath, guideProblems, GUIDES, isGuide, readGuide, type GuideId } from '../guides'
+
+const REPO = resolve(import.meta.dir, '../../../../..')
+const source = (id: GuideId) => readFileSync(join(REPO, GUIDE_FILES[id]), 'utf8').replace(/\r\n/g, '\n')
+const guide = (id: GuideId) => readGuide(source(id))!
+
+/** The guides of the document systems and trackers, whose rights the code compares with (SRC-2, JSY-1); the one of Azure DevOps is a Git host's (RPO-3). */
+const SYSTEMS = [...new Set(Object.values(CONNECTION_GUIDES))]
+
+/** What the tables of a guide list under "Permission". */
+const permissionsOf = (blocks: Block[]): string[] =>
+  blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Permission' ? block.rows.map((row) => inlineText(row[0]!)) : []))
+/** What the code asks the administrator for who reads this guide. */
+const asked = (id: GuideId): string[] => [...new Set<string>(KNOWLEDGE_CONNECTION_KINDS.filter((kind) => CONNECTION_GUIDES[kind] === id).flatMap((kind) => [...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]]))].sort()
+
+describe('the rights in the code, the form and the guides', () => {
+  test('each guide names every right the code asks for, and none that it does not ask for', () => {
+    for (const id of SYSTEMS) expect({ id, permissions: permissionsOf(guide(id).blocks).sort() }).toEqual({ id, permissions: asked(id) })
+    // the comparison sees something: each guide has its table
+    expect(SYSTEMS.map((id) => asked(id).length)).toEqual([2, 2, 6, 2, 4, 3])
+  })
+
+  test('what only copied permissions need stands apart, in the guides and in the form (SRC-6.3)', () => {
+    const table = (id: GuideId) => guide(id).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right for permissions' ? block.rows.map((row) => inlineText(row[0]!)) : []))
+    const needed = (id: GuideId) => KNOWLEDGE_CONNECTION_KINDS.filter((kind) => CONNECTION_GUIDES[kind] === id).flatMap((kind): string[] => [...KNOWLEDGE_READER_RIGHTS[kind], KNOWLEDGE_READER_PLACE_RIGHTS[kind] ?? []].flat())
+    // Microsoft has two rights of this name; the key of the organisation is only for people who hide their address
+    const besides: Partial<Record<GuideId, string[]>> = { 'connect-sharepoint': ['Sites.Selected of SharePoint'], 'connect-confluence': ['read:directories:admin'] }
+    for (const id of SYSTEMS) expect({ id, rights: table(id).sort() }).toEqual({ id, rights: [...needed(id), ...(besides[id] ?? [])].sort() })
+    expect(Object.keys(READER_RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_READER_RIGHTS).flat())].sort())
+    expect(Object.keys(READER_PLACE_RIGHT_KEYS).sort()).toEqual(Object.values(KNOWLEDGE_READER_PLACE_RIGHTS).filter((right) => right !== null).sort())
+    for (const key of [...Object.values(READER_RIGHT_KEYS), ...Object.values(READER_PLACE_RIGHT_KEYS)]) expect(en(key)).toMatch(/^[A-Z].{20,}\.$/)
+  })
+
+  test('the second account of Jira, which may write, is given the rights that the code asks Jira for', () => {
+    const [, list] = /WRITER_PERMISSIONS = \[([^\]]+)\]/.exec(readFileSync(join(REPO, 'apps/platform-api/src/trackers/jira/writer.ts'), 'utf8'))!
+    const asksFor = [...list!.matchAll(/'([A-Z_]+)'/g)].map(([, name]) => name!.replaceAll('_', ' ').toLowerCase())
+    const tables = guide(CONNECTION_GUIDES.jira_cloud).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right' ? [block] : []))
+    expect(tables.flatMap((table) => table.rows.map((row) => inlineText(row[0]!).toLowerCase())).sort()).toEqual(asksFor.sort())
+  })
+
+  test('the account that publishes approved specs is given the rights that the code asks for, in the words of the form (SRC-17)', () => {
+    const kinds = { confluence_cloud: 'connect-confluence', sharepoint: 'connect-sharepoint' } as const
+    for (const kind of ['confluence_cloud', 'sharepoint'] as const) {
+      const { blocks } = guide(kinds[kind])
+      const from = blocks.findIndex((block) => block.type === 'heading' && block.id === 'publish-approved-specs')
+      expect(from).toBeGreaterThan(0)
+      const table = blocks.slice(from).find((block) => block.type === 'table')!
+      if (table.type !== 'table') throw new Error('no table')
+      const rows = table.rows.map((row) => inlineText(row[0]!))
+      expect(rows.sort()).toEqual(rightsOf(kind).map(([right]) => right).sort())
+      for (const [, key] of rightsOf(kind)) expect(en(key)).toMatch(/^[A-Z].{20,}\.$/)
+    }
+    // a Data Center has no scopes: the rights in the space are the same
+    expect(rightsOf('confluence_datacenter')).toEqual(rightsOf('confluence_cloud').slice(-1))
+  })
+
+  test('what Figma needs for a webhook stands apart: it is not asked for, and says what it gives', () => {
+    const tables = guide(CONNECTION_GUIDES.figma).blocks.flatMap((block) => (block.type === 'table' && inlineText(block.head[0]!) === 'Right' ? [block] : []))
+    expect(tables.flatMap((table) => table.rows.map((row) => inlineText(row[0]!)))).toEqual(['webhooks:write', 'can edit'])
+  })
+
+  test('each permission in the tables has where it is given and why it is needed', () => {
+    for (const id of GUIDES) for (const block of guide(id).blocks) if (block.type === 'table') for (const row of block.rows) for (const cell of row) expect(inlineText(cell).length).toBeGreaterThan(3)
+  })
+
+  test('the form has one sentence for each right, in words and not in the name again', () => {
+    expect(Object.keys(RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat())].sort())
+    expect(Object.keys(PLACE_RIGHT_KEYS).sort()).toEqual([...new Set<string>(Object.values(KNOWLEDGE_CONNECTION_PLACE_RIGHTS))].sort())
+    for (const key of [...Object.values(RIGHT_KEYS), ...Object.values(PLACE_RIGHT_KEYS)]) {
+      const sentence = en(key)
+      expect(sentence).not.toBe(key)
+      expect(sentence).toMatch(/^[A-Z].{20,}\.$/)
+    }
+  })
+
+  test("the server's code names no other permission of Microsoft Graph or scope of Confluence, Jira or Figma", () => {
+    // a call that needs a right outside the list would name it; words in comments count too, on purpose
+    const folder = join(REPO, 'apps/platform-api/src/knowledge/connections')
+    const named = new Set<string>(
+      readdirSync(folder)
+        .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+        .flatMap((file) => [...(readFileSync(join(folder, file), 'utf8').match(/\b(?:Sites|Files|User|Group|GroupMember|Directory)\.[A-Z][\w.]*\b|\b(?:read|write|delete):[a-z.-]+:confluence\b|\b(?:read|write|manage):jira-[a-z-]+\b|\b(?:file_[a-z_]+|webhooks|projects|files|library_[a-z_]+|team_[a-z_]+):(?:read|write)\b/g) ?? [])]),
+    )
+    // the scopes that the check tries because a token must not have them
+    for (const tried of ['write:page:confluence', 'write:jira-work', 'file_comments:write', 'file_dev_resources:write']) expect(named.delete(tried)).toBe(true)
+    // stronger ones that hold what we ask for, so that it is not called missing
+    for (const stronger of ['GroupMember.Read.All', 'Group.Read.All', 'Directory.Read.All', 'User.Read.All']) expect(named.delete(stronger)).toBe(true)
+    const known = new Set<string>([...Object.values(KNOWLEDGE_CONNECTION_RIGHTS), ...Object.values(KNOWLEDGE_READER_RIGHTS)].flat())
+    expect([...named].filter((right) => !known.has(right))).toEqual([])
+    expect(named.size).toBeGreaterThan(4)
+  })
+})
+
+describe('the texts', () => {
+  test('can be shown as they are written', () => {
+    for (const id of GUIDES) expect({ id, problems: guideProblems(source(id)) }).toEqual({ id, problems: [] })
+  })
+
+  test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
+    for (const id of GUIDES) {
+      const { title, blocks } = guide(id)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Figma) to Nexgile Specs|(?:Azure DevOps|Bitbucket) to Nexgile)$/)
+      const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
+      for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
+      const text = source(id)
+      for (const wanted of [...(SYSTEMS.includes(id) ? ['Who can read the copies'] : []), '35 days', 'User-Agent', 'Encrypted with a key of your organisation']) expect({ id, wanted, there: text.includes(wanted) }).toEqual({ id, wanted, there: true })
+    }
+  })
+
+  test("have only addresses of Microsoft, Google, Atlassian, Notion, Figma and PnP, and the names Microsoft's documentation makes up", () => {
+    const allowed = /(?:^|\.)(?:contoso(?:-my)?\.(?:com|sharepoint\.com|onmicrosoft\.com|atlassian\.net)|dev\.azure\.com|microsoft\.com|atlassian\.com|bitbucket\.org|figma\.com|app\.notion\.com|console\.cloud\.google\.com|docs\.cloud\.google\.com|www\.googleapis\.com|pnp\.github\.io)$/
+    for (const id of GUIDES) for (const [, host] of source(id).matchAll(/https:\/\/([a-z0-9.-]+)/g)) expect({ id, host, ok: allowed.test(host!) }).toEqual({ id, host, ok: true })
+  })
+
+  test('each link to a section of its own goes to one that exists', () => {
+    for (const id of GUIDES) {
+      const ids = new Set(guide(id).blocks.flatMap((b) => (b.type === 'heading' ? [b.id] : [])))
+      for (const [, at] of source(id).matchAll(/\]\(#([^)]+)\)/g)) expect({ id, at, there: ids.has(at!) }).toEqual({ id, at, there: true })
+    }
+  })
+})
+
+describe('reading a guide', () => {
+  test('its first line is the title; without one it is no guide', () => {
+    expect(readGuide('# A title\r\n\r\nText.\r\n')).toEqual({ title: 'A title', blocks: parseMarkdown('Text.') })
+    for (const text of ['', 'Text.', '## Section\n', '\n# Late\n']) {
+      expect(readGuide(text)).toBeNull()
+      expect(guideProblems(text)).toEqual(['no title: the first line must be "# …"'])
+    }
+  })
+
+  test("problems have the line of the file, and what is in a code block is nobody's problem", () => {
+    expect(guideProblems('# T\n\nText\n\n![a](/b)\n')).toEqual(['line 5: an image'])
+    expect(guideProblems('# T\n\n```\n<b># x</b>\n> y\n```\n')).toEqual([])
+    expect(guideProblems('# T\n\n```\nnever ends\n')).toEqual(['a code block that does not end'])
+  })
+
+  test('its address, and which names are guides', () => {
+    expect(guidePath('connect-sharepoint')).toBe('/guides/connect-sharepoint')
+    expect(GUIDES.every(isGuide)).toBe(true)
+    for (const id of [undefined, '', 'terms', '__proto__', 'constructor', 'toString', 'connect-sharepoint/']) expect(isGuide(id)).toBe(false)
+  })
+})

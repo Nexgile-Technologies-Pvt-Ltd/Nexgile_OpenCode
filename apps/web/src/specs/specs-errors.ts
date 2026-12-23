@@ -43,6 +43,8 @@ export const SPECS_CODE_KEYS: Readonly<Record<string, string>> = {
 export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   slug_taken: 'specs.project.errors.specNameTaken',
   repository_connected: 'specs.project.errors.repositoryConnected',
+  // RPO-5.1: a sixth repository chosen to be kept open
+  five_kept_open: 'specs.project.errors.fiveKeptOpen',
   // SPJ-2: restore of a project that is not archived (restored in another tab, or by someone else)
   not_archived: 'specs.project.errors.notArchived',
 }
@@ -65,6 +67,11 @@ export function specsProblem(error: unknown): SpecsProblem {
   // DSI-6: personal data in a text the page sends
   const personalData = personalDataErrorKey(error)
   if (personalData) return { key: personalData }
+  // SRC-6.3: the source of a copied file did not say in time whether this person may still open it
+  if (code === 'unavailable' && reasonOf(error) === 'readers_not_checked') {
+    const source = detailString(error, 'source')
+    return source ? { key: 'specs.knowledge.readers.notChecked', values: { source }, retryable: true } : { key: 'specs.knowledge.readers.notCheckedAny', retryable: true }
+  }
   if (code === 'unavailable' || status === 503) return { key: 'specs.project.errors.unavailable', retryable: true }
   if (code === 'rate_limited' || status === 429) {
     const seconds = retryAfterOf(error)
@@ -77,6 +84,8 @@ export function specsProblem(error: unknown): SpecsProblem {
     if (fields.some(f => f === 'name' || f.endsWith('.name'))) return { key: 'specs.project.errors.invalidText', field: 'name' }
     return { key: 'specs.project.errors.invalidText' }
   }
+  // SGN-7: with a role on a part of the project: this would touch what is outside it
+  if (reasonOf(error) === 'outside_area') return { key: 'specs.areas.errors.outside' }
   if (status === 403 || code === 'forbidden') return { key: 'specs.project.errors.forbidden', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'specs.project.errors.notFound', gone: true }
   if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true }

@@ -25,6 +25,11 @@ const REFUSAL = new RegExp(`^\\s*(?:Error:\\s*)?(${SPECS_MCP_ERROR_CODES.join('|
 const INVALID_CALL = /^\s*(?:Error:\s*)?(?:Validation failed for tool|(?:MCP error -32602: )?Input validation error)\b/
 /** GRN-4.1: `comment_on_document`'s answer when an open thread already makes the finding (comment-on-document.ts). */
 const EXISTING = /^\s*Nothing written: an open thread/
+/** REG-1.2: `propose_open_point`'s answer when a point is about the same passages already (propose-open-point.ts). */
+const EXISTING_POINT = /^\s*OP-\d+ is about the same passages/
+
+/** RUL-2: `get_code_coverage`'s line on the rules of the features (`rulesText`, get-code-coverage.ts). */
+const RULES = /^Rules of \d+ feature documents?: (.+)\.$/m
 
 type ChatMessage = { role?: string; content?: unknown; tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>; tool_call_id?: string }
 const messagesOf = (r: RecordedRequest): ChatMessage[] => (Array.isArray(r.body?.messages) ? r.body.messages : [])
@@ -65,8 +70,9 @@ export function callsOfAnswer(requests: readonly RecordedRequest[], proxy: Respo
     const result = c.id ? results.get(c.id) : undefined
     const code = result === undefined ? null : (REFUSAL.exec(result)?.[1] ?? (INVALID_CALL.test(result) ? 'invalid_input' : null))
     const name = bareToolName(c.function?.name ?? '')
-    const existing = name === 'comment_on_document' && result !== undefined && EXISTING.test(result)
-    calls.push({ name, arguments: (args && typeof args === 'object' ? args : { text: args }) as Record<string, unknown>, accepted: result === undefined ? null : code === null, code, ...(existing ? { existing: true } : {}) })
+    const existing = result !== undefined && ((name === 'comment_on_document' && EXISTING.test(result)) || (name === 'propose_open_point' && EXISTING_POINT.test(result)))
+    const rules = name === 'get_code_coverage' ? RULES.exec(result ?? '')?.[1] : undefined
+    calls.push({ name, arguments: (args && typeof args === 'object' ? args : { text: args }) as Record<string, unknown>, accepted: result === undefined ? null : code === null, code, ...(existing ? { existing: true } : {}), ...(rules ? { rules } : {}) })
   }
   for (const c of proxy.responseToolCalls(last)) calls.push({ name: bareToolName(c.name ?? ''), arguments: (c.arguments && typeof c.arguments === 'object' ? c.arguments : {}) as Record<string, unknown>, accepted: null })
   return calls

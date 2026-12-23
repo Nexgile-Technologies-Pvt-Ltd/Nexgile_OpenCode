@@ -1,5 +1,5 @@
 /**
- * The routes of GitLab and generic connections (PLT-06 step 7; schemas in `@nexgile/platform-client`'s
+ * The routes of GitLab, generic, Azure DevOps and Bitbucket connections (PLT-06 step 7, RPO-3.1, RPO-4; schemas in `@nexgile/platform-client`'s
  * `git-connections.ts`), for owners and admins (`git.installation.manage`):
  *
  * POST   /api/v1/orgs/:orgId/git/connections                                              git.connections.create
@@ -8,6 +8,7 @@
  * DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId   git.connections.repositories.remove
  * POST   /api/v1/orgs/:orgId/git/connections/:installationId/webhook                      git.connections.webhook
  * POST   /api/v1/webhooks/gitlab/:installationId                                          webhooks.gitlab (GitLab, signed)
+ * POST   /api/v1/webhooks/azure-devops/:installationId                                    webhooks.azure_devops (Azure DevOps, with a password)
  *
  * Create, rotate and add call the host, so they authorize in a transaction of their own and do the rest in
  * `connections.ts`, which validates before it stores anything. Create and rotate are counted per organisation (10 an
@@ -21,9 +22,11 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { packEncrypted } from '../../notifications/email-data.ts'
+import { requireAzure } from './azure-devops/connection.ts'
+import { AZURE_WEBHOOK_USER, AZURE_WEBHOOKS_PER_CONNECTION_SECOND, receiveAzureWebhook, type AzureReceiveResult } from './azure-devops/webhooks.ts'
 import { addRepositories, connectionOf, createConnection, removeRepository, rotateToken, type Caller, type ConnectionResult } from './connections.ts'
 import { newSecretToken, parseSigningToken, secretTokenHash } from './gitlab-webhook-signature.ts'
-import { GITLAB_WEBHOOKS_PER_CONNECTION_SECOND, receiveGitLabWebhook } from './gitlab-webhooks.ts'
+import { GITLAB_WEBHOOKS_PER_CONNECTION_SECOND, receiveGitLabWebhook, type GitLabReceiveResult } from './gitlab-webhooks.ts'
 import { getInstallation, repositoriesByIds } from './github/store.ts'
 import { enqueueRepositoriesRemoved } from './github/sync.ts'
 import { installationJson, repositoryContext, repositoryJson } from './handlers.ts'
@@ -48,6 +51,12 @@ function callerOf(ctx: RequestContext, orgId: string): Caller {
   return { orgId, userId: ctx.principal.userId, ip: ctx.clientIp, requestId: ctx.requestId }
 }
 
+/** What a host gets for a delivery: 202, 200 for one that was here before, 401 or 400. */
+function webhookAnswer(result: GitLabReceiveResult | AzureReceiveResult) {
+  if (result.kind === 'refused') throw new ApiError(result.status === 401 ? 'unauthenticated' : 'bad_request', result.message)
+  return result.kind === 'stored' && result.outcome === 'duplicate' ? new WithStatus(200, {}) : {}
+}
+
 export function gitConnectionHandlers(deps: AppDeps): {
   'git.connections.create': HandlerDef<Routes['git.connections.create']>
   'git.connections.rotate': HandlerDef<Routes['git.connections.rotate']>
@@ -55,6 +64,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
   'git.connections.repositories.remove': HandlerDef<Routes['git.connections.repositories.remove']>
   'git.connections.webhook': HandlerDef<Routes['git.connections.webhook']>
   'webhooks.gitlab': HandlerDef<Routes['webhooks.gitlab']>
+  'webhooks.azure_devops': HandlerDef<Routes['webhooks.azure_devops']>
 } {
   const quota = async (route: string, orgId: string, limit: number) => {
     const hit = await deps.rateLimitStore.hit(`${route}:${orgId}`, limit, 3600)
@@ -79,6 +89,9 @@ export function gitConnectionHandlers(deps: AppDeps): {
       { name: 'git_tokens.answer' },
     )
 
+  /** One `git.webhook.rejected` row per connection and minute, however many refusals. */
+  const mayAuditRejection = async (id: string) => (await deps.rateLimitStore.hit(`git.webhook.rejected:${id}:${Math.floor(deps.now() / 60_000)}`, 1, 60)).allowed
+
   return {
     'git.connections.create': {
       authz: { action: 'git.installation.manage', orgFrom: 'params.orgId', transaction: 'authz-only' },
@@ -87,7 +100,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const caller = callerOf(ctx, params.orgId)
         await quota('git.connections.create', params.orgId, CONNECTION_CREATES_PER_ORG_HOUR)
-        const result = await createConnection(deps.gitTokens, caller, {
+        const result = await createConnection(deps.gitTokens, caller, body.provider === 'azure_devops' || body.provider === 'bitbucket' ? body : {
           provider: body.provider,
           baseUrl: body.baseUrl,
           token: body.token,
@@ -107,7 +120,7 @@ export function gitConnectionHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const caller = callerOf(ctx, params.orgId)
         await quota('git.connections.rotate', params.orgId, TOKEN_ROTATIONS_PER_ORG_HOUR)
-        const result = await rotateToken(deps.gitTokens, caller, params.installationId, { token: body.token, ...(body.username !== undefined ? { username: body.username } : {}) })
+        const result = await rotateToken(deps.gitTokens, caller, params.installationId, body)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return answer(params.orgId, result)
       },
@@ -150,9 +163,12 @@ export function gitConnectionHandlers(deps: AppDeps): {
         const caller = callerOf(ctx, params.orgId)
         await quota('git.connections.webhook', params.orgId, WEBHOOK_SETUPS_PER_ORG_HOUR)
         const { installation, credential } = await connectionOf(tx, params.installationId, { lock: true })
-        if (installation.provider !== 'gitlab') throw new ApiError('conflict', 'Webhooks are for GitLab connections.', { details: { reason: 'not_gitlab' } })
+        const azure = installation.provider === 'azure_devops'
+        if (!azure && installation.provider !== 'gitlab') throw new ApiError('conflict', 'Webhooks are for connections to GitLab and Azure DevOps.', { details: { reason: 'not_gitlab' } })
+        if (azure) requireAzure(deps.gitTokens, params.orgId)
         let secretToken: string | undefined
         if (body.signingToken !== undefined) {
+          if (azure) throw new ApiError('validation_failed', undefined, { details: [{ path: 'signingToken', message: 'is for GitLab: Azure DevOps signs nothing' }] })
           const key = parseSigningToken(body.signingToken)
           if (!key) throw new ApiError('validation_failed', undefined, { details: [{ path: 'signingToken', message: 'is not a GitLab signing token (whsec_ and the base64 of 16 to 128 bytes)' }] })
           const encrypted = packEncrypted(await deps.gitTokens.encryptForOrg(tx, { label: WEBHOOK_KEY_LABEL, id: installation.id }, key))
@@ -169,14 +185,15 @@ export function gitConnectionHandlers(deps: AppDeps): {
             actor: { type: 'user', id: caller.userId },
             target: { type: 'git_installation', id: installation.id },
             outcome: 'success',
-            details: { provider: 'gitlab', host: credential.host, method: secretToken === undefined ? 'signing_token' : 'secret_token', replaced: credential.webhook },
+            details: { provider: azure ? 'azure_devops' : 'gitlab', host: credential.host, method: secretToken === undefined ? 'signing_token' : 'secret_token', replaced: credential.webhook },
             ip: caller.ip,
             requestId: caller.requestId,
           },
           tx,
         )
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { url: `${deps.config.publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/gitlab/${installation.id}`, ...(secretToken !== undefined ? { secretToken } : {}) }
+        const url = `${deps.config.publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/${azure ? 'azure-devops' : 'gitlab'}/${installation.id}`
+        return { url, ...(secretToken !== undefined ? { secretToken } : {}), ...(azure ? { username: AZURE_WEBHOOK_USER } : {}) }
       },
     },
 
@@ -196,15 +213,31 @@ export function gitConnectionHandlers(deps: AppDeps): {
           headers: ctx.headers,
           log: ctx.log,
           overLimit: async (id) => !(await deps.rateLimitStore.hit(`webhooks.gitlab:${id}`, GITLAB_WEBHOOKS_PER_CONNECTION_SECOND, 1)).allowed,
-          // a per-minute bucket: one row per connection and minute however many refusals
-          mayAuditRejection: async (id) => (await deps.rateLimitStore.hit(`git.webhook.rejected:${id}:${Math.floor(deps.now() / 60_000)}`, 1, 60)).allowed,
+          mayAuditRejection,
         })
-        if (result.kind === 'refused') {
-          if (result.status === 401) throw new ApiError('unauthenticated', result.message)
-          throw new ApiError('bad_request', result.message)
-        }
-        if (result.kind === 'dropped') return {}
-        return result.outcome === 'duplicate' ? new WithStatus(200, {}) : {}
+        return webhookAnswer(result)
+      },
+    },
+
+    'webhooks.azure_devops': {
+      // Anyone may call it: the handler checks the password before it reads the body.
+      authz: async () => 'allow',
+      rateLimit: { key: 'global', limit: 300, windowSeconds: 1 },
+      audit: { none: 'the azure_devops.webhook job publishes what it accepts; refusals are audited git.webhook.rejected by the handler' },
+      async handle(ctx, { params, bodyStream }) {
+        return webhookAnswer(
+          await receiveAzureWebhook({
+            deps: deps.gitTokens,
+            queue: deps.git.queue,
+            installationId: params.installationId,
+            headers: ctx.headers,
+            // the route's limit cuts the stream off with 413 past 5 MiB, before anything is stored
+            body: async () => new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer()),
+            log: ctx.log,
+            overLimit: async (id) => !(await deps.rateLimitStore.hit(`webhooks.azure_devops:${id}`, AZURE_WEBHOOKS_PER_CONNECTION_SECOND, 1)).allowed,
+            mayAuditRejection,
+          }),
+        )
       },
     },
   }

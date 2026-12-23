@@ -1,0 +1,224 @@
+/**
+ * RPO-3.2 (#971): what every Git host does alike (`GitHostClient`), on GitHub, GitLab, Azure DevOps and Bitbucket with the
+ * same cases: each over its fake and a real repository. What only one of them does is in its own test
+ * (`export.test.ts`, `gitlab-host-client.test.ts`, `azure-host-client.test.ts`, `bitbucket-host-client.test.ts`).
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { FileContent } from '../../../../test/fakes/git-repository.ts'
+import { azureUnderTest, bitbucketUnderTest, githubUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
+import { blobUpTo, gitBlobSha, GitHostBranchMovedError, type GitFileChange } from '../git-host.ts'
+import { pathsOfPush } from '../push-files.ts'
+
+setDefaultTimeout(60_000)
+
+const NOWHERE = 'f'.repeat(40)
+/** Paths that need care in an address. */
+const ODD = 'docs/Rückgaben & Co/100% sicher #1?.md'
+const BYTES = Uint8Array.from([0, 255, 13, 10, 128, 0, 7])
+
+const FILES: Record<string, FileContent> = {
+  'README.md': '# Shop\n',
+  'src/app.ts': 'export {}\r\n',
+  'src/refunds/refund.ts': 'export const refund = 1\n',
+  'src/refunds/deep/er.ts': 'export const deeper = 1\n',
+  'src/empty.txt': '',
+  'assets/logo.png': BYTES,
+  'bin/run': { executable: '#!/bin/sh\n' },
+  'link.md': { link: 'README.md' },
+  'vendor/lib': { submodule: '1'.repeat(40) },
+  [ODD]: 'Ä\n',
+}
+
+for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucketUnderTest]) {
+  describe(start.name.replace('UnderTest', ''), () => {
+    let h: HostUnderTest
+    let first = ''
+    let branches = 0
+    /** A branch of its own for a case, from the first commit. */
+    const branch = (files: Record<string, FileContent> = {}): { name: string; sha: string } => {
+      const name = `case/${++branches}`
+      const sha = Object.keys(files).length > 0 ? h.git.write(name, files, { parent: first })! : first
+      if (sha === first) h.git.setRef(`refs/heads/${name}`, first, null)
+      return { name, sha }
+    }
+    const pathsOf = (entries: ReadonlyArray<{ path: string }>) => entries.map((e) => e.path).sort()
+    /** One commit, and the branch at it, as an export does both. */
+    const commit = async (name: string, parentSha: string, files: GitFileChange[], message = 'Export') => {
+      const isNew = h.git.head(name) === null
+      const parent = await h.host.getCommit(h.ref, parentSha)
+      const { commitSha } = await h.host.createCommit(h.ref, { parentSha, baseTreeSha: parent!.treeSha, files, message, branch: name })
+      if (isNew) await h.host.createBranch(h.ref, name, commitSha)
+      else if ((await h.host.updateBranch(h.ref, name, commitSha)) === 'not_fast_forward') throw new GitHostBranchMovedError(name)
+      return commitSha
+    }
+
+    beforeAll(async () => {
+      h = await start()
+      first = h.git.write('main', FILES, { message: 'The first files', at: new Date('2026-11-01T10:00:00Z') })!
+    })
+    afterAll(() => h.stop())
+
+    test("a branch's head and a commit; null for a branch and a commit that are not there", async () => {
+      const head = await h.host.getBranchHead(h.ref, 'main')
+      expect(head?.commitSha).toBe(first)
+      expect(await h.host.getCommit(h.ref, first)).toEqual(head)
+      expect(await h.host.getBranchHead(h.ref, 'mai')).toBeNull()
+      expect(await h.host.getBranchHead(h.ref, 'nexgile/specs/none')).toBeNull()
+      expect(await h.host.getCommit(h.ref, NOWHERE)).toBeNull()
+      // a name that is the start of another, and one with signs that need care in an address
+      const name = 'main-2/ä&b#c%25+d'
+      const sha = h.git.write(name, { 'a.md': 'a\n' }, { parent: first })
+      expect((await h.host.getBranchHead(h.ref, name))?.commitSha).toBe(sha!)
+      expect((await h.host.getBranchHead(h.ref, 'main'))?.commitSha).toBe(first)
+    })
+
+    test('RPO-10: what a release names: a branch, a tag of either kind, a commit; null for what is not there or is of another kind', async () => {
+      const head = (await h.host.getBranchHead(h.ref, 'main'))!
+      const at = (type: 'branch' | 'tag' | 'commit', name: string) => h.host.getReleaseCommit(h.ref, { type, name })
+      h.git.tag('v5.0.3', first)
+      h.git.tag('releases/v5&more#ü', first, 'The fifth release')
+      // a branch and a tag of one name are two things
+      const other = h.git.write('v5.0.3', { 'b.md': 'b\n' }, { parent: first })!
+      h.git.tag('only-a-tag', other)
+      expect(await at('branch', 'main')).toEqual(head)
+      expect(await at('tag', 'v5.0.3')).toEqual(head)
+      expect(await at('tag', 'releases/v5&more#ü')).toEqual(head)
+      expect((await at('branch', 'v5.0.3'))?.commitSha).toBe(other)
+      expect(await at('commit', first)).toEqual(head)
+      expect(await at('branch', 'only-a-tag')).toBeNull()
+      expect(await at('tag', 'main')).toBeNull()
+      // a tag whose name only begins so
+      expect(await at('tag', 'v5.0')).toBeNull()
+      expect(await at('commit', NOWHERE)).toBeNull()
+      expect(await at('commit', 'main')).toBeNull()
+      // the beginning of an id: Azure DevOps finds a commit by its whole id only
+      expect(await at('commit', first.slice(0, 10))).toEqual(h.name === 'Azure DevOps' ? null : head)
+      expect(await at('commit', NOWHERE.slice(0, 10))).toBeNull()
+    })
+
+    test('the whole tree with kinds, modes and blobs; the folders asked for, one below another and one that is not there', async () => {
+      const { treeSha } = (await h.host.getBranchHead(h.ref, 'main'))!
+      const { entries, truncated } = await h.host.readTreeListing(h.ref, treeSha)
+      expect(truncated).toBe(false)
+      const by = new Map(entries.map((e) => [e.path, e]))
+      expect(pathsOf(entries.filter((e) => e.type === 'blob'))).toEqual(Object.keys(FILES).filter((p) => p !== 'vendor/lib').sort())
+      expect(pathsOf(entries.filter((e) => e.type === 'tree'))).toEqual(['assets', 'bin', 'docs', 'docs/Rückgaben & Co', 'src', 'src/refunds', 'src/refunds/deep', 'vendor'].sort())
+      expect(by.get('src/app.ts')).toMatchObject({ mode: '100644', sha: gitBlobSha('export {}\r\n') })
+      expect(by.get('src')!.mode).toBe('040000')
+      expect(by.get('bin/run')!.mode).toBe('100755')
+      expect(by.get('link.md')!.mode).toBe('120000')
+      expect(by.get('vendor/lib')).toMatchObject({ mode: '160000', type: 'commit', sha: '1'.repeat(40) })
+      expect(by.get(ODD)!.sha).toBe(gitBlobSha('Ä\n'))
+
+      const roots = ['src/refunds/deep', 'src/refunds', 'docs', 'nowhere/at/all', 'README.md']
+      const some = (await h.host.readTree(h.ref, treeSha, roots)).filter((e) => roots.some((r) => e.path.startsWith(`${r}/`)))
+      expect(pathsOf(some.filter((e) => e.type === 'blob'))).toEqual([ODD, 'src/refunds/deep/er.ts', 'src/refunds/refund.ts'])
+      expect(new Set(some.map((e) => e.path)).size).toBe(some.length)
+    })
+
+    test('the bytes of a blob as they are, and none that are over the limit', async () => {
+      expect(await h.host.readBlob(h.ref, gitBlobSha(BYTES))).toEqual(BYTES)
+      expect(await h.host.readBlob(h.ref, gitBlobSha(''))).toEqual(new Uint8Array())
+      expect(await blobUpTo(h.host, h.ref, gitBlobSha(BYTES), 7)).toEqual(BYTES)
+      expect(await blobUpTo(h.host, h.ref, gitBlobSha(BYTES), 6)).toBeNull()
+    })
+
+    test('a file at a commit, and nothing for a folder, a submodule, a path or a commit that is not there', async () => {
+      const read = (path: string, max = 1_000_000, at = first) => h.host.readFileAt(h.ref, at, path, max)
+      expect(await read(ODD)).toEqual({ sha: gitBlobSha('Ä\n'), bytes: new TextEncoder().encode('Ä\n') })
+      expect((await read('assets/logo.png'))?.bytes).toEqual(BYTES)
+      expect((await read('src/empty.txt'))?.bytes).toEqual(new Uint8Array())
+      expect(await read('src/refunds')).toBeNull()
+      expect(await read('vendor/lib')).toBeNull()
+      expect(await read('src/none.ts')).toBeNull()
+      expect(await read('README.md', 1_000_000, NOWHERE)).toBeNull()
+      const { sha } = branch({ 'large.bin': new Uint8Array(3_000_000).fill(65), 'README.md': '# Changed\n' })
+      expect((await read('large.bin', 1_000_000, sha))?.bytes).toBeNull()
+      expect((await read('README.md', 1_000_000, sha))?.sha).toBe(gitBlobSha('# Changed\n'))
+      expect((await read('README.md'))?.sha).toBe(gitBlobSha('# Shop\n'))
+    })
+
+    test('a comparison from the common commit: what came, changed, went and moved, and how the two commits are related', async () => {
+      const text = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n')
+      const base = branch({ 'src/long.ts': text, 'src/gone.ts': 'gone\n' })
+      const other = h.git.write(base.name, { 'only/here.ts': 'x\n' })!
+      const head = h.git.write(`${base.name}-b`, { 'src/long.ts': null, 'lib/long name.ts': `${text}\nmore`, 'src/gone.ts': null, 'src/app.ts': 'export const app = 1\n', [`${ODD}.new`]: 'new\n' }, { parent: base.sha })!
+      const c = (await h.host.compareCommits!(h.ref, base.sha, head))!
+      expect(c).toMatchObject({ status: 'ahead', truncated: false, totalCommits: 1 })
+      expect(c.files.map((f) => [f.status, f.path, f.previousPath]).sort()).toEqual(
+        [
+          ['added', `${ODD}.new`, null],
+          ['modified', 'src/app.ts', null],
+          ['removed', 'src/gone.ts', null],
+          ['renamed', 'lib/long name.ts', 'src/long.ts'],
+        ].sort(),
+      )
+      const diverged = (await h.host.compareCommits!(h.ref, other, head))!
+      expect(diverged.status).toBe('diverged')
+      expect(diverged.files.map((f) => f.path)).not.toContain('only/here.ts')
+      expect((await h.host.compareCommits!(h.ref, head, base.sha))!).toMatchObject({ status: 'behind', files: [] })
+      expect((await h.host.compareCommits!(h.ref, head, head))!).toMatchObject({ status: 'identical', files: [] })
+      expect(await h.host.compareCommits!(h.ref, NOWHERE, head)).toBeNull()
+      expect(await h.host.compareCommits!(h.ref, head, NOWHERE)).toBeNull()
+    })
+
+    test('every path a push changed: a rename is its two paths, and a forced push counts what it dropped too', async () => {
+      const base = branch({ 'src/gone.ts': 'gone\n', 'src/old name.ts': 'the same\n' })
+      const other = h.git.write(base.name, { 'only/here.ts': 'x\n' })!
+      const head = h.git.write(`${base.name}-b`, { 'src/gone.ts': null, 'src/old name.ts': null, 'src/new name.ts': 'the same\n', 'src/app.ts': 'export const app = 1\n', [`${ODD}.new`]: 'new\n' }, { parent: base.sha })!
+      const moved = [`${ODD}.new`, 'src/app.ts', 'src/gone.ts', 'src/new name.ts', 'src/old name.ts']
+      const paths = async (from: string, to: string) => (await pathsOfPush(h.host, h.ref, from, to))?.sort() ?? null
+      // GitHub compares from the common commit only and lists the files in its event: it is not asked
+      if (!h.host.changedPaths && !h.host.changedFiles) return expect(await paths(base.sha, head)).toBeNull()
+      expect(await paths(base.sha, head)).toEqual([...moved].sort())
+      expect(await paths(head, base.sha)).toEqual([...moved].sort())
+      expect(await paths(other, head)).toEqual([...moved, 'only/here.ts'].sort())
+      expect(await paths(head, head)).toEqual([])
+      expect([await paths(NOWHERE, head), await paths(head, NOWHERE)]).toEqual([null, null])
+    })
+
+    test('when a file or a folder changed last, on a branch and at a commit', async () => {
+      const { name } = branch()
+      const at = new Date('2026-12-02T08:30:00Z')
+      h.git.write(name, { 'src/refunds/refund.ts': 'export const refund = 2\n' }, { at })
+      expect(await h.host.lastChangeOf!(h.ref, name, 'src/refunds')).toEqual(at)
+      expect(await h.host.lastChangeOf!(h.ref, first, 'src/refunds/refund.ts')).toEqual(new Date('2026-11-01T10:00:00Z'))
+      expect(await h.host.lastChangeOf!(h.ref, name, 'src/none')).toBeNull()
+    })
+
+    test('one commit makes a branch, the next one goes on it: new and changed files, text and bytes, everything else as it was', async () => {
+      const name = 'nexgile/specs/SHOP-1'
+      const one = await commit(name, first, [{ path: ODD, content: 'Ö\n' }, { path: '.nexgile/specs/a b/design.md', content: '# Design\r\n' }, { path: '.nexgile/specs/a b/x.png', content: BYTES }], 'Export of SHOP\n\nTwo lines.')
+      expect(h.git.head(name)).toBe(one)
+      expect(h.git.commit(one)).toMatchObject({ parents: [first] })
+      expect(h.git.commit(one)!.message.trim()).toBe('Export of SHOP\n\nTwo lines.')
+      expect(h.git.changes(first, one).map((c) => [c.status, c.path])).toEqual([['A', '.nexgile/specs/a b/design.md'], ['A', '.nexgile/specs/a b/x.png'], ['M', ODD]])
+      expect(new Uint8Array(h.git.blob(h.git.entry(one, '.nexgile/specs/a b/x.png')!.sha))).toEqual(BYTES)
+      expect(h.git.blob(h.git.entry(one, '.nexgile/specs/a b/design.md')!.sha).toString()).toBe('# Design\r\n')
+      const two = await commit(name, one, [{ path: '.nexgile/specs/a b/design.md', content: '# Design 2\n' }])
+      expect(h.git.commit(two)!.parents).toEqual([one])
+      expect(h.git.head(name)).toBe(two)
+    })
+
+    test('a branch that moved is not overwritten, and one that somebody made meanwhile is not taken', async () => {
+      const mine = branch()
+      const theirs = h.git.write(mine.name, { 'theirs.md': 'theirs\n' })
+      await expect(commit(mine.name, mine.sha, [{ path: 'mine.md', content: 'mine\n' }])).rejects.toBeInstanceOf(GitHostBranchMovedError)
+      expect(h.git.head(mine.name)).toBe(theirs)
+      await expect(h.host.createBranch(h.ref, mine.name, first)).rejects.toBeInstanceOf(Error)
+      expect(h.git.head(mine.name)).toBe(theirs)
+    })
+
+    test('a pull request is opened, found by its branches and gets another text', async () => {
+      const { name } = branch({ 'spec.md': 'a spec\n' })
+      expect(await h.host.findOpenPullRequest(h.ref, name, 'main')).toBeNull()
+      const opened = await h.host.openPullRequest(h.ref, { head: name, base: 'main', title: 'Specs of SHOP: Rückgaben & <b>', body: 'First\n\n- a list' })
+      expect(opened.url).toMatch(h.pullRequestUrl)
+      expect(await h.host.findOpenPullRequest(h.ref, name, 'main')).toEqual(opened)
+      expect(await h.host.findOpenPullRequest(h.ref, `${name}-other`, 'main')).toBeNull()
+      expect(await h.pullRequest(opened.number)).toEqual({ title: 'Specs of SHOP: Rückgaben & <b>', body: 'First\n\n- a list', head: name, base: 'main' })
+      await h.host.updatePullRequestBody(h.ref, opened.number, 'Second')
+      expect((await h.pullRequest(opened.number)).body).toBe('Second')
+    })
+  })
+}

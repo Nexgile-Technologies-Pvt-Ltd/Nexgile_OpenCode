@@ -10,6 +10,7 @@
  *   name), always rendered as text.
  */
 import { NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { formatDate, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
 export type NotificationCategory = PublicNotificationTypeEntry['category']
@@ -25,11 +26,12 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
 
 /**
  * ADR 0014: the types a personal space is never sent. `authorize()` refuses there what they report
- * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), and each of
- * their sentences speaks of an organisation or of its other people. The preferences page leaves them out where
- * its settings are for a personal space, so no row there is about an organisation the person does not have.
+ * (`PERSONAL_SPACE_BLOCKED_ACTIONS`: inviting a member, single sign-on, deleting the space alone), it has no guests
+ * (SGN-2) and nobody to pass things on to (SGN-9) or to stand in (SGN-8), and each of their sentences speaks of an organisation or of its
+ * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
+ * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['member.joined', 'org.deletion_scheduled', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'handover.left', 'handover.passed_on', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed'])
 
 /** The types to list for a space: all of them, or in a personal space those it can be sent. */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean } | null | undefined): readonly T[] {
@@ -52,7 +54,7 @@ export function descriptionKeyOf(type: string): string {
 }
 
 /** Payload fields that name what a notification is about, in the order they are tried. */
-const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName'] as const
+const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName'] as const
 const MAX_SUBJECT = 200
 
 /**
@@ -68,4 +70,56 @@ export function subjectOf(payload: unknown): string | null {
     if (typeof value === 'string' && value.trim()) return value.trim().slice(0, MAX_SUBJECT)
   }
   return null
+}
+
+export interface NotificationDetail {
+  key: string
+  values: Record<string, string | number>
+}
+
+const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
+/** A day as the reader writes it, the same day in every time zone. */
+const day = (value: unknown, locale: string): string => (typeof value === 'string' && PLAIN_DAY.test(value) ? formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC', locale }) : '')
+const personName = (value: unknown, somebody: string): string => (typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX_SUBJECT) : somebody)
+
+/**
+ * SGN-8: what a deputy reads with an item, in the words of its email: what became of them standing in for somebody, or
+ * that a request is theirs because they do. RPO-7.3: what a long recovery run waits for. Null for every other item.
+ */
+export function detailOf(item: { type: string; payload: unknown }, { somebody, locale }: { somebody: string; locale: string }): NotificationDetail | null {
+  if (!item.payload || typeof item.payload !== 'object') return null
+  const payload = item.payload as Record<string, unknown>
+  if (item.type === 'specs.deputy.changed') {
+    const key = DEPUTY_KEYS[`${String(payload.you)}.${String(payload.kind)}`]
+    return key ? { key, values: { name: personName(payload.you === 'deputy' ? payload.personName : payload.deputyName, somebody), from: day(payload.from, locale), until: day(payload.until, locale) } } : null
+  }
+  if (item.type.startsWith('specs.recovery_run.')) return recoveryDetail(item.type, payload)
+  if (payload.standsInFor === undefined) return null
+  return { key: 'web.notifications.inbox.standsInFor', values: { name: personName(payload.standsInFor, somebody) } }
+}
+
+const RECOVERY_PAUSE_KEYS: Readonly<Record<string, string>> = {
+  person: 'web.notifications.inbox.recoveryPaused.person',
+  budget: 'web.notifications.inbox.recoveryPaused.budget',
+  daily_limit: 'web.notifications.inbox.recoveryPaused.dailyLimit',
+  failures: 'web.notifications.inbox.recoveryPaused.failures',
+  agent_unavailable: 'web.notifications.inbox.recoveryPaused.agentUnavailable',
+}
+
+function recoveryDetail(type: string, payload: Record<string, unknown>): NotificationDetail | null {
+  const { reason, documents, questions, spentUsd, budgetUsd } = payload
+  if (type === 'specs.recovery_run.paused') return typeof reason === 'string' && Object.hasOwn(RECOVERY_PAUSE_KEYS, reason) ? { key: RECOVERY_PAUSE_KEYS[reason]!, values: {} } : null
+  if (type === 'specs.recovery_run.budget_low') return typeof spentUsd === 'number' && typeof budgetUsd === 'number' ? { key: 'web.notifications.inbox.recoveryBudget', values: { spent: formatMoney(Math.round(spentUsd * 100), 'USD'), budget: formatMoney(Math.round(budgetUsd * 100), 'USD') } } : null
+  if (typeof documents !== 'number') return null
+  if (type === 'specs.recovery_run.areas_ready') return { key: 'web.notifications.inbox.recoveryReady', values: { count: documents, questions: typeof questions === 'number' ? questions : 0 } }
+  return type === 'specs.recovery_run.ended' && documents > 0 ? { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } } : null
+}
+
+const DEPUTY_KEYS: Readonly<Record<string, string>> = {
+  'deputy.set': 'web.notifications.email.specs.deputy.deputy.set.subject',
+  'deputy.changed': 'web.notifications.email.specs.deputy.deputy.changed.subject',
+  'deputy.ended': 'web.notifications.email.specs.deputy.deputy.ended.subject',
+  'person.set': 'web.notifications.email.specs.deputy.person.set.subject',
+  'person.changed': 'web.notifications.email.specs.deputy.person.changed.subject',
+  'person.ended': 'web.notifications.email.specs.deputy.person.ended.subject',
 }

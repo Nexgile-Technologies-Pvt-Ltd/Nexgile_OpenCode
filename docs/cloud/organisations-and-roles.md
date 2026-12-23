@@ -20,6 +20,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `org.update` (name, slug, egress settings) | ✓ | ✓ | | |
 | `org.delete`, `org.restore` (a deleted organisation, before its `hardDeleteAfter`; OPS-07), `org.transfer` | ✓ | | | |
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
+| `guest.manage` (see every guest, end their access, set the rules for them; SGN-2, [../specs/guests.md](../specs/guests.md)) | ✓ | ✓ | | |
 | `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `knowledge.connect` (connect the organisation's document systems, and check, pause and remove a connection; SRC-2) | ✓ | ✓ | | |
 | `org.export` (download the organisation's data; OPS-07) | ✓ | ✓ | | |
@@ -49,7 +50,12 @@ Rules that depend on the person acted on are checked by the handlers after `auth
 - the last owner stays: demoting or removing them, or the last owner leaving, is 409 `conflict` with `details.reason:
   'last_owner'`. Every role change and removal first locks the organisation's owner rows
   (`select … where role = 'owner' for update`), so two owners demoting each other at the same moment end with one
-  owner: the first answer is 200, the second waits for the lock and answers 409 `last_owner`.
+  owner: the first answer is 200, the second waits for the lock and answers 409 `last_owner`;
+- whoever may remove a member also sees and passes on what that member looks after (SGN-9,
+  [../specs/handover.md](../specs/handover.md)); what an owner looks after, only another owner passes on (403 `forbidden`,
+  `owner_protected`);
+- owners and admins set a deputy for a member who is away (SGN-8, [../specs/deputies.md](../specs/deputies.md)). The deputy
+  gets no role by it: they approve where their own role lets them.
 
 ## How `authorize()` decides
 
@@ -120,6 +126,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.egress.get` / `orgs.egress.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/egress` `{ allowedHosts }` | `org.read` / `org.update` | audited `org.egress_changed` with the added and removed hosts |
 | `orgs.specsWebSearch.get` / `orgs.specsWebSearch.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/specs-web-search` `{ enabled }` | `org.read` / `org.update` | AGT-8: whether the Specs agent's Ask the agent chats may search the web (on in a new organisation; [ADR 0017](../adr/0017-specs-agent-web-search.md)); audited `org.specs_web_search_changed` `{ enabled }` when it changes |
 | `orgs.describePictures.get` / `orgs.describePictures.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/describe-pictures` `{ enabled }` | `org.read` / `org.update` | DRD-8: whether the Specs agent may look at the pictures inside knowledge files (off until an owner or admin turns it on, since they go to the organisation's AI provider); audited `org.describe_pictures_changed` `{ enabled }` when it changes |
+| `orgs.refuseSecretFiles.get` / `orgs.refuseSecretFiles.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/refuse-secret-files` `{ enabled }` | `org.read` / `org.update` | DRD-9: whether a knowledge file with a line that looks like a secret is refused as a whole (off in a new organisation: the line is hidden and the rest is read, [knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)); audited `org.refuse_secret_files_changed` `{ enabled }` when it changes |
 | `orgs.personalData.get` / `orgs.personalData.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/personal-data` `{ policy }` | `org.read` / `org.update` | DSI-6: what happens with each kind of personal data that is found (`ask`, `mask`, `refuse` or `allow`; `ask` for every kind in a new organisation), and `checking`, false while the kill switch `specs.personal_data` is off ([personal-data.md](../specs/personal-data.md)); audited `org.personal_data_policy_changed` with the kinds that changed |
 | `orgs.delete` | `DELETE /api/v1/orgs/:orgId` `{ confirmSlug }` | `org.delete` | 202 `{ deletedAt }`; sign-in within 5 minutes |
 | `orgs.transfer` | `POST /api/v1/orgs/:orgId/transfer` `{ toUserId }` | `org.transfer` | sign-in within 5 minutes; the previous owner becomes `admin` |
@@ -201,7 +208,7 @@ is the same.
 - **In the answers.** `personal: true` on the organisation in `GET /api/v1/me` (`memberships`), `GET /api/v1/orgs`
   and `GET /api/v1/orgs/:orgId`; a team's organisation has no such field.
 - **What it refuses.** `decide()` refuses the actions of `PERSONAL_SPACE_BLOCKED_ACTIONS`
-  (`packages/platform-client/src/schemas/roles.ts`) to everyone, its owner included: `member.invite`,
+  (`packages/platform-client/src/schemas/roles.ts`) to everyone, its owner included: `guest.manage`, `member.invite`,
   `member.remove`, `member.role.update`, `org.transfer`, `org.sso.manage` and `org.delete`. The answer is 403
   `forbidden` with `details.reason: 'personal_space'`, and the audit row is `authz.denied` with that reason. Its one
   member cannot leave either (409 `last_owner`).

@@ -160,16 +160,18 @@ export async function checkStartupMigrations(db: Db, dir = MIGRATIONS_DIR): Prom
 
 /**
  * LNG-1: whether the database can search by meaning, once at startup. Without pgvector the service runs as before and
- * this warning names the step to do (`vector_missing`); it never stops the start.
+ * this warning names the step to do (`vector_missing`); it never stops the start. Answers whether it can.
  */
-export async function reportVectorSupport(db: Db, logger: Pick<Logger, 'info' | 'warn'>): Promise<void> {
+export async function reportVectorSupport(db: Db, logger: Pick<Logger, 'info' | 'warn'>): Promise<boolean> {
   try {
     const support = await db.system('migrations', (tx) => readVectorSupport(tx.sql))
     const advice = vectorAdvice(support)
     if (advice) logger.warn(advice.charAt(0).toUpperCase() + advice.slice(1), { event: 'vector_missing', vector_state: support.state, vector_version: support.created ?? support.offered })
     else logger.info('The database has pgvector', { event: 'vector_ready', vector_version: support.created })
+    return !advice
   } catch (err) {
     logger.warn('Whether the database has pgvector could not be read', { event: 'vector_unknown', err })
+    return false
   }
 }
 
@@ -183,6 +185,7 @@ export function notConnectedDb(): Db {
   const refuse = () => Promise.reject(new DbUnavailableError('connection', 'No database is connected'))
   return {
     withOrg: refuse,
+    withGuest: refuse,
     withUser: refuse,
     system: refuse,
     notify: refuse,

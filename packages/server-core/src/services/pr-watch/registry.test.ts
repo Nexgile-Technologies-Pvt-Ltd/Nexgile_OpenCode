@@ -523,6 +523,25 @@ describe('PrWatchRegistry GitLab merge requests', () => {
     expect(firstPr(u.pushes.at(-1)?.state)?.summary.number).toBe(4)
   })
 
+  it('RPO-3.3: the same for a pull request of Azure DevOps, in its words', async () => {
+    const AZ_REPO: RepoInfo = { ...REPO, root: '/work/az', repo: { host: 'dev.azure.com', owner: 'contoso/Order shop', repo: 'Web Shop', kind: 'azure_devops' } }
+    const url = 'https://dev.azure.com/contoso/Order%20shop/_git/Web%20Shop/pullrequest/4'
+    const repos = { '/work/az': AZ_REPO }
+    expect((await setup({ repos }).registry.subscribe(sub('s1', 'c1', '/work/az'))).state).toEqual({ kind: 'unavailable', reason: 'not-github' })
+    setMergeRequestWatchClient(reader)
+    answer = { ...MR, url }
+    const t = setup({ repos })
+    await t.registry.subscribe(sub('s1', 'c1', '/work/az'))
+    await t.flush()
+    expect(firstPr(t.pushes.at(-1)?.state)?.summary).toMatchObject({ number: 4, url, via: 'Azure DevOps' })
+    expect(reads).toEqual([[AZ_REPO.repo!, 'feat/x']])
+    const request = { coords: AZ_REPO.repo!, number: 4, workspaceRootPath: '/ws' }
+    await expect(t.registry.setAutoMerge({ ...request, enabled: true })).rejects.toThrow("Auto-merge is not available for Azure DevOps pull requests here: use Merge when ready on the thread's card.")
+    await expect(t.registry.verifyPr(request)).rejects.toThrow('Azure DevOps pull requests are watched from their branch only.')
+    expect(await t.registry.fetchReviewSignature(request)).toBeNull()
+    expect(t.calls).toEqual([])
+  })
+
   it('GitHub-only actions refuse a GitLab merge request without asking GitHub', async () => {
     setMergeRequestWatchClient(reader)
     const t = setup({ repos: { '/work/gl': GL_REPO } })

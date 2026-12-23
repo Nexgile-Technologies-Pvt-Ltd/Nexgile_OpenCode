@@ -4,6 +4,8 @@
  *
  * - **Worktree.** Each root's `path` is a worktree of the clone at `mountPath` (`git worktree add --detach`), made
  *   when missing. Hooks are off for every command (`core.hooksPath=/dev/null`, `core.fsmonitor=false`).
+ *   A repository that is opened on demand (RPO-5.1, `ownClone`) is indexed in its clone itself: nobody works in those
+ *   files, and a second copy would only take the disk.
  * - **Jobs.** A job moves the worktree to a commit and brings the index in line. The commit is the default branch's
  *   head (`catchUp`, at start and after a sync: pushes made while the runner slept are applied at wake) or a pushed
  *   commit (`refresh`), which must be on the default branch once fetched (`git fetch origin <default>` only when it
@@ -17,6 +19,10 @@
  * - **Whose code it is** (CIX-5). Copied libraries and generated files are left out by the repository's own shape, its
  *   rule files and the project's folder choices (`CodeIndexRoot.codeRules`). Choices that changed are applied by the
  *   next job, without reading again what stays. `onContentRead` hands out what only the files' content said.
+ * - **Room** (RPO-6). The indexes of a workspace share a part of its memory and disk (`room.ts`); at least 20,000 files of
+ *   each repository are indexed. A repository with more starts with the folders its project chose
+ *   (`CodeIndexRoot.areas`), and a run's folders are added while it works. Which folders people change is read from the
+ *   clone's history, once a day, for what the project is proposed (`folder-changes.ts`).
  * - **Order.** One job per repository at a time; a newer job replaces a queued one (its callers get the newer one's
  *   answer). Jobs of different repositories share `concurrency` slots, run behind `shouldPause` (RUN-09: the
  *   workspace near its memory limit) and, with `lowPriority`, under `nice`.
@@ -24,15 +30,24 @@
  *   message, which names files (OPS-07: no repository paths in stored errors).
  * - **Search** waits for the repository's running or queued job at most `searchWaitMs` (30 s), then answers from the
  *   index as it is with `stale: true`. Every hit's text passes `redactSecretsInText`: hits go into prompts.
+ *   `searchHeld` (RPO-5.2) answers without a job and without waiting, for a repository that is not open too: from the
+ *   index in memory, else from its kept copy, which stays when the repository is closed and its clone is removed.
+ * - **`#codebase`** (RPO-6) searches the session's own folder; a folder of a repository with more files than that index
+ *   takes is also searched here (`firstFolders`, `beside`), from what is there now, without waiting for a job. The
+ *   session's index reads the files as this one does (`reading`, CIX-9).
+ *
+ * - **A release** (RPO-10, `CodeIndexRoot.pinned`) stays at its commit. Its first index begins with the kept copy of the
+ *   default branch's (`startFrom`): only files that differ between the two commits are read.
  *
  * Every `git` argument is passed as an array, never through a shell; callers check requests first
  * (`checkCodeIndexRefreshRequest`), and the default branch is checked here before it reaches `git`.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { CodebaseIndex, indexCacheFileName, type CodeRules, type ContentReport, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
+import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type IndexStart, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
+import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import {
   CODE_INDEX_LIMITS,
   type CodeIndexErrorCode,
@@ -41,6 +56,9 @@ import {
   type CodeIndexSearchResult,
 } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import type { HostedFolderIndex } from '../chat-context/hosted-code.ts'
+import { CHANGES_MAX_STDOUT_BYTES, changesLogArgs, foldersOfChanges, type FolderChanges } from './folder-changes.ts'
+import { budgetOf, FIXED_BUDGET, type CodeIndexRoom } from './room.ts'
 
 /** A connected repository's index (the runner's `codeIndexRootsOf`). */
 export interface CodeIndexRoot {
@@ -53,6 +71,16 @@ export interface CodeIndexRoot {
   mountPath: string
   /** What the project says of the repository's folders (CIX-5). */
   codeRules?: CodeRules
+  /** The folders that are indexed before the others: the project's choice, and those a run works on now. */
+  areas?: IndexAreas
+  /** `path` is the clone itself (`mountPath`): nobody works in its files, so a job may move them. */
+  ownClone?: boolean
+  /** RPO-11: the submodules of the checkout, for the status. */
+  submodules?: readonly Submodule[]
+  /** RPO-10: the commit to index instead of the default branch's head; the files of `path` are at it. */
+  pinned?: string
+  /** With `pinned`: the folder of the repository's own index, which this one starts from. */
+  startFrom?: string
 }
 
 /** What the content of a commit's files said, for whoever counts them without reading them (CIX-5). */
@@ -61,6 +89,8 @@ export interface CodeIndexContentRead {
   report: ContentReport
   /** Some rows did not fit. */
   cut: boolean
+  /** How often the files of each folder changed in the last year; only when that was counted now (once a day). */
+  changes?: FolderChanges[]
 }
 
 export interface CodeIndexGitRun {
@@ -89,6 +119,10 @@ export interface RepoCodeIndexesOptions {
   /** The file watcher stays on as a backstop (default true). */
   watch?: boolean
   limits?: Partial<WalkLimits>
+  /** What the indexes may need together; null (and without this) is 20,000 files for each. */
+  room?: () => CodeIndexRoom | null
+  /** The machine has no memory left: an index stops where it is, and the repository's next job goes on. */
+  mustStop?: () => boolean
   searchWaitMs?: number
   gitTimeoutMs?: number
   /** Jobs running at once across repositories (default 1). */
@@ -108,6 +142,13 @@ export interface RepoCodeIndexesOptions {
   displayRoot?: (root: CodeIndexRoot) => string
 }
 
+/** What `searchHeld` found, and how much of the repository its index holds. */
+export interface HeldSearch {
+  hits: CodebaseSearchHit[]
+  files: number
+  truncated: boolean
+}
+
 export type CodeIndexJobMode = 'build' | 'incremental' | 'full' | 'rebuild' | 'none'
 
 interface Job {
@@ -125,7 +166,7 @@ interface Repo {
   indexPath: string | null
   /** The commit the index answers from ('' before the first build). */
   commit: string
-  /** The folder choices the index follows (`rulesKey`). */
+  /** The folder choices, code page and folders to begin with that the index follows (`rulesKey`). */
   rules: string
   queued: Job | null
   running: Job | null
@@ -133,14 +174,21 @@ interface Repo {
   lastError?: CodeIndexRepoStatus['lastError']
   /** The files of `commit` the index did not take; undefined until counted, null when they could not be. */
   leftOut?: LeftOut | null
+  /** When the changes of its folders were read last. */
+  changesAt: number
   /** Order in which repositories with a queued job get a slot. */
   queuedAt: number
 }
 
 const DEFAULT_GIT_TIMEOUT_MS = 10 * 60 * 1000
 const DEFAULT_CONTENT_ROWS = 5_000
+/** What the folders' changes are worth another look after. */
+const CHANGES_EVERY_MS = 24 * 60 * 60 * 1000
+/** A repository is listed whole: its room says how many of its files are indexed. */
+const HOSTED_LIMITS: Partial<WalkLimits> = { maxFiles: 500_000, maxDirs: 200_000 }
+const NO_AREAS: IndexAreas = { first: [], open: [] }
 
-const rulesKey = (root: CodeIndexRoot): string => JSON.stringify([root.codeRules?.choices ?? [], root.codeRules?.off === true])
+const rulesKey = (root: CodeIndexRoot): string => JSON.stringify([root.codeRules?.choices ?? [], root.codeRules?.off === true, root.codeRules?.codePage ?? null, root.codeRules?.plainFiles === true, root.areas?.first ?? [], root.areas?.open ?? []])
 const DIFF_MAX_STDOUT_BYTES = 8 * 1024 * 1024
 /** A commit's file list: about 100 bytes a file, so some 600,000 files. */
 const TREE_MAX_STDOUT_BYTES = 64 * 1024 * 1024
@@ -158,6 +206,11 @@ export const CODE_INDEX_ERROR_MESSAGES: Record<CodeIndexErrorCode, string> = {
   commit_not_found: 'The commit is not on the default branch.',
   checkout_failed: 'The index checkout could not be moved to the commit.',
   index_failed: 'The index could not be built.',
+}
+
+/** Where an index starts, and whether its files are still at the commit they were compared at. */
+interface IndexStartAt extends IndexStart {
+  stands(): Promise<boolean>
 }
 
 class JobFailure extends Error {
@@ -305,6 +358,36 @@ export class RepoCodeIndexes {
     }))).then(() => undefined)
   }
 
+  /** Lets go of a repository that is no longer connected, once its running job ended, so that nothing of it is written any more. */
+  async forget(repository: string): Promise<void> {
+    const repo = this.repos.get(repository)
+    if (!repo || this.rootOf(repository)) return
+    await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    await repo.index?.saved()
+    repo.index?.dispose()
+    this.repos.delete(repository)
+  }
+
+  /**
+   * RPO-5.1: moves one repository's index to its default branch's head as it was fetched, building or loading it first;
+   * resolves when that job ended.
+   */
+  open(repository: string): Promise<CodeIndexRepoStatus> {
+    return new Promise(resolve => this.enqueue(this.repo(repository), { commit: null, full: false, waiters: [resolve] }))
+  }
+
+  /** RPO-5.1: lets go of one repository's index once its running job ended. Its file in `cacheDir` stays. */
+  async close(repository: string): Promise<void> {
+    const repo = this.repos.get(repository)
+    if (!repo) return
+    await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    // Written before this resolves, so that nothing writes the copy again once it is deleted (`dropCopy`)
+    await repo.index?.saved()
+    if (this.repos.get(repository) !== repo || repo.running || repo.queued) return
+    repo.index?.dispose()
+    this.repos.delete(repository)
+  }
+
   async search(request: { repository: string; query: string; maxHits: number; maxChars: number }): Promise<CodeIndexSearchResult> {
     const repo = this.repo(request.repository)
     // A repository no job has touched yet (a search before the start's catch-up) gets one now.
@@ -322,6 +405,94 @@ export class RepoCodeIndexes {
       commit: repo.commit,
       ...(stale ? { stale: true } : {}),
     }
+  }
+
+  /**
+   * RPO-5.2: searches the index of `repository` as it is now, without a job and without waiting: the one in memory, else
+   * the copy kept of an index over `path` (absent: the connected repository's). Each hit has the line that matched and
+   * `excerpt` lines of text from the one before it, none where the files are not on the disk. Null without an index.
+   */
+  async searchHeld(at: { repository: string; path?: string }, query: string, limits: { maxHits: number; excerpt: number }): Promise<HeldSearch | null> {
+    const path = at.path ?? this.rootOf(at.repository)?.path
+    if (path === undefined) return null
+    const repo = this.repos.get(at.repository)
+    const live = repo?.index && repo.indexPath === path && repo.index.status().state === 'ready' ? repo.index : null
+    const { fileCount: files, truncated } = live?.status() ?? { fileCount: 0, truncated: false }
+    const found = live
+      ? { ...(await live.searchNow(query, limits)), files, truncated }
+      : this.opts.cacheDir ? await searchKeptIndex(this.opts.cacheDir, path, query, limits) : null
+    return found && { files: found.files, truncated: found.truncated, hits: found.hits.map(hit => ({ ...hit, text: redactSecretsInText(hit.text) })) }
+  }
+
+  /** RPO-5.2: the bytes of the copy kept of an index over `path`; null without one. */
+  copyBytes(path: string): number | null {
+    if (!this.opts.cacheDir) return null
+    return statSync(join(this.opts.cacheDir, indexCacheFileName(path)), { throwIfNoEntry: false })?.size ?? null
+  }
+
+  /** RPO-5.2: deletes the copy kept of an index over `path`, once no index over it is in memory (`close`). */
+  dropCopy(path: string): void {
+    if (this.opts.cacheDir) rmSync(join(this.opts.cacheDir, indexCacheFileName(path)), { force: true })
+  }
+
+  /** For `#codebase` in a session (`chat-context/hosted-code.ts`): the folders its own index of `folder` starts with. */
+  firstFolders(folder: string): string[] | null {
+    const place = this.placeOf(folder)
+    if (!place) return null
+    const { first, open } = place.root.areas ?? NO_AREAS
+    // A run's folders come before the project's: the session's index has no room beside the 20,000 files
+    const folders = [...open, ...first].flatMap(area => (area.startsWith(place.prefix) ? [area.slice(place.prefix.length)] : []))
+    return [...new Set(folders)].filter(Boolean)
+  }
+
+  /** For the same: how the session's index reads the files of `folder`. */
+  reading(folder: string): Pick<CodeRules, 'codePage' | 'plainFiles'> | null {
+    const place = this.placeOf(folder)
+    if (!place) return null
+    const { codePage, plainFiles }: Pick<CodeRules, 'codePage' | 'plainFiles'> = place.root.codeRules ?? {}
+    return { ...(codePage ? { codePage } : {}), ...(plainFiles ? { plainFiles } : {}) }
+  }
+
+  /** For the same: this repository's index, with paths as `folder` has them; null while it is not ready. */
+  beside(folder: string): HostedFolderIndex | null {
+    const place = this.placeOf(folder)
+    const index = place ? this.repos.get(place.root.repository)?.index : null
+    if (!place || !index || index.status().state !== 'ready') return null
+    const { root, prefix } = place
+    const inFolder = (only: (path: string) => boolean) => (path: string) => path.startsWith(prefix) && only(path.slice(prefix.length))
+    const here = <T extends { path: string }>(at: T): T => ({ ...at, path: at.path.slice(prefix.length) })
+    const { fileCount, fileTotal } = this.statusOf(this.repo(root.repository), root)
+    return {
+      root: join(root.path, prefix),
+      held: prefix === '' ? { files: fileCount, total: fileTotal, areas: [...(root.areas?.first ?? [])] } : null,
+      search: async (query, { only, ...limits }) => {
+        const found = await index.searchNow(query, { ...limits, only: inFolder(only) })
+        return {
+          ...found,
+          hits: found.hits.map(hit => ({ ...here(hit), text: redactSecretsInText(hit.text), ...(hit.related ? { related: hit.related.filter(r => r.path.startsWith(prefix)).map(here) } : {}) })),
+          otherFiles: found.otherFiles.map(path => path.slice(prefix.length)),
+        }
+      },
+      symbols: (text, limit, only) => index.symbolsNow(text, limit, inFolder(only)).map(here),
+    }
+  }
+
+  /**
+   * The connected repository `folder` is in, by its clone or a worktree of it (a thread works in one of its own), and
+   * the folder's path in it with a slash at its end, '' for the repository itself.
+   */
+  private placeOf(folder: string): { root: CodeIndexRoot; prefix: string } | null {
+    const at = realPathOf(resolve(folder))
+    const prefixIn = (top: string) => (at === top ? '' : `${relative(top, at).split(sep).join('/')}/`)
+    let top: string | null = at
+    while (top !== null && !existsSync(join(top, '.git'))) top = dirname(top) === top ? null : dirname(top)
+    if (top === null) return null
+    const gitdir = this.worktreeGitDir(top)
+    for (const root of this.opts.roots()) {
+      const clone = realPathOf(resolve(root.mountPath))
+      if (top === clone || (gitdir !== null && isInside(realPathOf(gitdir), join(clone, '.git', 'worktrees')))) return { root, prefix: prefixIn(top) }
+    }
+    return null
   }
 
   /** Files the repository's index read since this process made it (tests: a restart re-reads only changed files). */
@@ -352,7 +523,7 @@ export class RepoCodeIndexes {
   private repo(name: string): Repo {
     let repo = this.repos.get(name)
     if (!repo) {
-      repo = { name, index: null, indexPath: null, commit: '', rules: '', queued: null, running: null, idleWaiters: [], queuedAt: 0 }
+      repo = { name, index: null, indexPath: null, commit: '', rules: '', queued: null, running: null, idleWaiters: [], changesAt: 0, queuedAt: 0 }
       this.repos.set(name, repo)
     }
     return repo
@@ -370,6 +541,9 @@ export class RepoCodeIndexes {
     // Not built yet: a job on its way reads as indexing, a failed one as an error
     if (state === 'idle') state = busy ? 'indexing' : repo.lastError ? 'error' : 'idle'
     const pending = repo.queued?.commit ?? undefined
+    // Counted from Git's list where it was, which knows the files that are too large as well
+    const counted = repo.leftOut?.groups.filter(g => g.reason === 'over_limit').reduce((n, g) => n + g.files, 0)
+    const overLimit = base ? (counted ?? base.fileTotal - base.fileCount) : 0
     return {
       root: shownRoot,
       state,
@@ -377,13 +551,16 @@ export class RepoCodeIndexes {
       chunkCount: base?.chunkCount ?? 0,
       symbolCount: base?.symbolCount ?? 0,
       truncated: base?.truncated ?? false,
+      fileTotal: base ? base.fileCount + overLimit : 0,
+      ...(base?.areas ? { areas: base.areas } : {}),
       watching: base?.watching ?? false,
       ...(base?.updatedAt ? { updatedAt: base.updatedAt } : {}),
       repository: repo.name,
       commit: repo.commit,
       ...(pending && pending !== repo.commit ? { pendingCommit: pending } : {}),
       ...(repo.lastError ? { lastError: { ...repo.lastError } } : {}),
-      ...(repo.leftOut ? { leftOut: { files: repo.leftOut.files, groups: repo.leftOut.groups.map(g => ({ ...g })) } } : {}),
+      ...(root?.submodules?.length ? { submodules: root.submodules.map(s => ({ ...s })) } : {}),
+      ...(repo.leftOut ? { leftOut: { ...repo.leftOut, groups: repo.leftOut.groups.map(g => ({ ...g })) } } : {}),
     }
   }
 
@@ -485,7 +662,7 @@ export class RepoCodeIndexes {
       if (!existsSync(join(root.mountPath, '.git'))) throw new JobFailure('no_checkout', 'no_clone')
       if (!BRANCH_RE.test(root.defaultBranch)) throw new JobFailure('fetch_failed', 'branch_name')
       const remoteRef = `refs/remotes/origin/${root.defaultBranch}`
-      target = job.commit ?? await this.defaultHead(root, remoteRef)
+      target = job.commit ?? root.pinned ?? await this.defaultHead(root, remoteRef)
       if (job.commit) await this.ensureOnDefault(root, job.commit, remoteRef)
       // An older commit than the index's (a push delivered late, a retried job): the index stays where it is while its
       // commit is still on the default branch, fetched first, so a force push that moved the branch back still wins
@@ -512,21 +689,28 @@ export class RepoCodeIndexes {
       const created = await this.ensureWorktree(root, target)
       const head = await this.headOf(root)
       if (!head) throw new JobFailure('worktree_failed', 'no_head')
+      let start: IndexStartAt | null = null
       if (!repo.index || repo.indexPath !== root.path) {
         repo.index?.dispose()
+        start = job.full ? null : await this.startOf(root, target)
         repo.index = new CodebaseIndex(root.path, {
+          ...(start ? { startFrom: start } : {}),
           cacheDir: this.opts.cacheDir,
           watch: this.opts.watch ?? true,
           tracked: true,
-          ...(this.opts.limits ? { limits: this.opts.limits } : {}),
+          limits: { ...HOSTED_LIMITS, ...this.opts.limits },
+          budget: FIXED_BUDGET,
+          ...(this.opts.mustStop ? { mustStop: this.opts.mustStop } : {}),
         })
         repo.indexPath = root.path
       }
       const index = repo.index
       const built = index.status().state === 'ready'
       const rules = rulesKey(root)
-      const newRules = built && repo.rules !== rules
+      const newRoom = index.setBudget(this.budgetFor(repo))
+      const newRules = built && (repo.rules !== rules || newRoom || index.isCutShort)
       index.setCodeRules(root.codeRules ?? { choices: [] })
+      index.setAreas(root.areas ?? NO_AREAS)
 
       // What changed between the indexed commit and the target (only needed once the index is built)
       const old = built ? (repo.commit || head) : head
@@ -534,15 +718,18 @@ export class RepoCodeIndexes {
       if (built && old !== target && !job.full && !newRules) {
         changed = job.paths ?? await this.changedPaths(root, old, target)
       }
-      // The first job of a process also puts back files a runner stopped during a checkout left half written
-      if (!built) this.removeStaleLock(root.path)
-      if (head !== target || !built) await this.checkout(root, target, head)
+      // The first job of a process also puts back files a runner stopped during a checkout left half written (those of a
+      // release are put there by whoever pinned it)
+      if (!built) this.removeStaleLock(root)
+      if (head !== target || (!built && !root.pinned)) await this.checkout(root, target, head)
 
       if (!built) {
         // Rebuild index on an index never built in this process: no persisted copy, every file read
         if (job.full && this.opts.cacheDir) rmSync(join(this.opts.cacheDir, indexCacheFileName(root.path)), { force: true })
         mode = job.full ? 'rebuild' : 'build'
         await index.ensureReady()
+        // The files it began with were moved to another commit meanwhile: what they say is not known
+        if (start && !(await start.stands())) await index.rebuild()
       } else if (job.full) {
         mode = 'rebuild'
         await index.rebuild()
@@ -617,7 +804,18 @@ export class RepoCodeIndexes {
     return this.isAncestor(root, commit, remoteRef)
   }
 
-  private async headOf(root: CodeIndexRoot): Promise<string | null> {
+  /** What the first index of a release starts from; null for any other, and where that cannot be said. */
+  private async startOf({ path, mountPath, startFrom }: CodeIndexRoot, target: string): Promise<IndexStartAt | null> {
+    if (!startFrom || !this.opts.cacheDir || existsSync(join(this.opts.cacheDir, indexCacheFileName(path)))) return null
+    const commit = await this.headOf({ path: startFrom })
+    if (!commit) return null
+    const diff = await this.runGit(['-C', mountPath, 'diff', '--name-only', '--no-renames', '-z', commit, target, '--'], DIFF_MAX_STDOUT_BYTES)
+    if (diff.code !== 0 || diff.cut) return null
+    const differ = new Set(diff.stdout.split('\u0000'))
+    return { root: startFrom, isSame: rel => !differ.has(rel), stands: async () => (await this.headOf({ path: startFrom })) === commit }
+  }
+
+  private async headOf(root: Pick<CodeIndexRoot, 'path'>): Promise<string | null> {
     const run = await this.runGit(['-C', root.path, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
     const commit = run.stdout.trim()
     return run.code === 0 && /^[0-9a-f]{40,64}$/.test(commit) ? commit : null
@@ -627,6 +825,7 @@ export class RepoCodeIndexes {
   private async ensureWorktree(root: CodeIndexRoot, commit: string): Promise<boolean> {
     const path = resolve(root.path)
     const clone = resolve(root.mountPath)
+    if (root.ownClone && path === clone) return false
     if (path === clone || isInside(path, clone) || isInside(clone, path)) throw new JobFailure('worktree_failed', 'overlaps_clone')
     if (this.isWorktreeOf(path, clone)) return false
     if (existsSync(path)) {
@@ -672,8 +871,8 @@ export class RepoCodeIndexes {
    * The worktree's `index.lock` left by a runner stopped during a checkout. Only this process runs Git in the index
    * worktree, one job at a time, so a lock found before its first job is stale.
    */
-  private removeStaleLock(path: string): void {
-    const gitdir = this.worktreeGitDir(path)
+  private removeStaleLock(root: CodeIndexRoot): void {
+    const gitdir = root.ownClone ? join(root.path, '.git') : this.worktreeGitDir(root.path)
     if (gitdir) rmSync(join(gitdir, 'index.lock'), { force: true })
   }
 
@@ -693,11 +892,37 @@ export class RepoCodeIndexes {
       const tracked = await this.trackedFiles(root, commit)
       if (!tracked) return null
       const leftOut = await index.leftOut(tracked)
-      this.opts.onContentRead?.(root, { commit, ...index.contentReport(tracked, this.opts.contentRows ?? DEFAULT_CONTENT_ROWS) })
+      if (this.opts.onContentRead) {
+        const changes = index.status().truncated ? await this.changesOf(root, commit) : null
+        this.opts.onContentRead(root, { commit, ...index.contentReport(tracked, this.opts.contentRows ?? DEFAULT_CONTENT_ROWS), ...(changes ? { changes } : {}) })
+      }
       return leftOut
     } catch {
       return null
     }
+  }
+
+  /** How often the files of each folder changed in the last year; null when that was read today, or cannot be. */
+  private async changesOf(root: CodeIndexRoot, commit: string): Promise<FolderChanges[] | null> {
+    const repo = this.repo(root.repository)
+    if (repo.changesAt > 0 && this.now() - repo.changesAt < CHANGES_EVERY_MS) return null
+    repo.changesAt = this.now()
+    const run = await this.runGit(changesLogArgs(root.mountPath, commit), CHANGES_MAX_STDOUT_BYTES)
+    // A list that was cut ends in the middle of a name, and has the newest changes
+    if (run.code !== 0 && !run.cut) return null
+    return foldersOfChanges(run.cut ? run.stdout.slice(0, run.stdout.lastIndexOf('\u0000') + 1) : run.stdout)
+  }
+
+  /** What the index of `repo` may need, beside those of the other connected repositories. */
+  private budgetFor(repo: Repo): IndexBudget {
+    const room = this.opts.room?.() ?? null
+    if (!room) return FIXED_BUDGET
+    const roots = this.opts.roots()
+    const others = roots.filter(r => r.repository !== repo.name).map(r => {
+      const index = this.repos.get(r.repository)?.index
+      return index?.status().state === 'ready' ? index.memoryBytes : null
+    })
+    return budgetOf(room, roots.length, others, roots.filter(r => r.areas?.open.length).length)
   }
 
   /**

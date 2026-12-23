@@ -148,6 +148,7 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   standards_off: 'specs.standards.errors.off',
   empty_design: 'specs.standards.errors.emptyDesign',
   already_added: 'specs.standards.errors.alreadyAdded',
+  file_restricted: 'specs.standards.errors.fileRestricted',
   kind_in_use: 'specs.standards.errors.kindInUse',
   already_requested: 'specs.standards.errors.alreadyRequested',
   decided: 'specs.standards.errors.decided',

@@ -71,9 +71,14 @@ const Options = {
 export const CreateDocumentFileBody = z.strictObject(Options)
 export type CreateDocumentFileBody = z.input<typeof CreateDocumentFileBody>
 
-/** The documents of one spec, or a page's, as "Download as one file" joins them. */
+/**
+ * The documents of one spec, or a page's, as "Download as one file" joins them; or the list of a parity plan
+ * (RPL-1); or the plan for a switch-over, or a run of it (RPL-5).
+ */
 export const DocumentFileSet = z.union([
   z.strictObject({ specId: Id }),
+  z.strictObject({ parityPlanId: Id }),
+  z.strictObject({ cutoverPlanId: Id, runId: Id.optional() }),
   z.strictObject({ module: z.enum(COMBINED_DOWNLOAD_MODULES), specIds: z.array(Id).min(1).max(REPO_SYNC_LIMITS.specsPerTransfer).optional() }),
 ])
 export type DocumentFileSet = z.infer<typeof DocumentFileSet>

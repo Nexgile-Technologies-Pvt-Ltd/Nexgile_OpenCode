@@ -26,6 +26,7 @@ import {
   AUTOMATION_WORK_ITEM_STATUSES,
   type AgentPromptToolPolicy,
   type AutomationActionType,
+  type GitProvider,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -33,6 +34,7 @@ import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import {
   ACTION_TYPE_KEYS,
   AUTOMATABLE_JOB_KINDS,
+  branchesHintKey,
   charCount,
   DOCUMENT_KIND_KEYS,
   FIELD_LABEL_KEYS,
@@ -44,6 +46,8 @@ import {
   PERMISSION_MODES,
   TOOL_POLICY_KEYS,
   toolsDraftOf,
+  isProgrammeTool,
+  toolAlwaysAsks,
   toolWords,
   TRIGGER_TYPE_KEYS,
   draftHasTestsTrigger,
@@ -63,6 +67,13 @@ export interface FormPerson {
   name: string | null
 }
 
+export interface AutomationRepository {
+  id: string
+  fullName: string
+  /** Absent from an older server. */
+  provider?: GitProvider
+}
+
 export interface AutomationFormProps {
   draft: AutomationDraft
   onChange(patch: Partial<AutomationDraft>): void
@@ -72,14 +83,16 @@ export interface AutomationFormProps {
   canSetRisky: boolean
   members: readonly FormPerson[]
   specs: readonly { id: string; title: string }[]
-  /** The project's repositories (`gitRepositoryId`, `fullName`). */
-  repositories: readonly { id: string; fullName: string }[]
+  /** The project's repositories (`gitRepositoryId`, `fullName`, the host's kind). */
+  repositories: readonly AutomationRepository[]
   /** AUTO-1.3: the project's skills an agent prompt may follow (null while they are read, or when they could not be). */
   skills?: readonly { name: string; title: string }[] | null
   /** SYNC-5: the knowledge files an agent prompt may check against (null while they are read, or when they could not be). */
   knowledgeFiles?: readonly KnowledgeFileOption[] | null
   /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
   toolProblem?: string | null
+  /** SGN-4.2: the project is a programme, which has tools of its own. */
+  programme?: boolean
   busy: boolean
   isNew: boolean
   onSubmit(): void
@@ -167,7 +180,7 @@ function Section({ title, children, hint }: { title: string; children: ReactNode
 }
 
 /** AUTO-1.3: the tool table: reads, then writes; each tool a radio group (Allow, Confirm, Deny) named by the tool. */
-function ToolTable({ id, tools, onChange, disabled, error, badTool }: { id: string; tools: Readonly<Record<string, AgentPromptToolPolicy>>; onChange(v: Record<string, AgentPromptToolPolicy>): void; disabled: boolean; error: string | null; badTool: string | null }) {
+function ToolTable({ id, tools, programme, onChange, disabled, error, badTool }: { id: string; /** SGN-4.2: the project is a programme: its tools are shown. */ programme: boolean; tools: Readonly<Record<string, AgentPromptToolPolicy>>; onChange(v: Record<string, AgentPromptToolPolicy>): void; disabled: boolean; error: string | null; badTool: string | null }) {
   const { t } = useTranslation()
   const groups = [
     { key: 'reads', title: t('specs.automations.editor.agentToolsReads'), names: AGENT_PROMPT_READ_TOOL_NAMES },
@@ -181,16 +194,21 @@ function ToolTable({ id, tools, onChange, disabled, error, badTool }: { id: stri
         <div key={g.key} className="flex min-w-0 flex-col rounded-md border border-border" data-agent-tools-group={g.key}>
           <p className="border-b border-border px-3 py-1.5 text-label-sm font-semibold">{g.title}</p>
           <ul className="divide-y divide-border">
-            {g.names.map((tool) => {
+            {g.names.filter((tool) => programme || !isProgrammeTool(tool)).map((tool) => {
               const bad = tool === badTool
               return (
                 <li key={tool} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 ${bad ? 'bg-destructive/5' : ''}`} data-agent-tool={tool} data-agent-tool-policy={tools[tool]}>
                   <span id={`${id}-${tool}`} className="flex min-w-0 flex-col">
                     <span className="text-label-sm">{toolWords(tool, t)}</span>
                     <code className="break-all text-label-xs text-foreground/60">{tool}</code>
+                    {toolAlwaysAsks(tool) && (
+                      <span id={`${id}-${tool}-asks`} className="text-label-xs text-foreground/70">
+                        {t('specs.automations.editor.agentToolAsks')}
+                      </span>
+                    )}
                   </span>
-                  <span role="radiogroup" aria-labelledby={`${id}-${tool}`} aria-invalid={bad ? true : undefined} className="flex flex-wrap gap-x-3 gap-y-1">
-                    {AGENT_PROMPT_TOOL_POLICIES.map((policy) => (
+                  <span role="radiogroup" aria-labelledby={`${id}-${tool}`} aria-describedby={toolAlwaysAsks(tool) ? `${id}-${tool}-asks` : undefined} aria-invalid={bad ? true : undefined} className="flex flex-wrap gap-x-3 gap-y-1">
+                    {AGENT_PROMPT_TOOL_POLICIES.filter((policy) => policy !== 'allow' || !toolAlwaysAsks(tool)).map((policy) => (
                       <label key={policy} className="flex items-center gap-1.5 text-label-sm">
                         <input type="radio" name={`${id}-${tool}`} value={policy} checked={tools[tool] === policy} disabled={disabled} onChange={() => onChange({ ...tools, [tool]: policy })} data-agent-tool-option={policy} />
                         {t(TOOL_POLICY_KEYS[policy])}
@@ -229,7 +247,7 @@ function TriggerFields({
   draft: TriggerDraft
   off: boolean
   problem(field: FieldKey): string | null
-  repositories: readonly { id: string; fullName: string }[]
+  repositories: readonly AutomationRepository[]
   specs: readonly { id: string; title: string }[]
   onChange(patch: Partial<TriggerDraft>): void
 }) {
@@ -266,7 +284,7 @@ function TriggerFields({
               <option key={r.id} value={r.id}>{r.fullName}</option>
             ))}
           </Select>
-          <Area id={`${uid}-branches`} field={key('branches')} rows={3} label={t('specs.automations.editor.branches')} hint={t('specs.automations.editor.branchesHint')} value={d.branches} disabled={off} error={problem(key('branches'))} onChange={(v) => set({ branches: v })} />
+          <Area id={`${uid}-branches`} field={key('branches')} rows={3} label={t('specs.automations.editor.branches')} hint={t(branchesHintKey(repositories.find((r) => r.id === d.repositoryId)?.provider))} value={d.branches} disabled={off} error={problem(key('branches'))} onChange={(v) => set({ branches: v })} />
           <Check id={`${uid}-linked`} field={key('linkedFilesOnly')} label={t('specs.automations.editor.linkedFilesOnly')} hint={t('specs.automations.editor.linkedFilesOnlyHint')} checked={d.linkedFilesOnly} disabled={off} onChange={(v) => set({ linkedFilesOnly: v })} />
         </>
       )}
@@ -465,7 +483,7 @@ export function AutomationForm(p: AutomationFormProps) {
                 </option>
               ))}
             </Select>
-            <ToolTable id={`${uid}-tools`} tools={d.agentTools} disabled={off} error={problem('agentTools')} badTool={p.toolProblem ?? null} onChange={(agentTools) => set({ agentTools })} />
+            <ToolTable id={`${uid}-tools`} tools={d.agentTools} programme={p.programme === true} disabled={off} error={problem('agentTools')} badTool={p.toolProblem ?? null} onChange={(agentTools) => set({ agentTools })} />
           </>
         )}
         {d.actionType === 'cloud_task' && (

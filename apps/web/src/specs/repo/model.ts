@@ -7,7 +7,7 @@
 import type { SpecExport, SpecImport, SpecImportChunk, SpecImportFile, SpecImportFileStatus, SpecImportRefusal, SpecImportResolution, SpecRepoStatus } from '@nexgile/platform-client'
 import { hasConflictMarkers } from '@nexgile/shared/artifacts/merge3'
 import { diffLines, sideBySideRows, type SideBySideRow } from '@nexgile/shared/artifacts/version-diff'
-import { isMergeRequestUrl } from '@nexgile/shared/threads/pull-requests'
+import { isAzurePullRequestUrl, isMergeRequestUrl } from '@nexgile/shared/threads/pull-requests'
 import { codeOf, detailString, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -45,11 +45,14 @@ export function statusItems(s: SpecRepoStatus): StatusItem[] {
   return items
 }
 
-/** RUN-19: whether a repository's specs can be imported (GitHub only for now; a GitLab repository is exported to only). */
-export const importsFrom = (provider: SpecRepoStatus['provider'] | undefined): boolean => provider === undefined || provider === 'github'
+/** Whether a repository's specs can be imported: from GitHub, GitLab (RPO-2.2), Azure DevOps (RPO-3.2) and Bitbucket (RPO-4). */
+export const importsFrom = (provider: SpecRepoStatus['provider'] | undefined): boolean => provider !== 'generic'
 
-/** RUN-19: an export's request in words: a GitLab merge request ("Merge request !12") by its address, else a pull request ("#12"). */
+/** RUN-19: an export's request in words, by its address: a GitLab merge request ("Merge request !12"), Azure DevOps' "Pull request !12", else "Pull request #12". */
 export function exportRequestKeys(url: string): { opened: string; updated: string; open: string; status: string } {
+  if (isAzurePullRequestUrl(url)) {
+    return { opened: 'specs.repo.export.openedAzureDevOps', updated: 'specs.repo.export.updatedAzureDevOps', open: 'specs.repo.export.openPullRequestAzureDevOps', status: 'specs.repo.status.pullRequestAzureDevOps' }
+  }
   return isMergeRequestUrl(url)
     ? { opened: 'specs.repo.export.mergeRequestOpened', updated: 'specs.repo.export.mergeRequestUpdated', open: 'specs.repo.export.openMergeRequest', status: 'specs.repo.status.mergeRequest' }
     : { opened: 'specs.repo.export.opened', updated: 'specs.repo.export.updated', open: 'specs.repo.export.openPullRequest', status: 'specs.repo.status.pullRequest' }
@@ -78,7 +81,6 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
 const REASON_KEYS: Readonly<Record<string, string>> = {
   installation_suspended: 'specs.repo.errors.installationSuspended',
   installation_removed: 'specs.repo.errors.installationRemoved',
-  repository_removed: 'specs.repo.errors.repositoryRemoved',
   provider_not_supported: 'specs.repo.errors.providerNotSupported',
   nothing_to_export: 'specs.repo.errors.nothingToExport',
   github_refused: 'specs.repo.errors.githubRefused',
@@ -90,10 +92,25 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   gitlab_refused: 'specs.repo.errors.gitlabRefused',
   gitlab_rate_limited: 'specs.repo.errors.gitlabUnavailable',
   gitlab_unavailable: 'specs.repo.errors.gitlabUnavailable',
+  azure_devops_access_unavailable: 'specs.repo.errors.azureDevOpsAccessUnavailable',
+  azure_devops_refused: 'specs.repo.errors.azureDevOpsRefused',
+  azure_devops_rate_limited: 'specs.repo.errors.azureDevOpsUnavailable',
+  azure_devops_unavailable: 'specs.repo.errors.azureDevOpsUnavailable',
+  bitbucket_access_unavailable: 'specs.repo.errors.bitbucketAccessUnavailable',
+  bitbucket_refused: 'specs.repo.errors.bitbucketRefused',
+  bitbucket_rate_limited: 'specs.repo.errors.bitbucketUnavailable',
+  bitbucket_unavailable: 'specs.repo.errors.bitbucketUnavailable',
   path_taken: 'specs.repo.errors.pathTaken',
   branch_taken: 'specs.repo.errors.githubRefused',
   import_applied: 'specs.repo.errors.importApplied',
   import_discarded: 'specs.repo.errors.importDiscarded',
+}
+
+/** `repository_removed`: from which connection; GitHub's installation when it is not said. */
+const REMOVED_KEYS: Readonly<Record<string, string>> = {
+  gitlab: 'specs.repo.errors.repositoryRemovedGitLab',
+  azure_devops: 'specs.repo.errors.repositoryRemovedAzureDevOps',
+  bitbucket: 'specs.repo.errors.repositoryRemovedBitbucket',
 }
 
 const pathsOf = (error: unknown): string[] => {
@@ -122,7 +139,14 @@ export function repoProblem(error: unknown): RepoProblem {
   if (code === 'unresolved_conflicts') return { key: CODE_KEYS[code]!, paths: pathsOf(error) }
   if (code === 'not_found' && reason === 'base_branch_not_found') return { key: 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
   if (code === 'not_found' && reason === 'ref_not_found') return { key: 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
-  if (reason === 'repository_removed' && detailString(error, 'provider') === 'gitlab') return { key: 'specs.repo.errors.repositoryRemovedGitLab' }
+  if (reason === 'repository_removed') {
+    const provider = detailString(error, 'provider')
+    return { key: provider && Object.hasOwn(REMOVED_KEYS, provider) ? REMOVED_KEYS[provider]! : 'specs.repo.errors.repositoryRemoved' }
+  }
+  // RPO-3.2: the permission by Azure DevOps' own name for it
+  if (reason === 'azure_devops_permission_missing') return { key: 'specs.repo.errors.azureDevOpsPermissionMissing', values: { permission: detailString(error, 'scope') ?? '' } }
+  if (reason === 'bitbucket_scope_missing') return { key: 'specs.repo.errors.bitbucketScopeMissing', values: { scope: detailString(error, 'scope') ?? '' } }
+  if ((reason === 'azure_devops_access_unavailable' || reason === 'bitbucket_access_unavailable') && detailString(error, 'cause') === 'turned_off') return { key: 'specs.repo.errors.disabled' }
   if (code === 'rate_limited') return { key: 'specs.repo.errors.rateLimited', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error) / 60)) }, retryable: true }
   if (reason && Object.hasOwn(REASON_KEYS, reason)) {
     const retryable = code === 'unavailable' || statusOf(error) === 503
@@ -170,6 +194,10 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
   image_too_large: 'specs.repo.import.refusal.imageTooLarge',
   asset_limit_reached: 'specs.repo.import.refusal.assetLimitReached',
   quota_exceeded: 'specs.repo.import.refusal.quotaExceeded',
+  // DSI-1: an API contract
+  contract_limit_reached: 'specs.repo.import.refusal.contractLimitReached',
+  name_taken: 'specs.repo.import.refusal.nameTaken',
+  feature_off: 'specs.repo.import.refusal.featureOff',
 }
 
 /**
@@ -179,6 +207,8 @@ export const REFUSAL_KEYS: Readonly<Record<SpecImportRefusal, string>> = {
 export function refusalKey(file: Pick<SpecImportFile, 'reason' | 'kind' | 'path'>): string | null {
   if (file.reason === null) return null
   if (file.reason === 'too_large' && file.kind === 'skill') return 'specs.repo.import.refusal.tooLargeSkill'
+  // before `sources.json`: an API contract may have that name in its spec's `api` folder (DSI-1)
+  if (file.reason === 'too_large' && file.kind === 'contract') return 'specs.repo.import.refusal.tooLargeContract'
   if (file.reason === 'too_large' && file.path.endsWith('/sources.json')) return 'specs.repo.import.refusal.tooLargeSources'
   if (file.reason === 'too_large' && file.kind === 'feature') return 'specs.repo.import.refusal.tooLargeFeature'
   if (file.reason === 'name_reserved' && file.kind === 'feature') return 'specs.repo.import.refusal.nameReservedFeature'

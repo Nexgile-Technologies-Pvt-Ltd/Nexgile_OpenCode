@@ -10,7 +10,7 @@ import {
 } from '@nexgile/spec-model'
 import { isKnownSource, rememberSource } from '../blocks.ts'
 import { parseSpecMarkdown, roundTrip, serializeSpecDoc, specDocMetaOf, splitSpecBlocks } from '../codec.ts'
-import { SPEC_DOCUMENT_KINDS, SPECS_MAX_DOCUMENT_BYTES, SpecDocTooLarge, utf8Length } from '../kinds.ts'
+import { MARKDOWN_DOCUMENT_KINDS, SPECS_MAX_DOCUMENT_BYTES, SpecDocTooLarge, utf8Length } from '../kinds.ts'
 import { N } from '../nodes.ts'
 import { specSchema } from '../schema.ts'
 import { SpecSerializeError } from '../serialize.ts'
@@ -37,9 +37,9 @@ function canonical(markdown: string, kind: Parameters<typeof parseSpecMarkdown>[
 }
 
 describe('corpus', () => {
-  it('holds every sample (at least 130 files, every kind)', () => {
+  it('holds every sample (at least 130 files, every Markdown kind)', () => {
     expect(files.length).toBeGreaterThanOrEqual(130)
-    for (const kind of SPEC_DOCUMENT_KINDS) expect(files.some((file) => file.kind === kind)).toBe(true)
+    for (const kind of MARKDOWN_DOCUMENT_KINDS) expect(files.some((file) => file.kind === kind)).toBe(true)
   })
 
   const checksums = readChecksums()
@@ -191,7 +191,7 @@ describe('edge cases', () => {
     ['a lone carriage return', 'a\rb\n'],
   ] as const) {
     it(`${name} round-trips, and parses into a document the schema accepts`, () => {
-      for (const kind of SPEC_DOCUMENT_KINDS) {
+      for (const kind of MARKDOWN_DOCUMENT_KINDS) {
         expect(roundTrip(markdown, kind)).toBe(markdown)
         specSchema(kind).nodeFromJSON(parseSpecMarkdown(markdown, kind).doc).check()
       }

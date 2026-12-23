@@ -1,21 +1,27 @@
 /**
  * RUN-19 step 4: which host serves a thread's requests. A folder by its `origin`, a request by its address: the
- * runner's GitHub through `gh`, a GitLab connection's project through GitLab's API, anything else "not available".
+ * runner's GitHub through `gh`, a GitLab connection's project through GitLab's API, a repository of an Azure DevOps
+ * connection through that API (RPO-3.3), anything else "not available".
  */
 import { describe, expect, test } from 'bun:test'
 import type { CommandRunner, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { HostToken } from '../host-tokens.ts'
-import { NOT_AVAILABLE_MESSAGE, RunnerThreadGitHost, gitLabProjectOf, gitLabProjectOfCoords, hostAndPath } from '../router.ts'
-import { GitLabRequestError, type ThreadGitLab } from '../thread-gitlab.ts'
+import type { ThreadAzureDevOps } from '../../azure-devops/thread-azure-devops.ts'
+import { NOT_AVAILABLE_MESSAGE, RunnerThreadGitHost, azureRepositoryOf, azureRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, hostAndPath } from '../router.ts'
+import { HostRequestError } from '../../host-rest.ts'
+import type { ThreadGitLab } from '../thread-gitlab.ts'
 
 const entry = (over: Partial<HostToken> = {}): HostToken => ({
   provider: 'gitlab', host: 'gitlab.example.com', protocol: 'https', pathPrefix: '', webBase: 'https://gitlab.example.com', apiBase: 'https://gitlab.example.com/api/v4',
-  username: 'nexgile', token: 'not-read-here', expiresAt: null, repositories: ['acme/platform/api'], scopes: ['api'], ...over,
+  username: 'nexgile', token: 'not-read-here', authScheme: 'basic', expiresAt: null, repositories: ['acme/platform/api'], scopes: ['api'], ...over,
 })
 
 const SUB = entry({ host: 'git.example.com:8443', pathPrefix: 'gitlab', webBase: 'https://git.example.com:8443/gitlab', apiBase: 'https://git.example.com:8443/gitlab/api/v4', repositories: ['team/app'] })
 const GENERIC = entry({ provider: 'generic', host: 'git.other.example', webBase: 'https://git.other.example', apiBase: null, repositories: ['x/y'] })
-const ENTRIES = [entry(), SUB, GENERIC]
+const AZURE_NAME = 'Contoso/Rückgaben & Zahlung/Web Shop'
+const AZURE = entry({ provider: 'azure_devops', host: 'dev.azure.com', pathPrefix: 'Contoso', webBase: 'https://dev.azure.com/Contoso', apiBase: 'https://dev.azure.com/Contoso', authScheme: 'bearer', repositories: [AZURE_NAME, 'Contoso/Shop/Shop'] })
+const AZURE_TWO = entry({ ...AZURE, pathPrefix: 'fabrikam', webBase: 'https://dev.azure.com/fabrikam', apiBase: 'https://dev.azure.com/fabrikam', repositories: ['fabrikam/Shop/api'] })
+const ENTRIES = [entry(), SUB, GENERIC, AZURE, AZURE_TWO]
 
 describe('hostAndPath', () => {
   test.each([
@@ -80,15 +86,54 @@ describe('gitLabProjectOfCoords', () => {
   })
 })
 
+describe('azureRepositoryOf', () => {
+  const web = { webBase: 'https://dev.azure.com/Contoso', project: 'Rückgaben & Zahlung', repository: 'Web Shop', fullName: AZURE_NAME }
+
+  test.each([
+    'https://dev.azure.com/Contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop',
+    'https://dev.azure.com/contoso/r%C3%BCckgaben%20%26%20zahlung/_git/web%20shop',
+    'https://contoso@dev.azure.com/Contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop',
+    'https://dev.azure.com/Contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop/pullrequest/12',
+    'https://dev.azure.com/Contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop/pullrequest/12?_a=files',
+  ])('%s is the repository as the connection lists it', (url) => {
+    expect(azureRepositoryOf(url, ENTRIES)).toEqual(web)
+  })
+
+  test('the short address of a repository with its project\'s name, and another organisation on the same host', () => {
+    expect(azureRepositoryOf('https://dev.azure.com/Contoso/_git/Shop', ENTRIES)).toMatchObject({ project: 'Shop', repository: 'Shop' })
+    expect(azureRepositoryOf('https://dev.azure.com/fabrikam/Shop/_git/api', ENTRIES)).toEqual({ webBase: 'https://dev.azure.com/fabrikam', project: 'Shop', repository: 'api', fullName: 'fabrikam/Shop/api' })
+  })
+
+  test.each([
+    'https://dev.azure.com/Contoso/Shop/_git/not-listed',
+    'https://dev.azure.com/other/Shop/_git/api',
+    'https://dev.azure.com/Contoso/Shop',
+    'https://dev.azure.com/Contoso/Shop/_workitems/edit/3',
+    'https://evil.example/Contoso/Shop/_git/Shop',
+    'https://dev.azure.com.evil.example/Contoso/Shop/_git/Shop',
+    'git@ssh.dev.azure.com:v3/Contoso/Shop/Shop',
+    'https://github.com/acme/api.git',
+    'nonsense',
+  ])('%s is none of them', (url) => {
+    expect(azureRepositoryOf(url, ENTRIES)).toBeNull()
+  })
+
+  test('the chat chip\'s coordinates', () => {
+    expect(azureRepositoryOfCoords({ host: 'dev.azure.com', owner: 'contoso/rückgaben & zahlung', repo: 'web shop' }, ENTRIES)).toEqual(web)
+    expect(azureRepositoryOfCoords({ host: 'dev.azure.com', owner: 'contoso/shop', repo: 'other' }, ENTRIES)).toBeNull()
+    expect(azureRepositoryOfCoords({ host: 'gitlab.example.com', owner: 'contoso/shop', repo: 'shop' }, ENTRIES)).toBeNull()
+  })
+})
+
 describe('RunnerThreadGitHost', () => {
   /** A host whose every method records its name and which host answered. */
-  function recording(name: string, calls: string[]): ThreadGitHost & ThreadGitLab {
+  function recording(name: string, calls: string[]): ThreadGitHost & ThreadGitLab & ThreadAzureDevOps {
     const rec = (method: string) => async () => {
       calls.push(`${name}.${method}`)
       return method === 'mergeMethod' ? 'merge' : method === 'baseFailingChecks' ? { branch: 'main', sha: 'x', names: ['ci'] } : undefined
     }
     const methods = ['prForBranch', 'prCreate', 'branchOnRemote', 'prBody', 'prEditBody', 'prView', 'prInlineComments', 'viewerLogin', 'mergeMethod', 'prMerge', 'baseFailingChecks']
-    return Object.fromEntries(methods.map(m => [m, rec(m)])) as unknown as ThreadGitHost & ThreadGitLab
+    return Object.fromEntries(methods.map(m => [m, rec(m)])) as unknown as ThreadGitHost & ThreadGitLab & ThreadAzureDevOps
   }
 
   function router(origins: Record<string, string | null>, githubHost = 'github.com') {
@@ -98,13 +143,15 @@ describe('RunnerThreadGitHost', () => {
       expect(args).toEqual(['remote', 'get-url', 'origin'])
       return origin ? { code: 0, stdout: `${origin}\n`, stderr: '' } : { code: 2, stdout: '', stderr: 'error: No such remote' }
     }
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), githubHost: () => githubHost, entries: () => ENTRIES, run })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure: recording('azure', calls), githubHost: () => githubHost, entries: () => ENTRIES, run })
     return { r, calls }
   }
 
   const ORIGINS = {
     '/w/gh': 'https://github.com/acme/api.git',
     '/w/gl': 'https://gitlab.example.com/acme/platform/api.git',
+    '/w/az': 'https://dev.azure.com/Contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop',
+    '/w/az-gone': 'https://dev.azure.com/Contoso/Shop/_git/not-listed',
     '/w/gl-ssh': 'git@gitlab.example.com:acme/platform/api.git',
     '/w/generic': 'https://git.other.example/x/y.git',
     '/w/none': null,
@@ -115,7 +162,11 @@ describe('RunnerThreadGitHost', () => {
     await r.prForBranch('/w/gh', 'b')
     await r.prCreate('/w/gl', { head: 'b', title: 't', body: 'b' })
     await r.branchOnRemote('/w/gl-ssh', 'b')
-    expect(calls).toEqual(['github.prForBranch', 'gitlab.prCreate', 'gitlab.branchOnRemote'])
+    await r.prCreate('/w/az', { head: 'b', title: 't', body: 'b' })
+    expect(calls).toEqual(['github.prForBranch', 'gitlab.prCreate', 'gitlab.branchOnRemote', 'azure.prCreate'])
+    // Azure DevOps' are pull requests, which the runner opens and merges
+    expect(await r.requestsBy('/w/az')).toBe('host_pr')
+    expect(await r.requestsBy('/w/az-gone')).toBe('agent')
     expect(await r.requestsBy('/w/gh')).toBe('agent')
     expect(await r.requestsBy('/w/gl')).toBe('host')
     expect(await r.requestsBy('/w/gl-ssh')).toBe('host')
@@ -136,14 +187,18 @@ describe('RunnerThreadGitHost', () => {
     expect(await r.mergeMethod('/w/gl', gl)).toBe('merge')
     await r.prMerge('/w/gh', gh, { method: 'squash', head: 'a'.repeat(40) })
     expect(await r.baseFailingChecks('/w/gh', gh, 'main')).toEqual({ branch: 'main', sha: 'x', names: ['ci'] })
+    const az = { number: 3, url: `${ORIGINS['/w/az']}/pullrequest/3`, repo: AZURE_NAME }
+    await r.prView('/w/az', az)
+    await r.prMerge('/w/az', az, { method: 'merge', head: 'a'.repeat(40) })
+    expect(calls.splice(-2)).toEqual(['azure.prView', 'azure.prMerge'])
     expect(calls).toEqual(['github.prView', 'gitlab.prView', 'gitlab.prBody', 'gitlab.prEditBody', 'gitlab.prInlineComments', 'gitlab.viewerLogin', 'gitlab.mergeMethod', 'github.prMerge', 'github.baseFailingChecks'])
   })
 
   test('any other host: "Merge requests are not available for this Git host", and no host is called', async () => {
     const { r, calls } = router(ORIGINS)
-    for (const cwd of ['/w/generic', '/w/none']) {
+    for (const cwd of ['/w/generic', '/w/none', '/w/az-gone']) {
       const error = await r.prForBranch(cwd, 'b').catch(e => e)
-      expect(error).toBeInstanceOf(GitLabRequestError)
+      expect(error).toBeInstanceOf(HostRequestError)
       expect(error.message).toBe(NOT_AVAILABLE_MESSAGE)
     }
     await expect(r.prView('/w/gl', { number: 1, url: 'https://git.other.example/x/y/pull/1', repo: 'x/y' })).rejects.toThrow(NOT_AVAILABLE_MESSAGE)
@@ -163,7 +218,7 @@ describe('RunnerThreadGitHost', () => {
     let entries: HostToken[] = ENTRIES
     const calls: string[] = []
     const run: CommandRunner = async () => ({ code: 0, stdout: 'https://gitlab.example.com/acme/platform/api.git\n', stderr: '' })
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), githubHost: () => 'github.com', entries: () => entries, run })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure: recording('azure', calls), githubHost: () => 'github.com', entries: () => entries, run })
     expect(await r.requestsBy('/w')).toBe('host')
     entries = []
     expect(await r.requestsBy('/w')).toBe('agent')
@@ -174,7 +229,7 @@ describe('RunnerThreadGitHost', () => {
     const calls: string[] = []
     const gitlab = recording('gitlab', calls) as unknown as Record<string, unknown>
     delete gitlab.baseFailingChecks
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: gitlab as unknown as ThreadGitLab, githubHost: () => 'github.com', entries: () => ENTRIES, run: async () => ({ code: 0, stdout: '', stderr: '' }) })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: gitlab as unknown as ThreadGitLab, azure: recording('azure', calls), githubHost: () => 'github.com', entries: () => ENTRIES, run: async () => ({ code: 0, stdout: '', stderr: '' }) })
     expect(await r.baseFailingChecks('/w', { number: 1, url: 'https://gitlab.example.com/acme/platform/api/-/merge_requests/1', repo: 'acme/platform/api' }, 'main')).toEqual({ branch: 'main', sha: '', names: [] })
   })
 })

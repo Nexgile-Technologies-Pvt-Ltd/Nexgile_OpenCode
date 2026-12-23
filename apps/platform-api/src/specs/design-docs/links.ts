@@ -24,7 +24,7 @@
  */
 import { DESIGN_DOC_LIMITS, DESIGN_EXPORT_PATH_CHARS, type DocumentLinkKind, type DocumentLinkStatus } from '@nexgile/platform-client'
 import { CODE_REFERENCE_PATTERN, linesOf, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
-import { N, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { kindIsSource, N, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { parseInline } from '@nexgile/spec-editor/inline'
 import { isTableDelimiterRow } from '@nexgile/spec-editor/lines'
 
@@ -107,9 +107,9 @@ class Collector {
   }
 }
 
-/** The distinct links of a document's Markdown, in order (see the file comment). Throws for text over 512 KB. */
+/** The distinct links of a document's Markdown, in order (see the file comment); none of an API contract, which is no Markdown. Throws for text over 512 KB. */
 export function linksOfMarkdown(markdown: string, kind: SpecDocumentKind): FoundLink[] {
-  if (!markdown.includes('](') && !markdown.includes('#[[')) return []
+  if (kindIsSource(kind) || (!markdown.includes('](') && !markdown.includes('#[['))) return []
   const c = new Collector()
   c.walk(parseSpecMarkdown(markdown, kind).doc)
   return c.out

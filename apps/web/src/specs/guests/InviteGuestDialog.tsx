@@ -1,0 +1,444 @@
+/**
+ * **Invite a guest** (SGN-2.2): the address, what they may do, on which documents, until which day and a few words. One
+ * sentence above the buttons says what the person will see and until when, and changes with the form. Opened from a
+ * document's Share dialog (this document, or its whole specification) and from the project's Guests settings (a
+ * specification, whole or some documents of it, or a role on the whole project, SGN-10).
+ *
+ * A new guest gets an email with a link; the same link is shown once, to send another way. Somebody who is a guest of
+ * the organisation already sees the documents at once. The link is never stored.
+ */
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { GUEST_LIMITS, type GuestGrantRole, type InviteGuestResult, type Spec } from '@nexgile/platform-client'
+import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
+import { useErrorSummary } from '../../pages/error-summary'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { checkInviteEmail } from '../../settings/pages/members-model'
+import { useFlag } from '../../shell/flags'
+import { platform } from '../../shell/platform'
+import { lastDay, GUEST_ROLE_KEYS } from '../../guest/model'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { AREAS_FLAG } from '../areas/model'
+import type { SpecsClient } from '../hooks/useSpecsProject'
+import { specsProblem } from '../specs-errors'
+import { END_FAULT_KEYS, endDays, endFault, guestsProblem, PROJECT_GUESTS_FLAG, rolesOf, willSee, type GuestsProblem, type InviteWhat } from './model'
+
+const FIELD = 'h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const ROLE_HELP_KEYS: Readonly<Record<GuestGrantRole, string>> = {
+  approver: 'specs.guests.roleHelp.approver',
+  commenter: 'specs.guests.roleHelp.commenter',
+  viewer: 'specs.guests.roleHelp.viewer',
+  editor: 'specs.guests.roleHelp.editor',
+}
+
+/** Where the invitation was started: at a document (`specId` null for one of the project itself), or for the project. */
+export type InviteFrom = { documentId: string; title: string; specId: string | null; /** SGN-7: a feature is also given with everything under it. */ feature?: boolean } | 'project'
+
+export interface InviteGuestDialogProps {
+  orgId: string
+  projectId: string
+  from: InviteFrom
+  /** The mail domains the organisation allows; empty: every one. */
+  allowedDomains: readonly string[]
+  client?: SpecsClient
+  onClose(): void
+  /** Somebody was invited or added: the lists read themselves again. */
+  onInvited(): void
+}
+
+export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, client = platform, onClose, onInvited }: InviteGuestDialogProps) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language || 'en'
+  const id = useId()
+  const [now] = useState(() => Date.now())
+  const days = useMemo(() => endDays(now), [now])
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<GuestGrantRole>('approver')
+  const [scope, setScope] = useState<Scope | null>(from === 'project' ? null : { ids: [from.documentId], what: { kind: 'document', title: from.title } })
+  // SGN-7: a feature with everything under it, to read or to comment
+  const areasOn = useFlag(AREAS_FLAG, orgId)
+  const mayBeArea = areasOn && from !== 'project' && from.feature === true
+  const [withArea, setWithArea] = useState(false)
+  // SGN-10: a role on the project itself
+  const mayBeProject = useFlag(PROJECT_GUESTS_FLAG, orgId) && from === 'project'
+  const [project, setProject] = useState(false)
+  const wholeProject = mayBeProject && project
+  const chooseProject = (whole: boolean) => {
+    setProject(whole)
+    setScope(whole ? { project: true, what: { kind: 'project' } } : null)
+    if (whole && role === 'approver') setRole('commenter')
+    if (!whole && role === 'editor') setRole('approver')
+  }
+  const [endsOn, setEndsOn] = useState(days.usual)
+  const [message, setMessage] = useState('')
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<GuestsProblem | null>(null)
+  const [result, setResult] = useState<InviteGuestResult | null>(null)
+  const running = useRef(false)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const doneRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (result) doneRef.current?.focus()
+  }, [result])
+
+  const emailFault = checkInviteEmail(email)
+  const dayFault = endFault(endsOn, now)
+  const messageTooLong = message.trim().length > GUEST_LIMITS.messageChars
+  const emailError = problem?.at === 'email' ? t(problem.key, { ...problem.values, domains: allowedDomains.join(', ') }) : touched && emailFault ? t(emailFault === 'required' ? 'web.settings.members.emailRequired' : 'web.settings.members.emailInvalid') : null
+  const dayError = problem?.at === 'endsOn' ? t(problem.key) : dayFault ? t(END_FAULT_KEYS[dayFault]) : null
+  const scopeError = touched && !scope ? t('specs.guests.invite.scopeRequired') : null
+  const messageError = messageTooLong ? t('specs.guests.invite.messageTooLong', { max: GUEST_LIMITS.messageChars }) : null
+  const errors = useErrorSummary([
+    { id: `${id}-email`, label: t('web.settings.members.email'), message: emailError },
+    { id: `${id}-scope`, label: t('specs.guests.invite.scope'), message: scopeError },
+    { id: `${id}-ends`, label: t('specs.guests.invite.endsOn'), message: dayError },
+    { id: `${id}-message`, label: t('specs.guests.invite.message'), message: messageError },
+  ])
+
+  async function submit() {
+    if (running.current) return
+    setTouched(true)
+    setProblem(null)
+    if (emailFault || dayFault || messageTooLong || !scope) {
+      errors.show()
+      if (emailFault) emailRef.current?.focus()
+      return
+    }
+    running.current = true
+    setBusy(true)
+    try {
+      const words = message.trim()
+      const answer = await client.call('specs.guests.invite', {
+        params: { orgId, projectId },
+        body: { email: email.trim(), role, endsOn, ...('project' in scope ? { wholeProject: true as const } : 'specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(mayBeArea && withArea ? { withArea: true as const } : {}), ...(words ? { message: words } : {}) },
+      })
+      setResult(answer)
+      onInvited()
+    } catch (error) {
+      const found = guestsProblem(error)
+      setProblem(found)
+      if (found.at) errors.show()
+      if (found.at === 'email') emailRef.current?.focus()
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  if (result) {
+    return (
+      <SettingsDialog
+        name="invite-guest"
+        title={t(result.result === 'invited' ? 'specs.guests.invite.sentTitle' : 'specs.guests.invite.addedTitle')}
+        description={<p>{t(result.result === 'invited' ? 'specs.guests.invite.sent' : 'specs.guests.invite.added', { email: email.trim() })}</p>}
+        wide
+        onClose={onClose}
+        onSubmit={onClose}
+        actions={
+          <>
+            <SecondaryButton
+              onClick={() => {
+                setResult(null)
+                setEmail('')
+                setTouched(false)
+              }}
+            >
+              {t('specs.guests.invite.another')}
+            </SecondaryButton>
+            <PrimaryButton type="submit" ref={doneRef} data-invite-guest-done="">{t('web.settings.members.done')}</PrimaryButton>
+          </>
+        }
+      >
+        {result.result === 'invited' && <InvitationLinkField acceptUrl={result.acceptUrl} />}
+      </SettingsDialog>
+    )
+  }
+
+  return (
+    <SettingsDialog
+      name="invite-guest"
+      title={t('specs.guests.invite.title')}
+      description={<p>{t('specs.guests.invite.description')}</p>}
+      wide
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-invite-guest-send="">{busy ? t('web.settings.members.inviting') : t('web.settings.members.sendInvite')}</PrimaryButton>
+        </>
+      }
+    >
+      {errors.summary}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-email`} className="text-label-sm font-medium">{t('web.settings.members.email')}</label>
+        <input
+          ref={emailRef}
+          id={`${id}-email`}
+          type="email"
+          name="email"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          autoFocus
+          maxLength={320}
+          value={email}
+          disabled={busy}
+          aria-invalid={emailError ? true : undefined}
+          aria-describedby={emailError ? `${id}-email-error` : allowedDomains.length > 0 ? `${id}-email-hint` : undefined}
+          onChange={event => {
+            setEmail(event.target.value)
+            if (problem?.at === 'email') setProblem(null)
+          }}
+          className={`${FIELD} ${emailError ? 'border-destructive' : 'border-border'}`}
+          data-guest-email=""
+        />
+        {emailError ? <p id={`${id}-email-error`} className="text-label-sm text-destructive">{emailError}</p> : allowedDomains.length > 0 && <p id={`${id}-email-hint`} className="break-words text-label-sm text-foreground/70">{t('specs.guests.invite.allowedDomains', { domains: allowedDomains.join(', ') })}</p>}
+      </div>
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.role')}</legend>
+        {rolesOf({ wholeProject }).map(item => (
+          <label key={item} className="flex items-start gap-2 text-label-sm">
+            <input type="radio" name={`${id}-role`} value={item} checked={item === role} disabled={busy || (withArea && item === 'approver')} onChange={() => setRole(item)} className="mt-0.5 shrink-0" data-guest-role-option={item} />
+            <span className="min-w-0"><span className="font-medium">{t(GUEST_ROLE_KEYS[item])}</span> <span className="text-foreground/70">{t(ROLE_HELP_KEYS[item])}</span></span>
+          </label>
+        ))}
+      </fieldset>
+      <div id={`${id}-scope`} tabIndex={-1} className="flex flex-col gap-1.5 outline-none">
+        {mayBeProject && (
+          <fieldset className="flex flex-col gap-1.5" data-guest-gives={project ? 'project' : 'spec'}>
+            <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.gives')}</legend>
+            {[false, true].map(whole => (
+              <label key={String(whole)} className="flex items-start gap-2 text-label-sm">
+                <input type="radio" name={`${id}-gives`} checked={project === whole} disabled={busy} onChange={() => chooseProject(whole)} className="mt-0.5 shrink-0" data-guest-gives-option={whole ? 'project' : 'spec'} />
+                <span className="min-w-0"><span className="font-medium">{t(whole ? 'specs.guests.invite.givesProject' : 'specs.guests.invite.givesSpec')}</span>{whole && <span className="text-foreground/70"> {t('specs.guests.invite.givesProjectHint')}</span>}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {wholeProject ? null : from === 'project' ? (
+          <ProjectScope orgId={orgId} projectId={projectId} client={client} disabled={busy} onChange={setScope} />
+        ) : from.specId !== null ? (
+          <DocumentScope orgId={orgId} from={{ documentId: from.documentId, title: from.title, specId: from.specId }} client={client} disabled={busy} onChange={setScope} />
+        ) : mayBeArea ? (
+          <div className="flex flex-col gap-1">
+            <label className="flex items-start gap-2 text-label-sm">
+              <input
+                type="checkbox"
+                checked={withArea}
+                disabled={busy}
+                aria-describedby={`${id}-area-hint`}
+                onChange={(event) => {
+                  setWithArea(event.target.checked)
+                  if (event.target.checked && role === 'approver') setRole('commenter')
+                  setScope({ ids: [from.documentId], what: { kind: event.target.checked ? 'feature' : 'document', title: from.title } })
+                }}
+                className="mt-0.5 shrink-0"
+                data-guest-with-area=""
+              />
+              <span className="min-w-0 font-medium">{t('specs.guests.invite.withArea')}</span>
+            </label>
+            <p id={`${id}-area-hint`} className="ms-6 text-label-sm text-foreground/70">{t('specs.guests.invite.withAreaHint')}</p>
+          </div>
+        ) : null}
+        {scopeError && <p className="text-label-sm text-destructive">{scopeError}</p>}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-ends`} className="text-label-sm font-medium">{t('specs.guests.invite.endsOn')}</label>
+        <input
+          id={`${id}-ends`}
+          type="date"
+          min={days.min}
+          max={days.max}
+          value={endsOn}
+          disabled={busy}
+          aria-invalid={dayError ? true : undefined}
+          aria-describedby={dayError ? `${id}-ends-error` : undefined}
+          onChange={event => {
+            setEndsOn(event.target.value)
+            if (problem?.at === 'endsOn') setProblem(null)
+          }}
+          className={`${FIELD} sm:max-w-52 ${dayError ? 'border-destructive' : 'border-border'}`}
+          data-guest-ends=""
+        />
+        {dayError && <p id={`${id}-ends-error`} className="text-label-sm text-destructive">{dayError}</p>}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-message`} className="text-label-sm font-medium">{t('specs.guests.invite.message')}</label>
+        <textarea
+          id={`${id}-message`}
+          rows={3}
+          value={message}
+          disabled={busy}
+          maxLength={GUEST_LIMITS.messageChars + 100}
+          aria-invalid={messageError ? true : undefined}
+          aria-describedby={`${id}-message-hint`}
+          onChange={event => setMessage(event.target.value)}
+          className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${messageError ? 'border-destructive' : 'border-border'}`}
+          data-guest-message=""
+        />
+        <p id={`${id}-message-hint`} className={`text-label-sm ${messageError ? 'text-destructive' : 'text-foreground/70'}`}>{messageError ?? t('specs.guests.invite.messageHint', { used: message.length, max: GUEST_LIMITS.messageChars })}</p>
+      </div>
+      {scope && !dayFault && (
+        <p className="break-words rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" aria-live="polite" data-guest-will-see="">
+          {willSee(t, role, scope.what, lastDay(endsOn, locale))}
+        </p>
+      )}
+      {problem && !problem.at && <SpecsProblemNotice problem={problem} />}
+    </SettingsDialog>
+  )
+}
+
+/** The invitation's link, read only and selectable, with Copy. */
+export function InvitationLinkField({ acceptUrl }: { acceptUrl: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={`${id}-link`} className="text-label-sm font-medium">{t('web.settings.members.inviteLink')}</label>
+      <input id={`${id}-link`} readOnly value={acceptUrl} onFocus={event => event.currentTarget.select()} className={`${FIELD} border-border font-mono`} data-guest-link="" />
+      <CopyLinkButton url={() => acceptUrl} failedKey="web.settings.members.copyFailed" />
+    </div>
+  )
+}
+
+type Scope = { specId: string; what: InviteWhat } | { ids: string[]; what: InviteWhat } | { project: true; what: InviteWhat }
+
+/** This document alone, or the specification it belongs to. */
+function DocumentScope({ orgId, from, client, disabled, onChange }: { orgId: string; from: { documentId: string; title: string; specId: string }; client: SpecsClient; disabled: boolean; onChange(scope: Scope): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [whole, setWhole] = useState(false)
+  const [specTitle, setSpecTitle] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    client.call('specs.specs.get', { params: { orgId, specId: from.specId } }).then(
+      spec => live && setSpecTitle(spec.title),
+      // without its title the choice is not offered: the sentence could not say what the person will see
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [client, orgId, from.specId])
+  if (specTitle === null) return null
+  const choose = (all: boolean) => {
+    setWhole(all)
+    onChange(all ? { specId: from.specId, what: { kind: 'spec', title: specTitle } } : { ids: [from.documentId], what: { kind: 'document', title: from.title } })
+  }
+  return (
+    <fieldset className="flex flex-col gap-1.5" data-guest-scope={whole ? 'spec' : 'document'}>
+      <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.scope')}</legend>
+      {[false, true].map(all => (
+        <label key={String(all)} className="flex items-start gap-2 text-label-sm">
+          <input type="radio" name={`${id}-scope`} checked={whole === all} disabled={disabled} onChange={() => choose(all)} className="mt-0.5 shrink-0" data-guest-scope-option={all ? 'spec' : 'document'} />
+          <span className="min-w-0 break-words">{all ? t('specs.guests.invite.scopeSpec') : t('specs.guests.invite.scopeDocument')}</span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+/** A specification of the project, whole or some of its documents. */
+function ProjectScope({ orgId, projectId, client, disabled, onChange }: { orgId: string; projectId: string; client: SpecsClient; disabled: boolean; onChange(scope: Scope | null): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [specs, setSpecs] = useState<{ status: 'loading' } | { status: 'ready'; items: Spec[]; more: string | null } | { status: 'error'; error: unknown }>({ status: 'loading' })
+  const [specId, setSpecId] = useState('')
+  const [whole, setWhole] = useState(true)
+  const [chosen, setChosen] = useState<readonly string[]>([])
+  const load = useRef<(cursor?: string) => Promise<void>>(async () => {})
+  load.current = async cursor => {
+    try {
+      const page = await client.call('specs.specs.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+      setSpecs(before => ({ status: 'ready', items: [...(cursor && before.status === 'ready' ? before.items : []), ...page.items], more: page.nextCursor }))
+    } catch (error) {
+      setSpecs(before => (before.status === 'ready' ? before : { status: 'error', error }))
+    }
+  }
+  useEffect(() => void load.current(), [orgId, projectId])
+
+  const spec = specs.status === 'ready' ? specs.items.find(item => item.id === specId) : undefined
+  const change = (next: Spec | undefined, all: boolean, ids: readonly string[]) => {
+    if (!next) return onChange(null)
+    if (all) return onChange({ specId: next.id, what: { kind: 'spec', title: next.title } })
+    const documents = next.documents.filter(d => ids.includes(d.id))
+    if (documents.length === 0) return onChange(null)
+    onChange({ ids: documents.map(d => d.id), what: documents.length === 1 ? { kind: 'document', title: `${next.title}: ${documents[0]!.title}` } : { kind: 'documents', count: documents.length, specTitle: next.title } })
+  }
+  if (specs.status === 'loading') return <SkeletonRows rows={2} label={t('specs.guests.invite.specsLoading')} />
+  if (specs.status === 'error') return <SpecsProblemNotice problem={specsProblem(specs.error)} onRetry={() => { setSpecs({ status: 'loading' }); void load.current() }} />
+  if (specs.items.length === 0) return <p className="text-label-sm text-foreground/70" data-guest-no-specs="">{t('specs.guests.invite.noSpecs')}</p>
+  return (
+    <>
+      <label htmlFor={`${id}-spec`} className="text-label-sm font-medium">{t('specs.guests.invite.spec')}</label>
+      <select
+        id={`${id}-spec`}
+        value={specId}
+        disabled={disabled}
+        onChange={event => {
+          const next = specs.items.find(item => item.id === event.target.value)
+          setSpecId(event.target.value)
+          setWhole(true)
+          setChosen([])
+          change(next, true, [])
+        }}
+        className={`${FIELD} border-border`}
+        data-guest-spec=""
+      >
+        <option value="">{t('specs.guests.invite.chooseSpec')}</option>
+        {specs.items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+      </select>
+      {specs.more && <SecondaryButton className="self-start" disabled={disabled} onClick={() => void load.current(specs.more ?? undefined)}>{t('specs.guests.invite.moreSpecs')}</SecondaryButton>}
+      {spec && (
+        <fieldset className="mt-1 flex flex-col gap-1.5" data-guest-scope={whole ? 'spec' : 'documents'}>
+          <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.scope')}</legend>
+          {[true, false].map(all => (
+            <label key={String(all)} className="flex items-start gap-2 text-label-sm">
+              <input
+                type="radio"
+                name={`${id}-scope`}
+                checked={whole === all}
+                disabled={disabled}
+                onChange={() => {
+                  setWhole(all)
+                  change(spec, all, chosen)
+                }}
+                className="mt-0.5 shrink-0"
+                data-guest-scope-option={all ? 'spec' : 'documents'}
+              />
+              <span className="min-w-0 break-words">{all ? t('specs.guests.invite.scopeSpec') : t('specs.guests.invite.scopeDocuments')}</span>
+            </label>
+          ))}
+          {!whole && (
+            <ul className="ms-6 flex flex-col gap-1">
+              {spec.documents.map(document => (
+                <li key={document.id}>
+                  <label className="flex items-start gap-2 text-label-sm">
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(document.id)}
+                      disabled={disabled}
+                      onChange={event => {
+                        const next = event.target.checked ? [...chosen, document.id] : chosen.filter(item => item !== document.id)
+                        setChosen(next)
+                        change(spec, false, next)
+                      }}
+                      className="mt-0.5 shrink-0"
+                      data-guest-document={document.id}
+                    />
+                    <span className="min-w-0 break-words">{document.title}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </fieldset>
+      )}
+    </>
+  )
+}

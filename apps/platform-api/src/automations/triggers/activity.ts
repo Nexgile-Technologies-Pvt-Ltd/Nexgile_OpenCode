@@ -15,6 +15,7 @@
  * | `work_item_created`    | `specs.work_item.created`                                                          | `specId`, `labels` (any, case ignored) |
  * | `work_item_status`     | `specs.work_item.updated`, `.canceled`, `.restored` with `statusFrom` and `statusTo` | `from`, `to`                  |
  * | `knowledge_file_added` | `specs.knowledge.file_added` of a project's file, its first version                | none                            |
+ * | `knowledge_file_changed` | `specs.knowledge.file_changed`: the text of a later version of a project's file was read (TRC-2) | none             |
  * | `feedback_created`     | `specs.feedback.created`                                                           | `themeId`                       |
  * | `test_case_created`    | `specs.test_case.created` (TST-1)                                                  | none                            |
  * | `test_case_edited`     | `specs.test_case.updated` (each saved change, also one of a bulk change)           | `quietMinutes`                  |
@@ -78,6 +79,7 @@ export const AUTOMATION_ACTIVITY_EVENTS: Readonly<Record<string, AutomationTrigg
   'specs.work_item.canceled': 'work_item_status',
   'specs.work_item.restored': 'work_item_status',
   'specs.knowledge.file_added': 'knowledge_file_added',
+  'specs.knowledge.file_changed': 'knowledge_file_changed',
   'specs.feedback.created': 'feedback_created',
   'specs.test_case.created': 'test_case_created',
   'specs.test_case.updated': 'test_case_edited',
@@ -133,7 +135,8 @@ export async function triggerMatches(tx: OrgTx, trigger: AutomationTrigger, e: F
       if (!trigger.themeId) return true
       return (await feedbackThemeOf(tx, e.objectId)) === trigger.themeId
     }
-    // TST-6: no filters
+    // no filters: TRC-2's changed file, and TST-6's
+    case 'knowledge_file_changed':
     case 'test_case_created':
     case 'test_case_edited':
     case 'test_run_completed':

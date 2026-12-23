@@ -27,6 +27,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { PULL_REQUEST_HOSTS } from './git.ts'
 import { FEATURE_RULE_LIMITS, FeatureRuleSectionSchema } from './specs-feature-rules.ts'
 
 export const URGENT_FIX_LIMITS = {
@@ -66,7 +67,7 @@ export type UrgentFixPerson = z.infer<typeof UrgentFixPerson>
 export const UrgentFixPullRequest = z.strictObject({
   /** `owner/name`; null when its repository is no longer there. */
   repository: z.string().max(512).nullable(),
-  provider: z.enum(['github', 'gitlab']).nullable(),
+  provider: z.enum(PULL_REQUEST_HOSTS).nullable(),
   number: z.number().int().min(1),
   url: z.string().max(URGENT_FIX_LIMITS.urlChars),
   /** What its host said last; null until it was read. */

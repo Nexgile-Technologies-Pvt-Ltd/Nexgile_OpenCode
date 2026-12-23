@@ -7,15 +7,15 @@
  *   recent items, workspace colours) except `craft-theme`, the person's theme for this browser.
  *   The web app's own per-browser choices stay: `nexgile.web.notifications.v1` and
  *   `nexgile.web.crashReporting.v1` (WEB-02), which hold a yes or a no and no workspace data.
- * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03),
- *   which the invitation's "Use another account" saves just before it signs out so that the
+ * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03, and a
+ *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2), which the page's "Use another account" saves just before it signs out so that the
  *   invitation is still there after the next sign-in.
  * - Cache Storage: every cache. The web app registers no service worker and makes no cache itself;
  *   a browser extension or a later feature might.
  *
  * Every step is on its own: a browser that refuses one storage still clears the others.
  */
-import { PENDING_INVITATION_KEY } from '../shell/invite-token'
+import { PENDING_GUEST_INVITATION_KEY, PENDING_INVITATION_KEY } from '../shell/invite-token'
 
 /** The shared app's prefix for its `localStorage` keys. */
 export const SHARED_APP_KEY_PREFIX = 'craft-'
@@ -24,7 +24,7 @@ export const SHARED_APP_KEY_PREFIX = 'craft-'
 export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.notifications.v1', 'nexgile.web.crashReporting.v1']
 
 /** `sessionStorage` keys kept on sign-out. */
-export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY]
+export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY]
 
 type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem' | 'clear'>
 type CachesLike = Pick<CacheStorage, 'keys' | 'delete'>

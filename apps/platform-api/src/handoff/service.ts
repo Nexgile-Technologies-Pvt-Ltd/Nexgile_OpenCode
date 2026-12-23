@@ -35,9 +35,11 @@ import type { SpecsRequestMeta } from '../specs/activity.ts'
 import { effectiveRole, findLiveProject } from '../specs/authz.ts'
 import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { claimCheckNames, registerClaimCheck } from '../specs/work-items/claims.ts'
+import { openRequestsOf } from '../specs/project-requests/links.ts'
+import { keyOfRequest } from '../specs/project-requests/store.ts'
 import { dependenciesOf, keyOf, readItem, requireItem } from '../specs/work-items/records.ts'
 import { textArray } from '../specs/work-items/rules.ts'
-import { addComment, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
+import { addComment, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
 import { activeRuns, dailyCostDecision, lockOrgHandoff, personRateDecision, personRunsLastHour, runSpendToday, type HandoffLimit } from './limits.ts'
 import { activeRunOfItem, isFinal, itemKeyOf, readRun, type RunRow } from './store.ts'
 
@@ -83,8 +85,8 @@ export interface HandoffEnv {
   now: () => number
   logger: Logger
   metrics: HandoffMetrics
-  /** OPS-16: `specs.run_in_cloud` for the organisation (and the person). */
-  flagEnabled: (key: 'specs.run_in_cloud', ctx: { orgId: string; userId?: string }) => boolean
+  /** OPS-16: `specs.run_in_cloud` (and DSI-1's `specs.contracts`) for the organisation (and the person). */
+  flagEnabled: (key: 'specs.run_in_cloud' | 'specs.contracts', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
 }
@@ -282,7 +284,7 @@ export async function runRepository(tx: OrgTx, input: { workspaceId: string; rep
     select g.id, g.full_name as "fullName", g.default_branch as "defaultBranch"
     from workspace_repositories wr
       join repositories g on g.id = wr.repository_id and g.org_id = wr.org_id
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${input.workspaceId} and wr.repository_id = ${input.repositoryId} and g.removed_at is null
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${input.workspaceId} and wr.repository_id = ${input.repositoryId} and g.removed_at is null and g.provider <> 'import'
       and exists (select 1 from spec_project_repositories c where c.org_id = g.org_id and c.project_id = ${input.projectId} and c.git_repository_id = g.id)`
   return rows[0] ?? null
 }
@@ -308,10 +310,11 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: item.projectId })
   if (!repository) throw invalid('body.repositoryId', "must be one of the workspace's repositories that is connected to the item's project")
   const { waitsFor } = await dependenciesOf(tx, item.id)
-  const open = waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled')
+  // SGN-5: what it waits for from other projects counts like an item of its own
+  const open = [...waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled').map((d) => d.key), ...(await openRequestsOf(tx, item.id)).map(keyOfRequest)]
   if (open.length > 0 && !input.force) {
-    throw new ApiError('waits_for_open', `${keyOf(item)} waits for items that are not done: ${open.slice(0, 10).map((d) => d.key).join(', ')}.`, {
-      details: { keys: open.slice(0, 100).map((d) => d.key) },
+    throw new ApiError('waits_for_open', `${keyOf(item)} waits for items that are not done: ${open.slice(0, 10).join(', ')}.`, {
+      details: { keys: open.slice(0, 100) },
     })
   }
 
@@ -328,13 +331,13 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
 
   // The claim: an unassigned item is the person's from now; a take-over reassigns it and tells the previous assignee.
   const work = input.work ?? env.work
-  if (!item.assigneeId || takeOver) {
+  if ((!item.assigneeId || takeOver) && !setByTicket(item).has('assignee')) {
     await updateWorkItem(tx, work, { userId: input.requestedBy, source: 'person', ...(input.meta ? { meta: input.meta } : {}) }, item.id, { assigneeId: input.requestedBy }, { ignoreVersion: true })
   }
 
   const id = Bun.randomUUIDv7()
   const at = new Date(nowMs)
-  const forced = input.force ? open.map((d) => d.key).slice(0, 1000) : []
+  const forced = input.force ? open.slice(0, 1000) : []
   try {
     await tx.named('handoff.runs.insert')`
       insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, base_branch, requested_by, source, automation_run_id,

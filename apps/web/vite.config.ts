@@ -21,6 +21,7 @@ import { webSecurity } from './build/csp-plugin'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
+import { webGuides } from './build/guides'
 import { webLegalDocuments } from './build/legal-documents'
 import { webSecurityTxtPlugin } from './build/security-txt'
 
@@ -54,6 +55,8 @@ export default defineConfig(({ command }): UserConfig => ({
     notices.devPlugin(),
     // OPS-14: the legal pages' texts (src/legal/*.md), checked when the build starts
     webLegalDocuments(),
+    // SRC-2: the guides for a customer's administrators (docs/specs/connect-*.md), checked when the build starts
+    webGuides(),
     // OPS-05: /.well-known/security.txt (RFC 9116), SECURITY.md's address, renewed by every build
     webSecurityTxtPlugin(),
   ],
@@ -100,8 +103,9 @@ export default defineConfig(({ command }): UserConfig => ({
     // looks for dependencies at start, instead of finding them while the shared app loads and
     // reloading the page in the middle of it. The separator is used only by the Shortcuts page,
     // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
-    // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again.
-    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-web-links'],
+    // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again. So do the two
+    // that check an API contract (DSI-1), which its page loads when it first opens.
+    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas'],
     esbuildOptions: {
       supported: { 'top-level-await': true },
       target: 'esnext',
@@ -115,6 +119,9 @@ export default defineConfig(({ command }): UserConfig => ({
     // web:serve; browsers reach it at http://localhost:5180 all the same
     host: process.env.NEXGILE_WEB_HOST || undefined,
     strictPort: true,
+    // Compiled while the server starts, with everything they import: the Specs area is more than a thousand modules, and
+    // the first page of a fresh server otherwise shows only "Loading…" for longer than a test waits
+    warmup: { clientFiles: ['./main.tsx', './specs/routes.tsx'] },
     proxy: {
       ...viteProxyEntries(process.env.NEXGILE_WEB_PLATFORM_URL ?? 'http://127.0.0.1:4100'),
       ...(command === 'serve' ? devRunnerProxyEntry(process.env.NEXGILE_WEB_DEV_RUNNER_URL ?? 'ws://127.0.0.1:9100') : {}),

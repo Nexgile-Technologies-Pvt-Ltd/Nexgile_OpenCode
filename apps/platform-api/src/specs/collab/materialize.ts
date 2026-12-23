@@ -9,20 +9,23 @@
  * `{ unchanged: true }` also runs when stored updates left the Markdown as it was (suggestion marks only: SPC-04 marks
  * vanished suggestions outdated and fills a writer's suggestion from its marks). A failing handler is logged and never
  * undoes the revision. Markdown over
- * SPECS_MAX_DOCUMENT_BYTES, or over 256 KB for a product or steering document (`documentByteLimit`, SPC-08), is not
+ * SPECS_MAX_DOCUMENT_BYTES, or over 256 KB for a product or steering document (`documentMaxBytes`, SPC-08), is not
  * written: the room refuses growing updates until the document is small again. A product or steering document whose
  * front matter changed also gets `specs.steering.front_matter_changed`, naming the fields, never their values.
  * The sources of its requirements follow their places in the same transaction (TRC-1, `source-rows.ts`), and so do the
- * links of its criteria to the rules of a feature (IMP-3, `rule-change-rows.ts`).
+ * links of its criteria to the rules of a feature (IMP-3, `rule-change-rows.ts`) and the demands its requirements answer
+ * (SCP-1, `demands/link-rows.ts`).
  * A room passes the last stored id it holds: when another instance stored a later update (or compacted past it),
  * nothing is written (`behind`) and the room reads what it misses first, so an older state never overwrites a newer
  * copy when two instances hold the document.
  */
-import type { OrgTx } from '@nexgile/db'
-import { documentByteLimit, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { asPlatform, type OrgTx } from '@nexgile/db'
+import { documentMaxBytes, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { frontMatterChanges, frontMatterOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import { followDemandLinksInTx } from '../demands/link-rows.ts'
+import { followScopeInTx } from '../scope/rows.ts'
 import { followRuleChangesInTx, hasLinkedCriteria } from '../rule-change-rows.ts'
 import { followSourcesInTx } from '../source-rows.ts'
 
@@ -57,12 +60,16 @@ export function offDocumentMaterialized(name: string): void {
   HANDLERS.delete(name)
 }
 
-/** Runs every handler for a new revision; a failure is logged (`specs.collab.materialize_handler_failed`) and the others still run. */
+/**
+ * Runs every handler for a new revision; a failure is logged (`specs.collab.materialize_handler_failed`) and the others still run.
+ * They keep things of the document for everybody (its links, its search index), so they read the whole project, also after a
+ * change by somebody who sees a part of it (SGN-7).
+ */
 export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logger): Promise<void> {
   for (const [name, { handle, unchanged }] of HANDLERS) {
     if (e.markdownChanged === false && !unchanged) continue
     try {
-      await handle(e)
+      await asPlatform(() => handle(e))
     } catch (err) {
       log.warn('A materialized-document handler failed', { event: 'specs.collab.materialize_handler_failed', handler: name, document_id: e.documentId, revision: e.revision, err })
     }
@@ -91,11 +98,13 @@ const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).
 
 /** Writes the Markdown of a document when it changed (one row lock, `for update`), in the caller's transaction. */
 export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: MaterializeInput): Promise<MaterializeOutcome> {
-  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null }>`
+  const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null }>`
     select project_id as "projectId", spec_id as "specId", kind, markdown_sha256 as sha, revision::text as revision, size_bytes as size, deleted_at is not null as deleted,
            case when kind in ('product', 'steering') then markdown end as previous,
            (select d.markdown where exists (select 1 from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null)) as sourced,
-           (select d.markdown where d.kind in ('requirements', 'bugfix') and exists (select 1 from spec_rule_changes c where c.org_id = d.org_id and c.spec_id = d.spec_id)) as linked
+           (select d.markdown where d.kind in ('requirements', 'bugfix') and exists (select 1 from spec_rule_changes c where c.org_id = d.org_id and c.spec_id = d.spec_id)) as linked,
+           (select d.markdown where exists (select 1 from demand_requirements r where r.org_id = d.org_id and r.document_id = d.id and r.status <> 'declined')) as demanded,
+           (select d.markdown where d.kind = 'requirements' and exists (select 1 from requirement_scope r where r.org_id = d.org_id and r.document_id = d.id)) as scoped
     from spec_documents d where id = ${input.documentId} and org_id = ${tx.orgId} for update`
   if (!row || row.deleted) return { status: 'gone' }
   const current = Number(row.revision)
@@ -111,7 +120,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     return { status: 'unchanged', revision: current, event: { orgId: tx.orgId, projectId: row.projectId, specId: row.specId, documentId: input.documentId, kind: row.kind, revision: current, markdownChanged: false } }
   }
   const size = Buffer.byteLength(input.markdown)
-  const maxBytes = Math.min(input.maxBytes, documentByteLimit(row.kind))
+  const maxBytes = documentMaxBytes(row.kind, input.maxBytes)
   if (size > maxBytes) return { status: 'too_large', revision: current, sizeBytes: size, maxBytes }
   const [updated] = await tx.named('specs.collab.materialize.write')<{ revision: string }>`
     update spec_documents set markdown = ${input.markdown}, markdown_sha256 = ${sha}, size_bytes = ${size}, revision = revision + 1, updated_at = now()
@@ -120,6 +129,9 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
   const revision = Number(updated?.revision ?? current + 1)
   if (row.sourced !== null) await followSourcesInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.sourced, markdown: input.markdown })
   if (row.linked !== null && row.specId && hasLinkedCriteria(row.kind)) await followRuleChangesInTx(tx, { specId: row.specId, kind: row.kind, previous: row.linked, markdown: input.markdown })
+  const who = { source: input.actorUserId ? ('person' as const) : ('system' as const), actorUserId: input.actorUserId }
+  if (row.scoped !== null) await followScopeInTx(tx, { documentId: input.documentId, kind: row.kind, previous: row.scoped, markdown: input.markdown })
+  if (row.demanded !== null) await followDemandLinksInTx(tx, ctx, who, { documentId: input.documentId, kind: row.kind, previous: row.demanded, markdown: input.markdown })
   await recordSpecsEvent(tx, ctx, {
     projectId: row.projectId,
     verb: 'specs.document.changed',

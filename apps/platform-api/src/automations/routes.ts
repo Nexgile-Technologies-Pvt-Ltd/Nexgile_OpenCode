@@ -17,6 +17,9 @@
  * `Idempotency-Key`, the kill switch) and the update to an entry's newer version (`automations.manage`) are edits, 60
  * an hour per person (recommended.ts). Every automation answer says which entry it was added from
  * (`deps.recommendedAutomations`).
+ *
+ * RPO-13: the offer of the code drift check is `automations.read` (120 a minute); Turn on (an `Idempotency-Key`) and Not
+ * now are `automations.manage` edits (code-drift-offer.ts).
  */
 import type { SPECS_AUTOMATIONS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -27,13 +30,15 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
-import { traceProject } from '../specs/http.ts'
+import { actorOf, OWN_AUDIT, specsContext, traceProject } from '../specs/http.ts'
+import { connectedPushPaths } from '../specs/repo-sync/push-files.ts'
 import { dbMcpStore } from '../mcp/store.ts'
 import { runApprovedCall } from '../mcp/approved-call.ts'
 import { enqueueLookNow } from './actions/queue.ts'
 import { stopReason } from './actions/run.ts'
 import { automationProjectResource, automationResource, automationRunResource, projectRoleOf, roleMayUseRiskySettings, automationActionsOf } from './authz.ts'
 import { approveCall, mayDecide, pendingCallsJson, rejectCall, runCalls, type DecideEnv } from './pending-calls.ts'
+import { codeDriftOffer, hideCodeDriftOffer, turnOnCodeDrift } from './code-drift-offer.ts'
 import { addRecommended, listRecommended, updateRecommended } from './recommended.ts'
 import {
   acceptRunAs,
@@ -71,6 +76,7 @@ export function automationsEnvOf(deps: AppDeps, meta?: AutomationsEnv['meta']): 
     featureEnabled: (orgId) => deps.flags.isEnabled('specs.automations', { orgId }),
     flagEnabled: (key, orgId) => deps.flags.isEnabled(key as FlagKey, { orgId }),
     specsLimits: deps.config.specs,
+    pushedPaths: (orgId, push) => connectedPushPaths(deps, orgId, push),
     metrics: {
       runs: deps.metrics.automationRuns,
       skips: deps.metrics.automationSkips,
@@ -284,6 +290,38 @@ export function automationHandlers(deps: AppDeps): Handlers<typeof SPECS_AUTOMAT
         const row = await updateRecommended(orgScope(ctx).tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.automationId, body)
         traceProject(ctx, row.projectId)
         return answer(ctx, row)
+      },
+    },
+
+    'specs.automations.codeDriftOffer': {
+      authz: { action: 'automations.read', orgFrom: 'params.orgId', resource: automationProjectResource },
+      rateLimit: AUTOMATION_READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        return codeDriftOffer(orgScope(ctx).tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId)
+      },
+    },
+
+    'specs.automations.turnOnCodeDrift': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationProjectResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: AUTOMATIONS_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        return turnOnCodeDrift(orgScope(ctx).tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId)
+      },
+    },
+
+    'specs.automations.hideCodeDriftOffer': {
+      authz: { action: 'automations.manage', orgFrom: 'params.orgId', resource: automationProjectResource },
+      rateLimit: AUTOMATION_EDITS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params }) {
+        traceProject(ctx, params.projectId)
+        const { tx } = orgScope(ctx)
+        await hideCodeDriftOffer(tx, deps, specsContext(deps, ctx), actorOf(ctx), params.projectId)
+        return codeDriftOffer(tx, envOf(deps, ctx), deps.recommendedAutomations, personOf(ctx), params.projectId)
       },
     },
 

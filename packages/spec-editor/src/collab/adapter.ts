@@ -22,9 +22,12 @@ import {
 } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
-import type { SpecDocumentKind } from '../kinds.ts'
+import { kindIsSource, type SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
 import { SpecSerializeError } from '../serialize.ts'
+import { lineChanges, writeSourceText } from '../source-text.ts'
+import { N, NODE_ATTRS } from '../nodes.ts'
+import { decideSuggestion, suggestionsIn } from '../suggestions.ts'
 
 /** The `Y.XmlFragment` that holds the document: passed to the converters (default `'prosemirror'`) and to `Collaboration.configure({ field })` (default `'default'`). */
 export const SPEC_COLLAB_FIELD = 'doc'
@@ -80,6 +83,8 @@ export interface CollabDocAdapter {
   edit(doc: CollabDoc, kind: SpecDocumentKind, change: (tr: Transaction) => void, origin: unknown): void
   /** An anchor for the range between two ProseMirror positions. */
   anchorAt(doc: CollabDoc, kind: SpecDocumentKind, from: number, to: number): SpecAnchor
+  /** `anchorAt` of each range, reading the document once (SGN-3.3: the comments of a returned Word file). */
+  anchorsAt(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): SpecAnchor[]
   /**
    * Relative positions first, then the unique quote (with its prefix and suffix, or, when they
    * changed, the one occurrence of the quoted text that keeps most of them); null when the text is gone.
@@ -220,6 +225,43 @@ function keepUnchanged(current: ProseMirrorNode, next: ProseMirrorNode): ProseMi
     } else children.push(b[j]!)
   }
   return next.type.create(next.attrs, Fragment.fromArray(children), next.marks)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// applyMarkdown of a contract (DSI-1): the lines that differ, in the one text it is
+
+/**
+ * Makes `next` of a contract's document by changing only the lines that differ, so comments on the other lines keep
+ * their places. Pending suggestions go first, as they do in a Markdown block that is written over: their text is not
+ * in the file the new text was made from.
+ */
+function applySource(doc: CollabDoc, current: ProseMirrorNode, next: ProseMirrorNode, meta: ReturnType<typeof readDoc>['meta'], origin: unknown): void {
+  const wanted = next.firstChild!
+  const pending = [...suggestionsIn(current).keys()]
+  if (pending.length === 0 && writeSourceText(current.toJSON() as JSONContent) === writeSourceText(next.toJSON() as JSONContent)) return
+  doc.transact(() => {
+    if (pending.length > 0) {
+      const tr = EditorState.create({ schema: current.type.schema, doc: current }).tr
+      for (const id of pending) decideSuggestion(tr, id, 'reject')
+      updateYFragment(doc, fragmentOf(doc), tr.doc, meta)
+    }
+    const element = fragmentOf(doc).get(0)
+    const text = element instanceof Y.XmlElement && element.length === 1 ? element.get(0) : null
+    // an empty contract has no text to change yet
+    if (!(element instanceof Y.XmlElement) || !(text instanceof Y.XmlText)) {
+      updateYFragment(doc, fragmentOf(doc), next, readDoc(doc, 'contract').meta)
+      return
+    }
+    for (const change of lineChanges((text.toDelta() as Array<{ insert: string }>).map((part) => part.insert).join(''), wanted.textContent)) {
+      if (change.remove > 0) text.delete(change.at, change.remove)
+      if (change.insert !== '') text.insert(change.at, change.insert)
+    }
+    for (const name of Object.keys(NODE_ATTRS[N.specSource]!)) {
+      const value = wanted.attrs[name] as string | boolean | null
+      if (value === null) element.removeAttribute(name)
+      else if (element.getAttribute(name) !== (value as never)) element.setAttribute(name, value as never)
+    }
+  }, origin)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -683,6 +725,31 @@ function resolveAll(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArr
   })
 }
 
+/** `anchorAt` of each range, reading the document and its text once. */
+function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): SpecAnchor[] {
+  const fragment = fragmentOf(doc)
+  const { doc: pm, mapping } = readDoc(doc, kind)
+  const t = docText(pm)
+  return ranges.map(({ from, to }) => {
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > pm.content.size) throw new RangeError(`no range ${from}..${to} in a document of size ${pm.content.size}`)
+    const first = indexAt(t, from)
+    // The line ending after the last block of the range is not in it.
+    let after = indexAt(t, to)
+    while (after > first && t.pos[after - 1] === -1) after--
+    const quote = {
+      exact: t.text.slice(first, after),
+      prefix: t.text.slice(Math.max(0, first - SPEC_QUOTE_LIMITS.prefix), first),
+      suffix: t.text.slice(after, after + SPEC_QUOTE_LIMITS.suffix),
+    }
+    checkQuote(quote)
+    return {
+      start: Y.relativePositionToJSON(startPosition(pm, fragment, mapping, from, to)),
+      end: Y.relativePositionToJSON(absolutePositionToRelativePosition(to, fragment, mapping)),
+      quote,
+    }
+  })
+}
+
 export const yjsAdapter: CollabDocAdapter = {
   createDoc() {
     return new Y.Doc()
@@ -707,6 +774,10 @@ export const yjsAdapter: CollabDocAdapter = {
     const fragment = fragmentOf(doc)
     const { doc: current, meta } = readDoc(doc, kind)
     const next = schema.nodeFromJSON(parseSpecMarkdown(markdown, kind).doc)
+    if (kindIsSource(kind)) {
+      applySource(doc, current, next, meta, origin)
+      return
+    }
     const merged = keepUnchanged(current, next)
     if (merged === current) return
     doc.transact(() => updateYFragment(doc, fragment, merged, meta), origin)
@@ -737,25 +808,11 @@ export const yjsAdapter: CollabDocAdapter = {
   },
 
   anchorAt(doc, kind, from, to) {
-    const fragment = fragmentOf(doc)
-    const { doc: pm, mapping } = readDoc(doc, kind)
-    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > pm.content.size) throw new RangeError(`no range ${from}..${to} in a document of size ${pm.content.size}`)
-    const t = docText(pm)
-    const first = indexAt(t, from)
-    // The line ending after the last block of the range is not in it.
-    let after = indexAt(t, to)
-    while (after > first && t.pos[after - 1] === -1) after--
-    const quote = {
-      exact: t.text.slice(first, after),
-      prefix: t.text.slice(Math.max(0, first - SPEC_QUOTE_LIMITS.prefix), first),
-      suffix: t.text.slice(after, after + SPEC_QUOTE_LIMITS.suffix),
-    }
-    checkQuote(quote)
-    return {
-      start: Y.relativePositionToJSON(startPosition(pm, fragment, mapping, from, to)),
-      end: Y.relativePositionToJSON(absolutePositionToRelativePosition(to, fragment, mapping)),
-      quote,
-    }
+    return anchorAll(doc, kind, [{ from, to }])[0]!
+  },
+
+  anchorsAt(doc, kind, ranges) {
+    return anchorAll(doc, kind, ranges)
   },
 
   resolveAnchor(doc, kind, anchor) {

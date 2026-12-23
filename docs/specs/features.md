@@ -21,6 +21,12 @@ features: at 200 the page says so and New feature is off until one is deleted. T
 others (another tab, another person) without a reload: a new, renamed, moved or deleted feature shows within a
 second or two.
 
+**What changed?** above the tree compares the code of every feature with the code its rules were read from, and has the
+agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Second look** in a feature's
+Rules tab has its code read once more and compares the rules: [second-look.md](second-look.md).
+agent read only what does something else now: [feature-rechecks.md](feature-rechecks.md). **Compare with another system** finds the
+same capability in other projects, and where its rules differ: [compare-systems.md](compare-systems.md).
+
 **New feature** asks for a title and a name. The name follows the title (lower-case letters, digits and dashes) until
 you change it, and the dialog shows the file it becomes. A title in a script without Latin letters, such as "支払い",
 gives no name: type one. A name another feature of the project has, or had until it was deleted in the last 30 days,
@@ -142,7 +148,9 @@ still recorded, so the spec shows as finished with its date either way.
 
 Every list item and every paragraph under **Requirements** and under **Behaviour and rules** is a rule of the feature
 (table rows, code, quotes, pictures and lines of guidance in italics are not). While specs are in work, a
-feature document says what holds today, and some of its rules are about to change. A rule keeps today's words until the
+feature document says what holds today, and some of its rules are about to change. A rule can have an id
+(`REQ-BIL-014`), name the lines of code it comes from, and say whether it was read in the code, concluded by the agent or
+confirmed by a person: [rule-evidence.md](rule-evidence.md). A rule keeps today's words until the
 spec that changes it is finished and a person accepted the feature's update, and it says that it will change.
 
 ### Which criterion changes which rule
@@ -188,6 +196,8 @@ Nobody sets a state. It is worked out from the spec each time it is read:
 
 - When people linked criteria to rules, the finished spec's update changes only those rules and adds the new ones: a line
   of the two sections that nobody linked keeps its words, whatever the agent answered.
+- A rule that stays keeps its id, and with it the code it rests on, whatever the agent made of the line. A rule that the
+  spec replaces makes room for one with a new id.
 - A rejected suggestion leaves today's words and the mark. Someone who writes the new words by hand later makes them live
   just the same.
 - Two specs can change one rule. Both are shown; the first to finish gives the rule its words, and the other still
@@ -217,6 +227,8 @@ resolve). A file with no feature of its name becomes a new feature, titled by it
 has none). Files in a folder under `.nexgile/features/`, and files that are not `.md`, are left alone. A file name the
 name rule refuses is `invalid_name`, a file over 256 KB is `too_large`, and a new feature whose name a feature deleted
 in the last 30 days still holds is `name_reserved`.
+
+What the rules rest on goes into `.nexgile/features/sources.json` beside them ([repository.md](repository.md#sources)).
 
 Once a feature has been exported, its name is its file name in the repository: Rename then changes its title only, and
 a new name is refused.

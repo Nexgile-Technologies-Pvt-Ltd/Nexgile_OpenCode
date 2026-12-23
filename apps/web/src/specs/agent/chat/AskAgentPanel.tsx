@@ -36,6 +36,8 @@
  * GRN-7: **Plan first** beside the question box's buttons: while it is checked, each question makes the agent read only,
  * offer options and ask which one to carry out (a question sent so is marked "Plan first"); picking an option on its
  * card lets the next answer write. Remembered per chat (store.ts). Hidden while `specs.agent_plan_first` is off.
+ * RPO-13: under the answer in which a recovery run ended, the offer to keep its documents in step with the code
+ * (`automations/DriftOffer.tsx`), while no automation does; read again each time an answer ends.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -48,12 +50,16 @@ import { MentionPickerDialog, type MentionPerson } from '../../design-docs/Menti
 import { startsMention } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
+import { KeepQuestions } from '../../open-points/KeepQuestions'
 import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
+import { STATUS_KEYS } from '../../items/model'
 import { automationRunPath, workItemPath } from '../../paths'
 import { announceThreadJump } from '../../search/jump'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
+import { driftCardAnswer, useDriftOffer } from '../../automations/drift-offer'
+import { DriftOfferCard } from '../../automations/DriftOffer'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { AgentChangesBox } from './AgentChangesBox'
 import { AnswerMarkdown } from './AnswerMarkdown'
@@ -70,6 +76,9 @@ import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
+import { codeReadKey, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
+import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
+import { KnowledgeRead } from './KnowledgeRead'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
@@ -83,6 +92,8 @@ export const CHAT_PANEL_ID = 'agent-chat'
 
 export interface AskAgentViewProps {
   state: ChatState
+  /** SGN-7: the person asks about a part of the project, without its code. */
+  part?: boolean
   place: ChatPlace | null
   locale: string
   /** The chat's id waiting for the person to confirm Delete chat. */
@@ -108,6 +119,10 @@ export interface AskAgentViewProps {
   chip?: ReactNode
   /** EDT-1.2: the open chat's Agent changes box, above the chip and the question box. */
   changes?: ReactNode
+  /** REG-4: the open chat's questions that nobody answered, to keep as assumptions, above the question box. */
+  keepQuestions?: ReactNode
+  /** RPO-13: a card for the end of one answer, by the answer's id. */
+  answerCard?: { messageId: string; card: ReactNode } | null
   /**
    * AGT-2.4: a link of an answer to a document (what it changed, a document it created) was followed; they move within
    * the app, and the drawer closes where it lies over the page, as for the box's links.
@@ -145,6 +160,9 @@ export interface AskAgentViewProps {
   /** AGT-7: the Model picker's list and what it shows; absent while choosing a model is off. */
   models?: ModelOffer | null
   onChooseModel?(choice: AgentChatModelChoice | null): void
+  /** RPO-5.1: which of the project's repositories the agent reads, as the line above the question box says. */
+  code?: CodeRepositoriesState
+  onRetryCode?(): void
   /** AGT-9: the kill switch's answer: on, a question may be queued or steered while an answer streams. */
   queueOn?: boolean
   /** AGT-9: Remove on a message that waits for the answer, or one that could not start. */
@@ -315,12 +333,19 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
   return (
     <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-items="">
       {proposal.items.map((item, i) => {
-        const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope)
+        const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope) || Boolean(item.blockedReason)
         // GRN-1.3: who the person chose to take it
         const assignee = item.assignee && (
           <span className="text-foreground/70" data-proposal-assignee={item.assignee.id}>
             {' '}
             {t('specs.agent.chat.proposal.assignee', { name: item.assignee.name })}
+          </span>
+        )
+        // JSY-1.2: the state it starts in, for work that is under way already
+        const status = item.status && (
+          <span className="text-foreground/70" data-proposal-item-status={item.status}>
+            {' '}
+            {t('specs.agent.chat.proposal.itemStatus', { status: t(STATUS_KEYS[item.status]) })}
           </span>
         )
         const host = item.link ? externalUrlHost(item.link.url) : null
@@ -350,7 +375,14 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 <summary className="cursor-pointer break-words">
                   {item.title}
                   {assignee}
+                  {status}
                 </summary>
+                {item.blockedReason && (
+                  <div className="mt-1" data-proposal-item-blocked="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemBlocked')}</p>
+                    <p className="break-words">{item.blockedReason}</p>
+                  </div>
+                )}
                 {item.purpose && (
                   <div className="mt-1" data-proposal-item-purpose="">
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemPurpose')}</p>
@@ -380,6 +412,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
               <>
                 {item.title}
                 {assignee}
+                {status}
               </>
             )}
             {ticket}
@@ -508,6 +541,64 @@ function ProposedFeedbackChange({ proposal, applied }: { proposal: FeedbackPropo
   )
 }
 
+type ContractProposal = Extract<AgentChatProposal, { kind: 'contract' }>
+
+/** The routes listed at once; the rest open below them. */
+const CONTRACT_ROUTES_SHOWN = 12
+
+/** DSI-1: the routes of a proposed API contract with the requirements each is for, and the file's text. */
+function ProposedContract({ proposal, applied }: { proposal: ContractProposal; applied: boolean }) {
+  const { t } = useTranslation()
+  const shown = proposal.routes.slice(0, CONTRACT_ROUTES_SHOWN)
+  const rest = proposal.routes.slice(CONTRACT_ROUTES_SHOWN)
+  const uncovered = proposal.routes.filter((r) => r.requirements.length === 0).length
+  const row = (r: ContractProposal['routes'][number]) => (
+    <li key={r.route} className="min-w-0 break-words" data-proposal-route={r.route}>
+      <code className="font-mono">{r.route}</code>{' '}
+      <span className={r.requirements.length > 0 ? 'text-foreground/70' : 'text-foreground'} data-proposal-route-requirements={r.requirements.join(' ')}>
+        {r.requirements.length > 0 ? t('specs.agent.chat.proposal.contractFor', { ids: r.requirements.join(', ') }) : t('specs.agent.chat.proposal.contractForNone')}
+      </span>
+    </li>
+  )
+  return (
+    <>
+      {proposal.routes.length > 0 && (
+        <>
+          <p className="text-label-sm" data-proposal-route-count={proposal.routeCount}>
+            {t('specs.agent.chat.proposal.contractRoutes', { count: proposal.routeCount })}
+            {uncovered > 0 && <> {t('specs.agent.chat.proposal.contractUncovered', { count: uncovered })}</>}
+          </p>
+          <ul className="flex min-w-0 flex-col gap-0.5 text-label-sm" data-proposal-routes="">
+            {shown.map(row)}
+          </ul>
+          {rest.length > 0 && (
+            <details className="text-label-sm">
+              <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.contractMoreRoutes', { count: rest.length })}</summary>
+              <ul className="flex min-w-0 flex-col gap-0.5">{rest.map(row)}</ul>
+            </details>
+          )}
+          {proposal.routeCount > proposal.routes.length && (
+            <p className="text-label-sm text-foreground/70">{t('specs.agent.chat.proposal.contractRoutesCut', { count: proposal.routeCount - proposal.routes.length })}</p>
+          )}
+        </>
+      )}
+      {proposal.text !== null && !applied && (
+        <details className="text-label-sm" data-proposal-text="">
+          <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
+          <pre dir="ltr" tabIndex={0} className="mt-1 max-h-60 overflow-auto whitespace-pre rounded bg-foreground/[0.04] p-1.5 font-mono">
+            {proposal.text}
+          </pre>
+        </details>
+      )}
+      {!applied && (
+        <p className="text-label-sm text-foreground/70" data-proposal-note="">
+          {t(proposal.repository ? 'specs.agent.chat.proposal.contractNoteRepository' : 'specs.agent.chat.proposal.contractNote')}
+        </p>
+      )}
+    </>
+  )
+}
+
 function ProposalCard({
   message,
   proposal,
@@ -557,6 +648,7 @@ function ProposalCard({
         </p>
       )}
       {proposal.kind === 'feedback' && <ProposedFeedbackChange proposal={proposal} applied={applied !== null} />}
+      {proposal.kind === 'contract' && <ProposedContract proposal={proposal} applied={applied !== null} />}
       {proposal.kind === 'test_cases' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
           {proposal.update
@@ -752,9 +844,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(note)}
         </p>
       )}
+      <AnswerCode message={message} locale={props.locale} />
+      <KnowledgeRead message={message} place={props.place} />
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-not-read={message.repositoriesNotRead.map(r => r.fullName).join(',')}>
-          {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: message.repositoriesNotRead.map(r => r.fullName).join(', ') })}
+          {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: namesInSentence(message.repositoriesNotRead.map(r => r.fullName), t, props.locale) })}
           {message.repositoriesNotRead.some(r => r.reason === 'not_linked') && (
             <>
               {' '}
@@ -792,6 +886,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {...(props.onFollow ? { onFollow: props.onFollow } : {})}
         />
       ))}
+      {!streaming && props.answerCard?.messageId === message.id && props.answerCard.card}
       {message.questions && message.questions.length > 0 && !streaming && (
         <QuestionsCard
           message={message}
@@ -909,7 +1004,7 @@ export function AskAgentView(props: AskAgentViewProps) {
           <h2 id={headingId} className={split ? 'text-xl font-semibold tracking-tight' : 'sr-only'}>
             {t('specs.agent.chat.title')}
           </h2>
-          <p className={`text-label-sm text-muted-foreground ${split ? 'mt-1' : 'leading-relaxed'}`}>{t('specs.agent.chat.intro')}</p>
+          <p className={`text-label-sm text-muted-foreground ${split ? 'mt-1' : 'leading-relaxed'}`}>{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
         </div>
       </header>
       {split ? (
@@ -1049,6 +1144,9 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       <p className="sr-only" aria-live="polite" data-chat-queue-live="">
         {queueWords(state.messages, t)}
       </p>
+      <p className="sr-only" aria-live="polite" data-chat-code-live="">
+        {openingLiveWords(state.messages, t)}
+      </p>
       {streaming && (
         <div className="flex items-center gap-2" data-chat-streaming="">
           <span className="text-label-sm text-foreground/70">{t('specs.agent.chat.answering')}</span>
@@ -1058,6 +1156,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         </div>
       )}
       {props.changes}
+      {!props.setup && props.code && <CodeRepositoriesLine state={props.code} locale={props.locale} onRetry={props.onRetryCode} />}
+      {props.keepQuestions}
       {!props.setup && props.chip}
       {!props.setup && (
         <form
@@ -1191,6 +1291,8 @@ function useChatState(store: ChatStore): ChatState {
 
 export interface AskAgentProps {
   store: ChatStore
+  /** SGN-7: the person has a role on a part of the project only: its skills and its code are not offered. */
+  part?: boolean
   place: ChatPlace | null
   onCiteHere?: AskAgentViewProps['onCiteHere']
   /** ACC-2: the project whose agent's readiness decides between the question box and the setup card. */
@@ -1339,7 +1441,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models, part = false }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   // AGT-5: answers that end while this view shows the chat are read
@@ -1423,7 +1525,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       if (caret !== null) el.setSelectionRange(caret, caret)
     }, 0)
   }
-  const offer = useSkillOffer(skills)
+  const offer = useSkillOffer(part ? undefined : skills)
   // a send refused because its skill is gone: the menu reads the list again at once instead of after a minute
   const skillGone = state.problem?.key === 'specs.agent.chat.errors.skillGone'
   const loadSkills = offer?.load
@@ -1461,6 +1563,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     if (modelRefused) loadModels?.({ force: true })
   }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
+  // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
+  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages))
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(
@@ -1475,6 +1579,18 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     changes && state.chatId !== null ? (
       <AgentChangesBox key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
     ) : null
+  // REG-4: questions of this chat's cards that nobody answered can be kept as assumptions, by people who may comment
+  const keepQuestions =
+    changes && state.chatId !== null && share?.canShare && !state.messages.some((m) => m.status === 'streaming') ? (
+      <KeepQuestions key={`keep ${state.chatId}`} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} messages={state.messages} place={place} />
+    ) : null
+  // RPO-13: the offer under the answer that ended a recovery run, read again when an answer ends
+  const drift = useDriftOffer(part ? null : (pick ?? null), state.messages.findLast((m) => m.role === 'agent' && m.status !== 'streaming')?.id)
+  const driftAnswer = driftCardAnswer(drift.state)
+  const answerCard =
+    driftAnswer && drift.store && place
+      ? { messageId: driftAnswer, card: <DriftOfferCard state={drift.state} store={drift.store} orgSlug={place.orgSlug} projectKey={place.projectKey} {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})} /> }
+      : null
   return (
     <>
       {picking && pick && (
@@ -1546,6 +1662,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
       )}
       <AskAgentView
         state={state}
+        part={part}
         place={place}
         locale={i18n.language}
         confirmingDelete={confirmingDelete}
@@ -1578,7 +1695,11 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         setup={setup}
         setupDone={setupDone}
         chip={chip}
+        code={code.state}
+        onRetryCode={() => void code.refresh?.()}
         changes={box}
+        keepQuestions={keepQuestions}
+        answerCard={answerCard}
         {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}
         questionRef={boxRef}
         {...(layout ? { layout } : {})}

@@ -14,12 +14,35 @@ export interface Tx {
   fragment: FragmentTag
 }
 
+/**
+ * Whose files a transaction sees among the copies of a document system (SRC-6, the policy `source_readers`): a person's
+ * (who may open them there), `nobody`'s, or every one, for the platform's own work on them. A file that everybody in its
+ * place may read is seen by all three.
+ */
+export type FileReader = { userId: string } | 'nobody' | 'platform'
+
 export interface OrgTx extends Tx {
   readonly orgId: string
+  /** The guest this transaction reads as (`withGuest`); absent in an organisation's own transaction. */
+  readonly guestUserId?: string
+  /** Whose files this transaction sees now. */
+  readonly fileReader: FileReader
+  /**
+   * Runs `fn` seeing another reader's files, then the ones of before again. A transaction for which `nobody` was named, and
+   * what runs inside `readFilesAs('nobody')`, sees no person's files, whichever person is named. One after the other: a query that runs beside
+   * `fn` in the same transaction sees the same files as `fn`. `platform` is for work on files whose names, texts and
+   * numbers reach nobody (the list in `scripts/__tests__/knowledge-file-readers.test.ts`).
+   */
+  readFilesAs<T>(reader: FileReader, fn: () => Promise<T>): Promise<T>
+  /**
+   * SGN-7: the person this transaction reads for, where the code is made for people who have a role on a part of a project only.
+   * Without it such a person has no role on the project (`OrgTxOptions.areas`, `asReader`).
+   */
+  readonly areasOf?: string
 }
 
 /** Cross-organisation tasks. Extended only by code review, with a line in SYSTEM_DB_USES.md (step 6 of PLT-02). */
-export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'migrations', 'idempotency', 'audit.seal', 'audit.verify', 'audit.anchor', 'audit.retention', 'keys.signing', 'keys.master', 'git.installation.attach', 'git.sync', 'settings.write', 'runner.auth', 'storage.demo', 'flags', 'beta', 'legal.subprocessor_list', 'backups.snapshots', 'storage.sweep', 'storage.usage', 'storage.purge', 'email.send', 'usage.meter', 'plans', 'runners.capacity', 'auth.api_token_lookup', 'api_tokens.sweep', 'api_tokens.dev_script', 'suspension', 'abuse.detect', 'abuse.list', 'billing.webhook', 'billing.sweep', 'file_transfers.sweep', 'source_sign_in.lookup', 'source_sign_ins.sweep', 'notifications.dev_script', 'sso.domains', 'sso.routing', 'sso.sessions', 'sso.cleanup', 'sso.saml_replay', 'sso.certificates', 'privacy.deletion', 'privacy.retention', 'oauth.clients', 'oauth.verify', 'launch.status', 'specs.work_items.count', 'specs.pr_sync.reconcile', 'specs.work_items.seed', 'knowledge.chunks.count', 'knowledge.rollback', 'knowledge.reconvert', 'knowledge.sync', 'specs.search.verify', 'specs.search.count', 'specs.search.reindex', 'search.languages', 'specs.skills.seed', 'specs.sources.from_notes', 'specs.approvals.remind', 'specs.theme_cases.due', 'specs.standards.sweep', 'db.server_stats', 'knowledge.personal_data', 'knowledge.embed', 'specs.urgent_fixes'] as const
+export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'migrations', 'idempotency', 'audit.seal', 'audit.verify', 'audit.anchor', 'audit.retention', 'keys.signing', 'keys.master', 'git.installation.attach', 'git.sync', 'settings.write', 'runner.auth', 'storage.demo', 'flags', 'beta', 'legal.subprocessor_list', 'backups.snapshots', 'storage.sweep', 'storage.usage', 'storage.purge', 'email.send', 'usage.meter', 'plans', 'runners.capacity', 'auth.api_token_lookup', 'api_tokens.sweep', 'api_tokens.dev_script', 'suspension', 'abuse.detect', 'abuse.list', 'billing.webhook', 'billing.sweep', 'file_transfers.sweep', 'source_sign_in.lookup', 'source_sign_ins.sweep', 'notifications.dev_script', 'sso.domains', 'sso.routing', 'sso.sessions', 'sso.cleanup', 'sso.saml_replay', 'sso.certificates', 'privacy.deletion', 'privacy.retention', 'oauth.clients', 'oauth.verify', 'launch.status', 'specs.work_items.count', 'specs.pr_sync.reconcile', 'specs.work_items.seed', 'knowledge.chunks.count', 'knowledge.rollback', 'knowledge.reconvert', 'knowledge.sync', 'specs.search.verify', 'specs.search.count', 'specs.search.reindex', 'search.languages', 'specs.skills.seed', 'specs.sources.from_notes', 'specs.approvals.remind', 'specs.theme_cases.due', 'specs.new_code', 'specs.standards.sweep', 'db.server_stats', 'knowledge.personal_data', 'knowledge.embed', 'specs.open_points.due', 'specs.closing.due', 'specs.rule_checks', 'specs.source_questions', 'specs.urgent_fixes', 'specs.code_owners', 'specs.project_requests', 'guests.lookup', 'guests.expire', 'knowledge.recognise_due', 'trackers.due', 'trackers.send_due', 'specs.figma_due', 'specs.publications_due', 'knowledge.compare', 'knowledge.states', 'knowledge.validity', 'knowledge.source_changed', 'knowledge.removals', 'specs.controls', 'knowledge.readers'] as const
 export type SystemTask = (typeof SYSTEM_TASKS)[number]
 
 /** A LISTEN/NOTIFY channel; each user names its own (PLT-12, SPC-02). */
@@ -31,14 +54,37 @@ export interface TxOptions {
   name?: string
 }
 
+export interface OrgTxOptions extends TxOptions {
+  /** Sets `app.user_id`: the person the transaction is for; left out for a job of the platform. */
+  userId?: string
+  /**
+   * A service token acts, not the person `userId` who made it: `app.service_token` is set, and what is for named people
+   * alone is hidden, whoever made the token (SCP-2, migration 0257_contract_scope.sql).
+   */
+  isServiceToken?: boolean
+  /** Whose files it sees (SRC-6); without it those of `userId`. */
+  files?: FileReader
+  /** With `userId`: what runs is made for people who have a role on a part of a project only (`OrgTx.areasOf`). */
+  areas?: boolean
+}
+
 export interface ListenOptions {
   /** Called on every (re)subscription. Notifications are hints: re-read the database here after a reconnect. */
   onListen?(): void
 }
 
 export interface Db {
-  /** Runs fn in a transaction with `app.org_id` set; every tenant query goes through this. */
-  withOrg<T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, opts?: TxOptions & { userId?: string }): Promise<T>
+  /**
+   * Runs fn in a transaction with `app.org_id` set; every tenant query goes through this. `files`: whose files it sees
+   * (`FileReader`); without it those of `userId`, and `nobody`'s without that.
+   */
+  withOrg<T>(orgId: string, fn: (tx: OrgTx) => Promise<T>, opts?: OrgTxOptions): Promise<T>
+  /**
+   * Runs fn as a guest of an organisation (SGN-2, docs/adr/0025-guests.md): `app.guest_org_id` and `app.guest_user_id`
+   * are set and `app.org_id` is not, so row-level security shows the documents given to that guest and what belongs to
+   * them, and nothing else of any table. It reads only: no policy lets a guest write.
+   */
+  withGuest<T>(orgId: string, userId: string, fn: (tx: OrgTx) => Promise<T>, opts?: TxOptions): Promise<T>
   /** Runs fn with only `app.user_id` set: queries across a person's own organisations (memberships, sessions). */
   withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>, opts?: TxOptions): Promise<T>
   /** Cross-organisation access for named system tasks only (webhook routing, reconciler, retention). */

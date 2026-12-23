@@ -36,6 +36,48 @@ the search and read tools instead: an error would teach the model to stop using 
 says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold
 secrets, are left out of every answer.
 
+A question about why code is as it is has a tool of its own, [`code_history`](code-history.md). It also shows the notes that
+the engine finds in comments, which these four tools do not.
+
+### Uses, for people
+
+A project's people ask the same graph what uses a table, a column or a routine (DBR-4). `packages/code-graph/host/uses.cjs`
+answers with data instead of text: each piece of code with its kind (`procedure`, `step`), file and line, how it uses the
+thing (`writes`, `reads`, `calls`, `runs`, or `uses` for any other mention), through how many steps and what, and whether
+it is in a test. It finds at most 5,000 and lists 200 at a time. A name that several things have answers with those things,
+to choose one. No source is in an answer, and the files that are hidden from the agent are left out here too: nothing is
+followed through them.
+
+In the cloud platform-api asks the runner of the project's agent (`codeGraph:uses`), so the machine must run: a question
+never wakes it, `POST …/code-uses/start` does. Anyone with a role on the project may ask, 30 times a minute. In the web app
+that is the project's **Uses in the code** page, a link to it on the Design page, and **Uses of** a routine beside a rule's lines
+of code and on a component's page ([code-uses.md](../specs/code-uses.md)). All of it is hidden while `cloud.code_graph` is off.
+
+**What a change reaches.** The impact report of a spec (IMP-1) asks once for everything the change starts from in a
+repository (`codeGraph:reach`, `packages/code-graph/host/reach.cjs`): up to 200 names, line ranges and whole files. Lines stand
+for the routine they are in, or for what they declare. The answer has each piece of code once, by its shortest way from any
+start: code and tests up to 3 steps away, routes and jobs up to 5, because they are at the end of a chain. Each has a digest
+of its own lines, so that a later report can tell whether that code changed, and each start has the engine's level of risk.
+The same graph and the same starts give the same answer. On this repository's API (74,000 symbols, 292,000 links), 50 starts
+took 0.5 to 2.3 seconds; the helper stops looking after 25 seconds and names the starts it did not reach.
+
+**Tables that look like settings.** The Configuration tables page (DBR-2) and the agent ask which tables hold limits, rates and
+switches (`codeGraph:settingTables`, `packages/code-graph/host/settings.cjs`): those that code reads and none writes, and those
+whose name (`T_LIMITS`) or columns (a key and a value, a rate with the day from which it holds) say so. What a script writes
+outside of a routine is what the table was filled with, and code in a test does not count. Tables with a column for whose they
+are (`customer_id`), logs and archives are left out. At most 50, the likeliest first, each with where it is made, its columns
+and three pieces of code that read it. Values are not in the repository: a person exports them
+([config-tables.md](../specs/config-tables.md)).
+
+**Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
+has no link from code to a column. The uses of a column are therefore the uses of its table, narrowed to code whose own
+lines hold the column's name as a word, in any case ("found by name"). That finds a column in SQL that is spelled out. It
+misses `select *`, `%ROWTYPE` and SQL that is put together at run time, and it also finds another table's column of that
+name in the same statement. The answer says how many uses of the table do not name the column.
+
+**What has links.** SQL and PL/SQL files, SQL embedded in COBOL and Python, and the programs and datasets of JCL steps. SQL
+inside a string of a TypeScript program has none.
+
 ### Endings the engine does not know
 
 The engine reads files by their ending. The build tells it more of them (`endings` of the request, `graphEndings()` of the
@@ -65,6 +107,9 @@ them. The repository's own `.nexgileignore` holds there too.
 Source is always read from the asker's own checkout, so an answer shows a thread's code as it is in that thread. A file
 that differs from the one the graph was built from is marked in the answer. What a thread added is not in the graph until
 it is merged; the agent then reads the file.
+
+The code of a release ([code-index.md](code-index.md#the-code-of-a-release)) has a graph of its own, made when the agent first asks about that
+release (`repository` is then `owner/name@release`) and deleted after 7 days without a question.
 
 A question is answered from the last finished graph, also while a newer one is being built. The first question about a
 repository without a graph waits up to 20 seconds for it, which is enough for a small project.

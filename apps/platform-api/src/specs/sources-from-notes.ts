@@ -94,7 +94,7 @@ async function linkNote(tx: OrgTx, events: SpecsEventContext, suggestionId: stri
       const key = `${file.id} ${anchor.id}`
       if (had.has(key)) continue
       had.add(key)
-      found.push({ anchor, checked: { kind: 'knowledge', fileId: file.id, fileVersion: file.version, refId: null, url: null, label: null, headingPath, quote: null }, suggestionId: s.id, origin: 'note' })
+      found.push({ anchor, checked: { kind: 'knowledge', fileId: file.id, fileVersion: file.version, refId: null, url: null, label: null, headingPath, quote: null, code: null, cell: null }, suggestionId: s.id, origin: 'note' })
     }
   }
   const actor = { userId: s.author, source: s.source, ...(s.sourceRef ? { sourceDetails: s.sourceRef } : {}) }
@@ -135,7 +135,8 @@ export async function linkSourcesFromNotes(db: Pick<Db, 'system' | 'withOrg'>, d
     for (const { orgId, id } of due) {
       if (!deps.flagEnabled(orgId)) continue
       out.suggestions++
-      out.sources += await db.withOrg(orgId, (tx) => linkNote(tx, deps.events, id, new Date(now())), { name: 'specs.sources.from_notes' })
+      // SRC-6: the notes are older than every connection, so a file with readers of its own is none that they name
+      out.sources += await db.withOrg(orgId, (tx) => linkNote(tx, deps.events, id, new Date(now())), { name: 'specs.sources.from_notes', files: 'nobody' })
     }
     if (due.length < batch) return out
     after = due[due.length - 1]!.id

@@ -33,8 +33,8 @@ bun run local:dev stop
 | Mail | Files in `infra/.data/local-mail/` by default. With staging's database, you can opt into SMTP | Mailpit |
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
 | Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
-| The fake Microsoft and Confluence ([Fake document systems](#fake-document-systems)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
-| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems). Also 4102, only where port 5432 is closed | |
+| The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), and the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
+| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps). Also 4102, only where port 5432 is closed | |
 
 With staging's database, what you change locally you change on staging, for everyone. So the local
 API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
@@ -155,7 +155,8 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4112 | fake GitHub HTTPS listener for the `gh` CLI | `NEXGILE_DEV_GITHUB_TLS_PORT` |
 | 4120 | fake AI model | `NEXGILE_DEV_LLM_PORT` |
 | 4130 | fake OAuth MCP server (WEB-16) | `NEXGILE_DEV_OAUTH_MCP_PORT` |
-| 4140 | fake Microsoft and Confluence (SRC-2) | `NEXGILE_DEV_DOCUMENTS_PORT` |
+| 4140 | fake Microsoft, Google, Notion, Confluence, Jira and Figma (SRC-2, SRC-12, JSY-1, DSI-5) | `NEXGILE_DEV_DOCUMENTS_PORT` |
+| 4141 | fake Azure DevOps (RPO-3) | `NEXGILE_DEV_AZURE_DEVOPS_PORT` |
 | 5180 | web app | `NEXGILE_DEV_WEB_PORT` |
 | 5181 | frames origin (WEB-13) | `NEXGILE_DEV_FRAMES_PORT` |
 | 5442 | PostgreSQL | `NEXGILE_DEV_PG_PORT` |
@@ -268,14 +269,17 @@ host service and to `docker compose`. Rules:
 | `SPECS_AGENT_MCP_URL` | unset; `http://host.docker.internal:4100/mcp` in provider mode | SAG-09 |
 | `SPECS_AGENT_CHAT_MAX_COST_USD`, `SPECS_AGENT_CHAT_TIMEOUT_MS`, `SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, `SPECS_AGENT_CHAT_RETENTION_DAYS` | `0.50`, `180000`, `60`, `180`: the cap and wall time of one Ask the agent turn, the turns a person starts in an organisation in a UTC day, and the days a chat not updated is kept | SAG-09 |
 | `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`, `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` | `5`, `900000`: the cap and wall time of an Ask the agent turn that runs a workflow skill (Get started, Reverse engineering) | BRN-1.1 |
+| `SPECS_RECOVERY_AREA_MAX_COST_USD`, `SPECS_RECOVERY_ORG_DAILY_COST_USD` | `5`, `25`: the cap of one try of an area of a long recovery run, and what an organisation's runs may cost in a UTC day | RPO-7 |
 | `SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN`, `SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN`, `SPECS_AGENT_CHAT_COMMENTS_PER_TURN` | `200`, `30`, `20`: the suggestions, the documents written in and the comments of one Ask the agent answer | AGT-2.3 |
 | `PLATFORM_HOSTED_MODEL_API_KEY`, `PLATFORM_HOSTED_MODEL_FAKE_URL`, `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` | generated, the fake model (`http://127.0.0.1:4120/v1`, or `host.docker.internal` in provider mode; set by cloud:dev), `5`: Nexgile's own model for the Specs agent, offered to no organisation until `bun run admin flags set specs.hosted_model --allow-org <slug>` ([organisation-ai.md](organisation-ai.md#nexgiles-model)) | ACC-5 |
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1600`: room for a project of 500 specs with their three documents each, beside the 36 built-in skills every new project gets, which count as documents too (SPC-01's default is 1000) | SPC-16 |
 | `KNOWLEDGE_FILE_MAX_BYTES`, `KNOWLEDGE_PROJECT_MAX_FILES`, `KNOWLEDGE_ORG_MAX_BYTES`, `KNOWLEDGE_VERSIONS_KEPT` | `52428800` (50 MiB a file), `1000` files a project, `5368709120` (5 GiB an organisation), `20` versions a file | SAG-02 |
-| `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's and Atlassian's hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
+| `KNOWLEDGE_LARGE_FILE_MAX_BYTES`, `KNOWLEDGE_LARGE_FILE_MAX_CHARS` | `209715200` (200 MiB for a PDF or a `.docx` file), `10000000`: the text kept of one file that is read part by part | DRD-12 |
+| `KNOWLEDGE_CONNECTIONS_FAKE_URL` | `http://127.0.0.1:4140`: Microsoft's, Google's, Notion's and Atlassian's hosts answer from the made-up document systems ([Fake document systems](#fake-document-systems)); empty for the real ones; refused outside development and test | SRC-2 |
+| `AZURE_DEVOPS_FAKE_URL` | `http://127.0.0.1:4141`: `dev.azure.com` and its Microsoft sign-in answer from the made-up organisation ([Fake Azure DevOps](#fake-azure-devops)); empty for the real one; refused outside development and test | RPO-3 |
 | `KNOWLEDGE_SOURCE_MAX_FILES`, `KNOWLEDGE_SOURCE_MAX_BYTES` | `50000` files and `21474836480` (20 GiB) copied from one connected source; they do not count in the limits above | SRC-5 |
 | `KNOWLEDGE_EXTRACT_TIMEOUT_MS`, `KNOWLEDGE_EXTRACT_MAX_CHARS`, `KNOWLEDGE_EXTRACT_MAX_RSS_MB`, `KNOWLEDGE_INGEST_CONCURRENCY` | `60000`, `2000000`, `1024`, `2`: the converter's time, text and memory caps, and conversions at a time per instance | SAG-02 |
-| `KNOWLEDGE_OCR_LANGUAGES`, `KNOWLEDGE_OCR_LANGUAGE_DIR`, `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` | `eng,deu` (the languages of scanned pages, as Tesseract's codes; both come with the product), empty (a folder with `<code>.traineddata` files of more languages), `30000` a page | DRD-5 |
+| `KNOWLEDGE_OCR_LANGUAGES`, `KNOWLEDGE_OCR_LANGUAGE_DIR`, `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`, `KNOWLEDGE_OCR_MAX_PAGES` | `eng,deu` (the languages of scanned pages, as Tesseract's codes; both come with the product), empty (a folder with `<code>.traineddata` files of more languages), `30000` a page, `300` pages of a file | DRD-5 |
 | `KNOWLEDGE_EXTRACT_MODE`, `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` | `process` (a child process with only PATH and TMPDIR); the URL and token are for `service` mode and empty here | SAG-02 |
 | `KNOWLEDGE_EMBED_MODEL_DIR`, `KNOWLEDGE_EMBED_THREADS`, `KNOWLEDGE_EMBED_MAX_RSS_MB`, `KNOWLEDGE_EMBED_FILL_PERCENT` | left out (the folder `bun run models:fetch` fills, 347 MB, once it is there; without it Knowledge is searched by words, and an empty value keeps it so), `2`, `1536`, `50`: the model of the [search by meaning](database.md#search-by-meaning), its threads and memory, and the part of the time files from before take | LNG-1.2 |
 | `FEEDBACK_SUBMITTER_RETENTION_DAYS` | `365`: days an outsider's name and email stay on a feedback item before `feedback.retention` removes them | SAG-05 |
@@ -290,7 +294,7 @@ host service and to `docker compose`. Rules:
 | `NEXGILE_DEV_CONTAINER_HOST` | unset; in provider mode on Docker Engine for Linux, the address `container-gateway` listens on (when unset: the gateway of Docker's bridge network, `docker network inspect bridge`) | OPS-01 |
 | `NEXGILE_DEV_GITHUB_WEBHOOK_SECRET` | generated | OPS-01 |
 | `NEXGILE_DEV_WEBHOOK_PROXY_URL` | unset; a smee.io channel URL for `--github=app` | OPS-01 |
-| `NEXGILE_DEV_PLATFORM_PORT`, `NEXGILE_DEV_PLATFORM_INTERNAL_PORT`, `NEXGILE_DEV_GITHUB_PORT`, `NEXGILE_DEV_GITLAB_PORT`, `NEXGILE_DEV_GITHUB_TLS_PORT`, `NEXGILE_DEV_LLM_PORT`, `NEXGILE_DEV_OAUTH_MCP_PORT`, `NEXGILE_DEV_DOCUMENTS_PORT`, `NEXGILE_DEV_WEB_PORT`, `NEXGILE_DEV_FRAMES_PORT`, `NEXGILE_DEV_PG_PORT`, `NEXGILE_DEV_SMTP_PORT`, `NEXGILE_DEV_MAIL_UI_PORT`, `NEXGILE_DEV_RUNNER_RPC_PORT`, `NEXGILE_DEV_RUNNER_HEALTH_PORT`, `NEXGILE_DEV_OIDC_PORT`, `NEXGILE_DEV_S3_PORT`, `NEXGILE_DEV_S3_CONSOLE_PORT`, `NEXGILE_DEV_OTLP_PORT`, `NEXGILE_DEV_GRAFANA_PORT` | the ports in "Ports" | OPS-01 |
+| `NEXGILE_DEV_PLATFORM_PORT`, `NEXGILE_DEV_PLATFORM_INTERNAL_PORT`, `NEXGILE_DEV_GITHUB_PORT`, `NEXGILE_DEV_GITLAB_PORT`, `NEXGILE_DEV_GITHUB_TLS_PORT`, `NEXGILE_DEV_LLM_PORT`, `NEXGILE_DEV_OAUTH_MCP_PORT`, `NEXGILE_DEV_DOCUMENTS_PORT`, `NEXGILE_DEV_AZURE_DEVOPS_PORT`, `NEXGILE_DEV_WEB_PORT`, `NEXGILE_DEV_FRAMES_PORT`, `NEXGILE_DEV_PG_PORT`, `NEXGILE_DEV_SMTP_PORT`, `NEXGILE_DEV_MAIL_UI_PORT`, `NEXGILE_DEV_RUNNER_RPC_PORT`, `NEXGILE_DEV_RUNNER_HEALTH_PORT`, `NEXGILE_DEV_OIDC_PORT`, `NEXGILE_DEV_S3_PORT`, `NEXGILE_DEV_S3_CONSOLE_PORT`, `NEXGILE_DEV_OTLP_PORT`, `NEXGILE_DEV_GRAFANA_PORT` | the ports in "Ports" | OPS-01 |
 
 ## Host services
 
@@ -303,7 +307,8 @@ them in dependency order and waits for each health check before the services tha
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
-| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft and two made-up Confluences ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
+| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, two made-up Confluences and two made-up Jiras ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
+| `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
 | `platform-api` | `bun run dev` in `apps/platform-api`, with `PLATFORM_PORT=4100`, `PLATFORM_INTERNAL_PORT=4101` | 4100, 4101 | `GET /healthz` | always on (PLT-01) |
 | `web` | `bun run dev` in `apps/web`, with `NEXGILE_WEB_PORT=5180` and `NEXGILE_WEB_HOST=127.0.0.1` (Vite's own `localhost` is ::1 only where that name resolves to ::1 first, as on GitHub's Linux runners, and the health check asks 127.0.0.1) | 5180, 5181 | `GET /` | skipped (added by WEB-01) |
@@ -566,8 +571,11 @@ and 1003, and the three Globex people installation 1002 as well.
 | `GET`, `POST /repos/:owner/:repo/issues/:n/comments`, `PATCH .../issues/comments/:id` | A pull request's issue comments (SPC-12's PR comment), kept in memory: list with `per_page` and `page`, create and edit. Writing needs `pull_requests: write` or `issues: write` (SAG-06's drift check comment uses the latter), as GitHub accepts for a pull request's comments. |
 | `POST /_dev/pulls/:owner/:repo` `{ title, body?, head, base?, draft? }` | No auth (SPC-12). Opens a pull request (`base` defaults to the default branch; a missing head branch is made from the base with one empty commit) and sends `pull_request` `opened`. Answers `{ number, delivery, status, response }`: the delivery id and platform-api's answer (502 when the webhook was refused, with the change made). |
 | `POST /_dev/pulls/:owner/:repo/:n/edit` `{ title?, body? }`, `.../ready`, `.../close`, `.../merge` | No auth (SPC-12). Edits it, marks a draft ready, closes it without merge or merges it, and sends `pull_request` `edited`, `ready_for_review` or `closed` (`merged: false` or `true`). The merge moves the base branch in the bare repository to a merge commit with both parents (a fast-forward tree when the base did not move; SPC-13), so `main` holds the merged files and the webhook's `merge_commit_sha` is that commit. A merge through the REST or GraphQL route only marks the pull request merged. |
+| `POST /_dev/issues/:owner/:repo` `{ title, body?, login? }` | No auth (DBR-3.2). A new issue with the repository's next number, which `GET /repos/:owner/:repo/issues/:n` answers. No webhook. Answers `{ number, html_url }`. `GET /repos/:owner/:repo/commits/:sha/pulls` answers the pull requests that brought a commit in. |
 | `POST /_dev/pulls/:owner/:repo/:n/push` `{ files?: { "<path>": "<text>" \| null }, message? }` | No auth (SAG-06). One commit on the pull request's head branch (`null` deletes a path), `refs/pull/<n>/head` follows, and sends `pull_request` `synchronize`. |
 | `POST /_dev/pulls/:owner/:repo/:n/rerequest` `{ name? }` | No auth (SAG-06). Sends `check_run` `rerequested` for the check run `name` (default "Nexgile drift check") on the head commit, as GitHub's **Re-run** does. |
+| `GET`, `POST /new` | GitHub's page to create a repository (SCP-9), which a person opens from a project's settings: the form is filled in from `template_owner`, `template_name`, `owner`, `name`, `description` and `visibility`, and **Create repository** copies the template's files. The box **Grant … access** adds the new repository to the account's installations of chosen repositories. A taken name, a template that is none and an account that lets nobody create are refused on the page. |
+| `POST /_dev/repos/:owner/:repo/template` `{ template }`, `.../protected-branches` `{ branches }`, `POST /_dev/accounts/:login/repository-creation` `{ allowed }` | No auth (SCP-9). Marks the repository as a template or not (`is_template`); sets which branches answer `protected: true`; and lets the page `/new` create repositories in the account or refuse. |
 | `POST /_dev/repos/:owner/:repo/visibility` `{ private }` | No auth (SAG-06). Makes the repository public or private (private by default); its webhooks' `repository.private` and REST answers follow, so the public-repository rule of drift checks can be tested. |
 | `POST /_dev/pulls/:owner/:repo/:n/checks` `{ conclusion }`, `.../reviews` `{ state }` | No auth (SPC-12). Sets the check run `ci` on its head (`pending`, `success` or `failure`; GraphQL's rollup follows) and sends `check_suite` `requested` or `completed` naming the pull request; or adds a review (`APPROVED` or `CHANGES_REQUESTED`, by `acme-owner`) and sends `pull_request_review` `submitted`. |
 | `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
@@ -708,15 +716,17 @@ The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`
 
 ## Fake document systems
 
-`infra/dev/fake-documents.ts` (port 4140) answers as three systems that hold made-up documents, for the connections of
-story SRC-2: a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`, `graph.microsoft.com`,
-`fabrikam.sharepoint.com`), a Confluence Cloud (`fabrikam.atlassian.net`, `api.atlassian.com`) and a Confluence Data
-Center (`confluence.fabrikam.test`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
+`infra/dev/fake-documents.ts` (port 4140) answers as eight systems that hold made-up documents, tickets and designs, for the
+connections of the stories SRC-2, SRC-12, JSY-1 and DSI-5, and for publishing approved specs (SRC-17): a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
+`graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
+(`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
+Center (`jira.fabrikam.test`), Figma (`api.figma.com`), shared drives of Google (`oauth2.googleapis.com`,
+`www.googleapis.com`), and a workspace of Notion (`api.notion.com`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
-The fakes themselves are `fake-graph.ts` and `fake-confluence.ts` in `apps/platform-api/test/fakes/`, with one server
-for both (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
-shows. `documented.ts` beside them has an example of each answer with the page of Microsoft or Atlassian it follows, and
+The fakes themselves are `fake-graph.ts`, `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts` and `fake-notion.ts` in `apps/platform-api/test/fakes/`,
+with one server for all (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
+shows. `documented.ts` beside them has an example of each answer with the page of Microsoft, Google, Notion, Atlassian or Figma it follows, and
 `test/fake-documents-shapes.test.ts` compares every kind of answer with it. When a real system answers something else,
 change the example, its link and the fake together.
 
@@ -728,6 +738,45 @@ curl http://127.0.0.1:4140/_dev                                    # what is the
 # a library of 4,000 files, and a tree of pages six levels deep
 curl -d '{"site":"/sites/handbook","library":"Big","files":4000}' http://127.0.0.1:4140/_dev/library
 curl -d '{"product":"cloud","space":"SHOP","pages":300,"levels":6}' http://127.0.0.1:4140/_dev/space
+# a SharePoint list of 3,000 rows, one row of it changed, and a page of the site
+curl -d '{"site":"/sites/handbook","list":"Suppliers","columns":["Title","City"],"rows":3000}' http://127.0.0.1:4140/_dev/list
+curl -d '{"site":"/sites/handbook","list":"Suppliers","change":{"id":7,"City":"Graz"}}' http://127.0.0.1:4140/_dev/list
+curl -d '{"site":"/sites/handbook","page":"Parking","html":"<p>Behind the shop.</p>"}' http://127.0.0.1:4140/_dev/sitepage
+# a Jira project of 5,000 tickets, and a change of one
+curl -d '{"product":"cloud","project":"BIG","tickets":5000}' http://127.0.0.1:4140/_dev/jira
+curl -d '{"product":"cloud","key":"SHOP-3","status":"To Do"}' http://127.0.0.1:4140/_dev/ticket
+curl -d '{"product":"cloud","key":"SHOP-3"}' http://127.0.0.1:4140/_dev/ticket   # what the ticket says now
+# somebody comments on it; SHOP-4 has 16 comments already: one is limited, one by a program, one tries to instruct the agent
+curl -d '{"product":"cloud","key":"SHOP-3","comment":"Decided on Monday: cards of all banks."}' http://127.0.0.1:4140/_dev/ticket
+# a rule of that project: no ticket of it changes its status (a field by its id, or "status"); null takes it back
+curl -d '{"product":"cloud","project":"SHOP","refuse":{"status":"Only the lead can start work."}}' http://127.0.0.1:4140/_dev/jira
+# a webhook made by hand, with the address and secret that the page **Work items and tickets in step** shows: each change of a
+# ticket is then brought to the local API, signed (addresses of this machine only)
+curl -d '{"product":"cloud","project":"SHOP","url":"http://localhost:5180/api/v1/webhooks/jira/<id>","secret":"<secret>"}' http://127.0.0.1:4140/_dev/webhook
+# in the made-up file of Figma: another text in a frame (its id is in its link, 1-105 is 1:105), the frame moved, marked ready, and taken away
+curl -d '{"file":"madeUpShop","id":"1:105","words":{"Pay now":"Order and pay"}}' http://127.0.0.1:4140/_dev/frame
+curl -d '{"file":"madeUpShop","id":"1:105","moveBy":[500,0],"ready":true}' http://127.0.0.1:4140/_dev/frame
+curl -d '{"file":"madeUpShop","id":"1:105","remove":true}' http://127.0.0.1:4140/_dev/frame
+# Figma answers no more of its slow calls to the account for ten minutes; "calls": null takes it back
+curl -d '{"person":"nexgile-designs@fabrikam.test","calls":0,"retryAfter":600}' http://127.0.0.1:4140/_dev/figma
+# the key file of the made-up service account, to choose in Nexgile. It is made at each start of the server: a connection from before
+# says that Google refused its key, and takes the new one under "Replace sign-in"
+curl -s http://127.0.0.1:4140/_dev | bun -e 'console.log((await Bun.stdin.json()).google.keyFile)' > /tmp/google-key.json
+# a shared drive of 3,000 files, a Doc in it, that Doc changed, a folder closed, and the reader taken out of the drive
+curl -d '{"drive":"Archive","role":"reader","files":3000}' http://127.0.0.1:4140/_dev/drive
+curl -d '{"drive":"Archive","path":"Plan","google":"document"}' http://127.0.0.1:4140/_dev/drivefile
+curl -d '{"drive":"Archive","path":"Folder 1","limit":true}' http://127.0.0.1:4140/_dev/drivefile
+curl -d '{"drive":"Archive","role":null}' http://127.0.0.1:4140/_dev/drive
+# Notion: a connection that can only read, with its token (/_dev has the one that is there from the start); a page that is shared
+# with it, a page in that one, and a database of 200 pages with one more
+curl -d '{"connection":"Archive reader"}' http://127.0.0.1:4140/_dev/notion
+curl -d '{"page":"Archive","text":"Kept for ten years.","share":"Archive reader"}' http://127.0.0.1:4140/_dev/notionpage
+curl -d '{"page":"Letters","in":"Archive"}' http://127.0.0.1:4140/_dev/notionpage
+curl -d '{"table":"Boxes","in":"Archive","rows":200,"add":{"Name":"Box of 1987"}}' http://127.0.0.1:4140/_dev/notiontable
+# a page renamed, one in the trash, and one that is closed to the connection
+curl -d '{"page":"Letters","rename":"Mail"}' http://127.0.0.1:4140/_dev/notionpage
+curl -d '{"page":"Box of 1987","trash":true}' http://127.0.0.1:4140/_dev/notionpage
+curl -d '{"page":"Mail","close":true}' http://127.0.0.1:4140/_dev/notionpage
 # the next request for a file waits, is refused with 429, or is cut off
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"slow","ms":5000}}' http://127.0.0.1:4140/_dev/fail
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"status","status":429,"retryAfter":120}}' http://127.0.0.1:4140/_dev/fail
@@ -735,8 +784,42 @@ curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"cut"}}' http://127.0.0.1:
 curl http://127.0.0.1:4140/_dev/requests                           # what was asked, without the credentials
 ```
 
+To publish approved specs, `/_dev` lists under `publisher` a token that may write in the space SPECS only, one that may write
+everywhere (which Nexgile refuses), and for SharePoint an app of its own and the folder to publish to.
+
 What is in them is gone when the server stops, and also when a file of the fakes is saved (watch mode). An end-to-end
 test makes a site, a space, an app and a token of its own, so that it does not meet another test.
+
+## Fake Azure DevOps
+
+`infra/dev/fake-azure-devops.ts` (port 4141) answers as an Azure DevOps Services organisation, `https://dev.azure.com/fabrikam`,
+and as the Microsoft Entra tenant that signs in to it (`login.microsoftonline.com`, `dev.azure.com`, `vsaex.dev.azure.com`),
+for the connections of [azure-devops.md](azure-devops.md). As with the document systems it listens on 127.0.0.1, calls
+nothing, and a request names the real host in the header `x-fake-host`. The fake itself is
+`apps/platform-api/test/fakes/fake-azure-devops.ts`, which the platform's tests use directly.
+
+`http://127.0.0.1:4141/_dev` lists what to enter to connect it (an application with a client secret, one with a
+certificate, one whose access level is too low, and a person's token) and the commands:
+
+```sh
+curl http://127.0.0.1:4141/_dev                                    # what is there, and every command
+# 2,000 repositories more, then one that is renamed
+curl -d '{"organisation":"fabrikam","project":"Many","repositories":2000}' http://127.0.0.1:4141/_dev/repository
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","rename":"web shop"}' http://127.0.0.1:4141/_dev/repository
+# the application is no user of that project until it is made one
+curl -d '{"organisation":"fabrikam","identity":"5d3a9c1e-0000-4000-a000-000000000001","projects":{"Shop":"contributor","Many":"reader"}}' http://127.0.0.1:4141/_dev/user
+# a commit, one on a new branch, and a pull request of it; then its merge (the answer of the third command has its number)
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","files":{"src/a.ts":"one\n"}}' http://127.0.0.1:4141/_dev/commit
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","branch":"feature/a","files":{"src/a.ts":"two\n"}}' http://127.0.0.1:4141/_dev/commit
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","source":"feature/a","title":"Two"}' http://127.0.0.1:4141/_dev/pull_request
+curl -d '{"organisation":"fabrikam","project":"Shop","name":"web","complete":<number>}' http://127.0.0.1:4141/_dev/pull_request
+# the secret stops working; the next answers ask to slow down, with status 200 as Azure DevOps does
+curl -d '{"clientId":"5d3a9c1e-0000-4000-a000-000000000001","secret":"another"}' http://127.0.0.1:4141/_dev/app
+curl -d '{"retryAfter":5,"times":3}' http://127.0.0.1:4141/_dev/throttle
+curl http://127.0.0.1:4141/_dev/requests                           # what was asked, without the credentials
+```
+
+What is in it is gone when the server stops. An end-to-end test makes an organisation and an app of its own.
 
 ## Test GitHub App (`--github=app`)
 

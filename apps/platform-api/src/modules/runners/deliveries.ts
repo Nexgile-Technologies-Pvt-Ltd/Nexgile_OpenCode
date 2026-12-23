@@ -4,10 +4,14 @@
  * platform-api (beyond PLT-05's in-memory token cache), is sent with `Cache-Control: no-store`, and is audited:
  *
  * - `git-credentials`: one GitHub installation token per installation of the workspace's repositories (or of the
- *   subset asked for, which must be the workspace's: anything else is 403 before GitHub is called), narrowed to
+ *   subset asked for, which must be the workspace's: anything else is 403 before GitHub is called; one that is opened
+ *   on demand, RPO-5.1, only when it is asked for), narrowed to
  *   those repositories and to PLT-05's `runner` permission set; and one entry per GitLab or generic connection of
- *   them (PLT-06's `tokenCredential`). A connection whose token is not valid is listed in `unavailable` with PLT-06's
+ *   them (PLT-06's `tokenCredential`), or per Azure DevOps connection (RPO-3.3: an access token its service principal
+ *   gets from Microsoft first). A connection whose token is not valid is listed in `unavailable` with PLT-06's
  *   message instead (RUN-19: before, the whole answer was a 409 `credential_invalid`, which stopped GitHub too).
+ *   With several GitHub installations, one that gives no token (suspended, removed) is left out and logged; the answer
+ *   is its refusal only when no installation gave one (RPO-5.1).
  *   `host` and `apiUrl` are `GITHUB_WEB_URL` and `GITHUB_API_URL` as the runner reaches them (the provider's
  *   `reachableFromRunner`), so the host always matches the `cloneUrl` of `register`; so are a GitLab or generic
  *   entry's `host` and `baseUrl`. Audited by PLT-05's token service: `git.token.issued` with purpose `runner` and the
@@ -27,13 +31,16 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../git/github/tokens.ts'
 import { githubUnavailable } from '../git/handlers.ts'
 import type { GitServices } from '../git/index.ts'
 import type { KeyServices } from '../keys/index.ts'
+import { IMPORT_TOKEN_USER, importsBaseUrl, signImportToken } from '../../specs/code-imports/token.ts'
 import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
 import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
+import { azureRunnerTokens } from '../git/azure-devops/runner-token.ts'
 import { GitTokenUnavailableError, tokenCredential } from '../git/token-credentials.ts'
 
 /** The most installations one `git-credentials` answer holds (`GitCredentialsResponse`). */
@@ -49,7 +56,9 @@ export interface RunnerDeliveriesOptions {
   git: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
   /** PLT-06's GitLab and generic connections; null: none (their repositories get no entry). */
   gitTokens?: () => GitTokenDeps | null
-  keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
+  keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
+  /** DBR-1.2: whether runners may read the organisation's imported databases (`specs.code_imports`; default yes). */
+  importsEnabled?: (orgId: string) => boolean
   provider: () => RunnerProvider | null
   now: () => number
 }
@@ -66,6 +75,8 @@ interface WorkspaceRepository {
   installationId: string | null
   provider: string
   cloneUrl: string
+  /** RPO-5.1: opened on demand. */
+  reading: boolean
 }
 
 /** The workspace's connected repositories (not removed), with their installation. */
@@ -73,12 +84,12 @@ async function workspaceRepositories(tx: OrgTx, workspaceId: string): Promise<Wo
   const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
     select id from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and state <> 'deleted'`
   if (ws.length === 0) return null
-  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null; provider: string; clone_url: string }>`
-    select r.id, r.full_name, r.installation_id, r.provider, r.clone_url
+  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null; provider: string; clone_url: string; reading: boolean }>`
+    select r.id, r.full_name, r.installation_id, r.provider, r.clone_url, wr.reading
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
     order by wr.position, r.id`
-  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id, provider: r.provider, cloneUrl: r.clone_url }))
+  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id, provider: r.provider, cloneUrl: r.clone_url, reading: r.reading }))
 }
 
 /** `host[:port]` of a URL as Git's credential protocol sends it (the port only when the URL has one). */
@@ -93,7 +104,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
   async function gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse> {
     const repos = await o.db.withOrg(p.orgId, (tx) => workspaceRepositories(tx, p.workspaceId), { name: 'runners.git_credentials' })
     if (!repos) throw new ApiError('not_found')
-    let chosen = repos
+    let chosen = repos.filter((r) => !r.reading)
     if (body.repositoryIds !== undefined) {
       const own = new Map(repos.map((r) => [r.id.toLowerCase(), r]))
       const asked = [...new Set(body.repositoryIds.map((id) => id.toLowerCase()))]
@@ -112,37 +123,53 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     }
     const byInstallation = new Map<string, WorkspaceRepository[]>()
     const byConnection = new Map<string, WorkspaceRepository[]>()
+    const imports = chosen.filter((r) => r.provider === 'import')
     for (const r of chosen) {
-      if (!r.installationId) continue
+      if (!r.installationId || r.provider === 'import') continue
       const into = r.provider === 'github' ? byInstallation : byConnection
       const list = into.get(r.installationId) ?? []
       list.push(r)
       into.set(r.installationId, list)
     }
-    if (byInstallation.size === 0 && byConnection.size === 0) return { credentials: [] }
-    if (byInstallation.size + byConnection.size > MAX_GIT_CREDENTIALS) {
+    if (byInstallation.size === 0 && byConnection.size === 0 && imports.length === 0) return { credentials: [] }
+    if (byInstallation.size + byConnection.size + (imports.length > 0 ? 1 : 0) > MAX_GIT_CREDENTIALS) {
       throw new ApiError('conflict', `The workspace's repositories come from more than ${MAX_GIT_CREDENTIALS} Git installations and connections.`, { details: { reason: 'too_many_installations' } })
     }
     const credentials: GitCredential[] = []
     const unavailable: GitCredentialUnavailable[] = []
-    // PLT-06: GitLab and generic connections first (no host is called: their tokens are stored)
+    // DBR-1.2: the imported databases of the workspace, read from this service with a token of its own (git-http.ts)
+    if (imports.length > 0) {
+      const names = imports.map((r) => r.fullName).sort()
+      const baseUrl = reachable(importsBaseUrl(o.config))
+      const host = gitHostOf(baseUrl)
+      if (o.importsEnabled && !o.importsEnabled(p.orgId)) {
+        unavailable.push({ provider: 'generic', host, repositories: names, reason: 'credential_invalid', message: 'Imported databases are turned off for now.' })
+      } else {
+        const { token, expiresAt } = await signImportToken(o.keys, o.config.publicUrl, { orgId: p.orgId, workspaceId: p.workspaceId }, o.now())
+        credentials.push({ provider: 'generic', host, username: IMPORT_TOKEN_USER, token, expiresAt, repositories: names, baseUrl, scopes: [] })
+      }
+    }
+    // PLT-06: GitLab and generic connections first (no host is called: their tokens are stored), and Azure DevOps', whose
+    // service principal signs in at Microsoft before the transaction (RPO-3.3)
     if (byConnection.size > 0) {
       const tokens = o.gitTokens?.() ?? null
       if (!tokens) throw new ApiError('unavailable', 'Git connections are not available on this service.', { details: { reason: 'git_connections_unavailable' } })
+      const issued = await azureRunnerTokens(tokens, p.orgId, [...byConnection].filter(([, list]) => list[0]!.provider === 'azure_devops').map(([id]) => id))
       await o.db.withOrg(
         p.orgId,
         async (tx) => {
           for (const [installationId, list] of byConnection) {
             const names = list.map((r) => r.fullName)
             try {
-              const c = await tokenCredential(tokens, tx, installationId, names, { runnerInstanceId: p.runnerInstanceId, requestId: meta.requestId })
+              const c = await tokenCredential(tokens, tx, installationId, names, { runnerInstanceId: p.runnerInstanceId, requestId: meta.requestId }, issued.get(installationId))
               // as the runner reaches them, like the repositories' `cloneUrl` (the fake GitLab of the Docker dev stack)
               const baseUrl = c.baseUrl ? reachable(c.baseUrl).replace(/\/+$/, '') : undefined
               credentials.push({ ...c, ...(baseUrl ? { host: gitHostOf(baseUrl), baseUrl } : {}) })
             } catch (err) {
               if (!(err instanceof GitTokenUnavailableError)) throw err
               // RUN-19: this connection's repositories fail with PLT-06's message; the other entries are still handed out
-              unavailable.push({ provider: list[0]!.provider === 'generic' ? 'generic' : 'gitlab', host: gitHostOf(reachable(list[0]!.cloneUrl)), repositories: [...names].sort(), reason: 'credential_invalid', message: err.message })
+              const provider = list[0]!.provider
+              unavailable.push({ provider: provider === 'generic' || provider === 'azure_devops' ? provider : 'gitlab', host: gitHostOf(reachable(list[0]!.cloneUrl)), repositories: [...names].sort(), reason: err.reason, message: err.message })
             }
           }
         },
@@ -164,6 +191,9 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     }
     const host = gitHostOf(reachable(o.config.github.webUrl))
     const apiUrl = reachable(o.config.github.apiUrl).replace(/\/+$/, '')
+    // RPO-5.1: one GitHub account that suspended or removed the App does not stop the repositories of the others
+    let refused: unknown = null
+    let minted = 0
     for (const [installationId, list] of byInstallation) {
       let token
       try {
@@ -177,8 +207,12 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
           requestId: meta.requestId,
         })
       } catch (err) {
-        githubUnavailable(err, git.now())
+        if (!(err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError)) githubUnavailable(err, git.now())
+        refused = err
+        meta.log.warn('A runner got no token for a GitHub installation', { event: 'runner_git_credentials_refused_by_github', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId, installation_id: installationId, reason: err.reason })
+        continue
       }
+      minted++
       credentials.push({
         provider: 'github',
         host,
@@ -191,6 +225,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         commitIdentity: { name: bot.commitName, email: bot.commitEmail },
       })
     }
+    if (minted === 0) githubUnavailable(refused, git.now())
     return answer()
   }
 

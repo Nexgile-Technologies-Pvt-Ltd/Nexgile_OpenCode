@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AuditEventInput as WriterInput, AuditWriter, OrgTx, Tx } from '@nexgile/db'
-import { fakeDb } from '../../../test/helpers/fake-db.ts'
+import { fakeDb, fakeFileReader } from '../../../test/helpers/fake-db.ts'
 import { AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink, type RunnerEvent } from '../runner-event-sink.ts'
 import { createAuditSink } from '../sink.ts'
 
@@ -16,7 +16,7 @@ const EVENT = '01a2273d-97a2-7000-9e62-918f72541c7d'
 function setup() {
   const rows: Array<{ row: WriterInput; tx?: Tx }> = []
   const writer: AuditWriter = { record: async (row, tx) => (rows.push({ row, tx }), 'id') }
-  const tx = { orgId: ORG, sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never } as OrgTx
+  const tx = { orgId: ORG, sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never, ...fakeFileReader } as OrgTx
   const sink = auditRunnerEventSink(createAuditSink({ db: fakeDb(), env: 'test', writer }))
   const ctx = { orgId: ORG, workspaceId: WS, runnerInstanceId: 'ri_1', tx }
   return { rows, sink, ctx, tx }

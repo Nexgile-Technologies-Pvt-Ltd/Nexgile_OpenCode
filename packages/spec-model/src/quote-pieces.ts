@@ -23,7 +23,7 @@ const FENCE = /^\s*(?:```|~~~)/;
 const SHORT_CHARS = 12;
 
 /** The lines of a text that belong together: a paragraph, a list item with its wrapped lines, one table row, one line of code. */
-function blocksOf(text: string): string[] {
+export function textBlocks(text: string): string[] {
   const out: string[] = [];
   let open: string[] = [];
   let code = false;
@@ -64,6 +64,28 @@ function sentencesOf(block: string, segmenter: Intl.Segmenter): string[] {
   }
   if (open.trim()) out.length > 0 ? (out[out.length - 1] += open) : out.push(open);
   return out;
+}
+
+/** Every sentence, list item and table row of a text, in its order, as the text writes them. */
+export function sentencePieces(text: string): string[] {
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+  return textBlocks(text).flatMap((block) => sentencesOf(block, segmenter).map((piece) => piece.trim()));
+}
+
+/** TRC-6: the whole sentences, list items or table rows of `text` that the words from `from` to `to` stand in. */
+export function wholeSentences(text: string, from: number, to: number): { from: number; to: number } {
+  let start = from;
+  let end = to;
+  let at = 0;
+  for (const piece of sentencePieces(text)) {
+    const begins = text.indexOf(piece, at);
+    if (begins === -1) continue;
+    at = begins + piece.length;
+    if (begins <= from && from < at) start = begins;
+    if (begins < to && to <= at) end = at;
+    if (begins >= to) break;
+  }
+  return { from: start, to: end };
 }
 
 /** A text no longer than a source may be, cut between two words where it is. */
@@ -108,7 +130,7 @@ export function quotePieces(passages: readonly QuotePassage[], opts: { query?: s
   for (const passage of passages) {
     if (!holds(passage.text)) continue;
     const index = quoteIndex([passage]);
-    for (const block of blocksOf(passage.text)) {
+    for (const block of textBlocks(passage.text)) {
       for (const piece of sentencesOf(block, segmenter).flatMap(cut)) {
         if (!holds(piece) || quoteProblem(piece) !== null) continue;
         const found = index.find(piece);

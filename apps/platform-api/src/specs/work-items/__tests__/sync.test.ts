@@ -243,6 +243,24 @@ describe('items that ask for a line', () => {
     expect(parseTasksMd(w.md).tasks.map((t) => t.id)).toEqual(['1', '2', '2.1', '2.2', '2.3', '3', '4'])
   })
 
+  test("IMP-2: items that hold today's behaviour go before the plan's own tasks, in their order; each line keeps its item and its box", () => {
+    const w = new World()
+    const tests = (n: number, over: Partial<PlanItem> = {}): PlanItem => ({ id: id(n), key: `NEX-${n}`, status: 'ready', title: `Write tests ${n}`, parentId: null, requirementIds: [], taskRef: null, pendingLink: false, detached: false, holds: true, ...over })
+    const order = () => readSpecTasks(parseSpecMarkdown(w.md, 'tasks').doc).filter((t) => t.parentId === null).map((t) => t.itemKey)
+    w.items.push(tests(6), tests(7, { status: 'in_progress' }), { ...tests(8), title: 'Ship it', holds: false })
+    expect(w.settle()).toBe(1)
+    expect(order()).toEqual(['NEX-6', 'NEX-7', 'NEX-1', 'NEX-2', 'NEX-5', 'NEX-8'])
+    expect(['NEX-1', 'NEX-3', 'NEX-5', 'NEX-6', 'NEX-7'].map((key) => boxOf(w.md, key))).toEqual([' ', 'x', '-', ' ', '-'])
+    expect(w.items.map((i) => i.status)).toEqual(['ready', 'ready', 'done', 'ready', 'in_progress', 'ready', 'in_progress', 'ready'])
+    // both readers still know which task is which
+    expect(new Set(parseTasksMd(w.md).tasks.map((t) => t.id)).size).toBe(8)
+    // those that are asked for later go after the first ones; a line that a person moved stays where it is
+    w.items.push(tests(9))
+    expect(w.settle()).toBe(1)
+    expect(order().slice(0, 4)).toEqual(['NEX-6', 'NEX-7', 'NEX-9', 'NEX-1'])
+    expect(w.settle()).toBe(0)
+  })
+
   test('a pending item whose line has its key is linked (pending cleared); one without its line waits for generation', () => {
     const w = new World()
     w.items[0]!.pendingLink = true
@@ -251,5 +269,75 @@ describe('items that ask for a line', () => {
     expect(plan.clearPending).toEqual([id(1)])
     expect(plan.changes.has(id(8))).toBe(false)
     expect(plan.docOps).toEqual([])
+  })
+})
+
+test('JSY-2: the status of an item whose ticket in Jira sets it: the box follows the item, and one that was changed is put back once', () => {
+  const w = new World()
+  const item = w.item('NEX-1')
+  item.statusInTicket = true
+  w.type((md) => md.replace('- [ ] 1. Set up', '- [x] 1. Set up'))
+  expect(w.settle()).toBe(1)
+  expect([item.status, boxOf(w.md, 'NEX-1'), w.history]).toEqual(['ready', ' ', []])
+  w.setStatus('NEX-1', 'done')
+  expect(w.settle()).toBe(1)
+  expect(boxOf(w.md, 'NEX-1')).toBe('x')
+  // a person who writes what the ticket says already changes nothing
+  w.setStatus('NEX-1', 'in_progress')
+  w.type((md) => md.replace('- [x] 1. Set up', '- [-] 1. Set up'))
+  expect(w.settle()).toBe(0)
+  expect([boxOf(w.md, 'NEX-1'), w.history]).toEqual(['-', []])
+})
+
+describe('requests to other projects (SGN-5)', () => {
+  const linesUnder = (md: string, key: string) => {
+    const lines = md.split('\n')
+    const at = lines.findIndex((l) => l.includes(`_Item: ${key}_`))
+    return lines.slice(at, at + 2).map((l) => l.trim())
+  }
+
+  test('the keys are written below the `_Item:` line, follow the records, and go with the last request; one document change each', () => {
+    const w = new World()
+    w.item('NEX-1').requests = ['NEX-R1']
+    w.item('NEX-3').requests = ['NEX-R2', 'NEX-R10']
+    expect(w.settle()).toBe(1)
+    expect(linesUnder(w.md, 'NEX-1')).toEqual(['- _Item: NEX-1_', '- _Request: NEX-R1_'])
+    expect(linesUnder(w.md, 'NEX-3')).toEqual(['- _Item: NEX-3_', '- _Request: NEX-R2, NEX-R10_'])
+    w.item('NEX-3').requests = ['NEX-R10']
+    w.item('NEX-1').requests = []
+    expect(w.settle()).toBe(1)
+    expect(w.md.match(/_Request: .*_/g)).toEqual(['_Request: NEX-R10_'])
+    expect(w.docChanges).toBe(2)
+    expect(w.history).toEqual([])
+    // the plan reads as before for the Conductor
+    expect(selectRunnableTasks(parseTasksMd(w.md), { includeOptional: true }).map((t) => t.id)).toEqual(selectRunnableTasks(parseTasksMd(LINKED), { includeOptional: true }).map((t) => t.id))
+  })
+
+  test("what people write there stays: other words, another project's key, lower case; a key that is not the item's goes, and two lines become one", () => {
+    const w = new World()
+    w.item('NEX-1').requests = ['NEX-R1']
+    w.type((md) => md.replace('  - _Item: NEX-1_\n', '  - _Item: NEX-1_\n  - _Request: call Berta, ACME-R4_\n'))
+    w.settle()
+    expect(w.md.match(/_Request: .*_/g)).toEqual(['_Request: NEX-R1, call Berta, ACME-R4_'])
+    w.type((md) => md.replace('_Request: NEX-R1, call Berta, ACME-R4_', '_Request: nex-r1, NEX-R9_\n  - _Request: ACME-R4_'))
+    w.settle()
+    expect(w.md.match(/_Request: .*_/g)).toEqual(['_Request: NEX-R1, ACME-R4_'])
+    w.item('NEX-1').requests = []
+    w.settle()
+    expect(w.md.match(/_Request: .*_/g)).toEqual(['_Request: ACME-R4_'])
+  })
+
+  test('a line of a person alone changes nothing; a restored item brings its keys', () => {
+    const w = new World()
+    w.type((md) => md.replace('  - _Item: NEX-5_', '  - _Item: NEX-5_\n  - _Request: something from the platform team_'))
+    expect(w.sync().docOps).toEqual([])
+    w.item('NEX-5').requests = ['NEX-R3']
+    w.settle()
+    w.setStatus('NEX-5', 'canceled')
+    w.settle()
+    expect(w.md).not.toContain('_Request:')
+    w.setStatus('NEX-5', 'in_progress')
+    w.settle()
+    expect(linesUnder(w.md, 'NEX-5')).toEqual(['- _Item: NEX-5_', '- _Request: NEX-R3_'])
   })
 })

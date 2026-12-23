@@ -37,6 +37,7 @@ import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
+import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { suggestionErrorKey } from './errors'
 import { suggestionColour } from './marks-view'
 import {
@@ -99,6 +100,8 @@ export interface SuggestionsPanelViewProps {
   onReopen?(target: { id: string; decision: Decision } | null): void
   /** The sentence of the last failure (an i18n key), shown with Retry. */
   error: string | null
+  /** What helps instead of Retry, for a failure that another try does not. */
+  errorAction?: ReactNode
   /** What the last decision did (i18n keys and values). */
   outcome: ReadonlyArray<{ key: string; values: Record<string, unknown> }>
   onFilter(filter: PanelFilter): void
@@ -177,7 +180,7 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
     <li className="flex flex-col gap-1.5 px-2 py-2" data-suggestion-id={record.id} data-suggestion-source={record.source} data-suggestion-kind={record.kind}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
         <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: suggestionColour(record.source === 'person' ? (record.authorUserId ?? '') : `${record.source}:${record.authorUserId ?? ''}`) }} />
-        <span className="min-w-0 truncate font-medium" data-suggestion-author="">{author}</span>
+        <span className="min-w-0 break-words font-medium" data-suggestion-author="">{author}</span>
         <Badge record={record} chatHref={props.chatHref?.(record) ?? null} />
         <When at={record.createdAt} now={props.now} />
       </div>
@@ -238,7 +241,7 @@ function DecidedItem({ record, now, chatHref }: { record: Suggestion; now: numbe
   return (
     <li className="flex flex-col gap-1 px-2 py-2" data-suggestion-id={record.id} data-suggestion-status={record.status}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-label-sm">
-        <span className="min-w-0 truncate font-medium">{authorOf(record, t)}</span>
+        <span className="min-w-0 break-words font-medium">{authorOf(record, t)}</span>
         <Badge record={record} chatHref={chatHref ?? null} />
       </div>
       <Texts record={record} />
@@ -291,9 +294,11 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           <Notice>
             <span className="flex flex-col items-start gap-1.5">
               <span>{t(props.error)}</span>
-              <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-suggestions-retry="">
-                {t('specs.suggestions.panel.retry')}
-              </SecondaryButton>
+              {props.errorAction ?? (
+                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-suggestions-retry="">
+                  {t('specs.suggestions.panel.retry')}
+                </SecondaryButton>
+              )}
             </span>
           </Notice>
         </div>
@@ -510,7 +515,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const confirming = asked !== null && asked.under === filtersKey ? asked.decision : null
   const setConfirming = useCallback((decision: Decision | null) => setAsked(decision === null ? null : { decision, under: filtersKey }), [filtersKey])
   const [reopening, setReopening] = useState<{ id: string; decision: Decision } | null>(null)
-  const [error, setError] = useState<{ key: string; retry: () => void } | null>(null)
+  const [error, setError] = useState<{ key: string; ids: readonly string[]; retry: () => void } | null>(null)
   const [outcome, setOutcome] = useState<ReadonlyArray<{ key: string; values: Record<string, unknown> }>>([])
   const [now, setNow] = useState(() => Date.now())
   const alive = useRef(true)
@@ -575,14 +580,14 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const drift = driftId === null ? null : { id: driftId, name: driftRecord ? driftCheckName(driftRecord, t) : null }
 
   const run = useCallback(
-    async (action: () => Promise<void>) => {
+    async (action: () => Promise<void>, ids: readonly string[]) => {
       setBusy(true)
       setError(null)
       setOutcome([])
       try {
         await action()
       } catch (err) {
-        if (alive.current) setError({ key: suggestionErrorKey(err), retry: () => void run(action) })
+        if (alive.current) setError({ key: suggestionErrorKey(err), ids, retry: () => void run(action, ids) })
       } finally {
         if (alive.current) setBusy(false)
         void reload()
@@ -599,7 +604,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         if (!alive.current) return
         setChanged((c) => (c.has(id) ? new Set([...c].filter((x) => x !== id)) : c))
         setOutcome([{ key: decision === 'accept' ? 'specs.suggestions.panel.acceptedCount' : 'specs.suggestions.panel.rejectedCount', values: { count: 1 } }])
-      })
+      }, [id])
     },
     [client, ctx.orgId, run],
   )
@@ -614,7 +619,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
         const skipped = changedIds(result)
         setChanged((c) => new Set([...[...c].filter((id) => !result.decided.some((d) => d.id === id)), ...skipped]))
         setOutcome(bulkOutcome(result, decision))
-      })
+      }, shownIds)
     },
     [chatId, client, ctx.documentId, ctx.orgId, driftId, run, setConfirming, shownFilter],
   )
@@ -636,6 +641,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       reopening={reopening}
       onReopen={setReopening}
       error={error?.key ?? null}
+      errorAction={error && asksForRequest(error.key) ? <WriteRequestLink errorKey={error.key} suggestionIds={error.ids} documentId={ctx.documentId} /> : undefined}
       outcome={outcome}
       onFilter={(f) => {
         review.store.set({ author: f.author, source: f.source }, f.author === null ? null : (options.authors.find((a) => a.id === f.author)?.name ?? null))

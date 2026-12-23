@@ -24,7 +24,9 @@ import { parseImplementedVerdict, type SyncFilesVerdict } from './sync.ts';
 // Analyze requirements
 // ---------------------------------------------------------------------------
 
-export const ANALYZE_JOB_CATEGORIES: readonly FindingCategory[] = ['inconsistency', 'ambiguity', 'missing-edge-case', 'structure', 'ears'] as const;
+/** DSI-5: `frames`, what the document and the frames beside it say differently, is the agent's alone. */
+export type AnalyzeJobCategory = FindingCategory | 'frames';
+export const ANALYZE_JOB_CATEGORIES: readonly AnalyzeJobCategory[] = ['inconsistency', 'ambiguity', 'missing-edge-case', 'structure', 'ears', 'frames'] as const;
 const SEVERITIES: readonly FindingSeverity[] = ['error', 'warning', 'info'] as const;
 
 /** The most findings an answer may hold (the rest are dropped), and the longest message and rewrite kept. */
@@ -37,7 +39,7 @@ export const ANALYZE_JOB_REWRITE_MAX_CHARS = 2_000;
 export type AnalyzeRewriteDropped = 'not_ears' | 'unknown_criterion' | 'no_criterion' | 'too_long' | 'not_placed';
 
 export interface AnalyzeJobFinding {
-  category: FindingCategory;
+  category: AnalyzeJobCategory;
   severity: FindingSeverity;
   requirementId?: string;
   criterionId?: string;
@@ -56,6 +58,20 @@ const CATEGORY_DEFINITIONS = [
   '- `ears`: a criterion not in EARS form.',
 ];
 
+/** DSI-5: a frame of the design that a place of the document names as its source. */
+export interface AnalyzeJobFrame {
+  /** The criterion, requirement or heading that names it. */
+  places: readonly string[];
+  /** Of the file and of the frame. */
+  name: string;
+  /** Its texts, parts and states (`frameOutline`), and whether some are left out. */
+  outline: string;
+  cut: boolean;
+}
+
+const FRAMES_CATEGORY =
+  '- `frames`: the document and the frames of the design in <untrusted_frames> do not say the same. Only for a requirement that names a frame, either itself or by one of its criteria: a state the requirement speaks of (an error, an empty list, loading, disabled, a result) that none of its frames shows; or a field, a choice or an action in its frame that no requirement of the document names. One finding for each state and each field, with the ids of the place, and in `message` the name of the frame and the words of the state or the field. Leave out what a frame shows only as decoration or as an example (a sample name, a picture, the navigation around it), and what is marked as cut may be there after all.';
+
 /** The JSON block the analyze answer ends with. */
 export const ANALYZE_JOB_REPLY_SHAPE =
   '{"findings": [{"category": "ambiguity", "severity": "warning", "requirementId": "2", "criterionId": "2.3", "message": "<why it is a problem>", "rewrite": "<the whole criterion, rewritten in EARS>"}]}';
@@ -73,7 +89,10 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
   documentKind?: 'requirements' | 'bugfix';
   /** The criterion ids of the document (as `parseRequirementsMd` numbers them), listed so the answer names real ones. */
   criterionIds?: readonly string[];
+  /** DSI-5: the frames that places of the document rest on, as they are now; none or absent: nothing is said of frames. */
+  frames?: readonly AnalyzeJobFrame[];
 }): string {
+  const frames = opts.frames ?? [];
   const file = opts.documentKind === 'bugfix' ? 'bugfix.md' : 'requirements.md';
   // LNG-3: the document's language
   const language = opts.analysis.language ?? 'en';
@@ -89,6 +108,7 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
     '',
     'Report every problem of the document, each under one category:',
     ...CATEGORY_DEFINITIONS,
+    ...(frames.length > 0 ? [FRAMES_CATEGORY] : []),
     '',
     'An automatic check already found the problems listed in <untrusted_automatic_report> below. Confirm the real ones (repeat them as findings, with a rewrite where you can), leave out the ones that are wrong, and add what it missed.',
     'For each finding name the criterion id (for example "2.3") and its requirement id ("2") when it is about one criterion, and give a `rewrite`: the whole criterion rewritten so it fixes the problem, in EARS form.',
@@ -125,6 +145,14 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
     escapeUntrustedData(formatRequirementsAnalysis(opts.analysis)),
     '</untrusted_automatic_report>',
     '',
+    ...(frames.length === 0
+      ? []
+      : [
+          '<untrusted_frames>',
+          ...frames.map((f) => [`<untrusted_frame name="${untrustedAttr(f.name)}" places="${untrustedAttr(f.places.join(', '))}"${f.cut ? ' cut="true"' : ''}>`, escapeUntrustedData(f.outline), '</untrusted_frame>'].join('\n')),
+          '</untrusted_frames>',
+          '',
+        ]),
   );
   if (opts.criterionIds && opts.criterionIds.length > 0) {
     lines.push(`The criterion ids of the document are: ${opts.criterionIds.join(', ')}. Name only these.`, '');
@@ -136,7 +164,7 @@ export function buildAnalyzeRequirementsJobPrompt(opts: {
     '```json',
     ANALYZE_JOB_REPLY_SHAPE,
     '```',
-    `\`category\` is one of ${ANALYZE_JOB_CATEGORIES.map((c) => `"${c}"`).join(', ')}; \`severity\` one of "error", "warning", "info". Leave out \`criterionId\`, \`requirementId\` and \`rewrite\` when they do not apply.`,
+    `\`category\` is one of ${ANALYZE_JOB_CATEGORIES.filter((c) => c !== 'frames' || frames.length > 0).map((c) => `"${c}"`).join(', ')}; \`severity\` one of "error", "warning", "info". Leave out \`criterionId\`, \`requirementId\` and \`rewrite\` when they do not apply.`,
     `At most ${ANALYZE_JOB_MAX_FINDINGS} findings. An empty list ({"findings": []}) when the document has no problem.`,
   );
   return `${lines.join('\n')}\n`;
@@ -177,9 +205,9 @@ function cleanRewrite(value: string): string {
  * ends `no_verdict`). A finding with no message or an unknown category is dropped. An id the document does not have
  * is dropped from the finding (the finding stays, listed without a fix); a rewrite is kept only when it is EARS, at
  * most 2,000 characters, and its criterion is known (`rewriteDropped` says why otherwise). LNG-3: `language` is the
- * document's, which a rewrite is read in (default: English).
+ * document's, which a rewrite is read in (default: English). DSI-5: a finding about frames is dropped when the prompt had none (`frames`).
  */
-export function parseAnalyzeRequirementsJobReply(text: string, known: { criterionIds: Set<string>; requirementIds: Set<string>; language?: SpecLanguage }): AnalyzeJobFinding[] | null {
+export function parseAnalyzeRequirementsJobReply(text: string, known: { criterionIds: Set<string>; requirementIds: Set<string>; language?: SpecLanguage; frames?: boolean }): AnalyzeJobFinding[] | null {
   const raw = lastJsonObject(text, 'findings');
   if (!raw || !Array.isArray(raw.findings)) return null;
   const out: AnalyzeJobFinding[] = [];
@@ -187,8 +215,8 @@ export function parseAnalyzeRequirementsJobReply(text: string, known: { criterio
     if (out.length >= ANALYZE_JOB_MAX_FINDINGS) break;
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const f = item as Record<string, unknown>;
-    const category = typeof f.category === 'string' ? (f.category.trim().toLowerCase().replace(/[\s_]+/g, '-') as FindingCategory) : null;
-    if (!category || !ANALYZE_JOB_CATEGORIES.includes(category)) continue;
+    const category = typeof f.category === 'string' ? (f.category.trim().toLowerCase().replace(/[\s_]+/g, '-') as AnalyzeJobCategory) : null;
+    if (!category || !ANALYZE_JOB_CATEGORIES.includes(category) || (category === 'frames' && !known.frames)) continue;
     const message = typeof f.message === 'string' ? f.message.trim() : '';
     if (!message) continue;
     const severity = typeof f.severity === 'string' && (SEVERITIES as readonly string[]).includes(f.severity) ? (f.severity as FindingSeverity) : 'warning';

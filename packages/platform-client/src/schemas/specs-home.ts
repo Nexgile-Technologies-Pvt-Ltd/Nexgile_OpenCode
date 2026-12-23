@@ -14,7 +14,10 @@
  * - `blockedItems`: work items assigned to this person whose status is Blocked (SPC-10);
  * - `automationCalls` (AUTO-3): calls of the project's automations that wait for a person (a tool set to Confirm,
  *   AUTO-1.2), for the people who may decide them: the run's run-as person, and the project's Admins and Owners;
- * - `urgentFixes` (IMP-5): urgent fixes whose spec is owed since before today, for people who may change work items.
+ * - `urgentFixes` (IMP-5): urgent fixes whose spec is owed since before today, for people who may change work items;
+ * - `ruleChecks` (RUL-3): the queue of rules that wait for this person's word, as one entry, for people who may suggest.
+ * - `contractClauses` (SCP-2): clauses of a contract this person looks after that are due within 14 days, or were, and are
+ *   not delivered.
  *
  * `prompts` are the ids of {@link PROJECT_HOME_PROMPTS} that apply to the project now and that the person's role may
  * act on, in that order; the web turns each into a chip that fills the agent's question box (nothing runs until the
@@ -33,8 +36,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { SpecDocumentKindSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
+import { RuleCertaintyCounts } from './specs-feature-rules.ts'
+import { SourceCounts } from './specs-sources.ts'
 
 export const PROJECT_HOME_LIMITS = {
   /** Entries of each needs-attention list (the count says how many there are). */
@@ -79,7 +84,7 @@ const HomeDocumentFields = {
   specName: z.string().max(200).nullable(),
   kind: SpecDocumentKindSchema,
   /** A project document's name (its file); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: z.string().max(200),
 }
 
@@ -94,6 +99,8 @@ export const ProjectHomeApproval = z.strictObject({
   requestedAt: Timestamp,
   /** Who asked; null when their account is gone. */
   requestedByName: z.string().max(200).nullable(),
+  /** SGN-8: the person was asked, not the caller, who stands in for them. */
+  standsInFor: z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() }).optional(),
 })
 export type ProjectHomeApproval = z.infer<typeof ProjectHomeApproval>
 
@@ -158,6 +165,15 @@ export const ProjectHomeUrgentFix = z.strictObject({
 })
 export type ProjectHomeUrgentFix = z.infer<typeof ProjectHomeUrgentFix>
 
+/** RUL-3: the rules sent to this person that wait for their answer (the link opens the queue). */
+export const ProjectHomeRuleChecks = z.strictObject({
+  waiting: z.number().int().min(1),
+  /** The newest of them: when it was sent, and by whom (null when their account is gone). */
+  sentAt: Timestamp,
+  sentByName: z.string().max(200).nullable(),
+})
+export type ProjectHomeRuleChecks = z.infer<typeof ProjectHomeRuleChecks>
+
 export const ProjectHomeBlockedItem = z.strictObject({
   workItemId: Id,
   key: z.string().max(40),
@@ -197,6 +213,8 @@ export const ProjectAreaStep = z.strictObject({
   paths: z.array(z.string().max(300)).max(PROJECT_HOME_LIMITS.areaPaths),
   /** Its folder in the feature tree (a feature document), once it exists. */
   folder: z.strictObject({ name: z.string().max(64), title: z.string().max(1000) }).nullable(),
+  /** `replaced`: what the old one does is listed (its folder holds features), so a parity plan can compare it (RPL-1). */
+  listed: z.boolean(),
 })
 export type ProjectAreaStep = z.infer<typeof ProjectAreaStep>
 
@@ -213,6 +231,18 @@ export const ProjectAreaStepBody = z.strictObject({
   dismissed: z.boolean(),
 })
 
+export const ProjectHomeContractClause = z.strictObject({
+  demandId: Id,
+  listId: Id,
+  listName: z.string().max(200),
+  number: z.string().max(60).nullable(),
+  /** What is delivered, or how the clause begins. */
+  text: z.string().max(1_000),
+  dueOn: z.iso.date(),
+  delivery: z.enum(['not_started', 'in_work']),
+})
+export type ProjectHomeContractClause = z.infer<typeof ProjectHomeContractClause>
+
 const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
 
 export const ProjectHome = z.strictObject({
@@ -224,10 +254,16 @@ export const ProjectHome = z.strictObject({
     blockedItems: list(ProjectHomeBlockedItem),
     automationCalls: list(ProjectHomeAutomationCall),
     urgentFixes: list(ProjectHomeUrgentFix),
+    ruleChecks: list(ProjectHomeRuleChecks),
+    contractClauses: list(ProjectHomeContractClause),
   }),
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
   checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),
   areas: ProjectAreas.nullable(),
+  /** RUL-2: how far the rules of the project's features can be relied on: the sum of what their documents say. Null while nobody said anything of them. */
+  rules: z.strictObject({ features: z.number().int().min(0), counts: RuleCertaintyCounts }).nullable(),
+  /** TRC-7: how many of the project's requirements have a source; null while there is none, or it is switched off. */
+  sources: SourceCounts.nullable(),
 })
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']

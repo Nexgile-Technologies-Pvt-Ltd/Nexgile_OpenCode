@@ -70,6 +70,8 @@ export interface FakeGithubHelpers {
    * (the tree, then the blob); null when the path is not there.
    */
   readFile(repo: string, path: string, ref: string): Promise<string | null>
+  /** Every file of `owner/repo` on `ref`, path → text, read the same way. */
+  readFiles(repo: string, ref: string): Promise<Record<string, string>>
   /** Open and closed pull requests of `owner/repo`. */
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
   /**
@@ -94,11 +96,14 @@ export interface FakeGithubHelpers {
   /** A pull request's issue comments (`GET /repos/:owner/:repo/issues/:number/comments`). */
   issueComments(repo: string, number: number): Promise<Array<{ id: number; body: string; user?: { login?: string } | null }>>
   /**
-   * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text),
-   * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
-   * `replace` (BRN-1), the commit removes every file of the branch first, so it holds `files` alone.
+   * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text;
+   * null deletes the file), commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it. With
+   * `replace` (BRN-1), the commit removes every file of the branch first, so it holds `files` alone. `submodules`
+   * (RPO-11): folder → the commit of another repository that it is; `.gitmodules` is one of `files`.
    */
-  pushCommit(repo: string, files: Record<string, string>, message: string, options?: { replace?: boolean }): Promise<string>
+  pushCommit(repo: string, files: Record<string, string | Uint8Array | null>, message: string, options?: { replace?: boolean; submodules?: Record<string, string> }): Promise<string>
+  /** RPO-10: makes a branch or a tag (`refs/heads/release/5`, `refs/tags/v5`) name a commit of `owner/repo`, or deletes it (null). */
+  pointRef(repo: string, ref: string, commit: string | null): Promise<void>
   /**
    * WEB-04 step 10: installs the fake App on a new GitHub account for `org` through PLT-05's real flow, as the
    * organisation's owner: `git.install`, the fake install page's Install (copies of the chosen fixture repositories,
@@ -237,6 +242,33 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
   }
   const get = async <T>(repo: string, path: string): Promise<T> =>
     json<T>(await fetch(`${stack.fakeGithub}/repos/${repo}${path}`, { headers: { authorization: `token ${await tokenFor(repo)}`, accept: 'application/vnd.github+json' } }), `GET /repos/${repo}${path}`)
+  const treeOf = async (repo: string, ref: string) =>
+    (await get<{ tree: Array<{ path: string; type: string; sha: string }> }>(repo, `/git/trees/${ref.split('/').map(encodeURIComponent).join('/')}?recursive=1`)).tree.filter(e => e.type === 'blob')
+  const blobText = async (repo: string, sha: string) =>
+    Buffer.from((await get<{ content: string; encoding: string }>(repo, `/git/blobs/${sha}`)).content.replaceAll('\n', ''), 'base64').toString('utf8')
+  /** Runs `work` in a fresh clone of `repo`, which may push. */
+  const inClone = async <T>(repo: string, work: (git: (...args: string[]) => string, dir: string) => T): Promise<T> => {
+    const token = await tokenFor(repo)
+    const dir = mkdtempSync(join(tmpdir(), 'e2e-push-'))
+    const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
+    remote.username = 'x-access-token'
+    remote.password = token
+    // A machine with Git LFS would turn files that `.gitattributes` names into its pointers and send their content
+    const NO_LFS = ['clean', 'smudge', 'process'].flatMap(name => ['-c', `filter.lfs.${name}=`]).concat('-c', 'filter.lfs.required=false', '-c', 'core.hooksPath=/dev/null')
+    // git tidies up in the background after a commit of many files, and would still write while the folder is deleted
+    const git = (...args: string[]): string => {
+      const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', ...NO_LFS, ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+      // The token is in the remote's address: never in an error
+      if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
+      return run.stdout.trim()
+    }
+    try {
+      git('clone', '--quiet', remote.toString(), '.')
+      return work(git, dir)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
   const helpers: FakeGithubHelpers = {
     url: stack.fakeGithub,
     async sendWebhook(event, payload, options = {}) {
@@ -251,11 +283,13 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       return (await get<Array<{ name: string }>>(repo, '/branches?per_page=100')).map(b => b.name)
     },
     async readFile(repo, path, ref) {
-      const tree = await get<{ tree: Array<{ path: string; type: string; sha: string }> }>(repo, `/git/trees/${ref.split('/').map(encodeURIComponent).join('/')}?recursive=1`)
-      const entry = tree.tree.find(e => e.type === 'blob' && e.path === path)
-      if (!entry) return null
-      const blob = await get<{ content: string; encoding: string }>(repo, `/git/blobs/${entry.sha}`)
-      return Buffer.from(blob.content.replaceAll('\n', ''), 'base64').toString('utf8')
+      const entry = (await treeOf(repo, ref)).find(e => e.path === path)
+      return entry ? blobText(repo, entry.sha) : null
+    },
+    async readFiles(repo, ref) {
+      const files: Record<string, string> = {}
+      for (const entry of await treeOf(repo, ref)) files[entry.path] = await blobText(repo, entry.sha)
+      return files
     },
     async pullRequests(repo) {
       return get(repo, '/pulls?state=all&per_page=100')
@@ -293,33 +327,24 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async issueComments(repo, number) {
       return get(repo, `/issues/${number}/comments?per_page=100`)
     },
-    async pushCommit(repo, files, message, options = {}) {
-      const token = await tokenFor(repo)
-      const dir = mkdtempSync(join(tmpdir(), 'e2e-push-'))
-      const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
-      remote.username = 'x-access-token'
-      remote.password = token
-      const git = (...args: string[]): string => {
-        const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
-        // The token is in the remote's address: never in an error
-        if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
-        return run.stdout.trim()
-      }
-      try {
-        git('clone', '--quiet', remote.toString(), '.')
+    pushCommit: (repo, files, message, options = {}) =>
+      inClone(repo, (git, dir) => {
         if (options.replace) git('rm', '-r', '--quiet', '--ignore-unmatch', '.')
         for (const [path, text] of Object.entries(files)) {
+          if (text === null) {
+            rmSync(join(dir, path))
+            continue
+          }
           mkdirSync(dirname(join(dir, path)), { recursive: true })
           writeFileSync(join(dir, path), text)
         }
         git('add', '-A')
+        for (const [path, commit] of Object.entries(options.submodules ?? {})) git('update-index', '--add', '--cacheinfo', `160000,${commit},${path}`)
         git('commit', '--quiet', '-m', message)
         git('push', '--quiet', 'origin', 'HEAD')
         return git('rev-parse', 'HEAD')
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
-    },
+      }),
+    pointRef: (repo, ref, commit) => inClone(repo, git => void git('push', '--quiet', '--force', 'origin', `${commit ?? ''}:${ref}`)),
     async installApp(org, options = {}) {
       const account = options.account ?? `e2e-${randomBytes(3).toString('hex')}`
       const names = options.repositories ?? ['hello-world', 'specs-demo']

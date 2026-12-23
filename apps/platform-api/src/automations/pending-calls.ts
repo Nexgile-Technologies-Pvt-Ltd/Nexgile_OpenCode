@@ -25,6 +25,7 @@ import { AUTOMATION_LIMITS, type AutomationPendingCall, type AutomationPendingCa
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
 import type { AgentTurnRef, AutomationTurnRef } from '../mcp/agent-turn.ts'
+import { refuseReadOnly } from '../specs/authz.ts'
 import { projectRoleOf, roleMayUseRiskySettings } from './authz.ts'
 import type { AutomationsEnv } from './service.ts'
 import { lockRun, peopleNames, readAutomation, type AutomationRow, type RunRow } from './store.ts'
@@ -70,11 +71,11 @@ const CALL_COLUMNS = (tx: OrgTx) =>
     note, decided_by as "decidedBy", created_at as "createdAt", expires_at as "expiresAt", decided_at as "decidedAt"`
 
 /**
- * The agent's reason for a call: its `note` (suggest_spec_change, update_work_item_status) or, for FB-3's feedback
- * writes, its `reason`, cut to 4,000 characters.
+ * The agent's reason for a call: its `note` (suggest_spec_change, update_work_item_status), for FB-3's feedback writes
+ * its `reason`, or for RPO-8's new document its `summary`, cut to 4,000 characters.
  */
 export function reasonOf(args: Record<string, unknown>): string | null {
-  const said = [args.note, args.reason].find((v): v is string => typeof v === 'string' && v.trim() !== '')
+  const said = [args.note, args.reason, args.summary].find((v): v is string => typeof v === 'string' && v.trim() !== '')
   return said ? [...said].slice(0, 4000).join('') : null
 }
 
@@ -278,6 +279,7 @@ async function claim(tx: OrgTx, env: DecideEnv, callerId: string, runId: string,
   if (!(await mayDecide(tx, callerId, run, automation.projectId))) {
     throw new ApiError('forbidden', 'Only the person this automation runs as, or an Admin or Owner of the project, may approve or reject its calls.')
   }
+  await refuseReadOnly(tx, automation.projectId)
   if (call.status !== 'pending') throw conflict(call.status === 'expired' ? 'expired' : 'decided', 'This call was decided already.')
   if (run.status !== 'running' && run.status !== 'waiting') throw conflict('run_ended', 'This run has ended; its calls can no longer be decided.')
   if (call.expiresAt.getTime() <= env.now()) throw conflict('expired', 'This call waited too long and expired.')

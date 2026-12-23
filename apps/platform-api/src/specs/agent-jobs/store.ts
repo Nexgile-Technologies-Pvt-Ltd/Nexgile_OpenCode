@@ -2,7 +2,7 @@
  * The `agent_jobs` rows of SAG-01 (migration 0044): reading, listing and the answer of every agent job route. Every
  * query runs in a transaction of the job's organisation (`withOrg`; the table has row-level security).
  */
-import type { OrgTx } from '@nexgile/db'
+import type { FileReader, OrgTx } from '@nexgile/db'
 import type { AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
 import { jobSourceViews } from './sources.ts'
 
@@ -131,7 +131,21 @@ export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): 
   return { jobs, next: rows.length > q.limit && last ? encodeJobCursor(last) : null }
 }
 
+/** SRC-6: whose files a job sees: those of the person who asked for it. */
+export const readerOfJob = (job: Pick<AgentJobRow, 'requestedBy'>): FileReader => (job.requestedBy ? { userId: job.requestedBy } : 'nobody')
+
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look'])
+
+/**
+ * A report as the job routes answer it. What an `explain_rule` (DBR-3.2) or a `feature_second_look` job (RUL-6) read stays
+ * out: its own route checks first that the person may read the repository it is from.
+ */
+function reportJson(result: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!result || !READ_ELSEWHERE.has(result.kind)) return result
+  return { kind: result.kind, counts: result.counts, ...(result.cleared ? { cleared: true } : {}) }
+}
 
 /** The answer of every agent job route (`AgentJob`); `withResult` adds a check's report (`specs.agentJobs.get`). */
 export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
@@ -163,7 +177,7 @@ export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
     startedAt: iso(r.startedAt),
     finishedAt: iso(r.finishedAt),
     baseCommit: r.baseCommit,
-    ...(opts.withResult ? { result: r.result as never } : {}),
+    ...(opts.withResult ? { result: reportJson(r.result) as never } : {}),
     sources: jobSourceViews(r.sources),
   }
 }

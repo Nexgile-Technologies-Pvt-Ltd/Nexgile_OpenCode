@@ -27,12 +27,17 @@
  * workspace whose thread watches that merge request is woken the same way (reason `gitlab_event`, actor
  * `gitlab:<delivery id>`, the same 5-minute limit and counter) and its watcher reads it at once. Without a webhook,
  * the watcher reads it on its schedule when the workspace runs.
+ *
+ * RPO-3.3: and Azure DevOps. The repository's name is `Organisation/Project/Repository` as people wrote it, with spaces and
+ * letters of any script, and its two events of pull requests wake with the reason `azure_devops_event` (`azure_devops:<delivery id>`).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { RunnerHeartbeat, WorkspaceInfo } from '@nexgile/platform-client/internal'
+import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import { azurePullRequestOf } from '../git/azure-devops/events.ts'
 import type { GitEvent, GitEventBus } from '../git/event-bus.ts'
 import { WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerServices } from './index.ts'
@@ -52,11 +57,11 @@ export type RunnerWatch = { kind: 'pull_request'; repo: string; number: number }
 
 const keyOf = (w: RunnerWatch) => (w.kind === 'pull_request' ? `pr\u0000${w.repo}\u0000${w.number}` : `tr\u0000${w.repo}\u0000${w.event}`)
 
-/** A repository name as watches store it, or null when it is not `owner/name` (or a GitLab `group/…/project`). */
+/** A repository name as watches store it, or null when it is not `owner/name` (or a GitLab `group/…/project`, or an Azure DevOps `organisation/project/repository`, RPO-3.3, whose names have spaces and any letters). */
 export function watchRepo(repo: unknown): string | null {
   if (typeof repo !== 'string') return null
   const r = repo.trim().toLowerCase()
-  if (r.length > 200 || !REPO.test(r) || r.split('/').some((part) => part === '.' || part === '..')) return null
+  if (r.length > 200 || r.split('/').some((part) => part === '.' || part === '..') || !(REPO.test(r) || isAzureFullName(r))) return null
   return r
 }
 
@@ -169,7 +174,8 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
     { name: 'runners.watches_match' },
   )
   if (rows.length === 0) return []
-  const numbers = new Set(pullRequestNumbersOf(e.event, e.payload))
+  const azure = azurePullRequestOf(e)
+  const numbers = new Set(azure ? [azure.number] : pullRequestNumbersOf(e.event, e.payload))
   const names = new Set([e.event, ...(e.action ? [`${e.event}.${e.action}`] : [])])
   const matched = new Set<string>()
   for (const r of rows) {
@@ -177,6 +183,8 @@ export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
   }
   return [...matched].sort()
 }
+
+const WAKE_REASONS = { github: 'github_event', gitlab: 'gitlab_event', azure_devops: 'azure_devops_event', bitbucket: 'bitbucket_event' } as const satisfies Record<GitEvent['provider'], string>
 
 export interface RunnerGitHubWakesOptions {
   bus: GitEventBus
@@ -202,7 +210,7 @@ export async function wakeForGitEvent(o: Omit<RunnerGitHubWakesOptions, 'bus'>, 
       continue
     }
     try {
-      const result = await o.runners.wake(e.orgId, workspaceId, e.provider === 'gitlab' ? 'gitlab_event' : 'github_event', { actor: { type: 'webhook', id: `${e.provider}:${e.deliveryId}`.slice(0, 200) } })
+      const result = await o.runners.wake(e.orgId, workspaceId, WAKE_REASONS[e.provider], { actor: { type: 'webhook', id: `${e.provider}:${e.deliveryId}`.slice(0, 200) } })
       out.set(workspaceId, result)
       if (result === 'woken') {
         await o.rateLimitStore.hit(key, 1, GITHUB_WAKE_WINDOW_SECONDS)
@@ -227,7 +235,7 @@ const registered = new WeakMap<GitEventBus, () => void>()
  */
 export function registerRunnerGitHubWakes(o: RunnerGitHubWakesOptions): () => void {
   registered.get(o.bus)?.()
-  // GitHub's events, and GitLab's merge requests (RUN-19)
+  // GitHub's events, GitLab's merge requests (RUN-19) and Azure DevOps' pull requests (RPO-3.3)
   const off = o.bus.subscribe(GITHUB_WAKE_SUBSCRIBER, {}, async (e) => {
     await wakeForGitEvent(o, e)
   })

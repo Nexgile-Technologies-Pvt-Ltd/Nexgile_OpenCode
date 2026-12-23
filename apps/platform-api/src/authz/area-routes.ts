@@ -1,0 +1,156 @@
+import type { RouteId } from '@nexgile/platform-client'
+
+/**
+ * SGN-7: the routes of a project that are made for somebody who has a role on a part of it only (docs/adr/0027-project-areas.md,
+ * docs/specs/areas.md). On any other route of the project such a person is answered 404, as one without a role is, so a new
+ * route is closed until it is put here.
+ *
+ * Being here is one of two locks. The other is the database: the policy `area_limit` shows a transaction of theirs only what
+ * belongs to their parts. A route that joins this list therefore needs no filter of its own, but it must not
+ * - answer something that is not from a table with that policy (a file by its key, an outside service, a cache),
+ * - read in a transaction that names somebody else, or in a job of the platform, without asking for the person,
+ * - work something out from everything and keep it for everybody (`wholeProject` of packages/db is for that).
+ * `test/area-routes.integration.ts` calls each of them as a supplier and looks for what is outside.
+ *
+ * A route of the organisation that reads across its projects is here too, so that `viewableProjectCondition` lists theirs. On the
+ * others their projects are not there at all.
+ */
+const ROUTES = [
+  // across projects
+  'specs.projects.list',
+  'specs.search.query',
+  'specs.workItems.myWork',
+
+  // the project, who works on it, and what happened
+  'specs.projects.getByKey',
+  'specs.projects.get',
+  'specs.projects.home',
+  'specs.members.list',
+  'specs.activity.list',
+  'specs.events.stream',
+
+  // the form of a requirement's number and the language of the documents
+  'specs.writingStandard.get',
+
+  // specs and documents
+  'specs.specs.list',
+  'specs.specs.getBySlug',
+  'specs.specs.get',
+  'specs.features.tree',
+  'specs.features.ofSpec',
+  'specs.features.changes',
+  'specs.projectDocs.list',
+  'specs.contracts.list',
+  'specs.document.get',
+  'specs.document.markdown',
+  // the checks of a requirement leave out what nobody builds now
+  'specs.scope.document',
+  'specs.designDocs.links',
+  'specs.designDocs.backlinks',
+  'specs.designDocs.mentions',
+  'specs.designDocs.mentionTargets',
+  'specs.designDocs.mentionedIn',
+  'specs.collab.ticket',
+  'specs.versions.list',
+  'specs.versions.get',
+  'specs.versions.download',
+  'specs.versions.compare',
+  'specs.versions.create',
+  'specs.versions.rename',
+  'specs.documentFiles.createForDocument',
+  'specs.documentFiles.get',
+  'specs.documentFiles.download',
+
+  // comments and suggestions
+  'specs.comments.listThreads',
+  'specs.comments.createThread',
+  'specs.comments.reply',
+  'specs.comments.edit',
+  'specs.comments.delete',
+  'specs.comments.resolve',
+  'specs.comments.reopen',
+  'specs.comments.markRead',
+  'specs.suggestions.list',
+  'specs.suggestions.get',
+  'specs.suggestions.create',
+  'specs.suggestions.register',
+  'specs.suggestions.accept',
+  'specs.suggestions.reject',
+  'specs.suggestions.decide',
+  'specs.suggestions.withdraw',
+
+  // work items
+  'specs.workItems.list',
+  'specs.workItems.groups',
+  'specs.workItems.export',
+  'specs.workItems.get',
+  'specs.workItems.events',
+  'specs.workItems.comments',
+  'specs.workItems.context',
+  'specs.workItems.create',
+  'specs.workItems.update',
+  'specs.workItems.cancel',
+  'specs.workItems.restore',
+  'specs.workItems.comment',
+  'specs.workItems.addDependency',
+  'specs.workItems.removeDependency',
+  'specs.workItems.addLink',
+  'specs.workItems.removeLink',
+  'specs.workItemStatuses.list',
+  'specs.phases.list',
+  'specs.views.list',
+  'specs.views.create',
+  'specs.views.update',
+  'specs.views.delete',
+
+  // attachments
+  'specs.attachments.create',
+  'specs.attachments.read',
+  'specs.attachments.info',
+  'specs.attachments.html',
+  'specs.attachments.listForItem',
+  'specs.attachments.delete',
+
+  // tests
+  'specs.testCases.list',
+  'specs.testCases.get',
+  'specs.testCases.history',
+  'specs.testCases.comments',
+  'specs.testCases.attachments',
+  'specs.testCases.comment',
+
+  // knowledge
+  'specs.knowledge.project.list',
+  'specs.knowledge.search',
+  'specs.knowledge.get',
+  'specs.knowledge.text',
+  'specs.knowledge.download',
+  'specs.knowledge.preview',
+  'specs.knowledge.links.workItem.list',
+  'specs.knowledge.links.document.list',
+
+  // the agent's chat
+  'specs.agentJobs.readiness',
+  'specs.agentModels.list',
+  'specs.agentChats.list',
+  'specs.agentChats.create',
+  'specs.agentChats.get',
+  'specs.agentChats.events',
+  'specs.agentChats.export',
+  'specs.agentChats.update',
+  'specs.agentChats.delete',
+  'specs.agentChats.read',
+  'specs.agentChats.send',
+  'specs.agentChats.cancel',
+  'specs.agentChats.removeQueued',
+  'specs.agentChats.changes',
+  'specs.agentChats.decideChanges',
+  'specs.agentChats.apply',
+  'specs.agentChats.attachments',
+  'specs.agentChats.attachment',
+  'specs.agentChats.readAttachment',
+  'specs.agentChats.createAttachment',
+  'specs.agentChats.deleteAttachment',
+] as const satisfies readonly RouteId[]
+
+export const AREA_ROUTES: ReadonlySet<string> = new Set(ROUTES)

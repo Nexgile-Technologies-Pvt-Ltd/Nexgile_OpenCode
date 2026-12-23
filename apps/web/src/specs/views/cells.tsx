@@ -10,10 +10,11 @@ import { createContext, useContext, useEffect, useRef, useState, type KeyboardEv
 import { useTranslation } from 'react-i18next'
 import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatusList, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
-import { nameProps } from '../../shell/display'
+import { nameProps, shortName } from '../../shell/display'
 import { ShellLink } from '../components/parts'
-import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS } from '../items/model'
+import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira } from '../items/model'
 import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
+import { InJira } from '../items/ticket'
 import { specPath, workItemPath } from '../paths'
 import type { CellEdit, TableColumnId } from './model/columns'
 
@@ -106,11 +107,19 @@ function CommitInput({ value, label, type, onCommit, busy, ...data }: { value: s
   )
 }
 
+/** A cell; one of a field that the item's ticket in Jira sets (JSY-2) shows its value and says so. */
 export function Cell({ column, item }: { column: TableColumnId; item: WorkItemListItem }) {
+  const { editable } = useContext(CellActionsContext)
+  const field = column === 'due' ? 'dueDate' : column
+  const cell = <Value column={column} item={item} />
+  return editable.has(field as CellEdit) && setInJira(item, field) ? <InJira item={item}>{cell}</InJira> : cell
+}
+
+function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem }) {
   const { t, i18n } = useTranslation()
   const a = useContext(CellActionsContext)
   const busy = a.saving.has(item.id)
-  const can = (edit: CellEdit) => a.editable.has(edit)
+  const can = (edit: CellEdit) => a.editable.has(edit) && !setInJira(item, edit)
   const named = (field: string) => t('specs.views.cell.label', { field, key: item.key })
   switch (column) {
     case 'key':
@@ -120,7 +129,12 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
         </ShellLink>
       )
     case 'title':
-      return <span className="block truncate font-medium" {...nameProps(item.title ?? '', 200)} />
+      // the title is what people press to open an item; cut short by its column, it is whole in the tooltip
+      return (
+        <ShellLink href={workItemPath(a.orgSlug, projectKeyOf(item.key), item.key)} tabIndex={-1} className="block truncate font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} data-work-item-title="">
+          {shortName(item.title ?? '', 200)}
+        </ShellLink>
+      )
     case 'status': {
       const status = item.status
       if (!status) return null

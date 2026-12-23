@@ -1,5 +1,6 @@
 /**
- * SRC-2 (#893): connections of an organisation to its document systems, for Owners and Admins (`knowledge.connect`):
+ * SRC-2 (#893): connections of an organisation to its document systems (Google Drive and Notion with SRC-12, #915), to its Jira (JSY-1,
+ * #1086) and to Figma (DSI-5, #1099), for Owners and Admins (`knowledge.connect`):
  *
  * GET    /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.list
  * POST   /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.create
@@ -10,18 +11,64 @@
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/credential       specs.knowledgeConnections.setCredential
  * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause            specs.knowledgeConnections.pause
  * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/resume           specs.knowledgeConnections.resume
+ * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places           specs.knowledgeConnections.places
+ * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places           specs.knowledgeConnections.findPlace
+ * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources          specs.knowledgeConnections.createSource (201; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice                   specs.knowledgeConnections.choice
+ * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.preview
+ * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.recount
+ * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview                  specs.knowledgeConnections.discard
+ * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start                    specs.knowledgeConnections.start
+ * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers                  specs.knowledgeConnections.readers.get
+ * PUT    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers                  specs.knowledgeConnections.readers.set
+ * GET    /api/v1/orgs/:orgId/knowledge-sources/:sourceId/closed-files             specs.knowledgeConnections.closedFiles
+ * GET    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.get
+ * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.set
+ * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity         specs.knowledgeConnections.validity.set
+ * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/owner            specs.knowledgeConnections.owner.set
  *
  * The customer registers the app or the service account and gives us its credential (docs/adr/0023). A credential goes
  * in and never comes out: no answer holds one. Creating a connection and changing its credential sign in first; what is
  * refused stores nothing and answers 400 `validation_failed` with `details: [{ path, message, reason }]`, `reason` a
- * word of `KNOWLEDGE_CONNECTION_PROBLEMS`.
+ * word of `KNOWLEDGE_CONNECTION_PROBLEMS` (`rights` names what is missing). A credential that could do more than read is
+ * stored only with `acceptExcessRights` (409 `conflict`, `reason: 'excess_rights'`).
+ *
+ * SRC-4.2 (#902): choosing what a source of a connection reads. `places` finds it, `createSource` counts what is there
+ * without copying anything (the source is a `preview` until then, and gone after a day), `preview` tells the numbers, and
+ * `start` begins the copying. The rollout flag `specs.knowledge_connected_sources` gates finding, counting and starting.
+ * SRC-3.2 (#899): in SharePoint a person browses from the sites of the connection down to a library or a folder, and
+ * `findPlace` adds a site by its address. They can leave files out (`filters`). `recount` counts a source that is copied
+ * already with other filters; the ones it has stay in force until `start`.
+ *
+ * SRC-6 (#908): who may read what a source copies. `start` takes the rule (`source` when it says none), `readers.set` changes it
+ * for the files that are here too, and `closedFiles` names the files that nobody may read, because their permissions are not
+ * known: their names and nothing else of them.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, PageQuery, Timestamp } from './common.ts'
+import { ENTRA_LIMITS, EntraClientId as ClientId, EntraPem as Pem, EntraSecret as Secret, EntraTenant as Tenant } from './entra.ts'
+import {
+  KNOWLEDGE_CONTENT_TYPES,
+  KNOWLEDGE_EXTERNAL_ID_MAX_CHARS,
+  KNOWLEDGE_NAME_MAX_CHARS,
+  KNOWLEDGE_READERS_MAX_PEOPLE,
+  KNOWLEDGE_READERS_RULES,
+  KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
+  KNOWLEDGE_SOURCE_URL_MAX_CHARS,
+  KnowledgeContentTypeSchema,
+  KnowledgeReadersBody,
+  KnowledgeSourceName,
+  KnowledgeSourceResult,
+} from './specs-knowledge.ts'
+import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 
-export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'confluence_cloud', 'confluence_datacenter'] as const
+export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'jira_cloud', 'jira_datacenter', 'figma'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
+/** The kinds whose tickets are read (`schemas/specs-trackers.ts`). `figma` holds designs (`schemas/specs-figma.ts`), the others documents. */
+export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter'] as const satisfies readonly KnowledgeConnectionKind[]
+export type TrackerConnectionKind = (typeof TRACKER_CONNECTION_KINDS)[number]
+export const isTrackerKind = (kind: KnowledgeConnectionKind): kind is TrackerConnectionKind => (TRACKER_CONNECTION_KINDS as readonly string[]).includes(kind)
 
 /**
  * `ok`: the last check signed in and could read; `failing`: it could not (`lastErrorCode` says why); `expired`: the
@@ -30,16 +77,62 @@ export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number
 export const KNOWLEDGE_CONNECTION_STATES = ['ok', 'failing', 'expired', 'paused'] as const
 export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[number]
 
+/**
+ * What our code asks a customer's administrator for, and nothing else: the one list that the check compares with, the
+ * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-google-drive.md`, `connect-confluence.md`,
+ * `connect-notion.md`, `connect-jira.md`, `connect-figma.md`) name. A call that needs another right adds it here, and the tests then ask for its
+ * sentence in the form and its row in the guide.
+ *
+ * SharePoint: application permissions of Microsoft Graph. Google Drive: the scope that our sign-in asks for. Notion: a
+ * capability of the connection, as its settings name it. Confluence Cloud, Jira Cloud and Figma: scopes of the account's token. A token of a Data Center has no scopes: it may do what its
+ * account may.
+ */
+export const KNOWLEDGE_CONNECTION_RIGHTS = {
+  sharepoint: ['Sites.Selected'],
+  google_drive: ['https://www.googleapis.com/auth/drive.readonly'],
+  confluence_cloud: ['read:space:confluence', 'read:page:confluence', 'read:folder:confluence', 'read:label:confluence', 'read:attachment:confluence'],
+  confluence_datacenter: [],
+  notion: ['Read content'],
+  jira_cloud: ['read:jira-work', 'read:jira-user'],
+  jira_datacenter: [],
+  figma: ['file_content:read', 'file_metadata:read'],
+} as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
+export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[KnowledgeConnectionKind][number]
+/** What the app or the account gets on each chosen place: a role on a site or a shared drive, a page's connection in Notion, or a permission of a space, of a Jira project or of a file in Figma. */
+export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', figma: 'can view' } as const satisfies Record<KnowledgeConnectionKind, string>
+export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]
+
+/**
+ * SRC-6.3: what is needed besides to copy who may open each file. A connection without it works: its files are closed until a
+ * person says who reads them. SharePoint's `Sites.Selected` here is the one of the API "SharePoint", which has the same name.
+ */
+export const KNOWLEDGE_READER_RIGHTS = {
+  sharepoint: ['GroupMember.ReadBasic.All', 'User.ReadBasic.All'],
+  // not read yet (#915): each file of a drive stays closed until a person says who reads it
+  google_drive: [],
+  confluence_cloud: ['read:space.permission:confluence', 'read:group:confluence', 'read:user:confluence'],
+  confluence_datacenter: [],
+  // `KNOWLEDGE_KINDS_WITHOUT_READERS`
+  notion: [],
+  jira_cloud: [],
+  jira_datacenter: [],
+  figma: [],
+} as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
+export type KnowledgeReaderRight = (typeof KNOWLEDGE_READER_RIGHTS)[KnowledgeConnectionKind][number]
+/** In place of `KNOWLEDGE_CONNECTION_PLACE_RIGHTS`: a weaker role is not told who else may open a file. Null: the same is enough. */
+export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: null, confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, jira_cloud: null, jira_datacenter: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
+export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLACE_RIGHTS)[KnowledgeConnectionKind]>
+
 export const KNOWLEDGE_CONNECTION_LIMITS = {
   perOrg: 20,
-  /** Sites or spaces of one connection. */
+  /** Sites, spaces or Jira projects of one connection. Of shared drives and of Notion's pages, whose list is the account's, the first 50 are named. */
   places: 50,
   nameChars: 100,
   addressChars: 1000,
-  tenantChars: 253,
-  secretChars: 2048,
-  /** A certificate (with the ones that signed it) or a private key, PEM. */
-  pemChars: 32_768,
+  accountChars: 254,
+  /** The key file of a Google service account, which has about 2,400 characters. */
+  keyFileChars: 16_384,
+  ...ENTRA_LIMITS,
 } as const
 
 /** Why a connection does not work, or why an input was refused. Open list: a client shows one it does not know in general words. */
@@ -54,6 +147,12 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'key_invalid',
   'key_mismatch',
   'rights_missing',
+  /** Notion: the token is a person's own, and not the one of an internal connection. */
+  'personal_token',
+  /** Google: the program interface of Drive is not turned on in the service account's own project. */
+  'api_disabled',
+  /** Google: an administrator's rule keeps the account, or programs, out. */
+  'policy_blocked',
   // about the chosen places
   'places_closed',
   'place_invalid',
@@ -62,6 +161,8 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'address_private',
   'address_unknown',
   'not_confluence',
+  'version_too_old',
+  'not_jira',
   'unreachable',
   'too_many_requests',
 ] as const
@@ -69,67 +170,108 @@ export type KnowledgeConnectionProblem = (typeof KNOWLEDGE_CONNECTION_PROBLEMS)[
 
 const noControls = (s: string) => !/\p{Cc}/u.test(s)
 const ConnectionName = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.nameChars).refine(noControls, { message: 'must not contain control characters' })
-const Printable = z.string().regex(/^[\x21-\x7e]+$/, 'printable characters without spaces')
-const Secret = Printable.min(8).max(KNOWLEDGE_CONNECTION_LIMITS.secretChars)
-const Pem = z.string().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.pemChars)
 const Address = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars)
-/** A site's address (SharePoint), or a space's key or address (Confluence), as a person gives it. */
+/** A site's address (SharePoint), or the key or address of a space (Confluence) or a project (Jira), as a person gives it. */
 const PlaceInput = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).refine(noControls, { message: 'must not contain control characters' })
 const PlaceInputs = z.array(PlaceInput).max(KNOWLEDGE_CONNECTION_LIMITS.places)
 
-/** The app's id in Entra ID. */
-const ClientId = z.guid()
-/** The tenant's id, or one of its domain names. */
-const Tenant = z
-  .string()
-  .trim()
-  .max(KNOWLEDGE_CONNECTION_LIMITS.tenantChars)
-  .regex(/^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/i, 'a tenant id or a domain name')
-
 /** The app's secret, or its certificate with the private key (both PEM). */
 export const SharePointCredential = z.union([z.strictObject({ secret: Secret }), z.strictObject({ certificate: Pem, privateKey: Pem })])
-/** The service account's API token; with its email address, the token is sent as that account's password. */
+/** The service account's API token, for Confluence or Jira; with its email address, the token is sent as that account's password. */
 export const ConfluenceCloudCredential = z.strictObject({ token: Secret, email: z.email().max(254).optional() })
-/** A personal access token of the reading account. */
+/**
+ * SRC-6.3, Confluence alone: also a key of the Atlassian organisation (`read:directories:admin`), which tells the email address of
+ * a person who hides it. Without one, such a person is nobody we know, and reads no copy.
+ */
+const ConfluenceCloudCredentialWithKey = ConfluenceCloudCredential.extend({ organisationKey: Secret.optional() })
+/** A personal access token of the reading account, for a Data Center or for Figma; for Notion the API token of an internal connection. */
 export const ConfluenceDataCenterCredential = z.strictObject({ token: Secret })
+/** The key of a Google service account: the whole text of the JSON file that Google Cloud made. */
+export const GoogleDriveCredential = z.strictObject({ serviceAccountKey: z.string().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.keyFileChars) })
 
 /** When the credential ends, where a person has to say it; a certificate says it itself. */
 const ExpiresAt = Timestamp.nullable().optional()
+/**
+ * The person read what is too much and wants it all the same. Without it, a credential that could do more than read is
+ * not stored: 409 `conflict` with `details: { reason: 'excess_rights', rights, places }`, the rights and the places it
+ * could write to by name. A place where the same role tells us who may open a file (SRC-6.3) is none of them.
+ */
+const AcceptExcess = z.boolean().optional()
 
 export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('sharepoint'), name: ConnectionName, tenant: Tenant, clientId: ClientId, credential: SharePointCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs }),
+  z.strictObject({ kind: z.literal('sharepoint'), name: ConnectionName, tenant: Tenant, clientId: ClientId, credential: SharePointCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /** The service account's shared drives are the ones that can be chosen from, so none is named here. */
+  z.strictObject({ kind: z.literal('google_drive'), name: ConnectionName, credential: GoogleDriveCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
   /** `https://<site>.atlassian.net`. */
-  z.strictObject({ kind: z.literal('confluence_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs }),
+  z.strictObject({ kind: z.literal('confluence_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredentialWithKey, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** The base address of the customer's own Confluence; a path is kept. */
-  z.strictObject({ kind: z.literal('confluence_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs }),
+  z.strictObject({ kind: z.literal('confluence_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /** What was shared with the connection in Notion is what can be chosen from, so nothing is named here. */
+  z.strictObject({ kind: z.literal('notion'), name: ConnectionName, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
+  /** `https://<site>.atlassian.net`. `places`: the only Jira projects that may be read; none: each one the account sees. */
+  z.strictObject({ kind: z.literal('jira_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /** The base address of the customer's own Jira; a path is kept. */
+  z.strictObject({ kind: z.literal('jira_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /** Figma has one address, and each project chooses its files (`specs.figma.addFile`). */
+  z.strictObject({ kind: z.literal('figma'), name: ConnectionName, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
 ])
 export type KnowledgeConnectionCreateBody = z.infer<typeof KnowledgeConnectionCreateBody>
 
-/** `places` replaces the whole list. The kind, the tenant and the address of a connection never change. */
+/** `places` replaces the whole list, which Google Drive, Notion and Figma do not have. The kind, the tenant and the address of a connection never change. */
 export const KnowledgeConnectionUpdateBody = z
   .strictObject({ name: ConnectionName.optional(), places: PlaceInputs.optional() })
   .refine((b) => b.name !== undefined || b.places !== undefined, { message: 'must change something' })
 export type KnowledgeConnectionUpdateBody = z.infer<typeof KnowledgeConnectionUpdateBody>
 
-/** The new credential, of the connection's kind (another kind's shape answers 400). `clientId`: SharePoint, when the new credential is of another app. */
+/** The new credential, of the connection's kind (another kind's shape answers 400); it takes the place of the whole old one. `clientId`: SharePoint, when the new credential is of another app. */
 export const KnowledgeConnectionCredentialBody = z.strictObject({
-  credential: z.union([SharePointCredential, ConfluenceCloudCredential]),
+  credential: z.union([SharePointCredential, GoogleDriveCredential, ConfluenceCloudCredentialWithKey]),
   clientId: ClientId.optional(),
   credentialExpiresAt: ExpiresAt,
+  acceptExcessRights: AcceptExcess,
 })
 export type KnowledgeConnectionCredentialBody = z.infer<typeof KnowledgeConnectionCredentialBody>
 
 export const KnowledgeConnectionPlace = z.strictObject({
-  /** The site's address, or the space's key. */
+  /** The address of the site, the shared drive or the page, or the key of the space or the Jira project. */
   ref: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars),
   /** Its name there; null until it was read once. */
   name: z.string().max(255).nullable(),
   /** Whether the last check could read it; `unknown` before the first. */
   access: z.enum(['read', 'none', 'unknown']),
+  /** The last check found that the app or the account could also write there. */
+  writable: z.boolean(),
+  /**
+   * SRC-6.3: whether the last check was told who may open files there. `people`: without those who may by a group of the site,
+   * which SharePoint tells only an app with a certificate. Absent: not looked at.
+   */
+  readers: z.enum(['all', 'people', 'none']).optional(),
 })
 export type KnowledgeConnectionPlace = z.infer<typeof KnowledgeConnectionPlace>
+/** The last check was told there who may open files, all of them or not those of a group. */
+export const tellsReaders = (place: Pick<KnowledgeConnectionPlace, 'readers'>): boolean => place.readers === 'all' || place.readers === 'people'
+
+/** A right as the document system names it. */
+const RightNames = z.array(z.string().max(100)).max(50)
 
 const Word = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/).max(60)
+
+/** The internal name of a column in SharePoint, as its address in the library's settings shows it: `Valid_x0020_until`. */
+const ColumnName = z.string().trim().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, "a column's internal name: letters, digits and _")
+/** TRC-4: the column with the first day, the one with the last day, or both. */
+export const KnowledgeValidityColumns = z.strictObject({ from: ColumnName.nullable(), to: ColumnName.nullable() })
+export type KnowledgeValidityColumns = z.infer<typeof KnowledgeValidityColumns>
+/** `columns: null`: no column is read any more, and the days it gave go. A connection of another kind answers 409 `kind_not_supported`. */
+export const KnowledgeConnectionValidityBody = z.strictObject({
+  columns: KnowledgeValidityColumns.refine((c) => c.from !== null || c.to !== null, { message: 'must name a column' })
+    .refine((c) => c.from === null || c.from.toLowerCase() !== c.to?.toLowerCase(), { message: 'must be two different columns', path: ['to'] })
+    .nullable(),
+})
+export type KnowledgeConnectionValidityBody = z.infer<typeof KnowledgeConnectionValidityBody>
+
+/** TRC-5: `column: null`: no column names the owners, and the team of the library's site keeps its files. A connection of another kind answers 409 `kind_not_supported`. */
+export const KnowledgeConnectionOwnerBody = z.strictObject({ column: ColumnName.nullable() })
+export type KnowledgeConnectionOwnerBody = z.infer<typeof KnowledgeConnectionOwnerBody>
 
 export const KnowledgeConnection = z.strictObject({
   id: Id,
@@ -139,18 +281,29 @@ export const KnowledgeConnection = z.strictObject({
   /** SharePoint. */
   tenant: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.tenantChars).nullable(),
   clientId: z.string().max(36).nullable(),
-  /** Confluence: the base address. */
+  /** Confluence and Jira: the base address. */
   address: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).nullable(),
-  /** What kind of credential is stored. Never the credential. */
-  credential: z.enum(['secret', 'certificate', 'token']),
+  /** Google Drive: the address of the service account, which each shared drive has as a member. */
+  account: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.accountChars).nullable(),
+  /** What kind of credential is stored. Never the credential. `key`: of a service account. */
+  credential: z.enum(['secret', 'certificate', 'token', 'key']),
   credentialExpiresAt: Timestamp.nullable(),
   places: z.array(KnowledgeConnectionPlace).max(KNOWLEDGE_CONNECTION_LIMITS.places),
+  /** What the last check found of `KNOWLEDGE_CONNECTION_RIGHTS` missing, and what the credential may do besides them. */
+  missingRights: RightNames,
+  excessRights: RightNames,
+  /** SRC-6.3: of `KNOWLEDGE_READER_RIGHTS`, those that are missing; absent before a check looked. */
+  missingReaderRights: RightNames.optional(),
   lastCheckedAt: Timestamp.nullable(),
   /** One of `KNOWLEDGE_CONNECTION_PROBLEMS`; null while the last check found nothing wrong with the connection itself. */
   lastErrorCode: Word.nullable(),
-  /** The sources that read through it, and how many files they hold here. */
+  /** The sources that read through it, and how many files they hold here; for Jira, the projects and their tickets; for Figma, the files and their frames. */
   sourceCount: z.number().int().min(0),
   fileCount: z.number().int().min(0),
+  /** TRC-4, SharePoint: the columns of its libraries that say from which and until which day a file holds. Absent: none are read. */
+  validityColumns: KnowledgeValidityColumns.extend({ /** Files here that have a day from them. */ files: z.number().int().min(0) }).optional(),
+  /** TRC-5, SharePoint: the column of its libraries that names who keeps a file. Absent: none is read. */
+  ownerColumn: z.string().max(64).optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -162,13 +315,266 @@ export type KnowledgeConnectionList = z.infer<typeof KnowledgeConnectionList>
 export const KnowledgeConnectionResult = z.strictObject({ connection: KnowledgeConnection })
 export type KnowledgeConnectionResult = z.infer<typeof KnowledgeConnectionResult>
 
+/** REG-3: words of a connection's documents that one answer or one change holds. */
+export const KNOWLEDGE_STATE_WORDS_MAX = 100
+const StateWord = z.string().trim().min(1).max(KNOWLEDGE_STATE_WORD_MAX_CHARS).refine(noControls, { message: 'must not contain control characters' })
+/** What a source's word means here; `none`: it says nothing about whether a document is a draft, valid or replaced. */
+export const KNOWLEDGE_WORD_MEANINGS = ['draft', 'valid', 'replaced', 'none'] as const
+export type KnowledgeWordMeaning = (typeof KNOWLEDGE_WORD_MEANINGS)[number]
+
+/**
+ * REG-3: the words the source uses for the state of its documents (SharePoint's approval states, Confluence's page
+ * statuses and, on Data Center, its labels) and what each means here: those its files here carry, the most used first, and
+ * those somebody mapped.
+ */
+export const KnowledgeConnectionStates = z.strictObject({
+  words: z
+    .array(
+      z.strictObject({
+        word: z.string().max(KNOWLEDGE_STATE_WORD_MAX_CHARS),
+        meaning: z.enum(KNOWLEDGE_WORD_MEANINGS),
+        /** An Admin said what it means; false: it is what the word means by itself. */
+        mapped: z.boolean(),
+        /** Files here that carry it. */
+        files: z.number().int().min(0),
+      }),
+    )
+    .max(2 * KNOWLEDGE_STATE_WORDS_MAX),
+})
+export type KnowledgeConnectionStates = z.infer<typeof KnowledgeConnectionStates>
+/** The whole map; a word that is left out means what it means by itself. Capitals make no difference. */
+export const KnowledgeConnectionStatesBody = z.strictObject({ words: z.array(z.strictObject({ word: StateWord, meaning: z.enum(KNOWLEDGE_WORD_MEANINGS) })).max(KNOWLEDGE_STATE_WORDS_MAX) })
+export type KnowledgeConnectionStatesBody = z.infer<typeof KnowledgeConnectionStatesBody>
+
 /** `keep`: the copied files stay, readable, without a connection; `delete`: they go, with their versions and bytes. */
 export const KnowledgeConnectionDeleteQuery = z.strictObject({ copies: z.enum(['keep', 'delete']) })
 export type KnowledgeConnectionDeleteQuery = z.infer<typeof KnowledgeConnectionDeleteQuery>
 
+// ── SRC-4.2: choosing what a source reads ────────────────────────────────────
+
+/** The kinds of connection whose places can be chosen: a connection of another kind answers 409 `kind_not_supported`. */
+export const KNOWLEDGE_CHOOSABLE_KINDS: readonly KnowledgeConnectionKind[] = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion']
+/** The kinds whose interface tells nobody who may read a page there: of what they copy, an Admin says who reads it (`readers`). */
+export const KNOWLEDGE_KINDS_WITHOUT_READERS: readonly KnowledgeConnectionKind[] = ['notion']
+
+export const KNOWLEDGE_PLACE_LIMITS = {
+  /** What a person looks for: a name, a key, a title or an address. */
+  queryChars: 2000,
+  cursorChars: 8000,
+  /** An id in SharePoint has the ids of its site and its library in it. */
+  idChars: 1500,
+  /** One answer; a longer list goes on with `nextCursor`. */
+  perAnswer: 1500,
+  /** A label's name in Confluence. */
+  labelChars: 255,
+  /** Folders left out of one source. */
+  leaveOut: 100,
+  /** A source that was counted and not started is deleted after this long; later its numbers may not be true any more. */
+  previewHours: 24,
+} as const
+
+/**
+ * Why a place cannot be chosen. `no_access`: it does not exist or the account may not read it, which the document system
+ * does not tell apart; `other_place`: the address leads out of the space that is looked in, or to another system.
+ */
+export const KNOWLEDGE_PLACE_REASONS = ['personal', 'archived', 'no_access', 'other_place'] as const
+export type KnowledgePlaceReason = (typeof KNOWLEDGE_PLACE_REASONS)[number]
+
+/**
+ * `space`: every space the account reads, without the personal ones; with `q`, the one space whose key or address it is,
+ * also when it cannot be chosen. `page`: pages of the space `in`: the ones at its top, or with `q` the page with this
+ * address or number and the ones with `q` in their title. `place`, in SharePoint, Google Drive and Notion: what is in the
+ * site, library, shared drive, folder or page `in`; without it, the sites or the shared drives of the connection, or what was
+ * shared with it. `q` finds pages and databases of Notion by their title.
+ */
+const PlaceName = z.string().max(1000)
+const PlaceUrl = z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable()
+const PlaceId = z.string().min(1).max(KNOWLEDGE_PLACE_LIMITS.idChars)
+export const KnowledgePlacesQuery = z
+  .strictObject({
+    kind: z.enum(['space', 'page', 'place']),
+    in: PlaceId.optional(),
+    q: z.string().trim().max(KNOWLEDGE_PLACE_LIMITS.queryChars).optional(),
+    cursor: z.string().min(1).max(KNOWLEDGE_PLACE_LIMITS.cursorChars).optional(),
+  })
+  .refine((q) => q.kind !== 'page' || q.in !== undefined, { message: 'names the space', path: ['in'] })
+export type KnowledgePlacesQuery = z.infer<typeof KnowledgePlacesQuery>
+
+/** What can be chosen by its id: of a SharePoint site a `library`, a `folder`, a `list` or its `pages`; of Google Drive a shared `drive` or a `folder` in one; of Notion a `page` with what is below it, or a `database`. */
+const CHOSEN_PLACES = ['library', 'drive', 'folder', 'list', 'pages', 'page', 'database'] as const
+
+export const KnowledgePlace = z.strictObject({
+  /** A `site` is only opened; a `library`, a `drive`, a `folder` or a `page` of Notion can be chosen or opened; a `list`, the `pages` of a site, or a `database` is only chosen. */
+  kind: z.enum(['space', 'site', ...CHOSEN_PLACES]),
+  /** What `in` and a choice take: a space's key, a page's number, an id in SharePoint, Google Drive or Notion. */
+  id: PlaceId,
+  name: PlaceName,
+  url: PlaceUrl,
+  /** Null: nothing is in its way. */
+  reason: z.enum(KNOWLEDGE_PLACE_REASONS).nullable(),
+  /** The rows of a `list`, or how many `pages` there are; `more`: at least so many. Absent: not counted. */
+  holds: z.strictObject({ count: z.number().int().min(0), more: z.boolean() }).optional(),
+})
+export type KnowledgePlace = z.infer<typeof KnowledgePlace>
+
+/** `more`: Notion has others that the list does not name; `q` finds them. `nextCursor` also when nothing was found so far: the list is read in parts, and a large one is not at its end. */
+export const KnowledgePlaces = z.strictObject({ places: z.array(KnowledgePlace).max(KNOWLEDGE_PLACE_LIMITS.perAnswer), nextCursor: z.string().max(KNOWLEDGE_PLACE_LIMITS.cursorChars).nullable(), more: z.boolean().optional() })
+export type KnowledgePlaces = z.infer<typeof KnowledgePlaces>
+
+/** The address of a SharePoint site that is not in the list. One that can be read joins the connection's sites. */
+export const KnowledgePlaceFindBody = z.strictObject({ address: PlaceInput })
+export type KnowledgePlaceFindBody = z.infer<typeof KnowledgePlaceFindBody>
+export const KnowledgePlaceFound = z.strictObject({
+  place: KnowledgePlace,
+  /** Of `KNOWLEDGE_CONNECTION_RIGHTS`: what the app lacks for every site. Empty with `no_access`: it lacks the role on this one. */
+  missingRights: z.array(z.string().max(100)).max(50),
+})
+export type KnowledgePlaceFound = z.infer<typeof KnowledgePlaceFound>
+
+/** A space, and of it all, one page with everything below it, or the pages with a label. */
+export const ConfluenceChoice = z
+  .strictObject({
+    space: z.string().trim().min(1).max(255).refine(noControls, { message: 'must not contain control characters' }),
+    page: z.string().regex(/^\d{1,30}$/).optional(),
+    label: z.string().trim().min(1).max(KNOWLEDGE_PLACE_LIMITS.labelChars).regex(/^[^\s\p{Cc}]+$/u, 'a label has no spaces').optional(),
+  })
+  .refine((c) => c.page === undefined || c.label === undefined, { message: 'a page or a label', path: ['label'] })
+export type ConfluenceChoice = z.infer<typeof ConfluenceChoice>
+
+/** A library, a shared drive, a folder or a page of Notion with everything below it, a list, a database, or the pages of a site. */
+export const PlaceChoice = z.strictObject({ place: PlaceId })
+export type PlaceChoice = z.infer<typeof PlaceChoice>
+
+const MaxBytes = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER)
+/** What is left out, of a library, a shared drive or a folder only. Nothing in it: every file that can be read is copied. */
+export const KnowledgeSourceFilters = z.strictObject({
+  /** Only these types; absent: all. */
+  types: z.array(KnowledgeContentTypeSchema).min(1).max(KNOWLEDGE_CONTENT_TYPES.length).optional(),
+  maxBytes: MaxBytes.optional(),
+  /** Only what changed then or later. */
+  changedSince: Timestamp.optional(),
+  /** Folders left out with everything in them, by the ids of their places. */
+  leaveOut: z.array(PlaceId).min(1).max(KNOWLEDGE_PLACE_LIMITS.leaveOut).optional(),
+})
+export type KnowledgeSourceFilters = z.infer<typeof KnowledgeSourceFilters>
+
+/** The same as they are stored: `leaveOut` with the names, null for a folder that is not there (any more). */
+export const KnowledgeStoredFilters = z.strictObject({
+  types: z.array(KnowledgeContentTypeSchema).max(KNOWLEDGE_CONTENT_TYPES.length).nullable(),
+  maxBytes: MaxBytes.nullable(),
+  changedSince: Timestamp.nullable(),
+  leaveOut: z.array(z.strictObject({ id: PlaceId, name: PlaceName.nullable() })).max(KNOWLEDGE_PLACE_LIMITS.leaveOut),
+})
+export type KnowledgeStoredFilters = z.infer<typeof KnowledgeStoredFilters>
+
+/** `projectId`: the project whose files the copies become; null for the organisation's own. */
+export const KnowledgeSourceChoiceBody = z.strictObject({ projectId: Id.nullable(), choice: z.union([ConfluenceChoice, PlaceChoice]), filters: KnowledgeSourceFilters.optional() })
+export type KnowledgeSourceChoiceBody = z.infer<typeof KnowledgeSourceChoiceBody>
+
+const PreviewCount = z.number().int().min(0)
+const Chosen = z.union([
+  z.strictObject({
+    space: z.strictObject({ key: z.string().max(255), name: PlaceName }),
+    page: z.strictObject({ id: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS), name: PlaceName }).nullable(),
+    label: z.string().max(KNOWLEDGE_PLACE_LIMITS.labelChars).nullable(),
+  }),
+  /** `names`: from the site or the shared drive down. Only of a library, a drive or a folder something can be left out (`KnowledgeSourceFilters`). */
+  z.strictObject({ place: z.strictObject({ id: PlaceId, kind: z.enum(CHOSEN_PLACES), names: z.array(PlaceName).min(1).max(50), url: PlaceUrl }) }),
+])
+export type KnowledgeChosen = z.infer<typeof Chosen>
+
+/** What a source that is copied reads now. */
+export const KnowledgeSourceChoice = z.strictObject({ sourceId: Id, connectionId: Id, kind: z.enum(KNOWLEDGE_CONNECTION_KINDS), name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS), choice: Chosen, filters: KnowledgeStoredFilters })
+export type KnowledgeSourceChoice = z.infer<typeof KnowledgeSourceChoice>
+export const KnowledgeSourceChoiceResult = z.strictObject({ choice: KnowledgeSourceChoice })
+export type KnowledgeSourceChoiceResult = z.infer<typeof KnowledgeSourceChoiceResult>
+/** Every filter it shall have; `{}`: none. */
+export const KnowledgeSourceRecountBody = z.strictObject({ filters: KnowledgeSourceFilters })
+export type KnowledgeSourceRecountBody = z.infer<typeof KnowledgeSourceRecountBody>
+
+/**
+ * What the next sync of the source would copy. Everything that was found is in `files` or in `leftOut`. Drafts, archived
+ * pages and what the account may not read are not found at all.
+ */
+export const KnowledgeSourcePreview = z.strictObject({
+  /** What `start` names: these numbers, and no later ones. */
+  countId: Id,
+  /** Nothing of the source is copied yet. False: a source that is copied, counted with other filters. */
+  first: z.boolean(),
+  sourceId: Id,
+  projectId: Id.nullable(),
+  connectionId: Id,
+  kind: z.enum(KNOWLEDGE_CONNECTION_KINDS),
+  /** The name the source gets; `start` can change it. */
+  name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS),
+  choice: Chosen,
+  filters: KnowledgeStoredFilters,
+  state: z.enum(['counting', 'counted', 'failed']),
+  /** Why the counting failed, as a run's `errorCode`; null otherwise. */
+  errorCode: Word.nullable(),
+  /** What was found so far. */
+  found: PreviewCount,
+  /** Until when the document system asked for no further request; null when it did not. */
+  waitUntil: Timestamp.nullable(),
+  /** To be copied, by type; `attached`: files attached to a page. Empty until it is counted. `bytes`: of the ones whose size is known; a page has none. */
+  files: z.array(z.strictObject({ attached: z.boolean(), contentType: z.string().max(255), files: PreviewCount, bytes: PreviewCount })).max(500),
+  leftOut: z
+    .array(
+      z.strictObject({
+        reason: Word,
+        /** Of `unsupported_type`: what they are, `picture`, `video`, `sound` or `other`; null for another reason. */
+        kind: Word.nullable(),
+        /** Of `too_large` and `filter_size`: the most bytes a file can have; null for another reason. */
+        maxBytes: PreviewCount.nullable(),
+        files: PreviewCount,
+        bytes: PreviewCount,
+      }),
+    )
+    .max(100),
+  /** Files to copy whose size the document system did not say: their bytes are in no number. */
+  sizeUnknown: PreviewCount,
+  /** Files that were copied before and that this choice has no more: they are marked as gone. */
+  gone: PreviewCount,
+  /** What the source has once it copied them, with what it has already. */
+  wouldHold: z.strictObject({ files: PreviewCount, bytes: PreviewCount }),
+  limits: z.strictObject({
+    files: PreviewCount,
+    bytes: PreviewCount,
+    /** The limit this choice is over; it cannot start. `storage`: what the organisation's plan stores. */
+    over: z.enum(['files', 'bytes', 'storage']).nullable(),
+  }),
+  /** When it is dropped if it is not started. */
+  expiresAt: Timestamp,
+})
+export type KnowledgeSourcePreview = z.infer<typeof KnowledgeSourcePreview>
+export const KnowledgeSourcePreviewResult = z.strictObject({ preview: KnowledgeSourcePreview })
+export type KnowledgeSourcePreviewResult = z.infer<typeof KnowledgeSourcePreviewResult>
+
+/**
+ * `name`: of a new source. `countId`: the numbers the person read; 409 `count_changed` when others came meanwhile. `readers`: who
+ * may read what is copied, of a new source; `source` when it is not said. Of `KNOWLEDGE_KINDS_WITHOUT_READERS` it has to be said, and
+ * `source` is refused: 409 `conflict` with `reason: 'readers_not_told'`.
+ */
+export const KnowledgeSourceStartBody = z.strictObject({ name: KnowledgeSourceName.optional(), countId: Id.optional(), readers: KnowledgeReadersBody.optional() })
+export type KnowledgeSourceStartBody = z.infer<typeof KnowledgeSourceStartBody>
+
+/** SRC-6: the rule of a source with the people an Admin chose (none for another rule, and none who left the organisation). */
+export const KnowledgeReadersResult = z.strictObject({ rule: z.enum(KNOWLEDGE_READERS_RULES), people: z.array(Id).max(KNOWLEDGE_READERS_MAX_PEOPLE) })
+export type KnowledgeReadersResult = z.infer<typeof KnowledgeReadersResult>
+
+/** SRC-6: files of a source that nobody may read, by name; `reason` is an open list (`not_read_yet`, `source_gone`). */
+export const KnowledgeClosedFiles = z.strictObject({
+  items: z.array(z.strictObject({ id: Id, name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS), reason: Word })).max(200),
+  nextCursor: z.string().nullable(),
+})
+export type KnowledgeClosedFiles = z.infer<typeof KnowledgeClosedFiles>
+export const KnowledgeClosedFilesQuery = PageQuery
+
 const OrgParams = z.strictObject({ orgId: Id })
+const SourceParams = z.strictObject({ orgId: Id, sourceId: Id })
 const ConnectionParams = z.strictObject({ orgId: Id, connectionId: Id })
 const BASE = '/api/v1/orgs/:orgId/knowledge-connections'
+const PREVIEW = '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview'
 const session = { auth: 'session', scope: 'org' } as const
 
 export const KNOWLEDGE_CONNECTION_ROUTES = {
@@ -234,6 +640,131 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     method: 'POST',
     path: `${BASE}/:connectionId/resume`,
     params: ConnectionParams,
+    response: KnowledgeConnectionResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.places': defineRoute({
+    id: 'specs.knowledgeConnections.places',
+    method: 'GET',
+    path: `${BASE}/:connectionId/places`,
+    params: ConnectionParams,
+    query: KnowledgePlacesQuery,
+    response: KnowledgePlaces,
+    ...session,
+  }),
+  'specs.knowledgeConnections.findPlace': defineRoute({
+    id: 'specs.knowledgeConnections.findPlace',
+    method: 'POST',
+    path: `${BASE}/:connectionId/places`,
+    params: ConnectionParams,
+    body: KnowledgePlaceFindBody,
+    response: KnowledgePlaceFound,
+    ...session,
+  }),
+  'specs.knowledgeConnections.createSource': defineRoute({
+    id: 'specs.knowledgeConnections.createSource',
+    method: 'POST',
+    path: `${BASE}/:connectionId/sources`,
+    params: ConnectionParams,
+    body: KnowledgeSourceChoiceBody,
+    response: KnowledgeSourcePreviewResult,
+    status: 201,
+    idempotency: 'supported',
+    ...session,
+  }),
+  'specs.knowledgeConnections.choice': defineRoute({
+    id: 'specs.knowledgeConnections.choice',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/choice',
+    params: SourceParams,
+    response: KnowledgeSourceChoiceResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.recount': defineRoute({
+    id: 'specs.knowledgeConnections.recount',
+    method: 'POST',
+    path: PREVIEW,
+    params: SourceParams,
+    body: KnowledgeSourceRecountBody,
+    response: KnowledgeSourcePreviewResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.discard': defineRoute({ id: 'specs.knowledgeConnections.discard', method: 'DELETE', path: PREVIEW, params: SourceParams, response: z.undefined(), status: 204, ...session }),
+  'specs.knowledgeConnections.preview': defineRoute({
+    id: 'specs.knowledgeConnections.preview',
+    method: 'GET',
+    path: PREVIEW,
+    params: SourceParams,
+    response: KnowledgeSourcePreviewResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.start': defineRoute({
+    id: 'specs.knowledgeConnections.start',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/start',
+    params: SourceParams,
+    body: KnowledgeSourceStartBody,
+    response: KnowledgeSourceResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.readers.get': defineRoute({
+    id: 'specs.knowledgeConnections.readers.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers',
+    params: SourceParams,
+    response: KnowledgeReadersResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.readers.set': defineRoute({
+    id: 'specs.knowledgeConnections.readers.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers',
+    params: SourceParams,
+    body: KnowledgeReadersBody,
+    response: KnowledgeSourceResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.closedFiles': defineRoute({
+    id: 'specs.knowledgeConnections.closedFiles',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/closed-files',
+    params: SourceParams,
+    query: KnowledgeClosedFilesQuery,
+    response: KnowledgeClosedFiles,
+    ...session,
+  }),
+  'specs.knowledgeConnections.states.get': defineRoute({
+    id: 'specs.knowledgeConnections.states.get',
+    method: 'GET',
+    path: `${BASE}/:connectionId/states`,
+    params: ConnectionParams,
+    response: KnowledgeConnectionStates,
+    ...session,
+  }),
+  'specs.knowledgeConnections.states.set': defineRoute({
+    id: 'specs.knowledgeConnections.states.set',
+    method: 'PUT',
+    path: `${BASE}/:connectionId/states`,
+    params: ConnectionParams,
+    body: KnowledgeConnectionStatesBody,
+    response: KnowledgeConnectionStates,
+    ...session,
+  }),
+  'specs.knowledgeConnections.validity.set': defineRoute({
+    id: 'specs.knowledgeConnections.validity.set',
+    method: 'PUT',
+    path: `${BASE}/:connectionId/validity`,
+    params: ConnectionParams,
+    body: KnowledgeConnectionValidityBody,
+    response: KnowledgeConnectionResult,
+    ...session,
+  }),
+  'specs.knowledgeConnections.owner.set': defineRoute({
+    id: 'specs.knowledgeConnections.owner.set',
+    method: 'PUT',
+    path: `${BASE}/:connectionId/owner`,
+    params: ConnectionParams,
+    body: KnowledgeConnectionOwnerBody,
     response: KnowledgeConnectionResult,
     ...session,
   }),

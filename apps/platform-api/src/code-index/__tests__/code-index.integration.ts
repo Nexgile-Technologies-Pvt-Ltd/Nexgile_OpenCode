@@ -16,6 +16,7 @@
  * path or key reaches a log line, an audit row, a job payload or a kept status. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { REPOSITORY_SUBMODULES } from '@nexgile/platform-client'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { CodeIndexRepoStatus, CodeIndexSearchResult } from '@nexgile/shared/protocol'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
@@ -77,6 +78,9 @@ interface FakeIndex {
   fileCount: number
   lastError?: CodeIndexRepoStatus['lastError']
   leftOut?: unknown
+  submodules?: unknown
+  fileTotal?: unknown
+  areas?: unknown
 }
 /** workspace id → repository full name → its index on that workspace's runner. */
 const indexes = new Map<string, Map<string, FakeIndex>>()
@@ -99,14 +103,17 @@ const statusOf = (repository: string, ix: FakeIndex): CodeIndexRepoStatus => ({
   root: RUNNER_PATH,
   state: ix.state,
   fileCount: ix.fileCount,
+  fileTotal: (ix.fileTotal ?? ix.fileCount) as number,
   chunkCount: ix.fileCount * 3,
   symbolCount: ix.fileCount * 2,
-  truncated: false,
+  truncated: ix.areas !== undefined,
+  ...(ix.areas ? { areas: ix.areas as CodeIndexRepoStatus['areas'] } : {}),
   watching: false,
   updatedAt: w.clock.now,
   commit: ix.commit,
   ...(ix.lastError ? { lastError: ix.lastError } : {}),
   ...(ix.leftOut ? { leftOut: ix.leftOut as CodeIndexRepoStatus['leftOut'] } : {}),
+  ...(ix.submodules ? { submodules: ix.submodules as CodeIndexRepoStatus['submodules'] } : {}),
   error: `git said something about ${RUNNER_PATH}`,
 })
 
@@ -489,7 +496,7 @@ describe("the runner's failures", () => {
     expect(kept.statusText).not.toContain('charge.ts')
     expect(kept.statusText).not.toContain(AWS_KEY)
     // the runner's folder, its watcher and Git's own text are not kept
-    expect(Object.keys(kept.status!).sort()).toEqual(['chunkCount', 'commit', 'fileCount', 'lastError', 'leftOut', 'state', 'symbolCount', 'truncated', 'updatedAt'])
+    expect(Object.keys(kept.status!).sort()).toEqual(['areas', 'chunkCount', 'commit', 'fileCount', 'fileTotal', 'lastError', 'leftOut', 'state', 'submodules', 'symbolCount', 'truncated', 'updatedAt'])
     delete ix.lastError
   })
 
@@ -538,15 +545,16 @@ describe('GET …/code-index', () => {
       { reason: 'unknown_type', label: '', files: 4 },
       { reason: 'over_limit', label: null, files: 2 },
     ]
-    Object.assign(indexOf(ws, names.app), { state: 'ready', commit, fileCount: 7, leftOut: { files: 406, groups } })
+    Object.assign(indexOf(ws, names.app), { state: 'ready', commit, fileCount: 7, leftOut: { files: 406, groups, asText: [{ label: 'BPMN', files: 2 }] } })
     const live = await api.call(P.editor, 'GET', statusPath(A, ws))
-    expect(live.body.repositories[0].leftOut).toEqual({ files: 406, groups })
+    // CIX-8: the files that are searched as plain text only, by their type
+    expect(live.body.repositories[0].leftOut).toEqual({ files: 406, groups, asText: [{ label: 'BPMN', files: 2 }] })
     // the runner silent: the kept copy says the same
     statusFails = () => {
       throw new RunnerCallError('timeout', 'The runner did not answer in time.', 'timeout')
     }
     const kept = await api.call(P.editor, 'GET', statusPath(A, ws))
-    expect(kept.body).toMatchObject({ cached: true, repositories: [{ leftOut: { files: 406, groups } }] })
+    expect(kept.body).toMatchObject({ cached: true, repositories: [{ leftOut: { files: 406, groups, asText: [{ label: 'BPMN', files: 2 }] } }] })
     statusFails = null
 
     // a runner that sends a path, a reason nobody knows, or no numbers: only what is usable is kept
@@ -560,16 +568,99 @@ describe('GET …/code-index', () => {
           { reason: 'unknown_type', label: 'a\nb', files: 1 },
           null,
         ],
+        asText: [{ label: 'DMN', files: 1 }, { label: `${RUNNER_PATH}/a.bpmn`, files: 1 }, { label: 'BPMN', files: 0 }, { label: 7, files: 1 }, null],
         path: RUNNER_PATH,
       },
     })
     const odd = await api.call(P.editor, 'GET', statusPath(A, ws))
-    expect(odd.body.repositories[0].leftOut).toEqual({ files: 9, groups: [{ reason: 'dependency', label: null, files: 5 }, { reason: 'unknown_type', label: null, files: 1 }] })
+    expect(odd.body.repositories[0].leftOut).toEqual({ files: 9, groups: [{ reason: 'dependency', label: null, files: 5 }, { reason: 'unknown_type', label: null, files: 1 }], asText: [{ label: 'DMN', files: 1 }] })
     expect((await row(ws)).statusText).not.toContain('cix-secret-folder')
     for (const leftOut of ['x', { files: 3 }, { files: 'many', groups: 'all' }]) {
       Object.assign(indexOf(ws, names.app), { leftOut })
       expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0].leftOut).toBeNull()
     }
+  })
+
+  test('RPO-6: how much of a large repository is indexed, by which folders, is answered and kept, with nothing that is no folder and no count', async () => {
+    const ws = await workspace('running')
+    const commit = nextCommit()
+    const areas = [
+      { folder: 'systems/claims', files: 12_000, indexed: 12_000 },
+      { folder: 'docs/日本語', open: true, files: 3, indexed: 1 },
+    ]
+    const answered = areas.map((a) => ({ open: false, ...a }))
+    Object.assign(indexOf(ws, names.app), { state: 'ready', commit, fileCount: 42_000, fileTotal: 90_000, areas })
+    const live = await api.call(P.editor, 'GET', statusPath(A, ws))
+    expect(live.body.repositories[0]).toMatchObject({ fileCount: 42_000, fileTotal: 90_000, truncated: true, areas: answered })
+    statusFails = () => {
+      throw new RunnerCallError('timeout', 'The runner did not answer in time.', 'timeout')
+    }
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body).toMatchObject({ cached: true, repositories: [{ fileTotal: 90_000, truncated: true, areas: answered }] })
+    statusFails = null
+
+    Object.assign(indexOf(ws, names.app), {
+      fileTotal: 'many',
+      areas: [null, 'src', { folder: '' }, { folder: 'x'.repeat(1001), files: 1, indexed: 1 }, { folder: 'src', open: 'yes', files: -4, indexed: 1.5, secret: 1 }],
+    })
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0]).toMatchObject({ fileTotal: null, areas: [{ folder: 'src', open: false, files: 0, indexed: 0 }] })
+    expect((await row(ws)).statusText).not.toContain('secret')
+    // more rows than a project and its runs can have
+    Object.assign(indexOf(ws, names.app), { areas: Array.from({ length: 400 }, (_, i) => ({ folder: `f${i}`, files: 1, indexed: 1 })) })
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0].areas).toHaveLength(150)
+    // the longest names there can be, in another script: what has room in the row is kept
+    const deep = (i: number) => `${i}`.padStart(4, '0') + '請'.repeat(996)
+    Object.assign(indexOf(ws, names.app), { areas: Array.from({ length: 150 }, (_, i) => ({ folder: deep(i), files: 1, indexed: 1 })), leftOut: { files: 40, groups: Array.from({ length: 40 }, (_, i) => ({ reason: 'dependency', label: `${i}`.padEnd(64, 'x'), files: 1 })) } })
+    const long = await api.call(P.editor, 'GET', statusPath(A, ws))
+    expect([long.status, long.body.repositories[0].areas.length, long.body.repositories[0].leftOut.groups.length]).toEqual([200, 50, 40])
+    Object.assign(indexOf(ws, names.app), { areas: [{ folder: 'a\u0000b', files: 1, indexed: 1 }, { folder: 'a\ud800', files: 1, indexed: 1 }], leftOut: undefined })
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0].areas).toEqual([])
+    // with room for all of them there is no list
+    Object.assign(indexOf(ws, names.app), { fileTotal: undefined, areas: undefined })
+    expect((await api.call(P.editor, 'GET', statusPath(A, ws))).body.repositories[0]).toMatchObject({ fileTotal: 42_000, areas: [], truncated: false })
+  })
+
+  test('RPO-11: the submodules and why one is not read are answered and kept, with nothing that is no path, no repository name and no known reason', async () => {
+    const ws = await workspace('running')
+    const commit = nextCommit()
+    const good = [
+      { path: 'libs/core', repository: 'acme/core', host: null, state: 'not_connected' },
+      { path: 'libs/tool', repository: 'other/tool', host: 'git.example.test:8443', state: 'other_host' },
+      { path: 'libs/x', repository: null, host: null, state: 'refused' },
+    ]
+    Object.assign(indexOf(ws, names.app), {
+      state: 'ready',
+      commit,
+      submodules: [
+        ...good,
+        // an address with a password, a runner's folder and a sentence are no names
+        { path: 'libs/secret', repository: `https://u:${AWS_KEY}@git.example.test/a/b`, host: `u:${AWS_KEY}@git.example.test`, state: 'other_host', note: RUNNER_PATH },
+        { path: RUNNER_PATH, repository: null, host: null, state: 'refused' },
+        { path: '../outside', repository: null, host: null, state: 'refused' },
+        { path: 'libs/odd', repository: 'a/b', host: null, state: 'odd' },
+        null,
+        'libs/text',
+      ],
+    })
+    const want = [...good, { path: 'libs/secret', repository: null, host: null, state: 'other_host' }]
+    const res = await api.call(P.owner, 'GET', statusPath(A, ws))
+    expect(res.status, res.text).toBe(200)
+    expect(res.body.repositories[0].submodules).toEqual(want)
+    const kept = await row(ws)
+    expect((kept.status as { submodules: unknown }).submodules).toEqual(want)
+    for (const secret of [AWS_KEY, 'cix-secret-folder']) expect(kept.statusText).not.toContain(secret)
+
+    // more than a repository has: the first ones, and never more than the column holds
+    Object.assign(indexOf(ws, names.app), { submodules: Array.from({ length: 5_000 }, (_, i) => ({ path: `libs/${String(i).padStart(4, '0')}${'x'.repeat(500)}`, repository: 'acme/core', host: null, state: 'not_connected' })) })
+    w.clock.now += 61_000
+    const many = (await api.call(P.owner, 'GET', statusPath(A, ws))).body.repositories[0].submodules as unknown[]
+    expect(many.length).toBeGreaterThan(10)
+    // these have long names: fewer than a repository may have
+    expect(many.length).toBeLessThan(REPOSITORY_SUBMODULES)
+    expect(JSON.stringify(many).length).toBeLessThan(41_000)
+    // none: nothing is said
+    Object.assign(indexOf(ws, names.app), { submodules: undefined })
+    w.clock.now += 61_000
+    expect((await api.call(P.owner, 'GET', statusPath(A, ws))).body.repositories[0].submodules).toBeUndefined()
   })
 
   test('answers what it kept when the runner does not answer', async () => {

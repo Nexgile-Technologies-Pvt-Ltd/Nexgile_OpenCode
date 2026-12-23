@@ -45,6 +45,11 @@ export interface FixtureRepository {
    * commit. Without it the repository starts with an empty commit.
    */
   source?: string
+  /** SCP-9: marked "Template repository" in its settings, and the template it was made from. */
+  isTemplate?: boolean
+  templateOf?: string
+  /** Branches with a protection rule (the branch routes answer `protected: true`). */
+  protectedBranches?: string[]
 }
 
 export interface FakeGitHubFixtures {

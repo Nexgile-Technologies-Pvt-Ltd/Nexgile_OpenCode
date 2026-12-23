@@ -7,20 +7,26 @@
  *   templates and `CODEOWNERS`);
  * - and either a `.md` file under the specs root or the steering root, a skill's `.nexgile/skills/<name>/SKILL.md`
  *   (SSK-1, `<name>` of the project document name rule), a feature's `.nexgile/features/<name>.md` (DOC-1.3, the same
- *   name rule, nothing deeper), or a spec's `workflow.json` or `sources.json` (TRC-1)
+ *   name rule, nothing deeper) and `.nexgile/features/sources.json` (RUL-1), or a spec's `workflow.json` or `sources.json` (TRC-1)
  *   (`<specs root>/<slug>/workflow.json`), or a system design document's own export path (SPC-09, a `.md` file outside
  *   the specs root), or an image of a spec's document (SPC-17): `<specs root>/<slug>/assets/<attachment id>-<safe name>`,
- *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder.
+ *   the name made only of `A-Z a-z 0-9 . _ -` (`safeAssetName`), so it can never leave the spec's folder;
+ * - or an API contract of a spec (DSI-1): `<specs root>/<slug>/api/<file name>`, a `.yaml`, `.yml` or `.json` name of the
+ *   same characters (`isContractName`), nothing deeper.
  *
  * Anything else is 422 `path_not_allowed` naming the path.
  */
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
+import { isContractName } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { isProjectDocName } from '@nexgile/spec-model/project-docs'
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { SKILL_FILE, SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { ApiError } from '../../http/errors.ts'
 import { attachmentIdOfAssetPath } from '../attachment-names.ts'
+
+/** The file of a spec's sources (TRC-1), and of the features' (RUL-1). Here, since the layout and the sources both name it. */
+export const SOURCES_FILE = 'sources.json'
 
 export interface ExportRoots {
   specsRoot: string
@@ -56,16 +62,18 @@ export function exportPathAllowed(path: string, roots: ExportRoots): boolean {
     const rest = path.slice(SKILLS_ROOT.length + 1).split('/')
     return rest.length === 2 && isProjectDocName(rest[0]!) && rest[1] === SKILL_FILE
   }
-  // a feature (DOC-1.3): <features root>/<name>.md, flat
+  // a feature (DOC-1.3): <features root>/<name>.md, flat; and what the features' rules rest on (RUL-1)
   if (under(FEATURES_ROOT, path) && !under(roots.specsRoot, path)) {
     const rest = path.slice(FEATURES_ROOT.length + 1)
-    return !rest.includes('/') && rest.endsWith('.md') && isProjectDocName(rest.slice(0, -3))
+    return rest === 'sources.json' || (!rest.includes('/') && rest.endsWith('.md') && isProjectDocName(rest.slice(0, -3)))
   }
   if (under(roots.specsRoot, path)) {
     const rest = path.slice(roots.specsRoot.length + 1).split('/')
     if (!SPEC_NAME_REGEX.test(rest[0]!)) return false
     // <specs root>/<slug>/assets/<id>-<safe name>: an image of the spec's documents (SPC-17)
     if (rest.length === 3 && rest[1] === 'assets') return attachmentIdOfAssetPath(`assets/${rest[2]}`) !== null
+    // <specs root>/<slug>/api/<file name>: an API contract of the spec (DSI-1)
+    if (rest.length === 3 && rest[1] === 'api') return isContractName(rest[2]!)
     // <specs root>/<slug>/<file>: the spec's Markdown files, its workflow.json and its sources.json
     return rest.length === 2 && (rest[1]!.endsWith('.md') || rest[1] === 'workflow.json' || rest[1] === 'sources.json')
   }

@@ -38,6 +38,7 @@ import { findTermUses } from '@nexgile/spec-model/terms'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
@@ -63,7 +64,7 @@ import { createAgentKnowledgeSearch } from '../../../knowledge/agent-context.ts'
 import { processExtractor } from '../../../knowledge/extractor.ts'
 import { createNote, createUploads } from '../../../knowledge/files.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
-import { isChatOnlyTool, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
+import { isChatOnlyTool, OPENED_FOR_A_TURN, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../../../mcp/client-tools.ts'
 import { excelFile, formula } from '../../../knowledge/__tests__/excel-file.ts'
 import { change, comment, commentHere, heading, p, run, wordFile } from '../../../knowledge/__tests__/word-file.ts'
 import { createIngestHandler } from '../../../knowledge/ingest.ts'
@@ -1325,9 +1326,9 @@ describe('what becomes a suggestion', () => {
       }
     })
     const design = (title: string) => newSpec({ project, flow: 'design-first', designLevel: 'high-level', markdown: { design: `# Design Document: ${title}\n\n## Session timeout middleware\n\nOne service.\n` } })
-    const draft = async (body: Record<string, unknown>) => {
+    const draft = async (body: Record<string, unknown>, who = P.editor) => {
       script = () => ({ reply: replyWith('# Design Document: Sessions\n\nOne service.\n') })
-      const res = await api.call(P.editor, 'POST', jobsPath(A, project), { kind: 'draft', ...body })
+      const res = await api.call(who, 'POST', jobsPath(A, project), { kind: 'draft', ...body })
       expect(res.status, res.text).toBe(202)
       const id = res.body.job.id as string
       await dispatchAll()
@@ -1349,6 +1350,10 @@ describe('what becomes a suggestion', () => {
     expect(searches()).toBe(0)
     await w.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${agentWs}`
 
+    await w.t.admin`
+      insert into spec_terms (id, org_id, project_id, term, term_key, language, code_name, state, source) values
+        (${Bun.randomUUIDv7()}, ${A}, ${project}, 'session timeout', 'session timeout', 'en', 'SITZABL', 'agreed', 'person'),
+        (${Bun.randomUUIDv7()}, ${A}, ${project}, 'middleware', 'middleware', 'en', 'ZWISCHEN', 'proposed', 'agent')`
     // running with a ready index: the hit is in the prompt, the key masked
     const ready = await design('Ready')
     const prompt = await draft({ target: 'design', specId: ready.specId })
@@ -1359,6 +1364,20 @@ describe('what becomes a suggestion', () => {
     expect(search).toMatchObject({ service: 'code-index', actingFor: { userId: P.editor.userId }, wake: false })
     expect(search.args[1]).toMatchObject({ repository: fullName, maxHits: 5, maxChars: 6000 })
     expect((search.args[1] as { query: string }).query).toContain('Session timeout middleware')
+    // LNG-4: what an agreed term says the code calls it is searched for too, unless specs.terms is off
+    expect((search.args[1] as { query: string }).query).toEndWith(' SITZABL')
+    flag.terms = false
+    try {
+      const plain = await design('Without terms')
+      // the admin asks: the editor's jobs of an hour are spent by this file's other tests
+      await draft({ target: 'design', specId: plain.specId }, P.admin)
+      const { query } = runner.calls.filter((c) => c.channel === 'codebaseIndex:search').at(-1)!.args[1] as { query: string }
+      expect(query).toContain('Without terms Session timeout middleware')
+      expect(query).not.toContain('SITZABL')
+    } finally {
+      flag.terms = true
+    }
+
 
     // the index still building: no search, no snippet
     indexState = 'indexing'
@@ -1920,7 +1939,7 @@ describe('knowledge snippets (SAG-02)', () => {
     const DRAFT = ['# Requirements Document: Session timeout', '', '## Introduction', '', 'Idle sessions.', '', '## Requirements', '', '### Requirement 1: Idle sessions', '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), ''].join('\n')
     const block = (...items: unknown[]) => `${replyWith(DRAFT)}\n\`\`\`sources\n${items.map((i) => JSON.stringify(i)).join('\n')}\n\`\`\`\n`
     const rows = (documentId: string) =>
-      w.t.admin`select r.anchor, r.anchor_text as text, r.quote, r.heading_path as path, r.file_id as file, r.file_version as version, r.source, r.activated_at is not null as active, s.status from requirement_sources r join spec_suggestions s on s.id = r.suggestion_id where r.document_id = ${documentId} order by r.anchor`
+      w.t.admin`select r.anchor, r.anchor_text as text, r.quote, r.heading_path as path, r.file_id as file, r.file_version as version, r.source, r.activated_at is not null as active, s.status from requirement_sources r join spec_suggestions s on s.id = r.suggestion_id where r.document_id = ${documentId} order by r.anchor collate "C"`
     /** The flags of the job, with `off` turned off. */
     const without = (off?: string) => configureAgentJobs({ ...env, flagEnabled: (k) => k !== off && flag.on })
     // what the later tests search is not among these notes
@@ -1962,6 +1981,42 @@ describe('knowledge snippets (SAG-02)', () => {
       expect([...(await rows(documentId))].map((r) => [r.anchor, r.text, r.active, r.status])).toEqual([['#introduction', 'Introduction', true, 'accepted'], ['1.1', criteria[0], true, 'accepted']])
     })
 
+    test("REG-3: a draft is named as one in the prompt and in the suggestion's note, whatever the agent wrote; a job that names no source says what was at hand", async () => {
+      const word = `meadow${Date.now().toString(36)}`
+      const quote = `The ${word} policy ends idle sessions after 15 minutes.`
+      const draft = await note(projectId, `sessions-${word}.md`, `# Sessions\n\n## Idle timeout\n\n${quote}\n`)
+      const likely = await note(projectId, `messages-${word}.md`, `Page header: DRAFT\n\n# Messages\n\nThe ${word} policy shows a message when a session ends.\n`)
+      expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge/${draft}/state`, { state: 'draft' })).status).toBe(200)
+      const noteOf = async (documentId: string) => (await w.t.admin`select note from spec_suggestions where document_id = ${documentId} order by note nulls last` as Array<{ note: string | null }>).map((r) => r.note)
+      const run = async (reply: string) => {
+        const spec = await newSpec()
+        script = () => ({ reply })
+        const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Apply the ${word} policy` })).id
+        await dispatchAll()
+        expect((await jobRow(id))!.status).toBe('succeeded')
+        return { prompt: requestOf(id)!.prompt, notes: await noteOf(spec.docs.requirements!) }
+      }
+
+      const named = await run(block({ anchor: '1.1', fileId: draft, section: 'Idle timeout', quote }))
+      expect(named.prompt).toMatch(new RegExp(`<untrusted_knowledge source="sessions-${word}.md"[^>]*>\\n\\[This file is a draft\\.\\]\\n`))
+      expect(named.prompt).toContain('Never write a requirement from it without naming that state')
+      const rests = named.notes.filter((n) => n?.includes('Rests on'))
+      expect(rests).toHaveLength(1)
+      expect(rests[0]!.endsWith(`Rests on a draft: sessions-${word}.md.`)).toBe(true)
+      expect(rests[0]).not.toContain('messages-')
+
+      const silent = await run(DRAFT_REPLY)
+      expect(silent.notes.length).toBeGreaterThan(0)
+      for (const n of silent.notes) expect(n!.endsWith(`Written with a draft at hand: sessions-${word}.md.\nWritten with a file that looks like a draft at hand: messages-${word}.md.`)).toBe(true)
+
+      // no draft any more: nothing is added
+      await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge/${draft}/state`, { state: 'valid' })
+      await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge/${likely}/state`, { state: 'unknown' })
+      const fine = await run(DRAFT_REPLY)
+      expect(fine.notes.join(' ')).not.toContain('at hand')
+      expect(fine.prompt).not.toContain('without naming that state')
+    })
+
     test('with the switch off the prompt is the one of before, and a sources block is not read', async () => {
       const word = `prairie${Date.now().toString(36)}`
       const file = await note(projectId, `sessions-${word}.md`, `# Sessions\n\nThe ${word} policy ends idle sessions.\n`)
@@ -2001,6 +2056,87 @@ describe('knowledge snippets (SAG-02)', () => {
         expect(on).toBe(await promptWith('specs.requirement_sources'))
       } finally {
         await w.t.admin`update knowledge_files set status = 'ready' where id = any(${`{${(gone.ids as string[]).join(',')}}`}::uuid[])`
+      }
+    })
+  })
+
+  describe('the open points a draft names (REG-1.2)', () => {
+    const question = 'How long may a refund take?'
+    const points = (specId: string) =>
+      w.t.admin`select p.number, p.state, p.title, p.source, p.source_ref as ref, p.owner_user_id as owner, p.created_by as by, (select array_agg(s.quote order by s.position) from open_point_sides s where s.point_id = p.id) as says from open_points p join open_point_links l on l.point_id = p.id where l.spec_id = ${specId} order by p.number`
+    /** A draft whose criteria name the questions, with the block that has the words of their sides. */
+    const reply = (criteria: string[], ...items: unknown[]) =>
+      `${replyWith(['# Requirements Document: Session timeout', '', '## Requirements', '', '### Requirement 1: Refunds', '', '#### Acceptance Criteria', '', ...criteria.map((c, i) => `${i + 1}. ${c}`), ''].join('\n'))}\n\`\`\`open-points\n${items.map((i) => JSON.stringify(i)).join('\n')}\n\`\`\`\n`
+    async function twoFiles(word: string): Promise<{ sides: Array<{ fileId: string; quote: string }>; files: string[] }> {
+      const quotes = [`The ${word} policy pays a refund within 14 days.`, `The ${word} handbook pays a refund within 30 days.`]
+      const files = [await note(projectId, `policy-${word}.md`, `# Policy\n\n${quotes[0]}\n`), await note(projectId, `handbook-${word}.md`, `# Handbook\n\n${quotes[1]}\n`)]
+      return { files, sides: quotes.map((quote, i) => ({ fileId: files[i]!, quote })) }
+    }
+    const draft = async (specId: string, word: string) => {
+      const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId, instruction: `Apply the ${word} policy` })).id
+      await dispatchAll()
+      expect((await jobRow(id))!.status).toBe('succeeded')
+      return id
+    }
+    const drafted = async (documentId: string) => ((await w.t.admin`select after_text as text from spec_suggestions where document_id = ${documentId} and status = 'pending' order by created_at, id`) as Array<{ text: string }>).map((r) => r.text).join('\n')
+    afterAll(async () => {
+      await w.t.admin`update knowledge_files set status = 'deleted' where org_id = ${A} and name ~ '(orchard|harbour|willow)'`
+      await w.t.admin`delete from knowledge_chunks where file_id in (select id from knowledge_files where org_id = ${A} and name ~ '(orchard|harbour|willow)')`
+    })
+
+    test('a contradiction becomes a proposal about the spec, and the text has its key; drafted again, the same point is named', async () => {
+      const word = `orchard${Date.now().toString(36)}`
+      const { sides } = await twoFiles(word)
+      const spec = await newSpec()
+      const criteria = ['WHEN a refund is accepted THEN THE system SHALL pay it within [open: which limit holds, 14 or 30 days, #1]', 'WHEN a refund is paid THEN THE system SHALL say so to [open: who is told, #2]']
+      script = () => ({
+        reply: reply(criteria, { n: 1, title: question, note: 'The payment job depends on it.', sides, state: 'decided', ownerId: P.editor.userId, decision: '14 days' }, { n: 2, title: 'Who is told?', sides: [sides[0], { ...sides[1]!, quote: `The ${word} handbook tells the buyer.` }] }),
+      })
+      const id = await draft(spec.specId, word)
+      const prompt = requestOf(id)!.prompt
+      expect(prompt).toContain('tagged `open-points`')
+      expect(prompt).toContain('When list_open_points has the question already')
+      // the one with words its file does not have is not kept; nothing the answer adds decides or assigns
+      const [point, ...more] = [...(await points(spec.specId))]
+      expect(more).toEqual([])
+      expect(point).toEqual({ number: expect.any(Number), state: 'proposed', title: question, source: 'agent', ref: { agentRunId: id }, owner: null, by: P.editor.userId, says: sides.map((s) => s.quote) })
+      const text = await drafted(spec.docs.requirements!)
+      expect(text).toContain(`pay it within [open: which limit holds, 14 or 30 days, OP-${point.number}]`)
+      expect(text).toContain('say so to [open: who is told]')
+      const line = w.lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.event === 'specs.agent_job.open_points' && l.job_id === id)
+      expect(line).toMatchObject({ named: 2, proposed: 1, there: 0, refused: 1, left_out: 0 })
+      // the same contradiction in another draft: the point there is
+      const second = await newSpec()
+      await draft(second.specId, word)
+      expect(await drafted(second.docs.requirements!)).toContain(`14 or 30 days, OP-${point.number}]`)
+      expect([...(await points(second.specId))]).toEqual([])
+      expect(w.lines.some((l) => l.includes(question) || l.includes(sides[0]!.quote))).toBe(false)
+    })
+
+    test("a file of another project is no side, and a draft of two passages of no contradiction names nothing", async () => {
+      const word = `harbour${Date.now().toString(36)}`
+      const { sides } = await twoFiles(word)
+      const theirs = await note(otherProjectId, `theirs-${word}.md`, `# Theirs\n\nThe ${word} policy of others pays in 60 days.\n`)
+      const spec = await newSpec()
+      script = () => ({ reply: reply(['WHEN a refund is accepted THEN THE system SHALL pay it within [open: which limit holds, #1]'], { n: 1, title: question, sides: [sides[0], { fileId: theirs, quote: `The ${word} policy of others pays in 60 days.` }] }) })
+      await draft(spec.specId, word)
+      expect([...(await points(spec.specId))]).toEqual([])
+      expect(await drafted(spec.docs.requirements!)).toContain('within [open: which limit holds]')
+    })
+
+    test('with the switch off the prompt says nothing about contradictions, and the block is not read', async () => {
+      const word = `willow${Date.now().toString(36)}`
+      const { sides } = await twoFiles(word)
+      const spec = await newSpec()
+      configureAgentJobs({ ...env, openPoints: { ...env.openPoints!, flagEnabled: () => false } })
+      try {
+        script = () => ({ reply: reply(['WHEN a refund is accepted THEN THE system SHALL pay it within [open: which limit holds, #1]'], { n: 1, title: question, sides }) })
+        const id = await draft(spec.specId, word)
+        expect(requestOf(id)!.prompt).not.toContain('open-points')
+        expect(requestOf(id)!.prompt).not.toContain('list_open_points')
+        expect([...(await points(spec.specId))]).toEqual([])
+      } finally {
+        configureAgentJobs(env)
       }
     })
   })
@@ -2222,6 +2358,72 @@ describe('the Specs read tools (KB-1.2)', () => {
     expect(read).toContain('- FeeRate = `Rates!$B$2`, now 0.02')
   })
 
+  test('TRC-8: a draft that read some chapters of a long file says so once, with its first suggestion; one that read it whole says nothing', async () => {
+    const run = async (work: (call: (name: string, args: Record<string, unknown>) => Promise<ToolAnswer>) => Promise<void>) => {
+      const spec = await newSpec()
+      let turnError: unknown = null
+      script = async (req) => {
+        const client = await mcpOf(req.mcp!)
+        try {
+          await work((name, args) => callTool(client, name, args))
+        } catch (err) {
+          turnError = err
+        } finally {
+          await client.close()
+        }
+        return { reply: replyWith(CITED) }
+      }
+      const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: INSTRUCTION })).id
+      await dispatchAll()
+      expect(turnError).toBeNull()
+      kept(requestOf(id)!.mcp!.token)
+      const notes = ((await w.t.admin`select note from spec_suggestions where document_id = ${spec.docs.requirements!}`) as Array<{ note: string | null }>).map((r) => r.note ?? '')
+      expect(notes.length).toBeGreaterThan(1)
+      const [{ n: left }] = (await w.t.admin`select count(*)::int as n from knowledge_reads where job_id = ${id}`) as [{ n: number }]
+      expect(left).toBe(0)
+      return { prompt: requestOf(id)!.prompt, notes: notes.filter((note) => note.includes('chapters of')) }
+    }
+    const some = await run(async (call) => {
+      const { entries } = (await call('read_knowledge_outline', { fileId: handbook })).structuredContent as { entries: Array<{ section: string; title: string; page: number }> }
+      // the handbook has no headings: pieces of about 5,000 characters, each with its page. Those of the two rules
+      const pieceOf = (page: number) => entries.findLast((e) => e.page <= page)!
+      const chapters = [pieceOf(72), pieceOf(80)]
+      expect(new Set(chapters).size).toBe(2)
+      for (const { section } of chapters) expect((await call('read_knowledge_file', { fileId: handbook, section })).isError).toBeUndefined()
+    })
+    expect(some.prompt).toContain('A long knowledge file: look at read_knowledge_outline first.')
+    expect(some.notes).toHaveLength(1)
+    expect(some.notes[0]).toMatch(new RegExp(`Read 2 of \\d+ chapters of ${HANDBOOK_NAME}\\. Not read: "Section 1: [^"]+", .+ and \\d+ more\\.`))
+    const whole = await run(async (call) => {
+      for (let cursor: string | null = '0'; cursor !== null; ) cursor = ((await call('read_knowledge_file', { fileId: handbook, cursor })).structuredContent as { next: string | null }).next
+    })
+    expect(whole.notes).toEqual([])
+
+    // who reads the document reads the note: a copy that only the asker may open at its source is not named in it (SRC-6), and
+    // neither is a file of a list for named people (SCP-2)
+    const part = async (call: (name: string, args: Record<string, unknown>) => Promise<ToolAnswer>) => {
+      const answer = await call('read_knowledge_file', { fileId: handbook })
+      expect(answer.isError).toBeUndefined()
+      expect((answer.structuredContent as { next: string | null }).next).not.toBeNull()
+    }
+    expect((await run(part)).notes).toHaveLength(1)
+    const [{ projectId }] = (await w.t.admin`select project_id as "projectId" from knowledge_files where id = ${handbook}`) as [{ projectId: string | null }]
+    try {
+      await readByOnly(w.t.admin, { orgId: A, projectId, fileId: handbook, people: [P.editor.userId] })
+      expect((await run(part)).notes).toEqual([])
+    } finally {
+      await w.t.admin`update knowledge_files set source_id = null, external_id = null, access_state = 'open', readers_id = null where id = ${handbook}`
+    }
+    const list = Bun.randomUUIDv7()
+    try {
+      await w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) select ${list}, ${A}, id, 'Contract', 'contract', true, ${`{${handbook}}`}::uuid[] from spec_projects where org_id = ${A} limit 1`
+      await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${A}, ${list}, ${P.editor.userId})`
+      expect((await run(part)).notes).toEqual([])
+    } finally {
+      await w.t.admin`delete from demand_lists where id = ${list}`
+    }
+  })
+
   test("a draft asked to use the 80-page handbook reads it whole through read_knowledge_file pages, as the person who asked, and cites sections beyond the prompt's passages", async () => {
     const spec = await newSpec()
     const before = await liveTokens(P.editor.userId)
@@ -2311,9 +2513,9 @@ describe('the Specs read tools (KB-1.2)', () => {
     expect(whole.length).toBe(pages[0]!.total)
     for (const n of [1, 40, 72, 80]) expect(whole).toContain(`Section ${n}:`)
     expect(whole).toContain('After seven failed sign-ins in a row the account is locked for twenty minutes.')
-    // read tools only, and the person's own rights; GRN-2's ask_questions is a chat turn's alone (chatOnly), so a job's
-    // token does not list it
-    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool)).sort())
+    // read tools only, and the person's own rights; GRN-2's ask_questions is a chat turn's alone (chatOnly), and the code
+    // of RPO-5 and RPO-10 is opened for a turn, so a job's token lists none of them
+    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool) && !OPENED_FOR_A_TURN.has(tool)).sort())
     expect(tools).not.toContain('ask_questions')
     for (const write of SPECS_AGENT_WRITE_TOOLS) expect(tools).not.toContain(write)
     expect(writeAnswer!.isError).toBe(true)

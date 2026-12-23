@@ -8,6 +8,7 @@
  *   permission other than `none` (read, triage, write, maintain or admin; an organisation's base permission counts).
  *   The question is asked with an installation token of the `person_access` set (metadata read), narrowed to the
  *   person's private repositories of that installation. A 404 (an unknown or renamed login) is no access.
+ * - An imported database (DBR-1.2): readable. It is on no Git host, and the project it belongs to already decided who sees it.
  * - A GitLab or generic repository: not read (no person identity on those hosts yet).
  *
  * The answer is kept 10 minutes in this process, per person, GitHub account and repository, so a turn started within
@@ -45,7 +46,7 @@ export interface PersonAccessDeps {
 interface RepositoryFacts {
   id: string
   fullName: string
-  provider: 'github' | 'gitlab' | 'generic'
+  provider: 'github' | 'gitlab' | 'generic' | 'azure_devops' | 'import'
   private: boolean
   installationId: string | null
 }
@@ -70,9 +71,10 @@ function remember(key: string, readable: boolean, at: number): void {
  * The key of an agent workspace that holds exactly these repositories (`workspaces.spec_access_key`): the SHA-256 of
  * their sorted lower-case ids, so people who may read the same repositories share one workspace.
  */
-export function accessKeyOf(repositoryIds: readonly string[]): string {
-  const ids = [...new Set(repositoryIds.map((id) => id.toLowerCase()))].sort()
-  return createHash('sha256').update(ids.join(','), 'utf8').digest('hex')
+export function accessKeyOf(repositoryIds: readonly string[], readingIds: readonly string[] = []): string {
+  const listOf = (list: readonly string[]) => [...new Set(list.map((id) => id.toLowerCase()))].sort().join(',')
+  // RPO-5.1: without repositories opened on demand the key is what it was before them
+  return createHash('sha256').update(readingIds.length > 0 ? `${listOf(repositoryIds)};${listOf(readingIds)}` : listOf(repositoryIds), 'utf8').digest('hex')
 }
 
 /** GitHub's answer for one person and one repository: true, false (no access), or null (GitHub did not answer). */
@@ -128,7 +130,8 @@ export async function personRepositoryAccess(deps: PersonAccessDeps, input: { or
   for (const id of ids) {
     const r = byId.get(id)
     if (!r || verdict.has(id)) continue
-    if (r.provider !== 'github') verdict.set(id, 'not_github')
+    if (r.provider === 'import') verdict.set(id, true)
+    else if (r.provider !== 'github') verdict.set(id, 'not_github')
     else if (!r.private) verdict.set(id, true)
     else if (!linked) verdict.set(id, 'not_linked')
     else {

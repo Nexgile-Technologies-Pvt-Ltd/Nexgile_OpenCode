@@ -2,7 +2,8 @@
  * The **Context** section of a work item's page (WI-3): what explains the item, of its own project: documents (a
  * heading of one, or all of it), knowledge files, feedback items and themes, at most 50 together, grouped by kind.
  * Each is a link to its page (a heading's link opens the document at that heading). The list shows only what the
- * reader may read: a link to a deleted document or file is not listed.
+ * reader may read: a link to a deleted document or file is not listed. Above them stand the assumptions that the item's
+ * requirements rest on (REG-4), and what looks wrong in its code and may be relied on (IMP-7), while there are any.
  *
  * People who may change the item (`workItem.write`) see how many of the 50 are used, **Unlink** on each, and
  * **Add context**: the picker (`ContextPicker`) of the project's targets; a document then asks for one of its
@@ -10,11 +11,13 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type WorkItemContextLink, type WorkItemContextList, type WorkItemContextTarget, type WorkItemContextTargetKind } from '@nexgile/platform-client'
+import { createIdempotencyKey, type WorkItemAssumption, type WorkItemContextLink, type WorkItemContextList, type WorkItemContextTarget, type WorkItemContextTargetKind, type WorkItemOddity } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ContextPicker, type ContextTargetSearch } from './ContextPicker'
+import { ItemAssumptions } from './ItemAssumptions'
+import { ItemOddities } from './ItemOddities'
 import { CONTEXT_KIND_KEYS, CONTEXT_MAX, contextHref, contextProblem, documentWords, groupContext, pickerKinds } from './context-model'
 import type { WorkItemProblem } from './errors'
 
@@ -31,6 +34,10 @@ export interface ItemContextViewProps {
   orgSlug: string
   projectKey: string
   context: WorkItemContextList | null
+  /** REG-4: what the item's requirements rest on that nobody confirmed. */
+  assumptions?: readonly WorkItemAssumption[]
+  /** IMP-7: what looks wrong in the item's code. */
+  oddities?: readonly WorkItemOddity[]
   loadFailed: boolean
   canWrite: boolean
   busy: boolean
@@ -76,6 +83,8 @@ export function ItemContextView(props: ItemContextViewProps) {
           </span>
         )}
       </div>
+      <ItemAssumptions orgSlug={props.orgSlug} projectKey={props.projectKey} assumptions={props.assumptions ?? []} />
+      <ItemOddities orgSlug={props.orgSlug} projectKey={props.projectKey} oddities={props.oddities ?? []} />
       {props.loadFailed ? (
         <Notice>
           <span className="flex flex-col items-start gap-1.5">
@@ -220,6 +229,8 @@ export function ItemContext({
   projectKey,
   itemKey,
   canWrite,
+  assumptions,
+  oddities,
   knowledge = true,
   client,
   reload = 0,
@@ -231,6 +242,8 @@ export function ItemContext({
   projectKey: string
   itemKey: string
   canWrite: boolean
+  assumptions?: readonly WorkItemAssumption[]
+  oddities?: readonly WorkItemOddity[]
   /** The picker offers knowledge files (on unless said otherwise: while the switch is off, adding one answers 403 and says so). */
   knowledge?: boolean
   client: Pick<SpecsClient, 'call'>
@@ -307,6 +320,8 @@ export function ItemContext({
       orgSlug={orgSlug}
       projectKey={projectKey}
       context={context}
+      assumptions={assumptions}
+      oddities={oddities}
       loadFailed={loadFailed}
       canWrite={canWrite}
       busy={busy}

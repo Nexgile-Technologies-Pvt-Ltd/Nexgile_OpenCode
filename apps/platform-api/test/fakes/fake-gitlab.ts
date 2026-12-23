@@ -28,8 +28,8 @@
  *   (`failNext`), and read what the API saw at most at once (`maxConcurrentApi`).
  * - RUN-19 repository API of a seeded project (SPC-13's export): `/repository/tree` (`ref`, `path`, `recursive`; pages
  *   of `per_page`, or `pagination=keyset` with a `Link: <…page_token=…>; rel="next"` header; 404 for a path that is not
- *   a folder, as GitLab 17.7 answers), `/repository/blobs/:sha/raw`, `/repository/commits/:sha` (a sha or a branch),
- *   `/repository/branches/:branch`, `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
+ *   a folder, as GitLab 17.7 answers), `/repository/blobs/:sha/raw`, `/repository/files/:path?ref=` (RUL-1), `/repository/commits/:sha` (a sha or a branch),
+ *   `/repository/branches/:branch`, `/repository/tags/:tag` (RPO-10), `POST /repository/branches` (`branch`, `ref`), and `POST /repository/commits`
  *   (`branch`, `commit_message`, `actions` of `create`, `update` (`text` or `base64` content) or `delete`, `start_sha` or
  *   `start_branch` for a new branch: 400 when the branch exists without `force`, a `create` of a file that exists or an
  *   `update` or `delete` of one that does not). Writing needs the `api` scope; `writes` lists what was written.
@@ -38,6 +38,10 @@
  *   stops with `compare_timeout: true`, as GitLab.com does after 3,000), `/repository/merge_base` (`refs[]`; 400 for a ref
  *   that is not there), `/repository/commits` (`ref_name`, `path`, newest first), and `HEAD /repository/files/:path`
  *   (`X-Gitlab-Blob-Id`, `X-Gitlab-Size`). The answers were compared with GitLab.com's on 2026-12-22.
+ * - SCP-9: `GET /groups/:id` (`:id` the number or the URL-encoded path), and the page a person makes a project on,
+ *   `/projects/new?namespace_id=<group>`: `GET` shows its form and `POST` makes the project in the group, empty or with
+ *   the files of `template` (a project's path); 422 for a name that is taken and for a person who may not
+ *   (`refuseCreation`), with the sentence GitLab's page shows. No token can make one: the API has no `POST /projects`.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
@@ -130,8 +134,20 @@ export interface FakeGitLabNote {
   position?: { path: string; line: number }
   /** A system note (`added 1 commit`). */
   system?: boolean
+  /** DBR-3.2: only people with the Reporter role or more read it. */
+  internal?: boolean
   resolved?: boolean
   createdAt: string
+}
+
+/** DBR-3.2: an issue of a project. */
+export interface FakeGitLabIssue {
+  projectId: number
+  iid: number
+  title: string
+  description: string
+  author: string
+  confidential: boolean
 }
 
 /** RUN-19: a merge request as the fake keeps it. */
@@ -185,6 +201,8 @@ export interface FakeGitLab {
   revoke(token: string): void
   addGroup(g: { id: number; fullPath: string; parentId?: number | null }): void
   addProject(p: Partial<FakeGitLabProject> & { id: number; path: string }): FakeGitLabProject
+  /** SCP-9: whether people may make projects in a group on the page `/projects/new` (they may, unless a test refuses it). */
+  refuseCreation(groupId: number, refused: boolean): void
   /** `count` projects `<group path>/p-0001`… in a group, newest activity first by id. */
   addProjects(groupId: number, count: number, firstId: number): void
   /** `treeKeyset: false`: `/repository/tree` ignores `pagination=keyset` and answers numbered pages, as a GitLab before 17.1. */
@@ -215,6 +233,8 @@ export interface FakeGitLab {
   mergeRequest(projectId: number, iid: number): FakeGitLabMergeRequest
   /** RUN-19: opens a merge request as a person would (not through the API). */
   openMergeRequest(projectId: number, o: { source: string; target?: string; title: string; description?: string; draft?: boolean; author?: string; sourceProjectId?: number; labels?: string[] }): FakeGitLabMergeRequest
+  /** DBR-3.2: a new issue; its number. */
+  addIssue(projectId: number, o: { title: string; description?: string; author?: string; confidential?: boolean }): number
   /** RUN-19: the head pipeline's status (`running`, `failed`, …), or null for none. */
   setPipeline(projectId: number, iid: number, status: string | null): void
   approve(projectId: number, iid: number, username: string): void
@@ -231,7 +251,15 @@ export interface FakeGitLab {
    * SYNC-6: a commit on `branch` of a seeded project that writes `files` (a null removes the file), made from the
    * branch's head, or from `from` (a branch) for a new branch; its id.
    */
-  commitFiles(projectId: number, branch: string, files: Record<string, string | null>, message: string, from?: string): string
+  commitFiles(projectId: number, branch: string, files: Record<string, string | Uint8Array | null>, message: string, from?: string): string
+  /**
+   * RPO-2.2: what GitLab's webhook says of a push of `ref` (`refs/heads/…` or `refs/tags/…`) from one commit to another
+   * (null: a new or a deleted ref): the newest 20 commits, oldest first, the real number in `total_commits_count`, a renamed
+   * file only with its new path under `added`, and nothing of a rewritten history.
+   */
+  pushHook(projectId: number, ref: string, before: string | null, after: string | null): { event: 'Push Hook' | 'Tag Push Hook'; body: Record<string, unknown> }
+  /** RUL-1.2: a forced push: the branch (a new one too) is at this commit, whatever it was at. */
+  resetBranch(projectId: number, branch: string, sha: string): void
   /** SYNC-6: the commit statuses written through the API, oldest first. */
   statuses(projectId: number): FakeGitLabCommitStatus[]
   /** SYNC-6: a merge request's notes, oldest first (the discussions' notes in order). */
@@ -294,6 +322,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   let nextPipelineId = 100
   /** SYNC-6: commit statuses by project. */
   const statusesOf = new Map<number, FakeGitLabCommitStatus[]>()
+  /** SCP-9: groups whose members may not make projects. */
+  const creationRefused = new Set<number>()
   let nextStatusId = 1
   /** The user `GET /user` names for a token (the author of what it writes). */
   const tokenUser = (tok: FakeGitLabToken) => {
@@ -395,6 +425,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       return new Response(advertisement(service, repo), { headers: { 'content-type': `application/x-${service}-advertisement` } })
     }
 
+    if (path === '/projects/new') return newProjectPage(req, url)
     if (!path.startsWith('/api/v4/')) return notFound('Page')
     const failing = failures.findIndex((f) => !f.path || f.path.test(path))
     if (failing >= 0) {
@@ -420,6 +451,12 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (tok.kind !== 'group') return page([], url)
       return page(subtree(tok.targetId).map((id) => groups.get(id)!).filter(Boolean).map((g) => ({ id: g.id, full_path: g.fullPath, path: g.fullPath.split('/').pop() })), url)
     }
+    const groupPart = /^\/groups\/([^/]+)$/.exec(api)
+    if (groupPart) {
+      const wanted = decodeURIComponent(groupPart[1]!).toLowerCase()
+      const g = [...groups.values()].find((x) => String(x.id) === wanted || x.fullPath.toLowerCase() === wanted)
+      return g && tok.kind === 'group' && subtree(tok.targetId).includes(g.id) ? json({ id: g.id, full_path: g.fullPath, path: g.fullPath.split('/').pop() }) : notFound('Group')
+    }
     if (api === '/projects') return page(reached(tok).filter((p) => !p.archived).map(projectJson), url)
     let m = /^\/projects\/([^/]+)$/.exec(api)
     if (m) {
@@ -432,6 +469,19 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!p || !reached(tok).includes(p)) return notFound()
       if (m[4] !== undefined && m[3] !== 'notes') return notFound('Not')
       return mergeRequestRoute(req, url, tok, p, m[2] === undefined ? null : Number(m[2]), m[3] ?? null, m[4] === undefined ? null : Number(m[4]))
+    }
+    // DBR-3.2: the merge requests of a commit, and issues
+    m = /^\/projects\/([^/]+)\/(?:repository\/commits\/([^/]+)\/merge_requests|issues\/(\d+))$/.exec(api)
+    if (m) {
+      const p = projectOf(m[1]!)
+      if (!p || !reached(tok).includes(p)) return notFound()
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      if (m[3] !== undefined) {
+        const issue = issues.find((i) => i.projectId === p.id && i.iid === Number(m![3]))
+        return issue ? json(issueJson(p, issue)) : notFound('Issue')
+      }
+      const sha = seeded.has(p.id) ? revParse(repoDir(p), decodeURIComponent(m[2]!)) : null
+      return sha ? page(mrsOf(p.id).filter((mr) => broughtIn(p, mr, sha)).map(mrJson), url) : notFound('Commit')
     }
     // SYNC-6: commit statuses
     m = /^\/projects\/([^/]+)\/(?:statuses\/([^/]+)|repository\/commits\/([^/]+)\/statuses)$/.exec(api)
@@ -456,13 +506,41 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       const names = Object.keys(p.branches).sort().filter((n) => (search.startsWith('^') ? n.startsWith(search.slice(1)) : n.includes(search)))
       return page(names.map((n) => ({ name: n, commit: { id: p.branches[n] }, protected: n === p.defaultBranch, default: n === p.defaultBranch })), url)
     }
-    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tree|compare|merge_base|files\/.+|commits(?:\/[^/]+)?|blobs\/[^/]+\/raw)$/.exec(api)
+    m = /^\/projects\/([^/]+)\/repository\/(branches\/.+|tags\/.+|tree|compare|merge_base|files\/.+|commits(?:\/[^/]+)?|blobs\/[^/]+\/raw)$/.exec(api)
     if (m) {
       const p = projectOf(m[1]!)
       if (!p || !reached(tok).includes(p)) return notFound()
       return repositoryRoute(req, url, tok, p, m[2]!)
     }
     return notFound('Not')
+  }
+
+  /** SCP-9: GitLab's page to make a project, as far as a person from Nexgile uses it. */
+  async function newProjectPage(req: Request, url: URL): Promise<Response> {
+    const form = new URLSearchParams(req.method === 'POST' ? await req.text() : '')
+    const group = groups.get(Number(form.get('namespace_id') ?? url.searchParams.get('namespace_id') ?? NaN))
+    const name = (form.get('name') ?? '').trim()
+    const template = (form.get('template') ?? '').trim()
+    const html = (status: number, message: string) =>
+      new Response(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>New project (fake GitLab)</title></head><body><main><h1>Create from template (fake GitLab)</h1>${message ? `<p role="alert">${Bun.escapeHTML(message)}</p>` : ''}
+<form method="post" action="${Bun.escapeHTML(basePath)}/projects/new"><p><label>Group <select name="namespace_id">${[...groups.values()].map((g) => `<option value="${g.id}"${g === group ? ' selected' : ''}>${Bun.escapeHTML(g.fullPath)}</option>`).join('')}</select></label></p>
+<p><label>Project name <input name="name" value="${Bun.escapeHTML(name)}"></label></p><p><label>Template <input name="template" value="${Bun.escapeHTML(template)}"></label></p><p><button>Create project</button></p></form></main></body></html>`,
+        { status, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'" } },
+      )
+    if (req.method !== 'POST') return html(200, '')
+    if (!group) return html(422, 'Namespace is not valid')
+    if (creationRefused.has(group.id)) return html(422, "You're not allowed to create projects in this namespace.")
+    if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name)) return html(422, "Project URL can contain only letters, digits, '_', '-' and '.'.")
+    if (projectOf(encodeURIComponent(`${group.fullPath}/${name}`))) return html(422, 'Project URL has already been taken')
+    const from = template ? projectOf(encodeURIComponent(template)) : undefined
+    if (template && !from) return html(422, 'Template not found')
+    const id = Math.max(5000, ...projects.keys()) + 1
+    fake.addProject({ id, path: name, groupId: group.id, defaultBranch: 'main' })
+    const files: Record<string, string> = {}
+    if (from && seeded.has(from.id)) for (const file of git(['ls-tree', '-r', '--name-only', from.defaultBranch ?? 'main'], { cwd: repoDir(from) }).stdout.split('\n').filter(Boolean)) files[file] = git(['show', `${from.defaultBranch ?? 'main'}:${file}`], { cwd: repoDir(from) }).stdout
+    fake.seedRepository(id, Object.keys(files).length ? files : undefined)
+    return html(201, `Created ${group.fullPath}/${name}.`)
   }
 
   // ─── RUN-19: the repository API of a seeded project (SPC-13's export) ─────
@@ -608,6 +686,18 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     }
     if (!seeded.has(p.id)) return notFound('Tree')
     const dir = repoDir(p)
+    if (rest.startsWith('tags/')) {
+      if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      let name: string
+      try {
+        name = decodeURIComponent(rest.slice('tags/'.length))
+      } catch {
+        return notFound('Tag')
+      }
+      const sha = revParse(dir, `refs/tags/${name}`)
+      // `target` is the tag's own object, which an annotated tag has
+      return sha ? json({ name, target: git(['rev-parse', `refs/tags/${name}`], { cwd: dir }).stdout.trim(), message: '', commit: commitJson(p, sha), release: null, protected: false }) : notFound('Tag')
+    }
     if (rest === 'tree') {
       if (req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
       const sha = commitOf(p, url.searchParams.get('ref') ?? p.defaultBranch ?? 'main')
@@ -649,9 +739,19 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       return base.code === 0 ? json(commitJson(p, base.stdout.trim())) : notFound('Merge Base')
     }
     if (rest.startsWith('files/')) {
-      if (req.method !== 'HEAD') return json({ message: '405 Method Not Allowed' }, { status: 405 })
-      const sha = commitOf(p, url.searchParams.get('ref') ?? '')
-      const spec = `${sha}:${decodeURIComponent(rest.slice('files/'.length))}`
+      if (req.method !== 'HEAD' && req.method !== 'GET') return json({ message: '405 Method Not Allowed' }, { status: 405 })
+      const ref = url.searchParams.get('ref') ?? ''
+      const sha = commitOf(p, ref)
+      const path = decodeURIComponent(rest.slice('files/'.length))
+      const spec = `${sha}:${path}`
+      if (req.method === 'GET') {
+        if (!ref) return json({ error: 'ref is missing, ref is empty' }, { status: 400 })
+        if (!sha) return notFound('Commit')
+        const blob = git(['rev-parse', '--verify', '--quiet', spec], { cwd: dir }).stdout.trim()
+        if (!blob || git(['cat-file', '-t', blob], { cwd: dir }).stdout.trim() !== 'blob') return notFound('File')
+        const bytes = gitBytes(dir, ['cat-file', 'blob', blob]).stdout
+        return json({ file_name: path.split('/').at(-1), file_path: path, size: bytes.byteLength, encoding: 'base64', content: bytes.toString('base64'), ref, blob_id: blob, commit_id: sha })
+      }
       if (!sha || git(['cat-file', '-t', spec], { cwd: dir }).stdout.trim() !== 'blob') return new Response(null, { status: 404 })
       const size = git(['cat-file', '-s', spec], { cwd: dir }).stdout.trim()
       return new Response(null, { headers: { 'x-gitlab-blob-id': git(['rev-parse', spec], { cwd: dir }).stdout.trim(), 'x-gitlab-size': size, 'x-gitlab-commit-id': sha } })
@@ -729,6 +829,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
 
   // ─── RUN-19: merge requests ───────────────────────────────────────────────
 
+  const issues: FakeGitLabIssue[] = []
+  const issueJson = (p: FakeGitLabProject, i: FakeGitLabIssue) => ({
+    id: 5000 + i.iid, iid: i.iid, project_id: p.id, title: i.title, description: i.description, state: 'opened', confidential: i.confidential, author: user(i.author),
+    web_url: `${baseUrl}/${fullPathOf(p)}/-/issues/${i.iid}`,
+  })
   const mrsOf = (projectId: number) => {
     let list = mergeRequestsOf.get(projectId)
     if (!list) mergeRequestsOf.set(projectId, (list = []))
@@ -745,6 +850,12 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const headOf = (mr: FakeGitLabMergeRequest): string => {
     if (mr.state === 'merged') return mr.sha
     return branchHead(projects.get(mr.projectId)!, mr.sourceBranch) ?? mr.sha
+  }
+  /** DBR-3.2: whether a commit came in with the merge request: on its branch, and not on the target before it. */
+  const broughtIn = (p: FakeGitLabProject, mr: FakeGitLabMergeRequest, sha: string): boolean => {
+    if (mr.mergeCommitSha === sha) return true
+    const before = mr.mergeCommitSha ? revParse(repoDir(p), `${mr.mergeCommitSha}^1`) : branchHead(p, mr.targetBranch)
+    return isAncestor(repoDir(p), sha, headOf(mr)) && !(before && isAncestor(repoDir(p), sha, before))
   }
   /** Whether the source branch conflicts with the target (a seeded project's real merge). */
   const conflicts = (mr: FakeGitLabMergeRequest): boolean => {
@@ -814,6 +925,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       created_at: n.createdAt,
       updated_at: n.createdAt,
       system: n.system === true,
+      internal: n.internal === true,
       noteable_type: 'MergeRequest',
       noteable_iid: mr.iid,
       resolvable: n.system !== true,
@@ -1130,7 +1242,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   })
   if (typeof opts.baseUrl === 'function') setBase(opts.baseUrl(server.port!))
 
-  return {
+  const fake: FakeGitLab = {
     port: server.port!,
     get baseUrl() {
       return baseUrl
@@ -1202,6 +1314,11 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       mr.labels = [...(o.labels ?? [])]
       return mr
     },
+    addIssue(projectId, o) {
+      const iid = issues.filter((i) => i.projectId === projectId).length + 1
+      issues.push({ projectId, iid, title: o.title, description: o.description ?? '', author: o.author ?? 'a-person', confidential: o.confidential ?? false })
+      return iid
+    },
     setPipeline(projectId, iid, status) {
       const mr = mrOrThrow(projectId, iid)
       mr.pipeline = status === null ? null : { id: mr.pipeline?.id ?? nextPipelineId++, status }
@@ -1258,7 +1375,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
             if (gitBytes(dir, ['update-index', '--index-info'], { env, input: Buffer.from(`0 ${'0'.repeat(40)}\t${path}\n`) }).code !== 0) throw new Error(`fake GitLab: could not remove ${path}`)
             continue
           }
-          const blob = gitBytes(dir, ['hash-object', '-w', '--stdin'], { input: Buffer.from(text, 'utf8') }).stdout.toString('utf8').trim()
+          const blob = gitBytes(dir, ['hash-object', '-w', '--stdin'], { input: Buffer.from(text as string) }).stdout.toString('utf8').trim()
           if (gitBytes(dir, ['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], { env }).code !== 0) throw new Error(`fake GitLab: could not add ${path}`)
         }
         const tree = gitBytes(dir, ['write-tree'], { env }).stdout.toString('utf8').trim()
@@ -1269,6 +1386,52 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       } finally {
         rmSync(work, { recursive: true, force: true })
       }
+    },
+    pushHook(projectId, ref, before, after) {
+      const p = projects.get(projectId)
+      if (!p || !seeded.has(projectId)) throw new Error(`fake GitLab: project ${projectId} has no repository`)
+      const dir = repoDir(p)
+      const none = '0'.repeat(40)
+      const tag = ref.startsWith('refs/tags/')
+      // as GitLab: the commits that are new since `before`; a new branch lists those the default branch does not have
+      const range = after === null || tag ? [] : before === null ? [after, `^refs/heads/${p.defaultBranch}`] : [after, `^${before}`]
+      const ids = range.length === 0 ? [] : git(['rev-list', ...range], { cwd: dir }).stdout.split('\n').filter(Boolean)
+      const commits = ids
+        .slice(0, 20)
+        .reverse()
+        .map((id) => {
+          const lists = { added: [] as string[], modified: [] as string[], removed: [] as string[] }
+          for (const line of git(['-c', 'core.quotePath=false', 'diff-tree', '--root', '--no-commit-id', '-r', '-M', '--name-status', id], { cwd: dir }).stdout.split('\n').filter(Boolean)) {
+            const [status, ...paths] = line.split('\t')
+            if (status!.startsWith('R') || status === 'A') lists.added.push(paths.at(-1)!)
+            else if (status === 'D') lists.removed.push(paths[0]!)
+            else lists.modified.push(paths[0]!)
+          }
+          return { id, message: git(['log', '-1', '--format=%B', id], { cwd: dir }).stdout.trim(), author: { name: 'A Person', email: '[REDACTED]' }, ...lists }
+        })
+      const event = tag ? 'Tag Push Hook' : 'Push Hook'
+      return {
+        event,
+        body: {
+          object_kind: tag ? 'tag_push' : 'push',
+          event_name: tag ? 'tag_push' : 'push',
+          before: before ?? none,
+          after: after ?? none,
+          ref,
+          ref_protected: false,
+          checkout_sha: after,
+          project_id: projectId,
+          project: { id: projectId, path_with_namespace: fullPathOf(p), default_branch: p.defaultBranch, web_url: `${baseUrl}/${fullPathOf(p)}` },
+          commits,
+          total_commits_count: ids.length,
+          push_options: {},
+        },
+      }
+    },
+    resetBranch(projectId, branch, sha) {
+      const p = projects.get(projectId)
+      if (!p || !seeded.has(projectId) || git(['update-ref', `refs/heads/${branch}`, sha], { cwd: repoDir(p) }).code !== 0) throw new Error(`fake GitLab: ${branch} could not be moved`)
+      syncBranches(p)
     },
     statuses(projectId) {
       return [...statusList(projectId)]
@@ -1304,6 +1467,10 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       projects.set(project.id, project)
       return project
     },
+    refuseCreation(groupId, refused) {
+      if (refused) creationRefused.add(groupId)
+      else creationRefused.delete(groupId)
+    },
     addProjects(groupId, count, firstId) {
       for (let i = 0; i < count; i++) {
         const at = new Date(Date.UTC(2026, 10, 20) - i * 60_000).toISOString()
@@ -1324,6 +1491,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (gitRoot && !opts.gitRoot) rmSync(gitRoot, { recursive: true, force: true })
     },
   }
+  return fake
 }
 
 /**

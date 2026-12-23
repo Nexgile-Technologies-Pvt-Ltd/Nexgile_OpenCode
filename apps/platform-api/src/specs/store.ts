@@ -15,15 +15,17 @@ import { SPEC_DOC_KINDS_BY_TYPE, type SpecDocKind, type SpecType } from '@nexgil
 import { renderedTemplateBytes, specTemplateType } from '@nexgile/spec-model/templates'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
-import type { SpecDocumentRow, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import { SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
+import type { SpecDocumentRow, SpecProjectKind, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
+import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
+import { stepRulesOf } from './approval-policy.ts'
 import { copyApprovalDefault } from './approval-templates.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { followDeletedDocuments } from './demands/link-rows.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { addBuiltinSkills } from './builtin-skills.ts'
@@ -51,25 +53,84 @@ export const DEFAULT_SPECS_LIMITS: SpecsLimits = Object.freeze({
 /** Names of the limits as `details.limit` of `limit_reached` and the label of `specs_limit_reached_total`. */
 export type SpecsLimitName =
   | 'projects_per_org'
+  // SGN-4: an organisation's programmes, and the projects of one (`PROGRAMME_LIMITS`)
+  | 'programmes_per_org'
+  | 'projects_per_programme'
+  | 'programme_releases_per_programme'
   | 'members_per_project'
+  // SGN-7: the people with a role on parts of a project (`SPECS_AREA_LIMITS.membersPerProject`)
+  | 'area_members_per_project'
   | 'specs_per_project'
   | 'documents_per_project'
   | 'document_bytes'
   | 'title_chars'
   | 'project_documents_per_project'
+  // RPO-5.1: the repositories connected to a project (`PROJECT_REPOSITORIES_MAX`)
+  | 'repositories_per_project'
   | 'design_documents_per_project'
   // DOC-5: a template's Markdown (`MAX_TEMPLATE_BYTES`)
   | 'template_bytes'
   // DSI-4: the terms of a project, and of the organisation (`SPEC_TERM_LIMITS.perList`)
   | 'terms_per_project'
   | 'terms_per_org'
+  // SCP-5: the organisation's own entries of the catalogue of quality targets (`SPEC_QUALITY_LIMITS.ownPerOrg`)
+  | 'quality_entries_per_org'
+  // SCP-12: the organisation's own topics (`TOPIC_LIMITS.ownPerOrg`)
+  | 'own_topics_per_org'
+  // SCP-11: the requirements one Scope board holds, and those one requirement needs (`SCOPE_LIMITS`)
+  | 'requirements_per_scope'
+  | 'needs_per_requirement'
+  // RPO-16: comparisons of features of several projects, and the rules of one (`COMPARISON_LIMITS`)
+  | 'feature_comparisons_per_org'
+  | 'rules_per_feature_comparison'
+  | 'repository_templates_per_org'
+  | 'repository_creations_per_project'
+  | 'parity_plans_per_project'
+  // RPL-5: plans for a switch-over, their steps and runs, and the entries of a run's log (`CUTOVER_LIMITS`)
+  | 'cutover_plans'
+  | 'cutover_steps'
+  | 'cutover_runs'
+  | 'cutover_entries'
+  // RPO-7: the areas of a long recovery run (`RECOVERY_LIMITS.areas`)
+  | 'recovery_areas'
+  // RPL-7: the places of a project (`PLACE_LIMITS`)
+  | 'places'
+  // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
+  | 'transition_steps'
+  // RPL-9: what has to be done to close the old system of a plan, and its later dates (`CLOSING_LIMITS`)
+  | 'closing_points'
+  | 'closing_dates'
+  // RPL-8: merges of products in one project (`PRODUCT_MERGE_LIMITS`)
+  | 'product_merges_per_project'
+  // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
+  | 'parity_run_rules'
+  | 'measurement_imports'
+  | 'transition_records'
+  | 'transition_features_per_step'
+  // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)
+  | 'demand_lists_per_project'
+  | 'demands_per_list'
+  | 'requirements_per_demand'
+  // SCP-7: the proofs of a control, the organisation's lists a project uses, and the projects that use one (`CONTROL_LIMITS`)
+  | 'proofs_per_control'
+  | 'control_lists_per_project'
+  | 'projects_per_control_list'
   // EDT-7: people one document is shared with (`SPECS_SHARE_LIMITS.perDocument`)
   | 'shares_per_document'
+  // SGN-2: guests and open invitations of one document or spec (`GUEST_LIMITS.perTarget`)
+  | 'guests_per_document'
+  // SGN-10: with a role on one whole project
+  | 'guests_per_project'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)
   | 'skills_per_project'
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)
   | 'features_per_project'
   | 'features_per_spec'
+  // DBR-1.2: a project's database exports, and the versions of one (`CODE_IMPORT_LIMITS`)
+  | 'code_imports_per_project'
+  | 'code_import_versions'
+  // DSI-1: a spec's API contracts (`MAX_CONTRACTS_PER_SPEC`)
+  | 'contracts_per_spec'
   // RPL-2: the rehearsals of a spec that moves data (`REHEARSAL_LIMITS.perSpec`)
   | 'rehearsals_per_spec'
   // IMP-3: what the criteria of one spec do to the rules of its features (`FEATURE_RULE_LIMITS.changesPerSpec`)
@@ -119,13 +180,24 @@ export function isLastOwnerViolation(err: unknown): boolean {
 // ---- reads ----
 
 export const PROJECT_COLUMNS = (tx: OrgTx) => tx.fragment`
-  id, org_id as "orgId", key, name, description, visibility, next_item_number as "nextItemNumber", created_by as "createdBy",
+  id, org_id as "orgId", key, name, description, visibility, kind, next_item_number as "nextItemNumber", created_by as "createdBy",
   archived_at as "archivedAt", created_at as "createdAt", updated_at as "updatedAt"`
 
-/** A live project of the transaction's organisation; `forUpdate` locks its row (member changes of one project run one at a time). */
+/**
+ * SCP-4: a freeze of the project (`all`) and whoever adds to it (`shared`, many at a time) wait for each other. A lock of
+ * its own: the lock on the row lets foreign keys through, and the freeze's lets every `updated_at` through.
+ */
+export async function waitForFreeze(tx: OrgTx, projectId: string, as: 'shared' | 'all'): Promise<void> {
+  const key = `specs.freeze:${projectId}`
+  if (as === 'all') await tx.named('specs.project.freeze_lock')`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`
+  else await tx.named('specs.project.freeze_wait')`select pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))`
+}
+
+/** A live project of the transaction's organisation; `forUpdate` locks its row (member changes of one project run one at a time), but not against the foreign keys of rows that others add. */
 export async function getProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow | null> {
+  if (opts.forUpdate) await waitForFreeze(tx, projectId, 'shared')
   const rows = opts.forUpdate
-    ? await tx.named('specs.project.lock')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    ? await tx.named('specs.project.lock')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for no key update`
     : await tx.named('specs.project.get')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   return rows[0] ?? null
 }
@@ -138,11 +210,24 @@ async function requireProject(tx: OrgTx, projectId: string, opts: { forUpdate?: 
 
 // ---- projects ----
 
+/** What people make: a project, or a programme of several (SGN-4). */
+export type MadeProjectKind = Exclude<SpecProjectKind, 'org_knowledge'>
+
 export interface CreateProjectInput {
+  /** `project` when left out. */
+  kind?: MadeProjectKind
   name: string
   key: string
   description?: string | null
   visibility: 'private' | 'organisation'
+}
+
+/** 422 `limit_reached` when the organisation has as many live ones of the kind as it may (the caller holds the lock on creating). */
+async function requireRoomFor(tx: OrgTx, ctx: SpecsContext, kind: MadeProjectKind): Promise<void> {
+  const [row] = await tx.named('specs.project.count')<{ count: number }>`
+    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null and kind = ${kind}`
+  const [limit, max] = kind === 'programme' ? (['programmes_per_org', PROGRAMME_LIMITS.perOrg] as const) : (['projects_per_org', ctx.limits.maxProjectsPerOrg] as const)
+  if ((row?.count ?? 0) >= max) throw limitReached(ctx, limit, max)
 }
 
 /**
@@ -154,17 +239,15 @@ export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
   // One project creation of the organisation at a time, so the count below is exact.
   await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
-  // KB-3: the organisation's knowledge project is not a project of the limit
-  const [{ count }] = (await tx.named('specs.project.count')<{ count: number }>`
-    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null and kind = 'project'`) as [{ count: number }]
-  if (count >= ctx.limits.maxProjectsPerOrg) throw limitReached(ctx, 'projects_per_org', ctx.limits.maxProjectsPerOrg)
+  const kind = input.kind ?? 'project'
+  await requireRoomFor(tx, ctx, kind)
   // KB-3: a key the knowledge project has (nobody sees it) is given to this project
   await freeKeyForProject(tx, input.key)
   const id = Bun.randomUUIDv7()
   const at = new Date(ctx.now())
   const rows = await tx.named('specs.project.insert')<SpecProjectRow>`
-    insert into spec_projects (id, org_id, key, name, description, visibility, created_by, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${input.key}, ${input.name}, ${input.description ?? null}, ${input.visibility}, ${actor.userId}, ${at}, ${at})
+    insert into spec_projects (id, org_id, key, name, description, visibility, created_by, created_at, updated_at, kind)
+    values (${id}, ${tx.orgId}, ${input.key}, ${input.name}, ${input.description ?? null}, ${input.visibility}, ${actor.userId}, ${at}, ${at}, ${kind})
     on conflict (org_id, key) do nothing
     returning ${PROJECT_COLUMNS(tx)}`
   const project = rows[0]
@@ -259,6 +342,8 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
       values (${tx.orgId}, ${projectId}, ${userId}, ${role}, ${actor.userId}, ${at}, ${at})
       returning ${MEMBER_COLUMNS(tx)}`
     member = rows[0]
+    // SGN-7: a role on the whole project takes the place of one on a part of it
+    await tx.named('specs.member.insert')`delete from spec_project_area_members where org_id = ${tx.orgId} and project_id = ${projectId} and user_id = ${userId}`
   } else {
     const rows = await tx.named('specs.member.update')<SpecProjectMemberRow>`
       update spec_project_members set role = ${role}, updated_at = ${at} where project_id = ${projectId} and user_id = ${userId}
@@ -406,7 +491,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   await requireProject(tx, projectId, { forUpdate: true })
   const slug = unscripted ? await slugOfUnscriptedName(tx, projectId, input.name, title) : latin
   if (input.repositoryId) {
-    const repo = await tx.named('specs.spec.repository')`select 1 from spec_project_repositories where id = ${input.repositoryId} and project_id = ${projectId} and org_id = ${tx.orgId}`
+    const repo = await tx.named('specs.spec.repository')`select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider <> 'import'
+      where c.id = ${input.repositoryId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`
     if (repo.length === 0) throw new ApiError('not_found', 'The repository is not connected to this project.')
   }
   const kinds = SPEC_DOC_KINDS_BY_TYPE[input.type]
@@ -421,8 +507,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const workflow = newWorkflow(input.type, input, nowMs)
   const id = Bun.randomUUIDv7()
   const specRows = await tx.named('specs.spec.insert')<SpecRow>`
-    insert into specs (id, org_id, project_id, slug, title, type, workflow, repository_id, created_by, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${slug}, ${title}, ${input.type}, ${workflow}::jsonb, ${input.repositoryId ?? null}::uuid, ${actor.userId}, ${at}, ${at})
+    insert into specs (id, org_id, project_id, slug, title, type, workflow, approval_steps, repository_id, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${slug}, ${title}, ${input.type}, ${workflow}::jsonb, ${stepRulesOf(DEFAULT_APPROVAL_POLICY)}::jsonb, ${input.repositoryId ?? null}::uuid, ${actor.userId}, ${at}, ${at})
     on conflict (project_id, slug) where deleted_at is null do nothing
     returning ${SPEC_COLUMNS(tx)}`
   const spec = specRows[0]
@@ -523,6 +609,8 @@ export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   const spec = await requireLiveSpec(tx, specId)
   const at = new Date(ctx.now())
   await tx.named('specs.spec.delete')`update specs set deleted_at = ${at}, updated_at = ${at} where id = ${specId}`
+  // SCP-1: the demands its requirements answer are open again
+  await followDeletedDocuments(tx, ctx, eventActor(actor), { specId }, true)
   await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.deleted',
@@ -562,6 +650,7 @@ export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const at = new Date(nowMs)
   const rows = await tx.named('specs.spec.restore')<SpecRow>`
     update specs set deleted_at = null, updated_at = ${at} where id = ${specId} returning ${SPEC_COLUMNS(tx)}`
+  await followDeletedDocuments(tx, ctx, eventActor(actor), { specId }, false)
   await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.restored',
@@ -679,9 +768,7 @@ export async function restoreProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   if (!project.archivedAt) throw new ApiError('conflict', 'The project is not archived.', { details: { reason: 'not_archived' } })
   const nowMs = ctx.now()
   if (project.archivedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')
-  const [{ count }] = (await tx.named('specs.project.count')<{ count: number }>`
-    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null and kind = 'project'`) as [{ count: number }]
-  if (count >= ctx.limits.maxProjectsPerOrg) throw limitReached(ctx, 'projects_per_org', ctx.limits.maxProjectsPerOrg)
+  if (project.kind !== 'org_knowledge') await requireRoomFor(tx, ctx, project.kind)
   const [{ specs }] = (await tx.named('specs.project.live_specs_restore')<{ specs: number }>`
     select count(*)::int as specs from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null`) as [{ specs: number }]
   const at = new Date(nowMs)
@@ -710,17 +797,24 @@ export interface ConnectRepositoryInput {
   gitRepositoryId: string
   specsRoot?: string
   steeringRoot?: string
+  /** DBR-1.2: the import that connects its own repository (code-imports/service.ts); a person cannot connect one to another project. */
+  imported?: boolean
 }
 
 /**
  * Connect one of the organisation's repositories (PLT-05) to the project. 404 for a repository the organisation does
- * not have (or that left its installation); 409 `conflict` (`repository_connected`) when it is connected already.
+ * not have (or that left its installation); 409 `conflict` (`repository_connected`) when it is connected already; 422
+ * `limit_reached` for the 201st.
  */
 export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: ConnectRepositoryInput): Promise<SpecProjectRepositoryRow> {
   await requireProject(tx, projectId)
   const repo = await tx.named('specs.repository.find')`
-    select 1 from repositories where id = ${input.gitRepositoryId} and org_id = ${tx.orgId} and removed_at is null`
+    select 1 from repositories where id = ${input.gitRepositoryId} and org_id = ${tx.orgId} and removed_at is null and (provider = 'import') = ${input.imported ?? false}`
   if (repo.length === 0) throw new ApiError('not_found', 'The organisation has no such repository.')
+  const [held] = await tx.named('specs.repository.count')<{ n: number; here: boolean }>`
+    select count(*)::int as n, coalesce(bool_or(git_repository_id = ${input.gitRepositoryId}), false) as here
+    from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId}`
+  if ((held?.n ?? 0) >= PROJECT_REPOSITORIES_MAX && !held?.here) throw limitReached(ctx, 'repositories_per_project', PROJECT_REPOSITORIES_MAX)
   const at = new Date(ctx.now())
   const id = Bun.randomUUIDv7()
   const rows = await tx.named('specs.repository.insert')<SpecProjectRepositoryRow>`
@@ -743,9 +837,47 @@ export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: Spe
   return row
 }
 
+/**
+ * RPO-5.1: whether the agent keeps a connected repository checked out, or opens it when it needs it. 404 when it is not
+ * connected; 409 `five_kept_open` when people chose `AGENT_WORKSPACE_REPOSITORIES` others to keep open already. The same
+ * choice again changes nothing.
+ */
+export async function updateRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, connectionId: string, input: { agentReads: AgentReads }): Promise<void> {
+  await requireProject(tx, projectId)
+  const at = new Date(ctx.now())
+  const [row] = await tx.named('specs.repository.lock')<{ gitRepositoryId: string; agentReads: AgentReads | null }>`
+    select git_repository_id as "gitRepositoryId", agent_reads as "agentReads" from spec_project_repositories
+    where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId} for update`
+  if (!row) throw new ApiError('not_found')
+  if (row.agentReads === input.agentReads) return
+  if (input.agentReads === 'kept_open') {
+    const [kept] = await tx.named('specs.repository.kept_open')<{ count: number }>`
+      select count(*)::int as count from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+      where c.project_id = ${projectId} and c.org_id = ${tx.orgId} and c.agent_reads = 'kept_open' and r.removed_at is null`
+    if ((kept?.count ?? 0) >= AGENT_WORKSPACE_REPOSITORIES)
+      throw new ApiError('conflict', `The agent keeps at most ${AGENT_WORKSPACE_REPOSITORIES} repositories open, and ${AGENT_WORKSPACE_REPOSITORIES} others were chosen for that: set one of them to be opened when it is needed first.`, { details: { reason: 'five_kept_open' } })
+  }
+  await tx.named('specs.repository.agent_reads')`
+    update spec_project_repositories set agent_reads = ${input.agentReads}, updated_at = ${at} where id = ${connectionId} and org_id = ${tx.orgId}`
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.repository.reading_changed',
+    objectType: 'spec_project_repository',
+    objectId: connectionId,
+    ...eventActor(actor),
+    data: { project_id: projectId, git_repository_id: row.gitRepositoryId, agent_reads: input.agentReads },
+    meta: actor.meta,
+  })
+  await touchProject(tx, projectId, at)
+}
+
 /** Disconnect a repository (`connectionId` is the connection's id); specs that named it keep their documents. 404 when not connected. */
 export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, connectionId: string): Promise<void> {
   await requireProject(tx, projectId)
+  const imported = await tx.named('specs.repository.imported')`
+    select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider = 'import'
+    where c.id = ${connectionId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`
+  if (imported.length > 0) throw new ApiError('conflict', 'This repository is an imported database: delete the import instead.', { details: { reason: 'imported' } })
   const rows = await tx.named('specs.repository.delete')<{ gitRepositoryId: string }>`
     delete from spec_project_repositories where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId}
     returning git_repository_id as "gitRepositoryId"`

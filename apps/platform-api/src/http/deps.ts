@@ -28,6 +28,8 @@ import { createOAuthMetrics, type OAuthMetrics } from '../modules/oauth/metrics.
 import { createOAuthVerifier, type OAuthVerifier } from '../modules/oauth/verify.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
+import { useAreasSwitch } from '../specs/areas/reach.ts'
+import { guestVisits } from '../specs/guests/visits.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { unavailableStore } from '../modules/storage/index.ts'
 import { createMemoryStore } from '../modules/storage/local-stores.ts'
@@ -36,7 +38,23 @@ import type { KnowledgeEmbedder } from '../knowledge/embed/embedder.ts'
 import { embedderFor } from '../knowledge/embed/service.ts'
 import { developmentRules } from '../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../knowledge/connections/service.ts'
-import type { KnowledgeExtractor } from '../knowledge/extractor.ts'
+import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
+import { connectorsFor } from '../knowledge/connectors/registry.ts'
+import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
+import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
+import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
+import { askingDb, type AskReaders } from '../knowledge/readers/fresh.ts'
+import { readersAsker } from '../knowledge/readers/now.ts'
+import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
+import { useStatesSwitch } from '../knowledge/states/switch.ts'
+import { useOutlineSwitch } from '../knowledge/outline/switch.ts'
+import { usePassagesSwitch } from '../knowledge/passages/switch.ts'
+import { useOwnersSwitch } from '../knowledge/owners/switch.ts'
+import { useValiditySwitch } from '../knowledge/validity/switch.ts'
+import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
+import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
+import { commentsOnOf } from '../trackers/comments.ts'
+import { useTicketSourcesSwitch } from '../trackers/quotes.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
@@ -45,7 +63,7 @@ import { createEmailProvider, type EmailProvider } from '../notifications/email/
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
-import { withKnowledgeLimits } from '../knowledge/object-class.ts'
+import { olderFilesOff, withKnowledgeLimits } from '../knowledge/object-class.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
 import { createLegalGate, type LegalGate } from '../legal/acceptance.ts'
 import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
@@ -122,8 +140,10 @@ export interface AppDeps {
   objectStore: ObjectStore
   /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
   objects: ObjectsService
-  /** Reads the examples of a file's personal data (DSI-6) instead of the configured converter: tests. */
+  /** Instead of the configured converter, for what the routes read from a file themselves (DSI-6, DRD-8, DRD-13): tests. */
   knowledgeExtractor?: KnowledgeExtractor
+  /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
+  knowledgeConnectors: ConnectorRegistry
   /** LNG-1: vectors of passages and questions for the search by meaning; null where no model is configured. */
   embedder: KnowledgeEmbedder | null
   /**
@@ -205,7 +225,10 @@ function errorReporterFor(config: PlatformConfig, logger: Logger): ErrorReporter
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
   const metrics = overrides.metrics ?? createHttpMetrics()
-  const db = overrides.db ?? notConnectedDb()
+  const ownDb = overrides.db ?? notConnectedDb()
+  // SRC-6.3: a transaction that comes to a file whose source has to be asked first who may open it runs again after that
+  let askReaders: AskReaders = async () => undefined
+  const db = askingDb(ownDb, (...asked) => askReaders(...asked))
   const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
   const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
   const now = overrides.now ?? Date.now
@@ -222,9 +245,35 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   // DSI-6: every way in asks this one switch whether to look for personal data
   usePersonalDataSwitch((orgId) => flags.isEnabled('specs.personal_data', { orgId }))
+  useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
+  useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
+  useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
+  useOutlineSwitch({ outlines: (orgId) => flags.isEnabled('specs.knowledge_outline', { orgId }), chapters: (orgId) => flags.isEnabled('specs.knowledge_chapters', { orgId }) })
+  useAreasSwitch((orgId, userId) => flags.isEnabled('specs.areas', { orgId, userId }))
+  usePassagesSwitch((orgId) => flags.isEnabled('specs.knowledge_passages', { orgId }))
+  useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
+  useValiditySwitch((orgId) => flags.isEnabled('specs.knowledge_validity', { orgId }), now)
+  useOwnersSwitch((orgId) => flags.isEnabled('specs.knowledge_owners', { orgId }))
+  useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
+  useTicketSourcesSwitch(commentsOnOf({ flags }))
+  useShownSourcesSwitch((orgId) => ({
+    sources: flags.isEnabled('specs.requirement_sources', { orgId }),
+    code: flags.isEnabled('specs.rule_evidence', { orgId }),
+    frames: flags.isEnabled('specs.figma_frames', { orgId }),
+    configRows: flags.isEnabled('specs.config_tables', { orgId }),
+    measurements: flags.isEnabled('specs.measurements', { orgId }),
+  }))
   const authorizer =
     overrides.authorizer ??
-    dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }), ssoEnforcementOff: config.sso.enforcementOff })
+    dbAuthorizer(db, {
+      onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }),
+      ssoEnforcementOff: config.sso.enforcementOff,
+      // SGN-2: whether guests are let in at all, and the audit row of what they read
+      guestsOn: (orgId, userId) => flags.isEnabled('specs.guests', { orgId, userId }),
+      // SGN-10: and with a role on a whole project
+      projectGuestsOn: (orgId, userId) => flags.isEnabled('specs.project_guests', { orgId, userId }),
+      onGuest: guestVisits({ db, now, audit: auditSink }),
+    })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
   const notifier =
@@ -246,6 +295,19 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const oauth = overrides.oauth ?? { metrics: oauthMetrics, verifier: createOAuthVerifier({ db, now, publicUrl: config.publicUrl, metrics: oauthMetrics, log: logger }) }
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
+  const knowledgeConnections: ConnectionDeps = overrides.knowledgeConnections ?? {
+    db,
+    auditSink,
+    logger,
+    encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
+    decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
+    version: config.version,
+    now,
+    enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
+    ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
+  }
+  const knowledgeConnectors = overrides.knowledgeConnectors ?? connectorsFor(knowledgeConnections)
+  askReaders = readersAsker({ db: ownDb, connectors: knowledgeConnectors, enabled: (orgId) => flags.isEnabled('specs.knowledge_source_permissions', { orgId }), now, logger })
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -265,19 +327,28 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).
   const storageMetrics = createStorageMetrics(metrics.registry)
+  let reader: KnowledgeExtractor | null = null
+  const knowledgeReader = () => (reader ??= extractorFor(config.knowledge))
   const objectStore = instrumentStore(
     overrides.objectStore ?? (config.env === 'development' || config.env === 'test' ? createMemoryStore({ baseUrl: config.publicUrl, now }) : unavailableStore()),
     { metrics: storageMetrics, log: logger, bucketNames: config.storage.buckets },
   )
   const objectReplica = overrides.objectReplica !== undefined ? overrides.objectReplica : null
+  const longFiles = longFilesOf({ config, flags })
   const objects =
     overrides.objects ??
     createObjectsService({
       db,
       store: objectStore,
       env: config.env,
-      // SAG-02: the knowledge class takes KNOWLEDGE_FILE_MAX_BYTES as its size limit
-      classes: withKnowledgeLimits(OBJECT_CLASSES, config.knowledge.fileMaxBytes),
+      // SAG-02, DRD-12: the knowledge class takes its size limits from the configuration
+      classes: withKnowledgeLimits(
+        OBJECT_CLASSES,
+        config.knowledge.fileMaxBytes,
+        // DRD-11: 415 for old Office files and saved emails while they are switched off, or LibreOffice is missing
+        olderFilesOff({ enabled: (orgId) => flags.isEnabled('specs.knowledge_old_files', { orgId }), extractor: () => overrides.knowledgeExtractor ?? knowledgeReader() }),
+        (orgId, contentType) => fileLimit({ config: config.knowledge, long: longFiles }, orgId, contentType),
+      ),
       queue: createJobQueue(db),
       defaultBytesMax: config.storage.defaultBytesMax,
       // PLT-11: the plan's storage.bytes.max
@@ -287,10 +358,11 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       log: logger,
       metrics: storageMetrics,
     })
-  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now })
+  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now, azureEnabled: (orgId) => flags.isEnabled('cloud.azure_devops', { orgId }), bitbucketEnabled: (orgId) => flags.isEnabled('cloud.bitbucket', { orgId }) })
   const embedder = overrides.embedder !== undefined ? overrides.embedder : embedderFor(config.knowledge)
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {
+    knowledgeConnectors,
     config,
     logger,
     metrics,
@@ -328,6 +400,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
+    ...(overrides.knowledgeExtractor ? { knowledgeExtractor: overrides.knowledgeExtractor } : {}),
     db,
     now: overrides.now ?? Date.now,
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
@@ -341,7 +414,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }) }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId) => flags.isEnabled('specs.code_imports', { orgId }) }),
     runnerCalls:
       overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
@@ -355,17 +428,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     apiTokens,
     billing,
     gitTokens,
-    knowledgeConnections: overrides.knowledgeConnections ?? {
-      db,
-      auditSink,
-      logger,
-      encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext),
-      decryptForOrg: (tx, c, value) => keys.decryptForOrg(tx, c, value),
-      version: config.version,
-      now,
-      enabled: (orgId) => flags.isEnabled('specs.knowledge_connections', { orgId }),
-      ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
-    },
+    knowledgeConnections,
     sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
     // AUTO-2.2: in development, also the entries of infra/.data/dev-recommended-automations/ (browser tests, trying an entry)
     recommendedAutomations: overrides.recommendedAutomations ?? (config.env === 'development' ? devRecommendedCatalogue(DEV_RECOMMENDED_DIR, logger) : SHIPPED_CATALOGUE),

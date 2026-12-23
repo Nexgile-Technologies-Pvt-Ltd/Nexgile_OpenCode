@@ -87,6 +87,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule, RateLimitStore } from '../http/middleware/rate-limit.ts'
+import { stateNote, withStateNote } from '../knowledge/states/note.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Counter } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -99,11 +100,14 @@ import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDoc
 import { insertSources, placeSources, recordSourcesAdded, textWithAccepted, type CheckedSource, type InsertedSource, type SuggestedSources } from './requirement-sources.ts'
 import { activateSourcesInTx, dropSourcesInTx, sourcesWaitWith } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
+import { sourceRefOf, type WordWritten } from './source-ref.ts'
 
 /** The caller of a suggestion change: a person, or a program acting for one, with what to show on its badge. */
 export interface SuggestionActor extends SpecsChangeActor {
   /** The agent run, automation, MCP client or API token behind a non-person source (shown on the badge). */
   sourceDetails?: SuggestionSourceRef
+  /** SGN-3.3: who made the change in the Word file the caller brings it back from. */
+  word?: WordWritten
 }
 
 /** A writer's record that never showed its marks is outdated after this long (its marks may arrive after it). */
@@ -117,9 +121,10 @@ export const PAUSE_WINDOW_MS = 60 * 60_000
 /** `specs.suggestion.proposed` is sent at most once per document in this window. */
 export const PROPOSED_WINDOW_MS = 10 * 60_000
 
-export type LockedDecision = 'reopen_then_decide' | 'refuse'
-/** SPC-07's rule for deciding on an approved document. */
-export type LockedDecisionCheck = (tx: OrgTx, actor: SuggestionActor, suggestion: SuggestionRow) => Promise<LockedDecision>
+/** `decide_locked`: the decision leaves the approved text as it is (a rejected suggestion goes), so nothing is reopened (SCP-3). */
+export type LockedDecision = 'reopen_then_decide' | 'decide_locked' | 'refuse'
+/** SPC-07's rule for deciding on an approved document: `suggestion` is the first one, `about` all that the decision is about. */
+export type LockedDecisionCheck = (tx: OrgTx, actor: SuggestionActor, suggestion: SuggestionRow, about: { decision: SuggestionDecisionName; ids: readonly string[] }) => Promise<LockedDecision>
 
 let lockedCheck: LockedDecisionCheck | null = null
 
@@ -263,18 +268,6 @@ export function sourceKeyOf(actor: SuggestionActor): string {
     }
   })()
   return key.slice(0, 300)
-}
-
-/** The badge details of a source, as stored (empty for a person). */
-function sourceRefOf(actor: SuggestionActor): SuggestionSourceRef | null {
-  if (actor.source === 'person') return null
-  const d = actor.sourceDetails ?? {}
-  const out: Record<string, string | true> = {}
-  for (const [k, v] of Object.entries(d)) {
-    if (typeof v === 'string' && v) out[k] = v.slice(0, 200)
-    else if (v === true) out[k] = true // AUTO-3's `testRun`
-  }
-  return Object.keys(out).length > 0 ? (out as SuggestionSourceRef) : null
 }
 
 /** The server change's source of a suggestion change. */
@@ -428,13 +421,17 @@ async function change(env: SuggestionsEnv, orgId: string, documentId: string, so
   }
 }
 
+/** RUL-1: a look at the text without a new suggestion and with it accepted, in the change that writes its marks: throwing refuses it. */
+export type AcceptedTextCheck = (before: string, after: string) => void
+
 type PlacedSource = { anchor: SourceAnchor; checked: CheckedSource }
 /** What the change that wrote a new suggestion's marks found. */
 type WrittenMarks = { anchor: SpecAnchor; s: SuggestionInDoc; sources: PlacedSource[] }
 
-/** TRC-1: where a new suggestion's sources stand, read in the change that writes its marks. */
-function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string): PlacedSource[] {
-  if (!sources || sources.items.length === 0) return []
+/** TRC-1: where a new suggestion's sources stand, read in the change that writes its marks. RUL-1: and the check of its text. */
+function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind, id: string, check?: AcceptedTextCheck): PlacedSource[] {
+  const named = sources !== undefined && sources.items.length > 0
+  if (!named && !check) return []
   let text = ''
   try {
     text = textWithAccepted(doc, adapter, kind, [id])
@@ -442,7 +439,9 @@ function placeNew(sources: SuggestedSources | undefined, doc: Parameters<CollabD
     // text that cannot be accepted has no places
     if (!(err instanceof SpecSerializeError)) throw err
   }
-  return placeSources(sources, adapter.toMarkdown(doc, kind), text, kind)
+  const before = adapter.toMarkdown(doc, kind)
+  check?.(before, text)
+  return named ? placeSources(sources, before, text, kind) : []
 }
 
 interface EventInput {
@@ -648,16 +647,20 @@ async function storeCreated(
     orgId,
     async (tx) => {
       const now = new Date(env.now())
+      // REG-3: an agent's text that rests on a draft or a replaced file says so
+      const byAgent = actor.source === 'agent' || actor.source === 'automation'
+      const files = byAgent ? made.sources.flatMap(({ checked }) => (checked.fileId ? [checked.fileId] : [])) : []
+      const note = withStateNote(made.note ?? null, files.length > 0 ? await stateNote(tx, files, 'rests') : null, SUGGESTION_LIMITS.noteChars)
       await tx.named('specs.suggestions.insert')`
         insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_ref, source_key, kind, anchor,
                                       before_text, after_text, after_sha256, truncated, note, answers_thread_id, marks_seen_at, created_at, updated_at)
         values (${id}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${sourceKeyOf(actor)}, ${made.kind},
-                ${anchor as unknown as Record<string, unknown>}::jsonb, ${before.text}, ${after.text}, ${sha256Hex(s.inserted)}, ${before.cut || after.cut}, ${made.note ?? null},
+                ${anchor as unknown as Record<string, unknown>}::jsonb, ${before.text}, ${after.text}, ${sha256Hex(s.inserted)}, ${before.cut || after.cut}, ${note},
                 ${made.answersThreadId ?? null}::uuid, ${now}, ${now}, ${now})`
       const created = await readRow(tx, id)
       if (!created) throw new Error('spec_suggestions: the insert returned no row')
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
-      if ((actor.source === 'agent' || actor.source === 'automation') && !(await proposedInWindow(env, tx, documentId, id))) {
+      if (byAgent && !(await proposedInWindow(env, tx, documentId, id))) {
         const link = await documentLink(tx, documentId)
         if (link) await notifyProposed(env, tx, actor, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
       }
@@ -676,14 +679,18 @@ export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionAct
   return (await makeSuggestion(env, actor, orgId, documentId, input)).row
 }
 
-/** `createSuggestion` for a program that names what its text rests on (TRC-1): `sources`, their files and words checked. */
-export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody, sources?: SuggestedSources): Promise<MadeSuggestion> {
+/**
+ * `createSuggestion` for a program that names what its text rests on (TRC-1): `sources`, their files and words checked.
+ * With `ownId`, the suggestion gets this id: 409 `conflict` when the document has marks of it already.
+ */
+export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody, sources?: SuggestedSources, ownId?: string, check?: AcceptedTextCheck): Promise<MadeSuggestion> {
   checkCreateInput(input)
   const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
-  const id = Bun.randomUUIDv7()
+  const id = ownId ?? Bun.randomUUIDv7()
   let made: WrittenMarks | null = null
   try {
     await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
+      if (ownId && suggestionsIn(adapter.read(live, kind), id).has(id)) throw new ApiError('conflict')
       const range = resolveInputAnchor(adapter, live, kind, input.anchor)
       const anchor = adapter.anchorAt(live, kind, range.from, range.to)
       let s: SuggestionInDoc | undefined
@@ -701,7 +708,7 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
         targetError(err)
       }
       if (!s) throw invalid('body.anchor', 'nothing there can carry a suggestion')
-      made = { anchor, s, sources: placeNew(sources, live, adapter, kind, id) }
+      made = { anchor, s, sources: placeNew(sources, live, adapter, kind, id, check) }
     })
   } catch (err) {
     if (err instanceof ApiError && (err.code === 'anchor_not_found' || err.code === 'anchor_ambiguous')) {
@@ -732,7 +739,35 @@ export async function createBlockSuggestion(
   actor: SuggestionActor,
   orgId: string,
   documentId: string,
-  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined },
+  input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
+): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
+  const { place: placeOf, ...rest } = input
+  return createWrittenSuggestion(env, actor, orgId, documentId, {
+    ...rest,
+    write: () => (tr, id, kind) => {
+      const place = placeOf(tr.doc, kind)
+      if (!place) return false
+      const blocks = place.markdown ? (parseSpecMarkdown(place.markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
+      proposeBlockSuggestion(tr, { id, from: place.from, to: place.to, blocks })
+      return true
+    },
+  })
+}
+
+/** Writes a suggestion's marks into the live document's transaction; false when it does not fit there any more. */
+export type SuggestionWriter = (tr: Parameters<Parameters<CollabDocAdapter['edit']>[2]>[0], id: string, kind: SpecDocumentKind) => boolean
+
+/**
+ * A suggestion whose marks the caller writes (`createBlockSuggestion`; RUL-1's numbers of rules, one suggestion with an
+ * id at each line): `write` reads the live document and answers what writes them, in the same change. The same checks,
+ * limits, record, activity and notifications as `createSuggestion`.
+ */
+export async function createWrittenSuggestion(
+  env: SuggestionsEnv,
+  actor: SuggestionActor,
+  orgId: string,
+  documentId: string,
+  input: { write: (live: Parameters<CollabDocAdapter['read']>[0], adapter: CollabDocAdapter, kind: SpecDocumentKind) => SuggestionWriter; note?: string; id?: string; answersThreadId?: string | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
   const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
   const id = input.id ?? Bun.randomUUIDv7()
@@ -740,18 +775,16 @@ export async function createBlockSuggestion(
   let skipped: BlockSuggestionSkip | null = null
   await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
     let s: SuggestionInDoc | undefined
+    const write = input.write(live, adapter, kind)
     try {
       adapter.edit(
         live,
         kind,
         (tr) => {
-          const place = input.place(tr.doc, kind)
-          if (!place) {
+          if (!write(tr, id, kind)) {
             skipped = 'changed'
             return
           }
-          const blocks = place.markdown ? (parseSpecMarkdown(place.markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
-          proposeBlockSuggestion(tr, { id, from: place.from, to: place.to, blocks })
           s = suggestionsIn(tr.doc, id).get(id)
         },
         'suggestions',
@@ -768,7 +801,7 @@ export async function createBlockSuggestion(
     // The anchor: the start of the suggestion's first part (a quote holds at most SPEC_QUOTE_LIMITS.exact characters).
     const first = s.parts[0]!
     const anchorTo = Math.min(first.to, first.from + Math.floor(SPEC_QUOTE_LIMITS.exact / 2))
-    made = { anchor: adapter.anchorAt(live, kind, first.from, anchorTo), s, sources: placeNew(input.sources, live, adapter, kind, id) }
+    made = { anchor: adapter.anchorAt(live, kind, first.from, anchorTo), s, sources: placeNew(input.sources, live, adapter, kind, id, input.check) }
   })
   if (skipped || !made) {
     env.metrics.anchorFailures.inc({ reason: skipped === 'changed' ? 'not_found' : 'not_placed' })
@@ -980,7 +1013,7 @@ export type SuggestionDecisionName = 'accept' | 'reject'
  * `suggestion_outdated` or `document_locked`; 503 `unavailable` when the change cannot be stored (nothing changed).
  */
 export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, id: string, decision: SuggestionDecisionName, note?: string): Promise<SuggestionRow> {
-  await checkLocked(env, actor, orgId, id)
+  await checkLocked(env, actor, orgId, id, decision)
   const out = await env.db.withOrg(
     orgId,
     async (tx): Promise<{ row: SuggestionRow } | { outdated: true }> => {
@@ -1035,7 +1068,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
 }
 
 /** On an approved document: the registered check, in its own transaction (it may reopen the document); else 409 `document_locked`. */
-async function checkLocked(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, id: string): Promise<void> {
+async function checkLocked(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, id: string, decision: SuggestionDecisionName): Promise<void> {
   await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -1044,8 +1077,8 @@ async function checkLocked(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
       const doc = await readDocument(tx, row.documentId)
       if (!doc) throw new ApiError('not_found')
       if (doc.lock !== 'approved' || row.status !== 'pending') return
-      const verdict = lockedCheck ? await lockedCheck(tx, actor, row) : 'refuse'
-      if (verdict !== 'reopen_then_decide') throw new ApiError('document_locked')
+      const verdict = lockedCheck ? await lockedCheck(tx, actor, row, { decision, ids: [id] }) : 'refuse'
+      if (verdict === 'refuse') throw new ApiError('document_locked')
     },
     { userId: actor.userId, name: 'specs.suggestions.locked_check' },
   )
@@ -1243,7 +1276,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
   return { decided: out.decided, skipped: out.skipped }
 }
 
-/** A bulk decision on an approved document asks the registered check once, with the first suggestion it is about. */
+/** A bulk decision on an approved document asks the registered check once, with the suggestions it is about. */
 async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: BulkDecision): Promise<void> {
   await env.db.withOrg(
     orgId,
@@ -1252,18 +1285,18 @@ async function checkLockedDocument(env: SuggestionsEnv, actor: SuggestionActor, 
       if (!doc) throw new ApiError('not_found')
       if (doc.lock !== 'approved') return
       const ids = input.ids ? uuidArray([...new Set(input.ids)]) : null
-      const first = await tx.named('specs.suggestions.bulk_first')<{ id: string }>`
+      const about = await tx.named('specs.suggestions.bulk_locked')<{ id: string }>`
         select id from spec_suggestions
         where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending'
           and (${ids}::uuid[] is null or id = any(${ids}::uuid[]))
           and (${input.authorUserId ?? null}::uuid is null or author_user_id = ${input.authorUserId ?? null}::uuid)
           and (${input.source ?? null}::text is null or source = ${input.source ?? null}::text)
           and (${input.agentChatId ?? null}::text is null or (source = 'agent' and source_ref->>'agentChatId' = ${input.agentChatId ?? null}::text))
-        order by created_at, id limit 1`
-      const row = first[0] ? await readRow(tx, first[0].id) : null
+        order by created_at, id limit ${SUGGESTION_LIMITS.bulkMax + 1}`
+      const row = about[0] ? await readRow(tx, about[0].id) : null
       if (!row) return
-      const verdict = lockedCheck ? await lockedCheck(tx, actor, row) : 'refuse'
-      if (verdict !== 'reopen_then_decide') throw new ApiError('document_locked')
+      const verdict = lockedCheck ? await lockedCheck(tx, actor, row, { decision: input.decision, ids: about.map((s) => s.id) }) : 'refuse'
+      if (verdict === 'refuse') throw new ApiError('document_locked')
     },
     { userId: actor.userId, name: 'specs.suggestions.locked_check' },
   )

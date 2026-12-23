@@ -1,0 +1,411 @@
+/**
+ * RPO-7: long recovery runs (`docs/specs/recovery-runs.md`; service: `apps/platform-api/src/specs/recovery`): the
+ * documents of a large product written from its code, area by area, without a person who says "continue". Below
+ * `/orgs/:orgId/spec-projects/:projectId/recovery-runs`:
+ *
+ * GET    /                                 specs.recovery.list         specs.document.read
+ * POST   /                                 specs.recovery.create       specs.document.edit (201): plans the areas
+ * GET    /:runId                           specs.recovery.get          specs.document.read
+ * GET    /:runId/areas                     specs.recovery.areas        specs.document.read
+ * GET    /:runId/areas/:areaId/documents   specs.recovery.documents    specs.document.read: what it proposed, in the order to create it
+ * PUT    /:runId/budget                    specs.recovery.setBudget    specs.project.manage
+ * POST   /:runId/start, /pause, /continue, /stop                       specs.document.edit
+ * PATCH  /:runId/areas/:areaId             specs.recovery.updateArea   specs.document.edit
+ * POST   /:runId/areas/:areaId/split       specs.recovery.splitArea    specs.document.edit
+ * POST   /:runId/areas/:areaId/merge       specs.recovery.mergeAreas   specs.document.edit
+ *
+ * A project has one run at a time that has not ended. The plan has every file of the connected repositories that counts
+ * as code (`specs.designDocs.coverage`) in exactly one area, or leaves it out with a reason. Refusals are 409 `conflict`
+ * with `details.reason`, one of `RECOVERY_REFUSALS`; an area that somebody else changed since is 409 `version_conflict`.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { CODE_COVERAGE_ERRORS, COVERAGE_LEFT_OUT_REASONS } from './specs-design-docs.ts'
+
+export const RECOVERY_LIMITS = {
+  /** Files of one area: what a run plans with, and what a person may choose. */
+  filesPerArea: 100,
+  filesPerAreaMin: 20,
+  filesPerAreaMax: 300,
+  /** Areas of one run; the files of any more are left out (`plan_full`). */
+  areas: 2_000,
+  /** Areas of one answer. */
+  areasPage: 200,
+  /** Owners that a place of an area names, those with the most files first (RPO-12). */
+  areaOwners: 5,
+  /** US dollars that one run may cost. */
+  budgetMinUsd: 1,
+  budgetMaxUsd: 10_000,
+  /** Runs of one project that the list has, the newest first. */
+  runsListed: 50,
+  nameChars: 200,
+  reasonChars: 500,
+  /** Folders that one reason names, those with the most files first; one with a longer name (in bytes) is not named. */
+  leftOutFolders: 10,
+  leftOutFolderBytes: 200,
+  /** What the documents of one area list at most. */
+  areaDocuments: 500,
+  /** Areas that are worked on at the same time, each in another repository. */
+  areasAtOnce: 2,
+  /** Tries of an area before it counts as failed. */
+  tries: 3,
+  /** Tries that fail one after another before the run pauses. */
+  failuresInARow: 5,
+  /** Features that the last job of a run may propose to put together. */
+  merges: 60,
+  mergeReasonChars: 200,
+  /** The part of the budget that is spent when somebody is told of it. */
+  budgetTold: 0.8,
+} as const
+
+export const RECOVERY_RUN_STATES = [
+  /** The areas are being listed. */
+  'planning',
+  /** The plan is there, and nobody started it. */
+  'planned',
+  'running',
+  'paused',
+  /** Ended: every area is done, failed or left out; somebody stopped it; no repository could be read to plan it. */
+  'done',
+  'stopped',
+  'failed',
+] as const
+export type RecoveryRunState = (typeof RECOVERY_RUN_STATES)[number]
+export const RECOVERY_ENDED: readonly RecoveryRunState[] = ['done', 'stopped', 'failed']
+
+/** Why a run is paused. */
+export const RECOVERY_PAUSES = [
+  'person',
+  /** The budget is spent. */
+  'budget',
+  /** The organisation's limit for long runs of the day is reached; it goes on the next day by itself. */
+  'daily_limit',
+  /** Several areas failed one after another. */
+  'failures',
+  /** The agent cannot work: it is turned off, or has no AI connection. */
+  'agent_unavailable',
+] as const
+export type RecoveryPause = (typeof RECOVERY_PAUSES)[number]
+
+export const RECOVERY_AREA_STATES = ['waiting', 'running', 'done', 'failed', 'left_out'] as const
+export type RecoveryAreaState = (typeof RECOVERY_AREA_STATES)[number]
+
+/**
+ * Why files are in no area: the reasons of the code coverage for what is no code, and for what is:
+ * - `tests`: tests and what belongs to them; - `covered`: a document describes them already;
+ * - `plan_full`: more areas than a run takes.
+ */
+export const RECOVERY_LEFT_OUT_REASONS = [...COVERAGE_LEFT_OUT_REASONS, 'tests', 'covered', 'plan_full'] as const
+export type RecoveryLeftOutReason = (typeof RECOVERY_LEFT_OUT_REASONS)[number]
+
+/** `details.reason` of the 409s of these routes. */
+export const RECOVERY_REFUSALS = [
+  /** The project has a run that has not ended (`details.runId`, `details.state`). */
+  'recovery_active',
+  /** No repository is connected. */
+  'recovery_no_repository',
+  /** An admin of the project has not said yet what the run may cost. */
+  'recovery_no_budget',
+  /** Every area is left out, or the plan has none. */
+  'recovery_no_areas',
+  /** What the run has spent is as much as its budget. */
+  'recovery_budget_spent',
+  /** The budget would be less than what the run spent already (`details.spentUsd`). */
+  'recovery_budget_below_spent',
+  /** The run is not in a state for this (`details.state`). */
+  'recovery_state',
+  /** The area has started, so its plan stays as it is. */
+  'recovery_area_started',
+  /** Two areas become one only in one repository, and with at most `filesPerAreaMax` files. */
+  'recovery_other_repository',
+  'recovery_area_too_large',
+] as const
+export type RecoveryRefusal = (typeof RECOVERY_REFUSALS)[number]
+
+/** Why a run failed, or a repository is not in its plan: the reasons of the code coverage, or something that should not happen. */
+export const RECOVERY_ERRORS = [...CODE_COVERAGE_ERRORS, 'internal'] as const
+export type RecoveryError = (typeof RECOVERY_ERRORS)[number]
+
+/** What the change of a run was, in the activity and the audit log. */
+export const RECOVERY_CHANGES = ['created', 'planned', 'plan_failed', 'budget', 'started', 'paused', 'continued', 'stopped', 'done', 'area_changed', 'area_moved', 'area_left_out', 'area_taken_back', 'area_split', 'areas_merged'] as const
+export type RecoveryChange = (typeof RECOVERY_CHANGES)[number]
+
+const Count = z.number().int().min(0)
+const Usd = z.number().min(0)
+const Person = z.strictObject({ id: Id, name: z.string().nullable() }).nullable()
+const Version = z.number().int().min(1)
+const oneLine = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), { message: 'must be one line' })
+    .refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
+
+/**
+ * A place of an area and how many files the area has there: a folder with everything below it (`src/billing/`), only the
+ * files of the folder itself (`src/*`), one file (`src/main.ts`), or the whole repository (`/`).
+ */
+export const RecoveryPath = z.strictObject({
+  path: z.string().min(1).max(4_100),
+  files: Count,
+  /** RPO-12: who owns how many of the files, as the repository's CODEOWNERS file had it when the run was planned; not there: nobody is named. */
+  owners: z.array(z.strictObject({ name: z.string().min(1).max(255), files: Count })).max(RECOVERY_LIMITS.areaOwners).optional(),
+})
+export type RecoveryPath = z.infer<typeof RecoveryPath>
+
+export const RecoveryArea = z.strictObject({
+  id: Id,
+  /** Its place in the order of the run, from 1. */
+  position: z.number().int().min(1),
+  /** `id` is the connection's; null once the repository is disconnected. */
+  repository: z.strictObject({ id: Id.nullable(), fullName: z.string() }),
+  name: z.string(),
+  paths: z.array(RecoveryPath).max(RECOVERY_LIMITS.filesPerAreaMax),
+  files: Count,
+  state: z.enum(RECOVERY_AREA_STATES),
+  /** What a person wrote when they left it out. */
+  reason: z.string().nullable(),
+  /** What it cost until now, tries that failed included. */
+  costUsd: Usd,
+  tries: Count,
+  /** Why the last try failed: a code. */
+  lastError: z.string().nullable(),
+  /** The documents it proposed, how many of them a person created, and the questions it asked. */
+  documents: Count,
+  created: Count,
+  questions: Count,
+  /** The chat that has them, and whose it is: only the person the agent worked for can open it and create what it proposes. */
+  chatId: Id.nullable(),
+  chatOf: Person,
+  /** The commit its files were read at; of the plan while it waits. */
+  commitSha: z.string().nullable(),
+  /** Once the run ended: how many of its files changed since; null while that is not known. */
+  changedFiles: Count.nullable(),
+  startedAt: Timestamp.nullable(),
+  finishedAt: Timestamp.nullable(),
+  version: Version,
+})
+export type RecoveryArea = z.infer<typeof RecoveryArea>
+
+export const RecoveryLeftOut = z.strictObject({
+  reason: z.enum(RECOVERY_LEFT_OUT_REASONS),
+  files: z.number().int().min(1),
+  /** The folders with the most of them; `/`: the repository's own. */
+  folders: z.array(z.string()).max(RECOVERY_LIMITS.leftOutFolders),
+})
+export type RecoveryLeftOut = z.infer<typeof RecoveryLeftOut>
+
+export const RecoveryRepository = z.strictObject({
+  id: Id,
+  fullName: z.string(),
+  commitSha: z.string().nullable(),
+  /** The files that count as code, and how many of them are in an area. */
+  files: Count.nullable(),
+  planned: Count.nullable(),
+  /** Every other file, one row for each reason. */
+  leftOut: z.array(RecoveryLeftOut).max(RECOVERY_LEFT_OUT_REASONS.length),
+  /** The host's list was cut, so there may be files the plan does not know. */
+  truncated: z.boolean(),
+  /** Why it could not be read: it has no areas then. */
+  error: z.enum(RECOVERY_ERRORS).nullable(),
+})
+export type RecoveryRepository = z.infer<typeof RecoveryRepository>
+
+/** What the whole run will cost, as a range; what it spent already is in it. */
+export const RecoveryEstimate = z.strictObject({
+  lowUsd: Usd,
+  highUsd: Usd,
+  /** `measured`: from the cost of each file of the areas that are done (`areas` of them); `assumed`: before three are. */
+  basis: z.enum(['assumed', 'measured']),
+  areas: Count,
+})
+export type RecoveryEstimate = z.infer<typeof RecoveryEstimate>
+
+/**
+ * How long the areas that are left will take, as a range, measured from the areas that ended (`areas` of them). For a run
+ * that is paused: from when it goes on.
+ */
+export const RecoveryTimeLeft = z.strictObject({
+  lowMinutes: Count,
+  highMinutes: Count,
+  areas: Count,
+  /** The organisation's limit for the long runs of a day, when it makes the run wait for another day. */
+  dailyLimitUsd: Usd.nullable(),
+})
+export type RecoveryTimeLeft = z.infer<typeof RecoveryTimeLeft>
+
+/** What a person may do with a run now; the web app hides the rest. */
+export const RECOVERY_ACTIONS = ['plan', 'start', 'pause', 'continue', 'stop', 'budget'] as const
+export type RecoveryAction = (typeof RECOVERY_ACTIONS)[number]
+
+const Feature = z.strictObject({ name: z.string(), title: z.string() })
+/** Two features of different areas that describe the same thing, as the last job of the run found: a person puts them together. */
+export const RecoveryMerge = z.strictObject({ keep: Feature, drop: Feature, reason: z.string() })
+export type RecoveryMerge = z.infer<typeof RecoveryMerge>
+/** `created`: a person created the feature. */
+const ShownFeature = Feature.extend({ created: z.boolean() })
+export const RecoveryShownMerge = z.strictObject({ keep: ShownFeature, drop: ShownFeature, reason: z.string() })
+export type RecoveryShownMerge = z.infer<typeof RecoveryShownMerge>
+
+const Head = {
+  id: Id,
+  state: z.enum(RECOVERY_RUN_STATES),
+  /** With `paused`. */
+  pause: z.enum(RECOVERY_PAUSES).nullable(),
+  /** With `failed`: why no repository could be read. */
+  error: z.enum(RECOVERY_ERRORS).nullable(),
+  /** Areas by state. */
+  areas: z.strictObject({ waiting: Count, running: Count, done: Count, failed: Count, left_out: Count }),
+  /** Files in the areas that are not left out, and in those that are done. */
+  files: Count,
+  filesDone: Count,
+  budgetUsd: Usd.nullable(),
+  spentUsd: Usd,
+  createdBy: Person,
+  startedBy: Person,
+  createdAt: Timestamp,
+  startedAt: Timestamp.nullable(),
+  endedAt: Timestamp.nullable(),
+}
+
+export const RecoveryRunSummary = z.strictObject(Head)
+export type RecoveryRunSummary = z.infer<typeof RecoveryRunSummary>
+
+export const RecoveryRun = z.strictObject({
+  ...Head,
+  filesPerArea: Count,
+  /** Files that a document describes already are planned too. */
+  withCovered: z.boolean(),
+  /** Tests are planned too. */
+  withTests: z.boolean(),
+  repositories: z.array(RecoveryRepository),
+  /** Null while the areas are being listed, and once the run ended. */
+  estimate: RecoveryEstimate.nullable(),
+  /** Of a run that works or is paused, once three of its areas are done. */
+  timeLeft: RecoveryTimeLeft.nullable(),
+  /** What its areas proposed and asked, and how many of the documents a person created. */
+  documents: Count,
+  created: Count,
+  questions: Count,
+  /** The areas that ended with documents that nobody created yet, and how many documents that is. */
+  toReview: z.strictObject({ areas: Count, documents: Count }),
+  /** Empty until the areas are done, and when none is needed. */
+  merges: z.array(RecoveryShownMerge).max(RECOVERY_LIMITS.merges),
+  /** Another value whenever one of its areas changed, so that a page reads them again only then. */
+  areasMark: z.string(),
+  allowed: z.array(z.enum(RECOVERY_ACTIONS)),
+  enabled: z.boolean(),
+})
+export type RecoveryRun = z.infer<typeof RecoveryRun>
+
+export const RecoveryRunList = z.strictObject({
+  items: z.array(RecoveryRunSummary).max(RECOVERY_LIMITS.runsListed),
+  enabled: z.boolean(),
+  /** May plan a run, and may say what one may cost. */
+  mayPlan: z.boolean(),
+  maySetBudget: z.boolean(),
+})
+export type RecoveryRunList = z.infer<typeof RecoveryRunList>
+
+export const RecoveryAreaPage = z.strictObject({ items: z.array(RecoveryArea).max(RECOVERY_LIMITS.areasPage), next: z.number().int().min(1).nullable() })
+export type RecoveryAreaPage = z.infer<typeof RecoveryAreaPage>
+
+/** A document that an area proposed: the page creates it from its proposal (`specs.agentChats.apply`). */
+export const RecoveryDocument = z.strictObject({
+  kind: z.enum(['feature', 'system_design']),
+  name: z.string(),
+  title: z.string(),
+  /** The name of the feature it goes under. */
+  parent: z.string().nullable(),
+  created: z.boolean(),
+  /** The title of the feature that the last job of the run would keep in place of it. */
+  sameAs: z.string().nullable(),
+  /** Where its proposal is; null: the chat was deleted. */
+  chatId: Id.nullable(),
+  chatOf: Person,
+  messageId: Id,
+  proposalId: z.string(),
+})
+export type RecoveryDocument = z.infer<typeof RecoveryDocument>
+/** Every feature after the one it goes under. */
+export const RecoveryDocuments = z.strictObject({ items: z.array(RecoveryDocument).max(RECOVERY_LIMITS.areaDocuments) })
+export type RecoveryDocuments = z.infer<typeof RecoveryDocuments>
+
+const Budget = z.number().min(RECOVERY_LIMITS.budgetMinUsd).max(RECOVERY_LIMITS.budgetMaxUsd).multipleOf(0.01)
+
+export const CreateRecoveryRunBody = z.strictObject({
+  filesPerArea: z.number().int().min(RECOVERY_LIMITS.filesPerAreaMin).max(RECOVERY_LIMITS.filesPerAreaMax).optional(),
+  withCovered: z.boolean().optional(),
+  withTests: z.boolean().optional(),
+  /** Only these connected repositories; all of them when absent. */
+  repositoryIds: z.array(Id).min(1).max(200).optional(),
+  /** Only an admin of the project may give it (403 `forbidden`). */
+  budgetUsd: Budget.optional(),
+})
+export type CreateRecoveryRunBody = z.infer<typeof CreateRecoveryRunBody>
+
+export const SetRecoveryBudgetBody = z.strictObject({ budgetUsd: Budget })
+export type SetRecoveryBudgetBody = z.infer<typeof SetRecoveryBudgetBody>
+
+export const UpdateRecoveryAreaBody = z
+  .strictObject({
+    version: Version,
+    name: oneLine(RECOVERY_LIMITS.nameChars).optional(),
+    /** Left out, or taken back into the run; also one that failed is tried again so. */
+    leftOut: z.boolean().optional(),
+    reason: oneLine(RECOVERY_LIMITS.reasonChars).optional(),
+    /** The area it comes after; null: it is the first of those that have not started. */
+    after: Id.nullable().optional(),
+  })
+  .refine((b) => b.name !== undefined || b.leftOut !== undefined || b.after !== undefined, { message: 'names nothing to change' })
+  .refine((b) => b.reason === undefined || b.leftOut === true, { path: ['reason'], message: 'is only for an area that is left out' })
+export type UpdateRecoveryAreaBody = z.infer<typeof UpdateRecoveryAreaBody>
+
+export const SplitRecoveryAreaBody = z.strictObject({
+  version: Version,
+  /** The places that become an area of their own; at least one stays. */
+  paths: z
+    .array(z.string().min(1).max(4_100))
+    .min(1)
+    .max(RECOVERY_LIMITS.filesPerAreaMax)
+    .refine((p) => new Set(p).size === p.length, { message: 'names one twice' }),
+})
+export type SplitRecoveryAreaBody = z.infer<typeof SplitRecoveryAreaBody>
+
+export const MergeRecoveryAreasBody = z.strictObject({ version: Version, /** The area that becomes part of this one. */ areaId: Id, areaVersion: Version })
+export type MergeRecoveryAreasBody = z.infer<typeof MergeRecoveryAreasBody>
+
+export const RecoveryAreasQuery = z.strictObject({
+  state: z.enum(RECOVERY_AREA_STATES).optional(),
+  repositoryId: Id.optional(),
+  /** The areas after this position: `next` of the answer before. */
+  after: z.coerce.number().int().min(0).optional(),
+  limit: z.coerce.number().int().min(1).max(RECOVERY_LIMITS.areasPage).optional(),
+})
+
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const RunParams = ProjectParams.extend({ runId: Id })
+const AreaParams = RunParams.extend({ areaId: Id })
+const RUNS = '/api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs'
+const RUN = `${RUNS}/:runId` as const
+const AREA = `${RUN}/areas/:areaId` as const
+const session = { auth: 'session', scope: 'org' } as const
+
+export const SPECS_RECOVERY_ROUTES = {
+  'specs.recovery.list': defineRoute({ id: 'specs.recovery.list', method: 'GET', path: RUNS, params: ProjectParams, response: RecoveryRunList, ...session }),
+  'specs.recovery.create': defineRoute({ id: 'specs.recovery.create', method: 'POST', path: RUNS, params: ProjectParams, body: CreateRecoveryRunBody, response: RecoveryRun, status: 201, idempotency: 'supported', ...session }),
+  'specs.recovery.get': defineRoute({ id: 'specs.recovery.get', method: 'GET', path: RUN, params: RunParams, response: RecoveryRun, ...session }),
+  'specs.recovery.areas': defineRoute({ id: 'specs.recovery.areas', method: 'GET', path: `${RUN}/areas`, params: RunParams, query: RecoveryAreasQuery, response: RecoveryAreaPage, ...session }),
+  'specs.recovery.documents': defineRoute({ id: 'specs.recovery.documents', method: 'GET', path: `${AREA}/documents`, params: AreaParams, response: RecoveryDocuments, ...session }),
+  'specs.recovery.setBudget': defineRoute({ id: 'specs.recovery.setBudget', method: 'PUT', path: `${RUN}/budget`, params: RunParams, body: SetRecoveryBudgetBody, response: RecoveryRun, ...session }),
+  'specs.recovery.start': defineRoute({ id: 'specs.recovery.start', method: 'POST', path: `${RUN}/start`, params: RunParams, response: RecoveryRun, ...session }),
+  'specs.recovery.pause': defineRoute({ id: 'specs.recovery.pause', method: 'POST', path: `${RUN}/pause`, params: RunParams, response: RecoveryRun, ...session }),
+  'specs.recovery.continue': defineRoute({ id: 'specs.recovery.continue', method: 'POST', path: `${RUN}/continue`, params: RunParams, response: RecoveryRun, ...session }),
+  'specs.recovery.stop': defineRoute({ id: 'specs.recovery.stop', method: 'POST', path: `${RUN}/stop`, params: RunParams, response: RecoveryRun, ...session }),
+  'specs.recovery.updateArea': defineRoute({ id: 'specs.recovery.updateArea', method: 'PATCH', path: AREA, params: AreaParams, body: UpdateRecoveryAreaBody, response: RecoveryArea, ...session }),
+  'specs.recovery.splitArea': defineRoute({ id: 'specs.recovery.splitArea', method: 'POST', path: `${AREA}/split`, params: AreaParams, body: SplitRecoveryAreaBody, response: RecoveryArea, ...session }),
+  'specs.recovery.mergeAreas': defineRoute({ id: 'specs.recovery.mergeAreas', method: 'POST', path: `${AREA}/merge`, params: AreaParams, body: MergeRecoveryAreasBody, response: RecoveryArea, ...session }),
+} as const

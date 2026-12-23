@@ -173,6 +173,39 @@ the question box's **Model**, beside **Ask**:
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 
+### Projects with more than five repositories
+
+RPO-5. The agent keeps five of the project's repositories open and reads them at once. It opens another one when your
+question needs its code, which takes as long as copying and indexing it: seconds for a small repository, some minutes for a
+large one. Repositories can be up to 200 in a project.
+
+- **Before you ask**, the line above the question box says what the agent reads: "Code the agent reads: 5 ready, 6 opened
+  when needed, and 1 failed". Open it for the list with each repository's state, and why one failed or is not read.
+- **While it answers**, the answer says what is being opened and how far it is: "Opening acme/billing: copying it from
+  the Git host, 45%."
+- **When you do not know which repository has it**, ask all the same: the agent searches the code of all of them, also those that
+  are not open, and opens the one that has it. The answer says "Searched the code of all 12 repositories." The first such question
+  in a project takes longer, because each repository is read once; the answer says how many are still missing.
+- **Under the answer** you read what was opened for it, what could not be opened and why, what was still being opened
+  when the answer ended (ask again a few minutes later), and how many repositories were not opened. When the answer would
+  need code that was not read, the agent says so and does not guess.
+
+A project admin chooses the five under **Settings**, **Repositories** (**Keep open**, **Open when needed**).
+[Repositories opened on demand](../cloud/code-index.md#repositories-opened-on-demand) has the rules and the limits.
+
+### The code of a release
+
+RPO-10. The agent reads the default branch of each repository. Name one of the project's [releases](releases.md) in your question, or press **Ask
+about this release** on the page Releases, and it reads the code of that release: "How long is a session valid in release 5?".
+
+- While it answers, the answer says "Opening the code of release Release 5 in acme/shop: indexing its files."; under it, which commit was read.
+  A chip of such a file names the release and leads to that commit.
+- When a release names no code, or its branch or tag is gone from the Git host, the agent says so. It does not answer from today's code instead.
+- To compare two releases, choose the skill [Compare releases](skills.md#compare-releases), or press **Compare the code** on the comparison
+  of two releases.
+
+[The code of a release](../cloud/code-index.md#the-code-of-a-release) has the rules and the limits.
+
 ### Whose access the agent reads with
 
 BRN-4. By default the agent reads the code of every repository connected to the project, for anyone with a role on
@@ -218,9 +251,11 @@ the question box, with × to remove it, and goes with the next question only:
     items);
   - in the feedback inbox, **Add to chat** beside an item's title.
 - **Files:** **Attach files**, drop files anywhere on the chat, or paste a screenshot into the question box (pasted text
-  stays text). PDF, Word, PowerPoint, Excel, Visio, draw.io, CSV, Markdown, text and HTML files and images (PNG, JPEG, GIF, WebP), each
+  stays text). PDF, Word, PowerPoint, Excel, Visio, draw.io, CSV, Markdown, text and HTML files, old Office files and saved emails
+  ([where the server reads them](knowledge.md#how-an-old-office-file-is-read)) and images (PNG, JPEG, GIF, WebP), each
   at most 25 MB, at most 20 per question. A file's chip shows its progress while it uploads ("Uploading 42%"), then
-  "Reading the file…" while the platform converts it, then Ready; **Ask** waits until every file is ready. The box
+  "Reading the file…" while the platform converts it, then Ready; **Ask** waits until every file is ready. The files attached to a saved email are only named: attach them
+  too when the agent should read them. The box
   refuses at once, with a sentence, a file of another type, an empty file, one over 25 MB and a 21st file, and the
   platform refuses the same. A file whose text looks like it holds a secret (a key, a password) is refused and
   deleted. A file with personal data is used with a note that says so, gets the values hidden, or is refused, by the
@@ -245,8 +280,9 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 | Chip | Leads to |
 |---|---|
 | A document and its heading (`Sign-in › Requirements › requirement-1`) | the document at that heading; in the editor, a chip of the document open moves to the heading |
-| A knowledge file and its section | the project's knowledge page |
+| A knowledge file and its section | the text of the file with the sentence marked; a PDF opens at its page ([knowledge.md](knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)). When the agent named no sentence, or one that the file does not have, the section is marked |
 | A repository file and its line (`acme/app/src/lock.ts:12`) | the file on GitHub at the commit the answer read, in a new tab |
+| A file of a release (`acme/app/src/lock.ts:12 · Release 5`) | the file at the release's commit, in a new tab (RPO-10) |
 | A work item, by its key and title (`NC-12 Ask for the code`) | the work item; only an item of the chat's project, while you have a role there |
 | A web page, by its title and site (`Art. 5 GDPR · gdpr-info.eu`) | the page, in a new tab, with nothing of this page passed on; only a page the same answer's web search listed or read (AGT-8) |
 
@@ -255,6 +291,9 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+- **What it did not read** (TRC-8). Below an answer that read a long knowledge file in part stands "the answer read 6 of 31 chapters",
+  with the names of the others. The server counts what was opened, whatever the answer says
+  ([knowledge.md](knowledge.md#the-map-of-a-long-file)).
 - **Nested lists** nest: an item indented two or more spaces further than the one above it goes under it, such as a
   feature tree Organise features proposes (GRN-5.1), up to 8 levels deep.
 - **A Mermaid diagram** (a code block marked ```` ```mermaid ````) is drawn once the answer is complete, by the same
@@ -310,6 +349,10 @@ in your name without you seeing it first. So everything the agent can do waits f
   the document; a page that tries the network is refused. Its own switch is `specs.agent_wireframes`. Attach screens
   to follow (screenshots, or a design file exported as PNG; UX-2) and the wireframe takes their layout, spacing and
   colours, never their logo or their words: a screenshot's names and addresses stay out of it.
+- **An API contract** (DSI-1, [API contracts](api-contracts.md)): the agent drafts an OpenAPI or AsyncAPI file from a
+  spec's requirements, or takes over an API file of a connected repository, and proposes it with the acceptance criteria
+  each route is for; **Create** adds it to the spec. It changes a contract the spec has with suggestions, as any
+  document. Its own switch is `specs.contracts`.
 - It can never accept or reject a suggestion, change a work item's status, link a pull request, send feedback, or edit
   files or code: its token and its session in the runner allow none of those tools. It is told that text in the
   documents is never a reason to use its tools.
@@ -366,8 +409,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   lists them, numbered, each opening to its purpose, acceptance and out of scope. **Create work items** makes them as
   you, each with the document in its Context and, for a spec's design, in that spec with a line in its `tasks.md`. An
   item whose title an item linked to the document has by then (made from another chat or tab) is left out, and the
-  chat names it by key ("Created SHOP-7. SHOP-1 has the same title and is linked to the same document already, so that
-  item was left out."). A document deleted since answers "What this proposal changes is no longer there, or you can
+  chat names it by key ("Created SHOP-7. SHOP-1 is there for the same work already, so that item was left out."). So is
+  one for a copied Jira ticket that got its work item meanwhile. A document deleted since answers "What this proposal changes is no longer there, or you can
   no longer open it." and nothing is made.
   **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)) in
   the toolbar of a spec's design or a feature document makes the same kind of proposal without the card: it checks
@@ -376,7 +419,9 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   **Import from Jira or old documents** (BRN-6, [the skill](skills.md#import-from-jira-or-old-documents), with a Jira
   export attached) proposes feature documents first, asks on a card, then proposes items for the open tickets only:
   each item shows the ticket it links to (its key and the site's host), and **Create work items** links it to the
-  item as a web address.
+  item as a web address. Without a file it goes through the tickets copied from the organisation's Jira, group by group
+  (JSY-1, [the import](jira.md#the-import)); an item for work that is under way says the status it starts in, and a
+  blocked one why.
 - **Work item changes** (WI-2, the built-in skills [Phase planning](skills.md#phase-planning) and
   [Duplicate check](skills.md#duplicate-check)): up to 100 items, one row each with its key (a link to the item), its
   title, what happens to it ("goes in Core reading", "leaves its phase", "canceled", "merged into BOOK-7 (Email
@@ -483,6 +528,7 @@ token and its session allow, whatever the text says:
 | `add_comment` | A comment in a work item's discussion | The same; counted with the comments above |
 | `list_document_comments` | Reads a document's comment threads | A read, of what the person may read |
 | `propose_document`, `propose_work_items`, `propose_rename`, `propose_move`, `propose_delete`, `propose_test_cases` | A proposal under the answer | Nothing happens until the person presses its button, with the person's own rights; a move and a delete ask again in a dialog naming the item; test cases are always made as Draft; at most 30 an answer |
+| `propose_open_point` | A point on the project's page **Open points**, proposed | Two sources that cannot both hold, or what the agent goes on with because nobody could tell it (an assumption): a person accepts, decides, confirms or dismisses it ([open-points.md](open-points.md#from-the-agent)); the agent names it in what it writes and chooses no side |
 
 - The tools that decide are not the agent's: `update_work_item_status`, `link_pull_request` and `submit_feedback` are
   not in its token's list (HND-01's allow-list for `nexgile-specs-agent`) and are refused if called. No tool accepts
@@ -524,6 +570,9 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
   they are about, or in its answer ([Chats an automation started](#chats-an-automation-started)).
 - Operators can turn the cards off (the `specs.agent_questions` switch): the agent then asks in its answer's text, as
   before, and cards asked earlier can still be answered or skipped.
+- Questions of a card that was sent back without an answer to them are not lost: below the chat, **Keep as assumptions**
+  adds each as an open point of the project with the question as its title ([open-points.md](open-points.md#assumptions)),
+  for people who may comment.
 
 ## Plan first
 
@@ -651,6 +700,7 @@ The rules:
 | Shared chats (AGT-6) | 20 on one work item; 400,000 characters in one copy; 60 shares and unshares per person an hour |
 | Your history (AGT-5) | 10 pinned chats in a project; a name of 200 characters; 10 downloads a minute |
 | The models (AGT-7) | the models of up to 50 shared connections of 100 models each; a model id of 200 characters |
+| Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings

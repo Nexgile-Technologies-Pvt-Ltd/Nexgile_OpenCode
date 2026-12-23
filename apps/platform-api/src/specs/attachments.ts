@@ -1,6 +1,6 @@
 /**
- * Images and files attached to spec documents, comments, work items (SPC-17), test cases (TST-1) and the executions of
- * test runs (evidence, TST-3.2). The bytes are PLT-17 objects of the
+ * Images and files attached to spec documents, comments, work items (SPC-17), test cases (TST-1), the executions of
+ * test runs (evidence, TST-3.2) and the proofs of a regulation's controls (SCP-7). The bytes are PLT-17 objects of the
  * class `spec_attachment` (modules/storage/classes.ts); `spec_attachments` (migration 0066) says what each one belongs
  * to, its state and who added it.
  *
@@ -26,17 +26,18 @@
  *   while the organisation's `specs.tests` is off; an execution of a live run (TST-3.2) needs what recording a result on
  *   it needs (`tests.write`, and its tester, nobody's, or the run's owner or `tests.manage`: testing/runs.ts), takes
  *   a work item's types and MP4 or WebM videos (never a prototype), 409 `run_completed` once its run is Completed, and
- *   the same `feature_disabled`;
- * - read: `specs.document.read` on the document (document and comment targets), `specs.project.view` (work items) or
- *   `tests.read` (test cases and executions); an attachment that is not `ready` is seen by its uploader only (404 for
+ *   the same `feature_disabled`; a proof whose kind is a file needs `specs.document.edit` in its project, takes a work
+ *   item's types, and answers 403 `feature_disabled` while the organisation's `specs.controls` is off;
+ * - read: `specs.document.read` on the document (document and comment targets) or on the project (a proof),
+ *   `specs.project.view` (work items) or `tests.read` (test cases and executions); an attachment that is not `ready` is seen by its uploader only (404 for
  *   anyone else);
  * - delete: the uploader within 24 hours, or, after that, `specs.comment.moderate` (a comment's),
- *   `specs.workItem.write` (a work item's), `tests.write` (a test case's) and the right to record on it (an
+ *   `specs.workItem.write` (a work item's), `specs.document.edit` (a proof's), `tests.write` (a test case's) and the right to record on it (an
  *   execution's); 403 otherwise. An execution's evidence is locked with its Completed run (409 `run_completed`).
  *
  * Upload. The type's own size limit first (`attachmentMaxBytes`: 10 MB, 5 MB for a prototype, 100 MB for a video; 413
  * `payload_too_large` with `details.maxBytes`). In one transaction: the target's row is locked (`for update`), the
- * per-target count is taken (20 per work item, 20 per test case, 10 per execution, 5 per comment, 200 images, prototypes
+ * per-target count is taken (20 per work item, 20 per test case, 10 per execution, 5 per comment, 1 per proof, 200 images, prototypes
  * and videos per document, not counting deleted or refused ones: 422 `limit_reached`), PLT-17's
  * `createUpload` signs the PUT (its 413, 415 and 402 pass through; OPS-16's `cloud.uploads` gates this route), and the
  * row is written `uploading`. 60 uploads per person an hour (the route's rate limit, 429). After the browser's PUT and
@@ -103,7 +104,9 @@ import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram, MetricsRegistry } from '../observability/metrics.ts'
 import { recordSpecsEvent, type SpecsEventSource } from './activity.ts'
 import { htmlNetworkReaches, inspectAttachment, VIDEO_HEAD_BYTES, type InspectVerdict } from './attachment-inspect.ts'
-import { allowedSpecsActions, findLiveDocumentProject, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
+import { allowedSpecsActions, findLiveDocumentProject, isReadOnly, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
+import { controlsOff, controlsOn } from './controls/switch.ts'
+import { closingOff, closingOn } from './parity/closing/switch.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
 import { findItem, itemResource, requireItem } from './work-items/records.ts'
 import { mayOnTests } from '../testing/authz.ts'
@@ -210,7 +213,7 @@ export function attachmentJson(a: AttachmentRow): AttachmentSummary {
 }
 
 /** The ready, not deleted attachments of these targets, oldest first, by target id. */
-async function readyAttachmentsOf(tx: OrgTx, targetType: AttachmentTargetType, targetIds: readonly string[]): Promise<Map<string, AttachmentSummary[]>> {
+export async function readyAttachmentsOf(tx: OrgTx, targetType: AttachmentTargetType, targetIds: readonly string[]): Promise<Map<string, AttachmentSummary[]>> {
   const out = new Map<string, AttachmentSummary[]>()
   if (targetIds.length === 0) return out
   const rows = await tx.named('specs.attachments.of_targets')<AttachmentRow>`
@@ -286,7 +289,28 @@ async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'tar
   if (a.targetType === 'test_case') return (await liveTestCase(tx, a.targetId)) !== null
   if (a.targetType === 'test_execution') return (await liveExecution(tx, a.targetId)) !== null
   if (a.targetType === 'test_bug') return (await liveTestBug(tx, a.targetId)) !== null
+  if (a.targetType === 'control_proof') return (await fileProof(tx, a.targetId)) !== null
+  if (a.targetType === 'closing_point') return (await closingPoint(tx, a.targetId)) !== null
   return true
+}
+
+/** SCP-7: a proof whose kind is a file, with its project (locked for an upload's count). Its list is read with it: one that is for named people (SCP-2) hides it from everybody else. */
+async function fileProof(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string } | null> {
+  if (!UUID.test(id)) return null
+  const lock = opts.forUpdate ? tx.fragment`for update of p` : tx.fragment``
+  const rows = await tx.named('specs.attachments.control_proof')<{ projectId: string }>`
+    select p.project_id as "projectId" from control_proofs p join demands d on d.org_id = p.org_id and d.id = p.demand_id join demand_lists l on l.org_id = d.org_id and l.id = d.list_id
+    where p.id = ${id} and p.org_id = ${tx.orgId} and p.kind = 'file' ${lock}`
+  return rows[0] ?? null
+}
+
+/** RPL-9: a point of closing an old system whose proof is a file, with its project (locked for an upload's count), and whether somebody confirmed it. */
+async function closingPoint(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string; confirmed: boolean } | null> {
+  if (!UUID.test(id)) return null
+  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const rows = await tx.named('specs.attachments.closing_point')<{ projectId: string; confirmed: boolean }>`
+    select project_id as "projectId", second_at is not null as confirmed from parity_closing_points where id = ${id} and org_id = ${tx.orgId} and proof_kind = 'file' ${lock}`
+  return rows[0] ?? null
 }
 
 /** TST-5: a bug that is not deleted, with its project (locked for an upload's count). */
@@ -338,7 +362,8 @@ async function checkRead(tx: OrgTx, userId: string, a: AttachmentRow, check: Spe
   else if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug') {
     // a project role only: a document shared with someone (EDT-7) gives nothing on the project's test cases
     if (!(await mayOnTests(tx, userId, a.projectId, 'tests.read'))) throw new ApiError('not_found')
-  } else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
+  } else if (a.targetType === 'control_proof' || a.targetType === 'closing_point') await check(tx, actor, 'document.read', { projectId: a.projectId })
+  else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
 }
 
 /**
@@ -366,6 +391,15 @@ export async function readableAttachment(tx: OrgTx, userId: string, id: string, 
     if (err instanceof ApiError && (err.code === 'not_found' || err.code === 'forbidden')) return null
     throw err
   }
+}
+
+/**
+ * SRC-17: a file of a document of the project, for a page that is published of it: no person reads it here, and whoever may
+ * publish the document publishes what it shows. Null when it is not ready, or of something else than a document.
+ */
+export async function documentAttachment(tx: OrgTx, projectId: string, id: string): Promise<AttachmentRow | null> {
+  const a = await readAttachment(tx, id)
+  return a && a.status === 'ready' && a.targetType === 'document' && a.projectId === projectId ? a : null
 }
 
 /** PLT-17's `canRead` for a `spec_attachment` object (`objects.get`, `objects.downloadUrl`): the read rule of its attachment. */
@@ -445,7 +479,7 @@ export function createAttachmentMetrics(registry: MetricsRegistry): AttachmentMe
 // ── activity ────────────────────────────────────────────────────────────────
 
 async function specIdOf(tx: OrgTx, a: AttachmentRow): Promise<string | null> {
-  if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug') return null
+  if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug' || a.targetType === 'control_proof' || a.targetType === 'closing_point') return null
   const rows = a.documentId
     ? await tx.named('specs.attachments.spec_of_document')<{ specId: string | null }>`select spec_id as "specId" from spec_documents where id = ${a.documentId} and org_id = ${tx.orgId}`
     : await tx.named('specs.attachments.spec_of_item')<{ specId: string | null }>`select spec_id as "specId" from work_items where id = ${a.targetId} and org_id = ${tx.orgId}`
@@ -577,6 +611,8 @@ const LIMITS: Record<AttachmentTargetType, { max: number; limit: string }> = {
   test_case: { max: ATTACHMENT_LIMITS.perTestCase, limit: 'attachments_per_test_case' },
   test_execution: { max: ATTACHMENT_LIMITS.perTestExecution, limit: 'attachments_per_test_execution' },
   test_bug: { max: ATTACHMENT_LIMITS.perTestBug, limit: 'attachments_per_test_bug' },
+  control_proof: { max: ATTACHMENT_LIMITS.perControlProof, limit: 'attachments_per_control_proof' },
+  closing_point: { max: ATTACHMENT_LIMITS.perClosingPoint, limit: 'attachments_per_closing_point' },
   comment: { max: ATTACHMENT_LIMITS.perComment, limit: 'attachments_per_comment' },
   document: { max: ATTACHMENT_LIMITS.imagesPerDocument, limit: 'images_per_document' },
 }
@@ -627,6 +663,19 @@ async function lockTarget(tx: OrgTx, principal: Principal, userId: string, proje
     if (!found.writer) throw new ApiError('forbidden', 'You cannot add evidence to this execution.')
     if (found.row.runStatus === 'completed') throw evidenceLocked()
     if (!found.mayChange) throw new ApiError('forbidden', "Only its tester, the run's owner or a project admin may add evidence here.")
+    return { documentId: null }
+  }
+  if (targetType === 'control_proof') {
+    const found = await fileProof(tx, targetId, { forUpdate: true })
+    if (!found || found.projectId !== projectId) throw new ApiError('not_found')
+    await check(tx, actor, 'document.edit', { projectId })
+    return { documentId: null }
+  }
+  if (targetType === 'closing_point') {
+    const found = await closingPoint(tx, targetId, { forUpdate: true })
+    if (!found || found.projectId !== projectId) throw new ApiError('not_found')
+    await check(tx, actor, 'document.edit', { projectId })
+    if (found.confirmed) throw new ApiError('conflict', 'Somebody confirmed the proof: give another one to change its file.', { details: { reason: 'closing_confirmed' } })
     return { documentId: null }
   }
   const item = await findItem(tx, targetId)
@@ -847,6 +896,16 @@ export async function sweepAttachments(env: { db: Db; objects: Pick<ObjectsServi
         (select a.org_id, a.id, 'orphaned', null from spec_attachments a
          where a.target_type = 'test_bug' and a.status <> 'refused'
            and not exists (select 1 from test_bugs b where b.id = a.target_id and b.org_id = a.org_id and b.deleted_at is null)
+         limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'control_proof' and a.status <> 'refused'
+           and not exists (select 1 from control_proofs p where p.id = a.target_id and p.org_id = a.org_id)
+         limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'closing_point' and a.status <> 'refused'
+           and not exists (select 1 from parity_closing_points p where p.id = a.target_id and p.org_id = a.org_id and p.proof_kind = 'file')
          limit ${batch})`,
       { name: 'specs.attachments.sweep.due' },
     )
@@ -1036,6 +1095,8 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         if ((body.targetType === 'test_case' || body.targetType === 'test_execution' || body.targetType === 'test_bug') && !deps.flags.isEnabled('specs.tests', { orgId: params.orgId, userId: actor.userId })) {
           throw new ApiError('feature_disabled', 'Tests are turned off for now in this organisation.', { details: { flag: 'specs.tests' } })
         }
+        if (body.targetType === 'control_proof' && !controlsOn(deps.flags, params.orgId, actor.userId)) throw controlsOff()
+        if (body.targetType === 'closing_point' && !closingOn(deps.flags, params.orgId, actor.userId)) throw closingOff()
         if (body.targetType === 'test_execution') {
           // TST-3.2: evidence is a work item's types and videos (a screen recording); a prototype goes into a document
           if (isAttachmentEmbedType(body.contentType) && !isEvidenceAttachmentType(body.contentType)) {
@@ -1079,7 +1140,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     'specs.attachments.read': {
       // a redirect decides in the binder's transaction and reads in its own; `specs.document.read`, which every project
       // role has, so a person a document is shared with (EDT-7) sees its images: `visibleAttachment` checks the target
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only', guests: true },
       rateLimit: READS,
       audit: null,
       redirectOrigins: storageOrigins,
@@ -1103,7 +1164,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.attachments.info': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, guests: true },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -1120,7 +1181,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
     'specs.attachments.html': {
       // decides in the binder's transaction, then reads the file outside any transaction; `specs.document.read`, as the
       // file itself is read, so a person a document is shared with (EDT-7) sees its prototypes
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only' },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: attachmentResource, transaction: 'authz-only', guests: true },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
@@ -1193,7 +1254,9 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         await checkRead(tx, actor.userId, a, check)
         if (a.deletedAt) return undefined
         if (evidence?.row.runStatus === 'completed') throw evidenceLocked()
-        const own = a.createdBy === actor.userId && deps.now() - a.createdAt.getTime() <= ATTACHMENT_LIMITS.deleteWindowHours * HOUR_MS
+        // RPL-9: a proof is replaced or taken back on its point, which starts the second person's look again
+        if (a.targetType === 'closing_point' && a.status === 'ready') throw new ApiError('conflict', 'This file is the proof of a point: take the proof back, or give another one.', { details: { reason: 'closing_proof' } })
+        const own = a.createdBy === actor.userId && deps.now() - a.createdAt.getTime() <= ATTACHMENT_LIMITS.deleteWindowHours * HOUR_MS && !(await isReadOnly(tx, a.projectId))
         if (!own) {
           let may: boolean
           if (a.targetType === 'test_case' || a.targetType === 'test_bug') may = await mayOnTests(tx, actor.userId, a.projectId, 'tests.write')
@@ -1202,7 +1265,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
             // KB-3: the project of a document, the organisation's knowledge project too
             const project = await findLiveDocumentProject(tx, a.projectId)
             const allowed = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
-            const moderates: SpecsAction | null = a.targetType === 'comment' ? 'comment.moderate' : a.targetType === 'work_item' ? 'workItem.write' : null
+            const moderates: SpecsAction | null = a.targetType === 'comment' ? 'comment.moderate' : a.targetType === 'work_item' ? 'workItem.write' : a.targetType === 'control_proof' ? 'document.edit' : null
             may = moderates !== null && allowed.includes(moderates)
           }
           if (!may) {

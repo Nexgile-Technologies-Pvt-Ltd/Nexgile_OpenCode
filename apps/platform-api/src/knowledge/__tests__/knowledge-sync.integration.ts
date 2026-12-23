@@ -21,194 +21,30 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { Db, OrgTx } from '@nexgile/db'
+import type { OrgTx } from '@nexgile/db'
 import { KnowledgeSourceList, KnowledgeSourceResult, type KnowledgeSource } from '@nexgile/platform-client'
-import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { Lifecycle } from '../../lifecycle.ts'
-import { createCapturingLogger } from '../../observability/logger.ts'
 import { JobRegistry } from '../../jobs/registry.ts'
 import { startWorker } from '../../jobs/worker.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
-import { ConnectorError, ConnectorRegistry } from '../connectors/connector.ts'
+import { ConnectorError } from '../connectors/connector.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../config.ts'
 import { deleteFile, usageOf } from '../files.ts'
 import { processExtractor } from '../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../ingest.ts'
-import { SYNC_COPY_JOB, SYNC_INGEST_JOB, SYNC_LIST_JOB } from '../queue.ts'
-import { beginSyncing, createSyncHandlers, registerSyncJobs, startDueSyncs, startSync, SYNC_COPIES_PER_SOURCE, SYNC_LOST_AFTER_MS, SYNC_PLACES, SYNC_RUNS_KEPT, type StepOutcome, type SyncDeps, type SyncOptions } from '../sync.ts'
+import { SYNC_COPY_JOB, SYNC_LIST_JOB } from '../queue.ts'
+import { beginSyncing, registerSyncJobs, startDueSyncs, startSync, SYNC_COPIES_PER_SOURCE, SYNC_LOST_AFTER_MS, SYNC_PLACES, SYNC_RUNS_KEPT, type SyncDeps } from '../sync.ts'
 import { nextSyncAt } from '../sync-rules.ts'
-import { MemoryConnector, type Original } from './memory-connector.ts'
+import { MemoryConnector } from './memory-connector.ts'
+import { A, B, clearSources, connected, conversions, converted, depsWith, drain, everything, files, items, lastRun, log, MANY, nextJob, now, openSyncWorld, originals, P, project, runJob, start, stopsAt, sync, w } from './sync-world.ts'
 
 setDefaultTimeout(60_000)
 
-let w: OrgsWorld
-let c: TwoOrgContext
-let A = ''
-let B = ''
-let project = ''
-const P = {} as Record<'owner' | 'admin' | 'editor' | 'viewer' | 'outsider', Person>
-const log = createCapturingLogger()
-let n = 0
-
-beforeAll(async () => {
-  w = await orgsWorld()
-  c = await twoOrgs(w, 'ksync')
-  A = c.orgA.id
-  B = c.orgB.id
-  P.owner = c.members.A.owner
-  P.admin = c.members.A.admin
-  P.editor = c.members.A.editor
-  P.viewer = c.members.A.viewer
-  P.outsider = c.members.B.owner
-  const sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
-  const owner = { userId: P.owner.userId, source: 'person' as const }
-  project = await w.t.db.withOrg(
-    A,
-    async (tx) => {
-      const a = await createProject(tx, sctx, owner, { name: 'Sync', key: 'SYN', description: 'SRC-5', visibility: 'private' })
-      await putMember(tx, sctx, owner, a.id, P.editor.userId, 'editor')
-      await putMember(tx, sctx, owner, a.id, P.viewer.userId, 'viewer')
-      return a.id
-    },
-    { userId: P.owner.userId },
-  )
-}, 120_000)
-
+beforeAll(() => openSyncWorld('ksync'), 120_000)
 afterAll(async () => {
   await w?.close()
 })
-
-// Each test starts without sources, and without files whose names a new one could meet
-beforeEach(async () => {
-  await w.t.admin`update knowledge_files set status = 'deleted', name = 'deleted:' || id, folder_id = null where org_id in (${A}, ${B}) and status <> 'deleted'`
-  await w.t.admin`delete from knowledge_sources where org_id in (${A}, ${B})`
-})
-
-const now = () => new Date(w.clock.now)
-
-/** A connected source as SRC-2 and SRC-3 will make one: a row whose kind is a connector's. */
-async function connected(opts: { orgId?: string; projectId?: string | null; kind?: string; name?: string } = {}): Promise<string> {
-  const id = Bun.randomUUIDv7()
-  const orgId = opts.orgId ?? A
-  await w.t.admin`
-    insert into knowledge_sources (id, org_id, project_id, kind, name) values (${id}, ${orgId}, ${opts.projectId === undefined && orgId === A ? project : (opts.projectId ?? null)}, ${opts.kind ?? 'memory'}, ${opts.name ?? `Library ${++n}`})`
-  return id
-}
-
-const depsWith = (connectors: MemoryConnector[], over: Partial<SyncDeps> = {}): SyncDeps => {
-  const registry = new ConnectorRegistry()
-  for (const m of connectors) registry.register(m)
-  return { connectors: registry, objects: w.deps.objects, keys: w.deps.keys, config: { ...DEFAULT_KNOWLEDGE_CONFIG }, enabled: () => true, audit: w.deps.auditSink, ...over }
-}
-
-type Job = { id: string; org_id: string; kind: string; payload: { runId: string; step: number }; run_at: Date; attempts: number }
-
-/** The oldest queued step of the source's run, or null. A step that stopped just after its commit is queued once more beside the next one. */
-async function nextJob(sourceId: string): Promise<Job | null> {
-  const rows = (await w.t.admin`
-    select j.id, j.org_id, j.kind, j.payload, j.run_at, j.attempts from jobs j join knowledge_sync_runs r on r.id = (j.payload->>'runId')::uuid
-    where j.kind in (${SYNC_LIST_JOB}, ${SYNC_COPY_JOB}) and j.status = 'queued' and r.source_id = ${sourceId} order by j.created_at`) as Job[]
-  expect(rows.length).toBeLessThanOrEqual(2)
-  return rows[0] ?? null
-}
-
-interface RunOptions {
-  deps: SyncDeps
-  options?: SyncOptions
-  db?: Db
-  signal?: AbortSignal
-  attempt?: number
-  maxAttempts?: number
-}
-
-/** Runs one job as PLT-02's worker does: `done` when the handler returns, one more attempt when it throws. */
-async function runJob(job: Job, o: RunOptions): Promise<StepOutcome | Error> {
-  const handlers = createSyncHandlers(o.deps, o.options)
-  const attempt = o.attempt ?? job.attempts + 1
-  const ctx = { orgId: job.org_id, db: o.db ?? w.t.db, log: log.logger, signal: o.signal ?? new AbortController().signal, now, jobId: job.id, attempt, maxAttempts: o.maxAttempts ?? 8 }
-  try {
-    const out = await (job.kind === SYNC_LIST_JOB ? handlers.list : handlers.copy)(job.payload, ctx)
-    await w.t.admin`update jobs set status = 'done', attempts = ${attempt} where id = ${job.id}`
-    return out
-  } catch (err) {
-    await w.t.admin`update jobs set attempts = ${attempt} where id = ${job.id}`
-    return err as Error
-  }
-}
-
-/** Runs the source's jobs until its run ended; the outcomes in order. */
-async function drain(sourceId: string, o: RunOptions, max = 200): Promise<Array<StepOutcome | Error>> {
-  const out: Array<StepOutcome | Error> = []
-  for (let i = 0; i < max; i++) {
-    const job = await nextJob(sourceId)
-    if (!job) return out
-    if (job.run_at.getTime() > w.clock.now) w.clock.now = job.run_at.getTime()
-    out.push(await runJob(job, o))
-  }
-  throw new Error('the run did not end')
-}
-
-const start = (sourceId: string, opts: { full?: boolean } = {}, orgId = A) => w.t.db.withOrg(orgId, (tx) => startSync(tx, sourceId, { now: now(), ...opts }))
-
-/** Starts a run and runs it to its end. */
-async function sync(sourceId: string, o: RunOptions, opts: { full?: boolean } = {}, orgId = A) {
-  expect(await start(sourceId, opts, orgId)).not.toBeNull()
-  const outcomes = await drain(sourceId, o)
-  return { outcomes, run: await lastRun(sourceId) }
-}
-
-async function lastRun(sourceId: string) {
-  const [r] = (await w.t.admin`
-    select kind, state, error_code, listed, added, changed, updated, unchanged, withdrawn, left_out, failed, bytes::int as bytes, page_marker is null as ended from knowledge_sync_runs
-    where source_id = ${sourceId} order by started_at desc, id desc limit 1`) as Array<Record<string, unknown>>
-  return r!
-}
-
-interface FileRow {
-  id: string
-  external_id: string
-  name: string
-  status: string
-  version: number
-  versions: number
-  source_state: string
-  source_url: string | null
-  source_version: string | null
-  folder: string | null
-  created_by: string | null
-}
-
-const files = async (sourceId: string) =>
-  (await w.t.admin`
-    select f.id, f.external_id, f.name, f.status, f.current_version as version, f.source_state, f.source_url, f.created_by, v.source_version,
-      (select count(*)::int from knowledge_versions x where x.file_id = f.id) as versions,
-      (select d.name from knowledge_folders d where d.id = f.folder_id) as folder
-    from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.version = f.current_version
-    where f.source_id = ${sourceId} and f.status <> 'deleted' order by f.external_id`) as FileRow[]
-
-const items = async (sourceId: string) => (await w.t.admin`select external_id, state, error_code, attempts, again from knowledge_sync_items where source_id = ${sourceId} order by external_id`) as Array<{ external_id: string; state: string; error_code: string | null; attempts: number; again: boolean }>
-
-/** The conversions wait in the queue in these tests: this makes room for more, as if they had run. */
-const converted = (sourceId: string) => w.t.admin`update knowledge_files set status = 'ready' where source_id = ${sourceId} and status = 'processing'`
-
-const conversions = async (sourceId: string) =>
-  Number(((await w.t.admin`select count(*)::int as n from jobs j join knowledge_files f on f.id = (j.payload->>'fileId')::uuid where j.kind = ${SYNC_INGEST_JOB} and f.source_id = ${sourceId}`) as Array<{ n: number }>)[0]!.n)
-
-const originals = (count: number, over: (i: number) => Partial<Original> = () => ({})): Original[] =>
-  Array.from({ length: count }, (_, i) => ({ id: `doc-${String(i).padStart(4, '0')}`, name: `Chapter ${i}.md`, text: `# Chapter ${i}\n\nWhat chapter ${i} says.`, ...over(i) }))
-
-/** What a run may write anywhere but in its own rows, as one value. */
-const everything = async (sourceId: string) =>
-  JSON.stringify(
-    await w.t.admin`
-      select (select md5(coalesce(string_agg(f::text, ',' order by f.id), '')) from knowledge_files f where source_id = ${sourceId}) as files,
-        (select count(*)::int from knowledge_versions v join knowledge_files f on f.id = v.file_id where f.source_id = ${sourceId}) as versions,
-        (select count(*)::int from objects where org_id = ${A}) as objects, (select count(*)::int from audit_events where org_id = ${A}) as audit,
-        (select count(*)::int from spec_activity where org_id = ${A}) as activity`,
-  )
-
-const MANY = { convertingMax: 10_000 } satisfies SyncOptions
+beforeEach(clearSources)
 
 describe('a run', () => {
   test('a first sync copies everything page by page; the next one asks only for what changed, and one without changes writes nothing', async () => {
@@ -243,17 +79,71 @@ describe('a run', () => {
     expect((await files(id)).find((f) => f.external_id === 'doc-0007')).toMatchObject({ version: 2, versions: 2, source_version: 'v131' })
   })
 
+  /** Converts the version the file has now, as the worker does. */
+  async function convert(fileId: string): Promise<unknown> {
+    const [f] = (await w.t.admin`select v.version from knowledge_files f join knowledge_versions v on v.file_id = f.id where f.id = ${fileId} order by v.version desc limit 1`) as { version: number }[]
+    const ingest = createIngestHandler({ objects: w.deps.objects, extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }), config: DEFAULT_KNOWLEDGE_CONFIG, enabled: () => true, auditSink: w.deps.auditSink }, conversionPlaces(() => 1), { synced: true })
+    return ingest({ fileId, version: f!.version }, { orgId: A, db: w.t.db, log: log.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now })
+  }
+  const search = (q: string) => w.call(P.viewer, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge/search?q=${q}`)
+
   test('its files are converted and found by a search with their source, as an uploaded file is', async () => {
     const m = new MemoryConnector().put({ id: 'rates', name: 'Travel rates.md', text: '# Travel\n\nThe zanzibar allowance is 40 euros a day.' })
     const id = await connected()
     await sync(id, { deps: depsWith([m]) })
     const [f] = await files(id)
-    const ingest = createIngestHandler({ objects: w.deps.objects, extractor: processExtractor({ timeoutMs: 60_000, maxChars: 2_000_000, maxRssMb: 1024 }), config: DEFAULT_KNOWLEDGE_CONFIG, enabled: () => true, auditSink: w.deps.auditSink }, conversionPlaces(() => 1), { synced: true })
-    expect(await ingest({ fileId: f!.id, version: 1 }, { orgId: A, db: w.t.db, log: log.logger, signal: new AbortController().signal, attempt: 1, maxAttempts: 3, now })).toBe('ready')
-    const found = await w.call(P.viewer, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge/search?q=zanzibar`)
+    expect(await convert(f!.id)).toBe('ready')
+    const found = await search('zanzibar')
     expect(found.status).toBe(200)
     expect(found.text).toContain('Travel rates.md')
     expect(found.text).toContain('https://docs.example.test/rates')
+  })
+
+  test('a line of an original that looks like a secret is hidden, until the source has a version without it (DRD-9)', async () => {
+    // a key shape, joined at run time so that no scanner sees one in the source
+    const key = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
+    const steps = Array.from({ length: 40 }, (_, i) => `Step ${i + 1}: check the yaounde gate.`)
+    const m = new MemoryConnector().put({ id: 'gate', name: 'Gate.md', text: [...steps, `Key ${key}`].join('\n') })
+    const id = await connected()
+    await sync(id, { deps: depsWith([m]) })
+    const [f] = await files(id)
+    const stored = async () => JSON.stringify(await w.t.admin`select f.status, c.text, v.reading_report as report from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.version = f.current_version left join knowledge_chunks c on c.file_id = f.id where f.id = ${f!.id}`)
+    expect(await convert(f!.id)).toBe('ready')
+    expect(await stored()).toContain('line 41: an AWS access key')
+    expect(await stored()).toContain('[line hidden: looks like a secret]')
+    expect(await stored()).not.toContain(key)
+    expect((await search('yaounde')).text).toContain('Gate.md')
+
+    m.change('gate', { text: [...steps, 'The key is in the password manager.'].join('\n') })
+    w.clock.now += 3_600_000
+    await sync(id, { deps: depsWith([m]) })
+    expect(await convert(f!.id)).toBe('ready')
+    expect(await stored()).toContain('password manager')
+    expect(await stored()).not.toContain('hidden')
+  })
+
+  test('an original that changed is found by its new words after the next run of the schedule, and not by its old ones', async () => {
+    const m = new MemoryConnector().put({ id: 'rates', name: 'Travel rates.md', text: '# Travel\n\nThe allowance for madagaskar is 40 euros a day.' })
+    const deps = depsWith([m])
+    const id = await connected()
+    await w.t.db.withOrg(A, (tx) => beginSyncing(tx, id, now()))
+    await drain(id, { deps })
+    const [f] = await files(id)
+    await convert(f!.id)
+    expect((await search('madagaskar')).text).toContain('Travel rates.md')
+
+    m.change('rates', { text: '# Travel\n\nThe allowance for mauritius is 55 euros a day.' })
+    const changedAt = w.clock.now
+    // the pass of the schedule that comes at most a minute after the source is due
+    const [due] = (await w.t.admin`select next_sync_at from knowledge_sources where id = ${id}`) as { next_sync_at: Date }[]
+    w.clock.now = due!.next_sync_at.getTime() + 60_000
+    expect((await startDueSyncs(deps, { db: w.t.db, now, log: log.logger })).started).toBe(1)
+    await drain(id, { deps })
+    expect(await convert(f!.id)).toBe('ready')
+    expect((await search('mauritius')).text).toContain('Travel rates.md')
+    expect((await search('madagaskar')).text).not.toContain('Travel rates.md')
+    // within the interval of an hour and 5 minutes: the clock stands still while a job runs, so this is what the waits take
+    expect(w.clock.now - changedAt).toBeLessThanOrEqual(65 * 60_000)
   })
 
   test('two originals of one name both come, and a file someone deleted by hand comes back with the next full listing only', async () => {
@@ -271,41 +161,83 @@ describe('a run', () => {
   })
 })
 
-describe('a stop at any point', () => {
-  /** A database and a store whose work stops for good at the `at`th transaction, before it or just after it committed. */
-  function stopsAt(at: number, when: 'before' | 'after') {
-    let count = 0
-    let dead = false
-    const step = async <T>(work: () => Promise<T>): Promise<T> => {
-      if (dead) throw new Error('this worker is gone')
-      const mine = ++count
-      if (mine === at && when === 'before') {
-        dead = true
-        throw new Error('this worker stopped')
-      }
-      const out = await work()
-      if (mine === at) {
-        dead = true
-        throw new Error('this worker stopped')
-      }
-      if (dead) throw new Error('this worker is gone')
-      return out
-    }
-    const db = new Proxy(w.t.db, {
-      get(target, key, self) {
-        if (key === 'withOrg') return (...args: Parameters<Db['withOrg']>) => step(() => target.withOrg(...args))
-        return Reflect.get(target, key, self)
-      },
-    }) as Db
-    const objects: SyncDeps['objects'] = {
-      beginServerUpload: (i) => w.deps.objects.beginServerUpload(i),
-      putServerPart: (...a) => w.deps.objects.putServerPart(...a),
-      abortServerUpload: (r) => w.deps.objects.abortServerUpload(r),
-      finishServerUpload: (...a) => step(() => w.deps.objects.finishServerUpload(...a)),
-    }
-    return { db, objects, stopped: () => dead }
-  }
+describe('a source that cannot say what changed (SRC-4)', () => {
+  test('every run is a full listing: it reads what is new only, and withdraws what is not listed any more', async () => {
+    const m = new MemoryConnector()
+    m.feed = false
+    m.pageSize = 3
+    m.put(...originals(7))
+    const id = await connected()
+    const o = { deps: depsWith([m]), options: MANY }
+    expect((await sync(id, o)).run).toMatchObject({ kind: 'full', state: 'done', listed: 7, added: 7, ended: true })
+    const markers = async () => ((await w.t.admin`select change_marker from knowledge_sources where id = ${id}`) as Array<{ change_marker: unknown }>)[0]!.change_marker
+    expect(await markers()).toBeNull()
+    // the pages of one listing name one run, the next listing a later one
+    const first = [...new Set(m.runs)]
+    expect([m.runs.length, first.length]).toEqual([3, 1])
 
+    m.forget().remove('doc-0002').change('doc-0004', { text: 'Four is new.' })
+    w.clock.now += 3_600_000
+    expect((await sync(id, o)).run).toMatchObject({ kind: 'full', state: 'done', listed: 6, added: 0, changed: 1, unchanged: 5, withdrawn: 1 })
+    expect(m.reads).toEqual(['doc-0004'])
+    expect(m.calls[0]).toBe('page ')
+    expect(m.runs.at(-1)! > first[0]!).toBe(true)
+    expect(await markers()).toBeNull()
+  })
+
+  test('a page that promises more and does not say where fails the run, and withdraws nothing', async () => {
+    const m = new MemoryConnector().put(...originals(3))
+    m.feed = false
+    const id = await connected()
+    await sync(id, { deps: depsWith([m]) })
+    const open = m.open.bind(m)
+    m.open = async () => ({ ...(await open()), changes: async (marker: string | null) => ({ items: [], marker: marker === null ? 'second' : null, more: true }) })
+    expect((await sync(id, { deps: depsWith([m]) })).run).toMatchObject({ state: 'failed', error_code: 'listing_stuck', withdrawn: 0 })
+    expect((await files(id)).map((f) => f.source_state)).toEqual(['current', 'current', 'current'])
+  })
+})
+
+describe('an original that is attached to another one (SRC-4)', () => {
+  const attached = async (sourceId: string) =>
+    Object.fromEntries(((await w.t.admin`select f.external_id as id, p.external_id as "to" from knowledge_files f left join knowledge_files p on p.id = f.attached_to where f.source_id = ${sourceId} and f.status <> 'deleted' order by 1`) as Array<{ id: string; to: string | null }>).map((r) => [r.id, r.to]))
+
+  test('its file is linked to the other one, whatever comes first, and follows when it is moved to another', async () => {
+    const m = new MemoryConnector()
+    m.pageSize = 2
+    // the file comes before its page, and in another page of the list
+    m.put({ id: 'a-file', name: 'Rates.md', text: 'r', attachedTo: 'page' }, { id: 'b', name: 'B.md', text: 'b' }, { id: 'page', name: 'Page.md', text: 'p' }, { id: 'self', name: 'Self.md', text: 's', attachedTo: 'self' }, { id: 'lost', name: 'Lost.md', text: 'l', attachedTo: 'nowhere' })
+    const id = await connected()
+    const o = { deps: depsWith([m]), options: MANY }
+    expect((await sync(id, o)).run).toMatchObject({ added: 5 })
+    expect(await attached(id)).toEqual({ 'a-file': 'page', b: null, page: null, self: null, lost: null })
+
+    // moved without a new version: it is not read again
+    m.forget().change('a-file', { attachedTo: 'b', version: 'v1' })
+    expect((await sync(id, o)).run).toMatchObject({ listed: 1, changed: 0 })
+    expect(m.reads).toEqual([])
+    expect((await attached(id))['a-file']).toBe('b')
+    m.change('a-file', { attachedTo: null, version: 'v1' })
+    await sync(id, o)
+    expect((await attached(id))['a-file']).toBeNull()
+
+    // a run that says nothing of it leaves it as it is
+    m.change('a-file', { attachedTo: 'page', version: 'v1' })
+    await sync(id, o)
+    m.change('page', { text: 'p2' })
+    await sync(id, o)
+    expect((await attached(id))['a-file']).toBe('page')
+  })
+
+  test('two sources with the same ids do not meet', async () => {
+    const m = new MemoryConnector().put({ id: 'page', name: 'Page.md', text: 'p' }, { id: 'file', name: 'File.md', text: 'f', attachedTo: 'page' })
+    const [one, two] = [await connected(), await connected()]
+    for (const id of [one, two]) await sync(id, { deps: depsWith([m]) })
+    const rows = (await w.t.admin`select f.source_id = p.source_id as same from knowledge_files f join knowledge_files p on p.id = f.attached_to where f.source_id in (${one}, ${two})`) as Array<{ same: boolean }>
+    expect(rows).toEqual([{ same: true }, { same: true }])
+  })
+})
+
+describe('a stop at any point', () => {
   test('before or after every transaction of a run: the next worker ends it with the same result, and copies nothing twice', async () => {
     let stops = 0
     for (const when of ['before', 'after'] as const) {
@@ -460,8 +392,11 @@ describe('one worker at a time', () => {
     const two = new MemoryConnector('two').put(...originals(30))
     let reading = 0
     let most = 0
+    // how many reads each one waits for, so that all places are in use at once also on a busy machine; at most 5 s
+    let together: number = SYNC_COPIES_PER_SOURCE
     const slow = async () => {
       most = Math.max(most, ++reading)
+      for (let waited = 0; most < together && waited < 5_000; waited += 20) await Bun.sleep(20)
       await Bun.sleep(40)
       reading--
     }
@@ -474,6 +409,7 @@ describe('one worker at a time', () => {
     expect(one.mostReading).toBe(SYNC_COPIES_PER_SOURCE)
     one.forget()
     most = 0
+    together = 5
     await one.change('doc-0000', { text: 'x' }).put(...originals(20, (i) => ({ text: `again ${i}` })))
     const places = conversionPlaces(() => 5)
     await Promise.all([sync(a, { deps, options: { ...MANY, places } }), sync(b, { deps, options: { ...MANY, places } })])
@@ -620,6 +556,23 @@ describe('what cannot be copied', () => {
     expect(m.reads.sort()).toEqual(['good', 'larger', 'late-empty', 'missing'])
   })
 
+  test('an original of a type this service cannot read is left out, also when the source says the type only with the bytes', async () => {
+    const m = new MemoryConnector().put(
+      { id: 'old', name: 'Old.doc', text: 'x', contentType: 'application/msword' },
+      { id: 'late-old', name: 'Late.md', text: 'x', contentType: 'text/markdown' },
+      { id: 'good', name: 'Good.md', text: 'x' },
+    )
+    m.onRead = (item) => (item.externalId === 'late-old' ? { contentType: 'application/msword' } : undefined)
+    const id = await connected()
+    const o = { deps: depsWith([m], { refuses: async (_orgId, contentType) => contentType === 'application/msword' }) }
+    expect((await sync(id, o)).run).toMatchObject({ state: 'done', listed: 3, left_out: 2, failed: 0 })
+    expect((await items(id)).map((i) => [i.external_id, i.state, i.error_code])).toEqual([
+      ['late-old', 'left_out', 'unsupported_type'],
+      ['old', 'left_out', 'unsupported_type'],
+    ])
+    expect(m.reads.sort()).toEqual(['good', 'late-old'])
+  })
+
   test('an original that fails is tried 3 times in a run, and again by the next run, also when nothing else changed', async () => {
     const m = new MemoryConnector().put(...originals(5))
     const bad = { on: true }
@@ -672,24 +625,38 @@ describe('what cannot be copied', () => {
     expect(await lastRun(id)).toMatchObject({ error_code: 'listing_stuck' })
   })
 
-  test('the limits of a source: further files fail with the reason, files that are here still change, and uploads have their own', async () => {
-    const m = new MemoryConnector().put(...originals(5))
+  test('the limits of a source: a run that would pass one ends before it copies anything, files that are here still change, and uploads have their own', async () => {
+    const m = new MemoryConnector().put(...originals(3))
     const id = await connected()
     const deps = depsWith([m], { config: { ...DEFAULT_KNOWLEDGE_CONFIG, sourceMaxFiles: 3, projectMaxFiles: 1 } })
-    expect((await sync(id, { deps })).run).toMatchObject({ added: 3, failed: 2 })
-    expect((await items(id)).map((i) => [i.state, i.error_code, i.again])).toEqual([['failed', 'source_max_files', false], ['failed', 'source_max_files', false]])
-    expect(m.reads.length).toBe(3)
-    const kept = (await files(id))[0]!.external_id
-    m.change(kept, { text: 'changed' })
-    expect((await sync(id, { deps })).run).toMatchObject({ changed: 1, failed: 0 })
+    expect((await sync(id, { deps })).run).toMatchObject({ state: 'done', added: 3 })
+    m.put(...originals(5).slice(3)).forget()
+    expect((await sync(id, { deps })).run).toMatchObject({ state: 'failed', error_code: 'source_max_files', added: 0 })
+    expect(m.reads).toEqual([])
+    expect(await files(id)).toHaveLength(3)
+    // what was listed is no less than before: with room for them the next run copies both
+    expect((await sync(id, { deps: depsWith([m]) })).run).toMatchObject({ state: 'done', added: 2 })
+    // the limit is lower than what is here: a file that changes is no more than before
+    m.change((await files(id))[0]!.external_id, { text: 'changed' })
+    expect((await sync(id, { deps })).run).toMatchObject({ state: 'done', changed: 1, failed: 0 })
 
     const bytes = await connected()
     const b = new MemoryConnector().put(...originals(4, () => ({ text: 'x'.repeat(100) })))
-    expect((await sync(bytes, { deps: depsWith([b], { config: { ...DEFAULT_KNOWLEDGE_CONFIG, sourceMaxBytes: 250 } }) })).run).toMatchObject({ added: 2, failed: 2 })
-    expect((await items(bytes)).map((i) => i.error_code)).toEqual(['source_max_bytes', 'source_max_bytes'])
+    const small = { deps: depsWith([b], { config: { ...DEFAULT_KNOWLEDGE_CONFIG, sourceMaxBytes: 250 } }) }
+    expect((await sync(bytes, small)).run).toMatchObject({ state: 'failed', error_code: 'source_max_bytes', added: 0 })
+    expect(b.reads).toEqual([])
     // the files of connected sources take no room of the files people upload
     const usage = await w.t.db.withOrg(A, (tx) => usageOf(tx, project))
     expect(usage).toEqual({ files: 0, orgBytes: 0 })
+  })
+
+  test('a file whose size the listing did not say meets the limit of bytes when it is read', async () => {
+    const m = new MemoryConnector().put(...originals(12, () => ({ text: 'x'.repeat(100), size: null })))
+    const id = await connected()
+    const { run } = await sync(id, { deps: depsWith([m], { config: { ...DEFAULT_KNOWLEDGE_CONFIG, sourceMaxBytes: 250 } }) })
+    expect(run).toMatchObject({ state: 'done', added: m.reads.length, failed: 12 - m.reads.length })
+    expect(m.reads.length).toBeLessThan(12)
+    expect(new Set((await items(id)).map((i) => i.error_code))).toEqual(new Set(['source_max_bytes']))
   })
 
   test('an organisation without storage left: the run ends with that reason', async () => {
@@ -914,7 +881,7 @@ describe('the routes', () => {
   })
 
   test('a source a script keeps is not synced, and one a connection keeps is not renamed; a paused one waits', async () => {
-    const made = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge-sources`, { name: `By script ${++n}` })
+    const made = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge-sources`, { name: 'By a script' })
     const script = KnowledgeSourceResult.parse(made.body).source
     expect(script.sync).toBeNull()
     expect(code(await w.call(P.editor, 'POST', `${path(script.id)}/sync`))).toEqual([409, 'conflict', 'source_not_synced'])

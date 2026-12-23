@@ -457,7 +457,7 @@ test('the converter process no longer loads the xlsx package', () => {
   const run = (code: string) => Bun.spawnSync([process.execPath, '-e', code, join(import.meta.dir, 'fixtures/excel-blanks.xlsx')], { stderr: 'pipe' })
   expect(run(script).stdout.toString().trim()).toBe('[true,[]]')
   // the check itself sees the package when it is loaded
-  expect(run(script.replace('console.log', "await import('markitdown-js'); console.log")).stdout.toString()).toContain('node_modules/xlsx')
+  expect(run(script.replace('console.log', "await import('markitdown-js'); console.log")).stdout.toString()).toMatch(/node_modules[\\/]+xlsx/)
 })
 
 /** Moves a part's packed and unpacked size in the zip's directory into a ZIP64 extra field. */

@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="defs" name="Shop decisions" namespace="http://shop.test/decisions">
+  <inputData id="order" name="Order" />
+  <decision id="discount" name="Discount of an order">
+    <informationRequirement id="need1">
+      <requiredInput href="#order" />
+    </informationRequirement>
+    <decisionTable id="discountTable" hitPolicy="FIRST">
+      <input id="in1" label="Order total">
+        <inputExpression id="ex1" typeRef="number">
+          <text>order.total</text>
+        </inputExpression>
+      </input>
+      <input id="in2" label="Customer level">
+        <inputExpression id="ex2" typeRef="string">
+          <text>customer.level</text>
+        </inputExpression>
+      </input>
+      <output id="out1" label="Discount in percent" name="discount" typeRef="number" />
+      <rule id="row1">
+        <inputEntry id="a1">
+          <text>&lt; 100</text>
+        </inputEntry>
+        <inputEntry id="b1">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c1">
+          <text>0</text>
+        </outputEntry>
+      </rule>
+      <rule id="row2">
+        <inputEntry id="a2">
+          <text>[100..500[</text>
+        </inputEntry>
+        <inputEntry id="b2">
+          <text>"new"</text>
+        </inputEntry>
+        <outputEntry id="c2">
+          <text>0</text>
+        </outputEntry>
+      </rule>
+      <rule id="row3">
+        <inputEntry id="a3">
+          <text>[100..500[</text>
+        </inputEntry>
+        <inputEntry id="b3">
+          <text>"silver"</text>
+        </inputEntry>
+        <outputEntry id="c3">
+          <text>2</text>
+        </outputEntry>
+      </rule>
+      <rule id="row4">
+        <inputEntry id="a4">
+          <text>[100..500[</text>
+        </inputEntry>
+        <inputEntry id="b4">
+          <text>"gold"</text>
+        </inputEntry>
+        <outputEntry id="c4">
+          <text>3</text>
+        </outputEntry>
+      </rule>
+      <rule id="row5">
+        <inputEntry id="a5">
+          <text>[500..1000[</text>
+        </inputEntry>
+        <inputEntry id="b5">
+          <text>"new"</text>
+        </inputEntry>
+        <outputEntry id="c5">
+          <text>1</text>
+        </outputEntry>
+      </rule>
+      <rule id="row6">
+        <inputEntry id="a6">
+          <text>[500..1000[</text>
+        </inputEntry>
+        <inputEntry id="b6">
+          <text>"silver"</text>
+        </inputEntry>
+        <outputEntry id="c6">
+          <text>4</text>
+        </outputEntry>
+      </rule>
+      <rule id="row7">
+        <inputEntry id="a7">
+          <text>[500..1000[</text>
+        </inputEntry>
+        <inputEntry id="b7">
+          <text>"gold"</text>
+        </inputEntry>
+        <outputEntry id="c7">
+          <text>6</text>
+        </outputEntry>
+      </rule>
+      <rule id="row8">
+        <inputEntry id="a8">
+          <text>[1000..5000[</text>
+        </inputEntry>
+        <inputEntry id="b8">
+          <text>"new"</text>
+        </inputEntry>
+        <outputEntry id="c8">
+          <text>2</text>
+        </outputEntry>
+      </rule>
+      <rule id="row9">
+        <inputEntry id="a9">
+          <text>[1000..5000[</text>
+        </inputEntry>
+        <inputEntry id="b9">
+          <text>"silver"</text>
+        </inputEntry>
+        <outputEntry id="c9">
+          <text>7</text>
+        </outputEntry>
+      </rule>
+      <rule id="row10">
+        <description>Agreed at the 2024 fair</description>
+        <inputEntry id="a10">
+          <text>[1000..5000[</text>
+        </inputEntry>
+        <inputEntry id="b10">
+          <text>"gold"</text>
+        </inputEntry>
+        <outputEntry id="c10">
+          <text>9.5</text>
+        </outputEntry>
+      </rule>
+      <rule id="row11">
+        <description>Framework contract</description>
+        <inputEntry id="a11">
+          <text>&gt;= 5000</text>
+        </inputEntry>
+        <inputEntry id="b11">
+          <text>"platinum"</text>
+        </inputEntry>
+        <outputEntry id="c11">
+          <text>17.5</text>
+        </outputEntry>
+      </rule>
+      <rule id="row12">
+        <inputEntry id="a12">
+          <text>&gt;= 5000</text>
+        </inputEntry>
+        <inputEntry id="b12">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c12">
+          <text>12</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

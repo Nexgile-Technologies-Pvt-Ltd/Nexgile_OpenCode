@@ -303,6 +303,15 @@ describe('approve', () => {
     expect(logged('specs.approval.refused').filter((l) => l.spec_id === spec.id).map((l) => l.code)).toEqual(['not_current_phase', 'stale_revision', 'not_current_phase'])
   })
 
+  test('the current document says whether it still holds its template; one a spec was made with, and the later ones, do not', async () => {
+    const starters = async (spec: Spec) => (await approvals(P.admin, spec)).phases.map((p) => p.starter)
+    expect(await starters(await newSpec())).toEqual([true, undefined, undefined])
+    const imported = await newSpec('requirements-first', { requirements: '# Codes\n\n1. WHEN a code is typed, THE shop SHALL take it off.\n' })
+    expect(await starters(imported)).toEqual([false, undefined, undefined])
+    expect((await approve(P.admin, imported, 'requirements')).status).toBe(200)
+    expect(await starters(imported)).toEqual([undefined, true, undefined])
+  })
+
   test('required 2: the first approval is 1 of 2 and does not lock, the same person cannot approve twice, the second locks (AC3, C4, C16)', async () => {
     const spec = await newSpec()
     const reqId = spec.docs.requirements as string
@@ -358,7 +367,7 @@ describe('approve', () => {
     expect((await policy(P.editor, spec, { approvers: [P.editor.userId] })).status).toBe(403)
     const set = await policy(P.owner, spec, { approvers: [P.editor.userId, P.commenter.userId] })
     expect(set.status).toBe(200)
-    expect(set.body).toEqual({ approverRoles: ['owner', 'admin'], approvers: [P.editor.userId, P.commenter.userId], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false })
+    expect(set.body).toEqual({ approverRoles: ['owner', 'admin'], approvers: [P.editor.userId, P.commenter.userId], required: 1, blockOnOpenComments: false, blockOnPendingSuggestions: true, requireRehearsal: false, blockOnOpenPoints: true })
     expect((await approve(P.commenter, spec, 'requirements')).status).toBe(403)
     const ok = await approve(P.editor, spec, 'requirements')
     expect(ok.status).toBe(200)

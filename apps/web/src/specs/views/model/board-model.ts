@@ -20,6 +20,7 @@ import {
   type WorkItemListItem,
   type WorkItemQueryField,
 } from '@nexgile/platform-client'
+import { setInJira } from '../../items/model'
 import { isStatusId, type StatusChoice } from '../../items/statuses'
 import type { Lanes } from './query-url'
 import { NONE, type Section } from './sections'
@@ -164,6 +165,14 @@ export function dropNeeds(field: BoardField, value: string | null, statuses: rea
 }
 
 /**
+ * JSY-2: whether a card may go to a column of this value. When its ticket in Jira sets the field it may not; of a
+ * project's own statuses it may go to those of the category it has, which are Nexgile's matter.
+ */
+export function mayMoveTo(item: Pick<WorkItemListItem, 'status' | 'ticket'>, field: BoardField, value: string | null, statuses: readonly StatusChoice[] = []): boolean {
+  return !setInJira(item, field) || (field === 'status' && statuses.find((s) => s.value === value)?.category === item.status)
+}
+
+/**
  * The neighbours a card gets at `index` of a column's cards (the card itself left out): `after` the card before it,
  * `before` the one after it. An empty column gives neither (the card keeps its place in the project's order).
  */
@@ -235,9 +244,9 @@ export function lanesOf(items: readonly WorkItemListItem[], lanes: Lanes, names:
   return out
 }
 
-/** Items waiting for something not yet Done or Canceled: the card's "waits for 2" badge. */
+/** What the item waits for that is not Done or Canceled yet, open requests to other projects (SGN-5) included: the card's "waits for 2" badge. */
 export function waitingOn(item: WorkItemListItem): number {
-  return (item.waitsFor ?? []).filter((w) => w.status !== 'done' && w.status !== 'canceled').length
+  return (item.waitsFor ?? []).filter((w) => w.status !== 'done' && w.status !== 'canceled').length + (item.openRequests ?? 0)
 }
 
 /** The state the card shows of its pull requests: an open one first, then draft, merged, closed. */

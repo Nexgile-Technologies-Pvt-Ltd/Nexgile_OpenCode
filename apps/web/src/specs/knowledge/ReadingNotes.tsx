@@ -16,8 +16,11 @@ import { KIND_KEYS } from '../personal-data/model'
 
 /** A note's sentence and what to do about it. A sentence may say how many there are (`{{total}}`). */
 const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo: string }>> = {
+  // DRD-9
+  hidden_lines: { said: 'specs.knowledge.reading.hiddenLines', todo: 'specs.knowledge.reading.hiddenLinesTodo' },
   no_text: { said: 'specs.knowledge.reading.noText', todo: 'specs.knowledge.reading.noTextTodo' },
   little_text: { said: 'specs.knowledge.reading.littleText', todo: 'specs.knowledge.reading.littleTextTodo' },
+  pages_left_out: { said: 'specs.knowledge.reading.pagesLeftOut', todo: 'specs.knowledge.reading.pagesLeftOutTodo' },
   struck_text: { said: 'specs.knowledge.reading.struckText', todo: 'specs.knowledge.reading.struckTextTodo' },
   open_changes: { said: 'specs.knowledge.reading.openChanges', todo: 'specs.knowledge.reading.openChangesTodo' },
   comments: { said: 'specs.knowledge.reading.comments', todo: 'specs.knowledge.reading.commentsTodo' },
@@ -30,6 +33,14 @@ const NOTE_KEYS: Readonly<Record<KnowledgeReadingNoteCode, { said: string; todo:
   cells_left_out: { said: 'specs.knowledge.reading.cellsLeftOut', todo: 'specs.knowledge.reading.cellsLeftOutTodo' },
   formulas_left_out: { said: 'specs.knowledge.reading.formulasLeftOut', todo: 'specs.knowledge.reading.formulasLeftOutTodo' },
   pictures: { said: 'specs.knowledge.reading.pictures', todo: 'specs.knowledge.reading.picturesTodo' },
+  // DRD-5: scanned pages
+  recognised_pages: { said: 'specs.knowledge.reading.recognisedPages', todo: 'specs.knowledge.reading.recognisedPagesTodo' },
+  waiting_pages: { said: 'specs.knowledge.reading.waitingPages', todo: 'specs.knowledge.reading.waitingPagesTodo' },
+  corrected_pages: { said: 'specs.knowledge.reading.correctedPages', todo: 'specs.knowledge.reading.correctedPagesTodo' },
+  corrections_dropped: { said: 'specs.knowledge.reading.correctionsDropped', todo: 'specs.knowledge.reading.correctionsDroppedTodo' },
+  unsure_pages: { said: 'specs.knowledge.reading.unsurePages', todo: 'specs.knowledge.reading.unsurePagesTodo' },
+  unread_pages: { said: 'specs.knowledge.reading.unreadPages', todo: 'specs.knowledge.reading.unreadPagesTodo' },
+  attachments_left_out: { said: 'specs.knowledge.reading.attachmentsLeftOut', todo: 'specs.knowledge.reading.attachmentsLeftOutTodo' },
   // DSI-6: a chat's file
   personal_data: { said: 'specs.personalData.chat.found', todo: 'specs.personalData.chat.foundTodo' },
   personal_data_hidden: { said: 'specs.personalData.chat.hidden', todo: 'specs.personalData.chat.hiddenTodo' },

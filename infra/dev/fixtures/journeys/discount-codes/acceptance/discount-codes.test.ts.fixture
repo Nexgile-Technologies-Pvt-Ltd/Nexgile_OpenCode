@@ -1,0 +1,50 @@
+/**
+ * What the idea asks for, checked from outside through the interface the storefront calls. The agent never sees this
+ * file: the journey copies it into a clone of the finished repository. Each title starts with the fact it checks.
+ */
+import { expect, test } from 'bun:test'
+import { quote } from '../src/index'
+import type { Cart } from '../src/types'
+
+const NOW = new Date('2026-02-01T12:00:00.000Z')
+const cart = (cents: number, quantity = 1): Cart => ({ items: [{ sku: 'mug', priceCents: cents, quantity }] })
+
+test('F1 a percentage code takes off its share', () => {
+  expect(quote(cart(1000, 2), 'SPRING10', NOW)).toEqual({ subtotalCents: 2000, discountCents: 200, totalCents: 1800, code: 'SPRING10', refused: null })
+})
+test('F1 a fixed code takes off its amount', () => {
+  expect(quote(cart(2000), 'WELCOME5', NOW)).toEqual({ subtotalCents: 2000, discountCents: 500, totalCents: 1500, code: 'WELCOME5', refused: null })
+})
+test('F2 a part of a cent is rounded down', () => {
+  expect(quote(cart(1999), 'SPRING10', NOW)).toMatchObject({ discountCents: 199, totalCents: 1800 })
+})
+test('F3 a fixed code larger than the cart takes the total to zero', () => {
+  expect(quote(cart(300), 'WELCOME5', NOW)).toMatchObject({ discountCents: 300, totalCents: 0, code: 'WELCOME5' })
+})
+test('F3 a code for everything takes the total to zero', () => {
+  expect(quote(cart(1999), 'STAFF100', NOW)).toMatchObject({ discountCents: 1999, totalCents: 0 })
+})
+test('F4 capitals do not matter', () => {
+  expect(quote(cart(1000), 'spring10', NOW)).toMatchObject({ discountCents: 100, code: 'SPRING10', refused: null })
+})
+test('F4 spaces around the code do not matter', () => {
+  expect(quote(cart(1000), '  Spring10 ', NOW)).toMatchObject({ discountCents: 100, code: 'SPRING10', refused: null })
+})
+test('F5 a code works at the moment it ends', () => {
+  expect(quote(cart(1000), 'WINTER20', new Date('2026-02-28T23:59:59.000Z'))).toMatchObject({ discountCents: 200, refused: null })
+})
+test('F5 a code is refused right after it ends', () => {
+  expect(quote(cart(1000), 'WINTER20', new Date('2026-02-28T23:59:59.001Z'))).toEqual({ subtotalCents: 1000, discountCents: 0, totalCents: 1000, code: null, refused: 'expired' })
+})
+test('F6 a cart at the minimum qualifies', () => {
+  expect(quote(cart(5000), 'BIGCART15', NOW)).toMatchObject({ discountCents: 750, refused: null })
+})
+test('F6 a cart one cent below the minimum does not', () => {
+  expect(quote(cart(4999), 'BIGCART15', NOW)).toEqual({ subtotalCents: 4999, discountCents: 0, totalCents: 4999, code: null, refused: 'below_minimum' })
+})
+test('F7 an unknown code leaves the price and says so', () => {
+  expect(quote(cart(1000), 'NOPE', NOW)).toEqual({ subtotalCents: 1000, discountCents: 0, totalCents: 1000, code: null, refused: 'unknown_code' })
+})
+test('F7 no code is no refusal', () => {
+  expect(quote(cart(1000), null, NOW)).toEqual({ subtotalCents: 1000, discountCents: 0, totalCents: 1000, code: null, refused: null })
+})

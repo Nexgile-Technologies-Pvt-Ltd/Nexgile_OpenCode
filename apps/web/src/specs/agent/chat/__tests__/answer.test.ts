@@ -94,14 +94,20 @@ describe('citations', () => {
     expect(parts.some((p) => p.type === 'citation')).toBe(false)
   })
 
-  test('a doc chip leads to the document at the heading; a project document by its name; a kb chip to the knowledge page', () => {
+  test('a doc chip leads to the document at the heading; a project document by its name; a kb chip to the text of the file', () => {
     expect(citationHref(doc(), place)).toBe('/o/acme/specs/AGT/s/sign-in/requirements#requirement-1-two-steps')
     expect(citationHref(doc({ specId: null, specName: null, specSlug: null, documentKind: 'product', documentName: 'product', title: 'Product' }), place)).toBe('/o/acme/specs/AGT/product/product#requirement-1-two-steps')
     expect(citationHref(doc({ specSlug: null, documentName: null }), place)).toBeNull()
     expect(citationHref(doc(), null)).toBeNull()
-    expect(citationHref(kb, place)).toBe('/o/acme/specs/AGT/knowledge')
+    expect(citationHref(kb, place)).toBe(`/o/acme/specs/AGT/knowledge/${FILE}`)
     expect(citationLabel(doc())).toBe('Sign-in › Requirements › requirement-1-two-steps')
     expect(citationLabel(kb)).toBe('Security handbook › Lockout')
+  })
+
+  test('RPO-10: a file of a release names the release; the same file of today does not', () => {
+    const code = { kind: 'code' as const, marker: '[code:acme/shop@v5/src/a.ts:12]', repository: 'acme/shop', path: 'src/a.ts', line: 12, url: 'https://github.com/acme/shop/blob/abc/src/a.ts#L12' }
+    expect(citationLabel(code)).toBe('acme/shop/src/a.ts:12')
+    expect(citationLabel({ ...code, release: 'Release 5' })).toBe('acme/shop/src/a.ts:12 · Release 5')
   })
 
   test('AGT-1: an item chip leads to the work item by its key and reads its key and title', () => {

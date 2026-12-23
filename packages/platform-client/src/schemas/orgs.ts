@@ -10,6 +10,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './common.ts'
 import { PersonalDataSettings, PersonalDataSettingsBody } from './personal-data.ts'
 import { OrgRoleSchema } from './roles.ts'
+import { TimeZone } from './workspaces.ts'
 
 /** Slugs that are never given to an organisation (they name parts of the product). */
 export const RESERVED_SLUGS = ['api', 'admin', 'www', 'app', 'auth', 'static', 'docs', 'status', 'nexgile'] as const
@@ -97,6 +98,14 @@ export type SpecsWebSearchSettings = z.infer<typeof SpecsWebSearchSettings>
 /** DRD-8: whether the organisation's agent may look at the pictures in knowledge files to describe them (off in a new organisation). */
 export const DescribePicturesSettings = z.strictObject({ enabled: z.boolean() })
 export type DescribePicturesSettings = z.infer<typeof DescribePicturesSettings>
+
+/** TRC-4: the time zone whose calendar decides which day it is for the organisation; null: nobody chose one, and it is UTC. */
+export const OrgTimeZone = z.strictObject({ timeZone: TimeZone.nullable() })
+export type OrgTimeZone = z.infer<typeof OrgTimeZone>
+
+/** DRD-9: whether a knowledge file with a line that looks like a secret is refused, instead of read without that line (off in a new organisation). */
+export const RefuseSecretFilesSettings = z.strictObject({ enabled: z.boolean() })
+export type RefuseSecretFilesSettings = z.infer<typeof RefuseSecretFilesSettings>
 
 export const DeleteOrgBody = z.strictObject({
   /** The organisation's slug, typed again by the person to confirm. */
@@ -216,6 +225,44 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: DescribePicturesSettings,
     response: DescribePicturesSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.timeZone.get': defineRoute({
+    id: 'orgs.timeZone.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/time-zone',
+    params: OrgParams,
+    response: OrgTimeZone,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.timeZone.set': defineRoute({
+    id: 'orgs.timeZone.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/time-zone',
+    params: OrgParams,
+    body: OrgTimeZone,
+    response: OrgTimeZone,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.refuseSecretFiles.get': defineRoute({
+    id: 'orgs.refuseSecretFiles.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/refuse-secret-files',
+    params: OrgParams,
+    response: RefuseSecretFilesSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.refuseSecretFiles.set': defineRoute({
+    id: 'orgs.refuseSecretFiles.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/refuse-secret-files',
+    params: OrgParams,
+    body: RefuseSecretFilesSettings,
+    response: RefuseSecretFilesSettings,
     auth: 'session',
     scope: 'org',
   }),

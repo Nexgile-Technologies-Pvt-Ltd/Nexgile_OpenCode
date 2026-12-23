@@ -16,6 +16,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { addedByWindows } from '../../__tests__/windows-environment.ts'
 import { residentBytes } from '../converter-process.ts'
 import { ExtractError, processExtractor } from '../extractor.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
@@ -154,10 +155,7 @@ describe('isolation', () => {
       const names = JSON.parse(markdown) as string[]
       expect(names).not.toContain('DATABASE_URL')
       expect(names.filter((n) => n.startsWith('OBJECT_STORAGE_'))).toEqual([])
-      // On Windows libuv adds the variables every Windows process needs (SYSTEMROOT, TEMP, USERPROFILE and the like),
-      // and on Windows on Arm the processor's architecture too (GitHub's windows-11-arm, run 48791924061)
-      const windows = process.platform === 'win32' ? /^(HOMEDRIVE|HOMEPATH|LOGONSERVER|PROCESSOR_ARCHITECTURE|SYSTEMDRIVE|SYSTEMROOT|TEMP|USERDOMAIN|USERNAME|USERPROFILE|WINDIR)$/ : /^$/
-      expect(names.filter((n) => !['PATH', 'TMPDIR'].includes(n) && !/^(BUN_|NODE_|_$|PWD$|SHLVL$|OLDPWD$)/.test(n) && !windows.test(n))).toEqual([])
+      expect(names.filter((n) => !['PATH', 'TMPDIR'].includes(n) && !/^(BUN_|NODE_|_$|PWD$|SHLVL$|OLDPWD$)/.test(n) && !addedByWindows(n))).toEqual([])
     } finally {
       if (saved.db === undefined) delete process.env.DATABASE_URL
       else process.env.DATABASE_URL = saved.db

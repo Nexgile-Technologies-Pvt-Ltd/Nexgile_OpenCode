@@ -1,0 +1,119 @@
+/**
+ * RPO-7: the `specs.recovery.*` routes (`packages/platform-client/src/schemas/specs-recovery.ts`). Everyone who reads the
+ * project's documents reads its recovery runs; who edits them plans, starts, pauses and stops one; what it may cost is
+ * said by who manages the project. While the kill switch `specs.recovery_runs` is off, everything can be read and nothing
+ * changes (the route gates of the registry); the answers then say that the person may change nothing.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { RECOVERY_LIMITS, type RecoveryArea, type RecoveryRun, type SPECS_RECOVERY_ROUTES } from '@nexgile/platform-client'
+import { orgScope } from '../../authz/authorize.ts'
+import type { Handlers } from '../../http/bind-routes.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { ApiError } from '../../http/errors.ts'
+import { hostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
+import { createSpecsNotifier } from '../../notifications/producers.ts'
+import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
+import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { codeOwnersOn } from '../code-owners/files.ts'
+import { coverageEnv } from '../design-docs/routes.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
+import type { SpecsChangeActor, SpecsContext } from '../store.ts'
+import type { RecoveryPlanEnv } from './jobs.ts'
+import type { RecoveryNoticeEnv } from './notices.ts'
+import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
+import { agentChatEnvOf, configuredAgentChatEnv } from '../agent-chat/env.ts'
+import { areaDocuments, areaPage, areasJson, continueRun, createRun, mergeAreas, pauseRun, RECOVERY_FLAG, runJson, runList, setBudget, splitArea, startRun, stopRun, updateArea, type RecoveryViewer } from './service.ts'
+import { readArea, readRun, readRuns, type AreaRow, type RunRow } from './store.ts'
+
+type R = typeof SPECS_RECOVERY_ROUTES
+
+export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
+  ...coverageEnv(deps),
+  audit: deps.auditSink,
+  recoveryEnabled: (orgId) => deps.flags.isEnabled(RECOVERY_FLAG, { orgId }),
+  codeOwners: codeOwnersOn(deps),
+})
+
+export const recoveryWorkEnv = (deps: AppDeps): RecoveryWorkEnv => ({
+  db: deps.db,
+  now: deps.now,
+  logger: deps.logger,
+  audit: deps.auditSink,
+  config: deps.config.specsRecovery,
+  flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx),
+  chat: configuredAgentChatEnv() ?? agentChatEnvOf(deps),
+  notifier: createSpecsNotifier(deps.notifier),
+})
+
+export function recoveryHandlers(deps: AppDeps): Handlers<R> {
+  const read = { authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: READS, audit: null } as const
+  const edit = { authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
+  const manage = { ...edit, authz: { ...edit.authz, action: 'specs.project.manage' } } as const
+
+  async function viewer(ctx: RequestContext, projectId: string): Promise<RecoveryViewer> {
+    const { tx } = orgScope(ctx)
+    const { userId } = actorOf(ctx)
+    const project = await findLiveProject(tx, projectId)
+    if (!project) throw new ApiError('not_found')
+    const enabled = deps.flags.isEnabled(RECOVERY_FLAG, { orgId: tx.orgId, userId })
+    const { allowed } = await allowedSpecsActions(tx, { userId }, project)
+    return { enabled, mayPlan: enabled && allowed.includes('document.edit'), maySetBudget: enabled && allowed.includes('project.manage') }
+  }
+  const run = async (ctx: RequestContext, projectId: string, row: RunRow | null): Promise<RecoveryRun> => {
+    if (!row) throw new ApiError('not_found')
+    const { tx } = orgScope(ctx)
+    const at = new Date(deps.now())
+    return runJson(tx, row, await viewer(ctx, projectId), at, () => dayLimitOf(recoveryWorkEnv(deps), tx, row, at))
+  }
+  type Change<T> = (tx: OrgTx, sctx: SpecsContext & RecoveryNoticeEnv, actor: SpecsChangeActor) => Promise<T>
+  const change = async (ctx: RequestContext, projectId: string, make: Change<RunRow>): Promise<RecoveryRun> => run(ctx, projectId, await make(orgScope(ctx).tx, { ...specsContext(deps, ctx), notifier: createSpecsNotifier(deps.notifier) }, actorOf(ctx)))
+  const changeArea = async (ctx: RequestContext, runId: string, make: Change<AreaRow>): Promise<RecoveryArea> => (await areasJson(orgScope(ctx).tx, runId, [await make(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx))]))[0]!
+  /** Refuses while the project's agent has no AI connection. */
+  const ready = (ctx: RequestContext, projectId: string) => () => refuseWhenNotReady(orgScope(ctx).tx, projectId, hostedModelGate(deps))
+
+  return {
+    'specs.recovery.list': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        return { items: await runList(tx, await readRuns(tx, params.projectId, RECOVERY_LIMITS.runsListed)), ...(await viewer(ctx, params.projectId)) }
+      },
+    },
+    'specs.recovery.create': {
+      ...edit,
+      handle: async (ctx, { params, body }) => {
+        const may = await viewer(ctx, params.projectId)
+        return change(ctx, params.projectId, (tx, sctx, actor) => createRun(deps.db, tx, sctx, actor, may, params.projectId, body))
+      },
+    },
+    'specs.recovery.get': { ...read, handle: async (ctx, { params }) => run(ctx, params.projectId, await readRun(orgScope(ctx).tx, params.runId, { projectId: params.projectId })) },
+    'specs.recovery.areas': {
+      ...read,
+      handle: async (ctx, { params, query }) => {
+        const { tx } = orgScope(ctx)
+        const row = await readRun(tx, params.runId, { projectId: params.projectId })
+        if (!row) throw new ApiError('not_found')
+        return areaPage(tx, row.id, query)
+      },
+    },
+    'specs.recovery.documents': {
+      ...read,
+      handle: async (ctx, { params }) => {
+        const { tx } = orgScope(ctx)
+        const row = await readRun(tx, params.runId, { projectId: params.projectId })
+        const area = row && (await readArea(tx, row.id, params.areaId))
+        if (!area) throw new ApiError('not_found')
+        return areaDocuments(tx, row.id, area.id)
+      },
+    },
+    'specs.recovery.setBudget': { ...manage, handle: (ctx, { params, body }) => change(ctx, params.projectId, (tx, sctx, actor) => setBudget(tx, sctx, actor, params.projectId, params.runId, body.budgetUsd)) },
+    'specs.recovery.start': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => startRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
+    'specs.recovery.pause': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => pauseRun(tx, sctx, actor, params.projectId, params.runId)) },
+    'specs.recovery.continue': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => continueRun(tx, sctx, actor, ready(ctx, params.projectId), params.projectId, params.runId)) },
+    'specs.recovery.stop': { ...edit, handle: (ctx, { params }) => change(ctx, params.projectId, (tx, sctx, actor) => stopRun(deps.db, tx, sctx, actor, params.projectId, params.runId)) },
+    'specs.recovery.updateArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => updateArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.splitArea': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => splitArea(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+    'specs.recovery.mergeAreas': { ...edit, handle: (ctx, { params, body }) => changeArea(ctx, params.runId, (tx, sctx, actor) => mergeAreas(tx, sctx, actor, params.projectId, params.runId, params.areaId, body)) },
+  }
+}

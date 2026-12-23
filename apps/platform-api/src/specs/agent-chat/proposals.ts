@@ -30,11 +30,14 @@ import { ApiError } from '../../http/errors.ts'
 import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
 import { updateFolder } from '../../knowledge/folders.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
+import { isFolderShown } from '../../knowledge/readers/folders.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
 import { moveFeature } from '../feature-tree.ts'
-import { checkNamedSources, sourcesByPart, type SourceOfText } from '../requirement-sources.ts'
+import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
+import { codeRepositories } from '../rule-evidence/check.ts'
+import type { CheckedCode } from '../rule-evidence/rows.ts'
 import { createProjectDoc, deleteProjectDoc, updateProjectDoc } from '../project-docs.ts'
 import { getSpecBySlug } from '../reads.ts'
 import { createSpec, deleteSpec, getSpecRow, updateSpec, type SpecsChangeActor, type SpecsContext } from '../store.ts'
@@ -45,6 +48,7 @@ import { linkBugCase } from '../../testing/regression.ts'
 import { createTestCase, linksNow, updateTestCase, type TestsActor, type TestsEnv } from '../../testing/service.ts'
 import { criteriaTextOf, readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
+import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
@@ -56,15 +60,20 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
 /**
  * TRC-1: a source of a proposed document as the answer keeps it: its place in the proposed text, and what the agent
  * named. The quote is a file's own words, so it stays on the server (`shownProposals`): the person may lose the right to
- * read that file. It is checked again as the person when they press Create.
+ * read that file. It is checked again as the person when they press Create. REG-4: an assumption is kept by its key.
  */
-export interface ProposalSource {
+export type ProposalSource = ProposalPlace & ({ fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { code: ProposalCode } | { concluded: string })
+
+interface ProposalPlace {
   anchor: string
   anchorText: string
-  fileId: string
-  section?: string
-  quote: string
 }
+
+/**
+ * RUL-1: lines of code that were compared with their file when the text was proposed. A commit never changes, so they
+ * are not read again when the person presses Create: only whether their repository is still connected is looked at.
+ */
+export type ProposalCode = Omit<CheckedCode, 'checkedAt'> & { checkedAt: string | null }
 
 export type DocumentProposal = Extract<AgentChatProposal, { kind: 'document' }> & { sources?: ProposalSource[] }
 export type NewDocumentProposal = Omit<DocumentProposal, 'id' | 'applied'>
@@ -197,7 +206,7 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
       if (!UUID.test(ref.id)) return null
       const rows = await tx.named('specs.agent_chat.target_knowledge_folder')<{ id: string; name: string }>`
         select id, name from knowledge_folders where org_id = ${tx.orgId} and id = ${ref.id} and project_id = ${projectId}`
-      return rows[0] ? { type: 'knowledge_folder', id: rows[0].id, label: cutLabel(rows[0].name) } : null
+      return rows[0] && (await isFolderShown(tx, rows[0].id, projectId)) ? { type: 'knowledge_folder', id: rows[0].id, label: cutLabel(rows[0].name) } : null
     }
   }
 }
@@ -266,8 +275,9 @@ export async function assigneeNamed(tx: OrgTx, projectId: string, who: string): 
 
 /** Whether a live knowledge file or note of the project has `name`. */
 export async function knowledgeNameTaken(tx: OrgTx, projectId: string, name: string): Promise<boolean> {
-  const rows = await tx.named('specs.agent_chat.note_name')`
-    select 1 from knowledge_files where org_id = ${tx.orgId} and project_id = ${projectId}::uuid and name = ${name} and status <> 'deleted'`
+  // a name is taken by any file, also by one this person may not read: making the note would be refused then
+  const rows = await tx.readFilesAs('platform', () => tx.named('specs.agent_chat.note_name')`
+    select 1 from knowledge_files where org_id = ${tx.orgId} and project_id = ${projectId}::uuid and name = ${name} and status <> 'deleted'`)
   return rows.length > 0
 }
 
@@ -354,16 +364,19 @@ export async function createProposedDocument(
     // BRN-1.3: the answer's features proposed under this one and created before it move under it now, when they are
     // still at the top: an answer's proposals are in the order its tool calls ended, so Create may come child first
     const early = answer.filter((p) => p.kind === 'document' && p.id !== proposal.id && p.documentType === 'feature' && p.parent === name && p.applied?.created?.type === 'feature')
-    const ids = early.map((p) => p.applied!.created!.id)
-    if (ids.length > 0) {
-      const orphans = await tx.named('specs.agent_chat.feature_early_children')<{ id: string }>`
-        select id from spec_documents
-        where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and spec_id is null and kind = 'feature' and parent_id is null and deleted_at is null`
-      const top = new Set(orphans.map((o) => o.id))
-      for (const id of ids) if (top.has(id)) await placeUnder(tx, s, person, id, doc.id)
-    }
+    await placeEarlyChildren(tx, s, person, projectId, early.map((p) => p.applied!.created!.id), doc.id)
   }
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+/** Features that were created before the one they go under move under it, those that are still at the top. */
+export async function placeEarlyChildren(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, projectId: string, ids: readonly string[], parentId: string): Promise<void> {
+  if (ids.length === 0) return
+  const orphans = await tx.named('specs.agent_chat.feature_early_children')<{ id: string }>`
+    select id from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(ids)}::uuid[]) and spec_id is null and kind = 'feature' and parent_id is null and deleted_at is null`
+  const top = new Set(orphans.map((o) => o.id))
+  for (const id of ids) if (top.has(id)) await placeUnder(tx, s, person, id, parentId)
 }
 
 /** Moves a feature under `parentId` at the end of its children; a parent already at the deepest level leaves it where it is. */
@@ -394,9 +407,20 @@ export async function createProposedNote(s: ProposalServices, db: Parameters<typ
 export async function proposalSources(tx: OrgTx, userId: string, projectId: string, proposal: DocumentProposal): Promise<{ sources: SourceOfText[]; left: number }> {
   const named = proposal.sources ?? []
   if (named.length === 0) return { sources: [], left: 0 }
-  const { checked, refused } = await checkNamedSources(tx, { userId }, projectId, named)
-  return { sources: named.flatMap((s, i) => (checked[i] ? [{ anchor: { id: s.anchor, text: s.anchorText }, checked: checked[i]! }] : [])), left: refused.length }
+  const files: NamedSource[] = named.flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const { checked } = await checkNamedSources(tx, { userId }, projectId, files)
+  const connected = named.some((s) => 'code' in s) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
+  let file = 0
+  const sources = named.flatMap((s) => {
+    const found = 'code' in s ? codeProposed(s.code, connected) : 'concluded' in s ? conclusionSource(s.concluded) : checked[file++]
+    return found ? [{ anchor: { id: s.anchor, text: s.anchorText }, checked: found }] : []
+  })
+  return { sources, left: named.length - sources.length }
 }
+
+/** Proposed lines of code as a source; null once their repository is not connected any more. */
+const codeProposed = (code: ProposalCode, connected: ReadonlySet<string>): CheckedSource | null =>
+  code.repositoryId !== null && connected.has(code.repositoryId) ? codeSource({ ...code, checkedAt: code.checkedAt === null ? null : new Date(code.checkedAt) }) : null
 
 /**
  * The agent's Markdown as suggestions in the new document: one whole-block insert per top-level section, at the end of

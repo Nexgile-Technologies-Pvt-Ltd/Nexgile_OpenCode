@@ -18,7 +18,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema } from './specs.ts'
+import { SPEC_CONTRACT_MAX_BYTES, SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema } from './specs.ts'
 
 // `import` in backticks: the browser-safety guard reads a quoted import word followed by a quote as an import statement
 export const DOCUMENT_VERSION_KINDS = ['auto', 'named', 'approval', `import`, 'export', 'restore', 'baseline'] as const
@@ -80,7 +80,7 @@ export const DocumentVersionSummary = z.strictObject({
 export type DocumentVersionSummary = z.infer<typeof DocumentVersionSummary>
 
 export const DocumentVersion = DocumentVersionSummary.extend({
-  markdown: z.string().max(524_288),
+  markdown: z.string().max(SPEC_CONTRACT_MAX_BYTES),
   markdownSha256: z.string().regex(/^[0-9a-f]{64}$/),
 })
 export type DocumentVersion = z.infer<typeof DocumentVersion>
@@ -207,6 +207,8 @@ export type SpecRestorePreviewQuery = z.input<typeof SpecRestorePreviewQuery>
 export const SpecRestoreDocument = z.strictObject({
   documentId: Id,
   documentKind: SpecDocumentKindSchema,
+  /** An API contract's file name; absent for a spec's Markdown document. */
+  documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).optional(),
   /** The document's current revision (send it back in the restore). */
   revision: z.number().int().min(0),
   action: z.enum(['restore', 'unchanged']),

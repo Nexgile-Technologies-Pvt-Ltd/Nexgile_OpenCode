@@ -6,7 +6,7 @@
  * | The person said | The next step | It is done once |
  * |---|---|---|
  * | `stays` | write its documents from its code (Reverse engineering) | its folder holds a feature, or the design `<folder>-design` is there, or a Reverse engineering run of that area finished |
- * | `replaced` | list what the old one does, to keep, change or drop | a person dismisses it |
+ * | `replaced` | list what the old one does; once its folder holds a feature, the parity plan that compares it (RPL-1) | a parity plan of the project has it on its old side |
  * | `new` | its first spec | a live spec is linked to its folder or a feature in it, or a live spec has the area's name |
  * | `unknown` | none: the home names it as not decided | they answer |
  *
@@ -61,6 +61,8 @@ export interface AreaFacts {
   designs: ReadonlySet<string>
   /** The areas a Reverse engineering run that finished analysed. */
   analysed: readonly string[]
+  /** The old sides of the project's parity plans: a folder (null: a whole project) here or in another project. */
+  parity: readonly { here: boolean; folderId: string | null; folder: string | null }[]
 }
 
 /** The area's folder in the feature tree: the document the run names, else the one its name gives (by name, then title). */
@@ -84,6 +86,20 @@ function withDescendants(id: string, features: readonly FeatureRow[]): Set<strin
   return out
 }
 
+/** The feature and every folder above it. */
+function withFolders(id: string, features: readonly FeatureRow[]): Set<string> {
+  const byId = new Map(features.map((f) => [f.id, f]))
+  const out = new Set<string>()
+  for (let at: string | null = id; at !== null && !out.has(at); at = byId.get(at)?.parentId ?? null) out.add(at)
+  return out
+}
+
+/** Whether a parity plan compares the area: its folder, one above it or the whole project; or another project, whole or its folder of that name. */
+function compared(area: Pick<ProductArea, 'name'>, folder: FeatureRow | null, facts: AreaFacts): boolean {
+  const mine = folder ? withFolders(folder.id, facts.features) : new Set<string>()
+  return facts.parity.some((p) => (p.here ? (p.folderId === null ? p.folder === null : mine.has(p.folderId)) : p.folder === null || sameName(p.folder, area.name)))
+}
+
 /** Whether the area's next step is done (see the table above). Pure. */
 export function stepDone(area: Pick<ProductArea, 'name' | 'document'> & { answer: StepAnswer }, facts: AreaFacts): boolean {
   const folder = folderOf(area, facts.features)
@@ -95,7 +111,7 @@ export function stepDone(area: Pick<ProductArea, 'name' | 'document'> & { answer
     case 'new':
       return (folder !== null && [...withDescendants(folder.id, facts.features)].some((id) => facts.withSpec.has(id))) || facts.specTitles.some((t) => sameName(t, area.name))
     case 'replaced':
-      return false
+      return compared(area, folder, facts)
   }
 }
 
@@ -108,7 +124,7 @@ export function areasView(areas: readonly ProductArea[], dismissed: readonly Dis
     const { answer } = area
     if (answer === 'unknown' || isDismissed(area, dismissed) || stepDone({ ...area, answer }, facts)) continue
     const folder = folderOf(area, facts.features)
-    steps.push({ name: area.name, answer, paths: (area.paths ?? []).slice(0, PROJECT_HOME_LIMITS.areaPaths), folder: folder ? { name: folder.name, title: folder.title } : null })
+    steps.push({ name: area.name, answer, paths: (area.paths ?? []).slice(0, PROJECT_HOME_LIMITS.areaPaths), folder: folder ? { name: folder.name, title: folder.title } : null, listed: answer === 'replaced' && folder !== null && facts.features.some((f) => f.parentId === folder.id) })
   }
   return { steps, undecided: areas.filter((a) => a.answer === 'unknown').map((a) => a.name) }
 }
@@ -161,6 +177,11 @@ async function readFacts(tx: OrgTx, projectId: string, areas: readonly ProductAr
         select state from spec_workflow_runs
         where org_id = ${tx.orgId} and project_id = ${projectId} and workflow = 'reverse_engineering' and state ->> 'step' = 'done'`
     : []
+  const parity = some('replaced')
+    ? await tx.named('specs.area_steps.parity')<AreaFacts['parity'][number]>`
+        select old_project_id is not distinct from project_id as here, old_feature_id as "folderId", old_feature_title as folder from parity_plans
+        where org_id = ${tx.orgId} and project_id = ${projectId}`
+    : []
   const run = runs[0] ? ReverseEngineeringState.safeParse(runs[0].state) : null
   return {
     features,
@@ -168,6 +189,7 @@ async function readFacts(tx: OrgTx, projectId: string, areas: readonly ProductAr
     specTitles: specs.map((r) => r.title),
     designs: new Set(designs.map((r) => r.name)),
     analysed: run?.success ? (run.data.scope?.areas ?? []).map((a) => a.name) : [],
+    parity,
   }
 }
 

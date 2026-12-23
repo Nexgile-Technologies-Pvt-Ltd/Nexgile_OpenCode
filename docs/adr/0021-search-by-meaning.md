@@ -61,10 +61,10 @@ Accepted as recommended, on 22 December 2026, with these rules for the extension
 ## Consequences
 
 - platform-api's image grows by the model (313 MB), its vocabulary (33 MB) and the runtime (46 MB).
-- A server that computes vectors needs about 700 MB more memory for each process of the model, and there are two: one for passages, and one for questions, which would otherwise wait for the passage being computed (LNG-1.2; the table above has the model alone).
+- A server that computes vectors needs up to 950 MB more memory for each process of the model, and there are two: one for passages, and one for questions, which would otherwise wait for the passage being computed (LNG-1.2; the table above has the model alone).
 - Restoring a dump needs a server with pgvector, once the source has it.
 - A new model means new vectors for every passage. The table keeps the model's name with each vector, so the new ones are filled in beside the old ones.
-- The similarity of a right passage was 0.81 or more, that of the best passage for a question without an answer 0.79 in the middle and up to 0.87: a least similarity removes most nonsense, not all of it.
+- The similarity of a right passage was 0.81 or more, that of the best passage for a question without an answer 0.79 in the middle and up to 0.87: a least similarity removes most nonsense, not all of it. The search uses 0.81 (LNG-1.3), and an agent is told to read a passage found by meaning alone before it uses it.
 
 ## Issues this unblocks
 

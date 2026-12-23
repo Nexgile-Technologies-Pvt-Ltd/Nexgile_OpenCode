@@ -4,16 +4,18 @@
  * chunks are replaced in one transaction, so search finds the words within seconds and the file stays `ready`.
  *
  * - A file that is being converted already gets them there (`ingest.ts` `storeConversion`): this job leaves it alone.
- * - A file that cannot be converted any more keeps its text; the description waits for the next conversion. A converter
+ * - A file that cannot be converted any more, or whose secrets would refuse it now (DRD-9), keeps its text; the description waits for the next conversion. A converter
  *   that does not answer fails the attempt, and PLT-02 tries it again.
  */
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { ExtractError } from '../extractor.ts'
-import { readAll, storeConversion, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { hideInFile, SecretsRefused } from '../hide-secrets.ts'
+import { LARGE_FILE_BYTES, readAll, storeConversion, type ConversionPlaces, type IngestDeps } from '../ingest.ts'
+import { readAgain, storedLimit } from '../long-files.ts'
 import { INGEST_MAX_ATTEMPTS, PICTURES_JOB } from '../queue.ts'
 import { pictureFile } from './store.ts'
 
-export interface PicturesDeps extends Pick<IngestDeps, 'extractor'> {
+export interface PicturesDeps extends Pick<IngestDeps, 'extractor' | 'scans' | 'long'> {
   objects: Pick<IngestDeps['objects'], 'read'>
   config: Pick<IngestDeps['config'], 'fileMaxBytes'>
 }
@@ -33,33 +35,34 @@ export function createPicturesHandler(deps: PicturesDeps | (() => PicturesDeps),
       async (tx) => {
         const now = await pictureFile(tx, fileId)
         if (now?.status !== 'ready' || now.pictures.length === 0) return null
-        const rows = await tx.named('knowledge.pictures.object')<{ objectId: string | null }>`
-          select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and version = ${now.version}`
-        return rows[0]?.objectId ? { ...now, objectId: rows[0].objectId } : null
+        const rows = await tx.named('knowledge.pictures.object')<{ objectId: string | null; sizeBytes: number }>`
+          select object_id as "objectId", size_bytes::float8 as "sizeBytes" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and version = ${now.version}`
+        return rows[0]?.objectId ? { ...now, objectId: rows[0].objectId, sizeBytes: rows[0].sizeBytes } : null
       },
-      { name: 'knowledge.pictures.load' },
+      { name: 'knowledge.pictures.load', files: 'platform' },
     )
     if (!file) return 'skipped'
-    const release = await places.take()
+    const release = await places.take({ large: file.sizeBytes > LARGE_FILE_BYTES })
     try {
-      const bytes = await readAll(await d.objects.read(orgId, file.objectId), d.config.fileMaxBytes)
-      const read = await d.extractor.extract(bytes, file.contentType, { signal: ctx.signal })
+      const bytes = await readAll(await d.objects.read(orgId, file.objectId), storedLimit(d), file.sizeBytes)
+      const own = hideInFile(await readAgain(d, orgId, bytes, file.contentType, ctx.signal))
+      if (own.refuse) throw new SecretsRefused(own.refuse)
       const stored = await ctx.db.withOrg(
         orgId,
         async (tx) => {
           const now = await pictureFile(tx, fileId, { lock: true })
           // deleted, a new version, or on its way through another conversion
           if (now?.status !== 'ready' || now.version !== file.version || now.pictures.length === 0) return null
-          return storeConversion(tx, { fileId, version: file.version, projectId: now.projectId }, read)
+          return storeConversion(tx, { fileId, version: file.version, projectId: now.projectId, contentType: now.contentType }, { ...own.read, hidden: own.hidden }, d.scans)
         },
-        { name: 'knowledge.pictures.apply' },
+        { name: 'knowledge.pictures.apply', files: 'platform' },
       )
       if (!stored) return 'skipped'
       ctx.log.info('Descriptions of pictures are in the text of a knowledge file', { event: 'knowledge.pictures_stored', file_id: fileId, version: file.version, described: stored.described, chunks: stored.chunks })
       return 'stored'
     } catch (err) {
-      if (!(err instanceof ExtractError)) throw err
-      ctx.log.warn('A knowledge file could not be read again for its pictures and keeps its text', { event: 'knowledge.pictures_kept', file_id: fileId, version: file.version, reason: err.reason })
+      if (!(err instanceof ExtractError || err instanceof SecretsRefused)) throw err
+      ctx.log.warn('A knowledge file could not be read again for its pictures and keeps its text', { event: 'knowledge.pictures_kept', file_id: fileId, version: file.version, reason: err instanceof SecretsRefused ? 'refused' : err.reason })
       return 'kept'
     } finally {
       release()

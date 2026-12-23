@@ -23,6 +23,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
+import { placeOfConnection, tokensPageOf } from './bitbucket/place.ts'
 import { GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from './github/client.ts'
 import { completeLink, isLinkCallback } from './github/identity-link.ts'
 import { completeInstall, startInstall } from './github/install.ts'
@@ -61,6 +62,9 @@ export function connectionJson(c: CredentialRow) {
     label: c.label,
     scopes: c.scopes,
     canPush: c.canPush,
+    signIn: c.signIn,
+    tenant: c.tenant,
+    clientId: c.clientId,
     credentialState: c.state,
     tokenExpiresAt: c.tokenExpiresAt ? iso(c.tokenExpiresAt) : null,
     validatedAt: iso(c.validatedAt),
@@ -172,6 +176,9 @@ export function uninstallUrl(webUrl: string, i: InstallationRow): string {
 
 /** Where the token of a connection is revoked on its host (detaching here does not revoke it). */
 export function tokenSettingsUrl(i: InstallationRow, c: CredentialRow): string {
+  // Azure DevOps: a person's own tokens, or the organisation's users, where the service principal is one
+  if (i.provider === 'azure_devops') return c.signIn === 'token' ? `${c.baseUrl}/_usersSettings/tokens` : `${c.baseUrl}/_settings/users`
+  if (i.provider === 'bitbucket') return tokensPageOf(placeOfConnection({ baseUrl: c.baseUrl, host: c.host, ...i }))
   if (i.provider !== 'gitlab') return c.baseUrl
   const ns = i.accountLogin.split('/').map(encodeURIComponent).join('/')
   return i.accountType === 'group' ? `${c.baseUrl}/groups/${ns}/-/settings/access_tokens` : `${c.baseUrl}/${ns}/-/settings/access_tokens`
@@ -322,7 +329,8 @@ export function gitHandlers(deps: AppDeps): {
       audit: null,
       async handle(ctx, { params, query }) {
         const repo = await deps.db.withOrg(params.orgId, (tx) => getRepository(tx, params.repositoryId), { name: 'git.branches.repository' })
-        if (!repo || repo.removedAt) throw new ApiError('not_found')
+        // an imported database is seen through its project only (DBR-1.2)
+        if (!repo || repo.removedAt || repo.provider === 'import') throw new ApiError('not_found')
         const now = deps.now()
         let entry = git.branchCache.get(repo.id)
         if (repo.provider !== 'github' && (!entry || now - entry.at >= BRANCH_CACHE_MS)) {

@@ -28,6 +28,10 @@ export const MiB = 1024 * 1024
 export interface KnowledgeConfig {
   /** KNOWLEDGE_FILE_MAX_BYTES: one file (each version); the `knowledge` object class takes this as its limit. */
   fileMaxBytes: number
+  /** KNOWLEDGE_LARGE_FILE_MAX_BYTES: a PDF and a Word file (.docx), when it is more (DRD-12). */
+  largeFileMaxBytes: number
+  /** KNOWLEDGE_LARGE_FILE_MAX_CHARS: Markdown kept of a file that is read part by part; the parts after it are left out. */
+  largeFileMaxChars: number
   /** KNOWLEDGE_PROJECT_MAX_FILES: files of one project (and organisation files of one organisation). */
   projectMaxFiles: number
   /** KNOWLEDGE_ORG_MAX_BYTES: bytes of every knowledge version of an organisation. */
@@ -40,7 +44,7 @@ export interface KnowledgeConfig {
   versionsKept: number
   /** KNOWLEDGE_EXTRACT_TIMEOUT_MS: the converter is killed after this (`failed`, `timeout`). */
   extractTimeoutMs: number
-  /** KNOWLEDGE_EXTRACT_MAX_CHARS: Markdown read from the converter; more is `failed`, `too_large`. */
+  /** KNOWLEDGE_EXTRACT_MAX_CHARS: Markdown read from the converter, or of one part of a long file; more is `failed`, `too_large`. */
   extractMaxChars: number
   /** KNOWLEDGE_EXTRACT_MAX_RSS_MB: the converter is killed above this resident memory (`too_large`). */
   extractMaxRssMb: number
@@ -52,6 +56,8 @@ export interface KnowledgeConfig {
   ocrLanguageDir: string | null
   /** KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: a scanned page that takes longer is not read. */
   ocrPageTimeoutMs: number
+  /** KNOWLEDGE_OCR_MAX_PAGES: scanned pages of one file that are read; the ones after them are not. */
+  ocrMaxPages: number
   extractMode: KnowledgeExtractMode
   /** KNOWLEDGE_EXTRACT_URL: the extract service (`service` mode). */
   extractUrl: string | null
@@ -76,6 +82,8 @@ export interface KnowledgeConfig {
 
 export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   fileMaxBytes: 50 * MiB,
+  largeFileMaxBytes: 200 * MiB,
+  largeFileMaxChars: 10_000_000,
   projectMaxFiles: 1000,
   orgMaxBytes: 5 * 1024 * MiB,
   sourceMaxFiles: 50_000,
@@ -88,6 +96,7 @@ export const DEFAULT_KNOWLEDGE_CONFIG: KnowledgeConfig = {
   ocrLanguages: BUILT_IN_LANGUAGES,
   ocrLanguageDir: null,
   ocrPageTimeoutMs: 30_000,
+  ocrMaxPages: 300,
   extractMode: 'process',
   extractUrl: null,
   extractToken: null,
@@ -112,6 +121,8 @@ const int = (min: number, max: number) =>
 /** The variables, as fields of config.ts's environment schema. */
 export const KNOWLEDGE_ENV = {
   KNOWLEDGE_FILE_MAX_BYTES: int(1, MAX_FILE_BYTES).default(DEFAULT_KNOWLEDGE_CONFIG.fileMaxBytes),
+  KNOWLEDGE_LARGE_FILE_MAX_BYTES: int(1, MAX_FILE_BYTES).default(DEFAULT_KNOWLEDGE_CONFIG.largeFileMaxBytes),
+  KNOWLEDGE_LARGE_FILE_MAX_CHARS: int(1000, 100_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.largeFileMaxChars),
   KNOWLEDGE_PROJECT_MAX_FILES: int(1, 1_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.projectMaxFiles),
   KNOWLEDGE_ORG_MAX_BYTES: int(1, Number.MAX_SAFE_INTEGER).default(DEFAULT_KNOWLEDGE_CONFIG.orgMaxBytes),
   KNOWLEDGE_SOURCE_MAX_FILES: int(1, 1_000_000).default(DEFAULT_KNOWLEDGE_CONFIG.sourceMaxFiles),
@@ -128,6 +139,7 @@ export const KNOWLEDGE_ENV = {
     .default([...DEFAULT_KNOWLEDGE_CONFIG.ocrLanguages]),
   KNOWLEDGE_OCR_LANGUAGE_DIR: z.string().max(1024).optional(),
   KNOWLEDGE_OCR_PAGE_TIMEOUT_MS: int(1000, 600_000).default(DEFAULT_KNOWLEDGE_CONFIG.ocrPageTimeoutMs),
+  KNOWLEDGE_OCR_MAX_PAGES: int(1, 10_000).default(DEFAULT_KNOWLEDGE_CONFIG.ocrMaxPages),
   KNOWLEDGE_EXTRACT_MODE: z.enum(KNOWLEDGE_EXTRACT_MODES).optional(),
   KNOWLEDGE_EXTRACT_URL: z.string().max(2048).optional(),
   KNOWLEDGE_EXTRACT_TOKEN: z.string().max(512).optional(),
@@ -178,6 +190,8 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
   if (modelDir && mode === 'process' && !hasModelFiles(modelDir)) problems.push('KNOWLEDGE_EMBED_MODEL_DIR: the folder does not hold the embedding model; bring it with `bun run models:fetch <folder>`, or leave the variable out to search by words only')
   return {
     fileMaxBytes: e.KNOWLEDGE_FILE_MAX_BYTES,
+    largeFileMaxBytes: e.KNOWLEDGE_LARGE_FILE_MAX_BYTES,
+    largeFileMaxChars: e.KNOWLEDGE_LARGE_FILE_MAX_CHARS,
     projectMaxFiles: e.KNOWLEDGE_PROJECT_MAX_FILES,
     orgMaxBytes: e.KNOWLEDGE_ORG_MAX_BYTES,
     sourceMaxFiles: e.KNOWLEDGE_SOURCE_MAX_FILES,
@@ -190,6 +204,7 @@ export function knowledgeConfigOf(e: KnowledgeEnv, env: string, problems: string
     ocrLanguages: e.KNOWLEDGE_OCR_LANGUAGES,
     ocrLanguageDir: languageDir,
     ocrPageTimeoutMs: e.KNOWLEDGE_OCR_PAGE_TIMEOUT_MS,
+    ocrMaxPages: e.KNOWLEDGE_OCR_MAX_PAGES,
     extractMode: mode,
     extractUrl: url,
     extractToken: token,

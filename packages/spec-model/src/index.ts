@@ -87,18 +87,25 @@ export {
   type SourceAnchor,
   type SourceAnchorKind,
 } from './source-anchors.ts';
+export { noSourceMessage, requirementPlacesOf, requirementsAmong, SPEC_NO_SOURCE, withoutSource, type RequirementPlaces } from './source-coverage.ts';
 export {
   SOURCE_QUOTE_MAX_CHARS,
   SOURCE_QUOTE_MIN_SIGNS,
   findQuote,
   quoteIndex,
+  quoteKey,
   quoteProblem,
+  textKey,
   type FoundQuote,
+  type QuotePlace,
   type QuoteIndex,
   type QuotePassage,
   type QuoteProblem,
 } from './quote-find.ts';
-export { quotePieces, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
+export { documentPassages, sectionsOf, type MarkdownSection } from './markdown-sections.ts';
+export { chaptersOf, chaptersRead, firstLineOf, mergeRanges, outlineOf, upperOutline, type ChaptersRead, type OutlineEntry, type OutlinePart } from './outline.ts';
+export { quotePieces, sentencePieces, textBlocks, wholeSentences, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
+export { samePassages, sentenceKey, sentencesTouched, type Passage } from './open-points.ts';
 export {
   BUGFIX_SECTIONS,
   BUGFIX_PROMPT_GUIDE,
@@ -167,6 +174,7 @@ export {
   selectRunnableTasks,
   taskNodeId,
   taskLabel,
+  plainTaskMetaLines,
   type SpecTaskStatus,
   type SpecTask,
   type ParsedTasksMd,
@@ -206,6 +214,7 @@ export {
   specAgentCitations,
   specAgentSourceCitations,
   SPEC_AGENT_SOURCES_MAX,
+  parseSpecAgentAssumptions,
   parseSpecAgentGuesses,
   specAgentRuleChanges,
   SPEC_AGENT_GUESSES_MAX,
@@ -213,6 +222,8 @@ export {
   SPEC_AGENT_GUESS_TEXT_MAX_CHARS,
   SPEC_AGENT_GUESSES_LANGUAGE,
   parseSpecAgentNamedSources,
+  parseSpecAgentOpenPoints,
+  withOpenPointKeys,
   SPEC_AGENT_NAMED_SOURCES_LANGUAGE,
   SPEC_AGENT_NAMED_SOURCES_MAX,
   explainSpecAgentDocumentReply,
@@ -221,7 +232,10 @@ export {
   specAgentJobSourceSlug,
   escapeUntrustedData,
   escapeSkillTagText,
+  KNOWLEDGE_VALIDITY_RULES,
   knowledgeOriginLine,
+  knowledgeStateLine,
+  validityWords,
   untrustedAttr,
   specAgentRuleActionOf,
   SPEC_AGENT_WRITING_RULES_MAX_CHARS,
@@ -236,7 +250,9 @@ export {
   type SpecAgentSteeringTarget,
   type SpecAgentTarget,
   type SpecAgentDocument,
+  type SpecAgentFileState,
   type SpecAgentKnowledgeOrigin,
+  type SpecAgentWithdrawn,
   type SpecAgentKnowledgeSnippet,
   type SpecAgentCodeSnippet,
   type SpecAgentSelection,
@@ -254,6 +270,7 @@ export {
   type SpecAgentJobRequest,
   type SpecAgentJobError,
   type SpecAgentJobResult,
+  LONG_KNOWLEDGE_FILE_RULES,
 } from './agent-jobs.ts';
 export {
   ANALYZE_JOB_CATEGORIES,
@@ -269,7 +286,9 @@ export {
   buildCheckAgainstCodePrompt,
   parseCheckAgainstCodeReply,
   applyCriterionRewrites,
+  type AnalyzeJobCategory,
   type AnalyzeJobFinding,
+  type AnalyzeJobFrame,
   type AnalyzeRewriteDropped,
   type CheckItem,
 } from './agent-jobs-checks.ts';

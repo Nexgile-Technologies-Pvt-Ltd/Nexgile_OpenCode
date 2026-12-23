@@ -50,6 +50,10 @@
  * the file by id and carries the project's Review design; the agent reads the standards and the design and leaves two
  * comments, each quoting the rule broken, as the automation, and none on the rule kept; the same violation again is not
  * written; a file deleted since is named as missing; the editor's change of the file is checked; the kill switch.
+ * RPO-8: the Recommended automation Document new code: the agent reads the folders of new code, its propose_document
+ * waits for a person (a design whose links lead nowhere is refused first), the approved call makes the system design as
+ * the run-as person with the text as suggestions, and accepting them takes the folder off the list; rejected, a name
+ * taken meanwhile, a role lost meanwhile and the kill switch `specs.new_code`.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -57,9 +61,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import type { NewCode } from '@nexgile/platform-client'
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
+import { newCodeFolder } from '../../../test/helpers/new-code.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
@@ -70,6 +77,7 @@ import type { AgentChatEnv } from '../../specs/agent-chat/service.ts'
 import { agentChatTurns, agentChatTurnsIdle } from '../../specs/agent-chat/turns.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../specs/collab/index.ts'
 import { changeFlag } from '../../flags/store.ts'
+import { rebuildDocumentLinks } from '../../specs/design-docs/store.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { createNote } from '../../knowledge/files.ts'
 import { createDocumentIndexHandler } from '../../knowledge/documents.ts'
@@ -605,10 +613,13 @@ describe('a run', () => {
     expect((await runRow(run.runId)).status).toBe('succeeded')
   })
 
-  test("the chat's proposal tools (AGT-2.2) are never an automation's: 400 at save, not listed in a run, a call refused with why and nothing proposed", async () => {
+  test("the chat's proposal tools (AGT-2.2) are never an automation's: 400 at save (RPO-8: propose_document as Allow only), not listed in a run, a call refused with why and nothing proposed", async () => {
     const p = await project()
     const res = await save(p.id, { action: agentPrompt({ propose_document: 'allow' }) })
     expect([res.status, res.body.error?.code, ((res.body.error?.details ?? []) as Array<{ path: string }>).map((i) => i.path)]).toEqual([400, 'validation_failed', ['body.action.tools.propose_document']])
+    expect(res.body.error.details[0].message).toBe('must be confirm or deny: a person approves each call of this tool')
+    const other = await save(p.id, { action: agentPrompt({ propose_rename: 'confirm' }) })
+    expect([other.status, other.body.error?.details?.[0]]).toEqual([400, { path: 'body.action.tools.propose_rename', message: 'is not a tool of the project agent' }])
     const a = await automation(p.id, { name: 'All writes', action: agentPrompt({ suggest_spec_change: 'allow', comment_on_document: 'allow', add_comment: 'allow' }) })
     const run = await started((await runNow(a.id)).id)
     const [question] = await messagesOf(run.chatId)
@@ -629,8 +640,9 @@ describe('a run', () => {
       expect(((await w.t.admin`select questions from spec_agent_chat_messages where id = ${run.messageId}`) as Array<{ questions: unknown }>)[0]!.questions).toBeNull()
       const refused = await tool(c, 'propose_document', { type: 'note', name: 'From an automation', summary: 'Should not exist', markdown: '# Hi' })
       expect(codeOf(refused)).toBe('forbidden')
-      expect(messageOf(refused)).toBe("propose_document makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed.")
-      expect(codeOf(await tool(c, 'propose_rename', { target: { type: 'document', id: p.designId }, name: 'Renamed', summary: 'No' }))).toBe('forbidden')
+      expect(messageOf(refused)).toBe('The automation "All writes" does not allow propose_document (its tool settings say Deny). Do not call it; say in your answer what you would have done.')
+      const rename = await tool(c, 'propose_rename', { target: { type: 'document', id: p.designId }, name: 'Renamed', summary: 'No' })
+      expect([codeOf(rename), messageOf(rename)]).toEqual(['forbidden', "propose_rename makes a proposal for the person reading the chat to apply, and nobody reads an automation's chat. Do not call it; say in your answer what you would have proposed."])
     })
     const [answer] = (await w.t.admin`select proposals from spec_agent_chat_messages where id = ${run.messageId}`) as Array<{ proposals: unknown[] }>
     expect(answer!.proposals).toEqual([])
@@ -711,23 +723,24 @@ describe('a run', () => {
 
 // ── what the chat is about ──────────────────────────────────────────────────
 
-describe('Detect code drift (SYNC-1.2)', () => {
-  /** A repository of A connected to the project (the first, so its documents resolve against it). */
-  async function connectRepository(projectId: string): Promise<{ id: string; fullName: string }> {
-    const k = (Date.now() % 1_000_000) * 100 + ++keys
-    const inst = Bun.randomUUIDv7()
-    const id = Bun.randomUUIDv7()
-    const fullName = `drift-${k}/greeting-api`
-    await w.t.admin`
-      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
-      values (${inst}, ${A}, 'github', ${String(71_000_000 + k)}, ${`drift-${k}`}, 'organization', 'selected', now(), now())`
-    await w.t.admin`
-      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
-      values (${id}, ${A}, ${inst}, 'github', ${String(72_000_000 + k)}, ${fullName}, 'main', true, ${`http://127.0.0.1:4110/${fullName}`}, ${`http://127.0.0.1:4110/${fullName}.git`}, now())`
-    await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${id}, now())`
-    return { id, fullName }
-  }
+/** A repository of A connected to the project (the first, so its documents resolve against it). */
+async function connectRepository(projectId: string): Promise<{ id: string; fullName: string; connectionId: string }> {
+  const k = (Date.now() % 1_000_000) * 100 + ++keys
+  const inst = Bun.randomUUIDv7()
+  const id = Bun.randomUUIDv7()
+  const fullName = `drift-${k}/greeting-api`
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+    values (${inst}, ${A}, 'github', ${String(71_000_000 + k)}, ${`drift-${k}`}, 'organization', 'selected', now(), now())`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+    values (${id}, ${A}, ${inst}, 'github', ${String(72_000_000 + k)}, ${fullName}, 'main', true, ${`http://127.0.0.1:4110/${fullName}`}, ${`http://127.0.0.1:4110/${fullName}.git`}, now())`
+  const connectionId = Bun.randomUUIDv7()
+  await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, created_at) values (${connectionId}, ${A}, ${projectId}, ${id}, now())`
+  return { id, fullName, connectionId }
+}
 
+describe('Detect code drift (SYNC-1.2)', () => {
   test('Add with its first run: a chat of the person who added it, whose first message says it is the first run and carries the skill; the agent lists the designs with code links, comments as the automation (Automation "Detect code drift", runs as that person) and may not suggest a change', async () => {
     const p = await project()
     const repo = await connectRepository(p.id)
@@ -1273,6 +1286,10 @@ describe('pending calls (AUTO-1.2)', () => {
     expect(await suggestionsOf(p.designId)).toEqual([])
     // one call still waits: the run does not go on yet
     expect((await queued(WATCHDOG_JOB, 'runId', run.runId)).filter((j) => j.dedupeKey.includes(':decided:'))).toEqual([])
+    // RPL-9: in a project whose system was switched off nobody decides, also not the person it runs as
+    const turnOn = await switchOff(w.t.admin, A, p.id)
+    for (const who of [P.owner, P.editor]) expect((await approve(run.runId, second!, who)).status).toBe(403)
+    await turnOn()
     const yes = await approve(run.runId, second!, P.owner)
     expect(yes.body.pendingCall).toMatchObject({ status: 'approved', decidedBy: { userId: P.owner.userId } })
     // the comment is the automation's and the run-as person's, whoever approved it
@@ -2660,5 +2677,216 @@ describe('Recommended Architecture standards (SYNC-5)', () => {
       await architectureStandards(true)
     }
     expect((await listOf(P.editor, p.id)).body.items.map((e: { id: string }) => e.id)).toContain(ENTRY)
+  })
+})
+
+describe('Recommended Document new code (RPO-8)', () => {
+  const ENTRY = 'document-new-code'
+  const add = (who: Person, projectId: string) => w.call(who, 'POST', `${org()}/spec-projects/${projectId}/recommended-automations/${ENTRY}/add`, {})
+  const newCode = async (projectId: string) => (await w.call(P.editor, 'GET', `${org()}/spec-projects/${projectId}/new-code`)).body as NewCode
+  const REFUNDS = ['## Overview', '', 'Refunds are paid back to the card (#[[folder:src/refunds]]).', '', '## Components', '', '- The worker: #[[file:src/refunds/worker.ts]]', ''].join('\n')
+  const design = (over: Record<string, unknown> = {}) => ({ type: 'system_design', scope: 'module', title: 'Refunds design', name: 'refunds-design', markdown: REFUNDS, summary: 'A design of the new folder src/refunds', ...over })
+  const designsOf = async (projectId: string) =>
+    (await w.t.admin`
+      select id, name, title, design_scope as scope, markdown,
+        (select a.actor_user_id::text || ' ' || a.source from spec_activity a where a.org_id = d.org_id and a.object_id = d.id::text order by a.at limit 1) as "madeBy"
+      from spec_documents d where project_id = ${projectId} and kind = 'system_design' and deleted_at is null order by created_at`) as Array<Record<string, any>>
+
+  /** A project whose design links code, with two folders of new code, and a third that somebody left out. */
+  async function withNewCode(): Promise<{ p: Project; repo: { fullName: string; connectionId: string } }> {
+    const p = await project()
+    const repo = await connectRepository(p.id)
+    await w.t.admin`
+      insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_path)
+      values (${Bun.randomUUIDv7()}, ${A}, ${p.id}, ${p.designId}, 0, 'code', '../../../src/session.ts', 'src/session.ts')`
+    await w.t.db.withOrg(A, async (tx) => {
+      const at = { projectId: p.id, repositoryId: repo.connectionId }
+      await newCodeFolder(tx, { ...at, folder: 'src/refunds', files: ['src/refunds/index.ts', 'src/refunds/worker.ts'], now: w.clock.now - 9 * 86_400_000 })
+      await newCodeFolder(tx, { ...at, folder: 'src/vouchers', files: ['src/vouchers/index.ts'], now: w.clock.now - 86_400_000 })
+      await newCodeFolder(tx, { ...at, folder: 'src/samples', files: ['src/samples/a.ts'], now: w.clock.now - 86_400_000, leftOut: { by: P.editor.userId, reason: 'Sample data' } })
+    })
+    return { p, repo }
+  }
+
+  /** The entry, added by the editor and run by hand: by the owner, since the editor used most of their 30 runs an hour in the tests above. */
+  async function running(projectId: string, who: Person = P.editor): Promise<{ a: Record<string, any>; run: StartedRun }> {
+    const made = await add(who, projectId)
+    expect(made.status).toBe(201)
+    return { a: made.body.automation, run: await started((await runNow(made.body.automation.id, P.owner)).id) }
+  }
+
+  test('listed for every member; an Editor adds it: off, as them, every Monday, with propose_document as Confirm and no other write; a Commenter and a Viewer may not', async () => {
+    const p = await project()
+    for (const who of [P.viewer, P.commenter, P.editor]) {
+      const listed = await w.call(who, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)
+      expect(listed.body.items.find((e: { id: string }) => e.id === ENTRY)).toMatchObject({ name: 'Document new code', skill: null, trigger: { type: 'schedule', cron: '0 5 * * 1' }, added: [] })
+    }
+    expect([(await add(P.viewer, p.id)).status, (await add(P.commenter, p.id)).status]).toEqual([403, 403])
+    const made = await add(P.editor, p.id)
+    expect(made.status).toBe(201)
+    expect(made.body.automation).toMatchObject({
+      name: 'Document new code',
+      enabled: false,
+      runAs: { userId: P.editor.userId },
+      action: { type: 'agent_prompt', skill: null, tools: { propose_document: 'confirm', suggest_spec_change: 'deny', comment_on_document: 'deny', add_comment: 'deny' } },
+      restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 2 },
+      recommended: { entryId: ENTRY, version: 1 },
+    })
+  })
+
+  test('a run: the agent reads the list, asks for a design, and nothing is made until a person approves it; the document then holds the text as suggestions, and the folder leaves the list once they are accepted', async () => {
+    const { p, repo } = await withNewCode()
+    const { a, run } = await running(p.id)
+    const [question] = await messagesOf(run.chatId)
+    expect(question!.text).toMatch(/wait for a person's approval in this automation[^\n]*: propose_document\./)
+    expect(question!.text).not.toContain('src/refunds')
+
+    await asAgent(run.turn, async (c) => {
+      const names = await toolNames(c)
+      expect(names).toEqual(expect.arrayContaining(['get_code_coverage', 'list_spec_documents', 'read_skill', 'propose_document']))
+      expect(names.filter((n) => n.startsWith('propose_') || n.startsWith('suggest_') || n.includes('comment_on'))).toEqual(['propose_document'])
+      const coverage = await tool(c, 'get_code_coverage', { project: p.key })
+      expect(codeOf(coverage)).toBeNull()
+      // the longest waiting first, and not the one that somebody left out
+      expect(coverage.structuredContent.newCode).toMatchObject({ folders: [{ repository: repo.fullName, folder: 'src/refunds', files: 2 }, { folder: 'src/vouchers', files: 1 }], more: 0 })
+      expect(coverage.content[0]!.text).toContain(`- \`src/refunds\` in ${repo.fullName}: 2 files, since `)
+      expect(coverage.content[0]!.text).not.toContain('src/samples')
+
+      // what the approved call would be refused for is refused now, while the agent can correct it; nothing waits
+      const unread = await tool(c, 'propose_document', design())
+      expect([codeOf(unread), unread.structuredContent.details.skills[0].name]).toEqual(['rules_not_read', 'design-writing-rules'])
+      await readRules(run.messageId)
+      const refusals: Array<[Record<string, unknown>, RegExp]> = [
+        [{ type: 'note', title: 'Refunds', name: undefined, scope: undefined }, /^type: an automation can only ask for a system_design document/],
+        [{ type: 'feature', scope: undefined }, /^type: an automation can only ask for a system_design document/],
+        [{ markdown: '## Overview\n\nSee #[[folder:acme/other//src/refunds]].\n' }, /^markdown: `acme\/other` is no repository connected to this project.*and call propose_document again\. Nothing was asked for yet\.$/s],
+        [{ markdown: '## Overview\n\nThe code is in `src/refunds/worker.ts`.\n' }, /^markdown: the design names code only in code spans.*and call propose_document again\. Nothing was asked for yet\.$/s],
+      ]
+      for (const [over, why] of refusals) {
+        const refused = await tool(c, 'propose_document', design(over))
+        expect(codeOf(refused)).toBe('invalid_input')
+        expect(messageOf(refused)).toMatch(why)
+      }
+    })
+    expect(await callsOf(run.runId)).toEqual([])
+    const [callId] = await waiting(run, [['propose_document', design()]])
+    expect(await designsOf(p.id)).toEqual([])
+    expect((await callsOf(run.runId))[0]).toMatchObject({ tool: 'propose_document', status: 'pending', reason: 'A design of the new folder src/refunds' })
+    // no proposal in the chat either: nobody reads it
+    expect(((await w.t.admin`select proposals from spec_agent_chat_messages where id = ${run.messageId}`) as Array<{ proposals: unknown[] }>)[0]!.proposals).toEqual([])
+    for (const who of [P.viewer, P.commenter]) expect((await approve(run.runId, callId!, who)).status).toBe(403)
+
+    const approved = await approve(run.runId, callId!, P.admin)
+    expect([approved.status, approved.body.pendingCall?.status, approved.body.pendingCall?.result.code]).toEqual([200, 'approved', 'ok'])
+    const [doc, ...others] = await designsOf(p.id)
+    expect(others).toEqual([])
+    // the run-as person's, with the project's starter text only: the agent's text waits as suggestions
+    expect(doc).toMatchObject({ name: 'refunds-design', title: 'Refunds design', scope: 'module', madeBy: `${P.editor.userId} automation` })
+    expect(doc!.markdown).not.toContain('src/refunds')
+    expect(approved.body.pendingCall.result.text).toContain('Created the system design document **Refunds design**: your text waits in it as 2 suggestions for a person to accept: ')
+    expect(approved.body.pendingCall.result.text).toContain(`/specs/${p.key}/design/`)
+    const suggested = await suggestionsOf(doc!.id)
+    expect(suggested.map((s) => [s.source, s.author, s.ref.automationName, s.ref.runId])).toEqual([
+      ['automation', P.editor.userId, 'Document new code', run.runId],
+      ['automation', P.editor.userId, 'Document new code', run.runId],
+    ])
+    expect((await newCode(p.id)).folders.map((f) => f.folder)).toEqual(['src/refunds', 'src/vouchers'])
+
+    // the same approved call is not made twice, and the run goes on with what happened
+    expect((await approve(run.runId, callId!, P.admin)).status).toBe(409)
+    expect(await designsOf(p.id)).toHaveLength(1)
+    await decidedCheck(run.runId)
+    const next = await continued(run.runId)
+    expect((await messagesOf(run.chatId)).find((m) => m.text.includes('were decided'))!.text).toContain('Created the system design document **Refunds design**')
+    finish(next.turn, { done: true, costUsd: 0.01 })
+    await ended(next.messageId)
+    await answerCheck(run.runId)
+    expect((await runRow(run.runId)).status).toBe('succeeded')
+
+    // a later run may not ask for it again
+    const again = await started((await runNow(a.id)).id)
+    await readRules(again.messageId)
+    await asAgent(again.turn, async (c) => {
+      const taken = await tool(c, 'propose_document', design())
+      expect([codeOf(taken), messageOf(taken)]).toEqual(['invalid_input', expect.stringContaining('the project has a document named "refunds-design" already')])
+    })
+    finish(again.turn, { done: true, costUsd: 0.01 })
+    await ended(again.messageId)
+    await answerCheck(again.runId)
+
+    // accepted by a person, the link covers the folder
+    const rows = (await w.t.admin`select id::text as id from spec_suggestions where document_id = ${doc!.id} order by created_at, id`) as Array<{ id: string }>
+    for (const s of rows) expect((await w.call(P.editor, 'POST', `${org()}/suggestions/${s.id}/accept`, {})).status).toBe(200)
+    await until(async () => (await designsOf(p.id))[0]!.markdown as string, (text) => text.includes('src/refunds'), 15_000, 'the accepted text to be stored')
+    await w.t.db.withOrg(A, (tx) => rebuildDocumentLinks(tx, doc!.id))
+    expect((await newCode(p.id)).folders.map((f) => f.folder)).toEqual(['src/vouchers'])
+  })
+
+  test('rejected, nothing is made; a name taken while the call waited fails the approved call, and the agent is told', async () => {
+    const { p } = await withNewCode()
+    const { run } = await running(p.id)
+    const ids = await waiting(run, [
+      ['propose_document', design()],
+      ['propose_document', design({ title: 'Vouchers design', name: 'vouchers-design', markdown: '## Overview\n\n#[[folder:src/vouchers]]\n', summary: 'A design of src/vouchers' })],
+    ])
+    expect((await reject(run.runId, ids[0]!, P.editor, { note: 'This is an experiment' })).status).toBe(200)
+    const taken = await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/documents`, { kind: 'system_design', name: 'vouchers-design', title: 'Vouchers', scope: 'module' })
+    expect(taken.status).toBe(201)
+    const failed = await approve(run.runId, ids[1]!)
+    expect([failed.status, failed.body.pendingCall.status, failed.body.pendingCall.result.code]).toEqual([200, 'failed', 'invalid_input'])
+    expect((await designsOf(p.id)).map((d) => d.title)).toEqual(['Vouchers'])
+    await decidedCheck(run.runId)
+    const next = await continued(run.runId)
+    const told = (await messagesOf(run.chatId)).find((m) => m.text.includes('were decided'))!.text as string
+    expect(told).toContain('This is an experiment')
+    expect(told).toContain('the project has a document named "vouchers-design" already')
+    finish(next.turn, { done: true, costUsd: 0.01 })
+    await ended(next.messageId)
+    await answerCheck(run.runId)
+  })
+
+  test('the run-as person may not create documents any more: the run is not offered the tool; a call that waited fails when it is approved', async () => {
+    const { p } = await withNewCode()
+    const { a, run } = await running(p.id)
+    const [callId] = await waiting(run, [['propose_document', design()]])
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, P.editor.userId, 'commenter'))
+    const failed = await approve(run.runId, callId!, P.owner)
+    expect([failed.status, failed.body.pendingCall.status, failed.body.pendingCall.result.code]).toEqual([200, 'failed', 'forbidden'])
+    expect(await designsOf(p.id)).toEqual([])
+    const later = await started((await runNow(a.id, P.owner)).id)
+    expect((await runRow(later.runId)).permissions.agentTools.propose_document).toBe('deny')
+    expect((await messagesOf(later.chatId))[0]!.text).toMatch(/not allowed in this automation[^\n]*propose_document/)
+    await asAgent(later.turn, async (c) => expect(await toolNames(c)).not.toContain('propose_document'))
+    finish(later.turn, { done: true, costUsd: 0.01 })
+    await ended(later.messageId)
+    await answerCheck(later.runId)
+  })
+
+  test('the kill switch specs.new_code off: not listed or added (404), an added one is skipped feature_disabled, and get_code_coverage names no new code', async () => {
+    const { p } = await withNewCode()
+    const { a, run } = await running(p.id)
+    const set = async (on: boolean) => {
+      await changeFlag(w.t.db, 'specs.new_code', () => (on ? { enabled: true } : { enabled: true, denyOrgs: [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `RPO-8 test: ${on ? 'on' : 'off'}` })
+      await w.deps.flags.refresh()
+    }
+    await set(false)
+    try {
+      const listed = await w.call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/recommended-automations`)
+      expect(listed.body.items.map((e: { id: string }) => e.id)).not.toContain(ENTRY)
+      expect((await add(P.editor, (await project()).id)).status).toBe(404)
+      await asAgent(run.turn, async (c) => {
+        const coverage = await tool(c, 'get_code_coverage', { project: p.key })
+        expect([codeOf(coverage), coverage.structuredContent.newCode]).toEqual([null, undefined])
+        expect(coverage.content[0]!.text).not.toContain('New code')
+      })
+      finish(run.turn, { done: true, costUsd: 0.01 })
+      await ended(run.messageId)
+      await answerCheck(run.runId)
+      const skipped = await runNow(a.id)
+      await act(skipped.id).catch(() => undefined)
+      expect(await runRow(skipped.id)).toMatchObject({ status: 'skipped', skippedReason: 'feature_disabled' })
+    } finally {
+      await set(true)
+    }
   })
 })

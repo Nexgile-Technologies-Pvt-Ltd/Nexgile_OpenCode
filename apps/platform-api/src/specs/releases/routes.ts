@@ -6,7 +6,7 @@
  * Freezing runs in a transaction of its own (freeze.ts), so its routes authorize only; a retried request with the same
  * `Idempotency-Key` gets the first answer, and one without gets 409 (`release_name_taken`, `release_frozen`).
  */
-import { RELEASE_LIMITS, type SPECS_RELEASES_ROUTES } from '@nexgile/platform-client'
+import { CONTROL_EXPORT_MEDIA_TYPES, RELEASE_LIMITS, type SPECS_RELEASES_ROUTES } from '@nexgile/platform-client'
 import type { ReleaseScope } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -15,6 +15,9 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { OrgTx } from '@nexgile/db'
+import { exportForAuditor } from '../controls/auditor-export.ts'
+import { controlsOn } from '../controls/switch.ts'
+import { DEMANDS_FLAG } from '../demands/handlers.ts'
 import { actorOf, OWN_AUDIT, READS, traceProject, WRITES } from '../http.ts'
 import { archiveEnv, zipAnswer } from '../repo-sync/routes.ts'
 import { allowedReleasesActions, releaseResource, releasesProjectResource } from './authz.ts'
@@ -28,7 +31,7 @@ import { createRelease, deleteRelease, listReleases, readRelease, releaseJson, s
 type R = typeof SPECS_RELEASES_ROUTES
 
 /** A freeze reads and locks a whole project: a few in a minute are a person's, more are not. */
-const FREEZES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.freezesPerMinute, windowSeconds: 60 }
+export const FREEZES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.freezesPerMinute, windowSeconds: 60 }
 
 /** A comparison reads two whole projects, and an export writes one. */
 const COMPARES: RateLimitRule = { key: 'user', limit: RELEASE_LIMITS.comparesPerMinute, windowSeconds: 60 }
@@ -44,6 +47,7 @@ export function freezeEnv(deps: AppDeps): FreezeEnv {
     db: deps.db,
     logger: deps.logger,
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
+    controlsOn: (orgId, userId) => deps.flags.isEnabled(DEMANDS_FLAG, { orgId, ...(userId ? { userId } : {}) }) && controlsOn(deps.flags, orgId, userId ?? undefined),
     onVersionWritten: (kind) => deps.metrics.specsVersionsWritten.inc({ kind }),
   }
 }
@@ -212,6 +216,19 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
         const archive = await exportRelease(archiveEnv(deps), params.orgId, actorOf(ctx), params.releaseId)
         traceProject(ctx, archive.projectId)
         return zipAnswer(ctx.responseHeaders, archive)
+      },
+    },
+
+    // SCP-7: what a release holds of a list of controls, also while the controls themselves are turned off
+    'specs.releases.exportControls': {
+      authz: { ...read, transaction: 'authz-only' },
+      rateLimit: EXPORTS,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, query }) {
+        const format = query.format ?? 'docx'
+        const { body, fileName, projectId } = await exportForAuditor({ db: deps.db, events: releasesEnv(deps) }, params.orgId, actorOf(ctx), { releaseId: params.releaseId, listId: params.listId, format })
+        traceProject(ctx, projectId)
+        return { body, fileName, contentType: CONTROL_EXPORT_MEDIA_TYPES[format] }
       },
     },
   }

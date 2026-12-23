@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { CODE_COVERAGE_LIMITS, coveredPercent } from '@nexgile/platform-client'
-import { coverageOf, isCodeFile, leftOutFiles, type CoverageLink } from '../coverage.ts'
+import { coverageOf, isCodeFile, leftOutFiles, leftOutOf, type CoverageLink } from '../coverage.ts'
 import { treeOf } from '../tree-cache.ts'
 
 /** A tree of these paths (blobs of 100 bytes unless a size is given; `commit:` makes a submodule, `link:` a symbolic link). */
@@ -45,6 +45,21 @@ const SHOP = tree([
 ])
 
 describe('coverageOf', () => {
+  test('an older .NET system (CIX-2): pages, their code, settings and projects count, a link to Order.aspx covers it alone', () => {
+    const shop = tree([
+      'Shop.sln', 'Shop.Web/Shop.Web.vbproj', 'Shop.Web/Web.config', 'Shop.Web/Global.asax', 'Shop.Web/Site.Master', 'Shop.Web/Orders/Order.aspx', 'Shop.Web/Orders/Order.aspx.vb',
+      'Shop.Web/Controls/Lines.ascx', 'Shop.Web/Services/Prices.asmx', 'Shop.Web/Services/Orders.svc', 'Shop.Web/Handlers/Invoice.ashx',
+      'Shop.Web/Texts.resx', 'Shop.Web/My Project/Settings.settings', 'Shop.Data/ShopModel.edmx', 'Shop.Data/Shop.Data.csproj', 'Shop.Portal/Details.cshtml', 'Shop.Portal/Old.vbhtml',
+      'Shop.Portal/Returns.razor', 'Shop.Desktop/Packing.xaml', 'Shop.Web/logo.png',
+    ])
+    const n = coverageOf(shop, [link('d1', 'Shop.Web/Orders/Order.aspx')])
+    expect(n.files).toBe(19)
+    expect(n.covered).toBe(1)
+    expect(n.folders.find((f) => f.path === 'Shop.Web/Orders')).toEqual({ path: 'Shop.Web/Orders', depth: 2, files: 2, covered: 1 })
+    expect(n.leftOut.groups).toEqual([{ reason: 'binary', label: null, files: 1 }])
+    expect(coverageOf(shop, [link('d1', 'Shop.Web')]).covered).toBe(12)
+  })
+
   test('a link to a file covers it; a link to a folder covers every file under it, at any depth', () => {
     const n = coverageOf(SHOP, [link('d1', 'src/billing'), link('d2', 'lib/util.ts')])
     // README.md, package.json, src/index.ts, 3 billing, 2 auth, 1 catalog, lib/util.ts: 10 code files
@@ -106,6 +121,12 @@ describe('coverageOf', () => {
     const n = coverageOf(SHOP, [link('d', 'src')])
     expect(n.covered).toBe(7)
     expect(n.uncovered).toEqual(['lib'])
+  })
+
+  test('RPO-11: a link to the whole folder of a submodule covers all files of its repository, not the ones left out', () => {
+    const n = coverageOf(SHOP, [link('d', '')])
+    expect([n.covered, n.files, n.rootFiles.covered, n.uncovered]).toEqual([10, 10, 2, []])
+    expect([...n.documents]).toEqual(['d'])
   })
 
   test("the project's document folders and files, submodules and files over 512 KB are not code", () => {
@@ -206,6 +227,20 @@ describe('what is not counted (CIX-1)', () => {
     expect(n.files + n.leftOut.files).toBe([...MIXED.files.values()].filter((f) => f.type === 'blob' && !f.link).length)
     // a link is no file: what it points at is counted where it is
     expect(isCodeFile('AGENTS.md', MIXED.files.get('AGENTS.md')!)).toBe(false)
+  })
+
+  test('a damaged process counts, is said to be searched as plain text only, and is named under its type (CIX-8)', () => {
+    const t = tree(['p/a.bpmn', 'p/b.bpmn', 'p/c.dmn', 'p/d.bpmn', 'src/app.ts', 'rules/a.xyz', 'docs/specs/shop/old.bpmn'])
+    const code = (path: string) => (path.endsWith('.xyz') ? { verdict: 'unknown_type' as const, label: '.xyz', cause: 'type' as const } : { verdict: 'indexed' as const, label: null, cause: null, ...(/[ab]\.bpmn$|c\.dmn$|old/.test(path) ? { asText: true as const } : {}) })
+    const excluded = { folders: ['docs/specs'], files: new Set<string>(), code }
+    const n = coverageOf(t, [link('d1', 'p')], excluded)
+    expect(n).toMatchObject({ files: 5, covered: 4 })
+    // the project's own document is none of the code, damaged or not
+    expect(n.leftOut).toEqual({ files: 2, groups: [{ reason: 'project_document', label: null, files: 1 }, { reason: 'unknown_type', label: '.xyz', files: 1 }], asText: [{ label: 'BPMN', files: 2 }, { label: 'DMN', files: 1 }] })
+    expect(leftOutFiles(t, { reason: 'as_text', label: 'BPMN' }, excluded)).toEqual({ items: [{ path: 'p/a.bpmn', size: expect.anything() }, { path: 'p/b.bpmn', size: expect.anything() }], files: 2 })
+    expect(leftOutFiles(t, { reason: 'as_text', label: 'COBOL' }, excluded)).toEqual({ items: [], files: 0 })
+    for (const path of ['p/a.bpmn', 'p/d.bpmn']) expect([path, isCodeFile(path, t.files.get(path)!, excluded), leftOutOf(path, t.files.get(path)!, excluded)]).toEqual([path, true, null])
+    expect(leftOutOf('rules/a.xyz', t.files.get('rules/a.xyz')!, excluded)).toEqual({ reason: 'unknown_type', label: '.xyz' })
   })
 
   test('a repository of only .xyz files: no file counted, 40 of unknown type', () => {

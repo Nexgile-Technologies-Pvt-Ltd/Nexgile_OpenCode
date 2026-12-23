@@ -111,11 +111,11 @@ export function policyProblems(routes: readonly RouteLimits[], counted: readonly
         problems.push(`${route.id}: ${bound.text}; its rules: ${rules.length > 0 ? rules.map(describeRule).join(', ') : route.exempt !== undefined ? `none (exempt: ${route.exempt})` : 'none'}`)
       }
     }
-    // Webhooks from GitHub and GitLab (PLT-06): a limit per installation exists, and over it a delivery is answered 202 and dropped.
+    // Webhooks (PLT-06, JSY-2, DSI-5): a limit per installation exists, and over it a delivery is answered as received and dropped.
     if (route.auth === 'webhook' && !exempt(route.id, 'webhook')) {
       const perInstallation = counted.filter((c) => c.route === route.id && c.action === 'webhook_deliveries' && c.key === 'installation')
       if (perInstallation.length === 0) problems.push(`${route.id}: webhooks need a limit per installation; it has none`)
-      for (const c of perInstallation) if (!c.over.startsWith('202')) problems.push(`${route.id}: an over-limit delivery must be answered 202 and dropped, not "${c.over}"`)
+      for (const c of perInstallation) if (!/^20[02] and dropped/.test(c.over)) problems.push(`${route.id}: an over-limit delivery must be answered 202 and dropped, not "${c.over}"`)
     }
   }
   return problems
@@ -178,11 +178,14 @@ describe('rate limit policy (OPS-13 step 2)', () => {
       'audit.export: data exports, per organisation: 5 per day or stricter; its rules: user 10 per 3600 s, org 5 per 3600 s (counted by the handler)',
     ])
     const noWebhookLimit = HAND_COUNTED_LIMITS.filter((c) => c.action !== 'webhook_deliveries')
-    expect(policyProblems(routes, noWebhookLimit, LIMIT_EXEMPTIONS)).toEqual(['webhooks.github: webhooks need a limit per installation; it has none', 'webhooks.gitlab: webhooks need a limit per installation; it has none'])
+    expect(policyProblems(routes, noWebhookLimit, LIMIT_EXEMPTIONS)).toEqual(['webhooks.azure_devops: webhooks need a limit per installation; it has none', 'webhooks.figma: webhooks need a limit per installation; it has none', 'webhooks.github: webhooks need a limit per installation; it has none', 'webhooks.gitlab: webhooks need a limit per installation; it has none', 'webhooks.jira: webhooks need a limit per installation; it has none'])
     const refused = HAND_COUNTED_LIMITS.map((c) => (c.action === 'webhook_deliveries' ? { ...c, over: '429 `rate_limited`' } : c))
     expect(policyProblems(routes, refused, LIMIT_EXEMPTIONS)).toEqual([
+      'webhooks.azure_devops: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
+      'webhooks.figma: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
       'webhooks.github: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
       'webhooks.gitlab: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
+      'webhooks.jira: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
     ])
   })
 

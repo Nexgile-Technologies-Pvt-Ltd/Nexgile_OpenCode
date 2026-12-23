@@ -37,8 +37,18 @@ declare module 'virtual:nexgile-legal-documents' {
   export default legal
 }
 
+/** The guides for a customer's administrators, `docs/specs/connect-*.md`, read and checked by build/guides.ts (SRC-2). */
+declare module 'virtual:nexgile-guides' {
+  const guides: import('./guides/guides').GuidePages
+  export default guides
+}
+
 /** The strings the build keeps out of the shell's locale chunk (build/locale-split.ts); empty in the development server. */
 declare module 'virtual:nexgile-locale-en-app' {
+  const messages: Record<string, string>
+  export default messages
+}
+declare module 'virtual:nexgile-locale-en-specs' {
   const messages: Record<string, string>
   export default messages
 }

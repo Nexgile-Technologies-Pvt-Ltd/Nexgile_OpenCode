@@ -8,8 +8,11 @@
  * `/o/<orgSlug>` (#367, "Web routes"). Anything else is the not-found page.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
+import { i18n } from '@nexgile/shared/i18n'
 import type { FlagKey } from '@nexgile/platform-client'
+import { loadSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
+import { GUEST_INVITE_PATH } from '../guest/paths'
 
 /**
  * The part of the product a page belongs to. Crash reports carry it as the `area` tag (with the
@@ -27,6 +30,10 @@ export type ShellRouteName =
   | 'orgNew'
   | 'oauthDone'
   | 'invite'
+  | 'guestInvite'
+  | 'guestHome'
+  | 'guestDocument'
+  | 'guestChangeRequest'
   | 'account'
   | 'accountTab'
   | 'inbox'
@@ -42,6 +49,7 @@ export type ShellRouteName =
   | 'feedbackForm'
   | 'legal'
   | 'subprocessorList'
+  | 'guide'
   | 'devRunner'
   | 'devRunnerCreation'
 
@@ -80,10 +88,17 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
 }
 
 const AccountLayout = lazy(() => import('../account/AccountLayout'))
+const GuestPages = lazy(() => import('../guest/GuestPages'))
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
+
+/** The Specs area with its strings, which the build keeps out of the shell's (build/locale-split.ts). */
+const SpecsArea = lazy(async () => {
+  const [page] = await Promise.all([import('../specs/routes'), loadSpecsStrings(i18n)])
+  return page
+})
 
 /** The development runner (`/__dev/runner`): in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
@@ -106,6 +121,12 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // The invitation token is in the fragment (#token=…), as PLT-04's acceptUrl builds it
   // Signed out, it keeps the token and offers the sign-in itself (WEB-03 step 9)
   { name: 'invite', pattern: '/invite', page: lazy(() => import('../pages/InvitePage')), signIn: false, area: 'auth' },
+  // SGN-2.2: a guest's invitation (it handles the sign-in itself), and what an organisation shared with a guest
+  { name: 'guestInvite', pattern: GUEST_INVITE_PATH, page: lazy(() => import('../guest/GuestInvitePage')), signIn: false, area: 'auth' },
+  { name: 'guestHome', pattern: '/shared/:orgSlug', page: GuestPages, signIn: true, area: 'specs' },
+  { name: 'guestDocument', pattern: '/shared/:orgSlug/:documentId', page: GuestPages, signIn: true, area: 'specs' },
+  // SCP-3: a change request a guest is to decide
+  { name: 'guestChangeRequest', pattern: '/shared/:orgSlug/changes/:requestId', page: GuestPages, signIn: true, area: 'specs' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
   { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
   { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },
@@ -124,7 +145,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
   { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
   // SPC-16's Specs area: the rest of the address is the area's own (specs/routes.tsx)
-  { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: lazy(() => import('../specs/routes')), signIn: true, area: 'specs', flag: 'specs.enabled' },
+  { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: SpecsArea, signIn: true, area: 'specs', flag: 'specs.enabled' },
   // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
   { name: 'oauthError', pattern: '/oauth/error', page: lazy(() => import('../oauth/OAuthErrorPage')), signIn: false, area: 'auth' },
@@ -134,5 +155,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'legal', pattern: '/legal/:document', page: lazy(() => import('../legal/LegalPage')), signIn: false, area: 'shell' },
   // OPS-14: the links of the subprocessor-change list's emails (#t=…): work signed out, change nothing until pressed
   { name: 'subprocessorList', pattern: '/legal/subprocessors/:action', page: lazy(() => import('../legal/SubprocessorListPage')), signIn: false, area: 'shell' },
+  // SRC-2: the guides a person sends to their IT (docs/specs/connect-*.md), without signing in
+  { name: 'guide', pattern: '/guides/:guide', page: lazy(() => import('../guides/GuidePage')), signIn: false, area: 'specs' },
   ...DEV_ROUTES,
 ]

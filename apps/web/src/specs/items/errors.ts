@@ -1,9 +1,9 @@
 /**
  * The words for a failed work item call (SPC-10 step 7): the codes of step 6 (`specs.workItems.errors.*`, the keys
  * `ERROR_CODES` of `@nexgile/platform-client` names), the `conflict` reason `has_children` with the open sub-tasks,
- * a refused task-owned field, and SPC-16's sentences for everything else (`specsProblem`).
+ * a refused task-owned field, a field that the item's ticket in Jira sets (JSY-2), and SPC-16's sentences for everything else (`specsProblem`).
  */
-import { codeOf, reasonOf, statusOf } from '../../shell/errors'
+import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const WORK_ITEM_CODE_KEYS: Readonly<Record<string, string>> = {
@@ -31,6 +31,15 @@ function detailArray(error: unknown, key: string): string[] {
 
 export function workItemProblem(error: unknown): WorkItemProblem {
   const code = codeOf(error)
+  if (code === 'dependency_cycle') {
+    // SGN-5: the circle goes through requests to other projects, whose names say where
+    const projects = detailArray(error, 'projects')
+    if (projects.length > 0) return { key: 'specs.projectRequests.errors.circle', values: { projects: projects.join(', ') } }
+  }
+  if (code === 'set_in_tracker') {
+    const key = detailString(error, 'key')
+    return key ? { key: 'specs.workItems.ticket.setInJira', values: { key } } : { key: 'specs.workItems.errors.setInJira' }
+  }
   if (code && Object.hasOwn(WORK_ITEM_CODE_KEYS, code)) return { key: WORK_ITEM_CODE_KEYS[code]!, ...(code === 'version_conflict' ? { conflict: true } : {}) }
   if ((code === 'conflict' || statusOf(error) === 409) && reasonOf(error) === 'has_children') {
     const children = detailArray(error, 'children')

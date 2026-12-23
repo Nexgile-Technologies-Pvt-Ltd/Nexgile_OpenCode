@@ -1,0 +1,268 @@
+/**
+ * IMP-2: holding how the code behaves today with tests, before a spec changes it (docs/specs/hold-behavior.md): the values
+ * on both sides of each limit a rule names, and the text of the work item that asks for the tests.
+ *
+ * - **Limits** (`limitsOfRule`): the numbers that a word of comparison stands next to ("at most 10", "100 EUR or more",
+ *   "between 1 and 5"); in a rule without such a word every number. Ids, dates, times and versions are none. The step to
+ *   the values beside a limit is one of its last decimal place, for an amount of money one of the currency's smallest coin.
+ * - **The text** (`holdItem`) is the same for the same rules. Rules and paths are data: each is on one line, in a quote or
+ *   in code marks, so none of them can pass for a part of the instructions.
+ *
+ * Pure and browser-safe.
+ */
+
+export interface RuleLimit {
+  /** The words of the rule it was read from: `100 EUR or more`. */
+  words: string;
+  /** Below, at and above it, written as the rule writes numbers. */
+  values: [string, string, string];
+}
+
+const MAX_LIMITS = 5;
+const MAX_DIGITS = 18;
+
+/** `1,000.50`, `1.000,50`, `1 000`, `99.90`, `10`. */
+const NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d{1,3}(?:[\u00a0\u202f ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)`;
+/** Not a part of an id, a date, a time, a version or a word (`REQ-SHOP-003`, `2026-12-31`, `10:30`, `1.2.3`, `H2O`). */
+const NUMBERS = new RegExp(String.raw`(?<![\p{L}\p{N}_#]|[\p{L}\p{N}][-./:,])[-−]?${NUMBER}(?![\p{N}_]|[-/:]\d|[.,]\d|st\b|nd\b|rd\b|th\b)`, 'gu');
+
+const CODES = 'AED|ARS|AUD|BRL|CAD|CHF|CLP|CNY|COP|CZK|DKK|EGP|EUR|GBP|HKD|HUF|IDR|ILS|INR|JPY|KRW|MXN|MYR|NGN|NOK|NZD|PHP|PLN|RON|SAR|SEK|SGD|THB|TRY|TWD|UAH|USD|VND|ZAR';
+const MONEY = String.raw`[$€£¥₹₩₺₽₫฿₪₴₦₱]|(?:${CODES})\b|(?:euros?|dollars?|pounds?|rupees?|francs?)\b`;
+/** Currencies without a smaller coin. */
+const WHOLE_MONEY = /[¥₩₫]|\b(?:CLP|IDR|JPY|KRW|VND)\b/i;
+const MONEY_BEFORE = new RegExp(String.raw`(?:${MONEY})\s*$`, 'iu');
+const MONEY_AFTER = new RegExp(String.raw`^\s*(?:${MONEY})`, 'iu');
+
+/** Words before a number that make it a limit; a currency or "of", "is", "a" may stand between. */
+const BEFORE = new RegExp(
+  String.raw`(?:[<>≤≥]=?|=[<>]|\b(?:at least|at most|up to|as (?:many|much|few|little) as|(?:no |not )?(?:more|less|fewer|greater|higher|lower|larger|smaller|longer|shorter|older|younger|later|earlier) than|not (?:exceed|reach)|exceed(?:s|ed|ing)?|reach(?:es|ed)?|over|under|above|below|beyond|between|within|after|before|until|from|limit(?:ed)?|max(?:imum|imal)?|min(?:imum|imal)?|mindestens|höchstens|mehr als|weniger als|über|unter|zwischen|ab|bis)\.?)(?:\s+(?:of|is|to|a|an|the|are|von))*[\s:]*(?:(?:${MONEY})\s*)?$`,
+  'iu',
+);
+/** The second number of a range: `between 1 and 10`, `1 to 10`, `1–10`. */
+const RANGE = new RegExp(String.raw`(?:\s(?:and|to|und|bis)\s+|\s*[-–—]\s*)(?:(?:${MONEY})\s*)?$`, 'iu');
+/** Words after a number, with at most two words of what is counted between: `100 EUR or more`, `5 items at most`. */
+const AFTER = new RegExp(
+  String.raw`^\s*(?:%|(?:${MONEY})|[\p{L}]+)?(?:\s+[\p{L}]+)?\s*(?:\+|\b(?:or|and|oder|und) (?:more|less|fewer|over|under|above|below|higher|lower|longer|shorter|older|younger|later|earlier|mehr|weniger)\b|\bat (?:the )?(?:most|least)\b|\bmax(?:imum)?\b|\bmin(?:imum)?\b)`,
+  'iu',
+);
+
+interface Found {
+  from: number;
+  to: number;
+  number: string;
+  isMoney: boolean;
+  isWhole: boolean;
+  isLimit: boolean;
+}
+
+function numbersIn(text: string): Found[] {
+  const out: Found[] = [];
+  for (const m of text.matchAll(NUMBERS)) {
+    const from = m.index;
+    const to = from + m[0].length;
+    if (m[0].replace(/\D/g, '').length > MAX_DIGITS) continue;
+    const before = text.slice(0, from);
+    const after = text.slice(to);
+    const last = out.at(-1);
+    const coin = MONEY_BEFORE.exec(before)?.[0] ?? MONEY_AFTER.exec(after)?.[0];
+    const inRange = last !== undefined && RANGE.test(text.slice(last.to, from)) && text.slice(last.to, from).length <= 20;
+    if (inRange && !last.isLimit) last.isLimit = true;
+    out.push({ from, to, number: m[0], isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit: inRange || BEFORE.test(before) || AFTER.test(after) });
+  }
+  // "between 1 and 10 EUR": the coin is said once
+  for (const [i, n] of out.entries()) {
+    const next = out[i + 1];
+    if (next?.isMoney && !n.isMoney && RANGE.test(text.slice(n.to, next.from))) Object.assign(n, { isMoney: true, isWhole: next.isWhole });
+  }
+  return out;
+}
+
+/** The value one step below, the value itself and the one above, in the number's own way of writing. */
+function around({ number, isMoney, isWhole }: Found): [string, string, string] {
+  const negative = /^[-−]/.test(number);
+  const digits = number.replace(/^[-−]/, '');
+  const separators = digits.match(/[.,\u00a0\u202f ]/g) ?? [];
+  const last = separators.at(-1);
+  // the last one starts the decimals, unless three digits follow and it can be one between thousands
+  const isDecimal = last !== undefined && (last === '.' || last === ',') && (!/[.,]\d{3}$/.test(digits) || new Set(separators).size > 1) && separators.filter((s) => s === last).length === 1;
+  const thousands = separators.find((s) => !isDecimal || s !== last) ?? '';
+  const [whole = '', written = ''] = isDecimal ? [digits.slice(0, digits.lastIndexOf(last)), digits.slice(digits.lastIndexOf(last) + 1)] : [digits, ''];
+  const places = isMoney && !isWhole && written.length < 2 ? 2 : written.length;
+  const mark = isDecimal ? last : thousands === '.' ? ',' : '.';
+  const value = BigInt(whole.replace(/\D/g, '') + written.padEnd(places, '0')) * (negative ? -1n : 1n);
+  const say = (n: bigint): string => {
+    const all = (n < 0n ? -n : n).toString().padStart(places + 1, '0');
+    const front = all.slice(0, all.length - places);
+    const grouped = thousands ? front.replace(/\B(?=(\d{3})+$)/g, thousands) : front;
+    return `${n < 0n ? '-' : ''}${grouped}${places > 0 ? mark + all.slice(-places) : ''}`;
+  };
+  return [say(value - 1n), say(value), say(value + 1n)];
+}
+
+/** The limits a rule names, in its order, at most five. */
+export function limitsOfRule(rule: string): RuleLimit[] {
+  const text = rule.replace(/\s+/g, ' ').trim();
+  const numbers = numbersIn(text);
+  const limits = numbers.filter((n) => n.isLimit);
+  const out = new Map<string, RuleLimit>();
+  for (const n of limits.length > 0 ? limits : numbers) {
+    const values = around(n);
+    const before = (BEFORE.exec(text.slice(0, n.from))?.[0] ?? MONEY_BEFORE.exec(text.slice(0, n.from))?.[0] ?? '').trimStart();
+    const after = AFTER.exec(text.slice(n.to))?.[0] ?? MONEY_AFTER.exec(text.slice(n.to))?.[0] ?? (/^\s?%|^\s\p{L}+/u.exec(text.slice(n.to))?.[0] ?? '');
+    if (!out.has(values[1])) out.set(values[1], { words: `${before}${n.number}${after}`.trim(), values });
+  }
+  return [...out.values()].slice(0, MAX_LIMITS);
+}
+
+// ── the work item ───────────────────────────────────────────────────────────
+
+/** Lines of code a rule rests on. */
+export interface HeldPlace {
+  repository: string;
+  path: string;
+  from: number;
+  to: number;
+  routine: string | null;
+}
+
+export interface HeldRule {
+  /** `REQ-SHOP-003`; null for a rule without an id. */
+  ref: string | null;
+  text: string;
+  /** The spec changes the rule; else it is a neighbour, which has to stay as it is. */
+  isChanged: boolean;
+  places: readonly HeldPlace[];
+  /** `TC-12`: the case a person carries out, where no automated test is possible. */
+  testCase: string | null;
+}
+
+export interface HoldItemText {
+  title: string;
+  purpose: string;
+  acceptance: string[];
+}
+
+/** Rules of one item, and bytes of its text: more rules make another item of the same module. */
+export const HOLD_ITEM_LIMITS = { rules: 20, bytes: 16_384 } as const;
+const RULE_CHARS = 400;
+const NAME_CHARS = 60;
+const PLACES = 5;
+
+const oneLine = (text: string) => text.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+const cut = (text: string, max: number) => (Array.from(text).length > max ? `${Array.from(text).slice(0, max - 1).join('').trimEnd()}…` : text);
+const code = (text: string) => `\`${oneLine(text).replaceAll('`', "'")}\``;
+const list = (words: readonly string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
+/** How a test names the rule: its id, or the first words of a rule without one. */
+export const nameOfRule = (rule: Pick<HeldRule, 'ref' | 'text'>): string => rule.ref ?? cut(oneLine(rule.text), NAME_CHARS);
+
+const placeOf = (p: HeldPlace) => `${code(p.path)} ${p.from === p.to ? `line ${p.from}` : `lines ${p.from} to ${p.to}`}${p.routine ? ` (${code(p.routine)})` : ''} in ${code(p.repository)}`;
+const valuesOf = (rule: HeldRule) => limitsOfRule(rule.text).map((l) => `${list(l.values)} (${code(l.words)})`);
+
+export interface HoldItemOf<R extends HeldRule = HeldRule> {
+  /** The folder the rules' code is in; null when no code is known for them. */
+  module: string | null;
+  /** The spec's title. */
+  spec: string;
+  rules: readonly R[];
+}
+
+/** The items for the rules of one module, in their order: as many as their number and their text need. */
+export function holdItems<R extends HeldRule>(of: HoldItemOf<R>): Array<HoldItemText & { rules: readonly R[] }> {
+  const { rules } = of;
+  if (rules.length === 0) return [];
+  const text = holdItem(of);
+  const fits = rules.length <= HOLD_ITEM_LIMITS.rules && new TextEncoder().encode(text.purpose).length <= HOLD_ITEM_LIMITS.bytes;
+  if (fits || rules.length === 1) return [{ ...text, rules }];
+  const half = Math.min(HOLD_ITEM_LIMITS.rules, Math.ceil(rules.length / 2));
+  return [...holdItems({ ...of, rules: rules.slice(0, half) }), ...holdItems({ ...of, rules: rules.slice(half) })];
+}
+
+export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
+  const automated = rules.filter((r) => r.testCase === null);
+  const byHand = rules.filter((r) => r.testCase !== null);
+  const names = rules.slice(0, 5).map(nameOfRule);
+  const where = module === null ? 'the code' : module;
+  const title = cut(oneLine(`${automated.length > 0 ? 'Write tests of' : 'Write down'} how ${where} behaves today: ${names.join(', ')}${rules.length > names.length ? ` and ${rules.length - names.length} more` : ''}`), 200);
+
+  const out = [
+    `The spec ${code(spec)} changes rules that no test holds. This item comes first, so that everybody can see afterwards what else changed.`,
+    '',
+    '- Assert what the code does today, also when it looks wrong. What is right is decided elsewhere: write what looks wrong into the pull request.',
+    '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',
+    '- Name each test after its rule, with the id of the rule in the name, so that a reviewer finds the tests of a rule.',
+    '- Test every limit below it, at it and above it.',
+  ];
+  const describe = (rule: HeldRule) => {
+    out.push('', `### ${oneLine(nameOfRule(rule)).replace(/([\\*_[\]<>`#])/g, '\\$1')}`, '', `> ${cut(oneLine(rule.text), RULE_CHARS)}`, '');
+    out.push(rule.isChanged ? '- The spec changes this rule.' : '- The spec does not change this rule: it has to stay as it is.');
+    for (const p of rule.places.slice(0, PLACES)) out.push(`- Code: ${placeOf(p)}`);
+    if (rule.places.length > PLACES) out.push(`- And ${rule.places.length - PLACES} more places.`);
+    if (rule.places.length === 0) out.push('- No code is named for this rule. Find it first, and name it as the source of the rule.');
+    const values = valuesOf(rule);
+    out.push(values.length > 0 ? `- Values to test: ${values.join('; ')}` : '- The rule names no limit. Look for limits in the code, and test both sides of each.');
+    if (rule.testCase) out.push(`- By hand: carry out ${rule.testCase} on the system as it is, and write into it what the system does.`);
+  };
+  if (automated.length > 0) out.push('', '## Rules to hold with automated tests');
+  automated.forEach(describe);
+  if (byHand.length > 0) out.push('', '## Rules to hold by hand');
+  byHand.forEach(describe);
+
+  const acceptance = [
+    ...automated.map((r) => {
+      const at = limitsOfRule(r.text).map((l) => list(l.values));
+      return `A test with ${nameOfRule(r)} in its name holds what the code does today${at.length > 0 ? ` at ${at.join('; ')}` : ''}.`;
+    }),
+    ...byHand.map((r) => `${r.testCase} says what the system does today for ${nameOfRule(r)}.`),
+    ...(automated.length > 0 ? ['Every new test passes on the code as it is, before the change.', 'No file of the product is changed: only tests, and what tests read.'] : []),
+  ];
+  return { title, purpose: out.join('\n'), acceptance };
+}
+
+// ── what looks wrong and stays ──────────────────────────────────────────────
+
+/** IMP-7: something the product does that looks wrong and is kept on purpose. */
+export interface HeldOddity {
+  /** `OP-12`: where the decision is, and who relies on it. */
+  key: string;
+  /** What the product does, in the team's words, or the rule that says it. */
+  what: string;
+  /** Why it stays. */
+  reason: string | null;
+  /** Null lines: the whole file. */
+  places: ReadonlyArray<{ repository: string; path: string; from: number | null; to: number | null }>;
+}
+
+const oddityPlace = (p: HeldOddity['places'][number]) =>
+  p.from === null ? `${code(p.path)} in ${code(p.repository)}` : placeOf({ repository: p.repository, path: p.path, from: p.from, to: p.to ?? p.from, routine: null });
+
+/**
+ * The item that asks for a test of a kept oddity. Who relies on it is not said here, only where it stands: an item can go
+ * to a tracker outside, and the names of customers must not.
+ */
+export function holdOddityItem({ key, what, reason, places }: HeldOddity): HoldItemText {
+  const said = cut(oneLine(what), RULE_CHARS);
+  const values = limitsOfRule(what).map((l) => `${list(l.values)} (${code(l.words)})`);
+  const purpose = [
+    `This looks wrong and stays as it is: somebody relies on it. ${key} has the decision, and says who. A test holds it, so that nobody tidies it up by accident.`,
+    '',
+    `> ${said}`,
+    '',
+    ...(reason ? ['Why it stays:', '', `> ${cut(oneLine(reason), RULE_CHARS)}`, ''] : []),
+    '- Assert what the code does today, exactly: names, order, format and values as they come out, also where they look wrong.',
+    '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',
+    `- Name the test after the decision, with ${key} in the name, so that whoever sees it fail finds out why it is so.`,
+    ...(values.length > 0 ? [`- Values to test: ${values.join('; ')}`] : []),
+    '',
+    ...(places.length > 0 ? ['Where it is:', '', ...places.map((p) => `- Code: ${oddityPlace(p)}`)] : [`No code is named for it. Find it first, and name it in ${key}.`]),
+  ];
+  return {
+    title: cut(oneLine(`Hold ${key} with a test: ${what}`), 200),
+    purpose: purpose.join('\n'),
+    acceptance: [
+      `A test with ${key} in its name holds what the product does today, and fails when that is changed.`,
+      'It passes on the code as it is.',
+      'No file of the product is changed: only tests, and what tests read.',
+    ],
+  };
+}

@@ -1,11 +1,14 @@
 /**
  * The document systems of the local stack (SRC-2.2, #895): what they start with, the commands that change it over HTTP,
  * and that the server runs alone, on 127.0.0.1, without the network. The fakes have their own tests
- * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`).
+ * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`, `fake-jira.test.ts`); the made-up Figma is
+ * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`), and so are the made-up Google
+ * and Notion (`apps/platform-api/src/knowledge/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { createSign } from 'node:crypto'
 import { join } from 'node:path'
-import { DEV_CONFLUENCE, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_NOTION, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -28,14 +31,40 @@ async function wiki(product: 'cloud' | 'datacenter', path: string, token: string
   const answer = await docs.server.ask(`${root}${path}`, { headers: { authorization: `Bearer ${token}` } })
   return { status: answer.status, body: await answer.json() }
 }
+async function jira(product: 'cloud' | 'datacenter', path: string, body?: object, token: string = product === 'cloud' ? DEV_JIRA.cloudToken : DEV_JIRA.dataCenterToken): Promise<{ status: number; body: any }> {
+  const root = product === 'cloud' ? `https://api.atlassian.com/ex/jira/${docs.jira.cloudId}/rest/api/3` : `${docs.jiraDataCenter.address}/rest/api/2`
+  const answer = await docs.server.ask(`${root}${path}`, { headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
+  return { status: answer.status, body: await answer.json() }
+}
+async function figma(path: string, token: string = DEV_FIGMA.token): Promise<{ status: number; body: any }> {
+  const answer = await docs.server.ask(`https://api.figma.com/v1${path}`, { headers: { 'x-figma-token': token } })
+  return { status: answer.status, body: await answer.json() }
+}
+async function drive(path: string, query: Record<string, string>, keyFile: string): Promise<{ status: number; body: any }> {
+  const key = JSON.parse(keyFile)
+  const now = Math.floor(Date.now() / 1000)
+  const text = [{ alg: 'RS256', typ: 'JWT' }, { iss: key.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly', aud: key.token_uri, iat: now, exp: now + 600 }].map(x => Buffer.from(JSON.stringify(x)).toString('base64url')).join('.')
+  const assertion = `${text}.${createSign('sha256').update(text).sign(key.private_key).toString('base64url')}`
+  const signedIn = (await (await docs.server.ask(key.token_uri, { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }) })).json()) as { access_token?: string }
+  const answer = await docs.server.ask(`https://www.googleapis.com/drive/v3${path}?${new URLSearchParams({ supportsAllDrives: 'true', ...query })}`, { headers: { authorization: `Bearer ${signedIn.access_token}` } })
+  return { status: answer.status, body: await answer.json() }
+}
+async function notion(path: string, body?: object, token: string = DEV_NOTION.token): Promise<{ status: number; body: any }> {
+  const answer = await docs.server.ask(`https://api.notion.com/v1${path}`, { headers: { authorization: `Bearer ${token}`, 'notion-version': '2026-03-11', 'content-type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
+  return { status: answer.status, body: await answer.json() }
+}
 const handbook = () => `/sites/${docs.graph.host}:/sites/handbook`
 
 describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'group', 'space', 'page', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
+    // SRC-14: a list and pages beside its libraries, one of them a draft
+    const { id } = (await graph(handbook())).body
+    expect((await graph(`/sites/${id}/lists`)).body.value.map((l: any) => l.name)).toEqual(['Countries'])
+    expect((await graph(`/sites/${id}/pages`)).body.value.map((p: any) => `${p.title}: ${p.publishingState.level}`)).toEqual(['Working from home: published', 'New colleagues: published', 'Summer party: draft'])
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`)).status).toBe(403)
     expect((await graph(`/sites/${docs.graph.host}:/sites/people`, DEV_SHAREPOINT.wide)).status).toBe(200)
     expect((await wiki('cloud', '/api/v2/spaces')).body.results.map((s: any) => s.key)).toEqual(['SHOP'])
@@ -44,6 +73,225 @@ describe('what it starts with', () => {
     // reading only
     const write = await docs.server.ask(`https://api.atlassian.com/ex/confluence/${docs.cloud.cloudId}/wiki/api/v2/pages`, { method: 'POST', headers: { authorization: `Bearer ${DEV_CONFLUENCE.cloudToken}` }, body: '{}' })
     expect(write.status).toBe(401)
+  })
+
+  it('an account that writes in one space, one that writes in all, and an app that writes on one site (SRC-17)', async () => {
+    const { body } = await own('/_dev')
+    expect(body.confluenceCloud.publisher).toMatchObject({ token: DEV_CONFLUENCE_PUBLISHER.cloudToken, space: 'SPECS' })
+    expect(body.sharepoint.publishTo).toBe('https://fabrikam.sharepoint.com/sites/specs/Documents/Approved')
+    const root = `https://api.atlassian.com/ex/confluence/${docs.cloud.cloudId}/wiki/api/v2`
+    const spaces = Object.fromEntries((await wiki('cloud', '/api/v2/spaces', DEV_CONFLUENCE_PUBLISHER.cloudToken)).body.results.map((s: any) => [s.key, s.id]))
+    expect(Object.keys(spaces).sort()).toEqual(['SHOP', 'SPECS'])
+    const make = async (space: string, token: string) => (await docs.server.ask(`${root}/pages`, {
+      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ spaceId: spaces[space], status: 'current', title: `Made with ${token}`, body: { representation: 'storage', value: '<p>x</p>' } }),
+    })).status
+    expect(await make('SPECS', DEV_CONFLUENCE_PUBLISHER.cloudToken)).toBe(200)
+    expect(await make('SHOP', DEV_CONFLUENCE_PUBLISHER.cloudToken)).not.toBe(200)
+    expect(await make('SHOP', DEV_CONFLUENCE_PUBLISHER.wideCloudToken)).toBe(200)
+    expect((await graph(`/sites/${docs.graph.host}:/sites/specs`, DEV_SHAREPOINT.publisher)).body.displayName).toBe('Specs')
+    expect((await graph(handbook(), DEV_SHAREPOINT.publisher)).status).toBe(403)
+  })
+})
+
+describe('Figma', () => {
+  const idOf = (link: string) => new URL(link).searchParams.get('node-id')!.replace('-', ':')
+
+  it('starts with the screens of a shop, each with the link to paste, and with a picture', async () => {
+    const { body } = await own('/_dev')
+    expect(body.figma).toMatchObject({ token: DEV_FIGMA.token, file: 'https://www.figma.com/design/madeUpShop' })
+    expect(Object.keys(body.figma.frames)).toEqual(['Pay', 'Pay, card refused', 'Pay later'])
+    const id = idOf(body.figma.frames['Pay, card refused'])
+    const { body: read } = await figma(`/files/${DEV_FIGMA.file}/nodes?ids=${id}`)
+    expect(read.nodes[id].document).toMatchObject({ name: 'Pay, card refused', type: 'FRAME' })
+    const { body: pictures } = await figma(`/images/${DEV_FIGMA.file}?ids=${id}&format=png&scale=1`)
+    const picture = await docs.server.ask(pictures.images[id])
+    expect(Buffer.from(await picture.arrayBuffer()).subarray(1, 4).toString()).toBe('PNG')
+    expect((await figma(`/files/${DEV_FIGMA.file}/meta`, 'not a token')).status).toBe(403)
+  })
+
+  it('a file and an account of its own: a frame added, changed, moved, made ready and removed; the limit; a token that is taken back', async () => {
+    await own('/_dev/token', { of: 'figma', token: 'mine', person: 'e2e@fabrikam.test' })
+    expect((await own('/_dev/figma', { file: 'mine', name: 'Mine', readers: ['e2e@fabrikam.test'] })).body.address).toBe('https://www.figma.com/design/mine')
+    expect((await figma('/files/mine/meta')).status).toBe(404)
+    const { body: { id, link } } = await own('/_dev/frame', { file: 'mine', name: 'Basket', at: [10, 20] })
+    expect(idOf(link)).toBe(id)
+    const read = async () => (await figma(`/files/mine/nodes?ids=${id}`, 'mine')).body.nodes[id]?.document
+    expect(await read()).toMatchObject({ name: 'Basket', absoluteBoundingBox: { x: 10, y: 20 } })
+    await own('/_dev/frame', { file: 'mine', id, words: { 'Pay now': 'Order and pay' }, moveBy: [100, 0], ready: true })
+    const now = await read()
+    expect(now).toMatchObject({ absoluteBoundingBox: { x: 110, y: 20 }, devStatus: { type: 'READY_FOR_DEV' } })
+    expect(JSON.stringify(now)).toContain('Order and pay')
+    await own('/_dev/figma', { person: 'e2e@fabrikam.test', calls: 0, retryAfter: 60 })
+    expect((await figma(`/files/mine/nodes?ids=${id}`, 'mine')).status).toBe(429)
+    expect((await figma(`/files/${DEV_FIGMA.file}/nodes?ids=${id}`)).status).toBe(200)
+    await own('/_dev/figma', { person: 'e2e@fabrikam.test', calls: null })
+    await own('/_dev/frame', { file: 'mine', id, remove: true })
+    expect(await read()).toBeUndefined()
+    await own('/_dev/token', { of: 'figma', token: 'mine', revoke: true })
+    expect((await figma('/files/mine/meta', 'mine')).status).toBe(403)
+    expect((await own('/_dev/frame', { file: 'nowhere', name: 'x' })).body.error).toContain('there is no file nowhere')
+  })
+})
+
+describe('Google Drive', () => {
+  const filesOf = async (id: string, keyFile: string) => (await drive('/files', { corpora: 'drive', driveId: id, includeItemsFromAllDrives: 'true', q: 'trashed=false', pageSize: '1000', orderBy: 'name' }, keyFile)).body.files.map((f: any) => f.name)
+
+  it('starts with shared drives, a key file to enter, and a Doc, a Sheet and Slides', async () => {
+    const { body } = await own('/_dev')
+    expect(JSON.parse(body.google.keyFile)).toMatchObject({ type: 'service_account', client_email: body.google.account })
+    expect(body.google.drives).toEqual(['Shop handbook', 'Team notes', 'Finance', 'Board'])
+    const { body: mine } = await drive('/drives', { fields: 'drives(id,name,capabilities(canDownload,canEdit))' }, body.google.keyFile)
+    // the last one has another member
+    expect(mine.drives.map((d: any) => [d.name, d.capabilities.canDownload, d.capabilities.canEdit])).toEqual([['Shop handbook', true, false], ['Team notes', true, true], ['Finance', false, false]])
+    const names = await filesOf(mine.drives[0].id, body.google.keyFile)
+    for (const name of ['Refunds.md', 'Suppliers', 'Prices', 'Next year', 'Salaries']) expect(names).toContain(name)
+    expect(names).not.toContain('Salaries.md')
+  })
+
+  it('a drive and an account of its own: files made, changed, closed, moved and removed; a key that is taken back', async () => {
+    const { body: { keyFile } } = await own('/_dev/google', { account: 'e2e' })
+    const { body: { id } } = await own('/_dev/drive', { drive: 'Mine', account: 'e2e', files: 3, perFolder: 2 })
+    expect(await filesOf(id, keyFile)).toEqual(['Folder 1', 'Folder 2', 'Rule 00001.md', 'Rule 00002.md', 'Rule 00003.md'])
+    expect((await own('/_dev/drivefile', { drive: 'Mine', path: 'Plan', google: 'document' })).status).toBe(200)
+    await own('/_dev/drivefile', { drive: 'Mine', path: 'Folder 1', limit: true })
+    await own('/_dev/drivefile', { drive: 'Mine', path: 'Folder 2/Rule 00003.md', content: 'new', moveTo: '' })
+    expect(await filesOf(id, keyFile)).toEqual(['Folder 1', 'Folder 2', 'Plan', 'Rule 00003.md'])
+    await own('/_dev/drivefile', { drive: 'Mine', path: 'Plan', remove: true })
+    expect(await filesOf(id, keyFile)).not.toContain('Plan')
+    for (const wrong of [{ path: 'Nothing', rename: 'x' }, { path: 'Form', google: 'form' }]) expect((await own('/_dev/drivefile', { drive: 'Mine', ...wrong })).status).toBe(400)
+    await own('/_dev/google', { api: false })
+    expect((await drive('/drives', {}, keyFile)).body.error.errors[0].reason).toBe('accessNotConfigured')
+    await own('/_dev/google', { api: true })
+    await own('/_dev/drive', { drive: 'Mine', account: 'e2e', role: null })
+    expect((await drive('/drives', {}, keyFile)).body.drives).toEqual([])
+    await own('/_dev/google', { account: 'e2e', revoke: true })
+    expect((await drive('/drives', {}, keyFile)).status).toBe(401)
+    // the same name gets another key afterwards
+    expect((await own('/_dev/google', { account: 'e2e' })).body.keyFile).not.toBe(keyFile)
+  })
+})
+
+describe('Notion', () => {
+  const titles = async (token?: string) => (await notion('/search', { filter: { property: 'object', value: 'page' }, page_size: 100 }, token)).body.results.map((p: any) => (Object.values(p.properties) as any[]).find(v => v.type === 'title').title.map((t: any) => t.plain_text).join('')).sort()
+  const textOf = async (id: string, token?: string) => (await notion(`/pages/${id}/markdown?markdown_version=v2`, undefined, token)).body.markdown
+
+  it('starts with a handbook, its pages and a table, and with what the connection does not see', async () => {
+    const { body } = await own('/_dev')
+    expect(body.notion).toEqual({ ...DEV_NOTION, page: 'Shop handbook' })
+    const all = await titles()
+    for (const title of ['Shop handbook', 'Customer service', 'Refunds', 'Free shipping', 'Supplier 01', 'Supplier 15']) expect(all).toContain(title)
+    for (const title of ['Salaries', 'Private notes']) expect(all).not.toContain(title)
+  })
+
+  it('a connection of its own: pages made, changed, moved, closed and in the trash; a table; a token that is replaced', async () => {
+    const { body: { token } } = await own('/_dev/notion', { connection: 'e2e' })
+    const { body: { id, address } } = await own('/_dev/notionpage', { page: 'Mine', text: 'One', share: 'e2e' })
+    expect(address).toStartWith('https://app.notion.com/p/Mine-')
+    await own('/_dev/notionpage', { page: 'Inside', in: 'Mine', nested: true })
+    await own('/_dev/notionpage', { page: 'Closed', in: 'Mine', close: true })
+    await own('/_dev/notiontable', { table: 'My table', in: 'Mine', rows: 2 })
+    await own('/_dev/notiontable', { table: 'My table', add: { Name: 'Third' }, change: { row: 'My table 1', Name: 'First' } })
+    expect(await titles(token)).toEqual(['First', 'Inside', 'Mine', 'My table 2', 'Third'])
+    await own('/_dev/notionpage', { page: 'Mine', text: 'Two', rename: 'Ours' })
+    expect(await textOf(id, token)).toStartWith('Two')
+    await own('/_dev/notionpage', { page: 'Inside', trash: true })
+    await own('/_dev/notionpage', { page: 'Closed', moveTo: null, share: 'e2e' })
+    expect(await titles(token)).toEqual(['Closed', 'First', 'My table 2', 'Ours', 'Third'])
+    await own('/_dev/notionpage', { page: 'Closed', unshare: 'e2e' })
+    expect(await titles(token)).not.toContain('Closed')
+    for (const [command, wrong] of [['notionpage', { page: 'x', in: 'nowhere' }], ['notionpage', { page: 'Ours', share: 'nobody' }], ['notiontable', { table: 'My table', change: { row: 'nothing' } }], ['notion', {}]] as const) expect((await own(`/_dev/${command}`, wrong)).status).toBe(400)
+    const { body: { token: other } } = await own('/_dev/notion', { connection: 'e2e', refresh: true })
+    expect([(await notion('/users/me', undefined, token)).status, (await notion('/users/me', undefined, other)).status]).toEqual([401, 200])
+    // a person's token says whose it is
+    expect((await notion('/users/me', undefined, (await own('/_dev/notion', { person: 'Mia Member' })).body.token)).body.bot.owner.type).toBe('user')
+  })
+})
+
+describe('Jira', () => {
+  it('starts with a shop, an old project and one the reader does not see, beside Confluence at the same address', async () => {
+    const { body } = await own('/_dev')
+    expect(body.jiraCloud).toMatchObject({ address: 'https://fabrikam.atlassian.net', cloudId: body.confluenceCloud.cloudId, token: DEV_JIRA.cloudToken, project: 'SHOP' })
+    expect(body.jiraDataCenter).toMatchObject({ address: docs.jiraDataCenter.address, project: 'SHOP' })
+    for (const product of ['cloud', 'datacenter'] as const) {
+      expect((await jira(product, '/project')).body.map((p: any) => p.key).sort()).toEqual(['OLD', 'SHOP'])
+      const { body: shop } = await jira(product, product === 'cloud' ? '/search/jql' : '/search', { jql: 'project = SHOP ORDER BY id ASC', maxResults: 50, fields: ['summary', 'issuetype', 'status'] })
+      expect(shop.issues).toHaveLength(9)
+      expect(shop.issues[2].fields).toMatchObject({ summary: 'Zahlung per Karte', issuetype: { name: 'Anforderung' }, status: { name: 'Erledigt', statusCategory: { key: 'done' } } })
+      expect((await wiki(product, product === 'cloud' ? '/api/v2/spaces' : '/rest/api/space')).status).toBe(200)
+      // reading only
+      expect((await jira(product, '/issue', { fields: {} })).status).toBeGreaterThanOrEqual(400)
+    }
+  })
+
+  it('an account that may write, with a token of its own; what a project refuses is said in its words, there alone', async () => {
+    const { body } = await own('/_dev')
+    const fields = (project: string) => ({ fields: { project: { key: project }, issuetype: { name: 'Story' }, summary: 'Made by a call' } })
+    for (const product of ['cloud', 'datacenter'] as const) {
+      const token = body[product === 'cloud' ? 'jiraCloud' : 'jiraDataCenter'].writerToken
+      expect((await jira(product, '/issue', fields('SHOP'))).status).toBe(product === 'cloud' ? 401 : 400)
+      const { status, body: made } = await jira(product, '/issue', fields('SHOP'), token)
+      expect(status).toBe(201)
+      expect((await own('/_dev/ticket', { product, key: made.key })).body).toMatchObject({ title: 'Made by a call', type: 'Story', status: 'To Do' })
+      await own('/_dev/jira', { product, project: 'STRICT', refuse: { summary: 'A title starts with a verb.' } })
+      expect((await jira(product, '/issue', fields('STRICT'), token)).body.errors).toEqual({ summary: 'A title starts with a verb.' })
+      expect((await jira(product, '/issue', fields('SHOP'), token)).status).toBe(201)
+      await own('/_dev/jira', { product, project: 'STRICT', refuse: { summary: null } })
+      expect((await jira(product, '/issue', fields('STRICT'), token)).status).toBe(201)
+    }
+  })
+
+  it('a project of its own: thousands of tickets, one added, changed, moved and removed; a token that is taken back', async () => {
+    for (const product of ['cloud', 'datacenter'] as const) {
+      const search = product === 'cloud' ? '/search/jql' : '/search'
+      const read = async (jql: string) => (await jira(product, search, { jql, maxResults: 5, fields: ['summary', 'status'] }, 'mine')).body
+      await own('/_dev/token', { product, of: 'jira', token: 'mine', person: 'e2e@fabrikam.test', ...(product === 'cloud' ? { scopes: ['read:jira-work', 'read:jira-user'] } : {}) })
+      expect((await own('/_dev/jira', { product, project: 'MINE', name: 'Mine', tickets: 2_000 })).body).toMatchObject({ key: 'MINE', made: 2_000, tickets: 2_000 })
+      const { body: made } = await own('/_dev/ticket', { product, project: 'MINE', title: 'One', text: 'First.\n\nSecond.' })
+      expect(made.key).toBe('MINE-2001')
+      await own('/_dev/ticket', { product, key: made.key, title: 'Two', status: 'Done' })
+      expect((await read(`key = ${made.key}`)).issues[0].fields).toMatchObject({ summary: 'Two', status: { name: 'Done' } })
+      const { body: moved } = await own('/_dev/ticket', { product, key: made.key, moveTo: 'SHOP' })
+      expect(moved.key).toMatch(/^SHOP-/)
+      await own('/_dev/ticket', { product, key: moved.key, remove: true })
+      await own('/_dev/jira', { product, project: 'MINE', readers: ['owner@acme.test'] })
+      expect((await jira(product, '/project/MINE', undefined, 'mine')).status).toBe(404)
+      await own('/_dev/token', { product, of: 'jira', token: 'mine', revoke: true })
+      expect((await jira(product, '/project', undefined, 'mine')).status).toBe(401)
+    }
+  })
+
+  it('a webhook brings each change to an address of this machine, signed, until it is turned off or taken out, and a change that a call made too', async () => {
+    const heard: Array<{ signature: string | null; body: any }> = []
+    const listener = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (request) => (heard.push({ signature: request.headers.get('x-hub-signature'), body: await request.json() }), new Response(null, { status: 202 })) })
+    const hook = { product: 'cloud', url: `http://127.0.0.1:${listener.port}/hook` }
+    const change = async (body: object) => {
+      const before = heard.length
+      await own('/_dev/ticket', { product: 'cloud', key, ...body })
+      for (let i = 0; i < 40 && heard.length === before; i++) await Bun.sleep(5)
+      return heard.slice(before)
+    }
+    await own('/_dev/jira', { product: 'cloud', project: 'HOOK' })
+    const { body: { key } } = await own('/_dev/ticket', { product: 'cloud', project: 'HOOK', title: 'One' })
+    try {
+      await own('/_dev/webhook', { ...hook, secret: 'made-up', project: 'HOOK' })
+      const [message] = await change({ priority: 'High', due: '2027-01-31', sprint: 'Sprint 1', assignee: { name: 'Eddie Editor', email: 'editor@acme.test' } })
+      expect(message!.signature).toStartWith('sha256=')
+      expect(message!.body.issue.fields).toMatchObject({ priority: { name: 'High' }, duedate: '2027-01-31', assignee: { displayName: 'Eddie Editor' }, customfield_10020: [{ name: 'Sprint 1' }] })
+      await own('/_dev/webhook', { ...hook, enabled: false })
+      expect(await change({ title: 'Two' })).toEqual([])
+      await own('/_dev/webhook', { ...hook, enabled: true })
+      expect(await change({ title: 'Three', assignee: null })).toHaveLength(1)
+      const before = heard.length
+      await own('/_dev/token', { product: 'cloud', of: 'jira', token: 'writer', person: 'e2e-writer@fabrikam.test', editor: true, scopes: ['read:jira-work', 'write:jira-work'] })
+      await docs.server.ask(`https://api.atlassian.com/ex/jira/${docs.jira.cloudId}/rest/api/3/issue/${key}`, { method: 'PUT', headers: { authorization: 'Bearer writer', 'content-type': 'application/json' }, body: JSON.stringify({ fields: { summary: 'By a call' } }) })
+      for (let i = 0; i < 100 && heard.length === before; i++) await Bun.sleep(10)
+      expect(heard.slice(before).map(m => m.body.issue.fields.summary)).toEqual(['By a call'])
+      await own('/_dev/webhook', { ...hook, remove: true })
+      expect(await change({ title: 'Four' })).toEqual([])
+    } finally {
+      await listener.stop(true)
+    }
   })
 })
 
@@ -77,6 +325,32 @@ describe('commands', () => {
     expect((await graph(item, app)).status).toBe(404)
     await own('/_dev/site', { site: '/sites/mine', app: app.clientId, role: null })
     expect((await graph(`/sites/${site.id}`, app)).status).toBe(403)
+  })
+
+  it('a list and a page of a site: made, changed and removed', async () => {
+    const site = { site: '/sites/lists' }
+    await own('/_dev/app', { clientId: 'app-lists', secret: 'made-up', permissions: ['Sites.Selected'] })
+    const { body: made } = await own('/_dev/site', { ...site, name: 'Lists', app: 'app-lists' })
+    const mine = { clientId: 'app-lists', secret: 'made-up' }
+    const { body: list } = await own('/_dev/list', { ...site, list: 'Carriers', columns: ['Title', 'Country'], rows: 2_500 })
+    const rows = async () => (await graph(`/sites/${made.id}/lists/${list.id}/items?$top=5000&$expand=fields`, mine)).body.value.map((row: any) => row.fields)
+    expect((await rows()).length).toBe(2_500)
+    const { body: added } = await own('/_dev/list', { ...site, list: 'Carriers', add: { Title: 'Northpost', Country: 'DE' } })
+    await own('/_dev/list', { ...site, list: 'Carriers', change: { id: added.row, Country: 'AT' }, removeRow: 1 })
+    expect(await rows()).toHaveLength(2_500)
+    expect((await rows()).at(-1)).toMatchObject({ Title: 'Northpost', Country: 'AT' })
+    await own('/_dev/list', { ...site, list: 'Carriers', close: true })
+    expect((await graph(`/sites/${made.id}/lists/${list.id}`, mine)).status).toBe(403)
+
+    const pages = async () => (await graph(`/sites/${made.id}/pages`, mine)).body.value.map((p: any) => `${p.title} ${p.publishingState.level} ${p.publishingState.versionId}`)
+    await own('/_dev/sitepage', { ...site, page: 'Packing', html: '<p>In paper.</p>', webParts: ['Image'] })
+    expect(await pages()).toEqual(['Packing published 1.0'])
+    await own('/_dev/sitepage', { ...site, page: 'Packing', html: '<p>In boxes.</p>' })
+    expect(await pages()).toEqual(['Packing draft 1.1'])
+    await own('/_dev/sitepage', { ...site, page: 'Packing', publish: true })
+    expect(await pages()).toEqual(['Packing published 2.0'])
+    await own('/_dev/sitepage', { ...site, page: 'Packing', remove: true })
+    expect(await pages()).toEqual([])
   })
 
   it('a page: added, changed, restricted, removed; a token of its own', async () => {

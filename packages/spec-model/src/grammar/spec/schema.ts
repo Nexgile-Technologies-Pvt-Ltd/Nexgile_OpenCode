@@ -3,6 +3,7 @@ import { z } from "zod"
 import { SPEC_NAME_REGEX } from "./paths.ts"
 import type { PbtProperty } from "./pbt/schema.ts"
 import type { SpecLanguage } from "../../ears-languages.ts"
+import type { QualityNote } from "../../quality-note.ts"
 
 /**
  * The shapes of a spec: its name, the IDs written in its files, the state of a
@@ -105,6 +106,8 @@ export interface SpecCriterion {
 	endLine: number
 	/** For `2.3`, `"2"`. */
 	requirement?: string
+	/** SCP-5: set on a quality target: the note under it (`../../quality-note.ts`), which is not part of `text`. */
+	quality?: QualityNote
 }
 
 export interface SpecRequirement {

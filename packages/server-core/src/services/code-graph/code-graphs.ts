@@ -237,6 +237,12 @@ export class CodeGraphs {
     }
   }
 
+  /** Whether the finished graph of `path` had no question for `ms`. */
+  isUnused(path: string, ms: number): boolean {
+    const graph = this.graph({ path })
+    return readGraphManifest(graph.store) !== null && this.now() - this.usedAt(graph) >= ms
+  }
+
   /** Deletes the graphs of every folder that is not one of `paths` (repositories no longer connected). */
   retain(paths: readonly string[]): void {
     const kept = new Set(paths)
@@ -277,13 +283,16 @@ export class CodeGraphs {
     return listed
   }
 
-  /** Answers one question with a tool of the engine. `view` is the asker's checkout. */
-  async ask(root: CodeGraphRoot, view: string, tool: CodeGraphTool, args: Record<string, unknown>): Promise<CodeGraphReply> {
+  /**
+   * Answers one question with a tool of the engine, with `uses` or `reach` for people, or with the `comments` of a file. `view` is the asker's checkout.
+   * `waitMs`: how long a first question waits for the first graph (`firstBuildWaitMs`).
+   */
+  async ask(root: CodeGraphRoot, view: string, tool: CodeGraphTool | 'uses' | 'reach' | 'settings' | 'comments', args: Record<string, unknown>, options: { waitMs?: number } = {}): Promise<CodeGraphReply> {
     const graph = this.graph(root)
     let manifest = readGraphManifest(graph.store)
     if (!manifest) {
       this.request(root)
-      if (graph.progress) await this.finished(graph, this.options.firstBuildWaitMs ?? 20_000)
+      if (graph.progress) await this.finished(graph, options.waitMs ?? this.options.firstBuildWaitMs ?? 20_000)
       manifest = readGraphManifest(graph.store)
       if (!manifest) {
         if (graph.progress) return { state: 'building', progress: graph.progress }
@@ -498,10 +507,10 @@ export class CodeGraphs {
 
   /** Deletes the graphs nobody asked about for a month and those whose folder is gone. Called once, at start. */
   sweep(): void {
-    this.deleteStores(this.storeNames().filter(name => this.isUnused(join(this.options.storeDir, name))))
+    this.deleteStores(this.storeNames().filter(name => this.isLeft(join(this.options.storeDir, name))))
   }
 
-  private isUnused(store: string): boolean {
+  private isLeft(store: string): boolean {
     const unusedMs = this.options.unusedMs ?? 30 * DAY
     try {
       const manifest = JSON.parse(readFileSync(join(store, 'graph.json'), 'utf8')) as GraphManifest

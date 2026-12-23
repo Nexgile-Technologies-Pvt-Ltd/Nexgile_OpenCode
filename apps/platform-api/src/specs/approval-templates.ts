@@ -40,10 +40,13 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   t.id::text as id, t.name, t.policy, t.steps, t.updated_at as "updatedAt", t.updated_by::text as "updatedBy",
   (select count(*)::int from spec_projects p where p.org_id = t.org_id and p.archived_at is null and p.settings ->> 'approvalTemplateId' = t.id::text) as projects`
 
+/** A template's policy. One from before REG-1.3 says nothing of open points: they block an approval of the specs it starts, as of every new spec. */
+const templatePolicy = (r: Pick<TemplateRow, 'policy' | 'steps'>): ApprovalPolicy => ({ blockOnOpenPoints: true, ...policyOf(r.policy, r.steps) })
+
 const templateJson = (r: TemplateRow): ApprovalTemplate => ({
   id: r.id,
   name: r.name,
-  policy: policyOf(r.policy, r.steps),
+  policy: templatePolicy(r),
   projects: r.projects,
   updatedAt: new Date(r.updatedAt).toISOString(),
   updatedBy: r.updatedBy,
@@ -129,7 +132,7 @@ export async function updateApprovalTemplate(tx: OrgTx, ctx: SpecsContext, actor
   requirePerson(actor)
   const row = await readTemplate(tx, templateId, true)
   if (!row) throw new ApiError('not_found')
-  const policy = body.policy ? await checkedPolicy(tx, body.policy) : policyOf(row.policy, row.steps)
+  const policy = body.policy ? await checkedPolicy(tx, body.policy) : templatePolicy(row)
   const name = body.name ?? row.name
   const taken = await tx.named('specs.approval_templates.name')`select 1 from approval_policy_templates where org_id = ${tx.orgId} and lower(name) = lower(${name}) and id <> ${templateId}`
   if (taken.length > 0) throw nameTaken()
@@ -199,11 +202,11 @@ export async function putApprovalDefault(tx: OrgTx, ctx: SpecsContext, actor: Sp
   return { templateId }
 }
 
-/** `createSpec`: the new spec gets the policy its project chose (nothing to do for Standard, the column's default). */
+/** `createSpec`: the new spec gets the policy its project chose (nothing to do for Standard, which it was made with). */
 export async function copyApprovalDefault(tx: OrgTx, projectId: string, specId: string): Promise<void> {
   const row = await chosenTemplate(tx, projectId)
   if (!row) return
-  const policy = policyOf(row.policy, row.steps)
+  const policy = templatePolicy(row)
   await tx.named('specs.approval_default.copy')`
     update specs set approval_policy = ${basePolicyOf(policy)}::jsonb, approval_steps = ${stepRulesOf(policy)}::jsonb where id = ${specId} and org_id = ${tx.orgId}`
 }

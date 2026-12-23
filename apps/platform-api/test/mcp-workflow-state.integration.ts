@@ -132,6 +132,82 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 
 // ── tests ───────────────────────────────────────────────────────────────────
 
+// RPO-13: the end of a Reverse engineering run
+describe('a recovery run that ends', () => {
+  const RE = { project: '', workflow: 'reverse_engineering' }
+  const SCOPE = { areas: [{ name: 'Billing' }], confirmed: true }
+  const state = (step: string) => ({ step, mode: 'autonomous', scope: SCOPE, features: [{ name: 'billing', step: 'done' }], featureTreeConfirmed: true, ...(step === 'done' ? { report: 'Report' } : {}) })
+  const ended = async () => ((await w.t.admin`select ended_message_id::text as id from spec_workflow_runs where org_id = ${A} and project_id = ${otherProjectId} and workflow = 'reverse_engineering'`) as Array<{ id: string | null }>)[0]?.id
+
+  test('the answer that saves the step done is remembered, until a new run starts; from the report on, the tools say on which repositories Detect code drift is on', async () => {
+    RE.project = otherProjectId
+    const [installation, api, lab, bare] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const tag = api.slice(-8)
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+      values (${installation}, ${A}, 'github', ${`rpo13-${tag}`}, 'acme-rpo13', 'organization', 'selected', now(), now())`
+    for (const [id, provider, name] of [[api, 'github', `acme-${tag}/api`], [lab, 'gitlab', `acme-${tag}/lab`], [bare, 'generic', `acme-${tag}/bare`]] as const) {
+      await w.t.admin`
+        insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+        values (${id}, ${A}, ${installation}, ${provider}, ${`rpo13-${id}`}, ${name}, 'main', true, 'http://127.0.0.1:4110/x', 'http://127.0.0.1:4110/x.git', now())`
+      await w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, created_at) values (${Bun.randomUUIDv7()}, ${A}, ${otherProjectId}, ${id}, now())`
+    }
+    const first = await turnOf(f.people.editor, { projectId: otherProjectId })
+    await withToken(first.token, async (c) => {
+      const writing = await call(c, SET, { ...RE, state: state('features') })
+      expect(writing.isError).toBeFalsy()
+      expect(writing.structuredContent.codeDrift).toBeUndefined()
+      expect(textOf(writing)).not.toContain('Detect code drift')
+      expect(await ended()).toBeNull()
+
+      const off = { on: [], off: [`acme-${tag}/api`, `acme-${tag}/lab`], cannot: [`acme-${tag}/bare`] }
+      const reporting = await call(c, SET, { ...RE, state: state('report') })
+      expect(reporting.structuredContent.codeDrift).toEqual(off)
+      const read = await call(c, GET, RE)
+      expect(read.structuredContent.codeDrift).toEqual(off)
+      expect(textOf(read)).toContain(`off for acme-${tag}/api, acme-${tag}/lab; not possible for acme-${tag}/bare (it reads pushes to repositories of GitHub, GitLab and Azure DevOps that are connected). Say so in the report. Only a person turns it on`)
+      expect(await ended()).toBeNull()
+
+      // a person turns it on
+      await w.t.admin`
+        insert into automations (id, org_id, project_id, name, enabled, run_as_user_id, run_as_accepted_at, trigger, triggers, action, restrictions, accepted_restrictions, recommended_id, recommended_version)
+        values (${Bun.randomUUIDv7()}, ${A}, ${otherProjectId}, 'Detect code drift', true, ${f.people.editor.userId}, now(), ${{ type: 'code_push', repositoryId: api, branches: [] }}::jsonb,
+          ${[{ type: 'code_push', repositoryId: api, branches: [] }]}::jsonb, ${{ type: 'agent_prompt', instructions: 'x', tools: {} }}::jsonb, '{}'::jsonb, '{}'::jsonb, 'detect-code-drift', 1)`
+      const on = await call(c, GET, RE)
+      expect(on.structuredContent.codeDrift).toEqual({ on: [`acme-${tag}/api`], off: [`acme-${tag}/lab`], cannot: [`acme-${tag}/bare`] })
+      expect(textOf(on)).toContain(`on for acme-${tag}/api; off for acme-${tag}/lab; not possible for`)
+      // what GitLab's pushes start switched off (RPO-2.2): it is not possible there, and nothing is left to turn on
+      await setFlag('specs.gitlab_pushes', { enabled: true, denyOrgs: [A] })
+      try {
+        const github = await call(c, GET, RE)
+        expect(github.structuredContent.codeDrift).toEqual({ on: [`acme-${tag}/api`], off: [], cannot: [`acme-${tag}/lab`, `acme-${tag}/bare`] })
+        expect(textOf(github)).not.toContain('Only a person turns it on')
+      } finally {
+        await setFlag('specs.gitlab_pushes', null)
+      }
+      // the check switched off for the organisation: nothing is said of it
+      await setFlag('specs.code_drift', { enabled: true, denyOrgs: [A] })
+      try {
+        const silent = await call(c, GET, RE)
+        expect(silent.isError).toBeFalsy()
+        expect(silent.structuredContent.codeDrift).toBeUndefined()
+        expect(textOf(silent)).not.toContain('Detect code drift')
+      } finally {
+        await setFlag('specs.code_drift', null)
+      }
+      expect((await call(c, SET, { ...RE, state: state('done') })).isError).toBeFalsy()
+    })
+    expect(await ended()).toBe(first.messageId)
+    // the next run begins, in another chat: the offer leaves the old answer
+    const second = await turnOf(f.people.editor, { projectId: otherProjectId })
+    await withToken(second.token, async (c) => {
+      expect((await call(c, SET, { ...RE, state: { step: 'mode', mode: 'autonomous' } })).isError).toBeFalsy()
+    })
+    expect(await ended()).toBeNull()
+    await w.t.admin`delete from spec_workflow_runs where project_id = ${otherProjectId}`
+  })
+})
+
 describe('a run saved in one chat and resumed in a later one', () => {
   test('never started: null; the editor saves step by step; a Commenter in a later chat reads it and carries on; one row', async () => {
     const editorTurn = await turnOf(f.people.editor)
@@ -248,7 +324,7 @@ describe('the state', () => {
         { step: 'features', features: [{ name: 'Checkout', step: 'requirements' }, { name: 'CHECKOUT', step: 'design' }] },
         { step: 'features', features: [{ name: '   ', step: 'requirements' }] },
         { step: 'features', features: Array.from({ length: 51 }, (_, i) => ({ name: `F${i}`, step: 'requirements' })) },
-        { step: 'design', features: Array.from({ length: 50 }, (_, i) => ({ name: `${i} ${'🛒'.repeat(90)}`, step: 'design', spec: 's'.repeat(200) })) },
+        { step: 'design', features: Array.from({ length: 50 }, (_, i) => ({ name: `${i} ${'🛒'.repeat(90)}`, step: 'design', spec: '🛒'.repeat(100), featureDocument: '🛒'.repeat(100) })) },
         { step: 'design', note: 'x'.repeat(2001) },
       ]
       for (const state of bad) expect(codeOf(await call(c, SET, { ...at(), state }))).toBe('invalid_input')

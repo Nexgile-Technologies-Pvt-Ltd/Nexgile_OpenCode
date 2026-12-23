@@ -8,6 +8,12 @@
  * words are other documents' of the project, which whoever reaches this tool's answer may read: a share of one document
  * (EDT-7) does not open it here.
  *
+ * RUL-2: the first page of a feature document also says how far its rules can be relied on (`ruleCertainty`): how many
+ * were read in the code, and which were concluded, confirmed by a person, or have nothing to show.
+ * TRC-2: the first page also says which places quote a file whose words changed since (`changedSources`), with the
+ * words before and now of the files the person may read.
+ * DBR-2: and how many places rest on values of configuration tables (`tableValues`), with those that changed since.
+ *
  * SCP-4: with `release`, the text is the one a frozen release or baseline of that name holds, also of a document that was
  * renamed, moved or deleted since (`specs.releases.document`, whose right `releases.read` applies). The answer names the
  * release and its moment; a name no release has answers `not_found` with the newest names there are.
@@ -15,10 +21,18 @@
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS, type SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { z } from 'zod'
-import { ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
+import { ruleCertaintyNote, ruleCertaintyText, ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { getDocument } from '../../specs/reads.ts'
+import { tableValuesNote, tableValuesText } from '../../specs/config-tables/agent.ts'
+import { framesNote, framesNoteText } from '../../specs/frames/agent.ts'
+import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
 import { releasesActionsOn } from '../../specs/releases/authz.ts'
+import { changedSourcesNote, changedSourcesText } from '../../specs/source-changes/note.ts'
+import { configChangesShown, frameChangesShown } from '../../specs/source-changes/switch.ts'
+import { SCOPE_FLAG } from '../../specs/scope/flag.ts'
+import { notNowNote, notNowText } from '../../specs/scope/not-now.ts'
+import { coverageOn, withoutSourceNote, withoutSourceText } from '../../specs/source-coverage.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -159,13 +173,26 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       ? findVisibleDocument(deps, tx, ctx.actor, input.document)
       : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
   )
-  const { doc, states } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
+  const { doc, states, certainty, changed, without, notNow, frames, values } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.projectId, documentId: found.hit.id })
     const row = await getDocument(tx, found.hit.id)
-    const told = row && !input.offset && deps.app.flags.isEnabled(FEATURE_RULES_FLAG, { orgId: found.org.id, userId: ctx.principal.userId })
-    return { doc: row, states: told ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, new Date(deps.app.now())) : null }
+    const on = (flag: Parameters<typeof deps.app.flags.isEnabled>[0]) => row !== null && !input.offset && deps.app.flags.isEnabled(flag, { orgId: found.org.id, userId: ctx.principal.userId })
+    const at = new Date(deps.app.now())
+    const relied = on(RULE_CERTAINTY_FLAG)
+    // TRC-2: with the person's own rights on each file, as search_knowledge has it: no token of an agent names knowledge files
+    const changed = row && !input.offset ? await changedSourcesNote(tx, { userId: ctx.principal.userId }, { id: row.id, projectId: found.hit.projectId }) : null
+    return {
+      doc: row,
+      states: row && on(FEATURE_RULES_FLAG) ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, at, { certainty: relied }) : null,
+      changed,
+      without: row && !input.offset && coverageOn(deps.app.flags, found.org.id, ctx.principal.userId) ? await withoutSourceNote(tx, { id: row.id, kind: row.kind, projectId: found.hit.projectId }) : null,
+      notNow: row && on(SCOPE_FLAG) ? await notNowNote(tx, { kind: row.kind, specId: row.specId }) : null,
+      frames: row && !input.offset && frameChangesShown(tx.orgId) ? await framesNote(tx, row.id) : null,
+      values: row && !input.offset && configChangesShown(tx.orgId) ? await tableValuesNote(tx, row.id) : null,
+      certainty: row?.kind === 'feature' && relied ? await ruleCertaintyNote(tx, row.id, at) : null,
+    }
   })
   if (!doc) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
-  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}) }, doc.markdown, input)
-  return { result, text: [text, ...(states ? [ruleStatesText(states)] : [])].join('\n\n') }
+  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}) }, doc.markdown, input)
+  return { result, text: [text, ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : [])].join('\n\n') }
 })

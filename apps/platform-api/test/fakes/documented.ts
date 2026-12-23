@@ -1,9 +1,10 @@
 /**
- * The answers Microsoft and Atlassian document for the calls the fakes answer (SRC-2.2, #895), with made-up names and
- * ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
+ * The answers Microsoft, Atlassian, Figma, Google and Notion document for the calls the fakes answer (SRC-2.2, #895), with made-up names
+ * and ids. `test/fake-documents-shapes.test.ts` compares each fake answer with them: what an example has, the fake's answer
  * has too, with the same kind of value, and it has nothing beside it that the page (or `also`) does not name.
  *
- * Read on 22 December 2026. When a page changes, change the example and the fake together.
+ * Read on 22 December 2026, Figma's, Google's and Notion's (SRC-12, #915) and the lists and pages of a site (SRC-14, #917) on
+ * 23 December. When a page changes, change the example and the fake together.
  */
 export interface Documented {
   name: string
@@ -17,13 +18,23 @@ export interface Documented {
 const LEARN = 'https://learn.microsoft.com/en-us/graph/api'
 const CLOUD_V2 = 'https://developer.atlassian.com/cloud/confluence/rest/v2'
 const CLOUD_V1 = 'https://developer.atlassian.com/cloud/confluence/rest/v1'
+const ORGANISATIONS = 'https://developer.atlassian.com/cloud/admin/organization/rest'
 /** The pages show no example answers: these follow the fields of the OpenAPI file they are made from. */
 const DATA_CENTER = 'https://developer.atlassian.com/server/confluence/rest/v10213'
 
 const DRIVE_ITEM = `${LEARN}/resources/driveitem?view=graph-rest-1.0`
 const ODATA = 'https://learn.microsoft.com/en-us/graph/paging'
+/** "Users, groups, and roles REST API reference", the only page that documents who is in a group of a site. */
+const SHAREPOINT_REST = 'https://learn.microsoft.com/en-us/previous-versions/office/developer/sharepoint-rest-reference/dn531432(v=office.15)'
 const app = { application: { id: '89ea5c94-7736-4e25-95ad-3fa95f62b66e', displayName: 'Rules reader' } }
 const itemFields = (at: string) => Object.fromEntries(['@microsoft.graph.downloadUrl', 'createdBy', 'createdDateTime', 'eTag', 'cTag', 'lastModifiedBy', 'lastModifiedDateTime', 'parentReference', 'webUrl', 'fileSystemInfo', 'size', 'folder', 'file', 'root', 'name'].map((k) => [`${at}${k}`, DRIVE_ITEM]))
+
+const LIST = `${LEARN}/resources/list?view=graph-rest-1.0`
+const LIST_ITEM = `${LEARN}/resources/listitem?view=graph-rest-1.0`
+const COLUMN = `${LEARN}/resources/columndefinition?view=graph-rest-1.0`
+const PAGE = `${LEARN}/resources/basesitepage?view=graph-rest-1.0`
+const from = (page: string, ...paths: string[]) => Object.fromEntries(paths.map((path) => [path, page]))
+const sitePage = { '@odata.type': '#microsoft.graph.sitePage', '@odata.etag': '"{5FA48F95-2FDF-40E8-A28C-6D0D8345BCD2},8"', eTag: '"{5FA48F95-2FDF-40E8-A28C-6D0D8345BCD2},8"', id: '5fa48f95-2fdf-40e8-a28c-6d0d8345bcd2', lastModifiedDateTime: '2026-04-16T08:37:51Z', name: 'Travel.aspx', webUrl: 'https://fabrikam.sharepoint.com/SitePages/Travel.aspx', title: 'Travel', pageLayout: 'article', showComments: false, showRecommendedPages: false, createdBy: { user: { displayName: 'Mia Member', email: 'mia@fabrikam.test' } }, lastModifiedBy: { user: { displayName: 'Mia Member', email: 'mia@fabrikam.test' } }, parentReference: { siteId: '45bb2a3b-0a4e-46f4-8c68-749c3fea75d3' }, publishingState: { level: 'draft', versionId: '0.4' } }
 
 export const GRAPH_ANSWERS = {
   token: {
@@ -67,6 +78,12 @@ export const GRAPH_ANSWERS = {
     // the example has a name; the page's table says that OneDrive for Business and SharePoint leave it out
     example: { value: [{ id: '2353010204ddgg', file: {}, deleted: {} }], '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/drives/b!abc/root/delta?token=1230919asd190410jlka' },
   },
+  uploaded: {
+    name: 'a file whose content was replaced', source: `${LEARN}/driveitem-put-content?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, ...itemFields('') },
+    example: { id: '0123456789abc', name: 'Rates.xlsx', size: 2048, file: {} },
+  },
+  nameTaken: { name: 'an upload under a name that is there', source: 'https://learn.microsoft.com/en-us/graph/errors', example: { error: { code: 'nameAlreadyExists', message: 'The specified item name already exists.', innerError: { date: '2026-01-09T02:02:12', 'request-id': '0000aaaa', 'client-request-id': '0000aaaa' } } } },
   versions: {
     name: "a file's versions, newest first", source: `${LEARN}/driveitem-list-versions?view=graph-rest-1.0`,
     also: { '@odata.context': ODATA, 'value.lastModifiedBy.user.email': `${LEARN}/drive-list?view=graph-rest-1.0` },
@@ -77,6 +94,56 @@ export const GRAPH_ANSWERS = {
     also: { '@odata.context': ODATA, id: DRIVE_ITEM },
     example: { publication: { level: 'published', versionId: '1.0' } },
   },
+  notebook: {
+    name: 'a notebook of OneNote', source: `${LEARN}/resources/package?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, id: DRIVE_ITEM },
+    example: { package: { type: 'oneNote' } },
+  },
+  shortcut: {
+    name: 'a shortcut to another library', source: `${LEARN}/resources/remoteitem?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, id: DRIVE_ITEM },
+    example: { remoteItem: { id: '1312abc!1231', name: 'Shared folder', folder: { childCount: 2 }, parentReference: { driveId: '1312def', driveType: 'documentLibrary' } } },
+  },
+  lists: {
+    name: 'the lists of a site', source: `${LEARN}/list-list?view=graph-rest-1.0`,
+    also: { ...from(ODATA, '@odata.context', 'value.@odata.etag'), ...from(LIST, 'value.displayName', 'value.description', 'value.webUrl', 'value.eTag', 'value.list.contentTypesEnabled') },
+    example: { value: [{ id: 'b57af081-936c-4803-a120-d94887b03864', name: 'Countries', createdDateTime: '2026-08-30T08:32:00Z', lastModifiedDateTime: '2026-08-30T08:32:00Z', list: { hidden: false, template: 'genericList' } }] },
+  },
+  listColumns: {
+    name: 'the columns of a list', source: `${LEARN}/list-list-columns?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, ...from(COLUMN, 'value.columnGroup', 'value.enforceUniqueValues', 'value.hidden') },
+    example: { value: [{ description: '', displayName: 'Title', id: '99ddcf45-e2f7-4f17-82b0-6fba34445103', indexed: false, name: 'Title', readOnly: false, required: false, text: { allowMultipleLines: false, appendChangesToExistingText: false, linesForEditing: 0, maxLength: 255 } }] },
+  },
+  listItems: {
+    name: 'the rows of a list with some of their columns', source: `${LEARN}/listitem-list?view=graph-rest-1.0`,
+    also: from(ODATA, '@odata.context', 'value.@odata.etag', 'value.fields.@odata.etag'),
+    example: { value: [{ id: '2', fields: { Name: 'Gadget', Color: 'Red', Quantity: 503 } }] },
+  },
+  listDelta: {
+    name: 'the rows of a list that changed, with another page', source: `${LEARN}/listitem-delta?view=graph-rest-1.0`,
+    also: { ...from(ODATA, '@odata.context', 'value.@odata.etag'), 'value.createdBy': LIST_ITEM, 'value.lastModifiedBy': LIST_ITEM },
+    example: { value: [{ createdDateTime: '2026-06-02T22:46:58Z', eTag: '"{12AD05BB-59B8-43AA-9456-77C44E9BC066},756"', id: '1', lastModifiedDateTime: '2026-10-14T23:27:27Z', webUrl: 'http://fabrikam.sharepoint.com/Lists/Countries/1_.000', createdBy: { user: { displayName: 'Mia Member' } }, parentReference: { siteId: '12AD05BB-59B8-43AA-9456-77C44E9BC066' }, contentType: { id: '0x00123456789abc', name: 'Folder' } }], '@odata.nextLink': 'https://graph.microsoft.com/v1.0/sites/fabrikam.sharepoint.com,2C712604,2D2244C3/lists/22e03ef3-6ef4-424d-a1d3-92a337807c30/items/delta?token=1230919asd190410jlka' },
+  },
+  listDeltaGone: {
+    name: 'a row of a list that is gone, on the last page', source: `${LEARN}/listitem-delta?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA },
+    example: { value: [{ id: '3', parentReference: { siteId: '12AD05BB-59B8-43AA-9456-77C44E9BC066' }, contentType: { id: '0x00123456789abc', name: 'Document' }, deleted: { state: 'deleted' } }], '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/sites/fabrikam.sharepoint.com,2C712604,2D2244C3/lists/22e03ef3-6ef4-424d-a1d3-92a337807c30/items/delta?token=1230919asd190410jlka' },
+  },
+  pages: {
+    name: 'the pages of a site', source: `${LEARN}/basesitepage-list?view=graph-rest-1.0`,
+    also: { '@odata.context': ODATA, 'value.createdDateTime': PAGE, ...from(DRIVE_ITEM, 'value.createdBy.user.id', 'value.lastModifiedBy.user.id') },
+    example: { value: [sitePage] },
+  },
+  pageContent: {
+    name: 'a page with its sections and web parts', source: `${LEARN}/sitepage-get?view=graph-rest-1.0`,
+    also: { ...from(ODATA, '@odata.context'), createdDateTime: PAGE, ...from(DRIVE_ITEM, 'createdBy.user.id', 'lastModifiedBy.user.id') },
+    example: { ...sitePage, canvasLayout: { horizontalSections: [{ layout: 'oneColumn', id: '1', emphasis: 'neutral', columns: [{ id: '1', width: 12, webparts: [{ '@odata.type': '#oneDrive.textWebPart', id: 'f6d0ef70-c977-45e4-ae4b-4676a30d5aab', innerHtml: '<h1>sample content</h1>' }] }] }] } },
+  },
+  webPart: {
+    name: 'a web part that is no text', source: `${LEARN}/resources/standardwebpart?view=graph-rest-1.0`,
+    also: from(`${LEARN}/resources/webpartdata?view=graph-rest-1.0`, 'data'),
+    example: { '@odata.type': '#microsoft.graph.standardWebPart', id: 'string (identifier)', webPartType: 'string', data: { title: 'string' } },
+  },
   permissionPerson: {
     name: 'a permission of a person, from a folder above', source: `${LEARN}/driveitem-list-permissions?view=graph-rest-1.0`,
     also: { 'grantedToV2.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedTo.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToV2.siteUser.email': `${LEARN}/resources/sharepointidentity?view=graph-rest-1.0` },
@@ -86,6 +153,21 @@ export const GRAPH_ANSWERS = {
     name: 'a link for named people', source: `${LEARN}/resources/permission?view=graph-rest-1.0`,
     also: { 'link.scope': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, 'link.type': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, 'link.preventsDownload': `${LEARN}/resources/sharinglink?view=graph-rest-1.0`, hasPassword: `${LEARN}/resources/permission?view=graph-rest-1.0`, 'grantedToIdentities.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToIdentitiesV2.user.email': `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`, 'grantedToIdentitiesV2.siteUser.email': `${LEARN}/resources/sharepointidentity?view=graph-rest-1.0` },
     example: { id: '3', grantedToIdentities: [{ user: { id: '35fij1974gb8832', displayName: 'Mia Member' } }], grantedToIdentitiesV2: [{ user: { id: '35fij1974gb8832', displayName: 'Mia Member' }, siteUser: { id: '1', displayName: 'Mia Member', loginName: 'Mia Member' } }], roles: ['write'], link: { webUrl: 'https://fabrikam.sharepoint.com/:w:/t/design/a577ghg9hgh737613bmbjf839026561fmzhsr85ng9f3hjck2t5s' }, shareId: '!LKj1lkdlals90j1nlkascl' },
+  },
+  permissionSiteGroup: {
+    name: 'a permission of a group that only the site knows', source: `${LEARN}/resources/sharepointidentityset?view=graph-rest-1.0`,
+    also: Object.fromEntries(['id', 'roles', 'inheritedFrom', 'grantedTo'].map((k) => [k, `${LEARN}/resources/permission?view=graph-rest-1.0`])),
+    example: { grantedToV2: { siteGroup: { id: '5', displayName: 'Finance Members', loginName: 'Finance Members' } } },
+  },
+  /** SharePoint's own REST service, asked with `odata=nometadata`: the example's fields without its metadata. */
+  siteGroupUsers: {
+    name: 'the people and groups in a group of a site', source: SHAREPOINT_REST,
+    example: { value: [{ Id: 16, IsHiddenInUI: false, LoginName: 'i:0#.f|membership|mia@fabrikam.test', Title: 'Mia Member', PrincipalType: 1, Email: 'mia@fabrikam.test', IsSiteAdmin: false, UserId: { NameId: '10032006dd2d', NameIdIssuer: 'urn:federation:microsoftonline' } }] },
+  },
+  groupMembersLimited: {
+    name: 'the members of a group, for an app that may not read people', source: 'https://learn.microsoft.com/en-us/graph/permissions-overview',
+    also: { '@odata.context': ODATA, 'value.displayName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.mail': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userPrincipalName': `${LEARN}/resources/user?view=graph-rest-1.0`, 'value.userType': `${LEARN}/resources/user?view=graph-rest-1.0` },
+    example: { value: [{ '@odata.type': '#microsoft.graph.user', id: '11111111-2222-3333-4444-555555555555' }] },
   },
   groupMembers: {
     name: 'the members of a group, also of groups in it', source: `${LEARN}/group-list-transitivemembers?view=graph-rest-1.0`,
@@ -130,8 +212,17 @@ export const CLOUD_ANSWERS = {
   pagePermissions: { name: "a page's own restrictions", source: `${CLOUD_V2}/api-group-content-permissions/#api-pages-id-permissions-get`, example: { results: [{ operation: 'read', principal: { principalType: 'user', principalId: '712020:0000aaaa' }, createdAt: '2026-01-09T02:02:12.000Z', createdBy: '712020:0000aaaa', createdByAaid: '712020:0000aaaa' }], _links: lastLinks } },
   restrictionState: { name: 'whether a page is restricted', source: `${CLOUD_V2}/api-group-content-permissions/`, example: { state: 'VIEW_RESTRICTED' } },
   spacePermissions: { name: 'who may read a space', source: `${CLOUD_V2}/api-group-space-permissions/#api-spaces-id-permissions-get`, example: { results: [{ id: '1', principal: { type: 'user', id: '712020:0000aaaa' }, operation: { key: 'read', targetType: 'space' } }], _links: lastLinks } },
+  spaceOperations: { name: 'what the account may do in a space', source: `${CLOUD_V2}/api-group-operation/#api-spaces-id-operations-get`, example: { operations: [{ operation: 'create', targetType: 'page' }] } },
+  attached: {
+    name: 'a file that was attached', source: `${CLOUD_V1}/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-put`,
+    also: Object.fromEntries(['version', 'metadata', 'extensions', '_links', '_expandable'].map((k) => [`results.${k}`, `${CLOUD_V1}/api-group-content---attachments/#api-wiki-rest-api-content-id-child-attachment-put`])),
+    example: { results: [{ id: 'att65632', type: 'attachment', status: 'current', title: 'rates.xlsx' }], start: 0, limit: 25, size: 1, _links: { base: 'https://…', context: '/wiki' } },
+  },
   roleAssignments: { name: 'the roles on a space, anonymous access among them', source: `${CLOUD_V2}/api-group-space-roles/#api-spaces-id-role-assignments-get`, example: { results: [{ principal: { principalType: 'ACCESS_CLASS', principalId: 'anonymous-users' }, roleId: '0000aaaa' }], _links: lastLinks } },
   errorV2: { name: 'an error of version 2', source: `${CLOUD_V2}/api-group-content-permissions/#api-pages-id-permissions-get`, example: { errors: [{ status: 404, code: 'NOT_FOUND', title: 'Not Found', detail: null }] } },
+  people: { name: 'people by their ids', source: `${CLOUD_V2}/api-group-user/#api-users-bulk-post`, example: { results: [{ displayName: 'Mia', timeZone: 'Europe/Berlin', personalSpaceId: null, isExternalCollaborator: false, accountStatus: 'active', accountId: '712020:0000aaaa', email: '', accountType: 'atlassian', publicName: 'Mia', profilePicture: { path: '/wiki/default.svg', isDefault: true } }], _links: lastLinks } },
+  organisations: { name: 'the organisation of a key', source: `${ORGANISATIONS}/api-group-orgs/#api-v1-orgs-get`, example: { data: [{ id: '0000aaaa', type: 'orgs', attributes: { name: 'Fabrikam' }, links: { self: 'https://…' } }], links: { self: 'https://…' } } },
+  directoryPeople: { name: "an organisation's people with their addresses", source: `${ORGANISATIONS}/api-group-users/#api-v2-orgs-orgid-directories-directoryid-users-search-post`, example: { data: [{ accountId: '712020:0000aaaa', accountType: 'atlassian', status: 'active', accountStatus: 'active', membershipStatus: 'active', addedToOrg: '2026-01-01T00:00:00.000Z', name: 'Mia', nickname: 'Mia', email: 'mia@fabrikam.test', emailVerified: true, claimStatus: 'managed' }], links: { next: 'abc' } } },
   currentUser: { name: "the token's account", source: `${CLOUD_V1}/api-group-users/#api-wiki-rest-api-user-current-get`, also: { '_links.self': SELF.self }, example: personV1 },
   groupMembers: { name: 'the members of a group', source: `${CLOUD_V1}/api-group-group/#api-wiki-rest-api-group-groupid-membersbygroupid-get`, also: { '_links.self': SELF.self, '_links.base': SELF.self, '_links.context': SELF.self, 'results._links.self': SELF.self }, example: { results: [personV1], start: 0, limit: 200, size: 1, _links: {} } },
   search: {
@@ -155,6 +246,16 @@ export const DATA_CENTER_ANSWERS = {
     also: { 'results._links': EXAMPLES, 'results._expandable': EXAMPLES },
     example: { results: [{ id: 65_568, key: 'RULES', name: 'Rules', status: 'current', type: 'global' }], start: 0, limit: 1, size: 1, _links: { ...dcLinks, next: '/rest/api/space?limit=1&start=1' } },
   },
+  spacesWithHomepage: {
+    name: 'the spaces with their first page', source: `${DATA_CENTER}/api-group-space/`,
+    also: { 'results._links': EXAMPLES, 'results._expandable': EXAMPLES, ...contentDcAlso('results.homepage.') },
+    example: { results: [{ id: 65_568, key: 'RULES', name: 'Rules', status: 'current', type: 'global', homepage: contentDc }], start: 0, limit: 1, size: 1, _links: { ...dcLinks, next: '/rest/api/space?limit=1&start=1' } },
+  },
+  attached: {
+    name: 'a file that was attached', source: EXAMPLES,
+    also: { ...contentDcAlso('results.'), 'results.version': EXAMPLES, 'results.metadata': EXAMPLES },
+    example: { results: [{ id: 'att65632', type: 'attachment', status: 'current', title: 'rates.xlsx' }], start: 0, limit: 25, size: 1, _links: { base: 'https://…', context: '' } },
+  },
   pages: { name: "a space's pages", source: `${DATA_CENTER}/api-group-space/`, also: contentDcAlso('results.'), example: { results: [contentDc], start: 0, limit: 25, size: 1, _links: dcLinks } },
   page: {
     name: 'one page with its text, place and version', source: EXAMPLES,
@@ -167,7 +268,193 @@ export const DATA_CENTER_ANSWERS = {
     also: { ...personDcAlso('subject.'), 'subject.profilePicture': `${DATA_CENTER}/api-group-user/`, 'subject._links': `${DATA_CENTER}/api-group-user/`, 'subject._expandable': `${DATA_CENTER}/api-group-user/` },
     example: [{ operation: { targetType: 'space', operationKey: 'read' }, subject: { displayName: 'Mia', type: 'known' }, spaceKey: 'RULES', spaceId: 65_568 }],
   },
+  restriction: {
+    name: 'who may read a page', source: `${DATA_CENTER}/api-group-content-restrictions/`,
+    also: { ...personDcAlso('restrictions.user.results.'), 'restrictions.user.results': `${DATA_CENTER}/api-group-user/`, 'restrictions.group.results': `${DATA_CENTER}/api-group-group/`, _links: EXAMPLES, _expandable: EXAMPLES },
+    example: { operation: 'read', restrictions: { user: { results: [{}], start: 0, limit: 100, size: 1 }, group: { results: [{}], start: 0, limit: 100, size: 1 } } },
+  },
+  activePeople: {
+    name: 'the active people with their addresses', source: `${DATA_CENTER}/api-group-admin-users/`, also: personDcAlso('results.'),
+    example: { results: [{ ...personDc, email: 'mia@fabrikam.test' }], start: 0, limit: 100, size: 1, _links: dcLinks },
+  },
   currentUser: { name: "the token's account", source: `${DATA_CENTER}/api-group-user/`, also: personDcAlso(''), example: personDc },
   groupMembers: { name: 'the members of a group', source: `${DATA_CENTER}/api-group-group/`, also: personDcAlso('results.'), example: { results: [personDc], start: 0, limit: 200, size: 1, _links: dcLinks } },
   error: { name: 'an error', source: `${DATA_CENTER}/api-group-content-resource/`, example: { statusCode: 404, data: { successful: false, allowedInReadOnlyMode: true, authorized: true, valid: true, errors: [] }, message: 'No content found with id', reason: 'Not Found' } },
+} satisfies Record<string, Documented>
+
+const JIRA_V3 = 'https://developer.atlassian.com/cloud/jira/platform/rest/v3'
+const jiraAvatars = { '16x16': 'https://…', '24x24': 'https://…', '32x32': 'https://…', '48x48': 'https://…' }
+const jiraPerson = { self: 'https://…', accountId: '712020:0000aaaa', accountType: 'atlassian', active: true, avatarUrls: jiraAvatars, displayName: 'Mia Member', emailAddress: 'mia@fabrikam.test', timeZone: 'Europe/Vienna' }
+const jiraCategory = { self: 'https://…', id: 3, key: 'done', colorName: 'green', name: 'Done' }
+const jiraType = { self: 'https://…', id: '10001', name: 'Story', description: '', iconUrl: 'https://…', subtask: false, hierarchyLevel: 0 }
+const jiraStatus = { self: 'https://…', id: '10002', name: 'Done', description: '', iconUrl: 'https://…', statusCategory: jiraCategory }
+const jiraRef = { self: 'https://…', id: '10000', name: 'Medium' }
+const jiraProject = { self: 'https://…', id: '10000', key: 'SHOP', name: 'Shop', avatarUrls: jiraAvatars, simplified: false, style: 'classic' }
+const linkedIssue = { id: '10002', key: 'SHOP-2', self: 'https://…', fields: { summary: 'Pay later', status: jiraStatus, priority: jiraRef, issuetype: jiraType } }
+/** What a ticket's `fields` hold is described with the fields, not with the search. */
+const TICKET_FIELDS = 'https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/'
+const ticketAlso = { 'issues.fields.priority.iconUrl': TICKET_FIELDS, 'issues.fields.fixVersions.archived': `${JIRA_V3}/api-group-project-versions/`, 'issues.fields.fixVersions.released': `${JIRA_V3}/api-group-project-versions/`, ...Object.fromEntries(['from', 'fromString', 'to'].map((k) => [`issues.changelog.histories.items.${k}`, `${JIRA_V3}/api-group-issues/#api-rest-api-3-issue-issueidorkey-changelog-get`])) }
+const ticketFields = { summary: 'Refunds', issuetype: jiraType, status: jiraStatus, priority: jiraRef, labels: ['shop'], components: [jiraRef], fixVersions: [jiraRef], created: '2026-01-09T02:02:12.000+0000', updated: '2026-01-09T02:02:12.000+0000', resolutiondate: '2026-01-09T02:02:12.000+0000', reporter: jiraPerson, assignee: null, issuelinks: [{ id: '1', self: 'https://…', type: { id: '10000', name: 'Blocks', inward: 'is blocked by', outward: 'blocks', self: 'https://…' }, outwardIssue: linkedIssue }] }
+const jiraChange = { field: 'status', fieldtype: 'jira', from: '1', fromString: 'To Do', to: '3', toString: 'Done' }
+const jiraFieldMeta = { name: 'Priority', required: true, hasDefaultValue: false, operations: ['set'], schema: { type: 'priority' }, allowedValues: [jiraRef] }
+const jiraDoc = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: '…' }] }] }
+
+/** From the OpenAPI file of the pages, `https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json`. */
+export const JIRA_CLOUD_ANSWERS = {
+  myself: { name: "the token's account", source: `${JIRA_V3}/api-group-myself/#api-rest-api-3-myself-get`, also: { locale: `${JIRA_V3}/api-group-myself/` }, example: { ...jiraPerson, groups: { size: 3, items: [] }, applicationRoles: { size: 1, items: [] } } },
+  projects: { name: 'the projects, with another page', source: `${JIRA_V3}/api-group-projects/#api-rest-api-3-project-search-get`, also: { 'values.projectTypeKey': `${JIRA_V3}/api-group-projects/`, 'values.isPrivate': `${JIRA_V3}/api-group-projects/` }, example: { self: 'https://…', nextPage: 'https://…', startAt: 0, maxResults: 1, total: 2, isLast: false, values: [jiraProject] } },
+  project: { name: 'a project, with its types', source: `${JIRA_V3}/api-group-projects/#api-rest-api-3-project-projectidorkey-get`, also: { projectTypeKey: `${JIRA_V3}/api-group-projects/`, isPrivate: `${JIRA_V3}/api-group-projects/`, versions: `${JIRA_V3}/api-group-projects/` }, example: { ...jiraProject, description: '', lead: jiraPerson, components: null, issueTypes: [jiraType] } },
+  statuses: { name: "a project's types, with the statuses of each", source: `${JIRA_V3}/api-group-projects/#api-rest-api-3-project-projectidorkey-statuses-get`, example: [{ self: 'https://…', id: '3', name: 'Task', subtask: false, statuses: [{ self: 'https://…', id: '10000', name: 'In Progress', description: '', iconUrl: 'https://…' }] }] },
+  statusList: { name: 'every status, with its category', source: `${JIRA_V3}/api-group-workflow-statuses/#api-rest-api-3-status-get`, example: [jiraStatus] },
+  fields: { name: 'the fields', source: `${JIRA_V3}/api-group-issue-fields/#api-rest-api-3-field-get`, also: { 'schema.items': `${JIRA_V3}/api-group-issue-fields/`, 'schema.custom': `${JIRA_V3}/api-group-issue-fields/`, 'schema.customId': `${JIRA_V3}/api-group-issue-fields/`, 'schema.system': `${JIRA_V3}/api-group-issue-fields/` }, example: [{ id: 'summary', key: 'summary', name: 'Summary', custom: false, orderable: true, navigable: true, searchable: true, clauseNames: ['summary'], schema: { type: 'string' } }] },
+  linkTypes: { name: 'the kinds of links', source: `${JIRA_V3}/api-group-issue-link-types/#api-rest-api-3-issuelinktype-get`, example: { issueLinkTypes: [{ id: '1000', name: 'Duplicate', inward: 'Duplicated by', outward: 'Duplicates', self: 'https://…' }] } },
+  permissions: { name: 'what the account may do', source: `${JIRA_V3}/api-group-permissions/#api-rest-api-3-mypermissions-get`, example: { permissions: { EDIT_ISSUES: { id: '12', key: 'EDIT_ISSUES', name: 'Edit Issues', type: 'PROJECT', description: '', havePermission: true } } } },
+  searchIds: { name: 'a search, its ids only, with another page', source: `${JIRA_V3}/api-group-issue-search/#api-rest-api-3-search-jql-post`, example: { issues: [{ id: '10002' }], isLast: false, nextPageToken: 'abc' } },
+  search: { name: 'a search, with fields and changes', source: `${JIRA_V3}/api-group-issue-search/#api-rest-api-3-search-jql-post`, also: ticketAlso, example: { issues: [{ expand: '', id: '10002', self: 'https://…', key: 'SHOP-1', fields: { ...ticketFields, description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: '…' }] }] } }, changelog: { startAt: 0, maxResults: 40, total: 1, histories: [{ id: '10001', author: jiraPerson, created: '2026-01-09T02:02:12.000+0000', items: [{ ...jiraChange, fieldId: 'status' }] }] } }], isLast: true } },
+  transitions: { name: 'where a ticket can go, with the fields that wants', source: `${JIRA_V3}/api-group-issues/#api-rest-api-3-issue-issueidorkey-transitions-get`, also: { expand: `${JIRA_V3}/api-group-issues/`, 'transitions.looped': `${JIRA_V3}/api-group-issues/`, 'transitions.fields.resolution.schema.system': `${JIRA_V3}/api-group-issues/` }, example: { transitions: [{ id: '711', name: 'Close Issue', to: jiraStatus, hasScreen: true, isAvailable: true, isConditional: false, isGlobal: false, isInitial: false, fields: { resolution: { ...jiraFieldMeta, key: 'resolution' } } }] } },
+  editMeta: { name: 'what can be changed in a ticket', source: `${JIRA_V3}/api-group-issues/#api-rest-api-3-issue-issueidorkey-editmeta-get`, also: { 'fields.priority.allowedValues.iconUrl': TICKET_FIELDS, 'fields.priority.schema.system': `${JIRA_V3}/api-group-issues/` }, example: { fields: { priority: { ...jiraFieldMeta, key: 'priority' } } } },
+  comment: { name: 'a new comment', source: `${JIRA_V3}/api-group-issue-comments/#api-rest-api-3-issue-issueidorkey-comment-post`, also: { jsdPublic: `${JIRA_V3}/api-group-issue-comments/` }, example: { self: 'https://…', id: '10000', author: jiraPerson, updateAuthor: jiraPerson, body: jiraDoc, created: '2021-01-17T12:34:00.000+0000', updated: '2021-01-17T12:34:00.000+0000' } },
+  made: { name: 'a new ticket', source: `${JIRA_V3}/api-group-issues/#api-rest-api-3-issue-post`, example: { id: '10000', key: 'ED-24', self: 'https://…' } },
+  count: { name: 'how many tickets a search finds', source: `${JIRA_V3}/api-group-issue-search/#api-rest-api-3-search-approximate-count-post`, example: { count: 153 } },
+  error: { name: 'an error', source: `${JIRA_V3}/intro/#status-codes`, example: { errorMessages: ['The value does not exist.'], errors: {} } },
+} satisfies Record<string, Documented>
+
+/** The pages show no example answers: these follow the fields of the OpenAPI file they are made from. */
+const JIRA_DC = 'https://developer.atlassian.com/server/jira/platform/rest/v11003'
+const { accountId: _accountId, accountType: _accountType, ...jiraPersonShared } = jiraPerson
+const jiraPersonDc = { ...jiraPersonShared, name: 'mia', key: 'JIRAUSER10100' }
+const { hierarchyLevel: _level, ...jiraTypeDc } = jiraType
+const linkedIssueDc = { ...linkedIssue, fields: { ...linkedIssue.fields, issuetype: jiraTypeDc } }
+const jiraFieldMetaDc = { ...jiraFieldMeta, fieldId: 'priority', schema: { type: 'priority', system: 'priority' } }
+
+export const JIRA_DATA_CENTER_ANSWERS = {
+  myself: { name: "the token's account", source: `${JIRA_DC}/api-group-myself/`, example: { ...jiraPersonDc, locale: 'en_US', groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } } },
+  projects: { name: 'the projects', source: `${JIRA_DC}/api-group-project/`, also: { projectTypeKey: `${JIRA_DC}/api-group-project/` }, example: [{ self: 'https://…', id: '10000', key: 'SHOP', name: 'Shop', avatarUrls: jiraAvatars, archived: false }] },
+  statuses: { name: "a project's types, with the statuses of each", source: `${JIRA_DC}/api-group-project/`, example: [{ self: 'https://…', id: '1', name: 'Bug', subtask: false, statuses: [jiraStatus] }] },
+  fields: { name: 'the fields', source: `${JIRA_DC}/api-group-field/`, also: { 'schema.items': `${JIRA_DC}/api-group-field/`, 'schema.custom': `${JIRA_DC}/api-group-field/`, 'schema.customId': `${JIRA_DC}/api-group-field/`, 'schema.system': `${JIRA_DC}/api-group-field/` }, example: [{ id: 'summary', name: 'Summary', custom: false, orderable: true, navigable: true, searchable: true, clauseNames: ['summary'], schema: { type: 'string' } }] },
+  permissions: { name: 'what the account may do', source: `${JIRA_DC}/api-group-mypermissions/`, also: { 'permissions.EDIT_ISSUES.key': `${JIRA_DC}/api-group-mypermissions/` }, example: { permissions: { EDIT_ISSUES: { id: '12', name: 'Edit Issues', type: 'PROJECT', description: '', havePermission: true } } } },
+  search: { name: 'a search, with fields, changes and shown text', source: `${JIRA_DC}/api-group-search/`, also: ticketAlso, example: { expand: 'names,schema', startAt: 0, maxResults: 50, total: 1, maxResultWindow: 10_000, warningMessages: [], issues: [{ expand: '', id: '10002', self: 'https://…', key: 'SHOP-1', renderedFields: { summary: null, description: '<p>…</p>', issuetype: null, status: null, priority: null, labels: null, components: null, fixVersions: null, created: null, updated: null, resolutiondate: null, reporter: null, assignee: null, issuelinks: null }, fields: { ...ticketFields, reporter: jiraPersonDc, issuetype: jiraTypeDc, issuelinks: [{ ...ticketFields.issuelinks[0], outwardIssue: linkedIssueDc }], description: '…' }, changelog: { startAt: 0, maxResults: 1, total: 1, histories: [{ id: '10001', author: jiraPersonDc, created: '2026-01-09T02:02:12.000+0000', items: [jiraChange] }] } }] } },
+  person: { name: 'a person, by their key', source: `${JIRA_DC}/api-group-user/`, example: jiraPersonDc },
+  transitions: { name: 'where a ticket can go, with the fields that wants', source: `${JIRA_DC}/api-group-issue/`, example: { expand: 'transitions', transitions: [{ id: '711', name: 'Close Issue', to: jiraStatus, fields: { resolution: jiraFieldMetaDc } }] } },
+  editMeta: { name: 'what can be changed in a ticket', source: `${JIRA_DC}/api-group-issue/`, also: { 'fields.priority.allowedValues.iconUrl': `${JIRA_DC}/api-group-priority/` }, example: { fields: { priority: jiraFieldMetaDc } } },
+  comment: { name: 'a new comment', source: `${JIRA_DC}/api-group-issue/`, example: { self: 'https://…', id: '10000', author: jiraPersonDc, updateAuthor: jiraPersonDc, body: '…', created: '2021-01-17T12:34:00.000+0000', updated: '2021-01-17T12:34:00.000+0000' } },
+  made: { name: 'a new ticket', source: `${JIRA_DC}/api-group-issue/`, example: { id: '10000', key: 'ED-24', self: 'https://…' } },
+  error: { name: 'an error', source: `${JIRA_DC}/intro/`, example: { errorMessages: ['The value does not exist.'], errors: {} } },
+} satisfies Record<string, Documented>
+
+const FIGMA = 'https://developers.figma.com/docs/rest-api'
+const figmaUser = { id: '1', handle: 'Dana Designer', img_url: '' }
+const figmaColour = [{ blendMode: 'NORMAL', type: 'SOLID', color: { r: 1, g: 1, b: 1, a: 1 } }]
+const figmaBox = { x: 0, y: 0, width: 375, height: 300 }
+const figmaLayer = { id: '1:2', name: 'Pay now', blendMode: 'PASS_THROUGH', fills: figmaColour, strokes: [], effects: [], absoluteBoundingBox: figmaBox, absoluteRenderBounds: figmaBox }
+const figmaText = { ...figmaLayer, type: 'TEXT', characters: 'Pay now', style: { fontFamily: 'Inter', fontWeight: 400, fontSize: 16, textAlignHorizontal: 'LEFT', letterSpacing: 0, lineHeightPx: 19.36 }, characterStyleOverrides: [], styleOverrideTable: {} }
+const figmaButton = { ...figmaLayer, type: 'INSTANCE', componentId: '2:1', componentProperties: { State: { value: 'Enabled', type: 'VARIANT', boundVariables: {} } }, children: [figmaText] }
+const figmaMessage = { event_type: 'FILE_UPDATE', passcode: '…', timestamp: '2026-01-09T02:02:12Z', webhook_id: '22' }
+
+/** From the pages and the types that Figma publishes for them (`@figma/rest-api-spec` 0.33). */
+export const FIGMA_ANSWERS = {
+  meta: { name: 'the facts of a file', source: `${FIGMA}/file-endpoints/#get-file-metadata-endpoint`, example: { file: { name: 'Shop', folder_name: 'Shop', last_touched_at: '2026-01-09T02:02:12Z', creator: figmaUser, last_touched_by: figmaUser, editorType: 'figma', role: 'viewer', link_access: 'view', url: 'https://…', version: '2100000000' } } },
+  nodes: {
+    name: 'frames with what is in them', source: `${FIGMA}/file-endpoints/#get-file-nodes-endpoint`,
+    example: {
+      name: 'Shop', lastModified: '2026-01-09T02:02:12Z', thumbnailUrl: 'https://…', version: '2100000000', role: 'viewer', editorType: 'figma', linkAccess: 'view',
+      nodes: { '1:1': { document: { ...figmaLayer, type: 'FRAME', scrollBehavior: 'SCROLLS', children: [figmaButton] }, components: { '2:1': { key: '8b1a', name: 'State=Enabled', description: '', remote: false, componentSetId: '2:0', documentationLinks: [] } }, componentSets: { '2:0': { key: '9c2b', name: 'Button', description: '', remote: false } }, schemaVersion: 0, styles: {} } },
+    },
+  },
+  pictures: { name: 'where the pictures of frames are', source: `${FIGMA}/file-endpoints/#get-image-endpoint`, example: { err: null, images: { '1:1': 'https://…' } } },
+  webhook: { name: 'a new webhook', source: `${FIGMA}/webhooks-endpoints/#post-webhooks-v2-endpoint`, example: { id: '22', event_type: 'FILE_UPDATE', team_id: '', context: 'file', context_id: 'madeUpShop', plan_api_id: '1', status: 'ACTIVE', client_id: null, passcode: '', endpoint: 'https://…', description: 'Tells Nexgile of changes' } },
+  message: { name: 'that a file changed', source: `${FIGMA}/webhooks-events/#file_update`, example: { ...figmaMessage, file_key: 'madeUpShop', file_name: 'Shop' } },
+  ping: { name: 'that a webhook was made', source: `${FIGMA}/webhooks-events/#ping`, example: { ...figmaMessage, event_type: 'PING' } },
+  error: { name: 'an error', source: `${FIGMA}/errors/`, example: { status: 403, err: 'Invalid token' } },
+} satisfies Record<string, Documented>
+
+const DRIVE_V3 = 'https://developers.google.com/workspace/drive/api/reference/rest/v3'
+const DRIVE_ERRORS = 'https://developers.google.com/workspace/drive/api/guides/handle-errors'
+const SERVICE_ACCOUNT = 'https://developers.google.com/identity/protocols/oauth2/service-account'
+const sharedDrive = { kind: 'drive#drive', id: '0ABcdEfGhIjKlUk9PVA', name: 'Handbook', capabilities: { canListChildren: true, canDownload: true, canComment: false, canEdit: false, canAddChildren: false, canDeleteChildren: false, canManageMembers: false } }
+const driveFile = {
+  kind: 'drive#file', id: '1RulesRulesRulesRules', name: 'Refunds.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', driveId: '0ABcdEfGhIjKlUk9PVA', parents: ['1FolderFolderFolder'], trashed: false,
+  modifiedTime: '2026-12-01T09:30:00.000Z', webViewLink: 'https://drive.google.com/file/d/1RulesRulesRulesRules', size: '3', md5Checksum: 'f97c5d29941bfb1b2fdab0874906ab82',
+  lastModifyingUser: { kind: 'drive#user', displayName: 'Mia Member', me: false, permissionId: '012345' }, capabilities: { canDownload: true, canListChildren: false },
+}
+/** The pages show the fields of each answer and no example: these follow the fields, but for the token and the errors. */
+export const GOOGLE_ANSWERS = {
+  token: {
+    name: 'a token for a service account', source: SERVICE_ACCOUNT,
+    example: { access_token: '1/8xbJqaOZ...', scope: 'https://www.googleapis.com/auth/prediction', token_type: 'Bearer', expires_in: 3600 },
+  },
+  tokenError: { name: 'a refused token', source: SERVICE_ACCOUNT, example: { error: 'invalid_grant', error_description: 'Invalid JWT Signature.' } },
+  drives: { name: 'the shared drives of an account', source: `${DRIVE_V3}/drives/list`, example: { nextPageToken: 'x', kind: 'drive#driveList', drives: [sharedDrive] } },
+  drive: { name: 'a shared drive', source: `${DRIVE_V3}/drives`, example: sharedDrive },
+  files: { name: 'the files of a shared drive', source: `${DRIVE_V3}/files/list`, example: { nextPageToken: 'x', kind: 'drive#fileList', incompleteSearch: false, files: [driveFile] } },
+  file: { name: 'a file', source: `${DRIVE_V3}/files`, example: driveFile },
+  startPageToken: { name: 'where the changes of a drive are now', source: `${DRIVE_V3}/changes/getStartPageToken`, example: { startPageToken: '101', kind: 'drive#startPageToken' } },
+  changes: {
+    name: 'what changed in a drive', source: `${DRIVE_V3}/changes/list`,
+    example: { kind: 'drive#changeList', nextPageToken: '102', changes: [{ kind: 'drive#change', changeType: 'file', time: '2026-12-01T09:30:00.000Z', removed: false, fileId: '1RulesRulesRulesRules', driveId: '0ABcdEfGhIjKlUk9PVA', file: driveFile }] },
+  },
+  changesEnd: {
+    name: 'the last part of what changed in a drive', source: `${DRIVE_V3}/changes/list`,
+    example: { kind: 'drive#changeList', newStartPageToken: '103', changes: [{ kind: 'drive#change', changeType: 'file', time: '2026-12-01T09:30:00.000Z', removed: true, fileId: '1RulesRulesRulesRules', driveId: '0ABcdEfGhIjKlUk9PVA' }] },
+  },
+  error: {
+    name: 'an error of a request', source: DRIVE_ERRORS,
+    also: { 'error.errors.locationType': DRIVE_ERRORS, 'error.errors.location': DRIVE_ERRORS },
+    example: { error: { errors: [{ domain: 'global', reason: 'notFound', message: 'File not found: 1Rules.' }], code: 404, message: 'File not found: 1Rules.' } },
+  },
+  tooMany: {
+    name: 'too many requests', source: DRIVE_ERRORS,
+    example: { error: { errors: [{ domain: 'usageLimits', reason: 'rateLimitExceeded', message: 'Rate Limit Exceeded' }], code: 429, message: 'Rate Limit Exceeded' } },
+  },
+} satisfies Record<string, Documented>
+
+// ── Notion ───────────────────────────────────────────────────────────────────
+
+const NOTION = 'https://developers.notion.com/reference'
+const notionPerson = { object: 'user', id: 'c2f20311-9e54-4d11-8c79-7398424ae41e' }
+const notionText = { type: 'text', text: { content: 'Bug bash', link: null }, annotations: { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: 'default' }, plain_text: 'Bug bash', href: null }
+const notionPage = {
+  object: 'page', id: 'be633bf1-dfa0-436d-b259-571129a590e5', created_time: '2022-10-24T22:54:00.000Z', last_edited_time: '2023-03-08T18:25:00.000Z', created_by: notionPerson, last_edited_by: notionPerson, cover: null, icon: null,
+  parent: { type: 'data_source_id', data_source_id: '1a44be12-0953-4631-b498-9e5817518db8', database_id: 'a1d8501e-1ac1-43e9-a6bd-ea9fe6c8822b' },
+  in_trash: true,
+  properties: {
+    'Due date': { id: 'M%3BBw', type: 'date', date: { start: '2023-02-23', end: null, time_zone: null } },
+    Status: { id: 'Z%3ClH', type: 'status', status: { id: '86ddb6ec-0627-47f8-800d-b65afd28be13', name: 'Not started', color: 'default' } },
+    Title: { id: 'title', type: 'title', title: [notionText] },
+  },
+  url: 'https://app.notion.com/p/Bug-bash-be633bf1dfa0436db259571129a590e5', public_url: null,
+}
+const notionPageAlso = { 'results.properties.Order': `${NOTION}/page-property-values`, 'properties.Order': `${NOTION}/page-property-values` }
+const notionDatabaseFields = { created_time: '2026-03-08T18:25:00.000Z', last_edited_time: '2026-03-08T18:25:00.000Z', icon: null, cover: null, url: 'https://app.notion.com/p/a1d8501e1ac143e9a6bdea9fe6c8822b', public_url: null }
+const notionList = { object: 'list', next_cursor: 'be633bf1-dfa0-436d-b259-571129a590e5', has_more: true, type: 'page_or_data_source', page_or_data_source: {}, request_status: { type: 'complete' } }
+
+/** Notion's pages show examples of a page and of its text; the others follow the fields of the OpenAPI file on each page. */
+export const NOTION_ANSWERS = {
+  me: {
+    name: 'the bot of a token', source: `${NOTION}/get-self`,
+    example: { object: 'user', id: '9188c6a5-7381-452f-b3dc-d4865aa89bdf', name: 'Reader', avatar_url: null, type: 'bot', bot: { owner: { type: 'workspace', workspace: true }, workspace_name: 'Ada', workspace_id: '17ab3186-873d-418f-b899-c3f6a43f68de', workspace_limits: { max_file_upload_size_in_bytes: 5242880 } } },
+  },
+  page: { name: 'a page', source: `${NOTION}/page`, also: notionPageAlso, example: notionPage },
+  markdown: { name: 'the text of a page', source: `${NOTION}/retrieve-page-markdown`, example: { object: 'page_markdown', id: 'be633bf1-dfa0-436d-b259-571129a590e5', markdown: '# Large Document', truncated: true, unknown_block_ids: ['be633bf1-dfa0-436d-b259-571129a590e6'] } },
+  search: { name: 'pages by title', source: `${NOTION}/post-search`, also: notionPageAlso, example: { ...notionList, results: [notionPage] } },
+  database: {
+    name: 'a database', source: `${NOTION}/retrieve-database`,
+    example: { object: 'database', id: 'a1d8501e-1ac1-43e9-a6bd-ea9fe6c8822b', title: [notionText], description: [notionText], parent: { type: 'page_id', page_id: '255104cd-477e-808c-b279-d39ab803a7d2' }, is_inline: false, database_type: null, in_trash: false, is_locked: false, show_data_source_title: false, data_sources: [{ id: '1a44be12-0953-4631-b498-9e5817518db8', name: 'My data source' }], ...notionDatabaseFields },
+  },
+  dataSource: {
+    name: 'a data source', source: `${NOTION}/retrieve-a-data-source`, also: { 'properties.Order': `${NOTION}/property-object` },
+    example: {
+      object: 'data_source', id: '1a44be12-0953-4631-b498-9e5817518db8', title: [notionText], description: [notionText], parent: { type: 'database_id', database_id: 'a1d8501e-1ac1-43e9-a6bd-ea9fe6c8822b' }, database_parent: { type: 'page_id', page_id: '255104cd-477e-808c-b279-d39ab803a7d2' },
+      is_inline: false, database_type: null, in_trash: false, created_by: notionPerson, last_edited_by: notionPerson,
+      properties: { 'Due date': { id: 'M%3BBw', name: 'Due date', description: null, type: 'date', date: {} }, Status: { id: 'Z%3ClH', name: 'Status', description: null, type: 'status', status: {} }, Title: { id: 'title', name: 'Title', description: null, type: 'title', title: {} } },
+      ...notionDatabaseFields,
+    },
+  },
+  rows: { name: 'rows of a data source', source: `${NOTION}/query-a-data-source`, also: notionPageAlso, example: { ...notionList, results: [notionPage] } },
+  block: {
+    name: 'a block', source: `${NOTION}/block`,
+    example: { object: 'block', id: 'c02fc1d3-db8b-45c5-a222-27595b15aea7', parent: { type: 'page_id', page_id: '59833787-2cf9-4fdf-8782-e53db20768a5' }, created_time: '2022-03-01T19:05:00.000Z', last_edited_time: '2022-07-06T19:41:00.000Z', created_by: notionPerson, last_edited_by: notionPerson, has_children: false, in_trash: false, type: 'toggle', toggle: { rich_text: [notionText], color: 'default' } },
+  },
+  error: { name: 'an error of a request', source: `${NOTION}/status-codes`, example: { object: 'error', status: 404, code: 'object_not_found', message: 'Could not find page.' } },
+  tooMany: { name: 'too many requests', source: `${NOTION}/request-limits`, example: { object: 'error', status: 429, code: 'rate_limited', message: 'You have been rate limited.' } },
 } satisfies Record<string, Documented>

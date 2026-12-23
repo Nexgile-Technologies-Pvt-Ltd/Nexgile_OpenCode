@@ -26,6 +26,7 @@ import {
   type AgentIgnoreMatch,
 } from '../../ignore/checker.ts';
 import { getAgentIgnoreChecker } from '../../ignore/loader.ts';
+import type { AgentReadScope } from '../../ignore/scope.ts';
 import type { PiIgnoreResultFilter } from '../backend/pi/protocol.ts';
 import { expandPath } from '../../utils/paths.ts';
 
@@ -39,6 +40,8 @@ export interface IgnoreGuardContext {
   workingDirectory?: string;
   /** Prebuilt checker (tests); otherwise loaded for the workspace + working directory. */
   checker?: AgentIgnoreChecker;
+  /** RPO-7.2: all that the session may read (`getSessionReadScope`). */
+  only?: AgentReadScope;
 }
 
 /** The working directory with `~` expanded (sessions store it with a tilde). */
@@ -154,7 +157,7 @@ function collectWords(node: unknown, out: string[], isCommandName: boolean): voi
 const TEXT_ONLY_COMMANDS = new Set(['echo', 'printf']);
 
 /** The paths a tool call reaches, each with the folder it is resolved against. */
-function toolTargetPaths(toolName: string, input: Record<string, unknown>, cwd: string): Array<{ path: string; cwd: string }> {
+export function toolTargetPaths(toolName: string, input: Record<string, unknown>, cwd: string): Array<{ path: string; cwd: string }> {
   const targets: Array<{ path: string; cwd: string }> = [];
   if (IGNORE_FILE_TOOLS.has(toolName)) {
     for (const key of ['file_path', 'path', 'notebook_path']) {
@@ -204,6 +207,7 @@ export function checkToolAgainstAgentIgnore(
   const checker = ctx.checker ?? getAgentIgnoreChecker({
     workspaceRootPath: ctx.workspaceRootPath,
     workingDirectory: ctx.workingDirectory,
+    only: ctx.only,
   });
   if (!checker.hasRules) return null;
   const cwd = ctx.workingDirectory ?? ctx.workspaceRootPath;
@@ -212,6 +216,15 @@ export function checkToolAgainstAgentIgnore(
     if (match) return { reason: formatIgnoreBlockReason(match, toolName), match };
   }
   return null;
+}
+
+/** Whether the path is a folder; false for one that is not there. */
+export function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -237,12 +250,7 @@ export function getIgnoreResultFilterKind(
       return { kind: 'entries', baseDir: resolved };
     case 'Grep': {
       // Grep on a single file prints its basename
-      let isFile = false;
-      try {
-        isFile = existsSync(resolved) && !statSync(resolved).isDirectory();
-      } catch {
-        isFile = false;
-      }
+      const isFile = existsSync(resolved) && !isDirectory(resolved);
       return { kind: 'grep', baseDir: isFile ? dirname(resolved) : resolved };
     }
     default:
@@ -264,6 +272,7 @@ export function buildPiIgnoreResultFilter(
   const checker = ctx.checker ?? getAgentIgnoreChecker({
     workspaceRootPath: ctx.workspaceRootPath,
     workingDirectory: ctx.workingDirectory,
+    only: ctx.only,
   });
   if (!checker.hasRules) return undefined;
   const cwd = ctx.workingDirectory ?? ctx.workspaceRootPath;
@@ -274,13 +283,14 @@ export function buildPiIgnoreResultFilter(
 /**
  * Claude: a filtered copy of a built-in Glob / Grep `tool_response` (same
  * shape), or null when nothing was removed. Paths in the response are absolute
- * or relative to the agent's working directory `cwd`.
+ * or relative to the agent's working directory `cwd`. `strict`: see `filterIgnoredOutput`.
  */
 export function filterClaudeSearchToolResponse(
   toolName: string,
   response: unknown,
   checker: AgentIgnoreChecker,
   cwd: string,
+  strict = false,
 ): Record<string, unknown> | null {
   if ((toolName !== 'Glob' && toolName !== 'Grep') || !checker.hasRules) return null;
   if (!response || typeof response !== 'object' || Array.isArray(response)) return null;
@@ -297,7 +307,7 @@ export function filterClaudeSearchToolResponse(
     output.numFiles = kept.length;
   }
   if (typeof output.content === 'string' && output.content) {
-    const filtered = filterIgnoredOutput(checker, output.content, 'grep', cwd);
+    const filtered = filterIgnoredOutput(checker, output.content, 'grep', cwd, strict);
     if (filtered.removed > 0) {
       removed += filtered.removed;
       output.content = filtered.text;

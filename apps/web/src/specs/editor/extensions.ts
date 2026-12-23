@@ -33,6 +33,9 @@
  *   into a cell) and prosemirror-tables' column resizing, drawn by `SpecTableView`. A dragged width is a cell attribute
  *   of the shared document (everyone in it sees it, and a reload keeps it), never in the Markdown. A column is not
  *   resized while Suggesting: a suggestion holds text only.
+ * - An API contract (DSI-1) is one block of source text: it gets the line gutter (`nodes/SourceBlockView.ts`), the
+ *   underlines of its checks, the caret in its own place and Enter keeping the line's indentation, and none of what
+ *   Markdown has (`SourceBehaviour`).
  */
 import { Extension, type AnyExtension } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
@@ -43,13 +46,14 @@ import { columnResizing, columnResizingPluginKey, TableView } from '@tiptap/pm/t
 import { Decoration, DecorationSet, type EditorView, type ViewMutationRecord } from '@tiptap/pm/view'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
-import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, N, SPEC_COLLAB_FIELD, serializeSpecDoc, specEditorExtensions, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
 import { createTextBlockView } from './nodes/RawBlockView'
+import { createSourceBlockView } from './nodes/SourceBlockView'
 import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
-import { caretLabelColours, pasteRefusal } from './status'
+import { caretLabelColours, pasteByteLimit, pasteRefusal } from './status'
 import { cycleTaskState, duplicateTasks, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
@@ -65,12 +69,15 @@ import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/Men
 import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
+import { linkForGuests } from './guest-links'
 import { smartPastePlugin } from './smart-paste'
 import { ruleMarksPlugin } from '../feature-rules/rule-marks'
 import { selectRule } from '../feature-rules/selected-rule'
 import { showSpecSidePanel } from './registries'
 import { COUNTED_KINDS, criterionTestsPlugin } from '../tests/criterion-tests'
 import { termMarksPlugin } from '../terms/term-marks'
+import { answersDemands, demandMarksPlugin } from '../demands/useDocumentDemands'
+import { hasScopeMarks, scopeMarksPlugin } from '../scope/useDocumentScope'
 import { sourceMarksPlugin } from '../sources/source-marks'
 
 export interface SpecEditorSetup {
@@ -90,6 +97,8 @@ export interface SpecEditorSetup {
   documentId?: string
   /** SPC-17: images are uploaded to the document and attachment images checked before they load. */
   attachments?: SpecEditorAttachments
+  /** SGN-2.2: a guest of this organisation reads it: links they could not open are drawn as text (`guest-links.ts`). */
+  guest?: { orgId: string }
 }
 
 export interface SpecEditorAttachments {
@@ -127,6 +136,10 @@ export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?
       case N.rawBlock:
         return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
           addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createTextBlockView('raw-block', node, view, t),
+        })
+      case N.specSource:
+        return (extension as unknown as { extend: (config: object) => AnyExtension }).extend({
+          addNodeView: () => ({ node, view }: { node: ProseMirrorNode; view: EditorView }) => createSourceBlockView(node, view),
         })
       case N.specCodeBlock:
         // SPC-09: a ```mermaid fence previews beside its source; DOC-3: ```component, ```model and ```integration show as cards;
@@ -275,7 +288,7 @@ function documentBytes(doc: ProseMirrorNode): number {
 
 const pasteGuardKey = new PluginKey('specPasteGuard')
 
-function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], maxBytes: number, uploads: boolean): Plugin {
+function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: SpecDocumentKind, uploads: boolean): Plugin {
   return new Plugin({
     key: pasteGuardKey,
     props: {
@@ -284,7 +297,7 @@ function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], maxBytes: num
         const plain = event.clipboardData?.getData('text/plain') ?? ''
         const text = slice.content.textBetween(0, slice.content.size, '\n', ' ')
         const pasted = plain.length > text.length ? plain : text
-        if (pasteRefusal(pasted, documentBytes(view.state.doc), maxBytes) === null) return false
+        if (pasteRefusal(pasted, documentBytes(view.state.doc), documentByteLimit(kind), pasteByteLimit(kind)) === null) return false
         onRefused?.('pasteTooLarge')
         return true
       },
@@ -419,6 +432,10 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // IMP-3: "Will change with <spec>" after a rule an open spec changes (empty until the rules are read)
         ...(setup.kind === 'feature' && setup.documentId ? [ruleMarksPlugin(ruleId => openRule(setup.documentId!, ruleId))] : []),
         sourceMarksPlugin(),
+        // SCP-1: the demands a requirement answers (empty until they are read)
+        ...(answersDemands(setup.kind) ? [demandMarksPlugin()] : []),
+        // SCP-11: a requirement's importance and effort (empty until they are read)
+        ...(hasScopeMarks(setup.kind) ? [scopeMarksPlugin()] : []),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
@@ -428,7 +445,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // SPC-14: the highlight of an opened search result (empty until one is opened)
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
-        pasteGuardPlugin(setup.onRefused, documentByteLimit(setup.kind), setup.attachments !== undefined),
+        pasteGuardPlugin(setup.onRefused, setup.kind, setup.attachments !== undefined),
         // after the guard: a paste too large is refused before any image of it is uploaded
         ...(setup.attachments ? [imageUploadsPlugin({ ...setup.attachments, t: setup.t, ...(setup.attachments.onMessage ? { onMessage: setup.attachments.onMessage } : {}) })] : []),
         // EDT-5: Markdown and code pasted from an editor, and Ctrl+Shift+V; after the guard and the image uploads
@@ -440,13 +457,63 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
     },
   })
 
+/** The start of `text`'s last line: its spaces and tabs. */
+const indentOf = (text: string): string => /[ \t]*/.exec(text.slice(text.lastIndexOf('\n') + 1))![0]
+
+/**
+ * DSI-1: what the page adds to the source text of an API contract. Enter starts the next line where this one starts
+ * (YAML's structure is its indentation); Tab leaves the editor as everywhere else on the page. While Suggesting,
+ * SPC-04's plugins take the keys first.
+ */
+const SourceBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused'>) =>
+  Extension.create({
+    name: 'specSourceBehaviour',
+    priority: 1000,
+    addKeyboardShortcuts() {
+      return {
+        Enter: ({ editor }) => {
+          const { state, view, isEditable } = editor
+          if (!isEditable || isSuggesting(state)) return false
+          const { $from, from, to } = state.selection
+          const indent = indentOf($from.parent.textBetween(0, $from.parentOffset))
+          view.dispatch(state.tr.insertText(`\n${indent}`, from, to).scrollIntoView())
+          return true
+        },
+      }
+    },
+    addProseMirrorPlugins() {
+      const label = setup.t('specs.contracts.source.region')
+      return [
+        checkDecorationsPlugin(),
+        searchHighlightPlugin(),
+        pasteGuardPlugin(setup.onRefused, setup.kind, false),
+        editableMirrorPlugin(),
+        ownBlockCaretPlugin(),
+        new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
+        // the block scrolls in its own box, which the keyboard reaches read-only too (as a wide table's)
+        new Plugin({
+          view: initial => {
+            let editable: boolean | null = null
+            const mark = (view: EditorView) => {
+              if (view.editable === editable) return
+              editable = view.editable
+              for (const block of view.dom.querySelectorAll<HTMLElement>('.spec-source-block')) markScrollRegion(block, editable, label)
+            }
+            mark(initial)
+            return { update: mark }
+          },
+        }),
+      ]
+    },
+  })
+
 /**
  * A table wider than the page scrolls in its own box (`.tableWrapper`), which the keyboard has to reach too (WCAG
  * 2.1.1, axe's scrollable-region-focusable). While the document can be edited, the caret goes into every cell and the
  * box scrolls to it: `contenteditable` on the box says so (the box inherits it anyway, so the editor behaves the
  * same). Read-only, the box is a named region in the tab order, which the arrow keys scroll.
  */
-export function markTableRegion(wrapper: HTMLElement, editable: boolean, label: string): void {
+export function markScrollRegion(wrapper: HTMLElement, editable: boolean, label: string): void {
   const attributes: Record<string, string | null> = editable
     ? { contenteditable: 'true', tabindex: null, role: null, 'aria-label': null }
     : { contenteditable: null, tabindex: '0', role: 'region', 'aria-label': label }
@@ -465,7 +532,7 @@ export class SpecTableView extends TableView {
     super(node, cellMinWidth)
     this.table.setAttribute('data-type', 'spec-table')
     this.mirror(node)
-    markTableRegion(this.dom, view?.editable ?? false, regionLabel)
+    markScrollRegion(this.dom, view?.editable ?? false, regionLabel)
   }
 
   override update(node: ProseMirrorNode): boolean {
@@ -497,7 +564,7 @@ export const TABLE_DEFAULT_CELL_WIDTH = 120
 
 /**
  * Column resizing (before prosemirror-tables' own cell selection by mouse), none while Suggesting, and each table's
- * box marked again when the editor becomes editable or read-only (`markTableRegion`).
+ * box marked again when the editor becomes editable or read-only (`markScrollRegion`).
  */
 function specTableResizing(t: Translate): AnyExtension {
   const regionLabel = t('specs.editor.table.region')
@@ -527,7 +594,7 @@ function specTableResizing(t: Translate): AnyExtension {
               update: view => {
                 if (view.editable === editable) return
                 editable = view.editable
-                for (const wrapper of view.dom.querySelectorAll<HTMLElement>('.tableWrapper')) markTableRegion(wrapper, editable, regionLabel)
+                for (const wrapper of view.dom.querySelectorAll<HTMLElement>('.tableWrapper')) markScrollRegion(wrapper, editable, regionLabel)
               },
             }
           },
@@ -586,13 +653,10 @@ export function renderSelection(user: Record<string, unknown>): { nodeName: stri
 
 /** Everything the page's editor runs with. */
 export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
+  const { guest } = setup
   return [
-    ...withNodeViews(setup.kind, setup.t, setup.attachments),
-    SpecTaskKeys,
-    ...specTableEditing(),
-    specTableResizing(setup.t),
-    SpecPageBehaviour(setup),
-    SpecLargeDocument,
+    ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest.orgId) : extension)),
+    ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecTaskKeys, ...specTableEditing(), specTableResizing(setup.t), SpecPageBehaviour(setup), SpecLargeDocument]),
     Collaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
     CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user), selectionRender: renderSelection }),

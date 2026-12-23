@@ -18,6 +18,8 @@ export class PagedHost implements Pick<GitHostClient, 'getBranchHead' | 'getComm
   private faults: Array<{ op: 'page' | 'compare' | 'head'; after: number; error: Error; times: number }> = []
   /** The next comparisons answer as cut. */
   cutComparisons = false
+  /** The pages (from 1) that say that the host did not give all of them (RPO-6). */
+  readonly cutPages = new Set<number>()
   /** Called before a page is answered (a push meanwhile, a worker that dies). */
   onPage: ((page: number) => void | Promise<void>) | null = null
 
@@ -72,7 +74,7 @@ export class PagedHost implements Pick<GitHostClient, 'getBranchHead' | 'getComm
     const more = at + PAGE_ENTRIES < list.length
     const next = `t:${commitSha}/${at + PAGE_ENTRIES}`
     if (more) this.tokens.set(next, at + PAGE_ENTRIES)
-    return { entries: list.slice(at, at + PAGE_ENTRIES), next: more ? next : null }
+    return { entries: list.slice(at, at + PAGE_ENTRIES), next: more ? next : null, ...(this.cutPages.has(at / PAGE_ENTRIES + 1) ? { truncated: true } : {}) }
   }
 
   async getBranchHead(): Promise<{ commitSha: string; treeSha: string } | null> {

@@ -1,5 +1,6 @@
 /** The credential shapes on their own (`secret-patterns.ts`), as a browser runs them. */
 import { describe, expect, test } from 'bun:test';
+import { fileURLToPath } from 'node:url';
 import { credentialsInText } from '../secret-patterns.ts';
 import { findSecretsInContent } from '../secret-check.ts';
 
@@ -26,7 +27,7 @@ describe('credentialsInText', () => {
   });
 
   test('imports no Node module', async () => {
-    const built = await Bun.build({ entrypoints: [new URL('../secret-patterns.ts', import.meta.url).pathname], target: 'browser' });
+    const built = await Bun.build({ entrypoints: [fileURLToPath(new URL('../secret-patterns.ts', import.meta.url))], target: 'browser' });
     const code = await built.outputs[0]!.text();
     expect(code).not.toMatch(/node:|require\(|Buffer|process\./);
   });

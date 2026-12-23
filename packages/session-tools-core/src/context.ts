@@ -414,6 +414,18 @@ export interface SessionToolContext {
   codeGraph?(tool: CodeGraphToolName, args: Record<string, unknown>): Promise<string>;
 
   /**
+   * Which commits changed some lines of a file (`code_history`). Gives the text for the model, also when it refuses.
+   * Injected by backend (SessionManager).
+   */
+  codeHistory?(args: Record<string, unknown>): Promise<string>;
+
+  /**
+   * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
+   * model, also when the file is not fetched. Injected by backend (SessionManager).
+   */
+  fetchLargeFile?(path: string): Promise<string>;
+
+  /**
    * `batch_start_workers` (MSH-09): start one worker session per unit of an approved `/batch` plan,
    * each in its own git worktree, and report each one's end to this chat. Injected by SessionManager.
    */

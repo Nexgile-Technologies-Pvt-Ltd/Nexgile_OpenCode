@@ -15,21 +15,47 @@ needs more than one), In review (with the people asked), or Approved by the peop
 buttons are what you may do now; Owners and Admins of the project also see **Approval settings**. The **Approvals**
 tab beside the document shows the policy and the history.
 
+A document that still holds its template says "Not written yet" and has no **Request review**: have the agent draft it,
+or write it. To pass a phase you do not need, press **Skip** there: it approves the document as it is, after a dialog
+that says nobody has written it. A document with suggestions says how many there are to review; once
+the last one is decided, the review bar above the document offers to approve it. When every phase is approved, the bar
+leads to the spec's work items.
+
 - **Approve** records your approval of the current phase's document as you see it. The dialog shows the revision you
   approve (read again as it opens, so text you just typed is part of it), how many approvals the phase has and needs,
-  and its pending suggestions and open comments. When the phase has the approvals
+  its pending suggestions and open comments, how many of its sources changed since somebody looked at them
+  ([sources.md](sources.md#sources-to-check)), and the [open points](open-points.md) that concern the spec. It also says
+  how many requirements rest on a draft, on a replaced file or on one that looks like either
+  ([knowledge.md](knowledge.md#draft-valid-or-replaced)), and, in a project that asks for a source for every requirement, how many
+  have none ([sources.md](sources.md#requirements-without-a-source)); neither blocks. When the phase has the approvals
   it needs, it is approved: its document becomes read-only for everyone (Editors can still suggest a change), and the
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused
   ("The document changed after you looked at it") and the page shows the newer text to approve.
+- For the design of a spec with [API contracts](api-contracts.md), the dialog also lists the breaking changes of each
+  contract against its last approved version ("2 breaking changes"). The contracts are approved and become read-only with
+  the design, each at the version you saw.
 - By default, pending suggestions block an approval (decide them first); open comments do not, unless the spec's
   policy says so.
+- An open point that concerns the spec, one of its documents or a place in one blocks an approval too, of every phase.
+  The dialog names up to 20 of them, the next due date first, and links to all. A link opens in a new tab: once the
+  point is decided or dismissed there, the dialog shows it within seconds and **Approve** goes on, without a reload and
+  with your note still in it. Points that an agent proposed and nobody accepted, and points of other specs, block
+  nothing.
+- **Assumptions** ([open-points.md](open-points.md#assumptions)) that concern the spec are counted and named in the
+  dialog in the same way. They block nothing, because a team may go on with an assumption, unless the spec's policy
+  says so.
 - **Withdraw** takes back your approval while the phase still waits for more.
 - **Reopen** an approved phase (with a reason) to change it again. Reopening a phase also reopens every later phase
   that was approved; their approvals are withdrawn and their documents become editable. The people who had approved
   are told.
 - Accepting or rejecting a suggestion on an approved document reopens its phase first, if you may reopen it. The
   Suggestions tab asks before it does, naming the file.
+- A project can ask for more once a version is frozen: a phase of it is then reopened only for an accepted
+  [change request](change-requests.md#reopening-after-a-frozen-version) or an open urgent fix. The history names it.
+
+**People without Nexgile** can read each approved version in Confluence or SharePoint, when an Admin of the project sets it up:
+[Publish approved specs](publishing.md).
 
 ## Who may approve
 
@@ -42,13 +68,22 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | Approvals needed | 1 | How many approvals a phase needs (1 to 5, and not more than the people who may approve). |
 | Open comments block | off | A phase with open comment threads cannot be approved. |
 | Pending suggestions block | on | A phase with pending suggestions cannot be approved. |
+| Open points block | on for new specs, off for older ones | No phase of a spec can be approved, nor finished, while an [open point](open-points.md) concerns it. Specs from before this setting (December 2026) keep it off until somebody turns it on. An approval template from before it starts its specs with it on. |
+| Assumptions block | off | No phase of a spec can be approved, nor finished, while an open [assumption](open-points.md#assumptions) concerns it. |
+| Impact must be looked at before the Design approval | off | The design cannot be approved while the spec has no [impact report](impact.md), or while an entry of it that the approver may open is marked by nobody. The refusal says how many are left. An old report warns and does not block. It stops nobody while the Impact tab is switched off. |
+| Changed sources block | off | A phase cannot be approved while a file or lines of code that its document quotes changed, or such a file was withdrawn, and nobody looked at it since ([sources.md](sources.md#sources-to-check)); for the design, those of its API contracts count too. |
+| A reason for each breaking change | off | Only on a spec with [API contracts](api-contracts.md) and in templates: whoever approves the design writes a reason for each breaking change against the last approved version. The reasons are in the history. |
 | The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 
 - An approver who leaves the project or the organisation, loses the role, or is taken out of the policy loses their
-  open approvals (shown as "Approver removed"); approvals of phases that are already approved stay.
+  open approvals (shown as "Approver removed"); approvals of phases that are already approved stay. Their place in the
+  steps and in open reviews can be given to somebody else in one step ([handover.md](handover.md)).
 - Lowering the number of approvals needed approves nothing by itself: an approver chooses **Finish approval**.
 - The spec agent and automations never approve. A program using an API token or an MCP client approves only with the
   scope `specs:approve`, for a person who may approve; the approval shows its source.
+
+**Somebody who is away** can have a deputy from one day to another, who then approves for them; the approval says "Dana for
+Kim" and counts once ([deputies.md](deputies.md)).
 
 ## Steps
 
@@ -109,10 +144,17 @@ specs start with. Both are in a project's **Settings**, under **Approvals**.
 
 Editors and above can ask people who may approve to review the current phase. They get a notification (and an email,
 by their settings). A phase can be asked about once every 10 minutes; the request closes when the phase is approved or
-reopened.
+reopened. Whoever owns code that the spec's documents or its features link to comes first in the list, with the name that the
+`CODEOWNERS` file has for them ([code-owners.md](code-owners.md)); nobody is ticked for you.
 
 A design whose review is requested is checked against the company's standards at once, when the organisation does that
 ([standards.md](standards.md)). The Approve dialog says how many rules it breaks; approving never waits for the check.
+
+For requirements with [quality targets](quality-targets.md#proof) the dialog says how many there are, which have no proof
+yet, and what the document calls not relevant, with each reason. It keeps nobody from approving.
+
+For requirements it also names the [topics nobody spoke of](missing-topics.md) in the project's documents, once somebody
+checked for them, with the day of that check. That keeps nobody from approving either.
 
 ## History
 

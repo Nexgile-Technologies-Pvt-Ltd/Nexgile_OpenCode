@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { knowledgeFolderNameProblem, knowledgeNameProblem, KnowledgeExternalId } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { SourceItem } from '../connectors/connector.ts'
-import { askAgainIn, cleanId, cleanItem, cleanName, cleanPage, cleanVersion, itemProblem, listedDigest, nextSyncAt, sourceItemOf } from '../sync-rules.ts'
+import { askAgainIn, asksBeforeWithdrawal, cleanId, cleanItem, cleanName, cleanOwner, cleanPage, cleanPerson, cleanVersion, growingWaitMs, itemProblem, listedDigest, nextSyncAt, retryAfterAt, sourceItemOf, SYNC_WAIT_ASKED_MAX_MS, type SourceFilters } from '../sync-rules.ts'
 
 const MINUTE = 60_000
 const T0 = Date.UTC(2026, 11, 22, 10, 0, 0)
@@ -77,6 +77,16 @@ describe('what a source says', () => {
     expect(sourceItemOf(cleanId(long), cleanItem(item({ externalId: long }))).externalId).toBe(long)
   })
 
+  test('what an original is attached to is kept by the same id as that original; nothing said is not the same as nothing', () => {
+    const long = 'x'.repeat(5000)
+    expect(cleanItem(item({ attachedTo: 'page-1' })).attachedTo).toBe('page-1')
+    expect(cleanItem(item({ attachedTo: long })).attachedTo).toBe(cleanId(long))
+    expect(cleanItem(item({ attachedTo: null })).attachedTo).toBeNull()
+    expect('attachedTo' in cleanItem(item())).toBe(false)
+    // a file that is moved to another page is not read again for it
+    expect(listedDigest(cleanItem(item({ attachedTo: 'page-1' })))).toBe(listedDigest(cleanItem(item())))
+  })
+
   test('an address that is not https, holds a sign-in or is too long is dropped', () => {
     const url = (u: string | null) => cleanItem(item({ url: u })).url
     expect(url('https://docs.example.test/a?b=c')).toBe('https://docs.example.test/a?b=c')
@@ -92,7 +102,7 @@ describe('what a source says', () => {
   })
 
   test('what cannot be copied is left out with its reason before a byte is read', () => {
-    const problem = (over: Partial<SourceItem>) => itemProblem(cleanItem(item(over)), 50 * MB)
+    const problem = (over: Partial<SourceItem>) => itemProblem(cleanItem(item(over)), () => 50 * MB)
     expect(problem({})).toBeNull()
     expect(problem({ contentType: 'Text/Markdown; charset=utf-8' })).toBeNull()
     expect(problem({ contentType: 'video/mp4' })).toBe('unsupported_type')
@@ -104,10 +114,111 @@ describe('what a source says', () => {
   })
 
   test('a page names each original once: the last line about it counts', () => {
-    const page = cleanPage([item({ externalId: 'a', version: '1' }), item({ externalId: 'b' }), item({ externalId: 'a', version: '2' }), { externalId: 'b', gone: true }], MB)
-    expect(page.map((c) => [c.externalId, c.action, c.action === 'copy' ? c.item.version : null])).toEqual([
+    const page = cleanPage([item({ externalId: 'a', version: '1' }), item({ externalId: 'b' }), item({ externalId: 'a', version: '2' }), { externalId: 'b', gone: true }], { limitOf: () => MB })
+    expect(page.folders).toEqual([])
+    expect(page.changes.map((c) => [c.externalId, c.action, c.action === 'copy' ? c.item.version : null])).toEqual([
       ['a', 'copy', '2'],
       ['b', 'withdraw', null],
     ])
   })
+
+  test('a folder is kept apart from the originals, with a name that a folder here may have', () => {
+    const { changes, folders } = cleanPage(
+      [
+        { externalId: 'f1', folder: true, name: 'Q3/Q4 plans', parentId: null },
+        item({ externalId: 'a', parentId: 'f1', folderPath: undefined }),
+        { externalId: 'f2', folder: true, name: 'x'.repeat(300), parentId: 'f1' },
+        { externalId: 'f2', gone: true },
+        { externalId: 'f1', folder: true, name: 'Plans', parentId: 'y'.repeat(501) },
+      ],
+      { limitOf: () => MB },
+    )
+    expect(folders).toEqual([{ externalId: 'f1', name: 'Plans', parent: cleanId('y'.repeat(501)) }])
+    // what a page says is gone may be a folder's id: the line stays with the originals, too
+    expect(changes.map((c) => [c.externalId, c.action])).toEqual([['a', 'copy'], ['f2', 'withdraw']])
+    // its digest has its folders in it, so there is none before they are known
+    expect(changes[0]).toMatchObject({ listed: null, item: { parent: 'f1', folders: [] } })
+    expect(knowledgeFolderNameProblem(cleanPage([{ externalId: 'f', folder: true, name: `${'x'.repeat(300)}`, parentId: null }], { limitOf: () => MB }).folders[0]!.name)).toBeNull()
+  })
+
+  test('the filters a person chose leave out by type, size and date, after what cannot be copied at all', () => {
+    const problem = (over: Partial<SourceItem>, filters: SourceFilters) => {
+      const [change] = cleanPage([item(over)], { limitOf: () => 50 * MB, filters }).changes
+      return change?.action === 'copy' ? change.problem : change
+    }
+    expect(problem({}, {})).toBeNull()
+    expect([problem({}, { types: ['text/markdown'] }), problem({}, { types: ['application/pdf'] }), problem({}, { types: [] })]).toEqual([null, 'filter_type', 'filter_type'])
+    expect([problem({ sizeBytes: MB }, { maxBytes: MB }), problem({ sizeBytes: MB + 1 }, { maxBytes: MB }), problem({ sizeBytes: null }, { maxBytes: MB })]).toEqual([null, 'filter_size', null])
+    const since = { changedSince: '2026-06-01T00:00:00.000Z' }
+    expect([
+      problem({ modifiedAt: new Date('2026-06-01T00:00:00Z') }, since),
+      problem({ modifiedAt: new Date('2026-05-31T23:59:59Z') }, since),
+      problem({ modifiedAt: null }, since),
+    ]).toEqual([null, 'filter_date', null])
+    expect(problem({ contentType: 'video/mp4' }, { types: ['application/pdf'] })).toBe('unsupported_type')
+    expect(problem({ sizeBytes: 60 * MB }, { maxBytes: MB })).toBe('too_large')
+    // the connector knows best
+    expect(problem({ contentType: 'video/mp4', leftOut: 'not_published' }, {})).toBe('not_published')
+  })
+
+  test('the name of who changed it is one line of words, or null', () => {
+    expect(cleanPerson(' Ada\nLovelace\u202E ')).toBe('Ada Lovelace')
+    expect([cleanPerson(''), cleanPerson(' \u0007 '), cleanPerson(null), cleanPerson(undefined)]).toEqual([null, null, null, null])
+    expect(cleanPerson('é'.repeat(300))).toHaveLength(200)
+    expect(cleanItem(item({ modifiedBy: 'Ada' })).by).toBe('Ada')
+    expect('by' in cleanItem(item())).toBe(false)
+    expect(sourceItemOf('x', cleanItem(item({ modifiedBy: 'Ada' }))).modifiedBy).toBe('Ada')
+  })
+})
+
+describe('waiting', () => {
+  const now = new Date(T0)
+  const at = (header: string | null) => {
+    const time = retryAfterAt(header, now)
+    return time ? time.getTime() - T0 : null
+  }
+
+  test('TRC-5: an owner is an account there, a name, or both; an address is never one, and nothing is nobody', () => {
+    expect(cleanOwner({ ref: '712020:ab-c', name: ' Ada\nLovelace ' })).toEqual({ ref: '712020:ab-c', name: 'Ada Lovelace' })
+    expect(cleanOwner({ ref: null, name: 'Head of Billing' })).toEqual({ ref: null, name: 'Head of Billing' })
+    expect(cleanOwner({ ref: '17', name: 'ada@fabrikam.test' })).toEqual({ ref: '17', name: null })
+    for (const nobody of [null, { ref: null, name: null }, { ref: null, name: ' \u0007 ' }, { ref: null, name: 'Ada <ada@fabrikam.test>' }, { ref: 'a\nb', name: null }, { ref: 'x'.repeat(251), name: null }]) expect(cleanOwner(nobody)).toBeNull()
+  })
+
+  test('Retry-After is whole seconds or a date', () => {
+    expect(at('120')).toBe(120_000)
+    expect(at(' 1 ')).toBe(1_000)
+    expect(at('Tue, 22 Dec 2026 10:02:00 GMT')).toBe(120_000)
+    expect(at('Tuesday, 22-Dec-26 10:00:30 GMT')).toBe(30_000)
+  })
+
+  test('nothing, nonsense, zero and a time in the past name no time', () => {
+    for (const header of [null, '', 'soon', '-5', '1.5', '1e3', '0', '0x10', 'Tue, 22 Dec 2026 09:59:59 GMT', 'Tue, 99 Foo 2026 10:00:00 GMT', '2026-12-22', '\n']) expect([header, at(header)]).toEqual([header, null])
+  })
+
+  test('a time past a week counts as a week', () => {
+    for (const header of ['604801', '99999999999999999999999', 'Fri, 31 Dec 9999 23:59:59 GMT']) expect(at(header)).toBe(SYNC_WAIT_ASKED_MAX_MS)
+    expect(at('604800')).toBe(604_800_000)
+  })
+
+  test('without a time each wait in a row is twice the one before, from 30 seconds to 1 hour', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 500].map((count) => growingWaitMs(count) / 1000)).toEqual([30, 60, 120, 240, 480, 960, 1920, 3600, 3600, 3600])
+    expect(growingWaitMs(0)).toBe(30_000)
+  })
+})
+
+test('a mass withdrawal: more than 20 % of the files, and at least 50', () => {
+  for (const [gone, files, asks] of [
+    [49, 49, false],
+    [50, 50, true],
+    [50, 249, true],
+    [50, 250, false],
+    [51, 250, true],
+    [400, 1200, true],
+    [200, 1000, false],
+    [201, 1000, true],
+    [0, 0, false],
+  ] as const) {
+    expect([gone, files, asksBeforeWithdrawal(gone, files)]).toEqual([gone, files, asks])
+  }
 })

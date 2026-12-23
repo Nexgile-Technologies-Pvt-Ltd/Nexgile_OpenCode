@@ -26,7 +26,7 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
   const repos = await tx.named('specs.repo_sync.status.repositories')<{ id: string; fullName: string; provider: GitProvider; defaultBranch: string | null; removed: boolean; specsRoot: string }>`
     select c.id, r.full_name as "fullName", r.provider, r.default_branch as "defaultBranch", (r.removed_at is not null) as removed, c.specs_root as "specsRoot"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${spec.projectId}
+    where c.org_id = ${tx.orgId} and c.project_id = ${spec.projectId} and r.provider <> 'import'
     order by c.created_at, c.id`
   if (repos.length === 0) return { projectId: spec.projectId, repositories: [] }
 

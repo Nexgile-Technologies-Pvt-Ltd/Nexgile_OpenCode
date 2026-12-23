@@ -6,7 +6,7 @@
  * suggestion-sources.integration.ts. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { KnowledgeQuotes, RequirementSource, RequirementSourceList, REQUIREMENT_SOURCE_LIMITS, VersionRequirementSources } from '@nexgile/platform-client'
+import { KnowledgeQuotes, RequirementSource, RequirementSourceList, REQUIREMENT_SOURCE_LIMITS, SpecApprovals, VersionRequirementSources } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -443,6 +443,40 @@ describe('limits, pages and the switch', () => {
     expect([seen.length, new Set(seen).size]).toEqual([51, 51])
     expect((await list(P.viewer, doc.id, '?anchor=1.2')).length).toBe(1)
     expect((await w.call(P.viewer, 'GET', `${path(doc.id)}?cursor=abc`)).status).toBe(400)
+  })
+
+  test('REG-3: a source says that its file is a draft or replaced, and the approval counts the places that rest on such files, for those who may read them', async () => {
+    const doc = await newDoc()
+    const names = ['Prices.md', 'Old prices.md', 'Maybe prices.md', 'Good prices.md']
+    const [draft, old, likely, good] = (await Promise.all(names.map((name) => file(projectId, name, [{ path: [], text: `${SECRET.quote}, says ${name}.` }])))) as [string, string, string, string]
+    const state = (fileId: string, body: object) => w.call(P.editor, 'PUT', `/api/v1/orgs/${A}/knowledge/${fileId}/state`, body)
+    for (const [id, body] of [[draft, { state: 'draft' }], [old, { state: 'replaced' }], [good, { state: 'valid' }]] as const) expect((await state(id, body)).status).toBe(200)
+    await w.t.admin`update knowledge_files set state_found = 'draft', state_found_words = 'DRAFT', state_found_place = 'header' where id = ${likely}`
+    const from = (fileId: string) => ({ kind: 'knowledge', fileId, quote: SECRET.quote })
+    // 1.1 rests on the draft twice over, 1.2 on a replaced one, 2.1 on one that looks like a draft; the good one counts nowhere
+    for (const [anchor, id] of [['1.1', draft], ['1.1', likely], ['1.2', old], ['1.2', good], ['2.1', likely]] as const) await added(P.editor, doc.id, { anchor, target: from(id) })
+    const says = Object.fromEntries((await list(P.viewer, doc.id)).map((s) => [`${s.anchor} ${s.name}`, s.documentState]))
+    expect(says).toEqual({
+      '1.1 Prices.md': { state: 'draft', likely: false },
+      '1.1 Maybe prices.md': { state: 'draft', likely: true },
+      '1.2 Old prices.md': { state: 'replaced', likely: false },
+      '1.2 Good prices.md': { state: 'valid', likely: false },
+      '2.1 Maybe prices.md': { state: 'draft', likely: true },
+    })
+    const restsOn = async (who: Person) => {
+      const res = await w.call(who, 'GET', `/api/v1/orgs/${A}/specs/${doc.specId}/approvals`)
+      expect(res.status).toBe(200)
+      return SpecApprovals.parse(res.body).phases.map((p) => p.restsOn)
+    }
+    expect((await restsOn(P.viewer))[0]).toEqual({ draft: 1, replaced: 1, likely: 2 })
+    // said to be none: the place counts no more
+    await state(draft, { state: 'unknown' })
+    await state(old, { state: 'valid' })
+    expect((await restsOn(P.viewer))[0]).toEqual({ draft: 0, replaced: 0, likely: 2 })
+    // someone with the document alone reads neither the files nor how many there are
+    await w.t.admin`update knowledge_files set project_id = ${otherProject} where id = ${likely}`
+    expect((await restsOn(P.viewer))[0]).toBeUndefined()
+    expect((await list(P.viewer, doc.id)).filter((s) => !s.readable)).toHaveLength(2)
   })
 
   test('kill switch: nothing is added or listed, and what was there comes back', async () => {

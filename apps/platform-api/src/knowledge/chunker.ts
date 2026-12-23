@@ -6,13 +6,17 @@
  *
  * Headings are ATX (`# Title` to `###### Title`) and setext (a line under `===` or `---`), outside fenced code. A
  * section's text is cut at blank lines first, then a paragraph longer than a piece at a sentence end or a space
- * before the limit (a word longer than a piece is cut where it must be). A section without text after its heading
- * gives no chunk: its heading is part of the path of the sections under it.
+ * before the limit (a word longer than a piece is cut where it must be). A heading with sections under it and no text
+ * of its own gives no chunk: it is part of their path. A heading with nothing under it at all (SCP-1: a tender whose
+ * demands are numbered headings) stays in the text above it, as a heading line.
  *
  * A Markdown table longer than a piece is cut between rows (DRD-2), and each piece after the first begins with the
  * table's heading row instead of the overlap, so that a row found alone still says what its cells are.
  * `joinPieces` puts the pieces of a section together again without what is repeated.
  */
+import { sectionsOf, type MarkdownSection } from '@nexgile/spec-model/markdown-sections'
+
+export { sectionsOf }
 
 export const CHUNK_MAX_CHARS = 1500
 export const CHUNK_OVERLAP_CHARS = 150
@@ -40,73 +44,13 @@ export interface Chunk {
   headingPath: string[]
   headingText: string
   text: string
+  /** TRC-6: the page of the file it starts on, from 1 (chunk-pages.ts); none for a file without pages. */
+  page?: number | null
 }
 
 export interface ChunkOptions {
   maxChars?: number
   overlap?: number
-}
-
-/** A heading's text without its markers, emphasis kept as typed, at most 200 characters. */
-function headingTitle(raw: string): string {
-  return raw
-    .replace(/\s+#+\s*$/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200)
-}
-
-interface Section {
-  path: string[]
-  lines: string[]
-}
-
-/** The sections of `markdown`: each heading starts one; text before the first heading has an empty path. */
-export function sectionsOf(markdown: string): Section[] {
-  const lines = markdown.replace(/\r\n?/g, '\n').replace(/\u0000/g, '').split('\n')
-  const sections: Section[] = [{ path: [], lines: [] }]
-  const stack: Array<{ level: number; title: string }> = []
-  let fence: string | null = null
-  const open = (level: number, title: string) => {
-    while (stack.length > 0 && stack[stack.length - 1]!.level >= level) stack.pop()
-    stack.push({ level, title })
-    sections.push({ path: stack.map((h) => h.title), lines: [] })
-  }
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
-    if (fence) {
-      sections[sections.length - 1]!.lines.push(line)
-      if (fenceMatch && fenceMatch[1]![0] === fence[0] && fenceMatch[1]!.length >= fence.length) fence = null
-      continue
-    }
-    if (fenceMatch) {
-      fence = fenceMatch[1]!
-      sections[sections.length - 1]!.lines.push(line)
-      continue
-    }
-    const atx = /^\s{0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line)
-    if (atx) {
-      const title = headingTitle(atx[2] ?? '')
-      if (title) {
-        open(atx[1]!.length, title)
-        continue
-      }
-    }
-    // Setext: one line of text followed by === (level 1) or --- (level 2); a list item, quote or table row is not a heading.
-    const next = lines[i + 1]
-    if (next !== undefined && /^\s{0,3}(=+|-{2,})\s*$/.test(next) && line.trim() && !/^\s*([-*+>|]|\d+[.)])/.test(line)) {
-      const current = sections[sections.length - 1]!
-      const previous = current.lines[current.lines.length - 1]
-      if (previous === undefined || previous.trim() === '') {
-        open(next.trim().startsWith('=') ? 1 : 2, headingTitle(line))
-        i++
-        continue
-      }
-    }
-    sections[sections.length - 1]!.lines.push(line)
-  }
-  return sections
 }
 
 /** Whether a cut at `at` would part a character of two code units (PostgreSQL's jsonb refuses half of one). */
@@ -139,7 +83,7 @@ export function tailOf(piece: string, overlap: number): string {
 const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
 
 /** The line a Markdown table's heading row is on, or -1. Lines inside fenced code are no table. */
-function tableStart(lines: readonly string[]): number {
+export function tableStart(lines: readonly string[]): number {
   if (/^\s{0,3}(`{3}|~{3})/.test(lines[0] ?? '')) return -1
   return lines.findIndex((line, i) => line.includes('|') && (lines[i + 1] ?? '').includes('|') && TABLE_RULE.test(lines[i + 1]!))
 }
@@ -253,17 +197,73 @@ function lastTableHeading(piece: string): string | null {
   return table === -1 ? null : lines.slice(table, table + 2).join('\n')
 }
 
+export interface OwnPiece {
+  /** What the piece says that the one before it does not. */
+  text: string
+  /** The heading row and rule, with the line break after them, of the table it goes on with; empty for any other piece. */
+  tableHeading: string
+}
+
+/** What `piece` repeats of the one before it in its section, taken off its start. */
+export function ownPiece(before: string | null, piece: string, overlap = CHUNK_OVERLAP_CHARS): OwnPiece {
+  if (before === null) return { text: piece, tableHeading: '' }
+  // the second is the overlap of a file read before DRD-2, which may begin inside a row
+  const repeated = [overlapOf(before, overlap), tailOf(before, overlap)].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
+  if (repeated !== undefined) return { text: piece.slice(repeated.length + 2), tableHeading: '' }
+  const heading = lastTableHeading(before)
+  const goesOn = heading !== null && piece.startsWith(`${heading}\n`)
+  return goesOn ? { text: piece.slice(heading.length + 1), tableHeading: `${heading}\n` } : { text: piece, tableHeading: '' }
+}
+
 /** The pieces of one section, as `splitSection` cut them, put together: the overlap and repeated heading rows are there once. */
 export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CHARS): string {
-  let out = pieces[0] ?? ''
-  for (let i = 1; i < pieces.length; i++) {
-    const [before, piece] = [pieces[i - 1]!, pieces[i]!]
-    // the second is the overlap of a file read before DRD-2, which may begin inside a row
-    const repeated = [overlapOf(before, overlap), tailOf(before, overlap)].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
-    const heading = repeated === undefined ? lastTableHeading(before) : null
-    if (heading !== null && piece.startsWith(`${heading}\n`)) out += piece.slice(heading.length)
-    else out += `\n\n${repeated === undefined ? piece : piece.slice(repeated.length + 2)}`
+  return pieces.reduce((out, piece, i) => {
+    const own = ownPiece(pieces[i - 1] ?? null, piece, overlap)
+    return `${out}${i === 0 ? '' : own.tableHeading ? '\n' : '\n\n'}${own.text}`
+  }, '')
+}
+
+/**
+ * TRC-2: the text of a section as `joinPieces` gives it, with the parts of a long paragraph in one piece again: there a
+ * blank line stands where `splitSection` cut it. Two paragraphs of that length which only look like one are joined too.
+ */
+export function joinLongParagraphs(text: string, max = CHUNK_MAX_CHARS, overlap = CHUNK_OVERLAP_CHARS): string {
+  const room = max - overlap - 2
+  if (text.length <= room) return text
+  const out: string[] = []
+  let part = ''
+  for (const next of text.split('\n\n')) {
+    const whole = `${part} ${next}`
+    const isCut = part.length >= Math.floor(room / 2) && whole.length > room && !part.startsWith('|') && !next.startsWith('|') && [0, 1].includes(cutAt(whole, 0, room) - part.length)
+    if (isCut) out.push(`${out.pop()!}${/^\s*(?:[-*+]|\p{N}{1,4}[.)])\s/u.test(next) ? '\n' : ' '}${next}`)
+    else out.push(next)
+    part = next
   }
+  return out.join('\n\n')
+}
+
+const isUnder = (path: readonly string[], parent: readonly string[]) => path.length > parent.length && parent.every((title, i) => title === path[i])
+
+/**
+ * The sections with each heading that has neither text nor sections under it as a line of the text before it, so that
+ * its words can be found and quoted. Unchanged when the document has no text at all: it stays empty then.
+ */
+function withBareHeadings(sections: readonly MarkdownSection[]): MarkdownSection[] {
+  const isBlank = (section: MarkdownSection) => section.lines.every((line) => line.trim() === '')
+  if (sections.every(isBlank)) return [...sections]
+  const out: MarkdownSection[] = []
+  sections.forEach((section, i) => {
+    const next = sections[i + 1]
+    if (section.path.length === 0 || !isBlank(section) || (next && isUnder(next.path, section.path))) {
+      out.push(section)
+      return
+    }
+    const parent = section.path.slice(0, -1)
+    const line = `${'#'.repeat(Math.min(section.path.length, 6))} ${section.path.at(-1)}`
+    const before = out.at(-1)
+    if (before && before.path.length === parent.length && parent.every((title, k) => title === before.path[k])) before.lines = [...before.lines, '', line]
+    else out.push({ path: parent, lines: [line] })
+  })
   return out
 }
 
@@ -272,7 +272,7 @@ export function chunkMarkdown(markdown: string, options: ChunkOptions = {}): Chu
   const max = options.maxChars ?? CHUNK_MAX_CHARS
   const overlap = Math.min(options.overlap ?? CHUNK_OVERLAP_CHARS, Math.floor(max / 4))
   const chunks: Chunk[] = []
-  for (const section of sectionsOf(markdown)) {
+  for (const section of withBareHeadings(sectionsOf(markdown))) {
     const text = section.lines.join('\n').replace(/\n{3,}/g, '\n\n')
     for (const piece of splitSection(text, max, overlap)) {
       chunks.push({ ordinal: chunks.length, headingPath: section.path, headingText: section.path.join(' > '), text: piece })

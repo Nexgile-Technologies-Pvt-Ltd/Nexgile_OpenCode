@@ -25,6 +25,8 @@ export interface AgentProject {
   projectKey: string
   /** AGT-6: the person's role may comment there (`document.comment`), so they may share a chat on a work item. */
   canShare?: boolean
+  /** SGN-7: the person has a role on a part of the project only. */
+  part?: boolean
 }
 
 /** What a page says the person is looking at, and the chip's words for it. */
@@ -160,7 +162,8 @@ export function setAgentProject(project: AgentProject | null, frame: AgentTarget
     state.project?.orgId === project?.orgId &&
     state.project?.orgSlug === project?.orgSlug &&
     state.project?.projectKey === project?.projectKey &&
-    state.project?.canShare === project?.canShare
+    state.project?.canShare === project?.canShare &&
+    state.project?.part === project?.part
   if (same && contextKey(state.frame?.context) === contextKey(frame?.context) && state.frame?.label === frame?.label) return
   // a page's own target is not touched: its page sets it and takes it away (its effects may run before the frame's)
   set({ project: same ? state.project : project, frame })

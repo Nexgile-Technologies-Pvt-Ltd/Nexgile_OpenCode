@@ -15,29 +15,42 @@
  * - SRC-1: a file a script pushed (sources.ts) has a source and the original's id there: it is named, placed and given
  *   new bytes by the source only, so a rename, a move to another place and an upload under its name by hand answer 409
  *   (`reason: 'file_has_source'`). Filing it in a folder, an image's description, retry and delete work as for any file.
+ * - SRC-6: what is counted and which names are taken is the same for everyone (`platform`), what is shown is what the person
+ *   may read: a name of a file they may not read is taken (409), and never gets their bytes as its next version.
  * - Audit rows and the activity event carry ids, versions, sizes and types, never a name or text: a project file's
  *   `specs.knowledge.file_added` goes through SPC-01's `recordSpecsEvent` (activity row, audit row and SAG-04's
  *   triggers), an organisation file's to PLT-10's audit only.
  */
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, REQUIREMENT_SOURCE_LIMITS, type KnowledgeFile, type KnowledgeUploadBody, type KnowledgeVersion } from '@nexgile/platform-client'
+import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, REQUIREMENT_SOURCE_LIMITS, type KnowledgeFile, type KnowledgeFileDetail, type KnowledgeUploadBody } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { eventActor, recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../specs/activity.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
+import { forgetProposalsOf, provenBy } from './proofs.ts'
 import type { KnowledgeConfig } from './config.ts'
+import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
+import { compareAgain, forgetCopies } from './copies/compare-job.ts'
+import { forgetOwnWords, readOwnWords } from './own-words.ts'
+import { STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
+import { OWNER_COLUMNS, ownerJson, UNOWNED, type OwnerRow } from './owners/store.ts'
+import { VALIDITY_COLUMNS, validityJson, type ValidityRow } from './validity/store.ts'
+import { copiesOn } from './copies/switch.ts'
+import { comesBack, forgotten, WITHDRAWN_COLUMNS, withdrawnJson, type WithdrawnRow } from './withdrawals/store.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
+import { accessColumns, accessOfNew, readersOfFile, restrictedFiles } from './readers/store.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
-import { setPersonalData, summaryOf, versionIsOpen, type PersonalDataColumns } from './personal-data/store.ts'
+import { PERSONAL_DATA_RULE, setPersonalData, summaryOf, versionIsOpen, type PersonalDataColumns } from './personal-data/store.ts'
 import { countsOf } from './personal-data/policy.ts'
 import { checkText, enforceText, type AskedText } from './personal-data/texts.ts'
 import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } from './queue.ts'
 import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '../text-search/language.ts'
+import { forgetPassages, forgetTexts, replacedDue, sourcesDue } from './version-texts.ts'
 
 export interface KnowledgeActor {
   /** The person, or the one who owns or made the API token. */
@@ -71,7 +84,7 @@ export interface KnowledgeContext {
   onLimit?: (limit: string) => void
 }
 
-export interface FileRow {
+export interface FileRow extends StateRow, WithdrawnRow, ValidityRow, OwnerRow {
   id: string
   projectId: string | null
   name: string
@@ -81,6 +94,7 @@ export interface FileRow {
   description: string | null
   refusedReason: string | null
   failedReason: KnowledgeFile['failedReason']
+  reading: KnowledgeFile['reading']
   /** DRD-1: the current version's reading report, as it is stored. */
   readingReport: unknown
   pictures: number
@@ -100,25 +114,41 @@ export interface FileRow {
   sourceId: string | null
   sourceName: string | null
   sourceKind: string | null
+  /** SRC-2: the connection the source reads through, and whether that was removed. */
+  connectionName: string | null
+  disconnected: boolean | null
   externalId: string | null
   sourceUrl: string | null
   sourceState: 'current' | 'withdrawn' | null
+  /** SRC-19: when the source's rule deletes it, since it is gone there. */
+  deletesAt: Date | null
   sourceVersion: string | null
   sourceModifiedAt: Date | null
+  sourceModifiedBy: string | null
   /** DSI-6: the current version's personal data. */
   personalData: string | null
   personalDataFound: unknown
   personalDataAt: Date | null
+  /** DRD-11: the saved email it was attached to, while that is here. */
+  attachedTo: string | null
+  attachedToName: string | null
+  /** How many files here were attached to it. */
+  attachedFiles: number
+  /** REG-2: the file that counts instead of it (copies/store.ts). */
+  replacedBy: string | null
+  replacedByName: string | null
 }
 
 const iso = (d: Date) => d.toISOString()
 
-/** `rule:line` as the ingest job stores it. */
+/** SRC-19: when the rule of the source `s` deletes the file `f` (removal/gone.ts); null while it stays. */
+const DELETES_AT = (tx: OrgTx) => tx.fragment`case when f.source_state = 'withdrawn' and s.connection_id is not null and s.state in ('active', 'paused') then f.source_gone_at + make_interval(days => s.delete_after_days::int) end`
+
+/** `rule:line`, or `rule:line@page` for a scanned page, as `refuse.ts` stores it. */
 function refusedOf(reason: string | null): KnowledgeFile['refused'] {
   if (!reason) return null
-  const at = reason.lastIndexOf(':')
-  const line = Number(reason.slice(at + 1))
-  return at > 0 && Number.isInteger(line) ? { rule: reason.slice(0, at).slice(0, 100), line } : { rule: reason.slice(0, 100), line: 0 }
+  const [, rule, line, page] = /^(.+):(\d+)(?:@(\d+))?$/.exec(reason) ?? []
+  return rule ? { rule: rule.slice(0, 100), line: Number(line), ...(page ? { page: Number(page) } : {}) } : { rule: reason.slice(0, 100), line: 0 }
 }
 
 function sourceOf(r: FileRow): KnowledgeFile['source'] {
@@ -130,12 +160,18 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
     externalId: r.externalId,
     url: r.sourceUrl,
     state: r.sourceState ?? 'current',
+    deletesAt: r.deletesAt ? iso(r.deletesAt) : null,
+    connectionName: r.connectionName,
+    disconnected: r.disconnected === true,
     version: r.sourceVersion,
     modifiedAt: r.sourceModifiedAt ? iso(r.sourceModifiedAt) : null,
+    modifiedBy: r.sourceModifiedBy,
   }
 }
 
 export function fileJson(r: FileRow): KnowledgeFile {
+  const validity = validityJson(r)
+  const owner = ownerJson(r)
   return {
     id: r.id,
     projectId: r.projectId,
@@ -148,6 +184,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     description: r.description,
     refused: r.status === 'refused' ? refusedOf(r.refusedReason) : null,
     failedReason: r.status === 'failed' ? r.failedReason : null,
+    reading: r.reading,
     readingReport: r.status === 'ready' ? parseReadingReport(r.readingReport) : [],
     pictures: r.status === 'ready' && r.documentId === null ? Number(r.pictures) : 0,
     languages: r.status === 'ready' ? r.languages.filter(isTextLanguage) : [],
@@ -159,8 +196,19 @@ export function fileJson(r: FileRow): KnowledgeFile {
     folderId: r.folderId,
     source: sourceOf(r),
     personalData: summaryOf(r),
+    attachedTo: r.attachedTo && r.attachedToName ? { id: r.attachedTo, name: r.attachedToName } : null,
+    attachedFiles: r.attachedFiles,
+    replacedBy: r.replacedBy && r.replacedByName ? { id: r.replacedBy, name: r.replacedByName } : null,
+    documentState: stateJson(r, r.replacedBy !== null),
+    withdrawn: withdrawnJson(r),
+    ...(validity ? { validity } : {}),
+    ...(owner ? { owner } : {}),
   }
 }
+
+/** REG-2: `w` is the file that counts instead of `f`: the search finds it wherever it finds `f`. */
+export const replacesIt = (tx: OrgTx) =>
+  tx.fragment`w.id = f.superseded_by and w.org_id = f.org_id and w.status in ('ready', 'uploading', 'processing', 'held') and (w.project_id is null or w.project_id = f.project_id) and ${copiesOn(tx.orgId)}`
 
 /** One live file of the organisation with its current version's type and size, or null. */
 export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean } = {}): Promise<FileRow | null> {
@@ -174,12 +222,20 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
-      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
+      case when f.status = 'processing' then (
+        select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
+        where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
+      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
+      f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
-      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt"
+      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
+      (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
+      left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
+      left join knowledge_files w on ${replacesIt(tx)}
+      left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted'`
   return found[0] ?? null
 }
@@ -210,13 +266,13 @@ export async function requirePlaceFolder(tx: OrgTx, projectId: string | null, fo
  * toward that source's own limits (SRC-5, `KNOWLEDGE_SOURCE_MAX_FILES` and `KNOWLEDGE_SOURCE_MAX_BYTES`).
  */
 export async function usageOf(tx: OrgTx, projectId: string | null): Promise<{ files: number; orgBytes: number }> {
-  const rows = await tx.named('knowledge.usage')<{ files: number; orgBytes: number }>`
+  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.usage')<{ files: number; orgBytes: number }>`
     with connected as materialized (select id from knowledge_sources where org_id = ${tx.orgId} and kind <> 'api')
     select
       (select count(*)::int from knowledge_files f where f.org_id = ${tx.orgId} and f.status <> 'deleted' and f.project_id is not distinct from ${projectId}::uuid
         and (f.source_id is null or f.source_id not in (select id from connected))) as files,
       (select coalesce(sum(v.size_bytes), 0)::float8 from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
-        where v.org_id = ${tx.orgId} and f.status <> 'deleted' and (f.source_id is null or f.source_id not in (select id from connected))) as "orgBytes"`
+        where v.org_id = ${tx.orgId} and f.status <> 'deleted' and (f.source_id is null or f.source_id not in (select id from connected))) as "orgBytes"`)
   return { files: rows[0]?.files ?? 0, orgBytes: Number(rows[0]?.orgBytes ?? 0) }
 }
 
@@ -235,15 +291,33 @@ interface NameRow {
   documentId: string | null
   /** SRC-1: set for a file a source keeps. */
   sourceId: string | null
+  hidden: boolean
 }
 
+/**
+ * `project_id` is the place `projectId`, as an index can answer it: with `is not distinct from`, finding one name reads
+ * every file of the organisation (SRC-5: 200,000 of them, once for each file).
+ */
+export const placeIs = (tx: OrgTx, projectId: string | null) => (projectId === null ? tx.fragment`project_id is null` : tx.fragment`project_id = ${projectId}`)
+
+/** The live file of this name in the place. SRC-6: also one that the person may not read (`hidden`): its name is taken. */
 async function liveByName(tx: OrgTx, projectId: string | null, name: string): Promise<NameRow | null> {
-  const rows = await tx.named('knowledge.files.by_name')<NameRow>`
-    select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId" from knowledge_files
-    where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and name = ${name} and status <> 'deleted'
-    for update`
-  return rows[0] ?? null
+  const [row] = await tx.readFilesAs('platform', () => tx.named('knowledge.files.by_name')<Omit<NameRow, 'hidden'> & { access: string }>`
+    select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId", access_state as access from knowledge_files
+    where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name = ${name} and status <> 'deleted'
+    for update`)
+  if (!row) return null
+  const { access, ...file } = row
+  return { ...file, hidden: access !== 'open' && !(await mayRead(tx, file.id)) }
 }
+
+/** SRC-6: whether the transaction's reader may read the file. */
+async function mayRead(tx: OrgTx, fileId: string): Promise<boolean> {
+  return (await tx.named('knowledge.files.readable')`select 1 from knowledge_files where id = ${fileId} and org_id = ${tx.orgId}`).length > 0
+}
+
+/** The answer for a name that a file has which the person may not read, whatever that file is. */
+const nameNotFree = () => new ApiError('name_taken', 'A file here has this name. Use another one.')
 
 /** SRC-1: what a new file of a source keeps of its original. */
 export interface FileOrigin {
@@ -256,7 +330,7 @@ export interface FileOrigin {
 export const fileHasSource = (message: string) => new ApiError('conflict', message, { details: { reason: 'file_has_source' } })
 
 /** The file row of a new version: a new file, or the next version of `existing` (409 `name_taken` across kinds). */
-export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: Pick<NameRow, 'id' | 'kind' | 'currentVersion'> | null, description: string | null = null, folderId: string | null = null, origin: FileOrigin | null = null): Promise<{ fileId: string; version: number; created: boolean }> {
+export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: Pick<NameRow, 'id' | 'kind' | 'currentVersion'> | null, description: string | null = null, folderId: string | null = null, origin: FileOrigin | { attachedTo: string } | null = null): Promise<{ fileId: string; version: number; created: boolean }> {
   if (existing && existing.kind !== kind) throw new ApiError('name_taken', 'A file and a note cannot share a name.')
   if (existing) {
     const version = existing.currentVersion + 1
@@ -265,26 +339,35 @@ export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: stri
       update knowledge_files set current_version = ${version}, status = 'uploading', failed_reason = null, refused_reason = null,
         description = coalesce(${description}::text, description), updated_at = now()
       where id = ${existing.id} and org_id = ${tx.orgId}`
+    // TRC-3: whoever adds a version of a withdrawn file by hand says that it counts; one of a source follows its source
+    await tx.named('knowledge.files.counts_again')`
+      update knowledge_files set ${comesBack(tx, null)} where id = ${existing.id} and org_id = ${tx.orgId} and source_id is null and source_state = 'withdrawn'`
     return { fileId: existing.id, version, created: false }
   }
   const fileId = Bun.randomUUIDv7()
+  const source = origin && 'sourceId' in origin ? origin : null
+  // SRC-6: who may read it is in the row from the start
+  const access = accessColumns(await accessOfNew(tx, origin))
   await tx.named('knowledge.files.insert')`
-    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, description, folder_id, source_id, external_id, source_url, source_state)
+    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, description, folder_id, source_id, external_id, source_url, source_state, access_state, readers_id, access_reason, access_checked_at)
     values (${fileId}, ${tx.orgId}, ${projectId}::uuid, ${name}, ${kind}, 1, 'uploading', ${actor.userId}, ${description}::text, ${folderId}::uuid,
-      ${origin?.sourceId ?? null}::uuid, ${origin?.externalId ?? null}::text, ${origin?.url ?? null}::text, ${origin ? 'current' : null}::text)`
+      ${source?.sourceId ?? null}::uuid, ${source?.externalId ?? null}::text, ${source?.url ?? null}::text, ${source ? 'current' : null}::text, ${access.state}, ${access.listId}::uuid, ${access.reason}::text, ${access.checkedAt}::timestamptz)`
   return { fileId, version: 1, created: true }
 }
 
-/** `ask`: false when no person is there to decide about personal data (a synchronised source): the policy decides alone (DSI-6). */
-export async function insertVersion(tx: OrgTx, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null }): Promise<void> {
+/**
+ * `ask`: false when no person is there to decide about personal data (a synchronised source): the policy decides alone (DSI-6).
+ * `by`: who adds it, for the automations that are told of a changed file once its text was read (TRC-2, `tellChanged`).
+ */
+export async function insertVersion(tx: OrgTx, by: SourceActor, v: { fileId: string; version: number; objectId: string; contentType: string; sizeBytes: number; sha256: string; uploadedBy: string | null; ask?: boolean; sourceVersion?: string | null; sourceModifiedAt?: Date | null; sourceModifiedBy?: string | null }): Promise<void> {
   await tx.named('knowledge.versions.insert')`
-    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at)
-    values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz)`
+    insert into knowledge_versions (org_id, file_id, version, object_id, content_type, size_bytes, sha256, uploaded_by, personal_data_ask, source_version, source_modified_at, source_modified_by, change_untold)
+    values (${tx.orgId}, ${v.fileId}, ${v.version}, ${v.objectId}, ${v.contentType}, ${v.sizeBytes}, ${v.sha256}, ${v.uploadedBy}, ${v.ask ?? true}, ${v.sourceVersion ?? null}::text, ${v.sourceModifiedAt ?? null}::timestamptz, ${v.sourceModifiedBy ?? null}::text, ${v.version > 1 ? changeActor(by).source : null}::text)`
 }
 
 /** `specs.knowledge.file_added`: SPC-01's activity event (and audit row) for a project file, PLT-10's audit for an organisation file. */
-export async function recordAdded(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, f: { fileId: string; projectId: string | null; version: number; kind: 'file' | 'note'; sizeBytes: number; contentType: KnowledgeContentType }): Promise<void> {
-  const data = { project_id: f.projectId, version: f.version, kind: f.kind, size_bytes: f.sizeBytes, content_type: f.contentType }
+export async function recordAdded(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, f: { fileId: string; projectId: string | null; version: number; kind: 'file' | 'note'; sizeBytes: number; contentType: KnowledgeContentType; /** DRD-11: the email it was attached to. */ attachedTo?: string }): Promise<void> {
+  const data = { project_id: f.projectId, version: f.version, kind: f.kind, size_bytes: f.sizeBytes, content_type: f.contentType, ...(f.attachedTo ? { attached_to: f.attachedTo } : {}) }
   if (f.projectId) {
     await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
       projectId: f.projectId,
@@ -347,6 +430,7 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
   const existing = new Map<string, NameRow | null>()
   for (const f of files) {
     const found = await liveByName(tx, projectId, f.name)
+    if (found?.hidden) throw nameNotFree()
     // SRC-1: the source's next push would replace what a person uploads here
     if (found?.sourceId) throw fileHasSource('A file of this name comes from a source, which replaces it. Upload under another name.')
     existing.set(f.name, found)
@@ -370,7 +454,7 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
       ownerRef: ownerRefOf(fileId),
     })
     const contentType = object.contentType as KnowledgeContentType
-    await insertVersion(tx, { fileId, version, objectId: object.id, contentType, sizeBytes: f.sizeBytes, sha256: f.sha256, uploadedBy: actor.userId })
+    await insertVersion(tx, actor, { fileId, version, objectId: object.id, contentType, sizeBytes: f.sizeBytes, sha256: f.sha256, uploadedBy: actor.userId })
     await recordAdded(tx, ctx, actor, { fileId, projectId, version, kind: 'file', sizeBytes: f.sizeBytes, contentType })
     out.files.push(fileJson(await requireFile(tx, fileId)))
     out.uploads.push({ fileId, objectId: object.id, version, url: upload.url, method: upload.method, headers: upload.headers, expiresAt: upload.expiresAt })
@@ -409,7 +493,7 @@ export async function createNote(
     input.orgId,
     // DSI-6: before anything of the text is stored
     async (tx) => ({ planned: await liveByName(tx, input.projectId, input.name), checked: await checkText(tx, input.markdown, input.personalData) }),
-    { name: 'knowledge.notes.plan' },
+    { name: 'knowledge.notes.plan', files: { userId: actor.userId } },
   )
   const markdown = checked.text
   const bytes = new TextEncoder().encode(markdown)
@@ -420,19 +504,20 @@ export async function createNote(
   try {
     await objects.putServerPart(ref, 1, bytes, bytes.byteLength)
     await objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId) },
+      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId), files: { userId: actor.userId } },
       async (tx, object) => {
         await lockKnowledge(tx)
         // KB-2: a new note goes in the folder (of this place); a new version keeps its file's
         if (input.folderId) await requirePlaceFolder(tx, input.projectId, input.folderId)
         const existing = await liveByName(tx, input.projectId, input.name)
+        if (existing?.hidden) throw nameNotFree()
         if (existing && opts.onlyNew) throw new ApiError('name_taken', 'A knowledge file or note of this name exists.')
         // KB-3: a note written in the editor is not written again: it is opened
         if (existing?.documentId) throw new ApiError('name_taken', 'A note of this name is written in the editor: open it there.', { details: { fileId: existing.id } })
         checkLimits(ctx, await usageOf(tx, input.projectId), { newFiles: existing ? 0 : 1, addBytes: bytes.byteLength })
         const { fileId, version } = await nextVersion(tx, actor, input.projectId, input.name, 'note', existing, null, input.folderId ?? null)
         await tx.named('knowledge.notes.owner')`update objects set owner_ref = ${ownerRefOf(fileId)} where id = ${object.id} and org_id = ${tx.orgId}`
-        await insertVersion(tx, { fileId, version, objectId: object.id, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256, uploadedBy: actor.userId })
+        await insertVersion(tx, actor, { fileId, version, objectId: object.id, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256, uploadedBy: actor.userId })
         if (checked.state) await setPersonalData(tx, { fileId, version }, { state: checked.state, found: checked.found, decision: checked.decision, by: checked.decision ? actor.userId : null })
         if (checked.decision) {
           await ctx.audit.record(
@@ -500,28 +585,38 @@ const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 /**
  * A page of the live files of a project (or of the organisation's own files), by name. KB-2: `folderId` keeps the
  * files of one folder (not of the folders inside it), `none` the files in no folder. DSI-6: `personalData` keeps the
- * files whose personal data waits for a decision.
+ * files whose personal data waits for a decision. TRC-5: `owner: none` keeps the files that nobody is known to keep.
  */
-export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided' }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
+export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?: string; limit: number; cursor?: string; folderId?: string; personalData?: 'undecided'; owner?: 'none' }): Promise<{ items: KnowledgeFile[]; nextCursor: string | null }> {
   const after = decodeCursor(q.cursor)
-  const folder = q.folderId ?? null
+  // only the filters somebody asked for: with all of them in the statement, PostgreSQL plans for any and reads every file
+  const place = projectId === null ? tx.fragment`f.project_id is null` : tx.fragment`f.project_id = ${projectId}`
+  const named = q.query === undefined ? tx.fragment`` : tx.fragment`and f.name ilike ${likePattern(q.query)}`
+  const inFolder = q.folderId === undefined ? tx.fragment`` : q.folderId === 'none' ? tx.fragment`and f.folder_id is null` : tx.fragment`and f.folder_id = ${q.folderId}`
+  const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
+  const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`
+  const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes",
       f.document_id as "documentId", f.folder_id as "folderId", v.reading_report as "readingReport",
       jsonb_array_length(v.pictures) as pictures,
-      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt",
+      case when f.status = 'processing' then (
+        select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
+        where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
+      f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
+      f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
-      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt"
+      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
+      (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted'
-      and (${q.query ?? null}::text is null or f.name ilike ${likePattern(q.query ?? '')})
-      and (${folder}::text is null or (${folder}::text = 'none' and f.folder_id is null) or f.folder_id::text = ${folder}::text)
-      and (${q.personalData ?? null}::text is null or v.personal_data in ('held', 'listed'))
-      and (${after?.name ?? null}::text is null or (f.name, f.id) > (${after?.name ?? ''}, ${after?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid))
+      left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
+      left join knowledge_files w on ${replacesIt(tx)}
+      left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
+    where f.org_id = ${tx.orgId} and ${place} and f.status <> 'deleted' ${named} ${inFolder} ${undecided} ${unowned} ${further}
     order by f.name, f.id
     limit ${q.limit + 1}`
   const page = rows.slice(0, q.limit)
@@ -529,17 +624,26 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   return { items: page.map(fileJson), nextCursor: rows.length > q.limit && last ? encodeCursor(last.name, last.id) : null }
 }
 
-/** The file with its versions, newest first. */
-export async function fileDetail(tx: OrgTx, fileId: string): Promise<{ file: KnowledgeFile; versions: KnowledgeVersion[] }> {
+/** Files of one email that its page lists: several versions of it can have brought more than one has. */
+const ATTACHMENTS_SHOWN = 200
+
+/** The file with its versions, newest first, and what was attached to it. */
+export async function fileDetail(tx: OrgTx, fileId: string): Promise<KnowledgeFileDetail> {
   const file = await requireFile(tx, fileId)
-  const versions = await tx.named('knowledge.versions.detail')<{ version: number; contentType: KnowledgeContentType; sizeBytes: number; sha256: string; uploadedBy: string | null; uploadedAt: Date; state: string | null } & PersonalDataColumns>`
+  const versions = await tx.named('knowledge.versions.detail')<{ version: number; contentType: KnowledgeContentType; sizeBytes: number; sha256: string; uploadedBy: string | null; uploadedAt: Date; state: string | null; comparable: boolean } & PersonalDataColumns>`
     select v.version, v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes", v.sha256, v.uploaded_by as "uploadedBy", v.uploaded_at as "uploadedAt", o.state,
-      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt"
+      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt",
+      (exists (select 1 from knowledge_version_texts t where t.org_id = v.org_id and t.file_id = v.file_id and t.version = v.version)
+        or exists (select 1 from knowledge_chunks c where c.org_id = v.org_id and c.file_id = v.file_id and c.version = v.version)) as comparable
     from knowledge_versions v left join objects o on o.id = v.object_id and o.org_id = v.org_id
     where v.file_id = ${fileId} and v.org_id = ${tx.orgId}
     order by v.version desc`
+  const attachments = await tx.named('knowledge.files.attachments')<{ id: string; name: string }>`
+    select id, name from knowledge_files where attached_to = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' order by name, id limit ${ATTACHMENTS_SHOWN}`
   return {
     file: fileJson(file),
+    attachments,
+    readers: await readersOfFile(tx, fileId),
     versions: versions.map((v) => ({
       version: v.version,
       contentType: v.contentType,
@@ -548,6 +652,7 @@ export async function fileDetail(tx: OrgTx, fileId: string): Promise<{ file: Kno
       uploadedBy: v.uploadedBy,
       uploadedAt: iso(v.uploadedAt),
       downloadable: v.state === 'ready' && versionIsOpen(tx.orgId, { state: v.personalData, version: v.version, currentVersion: file.currentVersion, fileStatus: file.status, contentType: v.contentType }),
+      comparable: v.comparable,
       personalData: summaryOf(v),
     })),
   }
@@ -629,12 +734,20 @@ export async function updateFile(
   if (moved) checkLimits(ctx, await usageOf(tx, projectId), { newFiles: 1, addBytes: 0 })
   if (filed && folderId !== null) await requirePlaceFolder(tx, projectId, folderId)
   const other = await liveByName(tx, projectId, name)
-  if (other && other.id !== fileId) throw new ApiError('name_taken', 'Another file there has this name.')
+  if (other && other.id !== fileId) throw other.hidden ? nameNotFree() : new ApiError('name_taken', 'Another file there has this name.')
   await tx.named('knowledge.files.update')`
     update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, folder_id = ${folderId}::uuid,
       language = ${language}::text, updated_at = now()
     where id = ${fileId} and org_id = ${tx.orgId}`
-  if (moved) await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
+  if (moved) {
+    await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
+    // REG-2: other files are there to be like it
+    await compareAgain(tx, fileId)
+    // TRC-2: from there it may not count instead of another one any more
+    await sourcesDue(tx, [fileId])
+  }
+  // REG-3: a name can say that the file is a draft
+  if (renamed && file.status === 'ready') await readOwnWords(tx, fileId)
   // KB-3: the document's title is the note's name
   if (renamed && file.documentId) {
     await tx.named('knowledge.documents.rename')`
@@ -692,34 +805,57 @@ export async function updateFile(
  * Step 3's `DELETE`: in one transaction the file is `deleted` (its name freed), its chunks and links are removed, so
  * it leaves search at once (and its source, SRC-1: the next push makes a new file), and `knowledge.purge` is queued to delete its stored versions. A note's document (KB-3) is
  * deleted with it: open editors lose it at their next rights check.
+ *
+ * `required` (SRC-19): it goes because its original had to, so nothing that rests on it keeps it. The caller
+ * (removal/remove.ts) has taken away what quotes it; its texts and the pairs of files like it wait for the job
+ * `knowledge.removal`, which looks where its words still stand and then removes the rows and the stored versions.
  */
-export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId: string | null; versions: number }> {
+export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: boolean } = {}): Promise<{ projectId: string | null; versions: number }> {
   const file = await requireFile(tx, fileId, { lock: true })
+  // JSY-5: what a person took over from this file as a document's history rests on it
+  const entries = how.required ? 0 : await provenBy(tx, fileId)
+  if (entries > 0) throw new ApiError('file_is_proof', undefined, { details: { entries } })
+  await forgetProposalsOf(tx, fileId)
   await tx.named('knowledge.files.delete')`
-    update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, ${forgotten(tx)}, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
+  await forgetOwnWords(tx, fileId)
+  if (how.required) {
+    await forgetPassages(tx, fileId)
+    await replacedDue(tx, fileId)
+  } else {
+    await forgetCopies(tx, fileId)
+    await forgetTexts(tx, fileId)
+  }
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
-  // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
-  await tx.named('knowledge.requirement_sources.name')`
-    update requirement_sources set label = left(${file.name}, ${REQUIREMENT_SOURCE_LIMITS.labelChars}) where file_id = ${fileId} and org_id = ${tx.orgId}`
+  // SRC-6: nobody can be asked any more who might read a file with readers of its own, so what rests on it stays without its name
+  if (!how.required && (await restrictedFiles(tx, [fileId])).size === 0) {
+    // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
+    await tx.named('knowledge.requirement_sources.name')`
+      update requirement_sources set label = left(${file.name}, ${REQUIREMENT_SOURCE_LIMITS.labelChars}) where file_id = ${fileId} and org_id = ${tx.orgId}`
+    // REG-1: and so do the sides of open points
+    await tx.named('knowledge.open_point_sides.name')`update open_point_sides set label = left(${file.name}, 300) where file_id = ${fileId} and org_id = ${tx.orgId}`
+  }
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`
-  await enqueuePurge(tx, fileId)
+  if (!how.required) await enqueuePurge(tx, fileId)
   return { projectId: file.projectId, versions: versions[0]?.n ?? 0 }
 }
 
 /** Step 3's retry: a `failed` file goes back to `processing` and its current version to the ingest job (409 otherwise). */
 export async function retryFile(tx: OrgTx, fileId: string, now: number): Promise<KnowledgeFile> {
   const file = await requireFile(tx, fileId, { lock: true })
-  if (file.status !== 'failed') throw new ApiError('conflict', 'Only a file whose conversion failed can be tried again.', { details: { reason: 'not_failed' } })
+  // DRD-9: also one that was refused for a secret, which an organisation may read without that line by now
+  const isRefused = file.status === 'refused' && refusedOf(file.refusedReason)?.rule !== PERSONAL_DATA_RULE
+  if (file.status !== 'failed' && !isRefused) throw new ApiError('conflict', 'Only a file whose conversion failed, or that was refused for a secret, can be tried again.', { details: { reason: 'not_failed' } })
   const ready = await tx.named('knowledge.retry.object')<{ state: string }>`
     select o.state from knowledge_versions v join objects o on o.id = v.object_id and o.org_id = v.org_id
     where v.file_id = ${fileId} and v.org_id = ${tx.orgId} and v.version = ${file.currentVersion}`
   // An upload PLT-17 refused has no bytes to convert: the person uploads it again.
   if (ready[0]?.state !== 'ready') throw new ApiError('conflict', 'This version was not stored; upload the file again.', { details: { reason: 'not_stored' } })
   await tx.named('knowledge.retry')`
-    update knowledge_files set status = 'processing', failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files set status = 'processing', failed_reason = null, refused_reason = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   // KB-3: a note written in the editor is indexed from its document
   if (file.documentId) await enqueueDocumentIndex(tx, { orgId: tx.orgId, fileId, now, suffix: 'retry' })
   else await enqueueIngest(tx, { orgId: tx.orgId, fileId, version: file.currentVersion, suffix: `retry-${now}` })

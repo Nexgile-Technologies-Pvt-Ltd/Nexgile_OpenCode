@@ -10,6 +10,7 @@
  * - Pictures come from the document's attachments, those the person may read now; any other picture, one at another
  *   address included, is named only: nothing is loaded from anywhere else.
  * - A link to another document leads to its place in the file when it is in it, and to its page in the web app when not.
+ * - A parity plan's list (RPL-1) is one document that is written here (`parity/document.ts`), with nothing beside it.
  * - The approvals are the open ones of each spec, by phase; the sources are those the person may open (TRC-1), and a
  *   source they may not open is said to be one.
  */
@@ -23,7 +24,7 @@ import { commentAuthor } from '@nexgile/shared/specs/comment-author'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { readApprovals } from '../approvals.ts'
-import { readableAttachment } from '../attachments.ts'
+import { readableAttachment, type AttachmentRow } from '../attachments.ts'
 import { effectiveRole, findLiveDocumentProject, type SpecsCheck } from '../authz.ts'
 import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
 import { listThreads, type ThreadView } from '../comments.ts'
@@ -31,15 +32,32 @@ import { combinedParts, combinedTitle, type CombinedEntry, type CombinedPart } f
 import { listSources } from '../requirement-sources.ts'
 import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
-import { fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
+import { approverWord, fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
 
-/** What a file is made of: `spec_document_files.request`. */
-export interface DocumentFileRequest {
+interface FileOptions {
   format: DocumentFileFormat
   include: DocumentFilePart[]
   timeZone: string
-  of: { documentId: string } | DocumentFileSet
 }
+/** A file of documents. */
+export interface DocumentsRequest extends FileOptions {
+  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string }>
+}
+/** A file of a parity plan's list (`parity.ts`). */
+export interface ParityRequest extends FileOptions {
+  of: Extract<DocumentFileSet, { parityPlanId: string }>
+  /** Whether the person could read the old system's rules when they asked: only then the file holds them. */
+  oldRules?: boolean
+}
+/** A file of a plan for a switch-over, or of a run of it (`cutover.ts`). */
+export interface CutoverRequest extends FileOptions {
+  of: Extract<DocumentFileSet, { cutoverPlanId: string }>
+}
+/** What a file is made of: `spec_document_files.request`. */
+export type DocumentFileRequest = DocumentsRequest | ParityRequest | CutoverRequest
+
+export const isParity = (request: DocumentFileRequest): request is ParityRequest => 'parityPlanId' in request.of
+export const isCutover = (request: DocumentFileRequest): request is CutoverRequest => 'cutoverPlanId' in request.of
 
 export interface CollectEnv {
   db: Db
@@ -75,12 +93,17 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 
 export const textLimit = () => new ApiError('limit_reached', 'The file would hold more than 50 MB of text: choose fewer documents.', { details: { limit: 'document_file_bytes', max: DOCUMENT_FILE_LIMITS.textBytes } })
 
-/** What `of` names as `userId` may read it now: 404 when it is gone or not theirs, 422 over a limit. */
-export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string, projectId: string, of: DocumentFileRequest['of'], t: Translate): Promise<FileScope> {
+export async function liveProject(tx: OrgTx, projectId: string): Promise<Project> {
   const [project] = await tx.named('specs.document_files.project')<Project>`
     select p.id, p.key, p.name, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
     where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null`
   if (!project) throw new ApiError('not_found')
+  return project
+}
+
+/** What `of` names as `userId` may read it now: 404 when it is gone or not theirs, 422 over a limit. */
+export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string, projectId: string, of: DocumentsRequest['of'], t: Translate): Promise<FileScope> {
+  const project = await liveProject(tx, projectId)
   const actor = { userId, source: 'person' as const }
   if ('documentId' in of) {
     await check(tx, actor, 'document.read', { projectId, documentId: of.documentId, shared: true })
@@ -89,7 +112,8 @@ export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string,
         s.title as "specTitle", s.slug as "specSlug", s.workflow ->> 'flow' as flow
       from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.id = ${of.documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
-    if (!d) throw new ApiError('not_found')
+    // DSI-1: an API contract is YAML or JSON for other tools, and is downloaded as the file it is
+    if (!d || d.kind === 'contract') throw new ApiError('not_found')
     const { specTitle, specSlug, flow, ...entry } = d
     if (entry.specId === null) return { project, parts: [{ spec: null, documents: [entry] }], title: combinedTitle(entry), name: entry.name ?? `${project.key.toLowerCase()}-${entry.kind}` }
     const spec = { id: entry.specId, title: specTitle ?? '', gated: flow !== null && isGatedFlow(flow) }
@@ -111,15 +135,15 @@ export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string,
   return { project, parts, title: `${project.name}: ${words[of.module]}`, name: `${project.key.toLowerCase()}-${of.module}` }
 }
 
-/** Fills `folder` for `maker.ts`; 404 and 422 as `resolveScope`. */
-export async function collectFile(env: CollectEnv, orgId: string, userId: string, projectId: string, request: DocumentFileRequest, folder: string, t: Translate): Promise<Collected> {
+/** Fills `folder` for `maker.ts`; 404 and 422 as `resolveScope`. A parity plan's list: `parity.ts`. */
+export async function collectFile(env: CollectEnv, orgId: string, userId: string, projectId: string, request: DocumentsRequest, folder: string, t: Translate): Promise<Collected> {
   const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, run, { userId, name: 'specs.document_files.collect' })
   const scope = await inOrg((tx) => resolveScope(tx, env.check, userId, projectId, request.of, t))
   const entries = scope.parts.flatMap((part) => part.documents.map((document, i) => ({ document, spec: part.spec, first: i === 0 })))
   const one = entries.length === 1 && 'documentId' in request.of
   const inFile = new Set(entries.map((e) => e.document.id))
   const dates = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: request.timeZone })
-  const pictures = new PictureFolder(env, orgId, folder)
+  const pictures = new PictureFolder(env, orgId, folder, (tx, id) => readableAttachment(tx, userId, id, env.check), userId)
 
   const items: DocFileItem[] = []
   const sources: DocFileAppendix['groups'] = []
@@ -128,13 +152,13 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
     const file = `document-${i + 1}.json`
     const { content, revision, words } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, dates, t))
     if (sample.length < DETECT_MAX_CHARS) sample += `${words.slice(0, DETECT_MAX_CHARS)}\n`
-    const attached = await pictures.take(userId, 'markdown' in content.text ? content.text.markdown : JSON.stringify(content.text.json))
+    const attached = await pictures.take('markdown' in content.text ? content.text.markdown : JSON.stringify(content.text.json))
     content.pictures = attached.pictures
     content.videos = attached.videos
     content.links = await inOrg((tx) => linksOf(tx, env, scope.project, document.id, inFile))
     await Bun.write(join(folder, file), JSON.stringify(content))
     if (request.include.includes('sources')) {
-      const rows = await inOrg((tx) => sourceRows(tx, userId, { id: document.id, projectId }, t))
+      const rows = await inOrg((tx) => sourceRows(tx, userId, { id: document.id, projectId }, dates, t))
       if (rows.length > 0) sources.push({ title: one ? null : spec ? `${spec.title}: ${combinedTitle(document)}` : combinedTitle(document), columns: sourceColumns(t), rows, empty: '' })
     }
     items.push({
@@ -255,26 +279,29 @@ function commentOf(thread: ThreadView, at: { from: number; to: number } | null |
 
 // ── pictures and links ──────────────────────────────────────────────────────
 
-/** Puts the attachments a text shows into the folder, each once, up to `DOCUMENT_FILE_LIMITS.pictureBytes`. */
-class PictureFolder {
+/** Puts the attachments a text shows into the folder, each once, up to `DOCUMENT_FILE_LIMITS.pictureBytes`. SRC-17 publishes with it too. */
+export class PictureFolder {
   private readonly files = new Map<string, string | 'video' | null>()
   private bytes = 0
   leftOut = 0
 
   constructor(
-    private readonly env: CollectEnv,
+    private readonly env: Pick<CollectEnv, 'db' | 'objects' | 'publicUrl'>,
     private readonly orgId: string,
     private readonly folder: string,
+    /** The attachment, where whoever reads the file may see it. */
+    private readonly attachment: (tx: OrgTx, id: string) => Promise<AttachmentRow | null>,
+    private readonly userId?: string,
   ) {}
 
-  async take(userId: string, text: string): Promise<{ pictures: Record<string, string>; videos: string[] }> {
+  async take(text: string): Promise<{ pictures: Record<string, string>; videos: string[] }> {
     const pictures: Record<string, string> = {}
     const videos: string[] = []
     const address = new RegExp(`((?:https?://[^\\s()<>"'\\\\/]+)?)/api/v1/orgs/${this.orgId}/attachments/(${UUID})`, 'gi')
     for (const [src, origin, id] of text.matchAll(address)) {
       if (origin && origin !== new URL(this.env.publicUrl).origin) continue
       const key = id!.toLowerCase()
-      if (!this.files.has(key)) this.files.set(key, await this.fetch(userId, key))
+      if (!this.files.has(key)) this.files.set(key, await this.fetch(key))
       const file = this.files.get(key)!
       if (file === 'video') videos.push(src)
       else if (file) pictures[src] = file
@@ -282,9 +309,9 @@ class PictureFolder {
     return { pictures, videos }
   }
 
-  private async fetch(userId: string, id: string): Promise<string | 'video' | null> {
-    const { db, check, objects } = this.env
-    const a = await db.withOrg(this.orgId, (tx) => readableAttachment(tx, userId, id, check), { userId, name: 'specs.document_files.attachment' })
+  private async fetch(id: string): Promise<string | 'video' | null> {
+    const { db, objects } = this.env
+    const a = await db.withOrg(this.orgId, (tx) => this.attachment(tx, id), { ...(this.userId ? { userId: this.userId } : {}), name: 'specs.document_files.attachment' })
     if (!a?.objectId) return null
     if (isAttachmentVideoType(a.contentType)) return 'video'
     if (!(ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(a.contentType)) return null
@@ -312,15 +339,21 @@ async function linksOf(tx: OrgTx, env: CollectEnv, project: Project, documentId:
     join spec_documents d on d.org_id = l.org_id and d.id = l.target_document_id and d.deleted_at is null
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and d.project_id = ${project.id}`
-  const home = `${env.publicUrl}/o/${project.orgSlug}/specs/${project.key}`
-  const pages: Record<string, string> = { product: 'product', steering: 'product', system_design: 'design', skill: 'skills', feature: 'features' }
   return Object.fromEntries(
-    rows.flatMap(({ href, id, kind, name, specSlug }) => {
-      if (inFile.has(id)) return [[href, `document:${id}`]]
-      if (specSlug) return [[href, `${home}/s/${specSlug}/${kind}`]]
-      return pages[kind] && name ? [[href, `${home}/${pages[kind]}/${encodeURIComponent(name)}`]] : []
+    rows.flatMap(({ href, ...d }) => {
+      const to = inFile.has(d.id) ? `document:${d.id}` : documentAddress(env.publicUrl, project, d)
+      return to === null ? [] : [[href, to]]
     }),
   )
+}
+
+const PAGES: Record<string, string> = { product: 'product', steering: 'product', system_design: 'design', skill: 'skills', feature: 'features' }
+
+/** The page of a document in the web app; null for a kind without one. */
+export function documentAddress(publicUrl: string, project: Pick<Project, 'orgSlug' | 'key'>, d: { id: string; kind: string; name: string | null; specSlug: string | null }): string | null {
+  const home = `${publicUrl}/o/${project.orgSlug}/specs/${project.key}`
+  if (d.specSlug) return `${home}/s/${d.specSlug}/${d.kind === 'contract' ? `contract/${d.id}` : d.kind}`
+  return PAGES[d.kind] && d.name ? `${home}/${PAGES[d.kind]}/${encodeURIComponent(d.name)}` : null
 }
 
 // ── approvals and sources ───────────────────────────────────────────────────
@@ -348,7 +381,7 @@ async function approvalGroups(inOrg: <T>(run: (tx: OrgTx) => Promise<T>) => Prom
             .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
             .map((a) => [
               a.step?.name ? `${phaseWord(p.phase, t)}: ${a.step.name}` : phaseWord(p.phase, t),
-              a.userId === null ? t('specs.comments.deletedUser') : (a.displayName ?? t('specs.comments.someone')),
+              approverWord(a, t),
               dates.format(new Date(a.createdAt)),
               a.outdated ? t('specs.docFiles.file.approvals.outdated', { revision: a.revision }) : String(a.revision),
               a.note ?? '',
@@ -362,7 +395,7 @@ async function approvalGroups(inOrg: <T>(run: (tx: OrgTx) => Promise<T>) => Prom
 
 const sourceColumns = (t: Translate): string[] => [t('specs.docFiles.file.sources.requirement'), t('specs.docFiles.file.sources.kind'), t('specs.docFiles.file.sources.source'), t('specs.docFiles.file.sources.words')]
 
-async function sourceRows(tx: OrgTx, userId: string, document: { id: string; projectId: string }, t: Translate): Promise<string[][]> {
+async function sourceRows(tx: OrgTx, userId: string, document: { id: string; projectId: string }, dates: Intl.DateTimeFormat, t: Translate): Promise<string[][]> {
   const all: RequirementSource[] = []
   let cursor: string | undefined
   do {
@@ -370,5 +403,5 @@ async function sourceRows(tx: OrgTx, userId: string, document: { id: string; pro
     all.push(...page.items)
     cursor = page.nextCursor ?? undefined
   } while (cursor)
-  return all.map((s) => [s.anchorText, sourceKindWord(s.kind, t), s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'), s.quote ?? ''])
+  return all.map((s) => [s.anchorText, sourceKindWord(s.kind, t), s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'), s.quote ?? s.code?.text ?? (s.passageRemovedAt ? t('specs.docFiles.file.sources.removed', { date: dates.format(new Date(s.passageRemovedAt)) }) : '')])
 }

@@ -8,7 +8,7 @@
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, featurePath, knowledgePath, projectDocPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
+import { designDocPath, featurePath, knowledgePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
 import type { ChatPlace } from './answer'
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -129,8 +129,8 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       return p.source ? t('specs.agent.chat.proposal.workItemsFrom', { count: p.items.length, title: p.source.title }) : null
     case 'document': {
       const what = t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
-      // TRC-1: the files its text rests on
-      return p.sourceCount ? `${what} · ${t('specs.agent.chat.proposal.sources', { count: p.sourceCount })}` : what
+      // TRC-1: the files its text rests on; RUL-1: the lines of code; RUL-2: what was only concluded
+      return [what, ...(p.sourceCount ? [t('specs.agent.chat.proposal.sources', { count: p.sourceCount })] : []), ...(p.evidenceCount ? [t('specs.agent.chat.proposal.evidence', { count: p.evidenceCount })] : []), ...(p.concludedCount ? [t('specs.agent.chat.proposal.concluded', { count: p.concludedCount })] : [])].join(' · ')
     }
     case 'rename':
       return t('specs.agent.chat.proposal.rename', { type: t(TARGET_TYPE_KEYS[p.target.type]), label: p.target.label, title: p.title })
@@ -158,6 +158,10 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       return t('specs.agent.chat.proposal.itemChanges', { count: p.changes.length })
     case 'feedback':
       return feedbackLine(p, t)
+    case 'contract':
+      return p.repository
+        ? t('specs.agent.chat.proposal.contractFrom', { name: p.name, spec: p.spec.title, file: `${p.repository.fullName}/${p.repository.path}` })
+        : t('specs.agent.chat.proposal.contract', { name: p.name, spec: p.spec.title })
   }
 }
 
@@ -188,6 +192,8 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
             ? 'specs.agent.chat.proposal.feedback.updateButton'
             : 'specs.agent.chat.proposal.feedback.mergeButton',
       )
+    case 'contract':
+      return t('specs.agent.chat.proposal.createDocument')
   }
 }
 
@@ -232,6 +238,8 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       const moved = [t('specs.agent.chat.proposal.feedback.movedItems', { count: applied.moved?.items ?? 0 }), t('specs.agent.chat.proposal.feedback.movedQuotes', { count: applied.moved?.quotes ?? 0 })]
       return t('specs.agent.chat.proposal.feedback.merged', { theme, moved: moved.join(', ') })
     }
+    case 'contract':
+      return t('specs.agent.chat.proposal.documentCreated', { title: applied.contract?.name ?? p.name })
   }
 }
 
@@ -263,7 +271,7 @@ export function mayApply(p: AgentChatProposal, testsWrite: boolean | null | unde
 
 /**
  * Where the document, spec or note a `document` proposal created is (TST-2: the Draft test case made, or the project's
- * Draft cases when it made more; FB-3: the theme of a feedback change), or null.
+ * Draft cases when it made more; FB-3: the theme of a feedback change; DSI-1: the API contract), or null.
  */
 export function createdHref(p: AgentChatProposal, place: ChatPlace | null): string | null {
   if (p.kind === 'test_cases' && p.applied?.testCases?.length && place) {
@@ -272,6 +280,8 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
   }
   // FB-3: the theme the feedback change put the item in, changed or merged into
   if (p.kind === 'feedback') return p.applied?.theme && place ? themePath(place.orgSlug, place.projectKey, themeKey(p.applied.theme.number)) : null
+  // DSI-1: the API contract it made
+  if (p.kind === 'contract') return p.applied?.contract && place ? specContractPath(place.orgSlug, place.projectKey, p.applied.contract.specSlug, p.applied.contract.id) : null
   if (p.kind !== 'document' || !p.applied?.created || !place) return null
   const c = p.applied.created
   switch (c.type) {
@@ -285,8 +295,6 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
       return c.name ? projectDocPath(place.orgSlug, place.projectKey, c.name) : null
     case 'system_design':
       return c.name ? designDocPath(place.orgSlug, place.projectKey, c.name) : null
-    case 'feature':
-      return c.name ? featurePath(place.orgSlug, place.projectKey, c.name) : null
     case 'note':
       return knowledgePath(place.orgSlug, place.projectKey)
     // GRN-1.2: a living feature document opens in the Features tab

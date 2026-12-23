@@ -18,7 +18,7 @@ import type { Action } from '../authz/actions.ts'
 import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
-import { effectiveRole, findLiveProject, type SpecsRole } from '../specs/authz.ts'
+import { effectiveRole, findLiveProject, isReadOnly, type SpecsRole } from '../specs/authz.ts'
 
 export const FEEDBACK_ACTION_NAMES = ['feedback.read', 'feedback.triage', 'feedback.submit'] as const
 export type FeedbackAction = (typeof FEEDBACK_ACTION_NAMES)[number]
@@ -87,7 +87,10 @@ async function projectOfRow(tx: OrgTx, table: FeedbackRowTable, id: string): Pro
 export async function feedbackActionsOn(tx: OrgTx, userId: string, projectId: string): Promise<Set<FeedbackAction> | null> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return null
-  return feedbackActionsOf(await effectiveRole(tx, { userId }, project))
+  const actions = feedbackActionsOf(await effectiveRole(tx, { userId }, project))
+  // RPL-9: everybody who sees a project may tell it something, but not one whose system was switched off
+  if (actions && (await isReadOnly(tx, project.id))) actions.delete('feedback.submit')
+  return actions
 }
 
 /** Whether `userId` may do `action` in the project (for code that is not a route: MCP tools, object reads, answers). */

@@ -38,6 +38,9 @@
  * project becomes `assets/<id>-<name>` in the committed Markdown, and the image's stored bytes are committed at
  * `<specs root>/<slug>/assets/<id>-<name>` (and recorded with the export's files). The stored documents keep their
  * attachment addresses. Without the object store (`objects`), links are written as they are.
+ *
+ * DSI-1: a spec's API contracts go with it as `api/<file name>`, byte for byte: no link in them is rewritten. The contracts
+ * of one export (or archive) add up to at most `REPO_SYNC_LIMITS.contractBytes` (422 `limit_reached`).
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type CreateSpecExportBody, type SpecExportFile, type SpecExportFinding, type SpecExportStep } from '@nexgile/platform-client'
@@ -59,11 +62,11 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { assetPath } from '../attachment-names.ts'
 import { ASSET_LIMITS, assetIdsIn, attachmentIdsIn, documentImages, toAssetLinks, type AssetAttachment } from './assets.ts'
 import { gitBlobSha, GitHostBranchMovedError, type GitHostClient, type RepoRef } from './git-host.ts'
-import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, isGitLabUnavailable } from './gitlab-host-client.ts'
+import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, isHostUnavailable } from './host-error-types.ts'
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { isExportedGlossary } from '@nexgile/spec-model/terms'
-import { layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
+import { exportedDocuments, layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
 import {
@@ -76,8 +79,10 @@ import {
   insertExport,
   loadSelection,
   openExportFor,
+  removedFrom,
   specSummaries,
   syncStates,
+  syncsWith,
   trySyncLock,
   updateExport,
   type ConnectedRepository,
@@ -108,7 +113,7 @@ export interface ExportEnv {
    * Refuses a repository whose host this deployment cannot reach: without the GitHub App, anything but a connected
    * GitLab repository (`null`: none is connected under that id), as the route did before RUN-19.
    */
-  assertHost?: (repo: ConnectedRepository | null) => void
+  assertHost?: (orgId: string, repo: ConnectedRepository | null) => void
   /** The web app's origin, for the link back to the project in the pull request body. */
   publicUrl: string
   now: () => number
@@ -146,12 +151,12 @@ const tooManyFiles = () => new ApiError('limit_reached', `An export holds at mos
  * The files of `sel` at the repository's roots; 422 `path_not_allowed`, 409 `conflict` for two documents on one path.
  * With `images`, each spec document's links to a known image point at its `assets/` file.
  */
-export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
+export function exportFiles(repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>, sel: Pick<Selection, 'specs' | 'projectDocs'> & Partial<Pick<Selection, 'glossary' | 'featureSources'>>, images?: ExportImages<Pick<AssetAttachment, 'name'>>): LayoutFile[] {
   try {
-    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null)
+    const files = layoutOf({ specsRoot: repo.specsRoot, steeringRoot: repo.steeringRoot }, sel.specs, sel.projectDocs, sel.glossary ?? null, sel.featureSources ?? null)
     if (files.length > REPO_SYNC_LIMITS.filesPerTransfer) throw tooManyFiles()
     if (!images || images.known.size === 0) return files
-    return files.map((f) => (f.specId !== null && f.documentId !== null ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))
+    return files.map((f) => (f.specId !== null && f.documentId !== null && !f.contract ? { ...f, content: toAssetLinks(f.content, images.orgId, images.known).markdown } : f))
   } catch (err) {
     if (err instanceof LayoutClashError) throw new ApiError('conflict', `Two documents would be written to ${err.path}: rename one.`, { details: { reason: 'path_taken', path: err.path } })
     throw err
@@ -175,7 +180,7 @@ export function assetFiles(roots: ExportRoots, specs: readonly LayoutSpec[], fil
   const out: AssetFile[] = []
   for (const spec of specs) {
     const ids = new Set<string>()
-    for (const f of files) if (f.specId === spec.id && f.documentId !== null) for (const id of assetIdsIn(f.content)) if (images.known.has(id)) ids.add(id)
+    for (const f of files) if (f.specId === spec.id && f.documentId !== null && !f.contract) for (const id of assetIdsIn(f.content)) if (images.known.has(id)) ids.add(id)
     for (const id of ids) {
       const a = images.known.get(id)!
       const path = specFilePath(roots, spec.slug, assetPath(id, a.name))
@@ -193,7 +198,7 @@ export function assetFiles(roots: ExportRoots, specs: readonly LayoutSpec[], fil
 
 /** The ready images of the project's documents that the selected specs' documents link to. */
 export async function exportImages(tx: OrgTx, projectId: string, sel: Pick<Selection, 'specs'>): Promise<ExportImages> {
-  const ids = sel.specs.flatMap((s) => s.documents.flatMap((d) => attachmentIdsIn(d.markdown, tx.orgId)))
+  const ids = sel.specs.flatMap((s) => s.documents.flatMap((d) => (d.kind === 'contract' ? [] : attachmentIdsIn(d.markdown, tx.orgId))))
   return { orgId: tx.orgId, known: await documentImages(tx, projectId, ids) }
 }
 
@@ -310,12 +315,12 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
     input.orgId,
     async (tx) => {
       const repo = await connectedRepository(tx, input.projectId, input.body.repositoryId).catch((e: unknown) => {
-        if (e instanceof ApiError && e.code === 'not_found') env.assertHost?.(null)
+        if (e instanceof ApiError && e.code === 'not_found') env.assertHost?.(input.orgId, null)
         throw e
       })
-      env.assertHost?.(repo)
-      if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${repo.provider === 'gitlab' ? 'GitLab connection' : 'GitHub installation'}.`, { details: { reason: 'repository_removed', provider: repo.provider } })
-      if (repo.provider !== 'github' && repo.provider !== 'gitlab') throw new ApiError('conflict', 'Export goes to GitHub and GitLab repositories only for now.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
+      env.assertHost?.(input.orgId, repo)
+      if (repo.removed) throw new ApiError('conflict', `The repository was removed from the ${removedFrom(repo.provider)}.`, { details: { reason: 'repository_removed', provider: repo.provider } })
+      if (!syncsWith(repo.provider)) throw new ApiError('conflict', 'Export goes to repositories on GitHub, GitLab, Azure DevOps and Bitbucket only.', { details: { reason: 'provider_not_supported', provider: repo.provider } })
       // an import being applied from this repository holds the lock exclusively
       if (!(await trySyncLock(tx, input.projectId, repo.id, 'shared'))) throw importRunning()
       const sel = await loadSelection(tx, input.projectId, { specIds: input.body.specIds ?? null, projectDocuments: input.body.includeProjectDocuments === true, repositoryId: repo.id, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
@@ -372,16 +377,22 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
 /** The folders an export writes under (the GitLab client lists just these): the roots, the skills' folder (SSK-1) and the features' (DOC-1.3). */
 const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT]
 
+/** The host's status, under the name that GitLab's had first. */
+const statusOf = (err: HostRateLimitError | HostRequestError) => (err.provider === 'gitlab' ? { gitlabStatus: err.status } : { hostStatus: err.status })
+
+/** What a missing right is called: GitLab's reasons had their names first. */
+const scopeReason = (err: HostScopeError) => (err.provider === 'azure_devops' ? 'azure_devops_permission_missing' : err.provider === 'bitbucket' ? 'bitbucket_scope_missing' : err.writes ? 'api_scope_missing' : 'missing_scope')
+
 /** An error as the API's refusal: GitHub's, GitLab's and PLT-05's become 409 or 503 answers that name no secret. */
 export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): ApiError {
   if (err instanceof ApiError) return err
   if (err instanceof GitHostBranchMovedError) return repositoryChanged([err.branch])
-  if (err instanceof GitLabScopeError) return new ApiError('conflict', err.message, { details: { reason: err.scope === 'api' ? 'api_scope_missing' : 'missing_scope', scope: err.scope } })
-  if (err instanceof GitLabAccessError) return new ApiError('conflict', err.message, { details: { reason: 'gitlab_access_unavailable', cause: err.reason } })
-  if (err instanceof GitLabHostRateLimitError) return new ApiError('unavailable', 'GitLab is limiting calls; try again later.', { details: { reason: 'gitlab_rate_limited', gitlabStatus: err.status } })
-  if (err instanceof GitLabHostRequestError) {
-    if (err.retryable || err.status === null) return new ApiError('unavailable', 'GitLab did not answer as expected; try again later.', { details: { reason: 'gitlab_unavailable', gitlabStatus: err.status, endpoint: err.op } })
-    return new ApiError('conflict', `GitLab refused the ${what}: ${err.message}`, { details: { reason: 'gitlab_refused', gitlabStatus: err.status, endpoint: err.op } })
+  if (err instanceof HostScopeError) return new ApiError('conflict', err.message, { details: { reason: scopeReason(err), scope: err.scope } })
+  if (err instanceof HostAccessError) return new ApiError('conflict', err.message, { details: { reason: `${err.provider}_access_unavailable`, cause: err.reason } })
+  if (err instanceof HostRateLimitError) return new ApiError('unavailable', `${HOST_NAMES[err.provider]} is limiting calls; try again later.`, { details: { reason: `${err.provider}_rate_limited`, ...statusOf(err) } })
+  if (err instanceof HostRequestError) {
+    if (err.retryable || err.status === null) return new ApiError('unavailable', `${HOST_NAMES[err.provider]} did not answer as expected; try again later.`, { details: { reason: `${err.provider}_unavailable`, ...statusOf(err), endpoint: err.op } })
+    return new ApiError('conflict', `${HOST_NAMES[err.provider]} refused the ${what}: ${err.message}`, { details: { reason: `${err.provider}_refused`, ...statusOf(err), endpoint: err.op } })
   }
   if (err instanceof GitHubInstallationUnavailableError) {
     return new ApiError('conflict', err.reason === 'suspended' ? 'The GitHub installation is suspended.' : 'The GitHub installation was removed.', { details: { reason: err.reason === 'suspended' ? 'installation_suspended' : 'installation_removed' } })
@@ -563,7 +574,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
     env.metrics?.duration?.observe({ provider: repo.provider }, (env.now() - started.createdAt.getTime()) / 1000)
     env.logger.info('specs.repo.export_step', { event: 'specs.repo.export_step', export_id: exportId, step: 'pull_request', duration_ms: env.now() - started.createdAt.getTime() })
   } catch (err) {
-    const retry = !(err instanceof ApiError) && (isGitHubUnavailable(err) || isGitLabUnavailable(err)) && job !== undefined && job.attempt < job.maxAttempts
+    const retry = !(err instanceof ApiError) && (isGitHubUnavailable(err) || isHostUnavailable(err)) && job !== undefined && job.attempt < job.maxAttempts
     if (retry) throw err
     await failExport(env, orgId, exportId, step, refusalOf(err), actor, provider)
   }
@@ -576,7 +587,7 @@ async function writeExportVersions(env: ExportEnv, orgId: string, row: ExportRow
     orgId,
     async (tx) => {
       const sel = await loadSelection(tx, row.projectId, { specIds: row.specIds, projectDocuments: row.includeProjectDocuments, repositoryId: row.repositoryId })
-      return [...sel.specs.flatMap((s) => s.documents.filter((d) => SPEC_FILE_KINDS[s.type].includes(d.kind)).map((d) => d.id)), ...sel.projectDocs.map((d) => d.id)]
+      return [...sel.specs.flatMap((s) => exportedDocuments(s).map((d) => d.id)), ...sel.projectDocs.map((d) => d.id)]
     },
     { name: 'specs.repo_sync.export.documents' },
   )
@@ -604,12 +615,12 @@ async function freeBranchName(env: ExportEnv, host: GitHostClient, ref: RepoRef,
   throw new ApiError('conflict', 'Too many export branches were made this minute.', { details: { reason: 'branch_taken' } })
 }
 
-/** Runs `fn`, waiting out a rate limit (GitHub's or GitLab's) of at most `RATE_LIMIT_WAIT_MS` once per call. */
+/** Runs `fn`, waiting out a rate limit of the host of at most `RATE_LIMIT_WAIT_MS` once per call. */
 async function waitingOutRateLimits<T>(env: ExportEnv, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    if (!(err instanceof GitHubRateLimitError) && !(err instanceof GitLabHostRateLimitError)) throw err
+    if (!(err instanceof GitHubRateLimitError) && !(err instanceof HostRateLimitError)) throw err
     const wait = err.resetAt - env.now()
     if (wait > RATE_LIMIT_WAIT_MS) throw err
     await (env.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))))(Math.max(0, wait))

@@ -1,4 +1,5 @@
 /** The exit codes of the converter scripts (`ingest-worker.ts`, `recognise/worker.ts`). */
+import type { KnowledgeLockedReason } from '@nexgile/platform-client/schemas/specs-knowledge'
 
 /** The file could not be read (`convert_error`). */
 export const CONVERT_ERROR_EXIT = 2
@@ -8,3 +9,5 @@ export const CANNOT_HIDE_EXIT = 3
 export const ENGINE_MISSING_EXIT = 4
 /** The file has no picture with the key that was asked for. */
 export const NO_PICTURE_EXIT = 5
+/** The file is locked (DRD-13), and why. */
+export const LOCKED_EXITS: Readonly<Record<KnowledgeLockedReason, number>> = { needs_password: 6, wrong_password: 7, rights_protected: 8 }

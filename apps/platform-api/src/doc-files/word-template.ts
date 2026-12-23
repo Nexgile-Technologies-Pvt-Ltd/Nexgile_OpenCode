@@ -19,32 +19,18 @@ import { attribute, child, children, descendants, parseXml, remove, writeXml, ty
 import type { DocFileHead } from './content.ts'
 import { A4, type PageSetup } from './page-layout.ts'
 import type { TemplateLists } from './word-lists.ts'
+import { openWordFile, readable, WordRefused, type WordPackage } from './word-package.ts'
 import { stylesOfTemplate, type TemplateStyle } from './word-styles.ts'
 import { xmlText } from './xml-text.ts'
 
-export const TEMPLATE_REFUSALS = ['not_word', 'macros', 'too_large', 'unreadable'] as const
-export type TemplateRefusal = (typeof TEMPLATE_REFUSALS)[number]
-
-export class TemplateRefused extends Error {
-  constructor(readonly reason: TemplateRefusal) {
-    super(`the template is refused: ${reason}`)
-    this.name = 'TemplateRefused'
-  }
-}
-
 export const TEMPLATE_LIMITS = {
-  /** Unpacked bytes of one part that is used. */
-  partBytes: 20 * 1024 * 1024,
   /** Bytes of the pictures in the header and footer together. */
   pictureBytes: 5 * 1024 * 1024,
-  /** Parts of the package. */
-  parts: 5_000,
 } as const
 
 const WORD_XML = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 const REL_XML = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const PACKAGE_RELS = 'http://schemas.openxmlformats.org/package/2006/relationships'
-const DOCUMENT_TYPES = new Set(['application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml', 'application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml'])
 /** The pictures Word files hold, by the extension of their part. */
 export const MEDIA_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff', emf: 'image/x-emf', wmf: 'image/x-wmf' }
 /** Fields that show something of the file itself. Any other could read a file, a database or an address. */
@@ -167,7 +153,7 @@ function wordPart(parts: Parts, path: string | undefined, root: string): (XmlDoc
   const text = path === undefined ? null : partText(parts, path)
   if (text === null) return null
   const document = parseXml(text)
-  if (document.documentElement.namespaceURI !== WORD_XML || document.documentElement.tagName !== `w:${root}`) throw new TemplateRefused('unreadable')
+  if (document.documentElement.namespaceURI !== WORD_XML || document.documentElement.tagName !== `w:${root}`) throw new WordRefused('unreadable')
   return document
 }
 
@@ -178,55 +164,27 @@ export function templateStyles(styles: XmlElement): TemplateStyle[] {
     .filter((s) => s.id !== '')
 }
 
-/** The template as it is stored, with what was found in it. Throws `TemplateRefused`. */
+/** The template as it is stored, with what was found in it. Throws `WordRefused`. */
 export function cleanTemplate(bytes: Uint8Array): { file: Uint8Array; found: TemplateFound } {
-  let parts: Parts
-  let media: Parts
-  let count = 0
-  let hasMacros = false
-  try {
-    // first, because it sees every part and unpacks little
-    let pictureBytes = 0
-    media = unzipSync(bytes, {
-      filter: (file) => {
-        if (++count > TEMPLATE_LIMITS.parts) throw new TemplateRefused('too_large')
-        if (/vbaProject\.bin$|vbaData\.xml$/i.test(file.name)) hasMacros = true
-        if (file.originalSize > TEMPLATE_LIMITS.partBytes && /^word\/(?!document\.xml)/i.test(file.name) && /\.xml$/i.test(file.name)) throw new TemplateRefused('too_large')
-        if (!/^word\/media\//i.test(file.name) || !(extensionOf(file.name) in MEDIA_TYPES)) return false
-        // only pictures of the header and footer are kept, but which these are is not known yet: a large one is left out
-        if (file.originalSize > TEMPLATE_LIMITS.pictureBytes || pictureBytes > 100 * 1024 * 1024) return false
-        pictureBytes += file.originalSize
-        return true
-      },
-    })
-    parts = openPackage(bytes, (path) => !/^customXml\//i.test(path))
-  } catch (err) {
-    if (err instanceof TemplateRefused) throw err
-    if (err instanceof Error && /too much XML/.test(err.message)) throw new TemplateRefused('too_large')
-    throw new TemplateRefused('not_word')
-  }
-  const types = partText(parts, '[Content_Types].xml')
-  if (types === null) throw new TemplateRefused('not_word')
-  if (hasMacros || /macroEnabled|vnd\.ms-office\.vbaProject/i.test(types)) throw new TemplateRefused('macros')
-  try {
-    return build(parts, media, types)
-  } catch (err) {
-    if (err instanceof TemplateRefused) throw err
-    throw new TemplateRefused('unreadable')
-  }
+  let pictureBytes = 0
+  const opened = openWordFile(bytes, (file) => {
+    if (!/^word\/media\//i.test(file.name) || !(extensionOf(file.name) in MEDIA_TYPES)) return false
+    // only pictures of the header and footer are kept, but which these are is not known yet: a large one is left out
+    if (file.originalSize > TEMPLATE_LIMITS.pictureBytes || pictureBytes > 100 * 1024 * 1024) return false
+    pictureBytes += file.originalSize
+    return true
+  })
+  return readable(() => build(opened))
 }
 
 const extensionOf = (path: string) => posix.extname(path).slice(1).toLowerCase()
 
-function build(parts: Parts, media: Parts, types: string): { file: Uint8Array; found: TemplateFound } {
-  const main = relationships(parts, '').find((r) => r.kind === 'officeDocument' && !r.external)?.target
-  const typeOfMain = children(parseXml(types).documentElement).find((el) => el.localName === 'Override' && attribute(el, 'PartName') === `/${main}`)
-  if (!main || !typeOfMain || !DOCUMENT_TYPES.has(attribute(typeOfMain, 'ContentType'))) throw new TemplateRefused('not_word')
+function build({ parts, others: media, main }: WordPackage): { file: Uint8Array; found: TemplateFound } {
   const rels = relationships(parts, main)
   const target = (kind: string) => rels.find((r) => r.kind === kind && !r.external)?.target
 
   const document = wordPart(parts, main, 'document')
-  if (!document) throw new TemplateRefused('unreadable')
+  if (!document) throw new WordRefused('unreadable')
   const sections = descendants(document.documentElement, (el) => !isWordElement(el, 'tbl')).filter((el) => isWordElement(el, 'sectPr'))
   const last = sections.at(-1) ?? null
 
@@ -284,7 +242,7 @@ function build(parts: Parts, media: Parts, types: string): { file: Uint8Array; f
         if (name === undefined) {
           const picture = media[r.target]!
           pictureBytes += picture.length
-          if (pictureBytes > TEMPLATE_LIMITS.pictureBytes) throw new TemplateRefused('too_large')
+          if (pictureBytes > TEMPLATE_LIMITS.pictureBytes) throw new WordRefused('too_large')
           name = `media/template${names.size + 1}.${extensionOf(r.target)}`
           names.set(r.target, name)
           out[`word/${name}`] = picture

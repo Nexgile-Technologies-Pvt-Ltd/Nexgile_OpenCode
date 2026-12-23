@@ -6,8 +6,9 @@
  *
  * Every i18n key is spelt out in full here, so the coverage lint finds it.
  */
-import type { UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemType } from '@nexgile/platform-client'
+import type { UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, WorkItemPriority, WorkItemStatus, WorkItemTicketField, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
+import { tasksLeftOut } from '@nexgile/spec-model/scope'
 
 type WorkItemPrState = (typeof WORK_ITEM_PR_STATES)[number]
 
@@ -45,15 +46,19 @@ export const SOURCE_KEYS: Readonly<Record<WorkItemEventSource, string>> = {
   api: 'specs.workItems.source.api',
   tasks_md: 'specs.workItems.source.tasksMd',
   github: 'specs.workItems.source.github',
+  tracker: 'specs.workItems.source.tracker',
   system: 'specs.workItems.source.system',
 }
 
 /**
  * The words of a change's or comment's source (HND-01): "via Claude Code" when it came through MCP and the MCP client's
- * registered name (or a personal API token's name) is known, the source's own words otherwise ("MCP", "Agent", …).
+ * registered name (or a personal API token's name) is known, "Jira · SHOP-12" for a change of the item's ticket (JSY-2),
+ * the source's own words otherwise ("MCP", "Agent", …).
  */
 export function sourceWords(entry: { source: WorkItemEventSource, sourceRef?: string | null }): Words {
-  const client = entry.source === 'mcp' ? entry.sourceRef?.trim() : ''
+  const ref = entry.sourceRef?.trim()
+  if (entry.source === 'tracker' && ref) return { key: 'specs.workItems.source.ticket', values: { key: ref } }
+  const client = entry.source === 'mcp' ? ref : ''
   return client ? { key: 'specs.workItems.source.mcpClient', values: { client } } : { key: SOURCE_KEYS[entry.source], values: {} }
 }
 
@@ -118,6 +123,13 @@ export interface Words {
   values: Record<string, unknown>
 }
 
+/** JSY-2: an item that follows a ticket of Jira (`ticket.tsx`). */
+export type Ticketed = Pick<WorkItem, 'ticket'>
+/** Whether the item's ticket sets this field, by the names of `WORK_ITEM_FIELDS`. */
+export const setInJira = (item: Ticketed, field: string): boolean => item.ticket?.sets.includes(field as WorkItemTicketField) ?? false
+/** "Jira sets this field. Change it in SHOP-12.", as the server says it. */
+export const setInJiraWords = (item: Ticketed): Words => ({ key: 'specs.workItems.ticket.setInJira', values: { key: item.ticket?.key ?? '' } })
+
 const text = (value: unknown): string => {
   if (value === null || value === undefined || value === '') return ''
   if (Array.isArray(value)) return value.map(text).filter(Boolean).join(', ')
@@ -169,6 +181,14 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
     }
     case 'priority':
       return { key: 'specs.workItems.history.changed', values: { field, from: t(PRIORITY_KEYS[event.old as WorkItemPriority] ?? String(event.old)), to: t(PRIORITY_KEYS[event.new as WorkItemPriority] ?? String(event.new)) } }
+    case 'putRight': {
+      // JSY-2.2: `{ field, value }` as the ticket had it, and as the item has it; a description without its text
+      const [was, now] = [event.old, event.new] as Array<{ field?: unknown; value?: unknown } | null>
+      const of = String(now?.field ?? '')
+      const name = FIELD_KEYS[of] ? t(FIELD_KEYS[of]) : of
+      const said = (v: unknown) => (v === null || v === undefined || v === '' ? t('specs.trackers.sync.sending.empty') : of === 'priority' && String(v) in PRIORITY_KEYS ? t(PRIORITY_KEYS[v as WorkItemPriority]) : text(v))
+      return of === 'purpose' ? { key: 'specs.workItems.history.putRightText', values: { field: name } } : { key: 'specs.workItems.history.putRight', values: { field: name, from: said(was?.value), to: said(now?.value) } }
+    }
     case 'type':
       return { key: 'specs.workItems.history.changed', values: { field, from: t(ITEM_TYPE_KEYS[event.old as WorkItemType] ?? String(event.old)), to: t(ITEM_TYPE_KEYS[event.new as WorkItemType] ?? String(event.new)) } }
     case 'assignee': {
@@ -185,7 +205,8 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
       // WI-3: `{ kind, title, key? }` of the link added or removed ("FB-3 Checkout is slow", "Checkout: Requirements › Login")
       const added = event.new !== null && event.new !== undefined
       const v = (added ? event.new : event.old) as Record<string, unknown> | null
-      const title = typeof v?.title === 'string' ? v.title : ''
+      // SRC-6: a file that not everyone can read is not named
+      const title = typeof v?.title === 'string' ? v.title : v?.restricted === true ? t('specs.workItems.history.restrictedFile') : ''
       const value = typeof v?.key === 'string' && v.key ? `${v.key} ${title}`.trim() : title
       return { key: added ? 'specs.workItems.history.added' : 'specs.workItems.history.removed', values: { field, value } }
     }
@@ -210,23 +231,27 @@ export interface TaskLineKey {
   itemKey: string | null
 }
 
+/** With what says whether it is for something that is "not now" (SCP-11). */
+export interface TaskLine extends TaskLineKey {
+  parentId: string | null
+  requirements: readonly string[]
+}
+
 /**
  * How many task lines get a new item on **Create work items**: lines without a key, with a malformed key, with a key
- * of no item of this spec (`known`), or with a key an earlier line already used (a pasted copy). Mirrors the server's
- * `planGeneration`, which decides.
+ * of no item of this spec (`known`), or with a key an earlier line already used (a pasted copy). Those that are only for
+ * requirements that are "not now" get none, and are counted apart (`notNow`). Mirrors the server's `planGeneration`,
+ * which decides.
  */
-export function newTaskLineCount(lines: readonly TaskLineKey[], known: ReadonlySet<string>): number {
+export function newTaskLines(lines: readonly TaskLine[], known: ReadonlySet<string>, notNow: { ids: ReadonlySet<string>; slug: string } = { ids: new Set(), slug: '' }): { count: number; notNow: number } {
   const used = new Set<string>()
-  let count = 0
-  for (const line of lines) {
-    const key = line.itemKey
-    if (!key || !WORK_ITEM_KEY_PATTERN.test(key) || !known.has(key) || used.has(key)) {
-      count += 1
-      continue
-    }
+  const isLinked = lines.map(({ itemKey: key }) => {
+    if (!key || !WORK_ITEM_KEY_PATTERN.test(key) || !known.has(key) || used.has(key)) return false
     used.add(key)
-  }
-  return count
+    return true
+  })
+  const left = tasksLeftOut(lines.map((l, i) => ({ id: l.id, parentId: l.parentId, requirements: l.requirements, hasItem: isLinked[i]! })), notNow.ids, notNow.slug).size
+  return { count: isLinked.filter((linked) => !linked).length - left, notNow: left }
 }
 
 /** What a task line's chip shows of its item. */

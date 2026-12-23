@@ -3,14 +3,15 @@
  * (check linked pull requests; the conclusion when the code and the spec differ; the pull request comment, with what it
  * sends to GitHub; pull requests from forks), who drift checks are attributed to, and the project's recent checks
  * (pull request, head commit, result or the reason nothing was compared, the counts, the check run on GitHub, and
- * Retry for a check whose GitHub writes failed). A check run's or GitLab commit status's "Details" link
+ * Retry for a check whose GitHub writes failed). RPO-8's notices about new code stand between the two
+ * (NewCodeNotices.tsx). A check run's or GitLab commit status's "Details" link
  * (`?check=<id>`) marks its check (`aria-current`) and scrolls to it.
  *
  * Everyone who can see the project sees the tab (`specs.project.view`); the settings and Retry need `project.manage`
  * (shown read-only otherwise). A setting saves when it is changed and goes back if the save fails; saving makes the
  * person the one drift checks are attributed to, which the tab says before they change anything.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DriftCheck, DriftSettings as DriftSettingsAnswer, DriftSettingValues, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -21,7 +22,8 @@ import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from './model'
+import { NewCodeNotices } from './NewCodeNotices'
+import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, RETRY_LABEL_KEYS, safeGitHubUrl, shortSha, stateTone, stateWords } from './model'
 
 const CONCLUSION_OPTIONS = [
   { value: 'neutral', key: 'specs.drift.settings.conclusion_neutral' },
@@ -47,6 +49,8 @@ export interface DriftSettingsViewProps {
   onChange(change: Partial<DriftSettingValues>): void
   onRetry(driftCheckId: string): void
   onMore(): void
+  /** Between the settings and the list of checks: the notices about new code (RPO-8). */
+  children?: ReactNode
 }
 
 function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: string; name: string; on: boolean; label: string; hint: string; disabled: boolean; onChange(on: boolean): void; note?: string | null }) {
@@ -88,7 +92,6 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
     if (linked) row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [linked])
   const state = stateWords(check)
-  const gitlab = check.repository.provider === 'gitlab'
   const reason = reasonWords(check.reason, check.repository.provider)
   const counts = countsWords(check.counts)
   const prUrl = safeGitHubUrl(check.pullRequest.url)
@@ -125,7 +128,7 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
             </a>
           )}
           {check.retryable && canManage && (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || retried} onClick={() => onRetry(check.id)} aria-label={t(gitlab ? 'specs.drift.list.retryGitLabLabel' : 'specs.drift.list.retryLabel', { pullRequest: pr })} data-drift-retry="">
+            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy || retried} onClick={() => onRetry(check.id)} aria-label={t(RETRY_LABEL_KEYS[check.repository.provider ?? 'github'], { pullRequest: pr })} data-drift-retry="">
               {t('specs.drift.list.retry')}
             </SecondaryButton>
           )}
@@ -146,7 +149,7 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
   )
 }
 
-export function DriftSettingsView({ settings, checks, hasMore, canManage, now, busy = false, linked = null, retried = null, problem = null, onChange, onRetry, onMore }: DriftSettingsViewProps) {
+export function DriftSettingsView({ settings, checks, hasMore, canManage, now, busy = false, linked = null, retried = null, problem = null, onChange, onRetry, onMore, children }: DriftSettingsViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
   const locale = i18n.language || 'en'
@@ -156,6 +159,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
     <div className="flex flex-col gap-6" data-drift-settings="">
       <ProjectSettingsHeading title={t('specs.drift.settings.title')} description={t('specs.drift.settings.description')}>
         <p className="text-label-sm text-foreground/70" data-drift-gitlab="">{t('specs.drift.settings.gitlab')}</p>
+        <p className="text-label-sm text-foreground/70" data-drift-azure-devops="">{t('specs.drift.settings.azureDevOps')}</p>
         <p className="text-label-sm text-foreground/70" data-drift-advice="">{t('specs.drift.settings.advice')}</p>
       </ProjectSettingsHeading>
       <SpecsProblemNotice problem={problem} />
@@ -219,6 +223,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
         )}
         {!canManage && <p className="col-span-full text-label-sm text-muted-foreground" data-drift-read-only="">{t('specs.drift.settings.readOnly')}</p>}
       </section>
+      {children}
       <section aria-labelledby={`${uid}-list`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id={`${uid}-list`} className="text-label font-semibold">{t('specs.drift.list.title')}</h3>
         {checks.length === 0 ? (
@@ -315,6 +320,8 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
         const page = await client.call('specs.drift.checks', { params, query: { limit: DRIFT_PAGE_SIZE, cursor: ready.nextCursor } })
         setState(s => (s.status === 'ready' ? { ...s, checks: [...s.checks, ...page.items.filter(c => !s.checks.some(o => o.id === c.id))], nextCursor: page.nextCursor } : s))
       })}
-    />
+    >
+      <NewCodeNotices org={org} project={project} client={client} {...(onNotAllowed ? { onNotAllowed } : {})} />
+    </DriftSettingsView>
   )
 }

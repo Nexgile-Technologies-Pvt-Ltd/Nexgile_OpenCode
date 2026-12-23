@@ -4,12 +4,13 @@
  * engine's place (its own tests are in packages/code-graph and packages/server-core).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { answerCodeGraph, CODE_GRAPH_FAILURES, getCodeGraphAccess, resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isCodeGraphAvailable } from '@nexgile/shared/code-graph'
+import type { CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { CODE_GRAPH_FEATURE, CODE_GRAPH_FOLDER, startRunnerCodeGraphs, type RunnerCodeGraphs } from '../code-graph.ts'
 import { codeIndexPath } from '../code-index.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
@@ -31,6 +32,7 @@ it('offers nothing where the image has no engine', () => {
 describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
   let workspace: string
   let roots: CodeIndexRoot[]
+  let releases: CodeIndexRoot[]
   let commits: Record<string, string>
   let enabled: boolean
   let runner: RunnerCodeGraphs
@@ -67,6 +69,7 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
     // As graphFolderOf does: on Windows only `native` turns a short name (RUNNER~1) into the long one
     workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'runner-code-graph-')))
     roots = []
+    releases = []
     commits = {}
     enabled = true
     events = []
@@ -78,6 +81,7 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
       workspaceRoot: workspace,
       roots: () => roots,
       commitOf: repository => commits[repository] ?? '',
+      releases: () => releases,
       isEnabled: () => enabled,
       runtime: { ok: true, runtime: { ...(found as Extract<typeof found, { ok: true }>).runtime, host: HELPER } },
       overrides: { minFreeBytes: 0, limits: () => ({ maxRssMb: 1000, heapMb: 700, maxFiles: 1500, timeoutMs: 60_000, env: {} }), shouldPause: () => false, mustStop: () => false },
@@ -134,6 +138,35 @@ describe.skipIf(!found.ok)('the runner\'s code graphs', () => {
     expect(locate('acme-dev/billing')).toBe('preparing')
     // Inside a repository the folder says which one it is
     expect(getCodeGraphAccess()!.locate(shop.mountPath, 'acme-dev/billing')).toMatchObject({ view: shop.mountPath })
+  })
+
+  it('answers about a release by its whole name, from a graph made at the first question and gone after a week without one (RPO-10)', async () => {
+    const shop = connect('acme-dev/shop')
+    indexed(shop, 'c1')
+    const release: CodeIndexRoot = { ...shop, repository: 'acme-dev/shop@v5', path: join(workspace, '.releases', 'acme-dev/shop@v5'), pinned: 'c5' }
+    mkdirSync(release.path, { recursive: true })
+    writeFileSync(join(release.path, '.git'), `gitdir: ${join(shop.mountPath, '.git', 'worktrees', 'v5')}\n`)
+    releases.push(release)
+    runner.synced()
+    const locate = (folder: string, repository?: string) => getCodeGraphAccess()!.locate(folder, repository)
+    const at = { root: { path: release.path, label: 'acme-dev/shop@v5', commit: 'c5' }, view: release.path }
+    expect(locate(workspace, 'Acme-dev/Shop@v5')).toEqual(at)
+    expect(locate(join(workspace, 'elsewhere'), 'acme-dev/shop@v5')).toBeNull()
+    // Without its name today's code is meant, also when it is the only other one there
+    expect(locate(workspace)).toMatchObject({ root: { label: 'acme-dev/shop' } })
+    expect(locate(workspace, 'shop')).toMatchObject({ root: { label: 'acme-dev/shop' } })
+    expect(locate(workspace, 'acme-dev/shop@v4')).toEqual({ choose: ['acme-dev/shop'] })
+    expect(builds(release)).toEqual([])
+
+    await answerCodeGraph(getCodeGraphAccess()!, { folder: workspace, tool: 'nxgraph_explore', args: { query: 'x', repository: 'acme-dev/shop@v5' }, workspaceRootPath: workspace })
+    expect(builds(release)).toEqual([expect.objectContaining({ commit: 'c5' })])
+    runner.synced()
+    expect(graphFolders()).toHaveLength(2)
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60_000)
+    for (const folder of graphFolders()) if (existsSync(join(workspace, CODE_GRAPH_FOLDER, folder, 'used'))) utimesSync(join(workspace, CODE_GRAPH_FOLDER, folder, 'used'), old, old)
+    runner.synced()
+    await until(() => graphFolders().length === 1)
+    expect(builds(shop)).toHaveLength(1)
   })
 
   it('has no graph for a folder that is not a connected repository, and says so while one is being prepared', async () => {
@@ -203,6 +236,7 @@ END payroll_api;
     'hr/hire_api.pkg': 'CREATE OR REPLACE PACKAGE BODY hr.hire_api AS\n  PROCEDURE hire(p_id NUMBER) IS\n  BEGIN\n    INSERT INTO employees (employee_id) VALUES (p_id);\n  END;\nEND;\n/\n',
     'hr/employees_bi.trg': "CREATE OR REPLACE TRIGGER hr.employees_bi BEFORE INSERT ON hr.employees FOR EACH ROW\nBEGIN\n  INSERT INTO hr.audit_log (what) VALUES ('hired');\nEND;\n/\n",
     'hr/fire.prc': 'CREATE OR REPLACE PROCEDURE hr.fire(p_id NUMBER) AS\nBEGIN\n  DELETE FROM employees WHERE employee_id = p_id;\nEND;\n/\n',
+    'hr/t_tax_rates.tab': 'CREATE TABLE hr.t_tax_rates (\n  country CHAR(2),\n  rate NUMBER,\n  valid_from DATE\n);\n',
   }
 
   it('answers who writes a table with the packages, whatever ending their files have', async () => {
@@ -235,7 +269,31 @@ END payroll_api;
       expect(table).toContain('- FIRE (function) - hr/fire.prc:3 — via writes')
       expect(table).toContain('EMPLOYEES_BI')
       expect(await callers('audit_log')).toContain('- EMPLOYEES_BI (function) - hr/employees_bi.trg:3 — via writes')
+
+      // DBR-4: the same for people, as data, without what `.nexgileignore` hides
+      const uses = (more = {}) => runner.uses({ repository: 'acme-dev/ledger', symbol: 'employees', steps: 3, tests: true, offset: 0, limit: 200, ...more }, workspace)
+      const named = (answer: CodeUsesAnswer) => (answer.state === 'answered' ? answer.uses.map(use => `${use.how} ${use.in ?? '-'}.${use.name} ${use.file}:${use.line}`) : answer)
+      expect(named(await uses())).toEqual(['writes -.FIRE hr/fire.prc:3', 'writes HIRE_API.HIRE hr/hire_api.pkg:4', 'writes PAYROLL_API.RAISE_SALARY hr/payroll_api.pkb:4', 'reads PAYROLL_API.NET_SALARY hr/payroll_api.pkb:9', 'uses -.EMPLOYEES_BI hr/employees_bi.trg:1'])
+      expect(await uses()).toMatchObject({ graph: { commit: 'c1', newer: false }, target: { what: 'table', match: 'hr/employees.tab:1' } })
+      expect(named(await uses({ column: 'salary', kind: 'writes' }))).toEqual(['writes PAYROLL_API.RAISE_SALARY hr/payroll_api.pkb:4'])
+      // IMP-1: what a change to a column and to a routine's lines reaches, in one answer
+      const reach = async () => await runner.reach({ repository: 'acme-dev/ledger', starts: [{ symbol: 'employees', column: 'salary' }, { file: 'hr/fire.prc', from: 3 }] }, workspace)
+      const reached = await reach()
+      expect(reached).toMatchObject({ state: 'answered', graph: { commit: 'c1' }, starts: [{ state: 'found', column: { name: 'salary' }, direct: 2 }, { state: 'found', things: [{ name: 'FIRE' }], direct: 0 }], groups: { code: { total: 2 }, tests: { total: 0 } } })
+      expect(reached.state === 'answered' && reached.groups.code.entries.map(entry => `${entry.how} ${entry.name} ${entry.from}`)).toEqual(['writes RAISE_SALARY 0', 'reads NET_SALARY 0'])
+      // DBR-2: the one table that looks like settings
+      const settings = async () => await runner.settings({ repository: 'acme-dev/ledger' }, workspace)
+      expect(await settings()).toMatchObject({ state: 'answered', graph: { commit: 'c1' }, tables: 3, more: 0, candidates: [{ name: 'hr.t_tax_rates', why: ['name', 'columns'], file: 'hr/t_tax_rates.tab', line: 1, columns: ['country', 'rate', 'valid_from'], readers: 0 }] })
+      writeFileSync(join(root.mountPath, '.nexgileignore'), 'hr/payroll_api.*\nhr/t_tax*\n')
+      expect(await settings()).toMatchObject({ state: 'answered', tables: 2, candidates: [] })
+      expect(await reach()).toMatchObject({ groups: { code: { total: 0 } }, places: [] })
+      expect(named(await uses())).toEqual(['writes -.FIRE hr/fire.prc:3', 'writes HIRE_API.HIRE hr/hire_api.pkg:4', 'uses -.EMPLOYEES_BI hr/employees_bi.trg:1'])
+      setDisabledFeatures([CODE_GRAPH_FEATURE])
+      expect(await uses()).toEqual({ state: 'failed', code: 'off' })
+      expect(await reach()).toEqual({ state: 'failed', code: 'off' })
+      expect(await settings()).toEqual({ state: 'failed', code: 'off' })
     } finally {
+      resetDisabledFeatures()
       await runner.dispose()
       quiet()
       rmSync(workspace, { recursive: true, force: true })

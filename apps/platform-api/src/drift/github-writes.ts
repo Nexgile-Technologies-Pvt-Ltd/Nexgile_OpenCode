@@ -17,7 +17,8 @@
  * Logged `drift.github_write_failed` (op, status; ids only) and counted in `drift_github_requests_total{op,status}`.
  *
  * SYNC-6: a GitLab merge request's check is the commit status "Nexgile drift check" on its head commit (on its source
- * branch), written with the connection's token (`writeToGitLab`); the `comment` op writes its note (`comment.ts`).
+ * branch), and an Azure DevOps pull request's (RPO-3.2) its status of that name (`connected-host.ts`), written with the
+ * connection's credential (`writeToConnectedHost`); the `comment` op writes its note (`comment.ts`).
  * GitLab has no `queued`, `in progress` or `neutral`: queued and running are `pending`, and a state GitLab shows
  * already is not written again (`GET` of the commit's statuses first: GitLab refuses `pending` on `pending`, and
  * adds a second status for a finished one), success is `success`, failure `failed`, a cancelled check `canceled`, a check that compared
@@ -32,7 +33,9 @@ import { RetryJobAt, type JobContext } from '../jobs/registry.ts'
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRateLimitError } from '../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../modules/git/github/tokens.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
-import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, GitLabScopeError, type GitLabCommitState } from '../specs/repo-sync/gitlab-host-client.ts'
+import type { GitLabCommitState } from '../specs/repo-sync/gitlab-host-client.ts'
+import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError } from '../specs/repo-sync/host-error-types.ts'
+import { connectedDriftHost } from './connected-host.ts'
 import type { DriftEnv } from './env.ts'
 import { cancelledOutput, outcomeOf, reasonOutput, type CheckOutput } from './output.ts'
 import { isUrgentReason, urgentOutput } from './urgent.ts'
@@ -116,10 +119,10 @@ async function stateOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl:
 
 const statusLabel = (err: unknown): string => {
   if (err instanceof GitHubError && err.status) return String(err.status)
-  if (err instanceof GitLabHostRequestError && err.status) return String(err.status)
-  if (err instanceof GitLabHostRateLimitError) return String(err.status)
-  if (err instanceof GitLabAccessError) return '401'
-  if (err instanceof GitLabScopeError) return '403'
+  if (err instanceof HostRequestError && err.status) return String(err.status)
+  if (err instanceof HostRateLimitError) return String(err.status)
+  if (err instanceof HostAccessError) return '401'
+  if (err instanceof HostScopeError) return '403'
   return 'error'
 }
 
@@ -140,7 +143,7 @@ export async function writeToGitHub(env: DriftEnv, ctx: Pick<JobContext, 'attemp
   const first = await env.db.withOrg(orgId, (tx) => readCheck(tx, driftCheckId), { name: 'drift.write_read' })
   if (!first || first.status === 'stale') return
   if (op === 'comment') return writeComment(env, ctx, orgId, first)
-  if (first.provider === 'gitlab') return writeToGitLab(env, ctx, orgId, first)
+  if (first.provider !== 'github') return writeToConnectedHost(env, ctx, orgId, first)
   const tokens = env.github.tokens
   if (!tokens) return
   const repo = await env.db.withOrg(
@@ -195,8 +198,8 @@ export function gitlabStateOf(conclusion: string, reason: string | null): GitLab
   return 'success'
 }
 
-/** SYNC-6: the commit status a row's state shows on GitLab, its description, and whether it is the completed state. */
-async function gitlabStatusOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl: string): Promise<{ state: GitLabCommitState; description: string; completed: boolean }> {
+/** SYNC-6: the status a row's state shows on a connected host, its description, and whether it is the completed state. */
+async function hostStatusOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, detailsUrl: string): Promise<{ state: GitLabCommitState; description: string; completed: boolean }> {
   const shown = shownStatus(row)
   if (shown === 'queued') return { state: 'pending', description: 'The drift check is queued.', completed: false }
   if (shown === 'running') return { state: 'pending', description: 'The drift check is running.', completed: false }
@@ -208,17 +211,15 @@ async function gitlabStatusOf(env: DriftEnv, tx: OrgTx, row: DriftCheckRow, deta
   return { state, description: state === 'success' && conclusion === 'neutral' ? `${title} (information only)` : title, completed: true }
 }
 
-/** GitLab keeps a status's link at 255 characters: the check's page, else the project's drift settings, else none. */
+/** GitLab, which takes the shortest, keeps a status's link at 255 characters: the check's page, else the project's drift settings, else none. */
 export function statusUrlOf(detailsUrl: string): string | null {
   if (detailsUrl.length <= 255) return detailsUrl
   const page = detailsUrl.split('?')[0]!
   return page.length <= 255 ? page : null
 }
 
-/** SYNC-6: one write of a GitLab merge request's commit status (the `sync` op). */
-async function writeToGitLab(env: DriftEnv, ctx: Pick<JobContext, 'attempt' | 'maxAttempts'>, orgId: string, first: DriftCheckRow): Promise<void> {
-  const gitlab = env.gitlab
-  if (!gitlab) return
+/** SYNC-6 and RPO-3.2: one write of the status on a pull request of a connected host (the `sync` op). */
+async function writeToConnectedHost(env: DriftEnv, ctx: Pick<JobContext, 'attempt' | 'maxAttempts'>, orgId: string, first: DriftCheckRow): Promise<void> {
   const repo = await env.db.withOrg(
     orgId,
     async (tx) => (await tx.named('drift.write_repository')<{ installationId: string | null; removed: boolean }>`
@@ -226,32 +227,24 @@ async function writeToGitLab(env: DriftEnv, ctx: Pick<JobContext, 'attempt' | 'm
     { name: 'drift.write_repository' },
   )
   if (!repo || repo.removed || !repo.installationId) return markStale(env, orgId, first.id, 'github_access_lost')
-  const client = gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: first.repositoryId })
-  const op = 'gitlab_status'
+  const host = connectedDriftHost(env, first.provider, orgId, { installationId: repo.installationId, gitRepositoryId: first.repositoryId })
+  if (!host) return
+  const op = host.ops.status
   try {
-    // the source branch is the ref GitLab shows the status on (a fork's merge request is never checked)
-    const mr = await client.driftMergeRequest(first.prNumber)
-    if (!mr) throw new GitLabHostRequestError('merge_requests.get', 404, 'The merge request is gone.', false)
-    const ref = mr.fork ? null : mr.sourceBranch
+    const show = await host.statusWriter(first.prNumber)
     await env.db.withOrg(
       orgId,
       async (tx) => {
-        // locked while GitLab is called: two writes of one check never run at once
+        // locked while the host is called: two writes of one check never run at once
         const row = await readCheck(tx, first.id, { lock: true })
         if (!row || row.status === 'stale') return
         const detailsUrl = await detailsUrlOf(env, tx, row)
-        const status = await gitlabStatusOf(env, tx, row, detailsUrl)
-        // written once: queued and running look the same on GitLab, and two writes of a finished check (the running
-        // one ran late) show the same state; GitLab would add a second status for it
-        const current = await client.latestCommitStatus(row.headSha, CHECK_NAME, ref)
-        const shown = status.state === 'pending' ? current?.status === 'pending' || current?.status === 'running' : current?.status === status.state && current.description === status.description
-        if (!shown) {
-          const done = await client.setCommitStatus(row.headSha, { state: status.state, name: CHECK_NAME, ref, targetUrl: statusUrlOf(detailsUrl), description: status.description })
-          env.metrics?.githubRequests.inc({ op, status: done === 'set' ? '201' : '400' })
-        }
+        const status = await hostStatusOf(env, tx, row, detailsUrl)
+        const written = await show(row.headSha, { state: status.state, name: CHECK_NAME, targetUrl: statusUrlOf(detailsUrl), description: status.description })
+        if (written !== null) env.metrics?.githubRequests.inc({ op, status: written })
         if (status.completed) await onCompletedWrite(env, tx, row)
       },
-      { name: 'drift.write_gitlab' },
+      { name: 'drift.write_connected' },
     )
   } catch (err) {
     return staleAfterFailure(env, ctx, orgId, first.id, op, err)
@@ -305,15 +298,15 @@ export async function staleAfterFailure(env: DriftEnv, ctx: Pick<JobContext, 'at
   env.logger.warn('A drift check write to GitHub failed', { event: 'drift.github_write_failed', org_id: orgId, drift_check_id: id, op, status: statusLabel(err), attempt: ctx.attempt })
   const last = ctx.attempt >= ctx.maxAttempts
   // a rate limit is a 403 or 429 too: it waits for its reset, it never means the access is lost
-  if (err instanceof GitHubRateLimitError || err instanceof GitLabHostRateLimitError) {
+  if (err instanceof GitHubRateLimitError || err instanceof HostRateLimitError) {
     if (last) return markStale(env, orgId, id, 'github_unavailable')
-    throw new RetryJobAt(new Date(err.resetAt), err instanceof GitLabHostRateLimitError ? 'GitLab rate limit' : 'GitHub rate limit')
+    throw new RetryJobAt(new Date(err.resetAt), `${err instanceof HostRateLimitError ? HOST_NAMES[err.provider] : 'GitHub'} rate limit`)
   }
   if (err instanceof GitHubNotFoundError || err instanceof GitHubAuthError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError || (err instanceof GitHubError && (err.status === 401 || err.status === 403 || err.status === 404))) {
     return markStale(env, orgId, id, 'github_access_lost')
   }
-  // SYNC-6: GitLab refused the token, its scope, or the merge request or project is gone
-  if (err instanceof GitLabAccessError || err instanceof GitLabScopeError || (err instanceof GitLabHostRequestError && (err.status === 401 || err.status === 403 || err.status === 404))) {
+  // SYNC-6: the connected host refused the credential, or what it may do, or the pull request or repository is gone
+  if (err instanceof HostAccessError || err instanceof HostScopeError || (err instanceof HostRequestError && (err.status === 401 || err.status === 403 || err.status === 404))) {
     return markStale(env, orgId, id, 'github_access_lost')
   }
   if (last) return markStale(env, orgId, id, 'github_unavailable')

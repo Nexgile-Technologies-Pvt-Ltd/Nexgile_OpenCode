@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-931 channels.
+942 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 728 | 0 |
+| Served by runner | 739 | 0 |
 | Served by web host | 48 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 148 | |
@@ -1328,6 +1328,53 @@ Works in the cloud:
 | `codebaseIndex:refresh` | Served by runner | platform services only | SAG-07: moves a repository's code index to a pushed commit of its default branch, or rebuilds it, from platform-api's code-index service (runner only). |
 | `codebaseIndex:search` | Served by runner | platform services only | SAG-07: searches a repository's code index for agent jobs, from platform-api's code-index service (runner only). |
 
+### codeGraph
+
+3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `codeGraph:uses` | Served by runner | platform services only | DBR-4: what uses a table, a routine or a program, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
+| `codeGraph:reach` | Served by runner | platform services only | IMP-1: what a change to some code, tables or files reaches, for the impact report of a spec, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
+| `codeGraph:settingTables` | Served by runner | platform services only | DBR-2: the tables that look like settings, from the repository's code graph as names, files and lines, from platform-api's code-index service (runner only). |
+
+### codeReading
+
+3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `codeReading:open` | Served by runner | platform services only | RPO-5.1: clones and indexes one of the project's repositories for a chat or a job of the Specs agent, from platform-api's specs-agent service (runner only). |
+| `codeReading:status` | Served by runner | platform services only | RPO-5.1: which repositories the Specs agent has open, keeps on disk or can open, from platform-api's specs-agent service (runner only). |
+| `codeReading:search` | Served by runner | platform services only | RPO-5.2: finds words in the kept index of every one of the project's repositories, open or not, from platform-api's specs-agent service (runner only). |
+
+### codeRelease
+
+4 channels: 4 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `codeRelease:open` | Served by runner | platform services only | RPO-10: checks the code of one of the project's releases out for a chat of the Specs agent, read only, from platform-api's specs-agent service (runner only). |
+| `codeRelease:status` | Served by runner | platform services only | RPO-10: which releases the workspace has the code of, and how far one is, from platform-api's specs-agent service (runner only). |
+| `codeRelease:search` | Served by runner | platform services only | RPO-10: finds words in the index of a release that a chat has open, from platform-api's specs-agent service (runner only). |
+| `codeRelease:compare` | Served by runner | platform services only | RPO-10: which files differ between two releases, and how, from platform-api's specs-agent service (runner only). |
+
+### codeHistory
+
+1 channels: 1 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `codeHistory:lines` | Served by runner | platform services only | DBR-3.2: which commits changed some lines of a repository, with their texts and the lines before and after, from platform-api's specs-agent service (runner only). |
+
 ### workbench
 
 11 channels: 11 work.
@@ -1380,13 +1427,13 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a GitLab connection shows its merge request, read with GitLab's API (RUN-19). |
+| `prWatch:subscribe` | Served by runner | editor and up | As on the desktop. A branch on a GitLab or Azure DevOps connection shows its merge request or pull request, read with the host's API (RUN-19, RPO-3.3). |
 | `prWatch:unsubscribe` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:refresh` | Served by runner | viewer and up | As on the desktop. |
-| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a GitLab merge request: its details are on the thread's card (RUN-19). |
-| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A GitLab merge request is refused: it is watched from its branch only (RUN-19). |
+| `prWatch:getDetails` | Served by runner | viewer and up | As on the desktop. None for a request on GitLab or Azure DevOps: its details are on the thread's card (RUN-19, RPO-3.3). |
+| `prWatch:bind` | Served by runner | editor and up | As on the desktop. A request on GitLab or Azure DevOps is refused: it is watched from its branch only (RUN-19, RPO-3.3). |
 | `prWatch:unbind` | Served by runner | editor and up | As on the desktop. |
-| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a GitLab merge request: Merge when ready on the thread's card merges it (RUN-19). |
+| `prWatch:setAutoMerge` | Served by runner | editor and up | As on the desktop. Refused for a request on GitLab or Azure DevOps: Merge when ready on the thread's card merges it (RUN-19, RPO-3.3). |
 | `prWatch:setAutoFix` | Served by runner | editor and up | As on the desktop. |
 | `prWatch:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 

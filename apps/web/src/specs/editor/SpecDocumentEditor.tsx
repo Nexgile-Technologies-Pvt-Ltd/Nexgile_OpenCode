@@ -20,6 +20,10 @@
  *   and reads the project again only once they dismiss it (so the page does not turn to "Page not found" first).
  * - A document shared with the person (EDT-7, `shared`): `allowed` is what the share gives; only the panels and
  *   actions made for it show, and nothing of the project is read (its checks, links, members and events answer 404).
+ * - A guest (SGN-2.2, `guest` with `shared`) has rather less: the comments and the text. No versions, suggestions,
+ *   sources or downloads are asked for, and a link they could not open is text (`guest-links.ts`).
+ * - An API contract (DSI-1, kind `contract`) is source text: no outline, spelling, images or links in it. Its page puts
+ *   its own bar `above` the text and other views of it (`instead`) in the editor's place.
  * - A knowledge note (KB-3, kind `knowledge`, opened as `shared`): at most 200 KB, and text only: images are not
  *   uploaded into it (a pasted image is left out, a dropped file ignored).
  */
@@ -27,11 +31,11 @@ import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import * as Y from 'yjs'
-import { SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { kindIsSource, SPEC_COLLAB_FIELD, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { Notice } from '../../pages/page-parts'
 import { SteeringPromptNotice } from '../product-docs/SteeringPromptNotice'
 import { useFlag } from '../../shell/flags'
@@ -51,6 +55,7 @@ import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type
 import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
+import { QualityTargetsHost } from '../quality/QualityTargetsHost'
 import { DesignDocsHost } from '../design-docs/DesignDocsHost'
 import { ShareDialogHost } from '../shares/ShareDialog'
 import { useSpecChecks } from '../checks/useSpecChecks'
@@ -58,8 +63,10 @@ import { useCriterionTests } from '../tests/useCriterionTests'
 import { TermsToggle } from '../terms/TermsToggle'
 import { useTermMeanings } from '../terms/useTermMeanings'
 import { useRuleMarks } from '../feature-rules/useRuleMarks'
+import { useDocumentDemands } from '../demands/useDocumentDemands'
+import { useDocumentScope } from '../scope/useDocumentScope'
 import { useRequirementSources } from '../sources/useRequirementSources'
-import { suggestionRecordsFor } from '../suggestions/records'
+import { NO_RECORDS, suggestionRecordsFor } from '../suggestions/records'
 import { attachComments } from '../comments/attach'
 import { followCitedHeading } from '../agent/chat/cited-heading'
 import { useEditorAgentContext } from '../agent/chat/editor-target'
@@ -77,6 +84,13 @@ import { setVersionView, useVersionView } from '../versions/store'
 import { VersionStage } from '../versions/VersionStage'
 import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
+
+/** What a page's own parts around the editor get (`above`, `instead`). */
+export interface EditorParts {
+  ctx: SpecDocumentContext
+  /** The editor holds the document's text (synced, or its offline copy). */
+  ready: boolean
+}
 
 export interface SpecDocumentEditorProps {
   orgId: string
@@ -105,10 +119,18 @@ export interface SpecDocumentEditorProps {
   onRightsChanged?: () => void
   /** EDT-7: the document is shared with this person (see the header). */
   shared?: boolean
+  /** SGN-2.2: the person is a guest of the organisation (with `shared`; see the header). */
+  guest?: boolean
+  /** SGN-7: the person has a role on a part of the project only (`SpecDocumentContext`). */
+  part?: boolean
   /** KB-3: whom comments may mention on a `shared` document that is a knowledge note (`SpecDocumentContext`). */
   mentionPeople?: MentionPeopleFrom
   /** KB-3: the project's event stream answers although `shared` (a knowledge note; `SpecDocumentContext`). */
   projectEvents?: boolean
+  /** Shown above the document, in every view of it but an old version. */
+  above?: (parts: EditorParts) => ReactNode
+  /** Shown in place of the editor, which stays connected underneath; null for the editor itself. */
+  instead?: (parts: EditorParts) => ReactNode
 }
 
 /** The largest selection handed to actions as text. */
@@ -118,12 +140,13 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, agentLabel, mentionPeople, projectEvents = false } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, above, instead } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
   const allowed = denied ? NO_RIGHTS : projectAllowed
-  const flagOn = useFlag('specs.coediting', orgId)
+  // an organisation's flags are its members' to read; the server says so on the connection when editing is off there
+  const flagOn = useFlag('specs.coediting', guest ? null : orgId)
   const suggest = useSuggestModeController()
   const [contentError, setContentError] = useState(false)
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
@@ -137,9 +160,13 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   useEffect(() => () => setVersionView(documentInfo.id, { kind: 'live' }), [documentInfo.id])
 
   const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'
+  const locked = documentInfo.lock === 'approved' || collab.readOnlyReason === 'locked'
+  // a design document is approved by nobody: one that is locked is the record of a switch-over (RPL-5)
+  const record = locked && documentInfo.kind === 'system_design'
   const facts: ModeFacts = {
     allowed,
-    locked: documentInfo.lock === 'approved' || collab.readOnlyReason === 'locked',
+    locked,
+    record,
     readOnlyReason: collab.readOnlyReason,
     // before the first ticket the server has not said: the role decides until it does
     canWrite: collab.access !== 'read',
@@ -208,7 +235,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   const withheld = editingWithheldBecause(facts)
   const reasonKey = withheld === 'locked' ? 'specs.editor.readOnly.locked' : withheld === 'rights' ? 'specs.editor.readOnly.rightsChanged' : withheld === 'featureOff' ? null : collab.status === 'read-only' ? readOnlyReasonKey(collab.readOnlyReason) : null
-  const shownReason = mode === 'editing' ? null : reasonKey
+  // the notice of a record says it already
+  const shownReason = mode === 'editing' || record ? null : reasonKey
 
   // A role change or a lock is said aloud as well as shown
   const lastReason = useRef<string | null>(null)
@@ -217,6 +245,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     lastReason.current = shownReason
   }, [announce, shownReason, t])
 
+  // SGN-7: with a role on a part of the project, what the page adds from all of it is left out, as on a shared document
+  const outside = shared || part
   const ctx: SpecDocumentContext = {
     orgId,
     projectId,
@@ -230,6 +260,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     mode,
     locked: facts.locked,
     ...(shared ? { shared: true } : {}),
+    ...(guest ? { guest: true } : {}),
+    ...(part ? { part: true } : {}),
     ...(mentionPeople ? { mentionPeople } : {}),
     ...(projectEvents ? { projectEvents: true } : {}),
   }
@@ -246,17 +278,27 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     if (editor && contentReady) setCheckedEditor(editor)
   }, [editor, contentReady])
   // a shared document is not checked: the checks read its spec and project (EDT-7)
-  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind })
+  useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind, part })
   // TST-1.3: each acceptance criterion's count of Active test cases (the checks place the criteria); not on a shared one
-  useCriterionTests(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId: specId ?? undefined, orgSlug, projectKey, kind: documentInfo.kind })
+  useCriterionTests(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, specId: specId ?? undefined, orgSlug, projectKey, kind: documentInfo.kind })
   // IMP-3: which rules of a feature an open spec changes; not on a shared one (they name the project's specs)
-  useRuleMarks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind })
+  useRuleMarks(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind })
 
   // DSI-4: the project's terms underlined thinly while reading, with their meaning; a person can turn it off
-  const termMeanings = useTermMeanings(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live' })
+  const termMeanings = useTermMeanings(checkedEditor === editor && !outside ? editor : null, { orgId, projectId, userId: user.id, kind: documentInfo.kind, reading: mode === 'viewing' && view.kind === 'live' })
 
   // TRC-1.3: a mark after each place that has sources, followed as the text changes
-  useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind })
+  useRequirementSources(checkedEditor === editor ? editor : null, { orgId, projectId: eventsProjectOf(ctx), documentId: documentInfo.id, kind: documentInfo.kind, guest: guest || part })
+
+  // SCP-1: a mark after each requirement that answers a demand of a tender or a contract; not on a shared one
+  useDocumentDemands(checkedEditor === editor ? editor : null, { orgId, projectId, documentId: documentInfo.id, kind: documentInfo.kind, shared: outside, guest })
+
+  // SCP-11: a mark with the importance and the effort of each requirement somebody sorted; not on a shared one
+  useDocumentScope(checkedEditor === editor ? editor : null, { orgId, orgSlug, projectId, projectKey, specId, documentId: documentInfo.id, kind: documentInfo.kind, shared, guest })
+
+  const source = kindIsSource(documentInfo.kind)
+  const parts: EditorParts = { ctx, ready: editor !== null && checkedEditor === editor }
+  const other = view.kind === 'live' ? (instead?.(parts) ?? null) : null
 
   const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
@@ -300,7 +342,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {facts.locked && (
           <div data-approved-banner="">
             <Notice tone="info">
-              {lockedDate && approvedBy.length > 0
+              {record
+                ? t('specs.editor.recordBanner')
+                : lockedDate && approvedBy.length > 0
                 ? t('specs.editor.approvedByBanner', { names: approvedBy.join(', '), date: lockedDate })
                 : lockedDate ? t('specs.editor.approvedBanner', { date: lockedDate }) : t('specs.editor.approvedBannerNoDate')}
             </Notice>
@@ -316,16 +360,18 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
             <Notice>{t(refusal)}</Notice>
           </div>
         )}
-        <div className={view.kind === 'live' ? 'contents' : 'hidden'} data-live-editor-area="">
+        {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
+        {other}
+        <div className={view.kind === 'live' && other === null ? 'contents' : 'hidden'} data-live-editor-area="">
         {/* EDT-2: the review bar of suggestions (registered by the suggestions module) */}
         <DocumentBars ctx={ctx} />
         {isProjectDocKind(documentInfo.kind) && <SteeringPromptNotice editor={editor} />}
         {orgSlug && !shared && documentInfo.kind === 'tasks' && specId && <WorkItemsInDocument ctx={ctx} editor={editor} orgSlug={orgSlug} />}
         {collab.status === 'unreadable' ? (
           // the server cannot read the document's stored state: it cannot be opened, but its Markdown copy downloads
-          <DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />
+          <DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} guest={guest} />
         ) : collab.provider && collab.doc ? (
-          <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} />}>
+          <EditorBoundary key={collab.generation} documentId={documentInfo.id} fallback={<DocumentOpenFailed orgId={orgId} documentId={documentInfo.id} fileName={documentInfo.fileName ?? `${documentInfo.kind}.md`} guest={guest} />}>
           <LiveEditor
             provider={collab.provider}
             doc={collab.doc}
@@ -350,13 +396,14 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           <div className="min-h-64 rounded-md border border-border" aria-busy="true" data-editor-loading="" />
         )}
         <CheckAtCaret editor={editor} />
-        <InsertEarsHost documentId={documentInfo.id} editor={editor} />
-        {!shared && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} />}
-        {!shared && <ShareDialogHost orgId={orgId} documentId={documentInfo.id} title={documentInfo.title} />}
+        {!source && <InsertEarsHost documentId={documentInfo.id} editor={editor} />}
+        {!outside && !source && <QualityTargetsHost ctx={ctx} orgSlug={orgSlug} />}
+        {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} />}
+        {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
         </div>
       </section>
       <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64" data-editor-sidebar="">
-        <EditorOutline editor={editor} />
+        {!source && <EditorOutline editor={editor} />}
         <SidePanel ctx={ctx} />
       </div>
       <div className="sr-only" aria-live="polite" data-editor-announcement="">{announcement}</div>
@@ -463,6 +510,7 @@ interface LiveEditorProps {
 
 function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, contentError, suggest, access, ctx, onEditor, onSelection, onRefused, onContentError, onAnnounce }: LiveEditorProps) {
   const { t } = useTranslation()
+  const guest = ctx.guest === true
   const area = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<MenuPlace | null>(null)
   const [hasContent, setHasContent] = useState(() => doc.getXmlFragment(SPEC_COLLAB_FIELD).length > 0)
@@ -493,8 +541,10 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         user: { name: user.name, color: '#4b5563' },
         documentId: ctx.documentId,
         // SPC-17: pasted, dropped and inserted images are uploaded; attachment images load once known to be this project's.
-        // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out.
-        ...(kind === 'knowledge' ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string) => callbacks.current.onRefused(key), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
+        // KB-3: a knowledge note holds text only (images are knowledge files of their own): pasted images are left out;
+        // so does an API contract (DSI-1).
+        ...(kind === 'knowledge' || kindIsSource(kind) ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string) => callbacks.current.onRefused(key), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
+        ...(guest ? { guest: { orgId: ctx.orgId } } : {}),
         onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? frontMatterRefusalKey(kind) : pasteRefusalKey(kind)),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
         onInvalidContent: error => {
@@ -502,7 +552,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
           callbacks.current.onContentError()
         },
       }),
-    [doc, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId],
+    [doc, guest, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId],
   )
   const editor = useEditor({
     extensions,
@@ -514,7 +564,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         'aria-multiline': 'true',
         'aria-label': t('specs.editor.editorLabel', { title }),
         'data-spec-editor-content': kind,
-        spellcheck: 'true',
+        spellcheck: kindIsSource(kind) ? 'false' : 'true',
       },
     },
     immediatelyRender: true,
@@ -553,8 +603,9 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   // Pending suggestions are drawn in every mode, with who proposed each (SPC-04)
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
-    return installSuggestionMarks(editor, { records: suggestionRecordsFor(platform, ctx.orgId, ctx.documentId), t })
-  }, [ctx.documentId, ctx.orgId, editor, t])
+    // SGN-2.2: a guest sees the marks, not who made each: the list of suggestions is not theirs to read
+    return installSuggestionMarks(editor, { records: guest ? NO_RECORDS : suggestionRecordsFor(platform, ctx.orgId, ctx.documentId), t })
+  }, [ctx.documentId, ctx.orgId, editor, guest, t])
 
   // Comment highlights and markers, Ctrl+Alt+M and a `?thread=` link, in every mode (SPC-05)
   const allowedKey = ctx.allowed.join(',')
@@ -663,7 +714,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
     <div ref={area} className="spec-editor relative" data-editor-editable={editable} data-editor-ready={ready}>
       <EditorContent editor={editor} />
       {/* EDT-4: the table menu while the caret is in a table, in Editing only */}
-      <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />
+      {!kindIsSource(kind) && <TableMenu editor={editor} area={area} enabled={editable && !suggesting} />}
       <SelectionMenu ctx={ctx} place={place} />
     </div>
   )

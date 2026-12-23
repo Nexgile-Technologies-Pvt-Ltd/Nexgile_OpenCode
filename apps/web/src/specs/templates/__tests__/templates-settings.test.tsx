@@ -42,6 +42,9 @@ describe('GRN-9: the writing standard', () => {
     expect(sameStandard(base, { ...base, terminology: true })).toBe(false)
     expect(sameStandard(base, { ...base, behaviourRules: true })).toBe(false)
     expect(sameStandard(base, { ...base, language: 'de' })).toBe(false)
+    // TRC-7: the service leaves it out while it is off
+    expect(sameStandard(base, { ...base, sourceRequired: true })).toBe(false)
+    expect(sameStandard(base, { ...base, sourceRequired: false })).toBe(true)
   })
 
   test('every string it shows exists', () => {

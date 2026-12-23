@@ -5,6 +5,10 @@
  * the web app), as PDFPreviewOverlay does. The text layer is drawn, so the words can be selected and read by assistive
  * technology; the annotation layer is not, so a link inside a PDF never becomes a link of the app. The caller gives the
  * words (`labels`), so the strings stay with the page that shows it.
+ *
+ * TRC-6: with `mark`, a sentence is looked for in the text of the pages it can be on, the page that has it is shown, and
+ * its words are marked in the text layer: with a colour and a line under them. The caller finds it in the pieces of text
+ * pdf.js gives (`find`), and hears on which page it is, or that no page has it (`onMark`).
  */
 import * as React from 'react'
 import { Document, Page, pdfjs } from 'react-pdf'
@@ -14,6 +18,8 @@ import 'react-pdf/dist/Page/TextLayer.css'
 // Configure pdf.js worker using Vite's ?url import for cross-platform dev/prod compatibility
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorker
+
+type PdfDocument = Parameters<NonNullable<React.ComponentProps<typeof Document>['onLoadSuccess']>>[0]
 
 export interface InlinePdfPreviewLabels {
   previous: string
@@ -25,6 +31,20 @@ export interface InlinePdfPreviewLabels {
   failed: string
 }
 
+/** Where the words to mark begin and end: the piece of text, and the character in it. */
+export interface PdfMarkPlace {
+  start: { piece: number; at: number }
+  end: { piece: number; at: number }
+}
+
+export interface PdfMark {
+  /** Looks for the words in the pieces of text of a page, or of two pages after each other. */
+  find(pieces: readonly string[]): PdfMarkPlace | null
+  /** The first and the last page it can be on; without them, every page is looked through. */
+  from: number | null
+  to: number | null
+}
+
 export interface InlinePdfPreviewProps {
   /** The PDF's bytes (copied before pdf.js takes them). */
   data: Uint8Array
@@ -33,14 +53,56 @@ export interface InlinePdfPreviewProps {
   name: string
   /** Widest the page is drawn, in CSS pixels (default 720). */
   maxWidth?: number
+  /** The page shown, for a caller that shows something about it beside it; `onPage` is told when another one is asked for. */
+  page?: number
+  onPage?(page: number): void
+  /** Words to show and mark; keep the same object while they are the same. */
+  mark?: PdfMark | null
+  onMark?(page: number | null): void
 }
 
-export default function InlinePdfPreview({ data, labels, name, maxWidth = 720 }: InlinePdfPreviewProps) {
+const HTML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+const escaped = (text: string) => text.replace(/[&<>"]/g, sign => HTML[sign]!)
+/** The words under it are the page's own picture: the colour lets them through, and the line stands without it. */
+const MARK_CLASS = 'rounded-none border-b-2 border-info bg-info/30 text-transparent'
+
+interface Marked extends PdfMarkPlace {
+  page: number
+}
+
+/** The part of a piece of text that is marked, as characters of it; null when none is. */
+const markedPart = ({ start, end }: PdfMarkPlace, piece: number, length: number): [number, number] | null =>
+  piece < start.piece || piece > end.piece ? null : [piece === start.piece ? start.at : 0, piece === end.piece ? end.at : length]
+
+/** The first page from `mark.from` on that has the words, also when they go on over the end of the page; null when none has. */
+async function markedPage(pdf: PdfDocument, mark: PdfMark, isLive: () => boolean): Promise<Marked | null> {
+  const textOf = async (page: number) => (await (await pdf.getPage(page)).getTextContent()).items.map(item => ('str' in item ? item.str : ''))
+  const last = Math.min(mark.to ?? pdf.numPages, pdf.numPages)
+  let before: string[] = []
+  for (let page = Math.max(1, mark.from ?? 1); page <= last && isLive(); page++) {
+    const pieces = await textOf(page)
+    const place = mark.find(pieces)
+    if (place) return { page, ...place }
+    const over = before.length > 0 ? mark.find([...before, ...pieces]) : null
+    if (over && over.start.piece < before.length) return { page: page - 1, ...over }
+    before = pieces
+  }
+  return null
+}
+
+export default function InlinePdfPreview({ data, labels, name, maxWidth = 720, page: asked, onPage, mark = null, onMark }: InlinePdfPreviewProps) {
   const box = React.useRef<HTMLDivElement>(null)
   const [width, setWidth] = React.useState(maxWidth)
   const [pages, setPages] = React.useState(0)
-  const [page, setPage] = React.useState(1)
+  const [own, setOwn] = React.useState(1)
+  const page = Math.min(asked ?? own, pages || 1)
+  const setPage = onPage ?? setOwn
   const [failed, setFailed] = React.useState(false)
+  const [pdf, setPdf] = React.useState<PdfDocument | null>(null)
+  const [marked, setMarked] = React.useState<Marked | null>(null)
+  const scroll = React.useRef<HTMLDivElement>(null)
+  const told = React.useRef({ setPage, onMark })
+  told.current = { setPage, onMark }
   // pdf.js moves the buffer to its worker: it gets a copy, made once per document (react-pdf compares with ===)
   const file = React.useMemo(() => ({ data: data.slice() }), [data])
 
@@ -55,35 +117,67 @@ export default function InlinePdfPreview({ data, labels, name, maxWidth = 720 }:
     return () => observer.disconnect()
   }, [maxWidth])
 
+  React.useEffect(() => {
+    setMarked(null)
+    if (!pdf || !mark) return
+    let isLive = true
+    const done = (found: Marked | null) => {
+      if (!isLive) return
+      setMarked(found)
+      if (found) told.current.setPage(found.page)
+      told.current.onMark?.(found?.page ?? null)
+    }
+    // a page whose text cannot be read is a page without the words
+    markedPage(pdf, mark, () => isLive).then(done, () => done(null))
+    return () => {
+      isLive = false
+    }
+  }, [pdf, mark])
+
+  const isMarked = marked?.page === page
+  const withMark = React.useCallback(
+    ({ str, itemIndex }: { str: string; itemIndex: number }) => {
+      const part = isMarked && marked ? markedPart(marked, itemIndex, str.length) : null
+      if (!part || part[0] >= part[1]) return escaped(str)
+      return `${escaped(str.slice(0, part[0]))}<mark class="${MARK_CLASS}" data-pdf-mark="">${escaped(str.slice(...part))}</mark>${escaped(str.slice(part[1]))}`
+    },
+    [isMarked, marked],
+  )
+  const showMark = () => {
+    const [view, at] = [scroll.current, scroll.current?.querySelector('[data-pdf-mark]')]
+    if (view && at) view.scrollTop += at.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 3
+  }
+
   if (failed) return <p className="text-sm text-destructive" role="alert" data-pdf-preview-error="">{labels.failed}</p>
   return (
     <div ref={box} className="flex w-full flex-col gap-2" role="region" aria-label={name} data-pdf-preview="" data-pdf-pages={pages || undefined} data-pdf-page={pages ? page : undefined}>
       {pages > 1 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <button type="button" className="rounded-md border border-border px-2 py-1 disabled:opacity-50" onClick={() => setPage(n => Math.max(1, n - 1))} disabled={page <= 1} data-pdf-previous="">
+          <button type="button" className="rounded-md border border-border px-2 py-1 disabled:opacity-50" onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1} data-pdf-previous="">
             {labels.previous}
           </button>
           <span className="tabular-nums" aria-live="polite" data-pdf-page-label="">{labels.page(page, pages)}</span>
-          <button type="button" className="rounded-md border border-border px-2 py-1 disabled:opacity-50" onClick={() => setPage(n => Math.min(pages, n + 1))} disabled={page >= pages} data-pdf-next="">
+          <button type="button" className="rounded-md border border-border px-2 py-1 disabled:opacity-50" onClick={() => setPage(Math.min(pages, page + 1))} disabled={page >= pages} data-pdf-next="">
             {labels.next}
           </button>
         </div>
       )}
       {/* Focusable, so a keyboard scrolls a page taller or wider than the box (axe: scrollable-region-focusable) */}
-      <div className="max-h-[640px] overflow-auto rounded-md border border-border bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} data-pdf-scroll="">
+      <div className="max-h-[640px] overflow-auto rounded-md border border-border bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} ref={scroll} data-pdf-scroll="">
         <Document
           file={file}
           options={pdfDocumentOptions()}
-          onLoadSuccess={({ numPages }) => {
-            setPages(numPages)
-            setPage(1)
+          onLoadSuccess={document => {
+            setPages(document.numPages)
+            setOwn(1)
+            setPdf(document)
           }}
           onLoadError={() => setFailed(true)}
           onSourceError={() => setFailed(true)}
           loading={<p className="p-3 text-sm text-foreground/70">{labels.loading}</p>}
           error={<p className="p-3 text-sm text-destructive">{labels.failed}</p>}
         >
-          {pages > 0 && <Page pageNumber={page} width={width} renderTextLayer renderAnnotationLayer={false} loading={<p className="p-3 text-sm text-foreground/70">{labels.loading}</p>} />}
+          {pages > 0 && <Page pageNumber={page} width={width} renderTextLayer renderAnnotationLayer={false} {...(mark ? { customTextRenderer: withMark, onRenderTextLayerSuccess: showMark } : {})} loading={<p className="p-3 text-sm text-foreground/70">{labels.loading}</p>} />}
         </Document>
       </div>
     </div>

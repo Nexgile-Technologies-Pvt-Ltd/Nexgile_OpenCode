@@ -1,11 +1,12 @@
 /**
  * A frozen release against another one of its project, or against the project now (SCP-4),
  * `…/releases/:releaseId/compare?to=<release>&document=<id>`: the documents that were added, removed, renamed, moved or
- * rewritten; the requirements that are new, changed, gone or renumbered, by their ids; the approvals given and lost. A
- * document opens in the compare view of two versions (`CompareView.tsx`).
+ * rewritten; the requirements that are new, changed, gone or renumbered, by their ids; the approvals given and lost;
+ * and what was decided differently about a requirement's importance, value and effort (SCP-11). A document opens in the compare view of two versions (`CompareView.tsx`).
  *
  * The choice of the other side and the open document live in the address, so a copied link, a reload and Back show the
- * same comparison. The counts are always the whole numbers; a list that was cut says so.
+ * same comparison. The counts are always the whole numbers; a list that was cut says so. **Compare the code** asks the
+ * agent for the same of the code the two sides name (RPO-10).
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,13 +17,17 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { approverName } from '../approvals/model'
+import { nameWords } from '../approvals/name-words'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
 import { isDocumentId, releaseComparePath, releaseDocumentPath, releasePath } from '../paths'
+import { ScopeChangeRow } from '../scope/frozen'
 import { CompareBody } from '../versions/CompareView'
 import { useVersionTimes } from '../versions/parts'
+import { CompareCode } from './AskAgentButtons'
 import { changeKeys, releaseProblem, REQUIREMENT_CHANGE_KEYS, requirementGroups, retryUnlessGone, sameEverywhere } from './model'
 import { ReleaseKindBadge, type ReleasesClient } from './parts'
 import { BackToReleases, useDocumentName, usePhaseWords } from './ReleasePage'
@@ -80,7 +85,8 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
   if (release.status === 'ready' && release.value.release.projectId !== project.id) return <NotFoundPage />
   const name = release.status === 'ready' ? release.value.release.name : ''
   const go = (nextTo: string | null, nextDocument: string | null) => navigateShell(releaseComparePath(org.slug, project.key, releaseId, nextTo, nextDocument))
-  const otherName = to === null ? null : (others.status === 'ready' ? others.value.find((r) => r.id === to)?.name : undefined) ?? (compare.status === 'ready' ? compare.value.to.name : null) ?? (compare.status === 'loading' ? '…' : t('specs.releases.compare.unknown'))
+  const other = others.status === 'ready' ? others.value.find((r) => r.id === to) : undefined
+  const otherName = to === null ? null : other?.name ?? (compare.status === 'ready' ? compare.value.to.name : null) ?? (compare.status === 'loading' ? '…' : t('specs.releases.compare.unknown'))
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="releases" title={t('specs.releases.compare.title')}>
       <BackToReleases orgSlug={org.slug} projectKey={project.key} />
@@ -106,6 +112,7 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
               </select>
               {others.status === 'error' && <SpecsProblemNotice problem={releaseProblem(others.error)} />}
             </div>
+            {(to === null || other) && <CompareCode orgId={org.orgId} from={release.value.release} to={other ?? null} />}
           </div>
           {documentId !== null ? (
             <DocumentCompare key={`${to ?? ''}:${documentId}`} org={org} projectKey={project.key} releaseId={releaseId} to={to} documentId={documentId} client={client} names={{ from: name, to: sideName(otherName) }} change={compare.status === 'ready' ? compare.value.documents.find((d) => d.documentId === documentId) : undefined} onBack={() => go(to, null)} />
@@ -144,7 +151,7 @@ function DocumentCompare({ org, projectKey, releaseId, to, documentId, client, n
           <SecondaryButton onClick={onBack}>{t('specs.releases.compare.back')}</SecondaryButton>
         </div>
       )}
-      {compare.status === 'ready' && <CompareBody compare={compare.value} onBack={onBack} names={names} backLabel={t('specs.releases.compare.back')} />}
+      {compare.status === 'ready' && <CompareBody compare={compare.value} onBack={onBack} initialMode={change?.kind === 'contract' ? 'lines' : undefined} names={names} backLabel={t('specs.releases.compare.back')} />}
     </div>
   )
 }
@@ -155,7 +162,7 @@ function More({ shown, total, onMore }: { shown: number; total: number; onMore()
   return <SecondaryButton className="self-start" onClick={onMore} data-compare-more="">{t('specs.releases.compare.more', { count: total - shown })}</SecondaryButton>
 }
 
-/** The three lists (separate so the view tests render it without a server). */
+/** The lists (separate so the view tests render it without a server). */
 export function CompareResult({ compare: c, heading, documentPath }: { compare: ReleaseCompare; heading?: React.Ref<HTMLHeadingElement>; documentPath(documentId: string): string }) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
@@ -164,11 +171,14 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
   const id = useId()
   const [documents, setDocuments] = useState(SHOWN)
   const [requirements, setRequirements] = useState(SHOWN)
-  const { documents: d, requirements: r, approvals: a } = c.counts
+  const [decisions, setDecisions] = useState(SHOWN)
+  const { documents: d, requirements: r, approvals: a, scope: decided = 0 } = c.counts
+  const scope = c.scope ?? []
   const summary = [
     t('specs.releases.compare.documentsSum', { added: d.added, removed: d.removed, changed: d.changed, same: d.unchanged }),
     t('specs.releases.compare.requirementsSum', { added: r.added, removed: r.removed, changed: r.changed, renumbered: r.renumbered }),
     t('specs.releases.compare.approvalsSum', { gained: a.gained, lost: a.lost }),
+    ...(decided > 0 ? [t('specs.scope.frozen.changed', { count: decided })] : []),
   ]
   return (
     <div className="flex min-w-0 flex-col gap-6" data-release-comparison={sameEverywhere(c) ? 'same' : 'differs'}>
@@ -208,6 +218,13 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
           <More shown={requirements} total={c.requirements.length} onMore={() => setRequirements((n) => n + SHOWN)} />
         </section>
       )}
+      {scope.length > 0 && (
+        <section aria-labelledby={`${id}-scope`} className="flex min-w-0 flex-col gap-3" data-compare-scope={scope.length}>
+          <h2 id={`${id}-scope`} className="text-label-lg font-semibold">{t('specs.scope.title')}</h2>
+          <ul className={`${SPECS_PANEL} divide-y divide-border`}>{scope.slice(0, decisions).map((one) => <ScopeChangeRow key={`${one.documentId} ${one.id}`} change={one} />)}</ul>
+          <More shown={decisions} total={scope.length} onMore={() => setDecisions((n) => n + SHOWN)} />
+        </section>
+      )}
       {c.approvals.length > 0 && (
         <section aria-labelledby={`${id}-approvals`} className="flex min-w-0 flex-col gap-3" data-compare-approvals="">
           <h2 id={`${id}-approvals`} className="text-label-lg font-semibold">{t('specs.releases.view.approvals')}</h2>
@@ -216,7 +233,7 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
               <li key={i} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-label-sm" data-compare-approval={one.change}>
                 <span className="rounded border border-border px-1.5 py-0.5">{t(one.change === 'gained' ? 'specs.releases.compare.gained' : 'specs.releases.compare.lost')}</span>
                 <span className="min-w-0 font-medium wrap-anywhere">{one.spec.title}: {phaseWords(one.phase)}{one.step ? `, ${one.step}` : ''}</span>
-                <span className="text-foreground/70">{t('specs.releases.view.approvedBy', { name: one.name ?? t('specs.releases.view.formerPerson'), time: dateTime(one.approvedAt) })}</span>
+                <span className="text-foreground/70">{t('specs.releases.view.approvedBy', { name: approverName({ displayName: one.name, guest: one.guest, standingInFor: one.standingInFor }, nameWords(t, 'specs.releases.view.formerPerson')), time: dateTime(one.approvedAt) })}</span>
               </li>
             ))}
           </ul>

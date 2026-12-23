@@ -1,0 +1,220 @@
+/**
+ * Configuration tables (DBR-2, docs/specs/config-tables.md) without React: the form of an import, what is missing in it and
+ * what it sends, why the platform refused a file, and the words of a change. The platform checks every import again.
+ */
+import {
+  CONFIG_TABLE_LIMITS,
+  PERSONAL_DATA_REASON_MIN_CHARS,
+  type CheckedConfigColumn,
+  type CheckedConfigTable,
+  type ConfigCandidateReason,
+  type ConfigColumnFind,
+  type ConfigTable,
+  type ConfigTableChange,
+  type ConfigTableFile,
+  type ConfigTableImport,
+  type ConfigTableRefusal,
+  type CreateConfigTableBody,
+  type ImportConfigTableBody,
+} from '@nexgile/platform-client'
+import { formatDate, formatNumber } from '../../format'
+import { codeOf, detailNumber, detailString, detailsOf, reasonOf } from '../../shell/errors'
+import { KIND_KEYS } from '../personal-data/model'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+const L = CONFIG_TABLE_LIMITS
+
+export interface Words {
+  key: string
+  values?: Record<string, string | number>
+}
+
+/** A day without a time, `2027-03-03`, as this person writes one: it is the same day everywhere. */
+export const dayWords = (day: string, locale?: string): string => formatDate(`${day}T00:00:00Z`, { timeZone: 'UTC', ...(locale ? { locale } : {}) })
+
+/** Today where the person is. */
+export const todayOf = (now: Date): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+
+/** What stands between the parts of a row's key and of a path of names. */
+const BETWEEN = ' · '
+/** `NEW · DE`: a row, by the values that tell it from the others. */
+export const rowName = (key: readonly string[]): string => key.join(BETWEEN)
+/** `T_LIMITS (ERP, production)`. */
+export const tableName = ({ name, system }: Pick<ConfigTable, 'name' | 'system'>): string => (system ? `${name} (${system})` : name)
+
+// ── the file ────────────────────────────────────────────────────────────────
+
+/** What a file chooser offers; what a file really is, the platform finds out. */
+export const TABLE_ACCEPT = '.csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+/** The file went away or was changed since it was chosen. */
+export class FileGone extends Error {}
+
+/** The file as a request holds it. */
+export async function fileOf(file: File): Promise<ConfigTableFile> {
+  const bytes = await file.arrayBuffer().then(
+    (buffer) => new Uint8Array(buffer),
+    () => {
+      throw new FileGone()
+    },
+  )
+  let binary = ''
+  // more arguments than this at once and the call is refused
+  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  // eslint-disable-next-line no-control-regex
+  const name = file.name.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+  return { name: (name || 'table').slice(-L.fileNameChars).trim(), content: btoa(binary) }
+}
+
+/** `T_LIMITS` for `T_LIMITS.csv` and for `t_limits_2027-03-03.xlsx`: a name to begin with. */
+export function nameOfFile(file: string): string {
+  const stem = file.replace(/\.[^.]*$/, '')
+  return stem.replace(/[\s_-]*\d{4}[-_.]?\d{2}[-_.]?\d{2}(?:[-_T ]?\d{2,6})?$/, '').trim().slice(0, L.nameChars) || stem.trim().slice(0, L.nameChars)
+}
+
+// ── the form of an import ───────────────────────────────────────────────────
+
+/** The names of columns are compared as the platform does it. */
+const folded = (name: string): string => name.trim().toLowerCase()
+export const hasColumn = (names: readonly string[], name: string): boolean => names.some((n) => folded(n) === folded(name))
+
+export interface ImportForm {
+  name: string
+  system: string
+  takenOn: string
+  /** Columns that are stored, and those that tell the rows apart, by their names in the file. */
+  stored: readonly string[]
+  key: readonly string[]
+  reason: string
+}
+
+/** What is known of the table that is imported again. */
+export type ImportedBefore = Pick<ConfigTable, 'id' | 'name' | 'system' | 'version' | 'takenOn' | 'key' | 'leftOut'>
+
+/** The form of a file that was just read: what the platform would do with it. What the person wrote already stays. */
+export function formOf(checked: CheckedConfigTable, written: Pick<ImportForm, 'name' | 'system' | 'takenOn' | 'reason'>): ImportForm {
+  return { ...written, stored: checked.columns.filter((c) => !c.leave).map((c) => c.name), key: checked.key }
+}
+
+/** Columns with personal data that are stored all the same: each needs the reason. Not one that was kept with a reason before. */
+export const keptColumns = (form: Pick<ImportForm, 'stored'>, checked: CheckedConfigTable): CheckedConfigColumn[] => checked.columns.filter((c) => c.found !== null && c.leave && form.stored.includes(c.name))
+
+export type ImportField = 'name' | 'takenOn' | 'columns' | 'key' | 'reason'
+export type ImportFaults = Partial<Record<ImportField, Words>>
+
+/** What is missing or wrong, in the order of the form. `today` where the person is. */
+export function importFaults(form: ImportForm, checked: CheckedConfigTable, before: ImportedBefore | null, today: string): ImportFaults {
+  const faults: ImportFaults = {}
+  if (!before && form.name.trim() === '') faults.name = { key: 'specs.configTables.import.nameMissing' }
+  if (form.takenOn === '') faults.takenOn = { key: 'specs.configTables.import.dayMissing' }
+  else if (form.takenOn > today) faults.takenOn = { key: 'specs.configTables.refused.future' }
+  else if (before && form.takenOn < before.takenOn) faults.takenOn = { key: 'specs.configTables.refused.older', values: { day: dayWords(before.takenOn) } }
+  if (form.stored.length <= form.key.length) faults.columns = { key: 'specs.configTables.refused.nothingLeft' }
+  const missing = before?.key.find((name) => !hasColumn(form.stored, name))
+  if (missing !== undefined) faults.key = { key: 'specs.configTables.refused.keyMissing', values: { column: missing } }
+  else if (form.key.length === 0) faults.key = { key: 'specs.configTables.import.keyNeeded' }
+  else if (form.key.length > L.keyColumns) faults.key = { key: 'specs.configTables.import.keyTooMany', values: { max: L.keyColumns } }
+  if (keptColumns(form, checked).length > 0 && Array.from(form.reason.trim()).length < PERSONAL_DATA_REASON_MIN_CHARS) faults.reason = { key: 'specs.configTables.refused.reasonMissing' }
+  return faults
+}
+
+/** A column was chosen, or is no longer: one that is not stored tells no rows apart. */
+export function withStored(form: ImportForm, column: string, stored: boolean): ImportForm {
+  return stored ? { ...form, stored: [...form.stored, column] } : { ...form, stored: form.stored.filter((c) => c !== column), key: form.key.filter((c) => c !== column) }
+}
+export const withKey = (form: ImportForm, column: string, on: boolean, checked: CheckedConfigTable): ImportForm => {
+  const key = new Set(on ? [...form.key, column] : form.key.filter((c) => c !== column))
+  return { ...form, key: checked.columns.flatMap((c) => (key.has(c.name) ? [c.name] : [])) }
+}
+
+const choiceOf = (file: ConfigTableFile, form: ImportForm, checked: CheckedConfigTable) => ({
+  file,
+  ...(checked.sheet === null ? {} : { sheet: checked.sheet }),
+  leaveOut: checked.columns.filter((c) => !form.stored.includes(c.name)).map((c) => c.name),
+  ...(keptColumns(form, checked).length > 0 ? { keepReason: form.reason.trim() } : {}),
+  takenOn: form.takenOn,
+})
+export const createBodyOf = (file: ConfigTableFile, form: ImportForm, checked: CheckedConfigTable): CreateConfigTableBody => ({ ...choiceOf(file, form, checked), name: form.name.trim(), ...(form.system.trim() ? { system: form.system.trim() } : {}), key: [...form.key] })
+export const againBodyOf = (file: ConfigTableFile, form: ImportForm, checked: CheckedConfigTable, version: number): ImportConfigTableBody => ({ ...choiceOf(file, form, checked), version })
+
+/** "Email addresses, in 12 rows". */
+export function foundWords(found: { kind: ConfigColumnFind; rows: number }, t: (key: string, values?: Record<string, unknown>) => string): string {
+  const what = t(found.kind === 'secret' ? 'specs.configTables.import.secret' : KIND_KEYS[found.kind].name)
+  return t('specs.configTables.import.found', { count: found.rows, what, rows: formatNumber(found.rows) })
+}
+
+// ── words ───────────────────────────────────────────────────────────────────
+
+export const CANDIDATE_REASON_KEYS: Readonly<Record<ConfigCandidateReason, string>> = {
+  never_written: 'specs.configTables.candidates.why.neverWritten',
+  name: 'specs.configTables.candidates.why.name',
+  columns: 'specs.configTables.candidates.why.columns',
+}
+
+export const CHANGE_KEYS: Readonly<Record<ConfigTableChange['what'], string>> = {
+  added: 'specs.configTables.imports.what.added',
+  changed: 'specs.configTables.imports.what.changed',
+  gone: 'specs.configTables.imports.what.gone',
+}
+
+/** What an import changed, in a sentence. */
+export function importWords({ added, changed, gone }: Pick<ConfigTableImport, 'added' | 'changed' | 'gone'>): Words {
+  if (added === null || changed === null || gone === null) return { key: 'specs.configTables.imports.first' }
+  if (added + changed + gone === 0) return { key: 'specs.configTables.imports.same' }
+  return { key: 'specs.configTables.imports.difference', values: { added: formatNumber(added), changed: formatNumber(changed), gone: formatNumber(gone) } }
+}
+
+const REFUSED: Readonly<Record<ConfigTableRefusal, string>> = {
+  unreadable: 'specs.configTables.refused.unreadable',
+  old_excel: 'specs.configTables.refused.oldExcel',
+  no_sheet: 'specs.configTables.refused.noSheet',
+  empty: 'specs.configTables.refused.empty',
+  no_rows: 'specs.configTables.refused.noRows',
+  one_column: 'specs.configTables.refused.oneColumn',
+  too_many_rows: 'specs.configTables.refused.tooManyRows',
+  too_many_columns: 'specs.configTables.refused.tooManyColumns',
+  too_large: 'specs.configTables.refused.tooLarge',
+  cell_too_long: 'specs.configTables.refused.cellTooLong',
+  column_twice: 'specs.configTables.refused.columnTwice',
+  column_unknown: 'specs.configTables.refused.columnUnknown',
+  nothing_left: 'specs.configTables.refused.nothingLeft',
+  key_missing: 'specs.configTables.refused.keyMissing',
+  key_empty: 'specs.configTables.refused.keyEmpty',
+  key_not_unique: 'specs.configTables.refused.keyNotUnique',
+  must_leave_out: 'specs.configTables.refused.mustLeaveOut',
+  reason_missing: 'specs.configTables.refused.reasonMissing',
+  older: 'specs.configTables.refused.older',
+  future: 'specs.configTables.refused.future',
+}
+
+/** The words for a file or an import that was refused, and for everything else that can stand in the way. */
+export function tablesProblem(error: unknown): SpecsProblem {
+  if (error instanceof FileGone) return { key: 'specs.configTables.refused.fileGone' }
+  const code = codeOf(error)
+  const details = detailsOf(error)
+  if (code === 'config_table_refused') {
+    const reason = detailString(error, 'reason')
+    const list = (name: string) => (Array.isArray(details[name]) ? (details[name] as unknown[]) : [])
+    const day = detailString(error, 'takenOn')
+    return {
+      key: reason && Object.hasOwn(REFUSED, reason) ? REFUSED[reason as ConfigTableRefusal] : 'specs.configTables.errors.refused',
+      values: {
+        count: formatNumber(detailNumber(error, 'count') ?? 0),
+        max: formatNumber(detailNumber(error, 'max') ?? 0),
+        row: formatNumber(detailNumber(error, 'row') ?? 0),
+        column: detailString(error, 'column') ?? '',
+        columns: list('columns').join(', '),
+        rows: list('rows').join(', '),
+        day: day && /^\d{4}-\d\d-\d\d$/.test(day) ? dayWords(day) : '',
+        megabytes: formatNumber(L.fileBytes / 1024 / 1024),
+      },
+    }
+  }
+  const reason = code === 'conflict' ? reasonOf(error) : undefined
+  if (reason === 'name_taken') return { key: 'specs.configTables.errors.nameTaken' }
+  if (reason === 'changed_meanwhile') return { key: 'specs.configTables.errors.changedMeanwhile' }
+  if (code === 'limit_reached') return { key: 'specs.configTables.errors.limit', values: { max: formatNumber(detailNumber(error, 'max') ?? L.perProject) } }
+  if (code === 'payload_too_large') return { key: REFUSED.too_large, values: { megabytes: formatNumber(L.fileBytes / 1024 / 1024) } }
+  if (code === 'feature_disabled' && detailString(error, 'flag') === 'specs.config_tables') return { key: 'specs.configTables.off' }
+  return specsProblem(error)
+}

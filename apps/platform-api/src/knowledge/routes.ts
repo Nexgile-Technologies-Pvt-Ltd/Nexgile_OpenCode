@@ -20,6 +20,7 @@
  * (`knowledge.manage`: whoever may delete the file); a held file's bytes and text answer 409 to everyone.
  *
  * DRD-8: `specs.knowledge.pictures.*`, the pictures in a file and what is known of them (pictures/routes.ts).
+ * DRD-5: `specs.knowledge.pages.*`, the scanned pages of a file and the correction of their text (page-routes.ts).
  *
  * KB-2: folders (folders.ts): listing them is `knowledge.read` where they are; making, renaming, moving and deleting
  * one, and filing a file (an upload's, a note's or the PATCH's `folderId`), `knowledge.manage` there. The kill switch
@@ -35,7 +36,7 @@
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, KNOWLEDGE_QUOTES_MAX, knowledgePreviewKind, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { coveredExamples, PERSONAL_DATA_KINDS, scanPersonalData } from '@nexgile/shared/personal-data'
 import { quotePieces } from '@nexgile/spec-model'
-import { orgScope } from '../authz/authorize.ts'
+import { authorize, fileReaderOf, orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -60,14 +61,31 @@ import { ExtractError, extractorFor, ExtractUnavailable, type KnowledgeExtractor
 import { createNote, createUploads, deleteFile, fileDetail, fileJson, findFile, listFiles, retryFile, updateFile, versionObject, type KnowledgeActor, type KnowledgeContext } from './files.ts'
 import { noteMarkdown, noteOfDocument, openNoteDocument } from './documents.ts'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders.ts'
+import { recognisedText } from './file-pages.ts'
 import { conversionPlaces, readAll } from './ingest.ts'
+import { longFilesOf, storedLimit } from './long-files.ts'
+import { isKnowledgeImageType } from './limits.ts'
 import { createLink, deleteLink, documentProject, listLinks, registerKnowledgeBriefSection } from './links.ts'
+import { pagesOf } from './page-store.ts'
 import { decidePersonalData, personalDataOf } from './personal-data/store.ts'
+import { beginUnlock, createUnlocker } from './passwords.ts'
+import { copyHandlers } from './copies/routes.ts'
+import { stateHandlers } from './states/routes.ts'
+import { ownerHandlers } from './owners/routes.ts'
+import { validityHandlers } from './validity/routes.ts'
+import { withdrawalHandlers } from './withdrawals/routes.ts'
+import { knowledgeText } from './passages/read.ts'
+import { pageHandlers } from './page-routes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
-import { createPgKnowledgeRetriever } from './retrieve.ts'
+import { hasRestrictedReaders } from './readers/store.ts'
+import { knowledgeRetrieverOf } from './retrieve.ts'
+import { SOURCE_PREVIEW } from './sync-preview.ts'
+import { setDeleteAfter } from './removal/gone.ts'
 import { askSync, setSyncEvery } from './sync.ts'
+import { removeSource } from './connections/choose.ts'
 import { knowledgeFilePassages } from './text.ts'
-import { completeVersion, createSource, deleteSource, deleteSourceFile, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
+import { answerWithdrawal } from './sync-withdrawal.ts'
+import { completeVersion, createSource, deleteSourceFile, listNotCopied, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR, type SourceRights } from './sources.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES
 
@@ -127,6 +145,7 @@ function callerOf(ctx: RequestContext): KnowledgeCaller {
   return caller
 }
 
+const examplesIn = (text: string) => coveredExamples(text, scanPersonalData(text))
 const exampleList = (of: PersonalDataExamples) => PERSONAL_DATA_KINDS.flatMap((kind) => (of[kind]?.length ? [{ kind, values: of[kind] }] : []))
 
 export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
@@ -139,7 +158,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       ctx.log.info('Knowledge limit reached', { event: 'specs.limit_reached', limit })
     },
   })
-  const retriever = createPgKnowledgeRetriever({ route: 'rest', seconds: deps.metrics.knowledgeSearchSeconds, languages: (orgId) => deps.flags.isEnabled('specs.search_languages', { orgId }) })
+  const retriever = knowledgeRetrieverOf(deps, 'rest')
   const checkSpecs = specsCheckOf(deps)
   // SPC-10's brief names the files linked to an item ("Reference files").
   registerKnowledgeBriefSection()
@@ -147,6 +166,20 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   // KB-3: New note makes a document of the Specs editor while specs.knowledge_documents is on
   const documentsOn = (orgId: string, userId: string) => deps.flags.isEnabled('specs.knowledge_documents', { orgId, userId })
   const clock = () => new Date(deps.now())
+
+  /** SRC-6: what the caller may know of a source besides the files they may read. `at`: its place, or the source itself. */
+  const sourceRights = async (ctx: RequestContext, orgId: string, at: { type: string; id: string; orgId: string }): Promise<SourceRights> => ({
+    connects: (await authorize(ctx, 'knowledge.connect', { orgId })).allow,
+    decides: (await authorize(ctx, 'knowledge.decide', { orgId, resource: at })).allow,
+  })
+
+  /** SRC-4.2: a source that was counted and not started yet is shown only to who may start it. */
+  const shownSources = async (ctx: RequestContext, orgId: string, projectId: string | null) => {
+    const place = projectId === null ? orgFiles({ params: { orgId } }) : projectFiles({ params: { orgId, projectId } })
+    const may = await sourceRights(ctx, orgId, place)
+    const sources = await listSources(orgScope(ctx).tx, projectId, may)
+    return may.connects ? sources : sources.filter((s) => s.state !== SOURCE_PREVIEW)
+  }
 
   // KB-2: filing a file in a folder stops with the folders' kill switch (the folder routes have the route gate)
   const checkFiling = (ctx: RequestContext, orgId: string, folderId: string | null | undefined) => {
@@ -163,7 +196,27 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   // DSI-6: the examples of a decision are read from the file when a person opens it
   let converter: KnowledgeExtractor | null = null
   const extractor = () => (converter ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge))
-  const examplePlaces = conversionPlaces(() => deps.config.knowledge.ingestConcurrency)
+  const places = conversionPlaces(() => deps.config.knowledge.ingestConcurrency)
+  const long = longFilesOf(deps)
+
+  // DRD-13: a locked file is converted here, by the instance that got its password
+  const unlocker = createUnlocker({
+    db: deps.db,
+    log: deps.logger,
+    now: deps.now,
+    places,
+    ingest: () => ({
+      objects: deps.objects,
+      extractor: extractor(),
+      config: deps.config.knowledge,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }),
+      scans: { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_scans', { orgId }), maxPages: deps.config.knowledge.ocrMaxPages },
+      long,
+      auditSink: deps.auditSink,
+      metrics: { ingest: deps.metrics.knowledgeIngest, seconds: deps.metrics.knowledgeIngestSeconds, notes: deps.metrics.knowledgeReadingNotes },
+    }),
+  })
+  deps.lifecycle.onShutdown('knowledge.passwords', () => unlocker.close())
 
   /** The upload routes: files a person adds, or (SRC-1, each with its `source`) a script's push. */
   const upload = async (ctx: RequestContext, orgId: string, projectId: string | null, body: KnowledgeUploadBody): Promise<KnowledgeUploadResult> => {
@@ -261,8 +314,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params, query }) {
         traceProject(ctx, params.projectId)
-        const hits = await retriever.search(orgScope(ctx).tx, { projectId: params.projectId, viewerId: callerOf(ctx), query: query.q, limit: query.limit })
-        return { hits }
+        const { hits, notChecked } = await retriever.answer(orgScope(ctx).tx, { projectId: params.projectId, viewerId: callerOf(ctx), query: query.q, limit: query.limit })
+        return { hits, ...(notChecked.length > 0 ? { notChecked } : {}) }
       },
     },
 
@@ -304,20 +357,24 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
             const rows = await tx.named('knowledge.personal_data.examples_object')<{ objectId: string | null }>`
               select object_id as "objectId" from knowledge_versions where file_id = ${file.id} and version = ${file.currentVersion} and org_id = ${params.orgId}`
             const objectId = rows[0]?.objectId
-            return objectId ? { objectId, contentType: file.contentType as string, markdown: undefined } : null
+            return objectId ? { objectId, contentType: file.contentType as string, recognised: recognisedText(await pagesOf(tx, { fileId: file.id, version: file.currentVersion })), markdown: undefined } : null
           },
-          { name: 'knowledge.personal_data.examples' },
+          { name: 'knowledge.personal_data.examples', files: fileReaderOf(ctx.principal) },
         )
         if (!source) throw new ApiError('not_found')
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
-        if (source.markdown !== undefined) return { examples: exampleList(coveredExamples(source.markdown, scanPersonalData(source.markdown))) }
-        const release = await examplePlaces.take()
+        if (source.markdown !== undefined) return { examples: exampleList(examplesIn(source.markdown)) }
+        // DRD-5: the text of its scanned pages is stored, and an image has no other
+        const recognised = examplesIn(source.recognised)
+        if (isKnowledgeImageType(source.contentType)) return { examples: exampleList(recognised) }
+        const release = await places.take()
         try {
-          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), deps.config.knowledge.fileMaxBytes)
-          return { examples: exampleList(await extractor().examples(bytes, source.contentType)) }
+          const bytes = await readAll(await deps.objects.read(params.orgId, source.objectId), storedLimit({ config: deps.config.knowledge, long }))
+          const own = await extractor().examples(bytes, source.contentType)
+          return { examples: exampleList(Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, [...new Set([...(own[kind] ?? []), ...(recognised[kind] ?? [])])].slice(0, 5)]))) }
         } catch (err) {
           // the dialog works without them: a file whose text cannot be read, or a converter that does not answer
-          if (err instanceof ExtractError || err instanceof ExtractUnavailable) return { examples: [] }
+          if (err instanceof ExtractError || err instanceof ExtractUnavailable) return { examples: exampleList(recognised) }
           throw err
         } finally {
           release()
@@ -341,7 +398,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
             const now = fileLeft ? await findFile(tx, params.fileId) : null
             return { file: now && fileJson(now), purge }
           },
-          { name: 'knowledge.personal_data.decide', userId: actor.userId },
+          { name: 'knowledge.personal_data.decide', userId: actor.userId, files: fileReaderOf(ctx.principal) },
         )
         for (const id of done.purge) await deps.objects.purge(params.orgId, id)
         ctx.log.info('Personal data of a knowledge file decided', { event: 'knowledge.personal_data_decided', file_id: params.fileId, version: body.version, decision: body.decision })
@@ -358,7 +415,19 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         return { version: text?.version ?? null, ...quotePieces(text?.passages ?? [], { query: query.q, limit: KNOWLEDGE_QUOTES_MAX }) }
       },
     },
+    'specs.knowledge.text': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params, query }) => knowledgeText(orgScope(ctx).tx, params.fileId, query),
+    },
     ...pictureHandlers(deps),
+    ...pageHandlers(deps),
+    ...copyHandlers(deps),
+    ...stateHandlers(deps),
+    ...withdrawalHandlers(deps),
+    ...validityHandlers(deps),
+    ...ownerHandlers(deps),
 
     'specs.knowledge.update': {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile },
@@ -404,6 +473,28 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       },
     },
 
+    'specs.knowledge.unlock': {
+      // Its own transaction: the conversion with the password starts right after the commit, in this process.
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
+      rateLimit: RETRIES,
+      audit: { none: 'writes specs.knowledge.password_entered (never the password) in the transaction of the change' },
+      async handle(ctx, { params, body }) {
+        const actor = knowledgeActor(ctx)
+        const file = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const locked = await findFile(tx, params.fileId, { lock: true })
+            if (!locked) throw new ApiError('not_found')
+            await beginUnlock(tx, locked, body.version, { actor, audit: deps.auditSink, now: deps.now() })
+            return (await findFile(tx, params.fileId))!
+          },
+          { name: 'knowledge.password.begin', userId: actor.userId, files: fileReaderOf(ctx.principal) },
+        )
+        unlocker.start({ orgId: params.orgId, fileId: params.fileId, version: body.version }, body.password)
+        return { file: fileJson(file) }
+      },
+    },
+
     'specs.knowledge.download': {
       // A redirect: the decision has its own transaction and the handler reads in one of its own.
       authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile, transaction: 'authz-only' },
@@ -418,7 +509,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
             const v = await versionObject(tx, params.fileId, params.version)
             return { object: await deps.objects.find(tx, v.objectId), sizeBytes: v.sizeBytes }
           },
-          { name: 'knowledge.download' },
+          { name: 'knowledge.download', files: fileReaderOf(ctx.principal) },
         )
         if (!object) throw new ApiError('not_found')
         const link = await deps.objects.signDownload(object, { expiresInSeconds: DOWNLOAD_SECONDS })
@@ -436,7 +527,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: DOWNLOADS,
       audit: null,
       async handle(ctx, { params }) {
-        const found = await deps.db.withOrg(params.orgId, (tx) => versionObject(tx, params.fileId, params.version), { name: 'knowledge.preview' })
+        const found = await deps.db.withOrg(params.orgId, (tx) => versionObject(tx, params.fileId, params.version), { name: 'knowledge.preview', files: fileReaderOf(ctx.principal) })
         if (!knowledgePreviewKind(found.contentType)) throw new ApiError('unsupported_media_type', 'This type of file has no preview: download it instead.')
         if (found.sizeBytes > KNOWLEDGE_PREVIEW_MAX_BYTES) throw new ApiError('payload_too_large', 'This file is too large to preview: download it instead.', { details: { maxBytes: KNOWLEDGE_PREVIEW_MAX_BYTES, sizeBytes: found.sizeBytes } })
         const body = await deps.objects.read(params.orgId, found.objectId)
@@ -456,7 +547,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const actor = knowledgeActor(ctx)
         const opened = await openNoteDocument(deps.db, deps.objects, deps.auditSink, actor, { orgId: params.orgId, fileId: params.fileId, now: clock })
         if (opened.created) ctx.log.info('Knowledge note opened in the editor for the first time', { event: 'knowledge.note_document_created', file_id: params.fileId, document_id: opened.documentId })
-        const note = await deps.db.withOrg(params.orgId, (tx) => noteOfDocument(tx, actor, opened.documentId), { name: 'knowledge.documents.view' })
+        const note = await deps.db.withOrg(params.orgId, (tx) => noteOfDocument(tx, actor, opened.documentId), { name: 'knowledge.documents.view', files: fileReaderOf(ctx.principal) })
         if (!note) throw new ApiError('not_found')
         return note
       },
@@ -544,8 +635,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: orgFiles },
       rateLimit: READS,
       audit: null,
-      async handle(ctx) {
-        return { sources: await listSources(orgScope(ctx).tx, null) }
+      async handle(ctx, { params }) {
+        return { sources: await shownSources(ctx, params.orgId, null) }
       },
     },
 
@@ -555,7 +646,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params }) {
         traceProject(ctx, params.projectId)
-        return { sources: await listSources(orgScope(ctx).tx, params.projectId) }
+        return { sources: await shownSources(ctx, params.orgId, params.projectId) }
       },
     },
 
@@ -585,7 +676,12 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         let source = body.name === undefined ? null : await renameSource(tx, context(ctx), knowledgeActor(ctx), params.sourceId, { name: body.name })
-        if (body.syncEveryMinutes !== undefined) source = await setSyncEvery(tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.syncEveryMinutes, clock())
+        if (body.syncEveryMinutes !== undefined) source = await setSyncEvery(tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.syncEveryMinutes, clock(), await sourceRights(ctx, params.orgId, oneSource({ params })))
+        if (body.deleteAfterDays !== undefined) {
+          // SRC-19: files go for good by this rule, so it is the place's Owners and Admins who set it, and no token
+          if (!(await authorize(ctx, 'knowledge.decide', { orgId: params.orgId, resource: oneSource({ params }) })).allow) throw new ApiError('forbidden', 'Only an Owner or Admin sets whether files are deleted that are gone at the source.')
+          source = await setDeleteAfter(tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.deleteAfterDays, await sourceRights(ctx, params.orgId, oneSource({ params })))
+        }
         return { source: source! }
       },
     },
@@ -596,8 +692,44 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: CHANGES,
       audit: { none: SOURCE_ROWS },
       async handle(ctx, { params }) {
-        const { source, started } = await askSync(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, clock())
+        const { source, started } = await askSync(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, clock(), { may: await sourceRights(ctx, params.orgId, oneSource({ params })) })
         if (started) ctx.log.info('Knowledge sync asked for', { event: 'knowledge.sync_asked', source_id: params.sourceId, project_id: source.projectId, run_id: source.sync?.run?.id })
+        return { source }
+      },
+    },
+
+    // SRC-5: the originals without a copy, and Try the failed ones again
+    'specs.knowledge.sources.notCopied': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        // SRC-6: the list has names of originals that nobody here may be allowed to open there
+        const { tx } = orgScope(ctx)
+        if (!(await authorize(ctx, 'knowledge.connect', { orgId: params.orgId })).allow && (await hasRestrictedReaders(tx, params.sourceId))) throw new ApiError('forbidden')
+        return listNotCopied(tx, params.sourceId, query)
+      },
+    },
+
+    'specs.knowledge.sources.retry': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params }) {
+        const { source, started } = await askSync(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, clock(), { failed: true, may: await sourceRights(ctx, params.orgId, oneSource({ params })) })
+        if (started) ctx.log.info('Knowledge sync asked for', { event: 'knowledge.sync_asked', source_id: params.sourceId, project_id: source.projectId, run_id: source.sync?.run?.id, failed: true })
+        return { source }
+      },
+    },
+
+    // SRC-5: an Admin says whether many files that are gone at the source are withdrawn here
+    'specs.knowledge.sources.withdrawal': {
+      authz: { action: 'knowledge.decide', orgFrom: 'params.orgId', resource: oneSource },
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        const { source, files } = await answerWithdrawal(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId, body, await sourceRights(ctx, params.orgId, oneSource({ params })))
+        ctx.log.info('Knowledge withdrawal answered', { event: 'knowledge.withdrawal_answered', source_id: params.sourceId, project_id: source.projectId, answer: body.answer, files })
         return { source }
       },
     },
@@ -606,8 +738,9 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
       rateLimit: CHANGES,
       audit: { none: SOURCE_ROWS },
-      async handle(ctx, { params }) {
-        await deleteSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId)
+      async handle(ctx, { params, query }) {
+        const mayDecide = async () => (await authorize(ctx, 'knowledge.decide', { orgId: params.orgId, resource: oneSource({ params }) })).allow
+        await removeSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), mayDecide, params.sourceId, query, clock())
         return undefined
       },
     },

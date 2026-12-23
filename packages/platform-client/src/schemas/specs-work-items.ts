@@ -53,8 +53,10 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { PROJECT_REQUEST_KEY_PATTERN, PROJECT_REQUEST_STATES, PROJECT_REQUEST_WARNINGS } from './project-request-codes.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
-import { SpecDocumentKindSchema } from './specs.ts'
+import { RULE_VERDICTS } from './specs-open-point-kinds.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { TimeZone } from './workspaces.ts'
 
 /** Statuses, in the order of the board (SPC-11). */
@@ -86,8 +88,8 @@ export type WorkItemType = (typeof WORK_ITEM_TYPES)[number]
 /** Who acts: a person, or a program acting for one. */
 export const WORK_ITEM_ACTOR_SOURCES = ['person', 'agent', 'automation', 'mcp', 'api'] as const
 export type WorkItemActorSource = (typeof WORK_ITEM_ACTOR_SOURCES)[number]
-/** Where a change in an item's history came from: an actor, the task line in `tasks.md`, GitHub (SPC-12) or the platform. */
-export const WORK_ITEM_EVENT_SOURCES = [...WORK_ITEM_ACTOR_SOURCES, 'tasks_md', 'github', 'system'] as const
+/** Where a change in an item's history came from: an actor, the task line in `tasks.md`, GitHub (SPC-12), its ticket in Jira (JSY-2) or the platform. */
+export const WORK_ITEM_EVENT_SOURCES = [...WORK_ITEM_ACTOR_SOURCES, 'tasks_md', 'github', 'tracker', 'system'] as const
 export type WorkItemEventSource = (typeof WORK_ITEM_EVENT_SOURCES)[number]
 /** WI-7 adds `external`: an `https` address outside Nexgile with an optional title. */
 export const WORK_ITEM_LINK_KINDS = ['pull_request', 'thread', 'external'] as const
@@ -273,6 +275,61 @@ export const WorkItemTaskRef = z.strictObject({
 export type WorkItemTaskRef = z.infer<typeof WorkItemTaskRef>
 
 /** One work item. */
+/** JSY-2: the fields of an item that its ticket can set, by the names of `WORK_ITEM_FIELDS`. `phase` is the phase with the name of the ticket's sprint. */
+export const WORK_ITEM_TICKET_FIELDS = ['status', 'assignee', 'title', 'purpose', 'priority', 'dueDate', 'labels', 'phase'] as const satisfies ReadonlyArray<(typeof WORK_ITEM_FIELDS)[number]>
+export type WorkItemTicketField = (typeof WORK_ITEM_TICKET_FIELDS)[number]
+/** Why what a ticket says is not on its work item. */
+export const WORK_ITEM_TICKET_PROBLEMS = [
+  /** Nobody said who this account is here. */
+  'person_unknown',
+  /** The person may not edit work items of the project. */
+  'person_no_access',
+  'priority_unknown',
+  /** The project has no phase with the name of the sprint. */
+  'phase_unknown',
+  /** The ticket's due date is before the item's start date. */
+  'due_before_start',
+  /** The ticket was dropped, and the item's task line has sub-tasks with open items. */
+  'children_open',
+  /** The ticket's text was not copied: it held a secret, or personal data that the organisation refuses. */
+  'text_left_out',
+  /** More labels than an item, or the project, can have. */
+  'labels_too_many',
+  // the other way round (JSY-2.2): why what the item says is not on its ticket
+  /** Jira refused it; the value is what Jira says. */
+  'refused',
+  /** No status of the Jira project means this. */
+  'no_status',
+  /** The ticket's workflow does not lead to the status from where the ticket is. */
+  'no_transition',
+  /** Jira wants a field filled with the change of the status; the value names it. */
+  'needs_field',
+  /** Nobody said which account of Jira the assignee is. */
+  'no_account',
+  /** No priority of the Jira project means this. */
+  'no_priority',
+  /** It was put right there again and again, and something in Jira changed it back each time. */
+  'changed_back',
+] as const
+export type WorkItemTicketProblem = (typeof WORK_ITEM_TICKET_PROBLEMS)[number]
+
+/** JSY-2: the ticket an item is kept in step with. */
+export const WorkItemTicket = z.strictObject({
+  kind: z.literal('jira'),
+  key: z.string().max(255),
+  url: z.string().max(2000),
+  /** False when Jira does not show the ticket in its project any more: it sets nothing then. */
+  there: z.boolean(),
+  /** The fields that are set there and read-only here. */
+  sets: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length),
+  /** JSY-2.2: the fields that are set here and sent to the ticket; `sending` is false while nothing is sent (a test, or stopped). */
+  sends: z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length),
+  sending: z.boolean(),
+  /** What could not be applied, with what the ticket says (a name), or not be sent, with what Jira says. */
+  problems: z.array(z.strictObject({ field: z.enum(WORK_ITEM_TICKET_FIELDS), code: z.enum(WORK_ITEM_TICKET_PROBLEMS), value: z.string().max(255).nullable() })).max(WORK_ITEM_TICKET_FIELDS.length),
+})
+export type WorkItemTicket = z.infer<typeof WorkItemTicket>
+
 export const WorkItem = z.strictObject({
   id: Id,
   key: WorkItemKey,
@@ -309,6 +366,8 @@ export const WorkItem = z.strictObject({
   detachedAt: Timestamp.nullable(),
   /** Made by generation, its `_Item:` line not written yet. */
   pendingLink: z.boolean(),
+  /** JSY-2: absent for an item without a ticket that it is kept in step with. */
+  ticket: WorkItemTicket.optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -370,6 +429,41 @@ export const WorkItemCriterion = z.strictObject({
   text: z.string().max(4000).nullable(),
 })
 
+/** SGN-5: a request between projects on the page of the item it was sent for, or of the one that answers it: the other project by its name, its item by its key. */
+export const WorkItemRequest = z.strictObject({
+  id: Id,
+  key: z.string().max(17).regex(PROJECT_REQUEST_KEY_PATTERN),
+  title: z.string().max(1200),
+  state: z.enum(PROJECT_REQUEST_STATES),
+  neededBy: WorkItemDate,
+  acceptedFor: WorkItemDate.nullable(),
+  projectName: z.string().max(120),
+  otherItemKey: WorkItemKey.nullable(),
+  warnings: z.array(z.enum(PROJECT_REQUEST_WARNINGS)).max(PROJECT_REQUEST_WARNINGS.length),
+})
+export type WorkItemRequest = z.infer<typeof WorkItemRequest>
+
+/** REG-4: an assumption the item's requirements rest on, by its key in the project (`OP-5`): nobody has confirmed it yet, or it was wrong and the requirement still says so. */
+export const WorkItemAssumption = z.strictObject({
+  number: z.number().int().min(1),
+  key: z.string().max(20),
+  title: z.string().max(1200),
+  state: z.enum(['open', 'wrong']),
+})
+export type WorkItemAssumption = z.infer<typeof WorkItemAssumption>
+
+/** IMP-7: something in the code the item is about that looks wrong and that somebody may rely on, by its key in its project (`OP-12`). */
+export const WorkItemOddity = z.strictObject({
+  number: z.number().int().min(1),
+  key: z.string().max(20),
+  title: z.string(),
+  /** Null while nobody decided. */
+  verdict: z.enum(RULE_VERDICTS).nullable(),
+  /** The key of the project it is in, when that is another one than the item's. */
+  project: z.string().nullable(),
+})
+export type WorkItemOddity = z.infer<typeof WorkItemOddity>
+
 /** An item with what its page shows: dependencies both ways, links, children, linked criteria, and the brief when asked. */
 export const WorkItemDetail = WorkItem.extend({
   waitsFor: z.array(WorkItemDependency).max(WORK_ITEM_LIMITS.dependenciesPerItem),
@@ -377,6 +471,12 @@ export const WorkItemDetail = WorkItem.extend({
   links: z.array(WorkItemLink).max(WORK_ITEM_LIMITS.linksPerItem),
   children: z.array(WorkItemRefView).max(1000),
   criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
+  /** SGN-5: the requests it was sent with (it waits for the open ones) and those it answers, the newest 50 of each; absent without any. */
+  requests: z.strictObject({ asked: z.array(WorkItemRequest).max(50), answers: z.array(WorkItemRequest).max(50) }).optional(),
+  /** REG-4: the assumptions its requirements rest on; absent without any, and while `specs.open_points` is off. */
+  assumptions: z.array(WorkItemAssumption).max(50).optional(),
+  /** IMP-7: what looks wrong in its code; absent without any, and while `specs.oddities` is off. */
+  oddities: z.array(WorkItemOddity).max(20).optional(),
   /** `?include=brief`: the Markdown brief agents are handed (HND-01, HND-02). */
   brief: z.string().max(WORK_ITEM_LIMITS.briefBytes * 2).optional(),
   /** IMP-10: the security finding the item was made from, only for a signed-in person who may see that finding. */
@@ -747,6 +847,8 @@ export const WorkItemListItem = WorkItem.partial()
   .extend({
     pullRequests: z.array(PullRequestRef).max(WORK_ITEM_LIMITS.linksPerItem).optional(),
     waitsFor: z.array(WorkItemWaitsFor).max(WORK_ITEM_LIMITS.dependenciesPerItem).optional(),
+    /** SGN-5, with `waitsFor`: how many open requests to other projects it waits for; absent without any. */
+    openRequests: z.number().int().min(1).optional(),
   })
 export type WorkItemListItem = z.infer<typeof WorkItemListItem>
 
@@ -930,10 +1032,14 @@ export const WorkItemStateBody = z.strictObject({ version: z.number().int().min(
  */
 export const CancelWorkItemBody = z.strictObject({ version: z.number().int().min(1).optional(), children: z.boolean().optional() })
 
-/** `POST …/specs/:specId/work-items/generate`: the keys of the items made and how many lines were linked to items a stopped run had made. */
+/**
+ * `POST …/specs/:specId/work-items/generate`: the keys of the items made, how many lines were linked to items a stopped run
+ * had made, and how many were left out because everything they are for is "not now" (SCP-11).
+ */
 export const GenerateWorkItemsResult = z.strictObject({
   created: z.array(WorkItemKey).max(WORK_ITEM_LIMITS.itemsPerProject),
   linked: z.number().int().min(0),
+  notNow: z.number().int().min(0),
 })
 export type GenerateWorkItemsResult = z.infer<typeof GenerateWorkItemsResult>
 
@@ -990,7 +1096,7 @@ export const WorkItemContextDocument = z.strictObject({
   specSlug: z.string().max(64).nullable(),
   specTitle: z.string().max(200).nullable(),
   /** A product, steering or system design document's name (its file name); null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
 })
 export type WorkItemContextDocument = z.infer<typeof WorkItemContextDocument>
 

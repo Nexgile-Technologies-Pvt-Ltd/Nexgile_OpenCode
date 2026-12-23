@@ -1,0 +1,420 @@
+/**
+ * RUL-7: what the code of a feature says differently than before, without what only looks different. Pure.
+ *
+ * A refactoring moves files, cuts them in two, breaks lines anew and changes imports, and the product does what it did.
+ * The agent reads only what is left once that is taken out:
+ *
+ * 1. Each file is compared with itself of before, line by line, without spaces (`blockScript`).
+ * 2. Lines that say nothing about what the product does (`silentLines`): imports, comments, brackets alone, empty lines.
+ * 3. **Format**: lines that were taken out and lines that came at one place with the same signs are the same code. In
+ *    JavaScript and TypeScript the kind of quotes and a semicolon at a line's end are format too. Where the indentation
+ *    says what belongs together (Python, YAML), two lines that follow each other as before keep their steps.
+ * 4. **Moves**: a run of lines that was taken out in one place and put in at another, in any of the files, is the same
+ *    code when it says enough (`MOVED_SIGNS`): `return false` alone stands everywhere. Every line is used once, so of two
+ *    equal blocks that became one the second counts as taken out.
+ *
+ * What is doubtful stays: it is better that the agent reads a line too many than that a changed rule is missed.
+ * `others`: files that are not the feature's. They are looked at only for lines that went there or came from there; of one
+ * that took lines over, what changed beside them is the feature's too.
+ */
+import { codeSigns } from '@nexgile/spec-model/code-evidence'
+import { blockScript } from '../versions/compare.ts'
+
+/** Signs a run of lines needs to be known again at another place (as follow.ts asks when something else stands in its old place). */
+const MOVED_SIGNS = 40
+/** By how many of its first signs a place for a run is looked up. */
+const KEY_SIGNS = 24
+/** Lines around a changed one that go with it. */
+const CONTEXT = 6
+/** In a file that is not the feature's: how far from lines that went there a changed line is the feature's. */
+const NEAR = 10
+/** Changed places next to each other that are compared as one: a formatter leaves a bracket between them as it was. */
+const JOINED = 5
+
+/** A file of before and of now. `path` null: it is gone; `previousPath` null: it is new. */
+export interface FilePair {
+  path: string | null
+  previousPath: string | null
+  before: readonly string[] | null
+  after: readonly string[] | null
+}
+
+export interface DifferenceHunk {
+  /** Its first line, from 1: of the file now, or of the file of before when that is gone. */
+  from: number
+  /** Lines with ` `, `-` or `+` before them. */
+  lines: string[]
+}
+
+export interface Difference {
+  path: string
+  /** Only when it had another one. */
+  previousPath: string | null
+  /** The file is gone. */
+  removed: boolean
+  hunks: DifferenceHunk[]
+}
+
+export interface Differences {
+  /** What the agent has to read; none: the code does what it did. */
+  changed: Difference[]
+  /** Changed lines in them. */
+  lines: number
+  /** Whether lines are elsewhere, or are written differently, than before. */
+  moved: boolean
+}
+
+// ── lines that say nothing ──────────────────────────────────────────────────
+
+const IMPORT =
+  /^\s*(?:import\b|from\s+[\w.]+\s+import\b|package\s+[\w.]+\s*;?\s*$|using\s+(?:static\s+)?[\w.]+(?:\s*=\s*[\w.<>]+)?\s*;\s*$|#\s*include\b|require(?:_once|_relative)?\s*[('"]|export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s*(?:as\s+\w+\s+)?from\b|(?:const|let|var)\s+[\w{},:\s]+=\s*require\s*\()/
+const IMPORTS = /^\s*(?:import\b|from\s+[\w.]+\s+import\b)/
+/** Brackets that a line opens and leaves open: the names of an import may stand on the lines below. */
+const OPENS = /^\s*(?:import\b[^;'"]*[{(]|from\s+[\w.]+\s+import\s*\(|export\s+(?:type\s+)?\{|(?:const|let|var)\s*\{)[^})]*$/
+const CLOSES = /[})]/
+const SAYS = /[\p{L}\p{N}]/u
+
+const languages = (list: string): ReadonlySet<string> => new Set(list.split(' '))
+/** What starts a comment, by the ending of the file's name: `//` is a division in Python, and `# define` a value in C. */
+const COMMENTS: ReadonlyArray<{ of: ReadonlySet<string>; line: RegExp | null; block: readonly [string, string] | null }> = [
+  { of: languages('js jsx mjs cjs ts tsx mts cts vue svelte java kt kts scala groovy go rs c h cc cpp cxx hpp cs swift dart php m mm proto sol css scss less apex cls trigger'), line: /^\s*\/\//, block: ['/*', '*/'] },
+  { of: languages('py rb sh bash zsh pl pm r ex exs jl ps1 yml yaml toml tf php conf properties graphql'), line: /^\s*#(?:\s|$)/, block: null },
+  { of: languages('sql pls plsql pks pkb prc fnc lua hs adb ads'), line: /^\s*--(?:\s|$)/, block: ['/*', '*/'] },
+  { of: languages('html htm xml xhtml jsp aspx cshtml vue svelte'), line: null, block: ['<!--', '-->'] },
+  { of: languages('vb vbs bas frm'), line: /^\s*'/, block: null },
+]
+
+const endingOf = (path: string): string => /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? ''
+
+/** Which lines of a file say nothing about what the product does. */
+export function silentLines(lines: readonly string[], path: string): boolean[] {
+  const ending = endingOf(path)
+  const comments = COMMENTS.filter((c) => c.of.has(ending))
+  let importing = false
+  let until: string | null = null
+  return lines.map((line, i) => {
+    if (until !== null) {
+      const end = line.indexOf(until)
+      if (end < 0) return true
+      const rest = line.slice(end + until.length)
+      until = null
+      return !SAYS.test(rest)
+    }
+    if (importing) {
+      if (CLOSES.test(line)) importing = false
+      return true
+    }
+    if (OPENS.test(line) && isImport(lines, i)) {
+      importing = true
+      return true
+    }
+    if (IMPORT.test(line) || !SAYS.test(line)) return true
+    if (comments.some((c) => c.line?.test(line))) return true
+    const block = comments.find((c) => c.block && line.trimStart().startsWith(c.block[0]))?.block
+    if (!block) return false
+    const end = line.indexOf(block[1], line.indexOf(block[0]) + block[0].length)
+    if (end < 0) until = block[1]
+    return end < 0 || !SAYS.test(line.slice(end + block[1].length))
+  })
+}
+
+/** Whether brackets that stay open at the end of a line are those of an import (`} from 'x'`, `} = require(…)`, Python's `(`). */
+function isImport(lines: readonly string[], at: number): boolean {
+  if (IMPORTS.test(lines[at]!)) return true
+  const end = lines.findIndex((l, i) => i > at && CLOSES.test(l))
+  return end >= 0 && end - at <= 200 && /\}\s*(?:from\b|=\s*require\s*\()/.test(lines[end]!)
+}
+
+const VISIBILITY = /^\s*(?:(?:export(?:\s+default)?|public|private|protected|internal)\s+)+/
+/** Where `"a"` and `'a'` are the same text, and a formatter writes or leaves out the semicolon at a line's end. */
+const LOOSE = languages('js jsx mjs cjs ts tsx mts cts vue svelte')
+/** What is compared of a line: who may call it, spaces, and a comma before a closing bracket do not matter. */
+const signsOf = (line: string): string => codeSigns(line.replace(VISIBILITY, ''))
+function looseSignsOf(line: string): string {
+  const signs = signsOf(line).replace(/;$/, '')
+  // a text that holds the other kind of quotes is left as it is written
+  return signs.includes("'") || signs.includes('`') ? signs : signs.replaceAll('"', "'")
+}
+const same = (a: string, b: string): boolean => a === b || a.replace(/,(?=[)\]}])/g, '') === b.replace(/,(?=[)\]}])/g, '')
+
+// ── one file ────────────────────────────────────────────────────────────────
+
+type State = 'same' | 'silent' | 'format' | 'moved' | 'changed'
+
+interface Side {
+  lines: readonly string[]
+  signs: string[]
+  states: State[]
+  /** In a language where it counts: how deep each line stands. */
+  depths: number[] | null
+}
+
+interface Step {
+  kind: 'same' | 'removed' | 'added'
+  a: number
+  b: number
+}
+
+interface Compared {
+  pair: FilePair
+  other: boolean
+  before: Side
+  after: Side
+  steps: Step[]
+}
+
+/** Languages without brackets around what belongs together. */
+const INDENTED = languages('py pyi pyx yml yaml coffee sass pug haml nim fs fsx hs gd')
+
+/** In how many blocks each line stands, whatever the width of a step; a silent line is as deep as the one before it. */
+function depthsOf(lines: readonly string[], silent: readonly boolean[]): number[] {
+  const open = [0]
+  return lines.map((line, i) => {
+    if (!silent[i]) {
+      const width = /^\s*/.exec(line)![0].replaceAll('\t', '        ').length
+      while (open.length > 1 && open.at(-1)! > width) open.pop()
+      if (width > open.at(-1)!) open.push(width)
+    }
+    return open.length
+  })
+}
+
+/** Whether `next` stands as many steps deeper or higher than `line` here as there. */
+const sameStep = (a: Side, line: number, next: number, b: Side, lineThere: number, nextThere: number): boolean =>
+  a.depths === null || b.depths === null || a.depths[next]! - a.depths[line]! === b.depths[nextThere]! - b.depths[lineThere]!
+
+function sideOf(lines: readonly string[] | null, path: string): Side {
+  const all = lines ?? []
+  const silent = silentLines(all, path)
+  const ending = endingOf(path)
+  return { lines: all, signs: all.map(LOOSE.has(ending) ? looseSignsOf : signsOf), states: silent.map((s) => (s ? 'silent' : 'same')), depths: INDENTED.has(ending) ? depthsOf(all, silent) : null }
+}
+
+/** Of lines that are the same and follow each other as before, those that now belong to another block than the ones before them count as other lines. */
+function splitAtSteps(steps: readonly Step[], before: Side, after: Side): Step[] {
+  if (before.depths === null || after.depths === null) return [...steps]
+  let last: Step | null = null
+  return steps.flatMap((step): Step[] => {
+    const silent = step.kind === 'added' ? after.states[step.b] === 'silent' : before.states[step.a] === 'silent'
+    if (silent) return [step]
+    if (step.kind !== 'same' || !last || sameStep(before, last.a, step.a, after, last.b, step.b)) {
+      last = step.kind === 'same' ? step : null
+      return [step]
+    }
+    before.signs[step.a] = `\u0001${before.signs[step.a]!}`
+    return [
+      { ...step, kind: 'removed' },
+      { ...step, kind: 'added' },
+    ]
+  })
+}
+
+/** The signs of these lines; with `brackets` also of lines that have nothing else, which a formatter puts on a line of their own. */
+const textOf = (side: Side, lines: readonly number[], brackets: boolean): string => lines.filter((i) => side.states[i] !== 'silent' || (brackets && !SAYS.test(side.lines[i]!))).map((i) => side.signs[i]!).join('')
+
+/** One place where a file is different: its lines of before and of now. */
+interface Place {
+  before: number[]
+  after: number[]
+}
+
+function compareFile(pair: FilePair, other: boolean): Compared {
+  const before = sideOf(pair.before, pair.previousPath ?? '')
+  const after = sideOf(pair.after, pair.path ?? '')
+  const steps = splitAtSteps(blockScript(before.signs, after.signs).map((o): Step => ({ kind: o.kind, a: o.a, b: o.b })), before, after)
+  const places: Array<Place & { until: Step[] }> = []
+  let open: Place | null = null
+  for (const step of steps) {
+    if (step.kind === 'same') {
+      if (open) places.push({ ...open, until: [] })
+      open = null
+      places.at(-1)?.until.push(step)
+      continue
+    }
+    open ??= { before: [], after: [] }
+    if (step.kind === 'removed') open.before.push(step.a)
+    else open.after.push(step.b)
+  }
+  if (open) places.push({ ...open, until: [] })
+  const mark = (side: Side, lines: readonly number[], state: State) => {
+    for (const i of lines) if (side.states[i] !== 'silent') side.states[i] = state
+  }
+  for (const p of places) {
+    mark(before, p.before, 'changed')
+    mark(after, p.after, 'changed')
+  }
+  const isFormat = (some: readonly (typeof places)[number][], brackets: boolean): boolean => {
+    let old = ''
+    let now = ''
+    for (const p of some) {
+      const until = p === some.at(-1) ? '' : textOf(before, p.until.map((s) => s.a), brackets)
+      old += textOf(before, p.before, brackets) + until
+      now += textOf(after, p.after, brackets) + until
+    }
+    return same(old, now)
+  }
+  for (let i = 0; i < places.length; i++) {
+    for (let j = i + 1; j <= Math.min(places.length, i + JOINED); j++) {
+      const some = places.slice(i, j)
+      if (!isFormat(some, false) && !isFormat(some, true)) continue
+      for (const p of some) {
+        mark(before, p.before, 'format')
+        mark(after, p.after, 'format')
+      }
+      i = j - 1
+      break
+    }
+  }
+  return { pair, other, before, after, steps }
+}
+
+// ── lines that went elsewhere ───────────────────────────────────────────────
+
+/** Changed lines that follow each other, and their signs as one text. */
+interface Run {
+  file: Compared
+  side: 'before' | 'after'
+  lines: number[]
+  text: string
+  starts: number[]
+}
+
+function runsOf(file: Compared, name: 'before' | 'after'): Run[] {
+  const side = file[name]
+  const runs: Run[] = []
+  let lines: number[] = []
+  const close = () => {
+    if (lines.length === 0) return
+    const starts: number[] = []
+    let text = ''
+    for (const i of lines) {
+      starts.push(text.length)
+      text += side.signs[i]!
+    }
+    runs.push({ file, side: name, lines, text, starts })
+    lines = []
+  }
+  side.states.forEach((state, i) => {
+    if (state === 'changed') lines.push(i)
+    else if (state !== 'silent') close()
+  })
+  close()
+  return runs
+}
+
+/** How far two texts are the same from these places on. */
+function commonSigns(a: string, from: number, b: string, to: number): number {
+  let n = 0
+  while (from + n < a.length && to + n < b.length && a.charCodeAt(from + n) === b.charCodeAt(to + n)) n++
+  return n
+}
+
+/** Whether these lines belong together here as they do there; lines that were broken anew are not compared. */
+const sameSteps = (a: Run, lines: readonly number[], b: Run, linesThere: readonly number[]): boolean =>
+  lines.length !== linesThere.length || lines.every((line, k) => sameStep(a.file[a.side], lines[0]!, line, b.file[b.side], linesThere[0]!, linesThere[k]!))
+
+/** Marks runs of lines that were taken out here and put in there; answers those lines of each side of a file. */
+function findMoves(files: readonly Compared[]): Map<Side, number[]> {
+  const places = new Map<string, Array<{ run: Run; line: number }>>()
+  for (const run of files.flatMap((f) => runsOf(f, 'after'))) {
+    run.starts.forEach((start, line) => {
+      const key = run.text.slice(start, start + KEY_SIGNS)
+      if (key.length < KEY_SIGNS) return
+      const known = places.get(key)
+      if (!known) places.set(key, [{ run, line }])
+      else if (known.length < 50) known.push({ run, line })
+    })
+  }
+  const touched = new Map<Side, number[]>()
+  if (places.size === 0) return touched
+  const take = (run: Run, first: number, last: number) => {
+    const side = run.file[run.side]
+    const lines = run.lines.slice(first, last + 1)
+    for (const i of lines) side.states[i] = 'moved'
+    touched.set(side, [...(touched.get(side) ?? []), ...lines])
+  }
+  const isFree = (run: Run, line: number) => run.file[run.side].states[run.lines[line]!] === 'changed'
+  /** The last line of a run that ends within `signs` of the start of `first`. */
+  const lastWithin = (run: Run, first: number, signs: number): number => {
+    let last = first - 1
+    while (last + 1 < run.lines.length && (run.starts[last + 2] ?? run.text.length) - run.starts[first]! <= signs && isFree(run, last + 1)) last++
+    return last
+  }
+  for (const run of files.flatMap((f) => runsOf(f, 'before'))) {
+    for (let i = 0; i < run.lines.length; i++) {
+      const start = run.starts[i]!
+      let best: { at: { run: Run; line: number }; last: number; signs: number } | null = null
+      for (const at of places.get(run.text.slice(start, start + KEY_SIGNS)) ?? []) {
+        if (!isFree(at.run, at.line)) continue
+        const last = lastWithin(run, i, commonSigns(run.text, start, at.run.text, at.run.starts[at.line]!))
+        const signs = last < i ? 0 : (run.starts[last + 1] ?? run.text.length) - start
+        if (signs >= MOVED_SIGNS && signs > (best?.signs ?? 0)) best = { at, last, signs }
+      }
+      if (!best) continue
+      const there = lastWithin(best.at.run, best.at.line, best.signs)
+      if (!sameSteps(run, run.lines.slice(i, best.last + 1), best.at.run, best.at.run.lines.slice(best.at.line, there + 1))) continue
+      if (there >= best.at.line) take(best.at.run, best.at.line, there)
+      take(run, i, best.last)
+      i = best.last
+    }
+  }
+  return touched
+}
+
+// ── what is left ────────────────────────────────────────────────────────────
+
+function hunksOf(file: Compared): DifferenceHunk[] {
+  const { before, after, steps, pair } = file
+  const isLeft = (s: Step) => (s.kind === 'removed' ? before.states[s.a] === 'changed' : s.kind === 'added' && after.states[s.b] === 'changed')
+  const left = steps.flatMap((s, i) => (isLeft(s) ? [i] : []))
+  const hunks: DifferenceHunk[] = []
+  let end = -1
+  for (const at of left) {
+    if (at <= end) continue
+    let last = at
+    for (const next of left) if (next > last && next - last <= 2 * CONTEXT) last = next
+    const first = Math.max(end + 1, at - CONTEXT)
+    end = Math.min(steps.length - 1, last + CONTEXT)
+    const shown = steps.slice(first, end + 1)
+    hunks.push({
+      from: (pair.path === null ? shown[0]!.a : shown[0]!.b) + 1,
+      lines: shown.flatMap((s) => {
+        if (s.kind === 'same') return [` ${after.lines[s.b]!}`]
+        if (isLeft(s)) return [s.kind === 'removed' ? `-${before.lines[s.a]!}` : `+${after.lines[s.b]!}`]
+        // of what only moved or is written differently, the lines of now are what stands around the change
+        return s.kind === 'added' ? [` ${after.lines[s.b]!}`] : []
+      }),
+    })
+  }
+  return hunks
+}
+
+const isLeftIn = (side: Side) => side.states.some((s) => s === 'changed')
+/** Whether lines that are left could be at home in another file: only then the other files are worth reading. */
+export const mayHaveMoved = (d: Differences): boolean => d.changed.some((c) => c.hunks.some((h) => codeSigns(h.lines.filter((l) => l[0] !== ' ').map((l) => l.slice(1)).join('')).length >= MOVED_SIGNS))
+
+/** What the files of a feature say differently than before (see the file comment). */
+export function differencesOf(files: readonly FilePair[], others: readonly FilePair[] = []): Differences {
+  const compared = [...files.map((f) => compareFile(f, false)), ...others.map((f) => compareFile(f, true))]
+  const touched = findMoves(compared)
+  for (const file of compared) {
+    if (!file.other) continue
+    // the rest of a file that is not the feature's is somebody else's
+    for (const side of [file.before, file.after]) {
+      const lines = touched.get(side) ?? []
+      side.states.forEach((s, i) => {
+        if (s === 'changed' && !lines.some((l) => Math.abs(l - i) <= NEAR)) side.states[i] = 'same'
+      })
+    }
+  }
+  const changed = compared.flatMap((file): Difference[] => {
+    if (!isLeftIn(file.before) && !isLeftIn(file.after)) return []
+    const { path, previousPath } = file.pair
+    return [{ path: path ?? previousPath!, previousPath: path !== null && previousPath !== path ? previousPath : null, removed: path === null, hunks: hunksOf(file) }]
+  })
+  return {
+    changed,
+    lines: changed.reduce((n, c) => n + c.hunks.reduce((m, h) => m + h.lines.filter((l) => l[0] !== ' ').length, 0), 0),
+    moved: compared.some((f) => !f.other && [f.before, f.after].some((side) => side.states.some((s) => s === 'moved' || s === 'format'))),
+  }
+}

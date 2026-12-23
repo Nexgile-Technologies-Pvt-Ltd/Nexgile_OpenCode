@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   clearPendingInvitation,
   isInvitationToken,
+  PENDING_GUEST_INVITATION_KEY,
   PENDING_INVITATION_KEY,
   PENDING_INVITATION_MAX_AGE_MS,
   readInvitationToken,
@@ -64,6 +65,24 @@ describe('tokenFromHash', () => {
 })
 
 describe('the pending token in sessionStorage', () => {
+  test("a guest's invitation waits apart (SGN-2): neither page takes, or forgets, the other's; a new link replaces only its own", () => {
+    const store = memoryStorage()
+    const other = `B${TOKEN.slice(1)}`
+    savePendingInvitation(TOKEN, store, 1_000)
+    savePendingInvitation(other, store, 1_000, PENDING_GUEST_INVITATION_KEY)
+    expect([...store.map.keys()].sort()).toEqual(['nexgile.web.pendingGuestInvitation', 'nexgile.web.pendingInvitation'])
+    clearPendingInvitation(store)
+    expect(takePendingInvitation(store, 2_000)).toBeNull()
+    expect(takePendingInvitation(store, 2_000, PENDING_GUEST_INVITATION_KEY)).toBe(other)
+    expect(store.map.size).toBe(0)
+    savePendingInvitation(TOKEN, store, 1_000)
+    savePendingInvitation(other, store, 1_000, PENDING_GUEST_INVITATION_KEY)
+    const { win, url } = fakeWindow(`https://app.test/guest-invite#token=${TOKEN}`)
+    expect(readInvitationToken(win, store, 2_000, PENDING_GUEST_INVITATION_KEY)).toBe(TOKEN)
+    expect(url.hash).toBe('')
+    expect([...store.map.keys()]).toEqual(['nexgile.web.pendingInvitation'])
+  })
+
   test('saved as { token, savedAt } under nexgile.web.pendingInvitation; read back once, then gone', () => {
     const store = memoryStorage()
     savePendingInvitation(TOKEN, store, 1_000)

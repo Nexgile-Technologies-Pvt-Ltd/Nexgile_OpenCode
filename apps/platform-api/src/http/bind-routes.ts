@@ -25,7 +25,7 @@
  * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
  * writes the audit event `authz.denied` (action, reason).
  */
-import type { OrgTx } from '@nexgile/db'
+import { asReader, type OrgTx } from '@nexgile/db'
 import {
   type FlagKey,
   UNSAFE_METHODS,
@@ -49,8 +49,11 @@ import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audi
 import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
-import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
+import { AREA_ROUTES } from '../authz/area-routes.ts'
+import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
+import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
 import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -88,6 +91,12 @@ export interface OrgAuthz<Route extends AnyRouteDef = AnyRouteDef> {
    * stream, PLT-05, PLT-07); its writes then open their own `withOrg`.
    */
   transaction?: 'handler' | 'authz-only'
+  /**
+   * SGN-2: a guest of the organisation may call the route too, with what their grant gives on `resource` (or, without
+   * one, for their own page). Left out, a guest is answered 404 like anyone who is not a member. A GET route then runs
+   * in the guest's own transaction (`Db.withGuest`). `test/guest-routes.integration.ts` holds the list of these routes.
+   */
+  guests?: true
 }
 
 export function isOrgAuthz(value: unknown): value is OrgAuthz {
@@ -375,6 +384,9 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (rule.resource !== undefined && typeof rule.resource !== 'function') throw new RouteBindingError(id, 'authz.resource must be a function of the input')
     if (rule.transaction !== undefined && rule.transaction !== 'handler' && rule.transaction !== 'authz-only') {
       throw new RouteBindingError(id, "authz.transaction must be 'handler' or 'authz-only'")
+    }
+    if (rule.guests !== undefined && (rule.guests !== true || (route.auth !== 'session' && route.auth !== 'session_or_token'))) {
+      throw new RouteBindingError(id, 'authz.guests must be true when it is set, on a route a signed-in person calls')
     }
     if (rule.transaction !== 'authz-only' && responseKind(route) !== 'json') {
       throw new RouteBindingError(id, "a redirect, stream, SSE or HTML organisation route needs authz.transaction 'authz-only'")
@@ -890,6 +902,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       }
     }
 
+    let handle = async (): Promise<unknown> => handler.handle(ctx, input)
     if (orgRule) {
       const action = typeof orgRule.action === 'function' ? orgRule.action(input as never, ctx) : orgRule.action
       if (!isAction(action)) {
@@ -900,6 +913,12 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       const resource = orgRule.resource?.(input as never)
       const target: AuthzTarget = resource ? { orgId, resource } : { orgId }
       bindAuthorizer(ctx, deps.authorizer)
+      const guests = orgRule.guests ? { guests: route.method === 'GET' ? ('read' as const) : ('write' as const) } : {}
+      // SGN-7: whatever the handler opens on the way reads for the caller too, so a person with a role on a part sees no more
+      const readerId = isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal)
+      const areas = readerId !== null && AREA_ROUTES.has(route.id) && deps.flags.isEnabled('specs.areas', { orgId, userId: readerId })
+      const projectGuests = GUEST_PROJECT_ROUTES.has(route.id)
+      handle = () => (readerId ? asReader({ userId: readerId, areas: areas || ctx.org?.projectGuest !== undefined }, () => handler.handle(ctx, input)) : handler.handle(ctx, input))
       const refuse = async (decision: Denied): Promise<never> => {
         // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
         const auditTarget: Record<string, string> =
@@ -922,9 +941,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           target,
           async (scope) => {
             await breakGlass(scope)
-            return { orgId: scope.orgId, role: scope.role }
+            return { orgId: scope.orgId, role: scope.role, ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}) }
           },
-          { name: `authz.${route.id}` },
+          { name: `authz.${route.id}`, ...guests, areas, projectGuests },
         )
         if (!decided.allowed) return refuse(decided.decision)
         ctx.org = decided.value
@@ -939,13 +958,21 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             action,
             target,
             async (scope) => {
+              started = false
               ctx.org = scope
               checkFlags(gates, deps, ctx, orgId)
               await breakGlass(scope)
               const replay = await begin()
               if (replay) return { res: replay, replayed: true }
               started = true
-              const out = await handler.handle(ctx, input)
+              let out: unknown
+              try {
+                out = await handle()
+              } catch (err) {
+                // SRC-6.3: `deps.db` asks the source of a file who may open it, and runs the transaction again
+                if (err instanceof ReadersToCheck) await release()
+                throw err
+              }
               const res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
               // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
               if (auditAction && scope.tx) {
@@ -954,7 +981,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
               }
               return { res, replayed: false }
             },
-            { name: `route.${route.id}` },
+            { name: `route.${route.id}`, ...guests, areas, projectGuests },
           )
         } catch (err) {
           if (started) {
@@ -975,7 +1002,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
 
     let out: unknown
     try {
-      out = await handler.handle(ctx, input)
+      out = await handle()
     } catch (err) {
       await release()
       await handlerFailed(err, ctx.org?.orgId)

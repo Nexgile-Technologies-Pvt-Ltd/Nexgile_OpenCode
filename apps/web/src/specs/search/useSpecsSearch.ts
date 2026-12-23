@@ -25,8 +25,8 @@ export const IDLE_SEARCH: SpecsSearchState = { query: '', status: 'idle', items:
 
 const aborted = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
 
-export function useSpecsSearch(orgId: string, query: string, options: { limit: number; client: SpecsClient; debounceMs?: number }): SpecsSearchState & { more(): void; retry(): void } {
-  const { limit, client, debounceMs = SEARCH_DEBOUNCE_MS } = options
+export function useSpecsSearch(orgId: string, query: string, options: { limit: number; client: SpecsClient; debounceMs?: number; /** RPL-7: one of a project's places, for the state of each feature there. */ place?: string | null }): SpecsSearchState & { more(): void; retry(): void } {
+  const { limit, client, debounceMs = SEARCH_DEBOUNCE_MS, place = null } = options
   const [state, setState] = useState<SpecsSearchState>(IDLE_SEARCH)
   const [round, setRound] = useState(0)
   const controller = useRef<AbortController | null>(null)
@@ -41,7 +41,7 @@ export function useSpecsSearch(orgId: string, query: string, options: { limit: n
     const ac = new AbortController()
     controller.current = ac
     const timer = setTimeout(() => {
-      client.call('specs.search.query', { params: { orgId }, query: { q: query, limit } }, { signal: ac.signal, retry: false }).then(
+      client.call('specs.search.query', { params: { orgId }, query: { q: query, limit, ...(place ? { place } : {}) } }, { signal: ac.signal, retry: false }).then(
         page => {
           if (!ac.signal.aborted) setState({ query, status: 'done', items: page.items, nextCursor: page.nextCursor, problem: null, loadingMore: false })
         },
@@ -54,14 +54,14 @@ export function useSpecsSearch(orgId: string, query: string, options: { limit: n
       clearTimeout(timer)
       ac.abort()
     }
-  }, [client, debounceMs, limit, orgId, query, round])
+  }, [client, debounceMs, limit, orgId, place, query, round])
 
   const more = useCallback(() => {
     const cursor = state.nextCursor
     if (!cursor || state.loadingMore || state.status !== 'done') return
     const ac = controller.current ?? new AbortController()
     setState(prev => ({ ...prev, loadingMore: true }))
-    client.call('specs.search.query', { params: { orgId }, query: { q: state.query, limit, cursor } }, { signal: ac.signal, retry: false }).then(
+    client.call('specs.search.query', { params: { orgId }, query: { q: state.query, limit, cursor, ...(place ? { place } : {}) } }, { signal: ac.signal, retry: false }).then(
       page => {
         if (!ac.signal.aborted) setState(prev => (prev.query === state.query ? { ...prev, items: [...prev.items, ...page.items], nextCursor: page.nextCursor, loadingMore: false } : prev))
       },
@@ -69,7 +69,7 @@ export function useSpecsSearch(orgId: string, query: string, options: { limit: n
         if (!ac.signal.aborted && !aborted(error)) setState(prev => (prev.query === state.query ? { ...prev, loadingMore: false, problem: searchProblem(error) } : prev))
       },
     )
-  }, [client, limit, orgId, state.loadingMore, state.nextCursor, state.query, state.status])
+  }, [client, limit, orgId, place, state.loadingMore, state.nextCursor, state.query, state.status])
 
   const retry = useCallback(() => setRound(r => r + 1), [])
   return { ...state, more, retry }

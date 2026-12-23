@@ -95,7 +95,7 @@ function passageQuote(passage: string): string {
 /** What a reference's chip shows, read as the person now; null when they may not read it (or it is not there). */
 async function referenceView(tx: OrgTx, who: ContextReader, ref: AgentChatReference): Promise<StoredReference | null> {
   const context = contextOfReference(ref)
-  if (context && !(await readableContext(tx, who, context))) return null
+  if (context && !(await readableContext(tx, who, context, 'refuse'))) return null
   switch (ref.kind) {
     case 'document': {
       const doc = await documentFacts(tx, ref.id)
@@ -129,8 +129,8 @@ async function referenceView(tx: OrgTx, who: ContextReader, ref: AgentChatRefere
       return theme ? { kind: 'theme', id: theme.id, number: theme.number, title: fitText(theme.title, 300) } : null
     }
     case 'knowledgeFile': {
-      const rows = await tx.named('specs.agent_chat.reference_knowledge')<{ name: string }>`
-        select name from knowledge_files where id = ${ref.id} and org_id = ${tx.orgId} and status <> 'deleted'`
+      const rows = await tx.readFilesAs({ userId: who.userId }, () => tx.named('specs.agent_chat.reference_knowledge')<{ name: string }>`
+        select name from knowledge_files where id = ${ref.id} and org_id = ${tx.orgId} and status <> 'deleted'`)
       return rows[0] ? { kind: 'knowledgeFile', id: ref.id, name: rows[0].name } : null
     }
     case 'member': {
@@ -227,9 +227,9 @@ async function promptReference(tx: OrgTx, who: ContextReader, ref: StoredReferen
     }
     case 'knowledgeFile': {
       if (!(await readableContext(tx, who, { kind: 'knowledgeFile', fileId: ref.id }))) return null
-      const file = await knowledgeFileText(tx, ref.id)
+      const file = await tx.readFilesAs({ userId: who.userId }, () => knowledgeFileText(tx, ref.id))
       if (!file) return null
-      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_SOURCE_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}) } }
+      return { kind: 'knowledgeFile', file: { id: file.fileId, name: file.name, text: file.markdown ? file.markdown.slice(0, AGENT_CHAT_PROMPT_SOURCE_CHARS + 1) : null, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.origin ? { origin: file.origin } : {}), ...(file.state ? { state: file.state } : {}) } }
     }
     case 'member': {
       const member = await projectMember(tx, who, ref.id)

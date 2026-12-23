@@ -5,8 +5,8 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type PlatformErrorCode } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { followPlaces, groupName, groupSources, placeName, placesAsStored, placesOfList, placesStored, refusesSources, shortened, sourceProblem } from '../model'
-import { A, B, C, places, source, text } from './fixtures'
+import { changedLines, codeHost, followPlaces, groupName, groupSources, groupsToCheck, placeName, placesAsStored, placesOfList, placesStored, refusesSources, shortened, sourceProblem } from '../model'
+import { A, B, C, CHANGED, code, places, source, text } from './fixtures'
 
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 const FRESH = 'IF the shop is closed THEN THE SYSTEM SHALL say when it opens.'
@@ -86,5 +86,32 @@ describe('refusals in words', () => {
   test('no right, another organisation, the kill switch: nothing is shown; a failure is one', () => {
     expect([refused(403, 'feature_disabled'), refused(403, 'forbidden'), refused(404, 'not_found')].map(refusesSources)).toEqual([true, true, true])
     expect([refused(500, 'internal'), refused(429, 'rate_limited'), new TypeError('offline')].map(refusesSources)).toEqual([false, false, false])
+  })
+})
+
+describe('code that a push changed (RUL-1.2)', () => {
+  test('which lines differ: a changed one, an added and a removed one, another indent, everything, nothing', () => {
+    const f = false, x = true
+    expect(changedLines('a\nb\nc', 'a\nB\nc')).toEqual({ before: [f, x, f], after: [f, x, f] })
+    expect(changedLines('a\nc', 'a\nb\nc')).toEqual({ before: [f, f], after: [f, x, f] })
+    expect(changedLines('a\nb\nc', 'a\nc')).toEqual({ before: [f, x, f], after: [f, f] })
+    expect(changedLines('  a\n  b', 'a\nb')).toEqual({ before: [f, f], after: [f, f] })
+    expect(changedLines('a', 'b')).toEqual({ before: [x], after: [x] })
+    expect(changedLines('a\na\nb', 'a\nb\nb')).toEqual({ before: [f, x, f], after: [f, f, x] })
+  })
+  test('what is to check: changed, gone and wrong lines; not ones that wait for their check, nor another kind', () => {
+    const sources = [code({ ...CHANGED }), code({ state: 'gone' }), code({ state: 'wrong' }), code({ state: 'unchecked' }), code(), source(), source({ anchor: '1.2', anchorText: B })]
+    const anchors = places(text([1, A], [2, B]))
+    const groups = groupSources(sources, placesOfList(sources, new Map(), anchors), anchors)
+    expect(groupsToCheck(groups).map((g) => [g.anchor, g.sources.map((s) => s.code?.state)])).toEqual([['1.1', ['changed', 'gone', 'wrong']]])
+  })
+  test('the host an address leads to', () => {
+    expect([codeHost('https://github.com/a/b/blob/c0/x.ts#L1'), codeHost('https://git.example.test/a/b/-/blob/c0/x.ts#L1')]).toEqual(['GitHub', 'GitLab'])
+    // RPO-3.2; a file of GitHub in a folder with such a name stays GitHub's
+    expect([codeHost('https://dev.azure.com/contoso/Shop/_git/web%20shop?path=/src/x.ts&version=GCc0&line=1'), codeHost('https://github.com/a/b/blob/c0/_git/x.ts#L1')]).toEqual(['Azure DevOps', 'GitHub'])
+  })
+  test('the refusals of "still right"', () => {
+    const conflict = (reason: string) => new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason }, requestId: 'r' })
+    expect([sourceProblem(conflict('changed_again')).key, sourceProblem(conflict('no_lines')).key]).toEqual(['specs.sources.errors.changedAgain', 'specs.sources.errors.noLines'])
   })
 })

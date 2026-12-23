@@ -24,12 +24,16 @@
  * - `specs:agentChatEvent` (workspaceId, SpecAgentChatEvent) goes to the connection that asked, never to other clients:
  *   `delta` events with the text written so far (every 100 ms at most; sub-agents' text is left out, a tool call starts
  *   a new paragraph), then `done` with the whole final answer, its usage and the commit of each repository it was
- *   asked about, or `error`.
+ *   asked about and of each it opened on demand (RPO-5.1), or `error`.
+ * - RPO-5.1: what a chat opened on demand (`codeReading:open`, session `chat:<id>`) stays open while its session is kept.
  * - GRN-2: once a call of the main agent to `ask_questions` succeeded (the platform stored the Questions card on the
  *   answer), the turn is stopped and ends `done` with the text written before the call: the person answers the card
  *   in their next message, in the same session.
  * - AGT-9: `specs:agentChatCancel` (workspaceId, chatId, messageId?) stops only the turn of that answer when it names
- *   one (a stop that comes late never ends the chat's next turn).
+ *   one (a stop that comes late never ends the chat's next turn). RPO-7.2: it answers `{ stopped, usage? }`, what that
+ *   turn used, also when the turn had ended already: the platform may have stopped listening before the event came.
+ * - RPO-7.2: with `reads` the session is kept to those places of one repository for this turn
+ *   (`setSessionReadScope`): one area of a long recovery run never reads another area's code.
  * - AGT-9: `specs:agentChatSteer` (workspaceId, SpecAgentChatSteer) → `{ steered }` gives a message the person sent
  *   while the answer streams to the running turn's session (the engine's `steer`). The engine delivers it into the
  *   turn, or, when the turn cannot take it now, reads it in the same session right after; either way the answer ends
@@ -42,9 +46,10 @@
 import { execFile } from 'child_process'
 import { existsSync, statSync } from 'fs'
 import { join } from 'path'
-import { setSessionUnwatched, setSessionVerbatim } from '@nexgile/shared/agent'
+import { setSessionReadScope, setSessionUnwatched, setSessionVerbatim, type SessionReadScope } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getSessionPath } from '@nexgile/shared/sessions'
 import {
   checkSpecAgentChatRequest,
   checkSpecAgentChatSteer,
@@ -58,6 +63,7 @@ import {
   type SpecAgentChatRequest,
   type SpecAgentChatStart,
   type SpecAgentChatSteered,
+  type SpecAgentChatStopped,
   type SpecAgentChatUsage,
 } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -80,6 +86,8 @@ export const AGENT_CHAT_COST_POLL_MS = 2_000
 export const AGENT_CHAT_DELTA_MS = 100
 /** How long the MCP check may take. */
 export const AGENT_CHAT_PROBE_MS = SPECS_MCP_PROBE_MS
+/** How long a cancel waits for the stopped turn to end, so that it can say what the turn used. */
+const STOPPED_USAGE_MS = 5_000
 /** Extra time `waitForTurnReply` gives a turn after `timeoutMs` (the turn's own timer stops it first). */
 const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-chat-'
@@ -102,6 +110,9 @@ interface RunningTurn {
   messageId: string
   start: SpecAgentChatStart
   stop(reason: Exclude<SpecAgentChatError, 'turn_failed'>): Promise<void>
+  /** RPO-7.2: what the turn used, once it ended. */
+  ended: Promise<SpecAgentChatUsage>
+  usageNow(): SpecAgentChatUsage
   /** AGT-9: gives a message to the turn's session; false when the turn can no longer take it (nothing stays sent). */
   steer(text: string): Promise<boolean>
 }
@@ -117,6 +128,8 @@ interface KeptChat {
   model: string | null
   idle: ReturnType<typeof setTimeout> | null
   running: RunningTurn | null
+  /** RPO-7.2: the last answer that ended here, and what it used. */
+  last: { messageId: string; usage: SpecAgentChatUsage } | null
 }
 
 /** Chats whose session this runner keeps, by chat id (one registration per server). */
@@ -146,6 +159,17 @@ function failureDetail(err: unknown): string {
   if (/stopped/i.test(message)) return 'turn_stopped'
   return 'turn_error'
 }
+
+/** The chat as a reader of repositories that are opened on demand. */
+const readingSession = (chatId: string) => `chat:${chatId}`
+
+/** RPO-7.2: the places of the turn, in the checkout of its repository; what the session saved itself stays readable. */
+const readScopeOf = (req: SpecAgentChatRequest, kept: Pick<KeptChat, 'workspaceRoot' | 'sessionId' | 'slug'>): SessionReadScope => ({
+  folder: req.workingDirectory && req.reads?.repository ? join(req.workingDirectory, ...req.reads.repository.split('/')) : null,
+  places: req.reads?.places ?? [],
+  own: [getSessionPath(kept.workspaceRoot, kept.sessionId)],
+  source: kept.slug,
+})
 
 const errName = (err: unknown) => (err instanceof Error ? err.name : 'error')
 
@@ -189,8 +213,10 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     if (kept.idle) clearTimeout(kept.idle)
     kept.idle = null
     if (chats.get(kept.chatId) === kept) chats.delete(kept.chatId)
+    deps.codeReading?.release(readingSession(kept.chatId))
     setSessionUnwatched(kept.sessionId, false)
     setSessionVerbatim(kept.sessionId, false)
+    setSessionReadScope(kept.sessionId, null)
     try {
       await sessions.deleteSession(kept.sessionId)
     } catch (err) {
@@ -290,7 +316,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       setSessionUnwatched(session.id, true)
       // AGT-4: the platform writes every message: its `[file:…]` markers reach the model as written
       setSessionVerbatim(session.id, true)
-      kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, llmConnection: req.llmConnection ?? null, model: req.model ?? null, idle: null, running: null }
+      kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, llmConnection: req.llmConnection ?? null, model: req.model ?? null, idle: null, running: null, last: null }
       chats.set(req.chatId, kept)
     }
     if (canceledWhileStarting.has(req.chatId)) {
@@ -302,12 +328,26 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
 
   function runTurn(clientId: string, workspaceId: string, kept: KeptChat, req: SpecAgentChatRequest, how: { continued: boolean; reachable: boolean }): SpecAgentChatStart {
     const { sessionId } = kept
+    // before the first message: the session's first tool call is judged by it
+    setSessionReadScope(sessionId, req.reads ? readScopeOf(req, kept) : null)
     const start: SpecAgentChatStart = { sessionId, continued: how.continued, toolsReachable: how.reachable }
     const toolsUnreachable = !how.reachable
     const message = how.continued ? req.followUp : how.reachable ? req.prompt : req.promptWithoutTools
     const before = sessions.getSessionSnapshot(sessionId)?.tokenUsage
     const base = { inputTokens: before?.inputTokens ?? 0, outputTokens: before?.outputTokens ?? 0, costUsd: before?.costUsd ?? 0 }
     const costNow = () => Math.max(0, (sessions.getSessionSnapshot(sessionId)?.tokenUsage?.costUsd ?? 0) - base.costUsd)
+    const usageNow = (): SpecAgentChatUsage => {
+      const snapshot = sessions.getSessionSnapshot(sessionId)
+      const model = snapshot?.model ?? req.model
+      return {
+        inputTokens: Math.max(0, (snapshot?.tokenUsage?.inputTokens ?? 0) - base.inputTokens),
+        outputTokens: Math.max(0, (snapshot?.tokenUsage?.outputTokens ?? 0) - base.outputTokens),
+        costUsd: costNow(),
+        ...(model ? { model } : {}),
+        toolCalls,
+      }
+    }
+    const end = Promise.withResolvers<SpecAgentChatUsage>()
     const started = now()
     let seq = 0
     const push = (event: Omit<SpecAgentChatEvent, 'chatId' | 'messageId' | 'seq'>) => {
@@ -396,7 +436,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} steer ${took === 'steered' ? 'delivered into the turn' : took === 'queued' ? 'read after this part' : 'not taken'}`)
       return took === 'steered' || took === 'queued'
     }
-    kept.running = { messageId: req.messageId, start, stop, steer }
+    kept.running = { messageId: req.messageId, start, stop, steer, ended: end.promise, usageNow }
     log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} turn started in session ${sessionId} (${how.continued ? 'follow-up' : 'new session'}, ${how.reachable ? 'with' : 'without'} the Specs tools)`)
 
     const poll = setInterval(() => {
@@ -422,16 +462,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         offActivity()
       }
       flush()
-      const snapshot = sessions.getSessionSnapshot(sessionId)
-      const t = snapshot?.tokenUsage
-      const model = snapshot?.model ?? req.model
-      const usage: SpecAgentChatUsage = {
-        inputTokens: Math.max(0, (t?.inputTokens ?? 0) - base.inputTokens),
-        outputTokens: Math.max(0, (t?.outputTokens ?? 0) - base.outputTokens),
-        costUsd: costNow(),
-        ...(model ? { model } : {}),
-        toolCalls,
-      }
+      const usage = usageNow()
       if (!stopReason && usage.costUsd >= req.maxCostUsd) stopReason = 'cost_limit'
       let failed = false
       // GRN-2: an answer that asked is the text written before its card, however the session ended after it; AGT-9: one
@@ -452,12 +483,15 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
           const commit = await readCommit(join(req.workingDirectory as string, repository)).catch(() => null)
           if (commit) commits[repository] = commit
         }
+        for (const { repository, commit } of deps.codeReading?.openOf(readingSession(req.chatId)) ?? []) if (commit) commits[repository] = commit
         push({ kind: 'done', text: answer, usage, toolsUnreachable, ...(Object.keys(commits).length > 0 ? { commits } : {}) })
       }
       log.info(
         `SPECS_AGENT_CHAT: chat ${req.chatId} ${stopReason ? `ended ${stopReason}` : failed ? 'failed' : asked ? 'answered with questions' : 'answered'} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD, ${toolCalls} tool calls`,
       )
       kept.running = null
+      kept.last = { messageId: req.messageId, usage }
+      end.resolve(usage)
       // a session whose turn broke is not used again; any other is kept for a follow-up
       if (failed) await close(kept)
       else keepIdle(kept, req.idleMs ?? SPEC_AGENT_CHAT_IDLE_MS)
@@ -474,7 +508,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     return { steered: await running.steer(req.text) }
   })
 
-  server.handle(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, async (_ctx, workspaceId: string, chatId: unknown, messageId?: unknown): Promise<{ stopped: boolean }> => {
+  server.handle(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, async (_ctx, workspaceId: string, chatId: unknown, messageId?: unknown): Promise<SpecAgentChatStopped> => {
     if (!getWorkspaceByNameOrId(workspaceId)) throw new Error(`Workspace not found: ${workspaceId}`)
     if (typeof chatId !== 'string' || chatId.length > 100) throw new TypeError('chatId must be a string')
     if (messageId !== undefined && (typeof messageId !== 'string' || messageId.length > 100)) throw new TypeError('messageId must be a string')
@@ -486,14 +520,17 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       if (only !== null && running.messageId !== only) return { stopped: false }
       await running.stop('canceled')
       log.info(`SPECS_AGENT_CHAT: chat ${id} canceled`)
-      return { stopped: true }
+      const waited = AbortSignal.timeout(STOPPED_USAGE_MS)
+      const late = new Promise<SpecAgentChatUsage>((resolve) => waited.addEventListener('abort', () => resolve(running.usageNow()), { once: true }))
+      return { stopped: true, usage: await Promise.race([running.ended, late]) }
     }
     if (starting.has(id) && (only === null || starting.get(id)?.messageId === only)) {
       canceledWhileStarting.add(id)
       log.info(`SPECS_AGENT_CHAT: chat ${id} canceled before its turn`)
-      return { stopped: true }
+      return { stopped: true, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, toolCalls: 0 } }
     }
-    return { stopped: false }
+    const last = chats.get(id)?.last
+    return { stopped: false, ...(last && last.messageId === only ? { usage: last.usage } : {}) }
   })
 }
 

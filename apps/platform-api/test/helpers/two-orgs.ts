@@ -9,6 +9,7 @@
  *
  * Later issues reuse `twoOrgs` for the isolation fixtures of their routes (test/isolation-fixtures.ts).
  */
+import type { Db } from '@nexgile/db'
 import { ORG_ROLES, type OrgRole } from '@nexgile/platform-client'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import { testConfig, type PlatformConfig } from '../../src/config.ts'
@@ -32,10 +33,13 @@ import { registerDriftResolver } from '../../src/drift/routes.ts'
 import { registerFeedbackResolvers } from '../../src/feedback/authz.ts'
 import { registerFindingResolver } from '../../src/specs/finding-access.ts'
 import { registerUrgentFixResolver } from '../../src/specs/urgent-fixes/routes.ts'
+import { registerTrackerResolver } from '../../src/trackers/routes.ts'
 import { registerTestsResolvers } from '../../src/testing/authz.ts'
 import { registerReleasesResolvers } from '../../src/specs/releases/authz.ts'
 import { registerAutomationResolvers } from '../../src/automations/authz.ts'
 import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
+import { registerCodeImportResolver } from '../../src/specs/code-imports/store.ts'
+import { guestVisits } from '../../src/specs/guests/visits.ts'
 import { registerSpecAttachmentHooks } from '../../src/modules/storage/classes.ts'
 import { registerAttachmentResolver, specAttachmentHooks } from '../../src/specs/attachments.ts'
 import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
@@ -146,9 +150,12 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   // IMP-10: the security_finding resolver (the people on a finding's list)
   registerFindingResolver(workspaces.grants)
   registerUrgentFixResolver(workspaces.grants)
+  registerTrackerResolver(workspaces.grants)
   // SPC-13: the spec_export resolver
   registerExportResolver(workspaces.grants)
   registerImportResolver(workspaces.grants)
+  // DBR-1.2: the spec_code_import resolver
+  registerCodeImportResolver(workspaces.grants)
   // HND-02: the work_item_run resolver
   registerCloudRunResolver(workspaces.grants)
   // SPC-17: the spec_attachment resolver, and the storage class's rules for its objects (decided through this registry)
@@ -178,7 +185,14 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
         rateLimitStore: new MemoryRateLimitStore({ cleanupIntervalMs: 0, now: () => clock.now }),
         // audit_events rows, as main.ts writes them
         audit: auditSinkHook(createAuditSink({ db: t.db, env: 'test' }), auditLog.logger),
-        authorizer: dbAuthorizer(t.db, { grants: workspaces.grants }),
+        // SGN-2: guests as the service lets them in, by the switch and with the audit row of what they read
+        // SRC-6.3: through the app's own database, as in the service, which asks a source before an answer who may read its file
+        authorizer: dbAuthorizer(Object.create(t.db, { withOrg: { value: ((...args) => a.deps.db.withOrg(...args)) as Db['withOrg'] } }) as Db, {
+          grants: workspaces.grants,
+          guestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.guests', { orgId, userId }),
+          projectGuestsOn: (orgId, userId) => a.deps.flags.isEnabled('specs.project_guests', { orgId, userId }),
+          onGuest: guestVisits({ db: t.db, now: () => clock.now, audit: createAuditSink({ db: t.db, env: 'test' }) }),
+        }),
         ...o.deps,
       },
       ...(o.routes ? { routes: o.routes as never } : {}),

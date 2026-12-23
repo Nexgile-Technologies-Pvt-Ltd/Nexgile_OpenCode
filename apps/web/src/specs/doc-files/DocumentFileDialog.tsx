@@ -1,7 +1,7 @@
 /**
  * **Download as Word or PDF** (SGN-3): which of the two, and what goes into the file beside the accepted text (nothing is
  * ticked at first), then the file being made, then its download, which also starts by itself once. The file is a job of the server: closing the
- * dialog does not stop it, and a page's file tells the person when it is ready.
+ * dialog does not stop it, and a page's file or a parity plan's tells the person when it is ready.
  *
  * `DocumentFileDialogHost` stands once in the Specs area and opens for `openFileDialog`.
  */
@@ -89,26 +89,28 @@ export function FileChoices({ target, format, include, module, disabled, onForma
           ))}
         </fieldset>
       )}
-      <fieldset disabled={disabled} className="flex flex-col gap-2 text-label-sm">
-        <legend className="mb-1 font-medium">{t('specs.docFiles.include.label')}</legend>
-        {parts.map((part) => (
-          <label key={part} className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              checked={include.has(part)}
-              onChange={(event) => onInclude(part, event.target.checked)}
-              aria-labelledby={`${id}-${part}`}
-              aria-describedby={`${id}-${part}-hint`}
-              className="mt-0.5 size-4 shrink-0 accent-accent-solid"
-              data-document-file-include={part}
-            />
-            <span className="flex min-w-0 flex-col">
-              <span id={`${id}-${part}`}>{t(PART_KEYS[part].label)}</span>
-              <span id={`${id}-${part}-hint`} className="text-foreground/70">{t(PART_KEYS[part].hint[format])}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      {parts.length > 0 && (
+        <fieldset disabled={disabled} className="flex flex-col gap-2 text-label-sm">
+          <legend className="mb-1 font-medium">{t('specs.docFiles.include.label')}</legend>
+          {parts.map((part) => (
+            <label key={part} className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={include.has(part)}
+                onChange={(event) => onInclude(part, event.target.checked)}
+                aria-labelledby={`${id}-${part}`}
+                aria-describedby={`${id}-${part}-hint`}
+                className="mt-0.5 size-4 shrink-0 accent-accent-solid"
+                data-document-file-include={part}
+              />
+              <span className="flex min-w-0 flex-col">
+                <span id={`${id}-${part}`}>{t(PART_KEYS[part].label)}</span>
+                <span id={`${id}-${part}-hint`} className="text-foreground/70">{t(PART_KEYS[part].hint[format])}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {parts.some((p) => NAMES.has(p) && include.has(p)) && <p className="text-label-sm text-foreground/70" data-document-file-names="">{t('specs.docFiles.names')}</p>}
     </>
   )
@@ -176,7 +178,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
       name="document-file"
       wide
       title={t('specs.docFiles.title')}
-      description={<p>{t('specs.docFiles.description')}</p>}
+      description={<p>{t(target.of === 'parity' ? 'specs.docFiles.descriptionParity' : target.of === 'cutover' ? 'specs.docFiles.descriptionCutover' : 'specs.docFiles.description')}</p>}
       busy={asking}
       onClose={onClose}
       onSubmit={(event) => {
@@ -203,7 +205,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
     >
       <FileChoices target={target} format={format} include={include} module={module} disabled={locked} onFormat={setFormat} onInclude={toggle} onModule={setModule} />
       <SpecsProblemNotice problem={refusal ?? problem} {...(refusal ? {} : { onRetry: retry })} />
-      {now && !problem && <FileProgress file={now} mayClose={target.of === 'page'} />}
+      {now && !problem && <FileProgress file={now} mayClose={target.of === 'page' || target.of === 'parity' || target.of === 'cutover'} />}
     </SettingsDialog>
   )
 }

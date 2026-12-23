@@ -59,12 +59,88 @@
   "billing_webhook_events": {
     "optional": true
   },
+  "change_request_decisions": {
+    "optional": true
+  },
+  "change_requests": {
+    "optional": true
+  },
+  "code_import_comparisons": {
+    "optional": true
+  },
+  "code_import_files": {
+    "optional": true
+  },
+  "code_import_objects": {
+    "optional": true
+  },
+  "code_import_versions": {
+    "optional": true
+  },
+  "code_imports": {
+    "optional": true
+  },
+  "config_table_rows": {
+    "optional": true
+  },
+  "config_table_versions": {
+    "optional": true
+  },
+  "config_tables": {
+    "optional": true
+  },
+  "contract_scope_marks": {
+    "optional": true
+  },
+  "control_follows": {
+    "optional": true
+  },
+  "control_proofs": {
+    "optional": true
+  },
+  "control_states": {
+    "optional": true
+  },
+  "cutover_entries": {
+    "optional": true
+  },
+  "cutover_plans": {
+    "optional": true
+  },
+  "cutover_runs": {
+    "optional": true
+  },
+  "cutover_steps": {
+    "optional": true
+  },
   "data_exports": {
     "optional": true
   },
   "deletion_requests": {
     "optional": true
-  },  "design_standard_checks": {
+  },
+  "demand_answers": {
+    "optional": true
+  },
+  "demand_list_members": {
+    "optional": true
+  },
+  "demand_list_projects": {
+    "optional": true
+  },
+  "demand_lists": {
+    "optional": true
+  },
+  "demand_requirements": {
+    "optional": true
+  },
+  "demand_sections": {
+    "optional": true
+  },
+  "demands": {
+    "optional": true
+  },
+  "design_standard_checks": {
     "optional": true
   },
   "design_standard_exceptions": {
@@ -82,7 +158,6 @@
   "design_standards": {
     "optional": true
   },
-
   "drift_checks": {
     "optional": true
   },
@@ -103,6 +178,51 @@
   "feature_flags": {
     "optional": true
   },
+  "feature_rule_prefixes": {
+    "optional": true
+  },
+  "feature_place_changes": {
+    "optional": true
+  },
+  "feature_place_states": {
+    "optional": true
+  },
+  "feature_code_commits": {
+    "optional": true
+  },
+  "feature_comparison_cells": {
+    "optional": true
+  },
+  "feature_comparison_features": {
+    "optional": true
+  },
+  "feature_comparison_rows": {
+    "optional": true
+  },
+  "feature_comparisons": {
+    "optional": true
+  },
+  "feature_look_pairs": {
+    "optional": true
+  },
+  "feature_looks": {
+    "optional": true
+  },
+  "feature_pair_refusals": {
+    "optional": true
+  },
+  "feature_vectors": {
+    "optional": true
+  },
+  "feature_recheck_items": {
+    "optional": true
+  },
+  "feature_rechecks": {
+    "optional": true
+  },
+  "feature_rules": {
+    "optional": true
+  },
   "feedback_attachments": {
     "optional": true
   },
@@ -110,9 +230,6 @@
     "optional": true
   },
   "feedback_forms": {
-    "optional": true
-  },
-  "feature_rules": {
     "optional": true
   },
   "feedback_items": {
@@ -136,6 +253,15 @@
   "feedback_themes": {
     "optional": true
   },
+  "figma_files": {
+    "optional": true
+  },
+  "figma_frame_versions": {
+    "optional": true
+  },
+  "figma_frames": {
+    "optional": true
+  },
   "file_transfers": {
     "optional": true
   },
@@ -151,6 +277,12 @@
     "optional": true
   },
   "git_token_credentials": {
+    "optional": true
+  },
+  "guest_invitations": {
+    "optional": true
+  },
+  "handover_things": {
     "optional": true
   },
   "idempotency_keys": {
@@ -176,13 +308,62 @@
   "knowledge_files": {
     "optional": true
   },
+  "knowledge_fingerprints": {
+    "optional": true
+  },
   "knowledge_folders": {
     "optional": true
   },
   "knowledge_links": {
     "optional": true
   },
+  "knowledge_list_readers": {
+    "optional": true
+  },
+  "knowledge_never_copied": {
+    "optional": true
+  },
+  "knowledge_pages": {
+    "optional": true
+  },
+  "knowledge_parts": {
+    "optional": true,
+    "counts": false
+  },
   "knowledge_picture_descriptions": {
+    "optional": true
+  },
+  "knowledge_principal_members": {
+    "optional": true
+  },
+  "knowledge_principals": {
+    "optional": true
+  },
+  "knowledge_reader_lists": {
+    "optional": true
+  },
+  "knowledge_removal_places": {
+    "optional": true
+  },
+  "knowledge_removals": {
+    "optional": true
+  },
+  "knowledge_similar_files": {
+    "optional": true
+  },
+  "knowledge_passages": {
+    "optional": true
+  },
+  "knowledge_chapters": {
+    "optional": true
+  },
+  "knowledge_reads": {
+    "optional": true
+  },
+  "knowledge_source_folders": {
+    "optional": true
+  },
+  "knowledge_source_nodes": {
     "optional": true
   },
   "knowledge_sources": {
@@ -192,6 +373,9 @@
     "optional": true
   },
   "knowledge_sync_runs": {
+    "optional": true
+  },
+  "knowledge_version_texts": {
     "optional": true
   },
   "knowledge_versions": {
@@ -210,6 +394,12 @@
     "optional": true
   },
   "library_skills": {
+    "optional": true
+  },
+  "measurement_imports": {
+    "optional": true
+  },
+  "measurement_series": {
     "optional": true
   },
   "memberships": {
@@ -241,6 +431,21 @@
   "objects": {
     "optional": true
   },
+  "open_point_code": {
+    "optional": true
+  },
+  "open_point_events": {
+    "optional": true
+  },
+  "open_point_links": {
+    "optional": true
+  },
+  "open_point_sides": {
+    "optional": true
+  },
+  "open_points": {
+    "optional": true
+  },
   "org_ai_connection_workspaces": {
     "optional": true
   },
@@ -259,6 +464,18 @@
   "org_git_settings": {
     "optional": true
   },
+  "org_guest_grants": {
+    "optional": true
+  },
+  "org_guest_reads": {
+    "optional": true
+  },
+  "org_guest_settings": {
+    "optional": true
+  },
+  "org_guests": {
+    "optional": true
+  },
   "org_identity_providers": {
     "optional": true
   },
@@ -274,13 +491,115 @@
   "org_word_templates": {
     "optional": true
   },
+  "organization_topics": {
+    "optional": true
+  },
   "organizations": {
     "optional": false
+  },
+  "parity_closing_checks": {
+    "optional": true
+  },
+  "parity_closing_dates": {
+    "optional": true
+  },
+  "parity_closing_points": {
+    "optional": true
+  },
+  "parity_closings": {
+    "optional": true
+  },
+  "parity_events": {
+    "optional": true
+  },
+  "parity_items": {
+    "optional": true
+  },
+  "parity_plans": {
+    "optional": true
+  },
+  "parity_proposals": {
+    "optional": true
+  },
+  "parity_records": {
+    "optional": true
+  },
+  "parity_run_groups": {
+    "optional": true
+  },
+  "parity_run_rows": {
+    "optional": true
+  },
+  "parity_run_rules": {
+    "optional": true
+  },
+  "parity_run_sums": {
+    "optional": true
+  },
+  "parity_runs": {
+    "optional": true
+  },
+  "parity_steps": {
+    "optional": true
+  },
+  "parity_targets": {
+    "optional": true
+  },
+  "person_deputies": {
+    "optional": true
   },
   "plans": {
     "optional": false
   },
   "platform_settings": {
+    "optional": true
+  },
+  "product_merge_features": {
+    "optional": true
+  },
+  "product_merge_rows": {
+    "optional": true
+  },
+  "product_merge_sides": {
+    "optional": true
+  },
+  "product_merges": {
+    "optional": true
+  },
+  "programme_projects": {
+    "optional": true
+  },
+  "programme_release_projects": {
+    "optional": true
+  },
+  "programme_releases": {
+    "optional": true
+  },
+  "programme_weeks": {
+    "optional": true
+  },
+  "project_places": {
+    "optional": true
+  },
+  "project_requests": {
+    "optional": true
+  },
+  "project_topic_checks": {
+    "optional": true
+  },
+  "project_topics": {
+    "optional": true
+  },
+  "publish_projects": {
+    "optional": true
+  },
+  "publish_targets": {
+    "optional": true
+  },
+  "published_pages": {
+    "optional": true
+  },
+  "quality_entries": {
     "optional": true
   },
   "quota_notices": {
@@ -290,10 +609,49 @@
     "optional": true,
     "counts": false
   },
+  "recovery_areas": {
+    "optional": true
+  },
+  "recovery_documents": {
+    "optional": true
+  },
+  "recovery_jobs": {
+    "optional": true
+  },
+  "recovery_runs": {
+    "optional": true
+  },
   "repositories": {
     "optional": true
   },
+  "repository_creations": {
+    "optional": true
+  },
+  "repository_templates": {
+    "optional": true
+  },
   "repository_trees": {
+    "optional": true
+  },
+  "requirement_needs": {
+    "optional": true
+  },
+  "requirement_scope": {
+    "optional": true
+  },
+  "requirement_source_code": {
+    "optional": true
+  },
+  "requirement_source_config_rows": {
+    "optional": true
+  },
+  "requirement_source_files": {
+    "optional": true
+  },
+  "requirement_source_frames": {
+    "optional": true
+  },
+  "requirement_source_measurements": {
     "optional": true
   },
   "requirement_sources": {
@@ -303,6 +661,12 @@
     "optional": true
   },
   "restricted_findings": {
+    "optional": true
+  },
+  "rule_check_answers": {
+    "optional": true
+  },
+  "rule_checks": {
     "optional": true
   },
   "runner_capacity": {
@@ -329,6 +693,9 @@
   "schema_migrations": {
     "optional": false
   },
+  "scope_plans": {
+    "optional": true
+  },
   "secrets": {
     "optional": true
   },
@@ -338,6 +705,9 @@
   },
   "signing_keys": {
     "optional": false
+  },
+  "source_questions": {
+    "optional": true
   },
   "source_sign_ins": {
     "optional": true
@@ -361,6 +731,12 @@
     "optional": true,
     "counts": false
   },
+  "spec_code_owner_files": {
+    "optional": true
+  },
+  "spec_code_owner_people": {
+    "optional": true
+  },
   "spec_comment_reads": {
     "optional": true
   },
@@ -374,6 +750,9 @@
     "optional": true
   },
   "spec_design_components": {
+    "optional": true
+  },
+  "spec_design_files": {
     "optional": true
   },
   "spec_doc_clients": {
@@ -418,16 +797,40 @@
   "spec_github_deliveries": {
     "optional": true
   },
+  "spec_impact_approvals": {
+    "optional": true
+  },
+  "spec_impact_marks": {
+    "optional": true
+  },
+  "spec_impact_reports": {
+    "optional": true
+  },
+  "spec_impact_repositories": {
+    "optional": true
+  },
   "spec_imports": {
     "optional": true
   },
   "spec_migration_rehearsals": {
     "optional": true
   },
+  "spec_overlaps": {
+    "optional": true
+  },
+  "spec_past_versions": {
+    "optional": true
+  },
   "spec_phase_approvals": {
     "optional": true
   },
   "spec_phase_reopens": {
+    "optional": true
+  },
+  "spec_project_area_features": {
+    "optional": true
+  },
+  "spec_project_area_members": {
     "optional": true
   },
   "spec_project_copies": {
@@ -443,6 +846,9 @@
     "optional": true
   },
   "spec_projects": {
+    "optional": true
+  },
+  "spec_publications": {
     "optional": true
   },
   "spec_release_approvals": {
@@ -463,6 +869,12 @@
   "spec_review_requests": {
     "optional": true
   },
+  "spec_rule_changes": {
+    "optional": true
+  },
+  "spec_rule_holds": {
+    "optional": true
+  },
   "spec_saved_views": {
     "optional": true
   },
@@ -473,9 +885,6 @@
     "optional": true
   },
   "spec_suggestions": {
-    "optional": true
-  },
-  "spec_rule_changes": {
     "optional": true
   },
   "spec_sync_states": {
@@ -567,6 +976,42 @@
     "optional": true
   },
   "theme_proposals": {
+    "optional": true
+  },
+  "tracker_comments": {
+    "optional": true
+  },
+  "tracker_files": {
+    "optional": true
+  },
+  "tracker_hints": {
+    "optional": true
+  },
+  "tracker_items": {
+    "optional": true
+  },
+  "tracker_links": {
+    "optional": true
+  },
+  "tracker_mappings": {
+    "optional": true
+  },
+  "tracker_people": {
+    "optional": true
+  },
+  "tracker_projects": {
+    "optional": true
+  },
+  "tracker_runs": {
+    "optional": true
+  },
+  "tracker_sync": {
+    "optional": true
+  },
+  "tracker_writers": {
+    "optional": true
+  },
+  "uncovered_code": {
     "optional": true
   },
   "urgent_fixes": {

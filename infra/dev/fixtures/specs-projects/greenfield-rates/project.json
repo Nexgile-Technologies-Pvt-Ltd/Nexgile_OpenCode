@@ -1,0 +1,6 @@
+{
+  "name": "Rate service",
+  "key": "RATE",
+  "description": "A made-up API that gives exchange rates to other companies' systems (SCP-12).",
+  "kind": "greenfield"
+}

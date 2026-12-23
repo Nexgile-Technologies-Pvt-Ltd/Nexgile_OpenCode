@@ -5,8 +5,10 @@
  *   dev-oidc          the development sign-in (a page that lists the seeded people, no password)
  *   platform-api      in watch mode, with objects kept in a folder and mail written to files by default
  *   the web app       Vite's dev server and the frames origin
- *   fake-documents    a made-up Microsoft and two made-up Confluences (`infra/dev/fake-documents.ts`), only with
- *                     `--local-db`: what comes from them never gets into staging's database
+ *   fake-documents    a made-up Microsoft, Confluences and Jiras (`infra/dev/fake-documents.ts`),
+ *   fake-azure-devops a made-up Azure DevOps (`infra/dev/fake-azure-devops.ts`), and
+ *   fake-bitbucket    a made-up Bitbucket Cloud (`infra/dev/fake-bitbucket.ts`), all three only with `--local-db`:
+ *                     what comes from them never gets into staging's database
  *
  * The database is staging's own, over the internet (`infra/dev/staging-db.env`; Aryan's decision of 2026-12-18,
  * docs/cloud/fly.md "The database's public address"): what a local API changes, it changes on staging. So this
@@ -303,8 +305,11 @@ export function stagingApiEnv(stack: Readonly<Record<string, string>>, staging: 
     env.PLATFORM_SMTP_URL_FILE = resolve(paths.repoRoot, smtpUrlFile)
     env.PLATFORM_EMAIL_FROM = 'notifications@nxgyle.ai'
   }
-  // The made-up document systems run with a database of the machine only: what is entered here goes to the real ones
+  // The made-up document systems, Azure DevOps and Bitbucket run with a database of the machine only: what is entered here goes to
+  // the real ones
   delete env.KNOWLEDGE_CONNECTIONS_FAKE_URL
+  delete env.AZURE_DEVOPS_FAKE_URL
+  delete env.BITBUCKET_FAKE_URL
   return {
     ...env,
     DATABASE_URL: staging.DATABASE_URL,
@@ -544,6 +549,8 @@ interface Endpoints {
   frames: number
   oidc: number
   documents: number
+  azureDevOps: number
+  bitbucket: number
 }
 
 function endpoints(env: Record<string, string>): Endpoints {
@@ -554,6 +561,8 @@ function endpoints(env: Record<string, string>): Endpoints {
     frames: port(env, 'NEXGILE_DEV_FRAMES_PORT'),
     oidc: port(env, 'NEXGILE_DEV_OIDC_PORT'),
     documents: port(env, 'NEXGILE_DEV_DOCUMENTS_PORT'),
+    azureDevOps: port(env, 'NEXGILE_DEV_AZURE_DEVOPS_PORT'),
+    bitbucket: port(env, 'NEXGILE_DEV_BITBUCKET_PORT'),
   }
 }
 
@@ -721,7 +730,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
       ['development sign-in', local(ep.oidc, '/.well-known/openid-configuration')],
       ['platform-api', local(ep.api, '/healthz')],
       ['web app', local(ep.web, '/')],
-      ...(recorded?.database === 'local' ? [['document systems', local(ep.documents, '/healthz')] as [string, string]] : []),
+      ...(recorded?.database === 'local' ? [['document systems', local(ep.documents, '/healthz')], ['Azure DevOps', local(ep.azureDevOps, '/healthz')], ['Bitbucket', local(ep.bitbucket, '/healthz')]] as Array<[string, string]> : []),
     ]
     let allUp = true
     for (const [name, url] of checks) {
@@ -808,7 +817,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     ['the web app', ep.web],
     ['the frames origin', ep.frames],
     ['the development sign-in', ep.oidc],
-    ...(parsed.localDb ? [['the made-up document systems', ep.documents] as const] : []),
+    ...(parsed.localDb ? [['the made-up document systems', ep.documents] as const, ['the made-up Azure DevOps', ep.azureDevOps] as const, ['the made-up Bitbucket', ep.bitbucket] as const] : []),
   ] as const) {
     if (!(await portFree(p))) {
       io.err(`local:dev: port ${p} (${name}) is in use on 127.0.0.1: stop what listens there (bun run local:dev stop, or bun run cloud:down)`)
@@ -907,7 +916,11 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   if (!(await waitFor(local(ep.oidc, '/.well-known/openid-configuration'), 30_000))) return fail(`the development sign-in did not answer (see ${join(paths.logsDir, 'local-oidc.log')})`)
   if (parsed.localDb) {
     start('documents', [BUN, '--watch', 'infra/dev/fake-documents.ts', '--port', String(ep.documents)], paths.repoRoot, {})
+    start('azure-devops', [BUN, '--watch', 'infra/dev/fake-azure-devops.ts', '--port', String(ep.azureDevOps)], paths.repoRoot, {})
+    start('bitbucket', [BUN, '--watch', 'infra/dev/fake-bitbucket.ts', '--port', String(ep.bitbucket)], paths.repoRoot, {})
     if (!(await waitFor(local(ep.documents, '/healthz'), 30_000))) return fail(`the made-up document systems did not answer (see ${join(paths.logsDir, 'local-documents.log')})`)
+    if (!(await waitFor(local(ep.azureDevOps, '/healthz'), 30_000))) return fail(`the made-up Azure DevOps did not answer (see ${join(paths.logsDir, 'local-azure-devops.log')})`)
+    if (!(await waitFor(local(ep.bitbucket, '/healthz'), 30_000))) return fail(`the made-up Bitbucket did not answer (see ${join(paths.logsDir, 'local-bitbucket.log')})`)
   }
   start('api', apiWatchCommand(BUN, paths.repoRoot), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
   if (!(await waitFor(local(ep.api, '/healthz'), 90_000))) return fail(`platform-api did not answer (see ${join(paths.logsDir, 'local-api.log')})`)
@@ -935,7 +948,11 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   io.out(`Web app              http://localhost:${ep.web}   (sign in: "Continue with your Nexgile account", then pick a person)`)
   io.out(`platform-api         ${local(ep.api)}   (the web app proxies /api to it)`)
   io.out(`Development sign-in  ${local(ep.oidc)}`)
-  if (parsed.localDb) io.out(`Document systems     ${local(ep.documents, '/_dev')}   (made up: what to enter to connect them)`)
+  if (parsed.localDb) {
+    io.out(`Document systems     ${local(ep.documents, '/_dev')}   (made up: what to enter to connect them)`)
+    io.out(`Azure DevOps         ${local(ep.azureDevOps, '/_dev')}   (made up: what to enter to connect it)`)
+    io.out(`Bitbucket            ${local(ep.bitbucket, '/_dev')}   (made up: what to enter to connect it)`)
+  }
   io.out(`Database             ${databaseLine}`)
   const mailLine = apiEnv.PLATFORM_EMAIL_PROVIDER === 'smtp'
     ? `SMTP from ${apiEnv.PLATFORM_EMAIL_FROM}`

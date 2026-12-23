@@ -8,7 +8,7 @@
  *
  * A save replaces the state whole and keeps who started the run and when; the last save wins. The state is
  * the workflow's own `WORKFLOW_STATE_SCHEMAS` entry (`@nexgile/platform-client/schemas/specs-workflows`; checked
- * before it is stored, at most 16 KB):
+ * before it is stored, at most 48 KB):
  * names a person or the agent chose and step names, never a document's text. Nothing is written in the activity or the audit log: the run
  * changes no document, and every document change of the workflow is a suggestion or a proposal with its own record.
  *
@@ -66,14 +66,27 @@ export async function readWorkflowRun(tx: OrgTx, projectId: string, workflow: Sp
   return rows[0] ? runOf(workflow, rows[0]) : null
 }
 
-/** Saves `state` as the project's run of `workflow` (the first save starts it), and answers the run. */
-export async function saveWorkflowRun(tx: OrgTx, projectId: string, workflow: SpecAgentWorkflow, state: WorkflowState, userId: string): Promise<SpecAgentWorkflowRun> {
+/**
+ * Saves `state` as the project's run of `workflow` (the first save starts it), and answers the run. `messageId` is the
+ * answer of a chat that saves it: RPO-13: the one that saves the step `done` is the run's last, which shows the offer to
+ * keep its documents in step with the code (automations/code-drift-offer.ts); any other step forgets it.
+ */
+export async function saveWorkflowRun(
+  tx: OrgTx,
+  projectId: string,
+  workflow: SpecAgentWorkflow,
+  state: WorkflowState,
+  userId: string,
+  messageId: string | null = null,
+): Promise<SpecAgentWorkflowRun> {
   // the workflow's own state (BRN-1.1: Get started's and Reverse engineering's differ)
   const checked = WORKFLOW_STATE_SCHEMAS[workflow].parse(state)
+  const ended = checked.step === 'done' ? messageId : null
   await tx.named('specs.workflow_runs.save')`
-    insert into spec_workflow_runs (org_id, project_id, workflow, state, started_by, updated_by)
-    values (${tx.orgId}, ${projectId}, ${workflow}, ${JSON.stringify(checked)}::text::jsonb, ${userId}, ${userId})
-    on conflict (org_id, project_id, workflow) do update set state = excluded.state, updated_by = excluded.updated_by, updated_at = now()`
+    insert into spec_workflow_runs (org_id, project_id, workflow, state, started_by, updated_by, ended_message_id)
+    values (${tx.orgId}, ${projectId}, ${workflow}, ${JSON.stringify(checked)}::text::jsonb, ${userId}, ${userId}, ${ended}::uuid)
+    on conflict (org_id, project_id, workflow) do update
+      set state = excluded.state, updated_by = excluded.updated_by, updated_at = now(), ended_message_id = excluded.ended_message_id`
   const run = await readWorkflowRun(tx, projectId, workflow)
   if (!run) throw new Error('saveWorkflowRun: the run was not found after its save')
   return run

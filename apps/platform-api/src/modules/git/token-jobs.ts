@@ -1,15 +1,15 @@
 /**
- * The jobs of GitLab and generic connections (PLT-06 step 6):
+ * The jobs of GitLab, generic, Azure DevOps and Bitbucket connections (PLT-06 step 6):
  *
- * - `git.tokens.sync` (payload `{ installation_id }`): lists a connection's repositories again (GitLab) or re-reads
- *   each one (generic); queued by `repositories.sync` (at most once per 5 minutes per connection) and by
+ * - `git.tokens.sync` (payload `{ installation_id }`): lists a connection's repositories again (GitLab, Azure DevOps,
+ *   Bitbucket) or re-reads each one (generic); queued by `repositories.sync` (at most once per 5 minutes per connection) and by
  * - `git.tokens.sync_all`, every 6 hours: one `git.tokens.sync` per attached connection.
  *
  * Repositories that are no longer listed are marked removed and PLT-05's "repositories removed" hook runs for them.
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
-import { syncConnection, type GitTokenDeps } from './connections.ts'
+import { syncConnection, TOKEN_PROVIDERS, type GitTokenDeps } from './connections.ts'
 import { allAttachedInstallations } from './github/store.ts'
 import { REPOSITORIES_REMOVED_JOB, SYNC_ALL_EVERY_SECONDS } from './github/sync.ts'
 
@@ -48,7 +48,7 @@ export function registerTokenJobs(registry: JobRegistry, deps: () => GitTokenDep
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const slot = String(Math.floor(ctx.now().getTime() / 1000 / SYNC_ALL_EVERY_SECONDS))
-        for (const { orgId, id } of await allAttachedInstallations(ctx.db, ['gitlab', 'generic'])) await enqueueTokenSync(ctx.queue, null, id, `schedule:${slot}`, orgId)
+        for (const { orgId, id } of await allAttachedInstallations(ctx.db, TOKEN_PROVIDERS)) await enqueueTokenSync(ctx.queue, null, id, `schedule:${slot}`, orgId)
       },
     })
   }

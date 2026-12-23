@@ -1,7 +1,7 @@
 /**
  * Object classes (PLT-17 step 4): what each consumer stores, in which bucket, with which limits and lifetime, and who
  * may read it. One registry; each consumer adds its class in its own change with the values its issue gives (SAG-02
- * `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, WEB-14
+ * `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`, DSI-5 `figma_picture`, WEB-14
  * `workspace_upload` and `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
  * entry (a `canRead`, the size limit of browser uploads, the bucket, the content types).
  *
@@ -24,6 +24,8 @@ import { KNOWLEDGE_OBJECT_CLASS } from '../../knowledge/object-class.ts'
 import { FEEDBACK_ATTACHMENT_OBJECT_CLASS } from '../../feedback/object-class.ts'
 import { SKILL_BUNDLE_OBJECT_CLASS } from '../../skills-library/object-class.ts'
 import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attachment-class.ts'
+import { CODE_IMPORT_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
+import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
 
 export const MiB = 1024 * 1024
@@ -54,6 +56,8 @@ export const OBJECT_CLASS_NAMES = [
   'agent_chat_attachment',
   'spec_document_file',
   'word_template',
+  'code_import_upload',
+  'figma_picture',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
@@ -92,8 +96,12 @@ export interface ObjectClassSpec {
   /** The issue that owns the class, for docs: a platform plan ID (`OPS-07`) or a Specs plan one (`AGT-4.2`). */
   owner: string
   maxBytes: number
+  /** The most bytes of a file of this type for the organisation now, where it is not `maxBytes` (DRD-12: large PDFs). */
+  limitOf?(orgId: string, mediaType: string): number
   /** Media types without parameters, lower case; checked when the upload is signed and again by `storage.verify`. */
   contentTypes: readonly string[] | 'any'
+  /** Types of the list that this service cannot take for the organisation now (DRD-11: old Office files where LibreOffice is missing): 415, `details.reason: 'cannot_read_here'`. */
+  refuses?(orgId: string, mediaType: string): Promise<boolean>
   /** `both`: a browser through `createUpload` and the server through `putFromServer` (SAG-02's files and notes). */
   uploadedBy: 'browser' | 'server' | 'both'
   /** Days from creation until `storage.sweep` deletes it; null: until deleted. */
@@ -247,6 +255,12 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // the cleaned Word template of an organisation, read by the file maker only.
   spec_document_file: SPEC_DOCUMENT_FILE_OBJECT_CLASS,
   word_template: WORD_TEMPLATE_OBJECT_CLASS,
+  // DBR-1.2: the export of a database, read once by the import's job and deleted then; nobody downloads it
+  // (src/specs/code-imports/object-class.ts).
+  code_import_upload: CODE_IMPORT_UPLOAD_OBJECT_CLASS,
+  // DSI-5: the picture of a frame in Figma that a requirement shows, stored by the job that reads it and shown to who has
+  // a role on the project (src/specs/frames/object-class.ts); kept as long as the version of the frame.
+  figma_picture: FIGMA_PICTURE_OBJECT_CLASS,
 }
 
 export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>

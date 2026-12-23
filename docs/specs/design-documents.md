@@ -263,26 +263,30 @@ GitLab. The service reads the branch's file list (once per repository and commit
 - **`ok`**: the file or folder is on the branch, and a line anchor is within the file's lines.
 - **`missing`**: it is not ("Not on main at `<commit>`"), the anchor is past the file's last line, or an anchor points
   at a folder.
-- **`unchecked`**: not checked yet; the file list stopped early (over 100,000 entries) and does not list it; the
-  anchor is on a file over 1 MB (its lines are not counted); the link is past the 500th; or it names a repository that
-  is not connected to this project.
+- **`unchecked`**: not checked yet; the file list stopped early (over 300,000 files and folders) and does not list it; the
+  anchor is on a file over 4 MB, or on one that is no text (its lines are not counted); the link is past the 500th; it names a repository that
+  is not connected to this project; or it points into a submodule that is not read ([below](#links-into-submodules)).
 - **`outside_repo`**: set when the link is stored, and never sent to the Git host. Outside links are never opened.
 
 A line anchor reads the file once to count its lines; the file's text is never stored, logged or returned.
 
-**The list of files.** GitHub gives a branch's whole list in one call; it is kept 10 minutes. GitLab gives 100 entries a
+**The list of files.** GitHub gives a branch's whole list in one call; it is kept 10 minutes. It cuts a list at 100,000
+files and folders or 7 MB, so the list of a larger repository is read folder by folder (RPO-6), some 20 calls for 90,000
+files, and kept in the database like GitLab's; after a push only the folders that changed are read again. GitLab gives 100 entries a
 call, so a list is read once and kept in the database (RPO-2.1): the first 2,000 entries at once, the rest of a larger
 repository in the background, which takes about a second for every 100 files. Until the list is complete the document and
 the code coverage say that it is being read, links keep their last status, and the links are checked as soon as it is
 there. After a push, GitLab's comparison of the two commits says which files changed, so the next list takes one call;
 when GitLab cuts a comparison short (more than 3,000 files on GitLab.com, 1,000 by default elsewhere), the whole list is
-read again. A rate limit, a restart or a new release goes on where the reading stopped.
+read again. A rate limit, a restart or a new release goes on where the reading stopped. Azure DevOps gives the whole list with
+sizes in one call, up to 24 MB of it (about 60,000 files); a larger one is read folder by folder, as GitHub's cut lists are (RPO-3.2).
 
 **When.** A change to a document whose links changed and hold a code link queues a check for the end of that minute,
 so a document is checked at most once a minute. A push to the default branch of a connected repository checks again,
 right away, every document of each project connected to it whose code links point into that repository, so a file
 added, moved or deleted on the branch shows in the statuses without an edit; a push to another branch, a tag or a
-deleted branch changes nothing, and the same push delivered twice is checked once. **Check again** (`POST …/documents/:documentId/links/check`, anyone who
+deleted branch changes nothing, and the same push delivered twice is checked once. A push to a GitLab repository without a
+webhook is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)). **Check again** (`POST …/documents/:documentId/links/check`, anyone who
 can read the document, Viewers included) queues one now and answers 202 with the last check; asking again within the
 minute queues nothing more. The links route gives each link's commit and time, and the document's last check: its
 commit, when it ran, an error when the last try failed, and when the next queued check runs (`nextCheckAt`), so an
@@ -326,18 +330,66 @@ A document whose suggestions of an earlier press wait for a review gets no secon
 suggestions in one press (press again for the rest), and a repository that cannot be read is named.
 
 **When the Git host fails.** The links keep their last status and the check records why: `github_unavailable`, or
-`host_unavailable` for GitLab (an error or timeout: tried again with backoff, 5 attempts), `rate_limited` (tried again
-when the host takes calls again), `installation_suspended` or `installation_removed` (the GitHub App was suspended or
-removed: no retry, nothing sent to GitHub), `access_refused` (GitLab refuses the connection's token, or it has expired)
-or `missing_scope` (the token has neither `read_api` nor `api`), `repository_removed` (the repository or its default
-branch is gone), `reading_files` (see above), `not_supported` (a repository that is neither on GitHub nor on GitLab), or
-`no_repository` (the project has none connected). A document's links into several repositories are checked one repository after another: one that cannot be
+`host_unavailable` for GitLab and Azure DevOps (an error or timeout: tried again with backoff, 5 attempts), `rate_limited` (tried
+again when the host takes calls again), `installation_suspended` or `installation_removed` (the GitHub App was suspended or
+removed: no retry, nothing sent to GitHub), `access_refused` (GitLab or Azure DevOps refuses the connection's credential, or it
+has expired) or `missing_scope` (GitLab's token has neither `read_api` nor `api`, or the application lacks **Read** in Azure
+DevOps), `repository_removed` (the repository or its default branch is gone), `reading_files` (see above), `not_supported` (a
+repository on a host that is not read, such as a generic Git server), or `no_repository` (the project has none connected). A document's links into several repositories are checked one repository after another: one that cannot be
 read is recorded beside the others' results, and they are checked all the same. The runbook is [specs-link-checks.md](../runbooks/specs-link-checks.md).
 
 **Turned off.** While the `specs.repo_sync` kill switch is off for the organisation, Check again and the path search
 answer 403 `feature_disabled`, a push queues no checks, a queued check does nothing, the links keep their last status, and the links route says
 `paused`. The switch `specs.gitlab_code` does the same for GitLab repositories alone
-([kill switches](../runbooks/kill-switches.md#specsgitlab_code)).
+([kill switches](../runbooks/kill-switches.md#specsgitlab_code)), and `cloud.azure_devops` for those on Azure DevOps.
+
+### Links into submodules
+
+A path such as `libs/core/src/order.ts` can be in a submodule: a folder that holds a commit of another repository (RPO-11).
+The check reads `.gitmodules` at the branch's head and looks the rest of the path up in that repository, at the pinned commit,
+when the project is connected to it.
+
+- **Connected**: the link is `ok` or `missing` as every other, with its line anchor. It counts for the repository that the file is in:
+  in the code coverage, in what a pull request there leaves uncovered, in the evidence of a rule, and when somebody asks
+  which documents link a file. The document keeps the link as it was written.
+- **Not connected**, on another host, more than three levels down or not readable: `unchecked`. Nobody can say from here
+  whether the file is there. Nothing is asked of a repository that the project is not connected to.
+- **The folder itself** (`libs/core`) is `ok` either way, because the branch has it; when it is connected, the link covers the whole
+  repository.
+
+Connecting the repository checks these links again, as a push to the repository that has the submodule does: the push may
+pin another commit. When a linked file moves inside the submodule's repository, nothing is suggested here.
+
+### A document about a release
+
+A document can describe the code of one of the project's [releases](releases.md) in the place of today's (RPO-10), such as the
+notes of version 5 while version 6 is being built. Whoever may edit the document chooses it in the **Links** tab, under **Code
+this document is about**: every release of the project that names a branch, tag or commit of a repository is offered
+(`PUT /api/v1/orgs/:orgId/documents/:documentId/release` `{ releaseId }`, null for the code as it is now). It is for a project's
+own product, steering, system design and feature documents. A spec's documents describe what is being
+built and cannot have one (409 `not_project_document`).
+
+- **The links are checked at the release's commit**: the newest one of its branch, or the one its tag or commit names. A file that
+  the default branch moved since is still found, and one that came later is not ("Not in Release 5 at `<commit>`"). A submodule
+  is read at the commit the release has pinned.
+- **A push to the default branch changes nothing for it.** No check is queued, no suggestion or comment says that a file moved, and
+  the lists of documents to update after a change leave it out. A push to the release's branch, or a new place of its tag, checks it again. So does a change of what a
+  planned release names.
+- **The branch or tag is gone, or the release was deleted**: each link says **Release not found** in the place of its last status.
+  The document is read and edited as before, and what was found last stays stored (`release_not_found`). When the branch is there again, the
+  next check finds the links.
+- **A repository the release does not name** is said by name (`release_without_code`); the links into the others are checked all
+  the same.
+- **Coverage** counts it for its release only ([below](#code-coverage)).
+- **The evidence of its rules** ([rule-evidence.md](rule-evidence.md)) stays at the lines it was found in: a push to the default
+  branch changes nothing in it, and [What changed?](feature-rechecks.md) leaves the feature out. Evidence that names no commit is
+  looked for in the release's code. A feature that is about the code of today again is followed from where it stood.
+- **Lists of files.** Of GitHub's repositories with more than 100,000 files and folders the list of a release's commit is cut, so a
+  link that it does not have stays `unchecked`. On GitLab and Azure DevOps only the folders of the links are asked for.
+
+A release that is set, changed or taken away is in the activity and the audit log (`specs.document.release_changed`). Kill switch:
+`specs.code_releases` ([kill switches](../runbooks/kill-switches.md#specscode_releases)); while it is off nothing is asked of the
+Git host for these documents, and what was found stays.
 
 ## Checking against the company's standards
 
@@ -386,7 +438,7 @@ shows it, and the agent reads the same answer with the MCP tool [`get_code_cover
 reverse engineering run can leave out what is covered and name what is not.
 
 - **The files counted** are, for each connected repository, the files the [code index](../cloud/code-index.md) takes at
-  its default branch head: text files of a known kind, at most 512 KB, outside dependency, VCS and generated folders
+  its default branch head: text files of a known kind, at most 4 MB of source code and 512 KB of anything else, outside dependency, VCS and generated folders
   (`node_modules`, `.git`, `.nexgile` …), without lock files, and without the copied libraries and generated files
   someone committed ([which files are the repository's own code](../cloud/code-index.md#which-files-are-the-repositorys-own-code)).
   The index's own list is kept by each workspace, so the same rules are applied to the branch's file list, the one the
@@ -400,11 +452,21 @@ reverse engineering run can leave out what is covered and name what is not.
   reads no file's text: a file that only its first lines or its bytes rule out is left out once a cloud workspace of the
   repository has indexed it and its runner has said so. `manyUnknown` is true when
   more than 5 % of the repository's files are of an unknown type: the share then says less than it seems.
+  Files that count but that the search reads as plain text only, because they are damaged (CIX-8, CIX-10), are in `leftOut.asText` by
+  their type.
   `GET …/code-coverage/left-out?repositoryId=&reason=&label=` names the files of one row, the first 200 by path, to
   whoever can view the project; it answers 403 `feature_disabled` while `specs.repo_sync` is off.
+- **Submodules** (RPO-11) are other repositories, so their files count there and not here. Each repository of the answer that has some
+  names them as `submodules`: the folder, the repository and whether it is read, else why not
+  ([the states](../cloud/code-index.md#submodules)). The panel lists the ones that are not read, with **Connect** for an
+  Admin of the project beside each one that is only not connected. A file kept in Git LFS is under `too_large`, with the label `Git LFS`.
 - **What the project decides** (CIX-5). An Admin counts a folder the rules leave out, or leaves another one out, in
   the project's settings ([Folders that are not counted](repository.md#folders-that-are-not-counted)); the next read of
   the coverage has it.
+- **Of a release** (RPO-10). `?release=<id>`, or **Code to count** in the panel, counts the documents
+  [about that release](#a-document-about-a-release) against the files at the commit it names in each repository. The answer then has `release`, and for
+  each repository what the release names there. Without it, these documents are not counted. On GitLab at most 100 calls read a
+  release's list (10,000 files); a larger one says that only a part was listed. The agent's tool counts today's code only.
 - **When a figure changes.** A repository that was connected before copied libraries and generated files were left out
   has a smaller number of files now. The panel says so once, "3 folders are no longer counted: …", with the address of
   the setting. **Got it** (Admins) or a choice in the setting puts the note away for everyone. The answer has it as
@@ -417,11 +479,11 @@ reverse engineering run can leave out what is covered and name what is not.
   most 500 rows a repository (the top-level folders first). **Not covered** names each top-level folder with no covered
   file, and each second-level folder with none inside a top-level folder that has some, at most 200.
 - **When it cannot count.** While the `specs.repo_sync` kill switch is off for the organisation, coverage is paused
-  (nothing is read from a Git host). A repository that cannot be read says why (GitHub or GitLab not answering, its rate
-  limit, the App suspended or uninstalled, a token GitLab refuses or one without `read_api`, the repository or branch
+  (nothing is read from a Git host). A repository that cannot be read says why (its host not answering, its rate
+  limit, the App suspended or uninstalled, a credential that is refused or may not read, the repository or branch
   gone, its list of files still being read for the first time) beside the others, which are still counted; a
-  repository that is neither on GitHub nor on GitLab is not counted. A project without a repository has nothing to cover.
-- **On GitLab** the list of files does not tell how large a file is, so a file over 512 KB counts, and **Show files**
+  repository on a host that is not read, such as a generic Git server, is not counted. A project without a repository has nothing to cover.
+- **On GitLab** the list of files does not tell how large a file is, so a file over the size limit counts until a workspace has indexed the repository, and **Show files**
   gives no sizes.
 - The branch head is asked at most every 30 seconds and its file list is kept, so a push shows within a
   minute (while GitLab's list of a new commit is read, the figure is of the commit before, which it names); a new link shows as soon as its document is saved. 30 reads a minute per person, for each of the two routes.
@@ -435,6 +497,11 @@ missing or not checked yet, when they were last checked, and Show links (its lin
 design document** asks for the scope (which picks the template; each category is offered as one), a name, a title,
 the repository (when one is connected) and the export path (the default is shown). A document opens at
 `…/design/<name>`, in the same editor as specs.
+
+**Documents and code in step.** While design documents link code and no automation compares the pushes with them, a line
+above the documents says so to the people who may change that (Editors and up): **Turn on** shows what **Detect code
+drift** does and costs, then turns it on; **Not now** hides the line for the project for 60 days
+([drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)).
 
 **Diagrams.** A ```` ```mermaid ```` fence is drawn beside its source as it is typed (300 ms after the last key),
 and under it on narrow screens. Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
@@ -469,7 +536,15 @@ and share) and the folders nothing covers, by name. What is not counted stands u
 then a line for each reason and extension or folder ("300 .xyz (unknown type)", "100 in node_modules (downloaded
 libraries)"), the six largest until you press **Show more reasons**, each with **Show files**, which names the first 200.
 When many files are of a type the search cannot read, a note beside the share says so. A repository with nothing the
-search can read says "0 files counted, 40 of unknown type.", not a percentage. **Refresh** reads it again; the page reads it when it opens.
+search can read says "0 files counted, 40 of unknown type.", not a percentage. All files of a large repository are
+counted, also those the code search has no room for (RPO-6): then the panel says "The code search has 42,000 of 90,000
+files, chosen by area:" with the folders that come first, and links an Admin to
+[the setting](repository.md#folders-to-index-first). **Refresh** reads it again; the page reads it when it opens.
+
+**New code.** Between the documents and the components, **New code** lists by folder what came to the repositories and no
+document links, with **Write its document**, **Link to a document** and **Leave out** (RPO-8): see
+[new-code.md](new-code.md). What changed in code that is linked already is **What changed?** on the Features page:
+[feature-rechecks.md](feature-rechecks.md).
 
 **Link to code with agent.** In the toolbar of a spec's design, a system design document and a feature document, for
 a person of the project who may suggest changes to it (Commenter and up; not on a document only shared with them),

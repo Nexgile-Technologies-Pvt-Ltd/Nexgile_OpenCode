@@ -44,6 +44,11 @@ describe('modes by role', () => {
     expect(editingWithheldBecause(facts('editor', { readOnlyReason: 'locked', canWrite: false }))).toBe('locked')
   })
 
+  test('the record of a switch-over is only viewed: nobody could take a suggestion in (RPL-5)', () => {
+    expect(availableModes(facts('owner', { locked: true, record: true, suggestReady: true })).map(o => o.mode)).toEqual(['viewing'])
+    expect(nextMode('suggesting', facts('owner', { locked: true, record: true, suggestReady: true }), 'suggesting')).toBe('viewing')
+  })
+
   test('the kill switch and a rights change take Editing away whatever the role', () => {
     expect(usableModes(facts('owner', { featureOff: true }))).toEqual(['viewing'])
     expect(availableModes(facts('owner', { featureOff: true })).map(o => o.mode)).toEqual(['suggesting', 'viewing'])

@@ -47,6 +47,7 @@ export const NODE_USE: Record<NodeName, 'root' | 'block' | 'part' | 'inline' | '
   [N.specTableHeader]: 'part',
   [N.specTableCell]: 'part',
   [N.rawBlock]: 'block',
+  [N.specSource]: 'block',
   [N.frontMatter]: 'left_out',
   [N.link]: 'mark',
   [N.bold]: 'mark',
@@ -223,6 +224,9 @@ class TreeReader {
         }
       case N.specEmbed:
         return { type: 'embed', place: this.places++, href: textAttr(node, 'href'), label: textAttr(node, 'label'), ...change }
+      case N.specSource:
+        // the whole of an API contract (DSI-1), as one block of code
+        return { type: 'code', place: this.places++, language: null, text: plainTextOf(node), ...change }
       case N.rawBlock:
         return { type: 'raw', place: this.places++, text: plainTextOf(node), ...change }
       case N.frontMatter:
@@ -371,6 +375,50 @@ export function placeOfPosition(blocks: readonly PlacedTextBlock[], position: nu
     else return { place, offset: Math.min(node.content.size, Math.max(0, position - pos - 1)) }
   }
   return null
+}
+
+/** Stands for a picture in `PlacedText.text`. */
+export const PICTURE_CHARACTER = '￼'
+
+/** A text block without what open suggestions insert: the text a file made from the document has (`acceptedTree`). */
+export interface PlacedText {
+  /** A line break is one character, and so is a picture (`PICTURE_CHARACTER`). */
+  text: string
+  /** The position before each character of `text`, and the one after the last. */
+  positions: number[]
+  /** `placeFingerprint` of the block, as the file carries it. */
+  fingerprint: string
+  /** Whether positions name its characters: a prototype or a line of settings is one piece. */
+  textual: boolean
+  /** Whether a suggestion can stand in its text (in code it cannot). */
+  suggestions: boolean
+  /** Whether it stands in the document itself, not in a list, a table or a quote. */
+  topLevel: boolean
+}
+
+/** The document's text blocks as a file made from it has them, by their place. */
+export function placedTexts(doc: ProseMirrorNode): PlacedText[] {
+  const { marks } = doc.type.schema
+  return textBlocks(doc).map(({ node, pos }): PlacedText => {
+    const topLevel = doc.resolve(pos).depth === 0
+    if (!node.isTextblock) {
+      const text = node.type.name === N.specMetaLine ? `${node.attrs.key}: ${node.attrs.value}` : node.type.name === N.specEmbed ? String(node.attrs.label ?? '') : ''
+      return { text, positions: [pos], fingerprint: placeFingerprint(text), textual: false, suggestions: false, topLevel }
+    }
+    let text = ''
+    let words = ''
+    const positions: number[] = []
+    node.forEach((child, offset) => {
+      if (child.marks.some((mark) => mark.type.name === N.suggestionInsert)) return
+      const own = child.isText ? (child.text ?? '') : child.type.name === N.hardBreak ? '\n' : PICTURE_CHARACTER
+      text += own
+      words += own === PICTURE_CHARACTER && !child.isText ? String(child.attrs.alt ?? '') : own
+      for (let i = 0; i < own.length; i++) positions.push(pos + 1 + offset + i)
+    })
+    positions.push(pos + 1 + node.content.size)
+    const suggestions = [N.suggestionInsert, N.suggestionDelete].every((name) => node.type.allowsMarkType(marks[name]!))
+    return { text, positions, fingerprint: placeFingerprint(words), textual: true, suggestions, topLevel }
+  })
 }
 
 /** A few letters and digits that say whether a block's text is still the same (white space aside). */

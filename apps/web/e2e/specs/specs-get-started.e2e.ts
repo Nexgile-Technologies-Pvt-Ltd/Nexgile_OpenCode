@@ -762,7 +762,24 @@ test.describe('Get started for a product partly built, partly new', () => {
     await expect(areaRow(ana, 'replaced', 'Cart and checkout')).toHaveCount(0)
     expect((await folders()).map(d => d.name).sort()).toEqual([...SHOP_AREAS.map(a => a.document), 'product-search'].sort())
 
-    // 9. guided workflows off: the block goes
+    // 9. its old features listed: the button leads to the parity plans (RPL-1), and a plan of the area ends the step
+    const accounts = (await folders()).find(d => d.name === 'accounts')!
+    const signIn = await client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId }, body: { kind: 'feature', name: 'sign-in', title: 'Sign in' } })
+    await client.call('specs.features.move', { params: { orgId: team.orgId, documentId: signIn.id }, body: { parentId: accounts.id } })
+    const compare = areaRow(ana, 'replaced', 'Accounts').locator('[data-area-start]')
+    await expect(compare).toHaveText(en('specs.project.areas.listedAction'), { timeout: 60_000 })
+    await expectNoSeriousViolations(ana)
+    await compare.focus()
+    await ana.keyboard.press('Enter')
+    await expect(ana).toHaveURL(/\/specs\/SHP\/parity$/)
+    await expect(ana.locator('[data-parity-none]')).toBeVisible()
+    await ana.goBack()
+    await expect(compare).toBeVisible({ timeout: 60_000 })
+    await client.call('specs.parity.create', { params: { orgId: team.orgId, projectId }, body: { name: 'Accounts', old: { projectId, folderId: accounts.id }, new: { folderId: (await folders()).find(d => d.name === 'loyalty-points')!.id } } })
+    await expect(areaRow(ana, 'replaced', 'Accounts')).toHaveCount(0, { timeout: 60_000 })
+    await expect(areasBlock(ana).locator('[data-area-row]')).toHaveCount(1)
+
+    // 10. guided workflows off: the block goes
     team.people[ANA]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/workflows\/get_started$/)
     await setFlag('specs.agent_workflows', '--deny-org', team.orgSlug)
     try {

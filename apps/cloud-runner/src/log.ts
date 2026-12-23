@@ -65,7 +65,12 @@ export type RunnerLogEvent =
   | 'git.credential_socket'
   | 'git.host_tokens'
   | 'gitlab.request'
+  | 'azure_devops.request'
   | 'github.checkout'
+  | 'github.submodule'
+  | 'github.large_file'
+  | 'github.reading'
+  | 'github.release'
   | 'github.git_home_config'
   | 'github.workspace'
   | 'code_index.refresh'
@@ -75,6 +80,8 @@ export type RunnerLogEvent =
   | 'code_graph.unavailable'
   | 'code_graph.build'
   | 'code_graph.reader'
+  // The history of lines (code-history.ts): how it ended, seconds, commits and kilobytes, never a name or a text
+  | 'code_history.answer'
   // Repository trust (trust/service.ts, RUN-05): never a file's content, only names and counts
   | 'trust.changed'
   | 'trust.files_changed'

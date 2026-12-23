@@ -40,7 +40,7 @@ An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or
   itself; one that crashed leaves them to the PLT-02 job `agent_chat.watchdog`, two minutes after their timeout.
 - `cost_limit`: one answer reached `SPECS_AGENT_CHAT_MAX_COST_USD` (0.50 USD); `timeout`: it ran past
   `SPECS_AGENT_CHAT_TIMEOUT_MS` (3 minutes). These two are counted as their own outcomes, not as failures. An answer
-  that runs a workflow skill (Get started, Reverse engineering) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD` (5 USD)
+  that runs a workflow skill (Get started, Reverse engineering) or Demand list (SCP-1) or Parity (RPL-1) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD` (5 USD)
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` (15 minutes) instead (BRN-1.1): the log line
   `specs.agent_chat.turn_started` has `max_cost_usd` and `workflow_caps` (the workflow, `none`, or `daily_cost` when
   the day's agent cost had no room for the workflow's cap, so the answer had the turn's own). The workflow's saved
@@ -53,6 +53,10 @@ An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or
   agent tokens. The agent still answers, from the project's documents included with the question (no knowledge files,
   no code), and the answer says so ("The Specs tools were not reachable for this answer"). People get answers with
   fewer citations.
+
+An answer that works on an area of a long recovery run ([../specs/recovery-runs.md](../specs/recovery-runs.md)) is an answer of this
+kind too, without a person who waits: it counts in the same metrics, and its area is tried again. Turn off
+[`specs.recovery_runs`](kill-switches.md#specsrecovery_runs) when only those fail.
 
 Refusals before a turn starts are not outages: 409 `turn_in_progress` (one answer streams per chat; AGT-9's Queue and
 Steer send with a `delivery` instead), 422 `limit_reached` with `queued_messages` (3 messages already wait), 409

@@ -15,7 +15,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { Histogram } from '../../observability/metrics.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
-import { indexDocument, indexSpec, indexTestCase, indexThread, indexWorkItem, wrote, type IndexWrite } from './indexer.ts'
+import { indexDocument, indexOpenPoint, indexSpec, indexTestCase, indexThread, indexWorkItem, wrote, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_HANDLER = 'search.index'
 
@@ -39,14 +39,18 @@ export const SEARCH_ACTIVITY_VERBS = [
   'specs.test_case.created',
   'specs.test_case.updated',
   'specs.test_case.deleted',
+  // REG-1: open points (by key, title, note and decision)
+  'specs.open_point.created',
+  'specs.open_point.updated',
+  'specs.open_point.decided',
   // SPC-01: a restored spec comes back without waiting for its next revision
   'specs.spec.restored',
 ] as const
 
 /**
- * Comment, work item and test case activity search ignores: it changes nothing a chunk holds (links to pull requests
+ * Comment, work item, test case and open point activity search ignores: it changes nothing a chunk holds (links to pull requests
  * and other items, comments on an item or a case; a bulk change also writes each case's own `updated`). A new verb of
- * SPC-05, SPC-10 or TST-1 must be added to one of the two lists
+ * SPC-05, SPC-10, TST-1 or REG-1 must be added to one of the two lists
  * (`search-verbs.test.ts`).
  */
 export const SEARCH_IGNORED_VERBS = [
@@ -56,9 +60,15 @@ export const SEARCH_IGNORED_VERBS = [
   'specs.work_item.context_linked',
   'specs.work_item.context_unlinked',
   'specs.work_item.commented',
+  // JSY-2: something about an item's ticket of Jira; what the item took from it is written as its own change
+  'specs.work_item.ticket_changed',
   // TST-1: a comment on a test case, and a bulk change (each case's own row is indexed by its update)
   'specs.test_case.commented',
   'specs.test_cases.bulk_updated',
+  // REG-1: what is said about an open point, and what it concerns
+  'specs.open_point.commented',
+  'specs.open_point.linked',
+  'specs.open_point.unlinked',
 ] as const
 
 export interface SearchIndexEnv {
@@ -106,6 +116,10 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
         objectType = 'test_case'
         objectId = entry.objectId
         write = await indexTestCase(tx, objectId)
+      } else if (entry.verb.startsWith('specs.open_point.')) {
+        objectType = 'open_point'
+        objectId = entry.objectId
+        write = await indexOpenPoint(tx, objectId)
       } else {
         objectType = 'spec'
         objectId = entry.objectId

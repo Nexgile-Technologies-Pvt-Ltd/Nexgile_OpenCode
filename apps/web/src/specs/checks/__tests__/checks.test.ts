@@ -20,6 +20,10 @@ import { ChecksPanel, checksGroups } from '../ChecksPanel'
 import { comparable, lineContent, placeFindings } from '../placement'
 import { startSpecChecks } from '../runner'
 import { checksStore, EMPTY_CHECKS_VIEW } from '../store'
+import { forgetStandards } from '../id-style'
+import { documentScopeFor, resetDocumentScope } from '../../scope/document-scope'
+import { requirement } from '../../scope/__tests__/fixtures'
+import { resetSourcesStores, sourcesStoreFor } from '../../sources/store'
 import { forgetProjectTerms } from '../../terms/project-terms'
 import { specTerm } from '../../terms/__tests__/fixtures'
 import { ChecksFailed, createChecksClient, type ChecksReply, type ChecksRequest, type ChecksWorkerLike } from '../worker-client'
@@ -503,6 +507,85 @@ describe('the checks of the open document', () => {
     expect(checkDecorationsKey.getState(editor.state)!.decorations.find().length).toBeGreaterThan(0)
   })
 
+  describe('TRC-7: a source for every requirement', () => {
+    const TEXT = ['# Requirements Document', '', '## Requirements', '', '### Requirement 1: Pay', '', '#### Acceptance Criteria', '', '1. WHEN a buyer pays THE SYSTEM SHALL send a receipt.', '', '### Requirement 2: Refund', '', '#### Acceptance Criteria', '', '1. WHEN a buyer asks THE SYSTEM SHALL pay it back.', ''].join('\n')
+    const found = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.source === 'sources')
+    const start = (sourceRequired: boolean, sources: () => unknown[]) => {
+      forgetStandards()
+      const api = {
+        call: async (route: string) => {
+          if (route === 'specs.sources.list') return { items: sources(), nextCursor: null }
+          if (route === 'specs.writingStandard.get') return { requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'en', ...(sourceRequired ? { sourceRequired } : {}) }
+          throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+        },
+      } as never
+      stop = startSpecChecks(standIn(TEXT) as never, { orgId: 'o', projectId: 'p', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => undefined, debounceMs: 1 })
+      return sourcesStoreFor(api, 'o', DOCUMENT_ID)
+    }
+    const named = { id: 's', anchor: '1.1', anchorText: 'WHEN a buyer pays THE SYSTEM SHALL send a receipt.', anchorGone: false, state: 'active', kind: 'statement' }
+    afterEach(() => {
+      resetSourcesStores()
+      forgetStandards()
+    })
+
+    test('the finding comes with the project’s switch, goes with a source without a reload, and comes back with its removal', async () => {
+      let sources: unknown[] = [named]
+      const store = start(true, () => sources)
+      await store.refresh()
+      await until(() => found().length === 1)
+      expect(found().map((f) => [f.code, f.severity, f.anchor, f.line, f.text])).toEqual([['SPEC_NO_SOURCE', 'warning', '2', 11, 'Requirement 2 has no source: neither it nor any of its criteria says where it comes from.']])
+      const panel = (ctx: object) => render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID, orgId: 'o', kind: 'requirements', editor: {} as never, ...ctx } }))
+      expect(panel({ allowed: ['document.edit'] })).toContain('data-check-add-source="2"')
+      expect(panel({ allowed: ['document.edit'] })).toContain('aria-label="Add source: Requirement 2"')
+      for (const ctx of [{ allowed: ['document.suggest'] }, { allowed: ['document.edit'], locked: true }]) expect(panel(ctx)).not.toContain('data-check-add-source')
+      sources = [named, { ...named, id: 't', anchor: '2', anchorText: 'Refund' }]
+      await store.refresh()
+      await until(() => found().length === 0)
+      sources = []
+      await store.refresh()
+      await until(() => found().length === 2)
+      expect(found().map((f) => f.anchor)).toEqual(['1', '2'])
+    })
+
+    test('with the switch off nothing is said', async () => {
+      const store = start(false, () => [])
+      await store.refresh()
+      await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+      await new Promise((done) => setTimeout(done, 20))
+      expect(found()).toEqual([])
+    })
+  })
+
+  test('SCP-11: a requirement that becomes "not now" has to be covered by nothing, without a reload; and again when it comes back', async () => {
+    const REQUIREMENTS = ['# Requirements Document', '', '## Requirements', '', ...['Pay', 'Points'].flatMap((title, i) => [`### Requirement ${i + 1}: ${title}`, '', '#### Acceptance Criteria', '', `1. WHEN a buyer pays THE SYSTEM SHALL do ${title}.`, ''])].join('\n')
+    const TASKS = '# Implementation Plan\n\n- [ ] 1. Receipts\n  - _Requirements: 1.1_\n'
+    let importance: 'must' | 'not_now' = 'must'
+    const SPEC_ID = '00000000-0000-4000-8000-00000000d0c2'
+    const TASKS_ID = '00000000-0000-4000-8000-00000000d0c3'
+    const api = {
+      call: async (route: string) => {
+        if (route === 'specs.scope.document') return { enabled: true, specSlug: 'cart', settings: { days: { S: 1, M: 3, L: 8 }, mustShare: 60 }, items: [requirement(['2', importance, null, null])] }
+        if (route === 'specs.specs.get') return { slug: 'cart', type: 'feature', documents: [{ id: TASKS_ID, kind: 'tasks', revision: 1 }] }
+        if (route === 'specs.document.get') return { revision: 1, markdown: TASKS }
+        throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+      },
+    } as never
+    const uncovered = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.code === 'SPEC104').map((f) => f.line)
+    const isReady = () => checksStore.get(DOCUMENT_ID).status === 'ready'
+    stop = startSpecChecks(standIn(REQUIREMENTS) as never, { orgId: 'o', projectId: 'p', specId: SPEC_ID, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => undefined, debounceMs: 1 })
+    const store = documentScopeFor(api, 'o', DOCUMENT_ID)
+    await until(() => isReady() && uncovered().length === 1)
+    importance = 'not_now'
+    // another follower's read, as after an event of the project
+    await store.refresh()
+    await until(() => uncovered().length === 0)
+    expect(checksStore.get(DOCUMENT_ID).traceability!.criteria.map((c) => c.notNow ?? false)).toEqual([false, true])
+    importance = 'must'
+    await store.refresh()
+    await until(() => uncovered().length === 1)
+    resetDocumentScope()
+  })
+
   describe('DSI-4: the project’s terms', () => {
     const TEXT = ['# Requirements Document', '', '## Introduction', '', 'The Client pays. An HTTP client sends it.', '', '```', 'client = 1', '```', ''].join('\n')
     const anchor = ((_kind: string, state: EditorState, from: number, to: number) => ({ relative: { start: from, end: to }, quote: { exact: state.doc.textBetween(from, to) } })) as never
@@ -615,6 +698,112 @@ describe('the checks of the open document', () => {
     off()
     expect(checkDecorationsKey.getState(editor.state)).toBeUndefined()
     expect(checksStore.get(DOCUMENT_ID)).toBe(EMPTY_CHECKS_VIEW)
+  })
+})
+
+describe('SCP-5: quality targets', () => {
+  const PROJECT = { orgId: 'o', projectId: 'p', specId: 's', documentId: DOCUMENT_ID, kind: 'requirements' as const }
+  const TARGETS = [
+    '# Requirements Document', '', '## Introduction', '', 'A shop.', '',
+    '### Requirement 1: Quality targets', '', '**User Story:** As the owner of this system, I want targets with numbers, so that we can test how well it works.', '',
+    '#### Acceptance Criteria', '',
+    '1. WHEN 500 people search at the same time THEN THE shop SHALL answer 95 of 100 searches within 800 ms', '', '   _Quality target: Answer time_', '',
+    '2. WHEN the database fails THEN THE shop SHALL take orders again within 30 minutes', '', '   _Quality target: Back after a failure. Measured by: a restart each quarter_', '',
+  ].join('\n')
+  let stop: (() => void) | null = null
+  afterEach(() => {
+    stop?.()
+    stop = null
+  })
+  const found = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.source === 'quality')
+
+  /** The checks with an API whose test cases answer `counts()`; `event` tells of a change in the project. */
+  function start(markdown: string, counts: () => Promise<unknown>, overrides: { on?: boolean; specId?: string | null; kind?: 'requirements' | 'product' } = {}) {
+    forgetProjectTerms()
+    const editor = standIn(markdown)
+    let reads = 0
+    let tell: (event: { verb: string }) => void = () => {}
+    let stopped = 0
+    const api = {
+      call: async (route: string) => {
+        if (route === 'specs.testCases.criteria') {
+          reads += 1
+          return counts()
+        }
+        throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+      },
+    } as never
+    const target = { ...PROJECT, ...(overrides.specId === undefined ? {} : { specId: overrides.specId }), ...(overrides.kind ? { kind: overrides.kind } : {}) }
+    stop = startSpecChecks(editor as never, target, {
+      client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => {}, debounceMs: 5,
+      qualityOn: () => overrides.on ?? true,
+      onEvent: (_o, _p, listener) => {
+        tell = listener
+        return () => (stopped += 1)
+      },
+    })
+    return { editor, reads: () => reads, event: (verb: string) => tell({ verb }), stopped: () => stopped }
+  }
+  const ready = () => until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+
+  test('a target without a test case and without a measurement is listed; a test case takes it off the list when it is added', async () => {
+    let active = 0
+    const page = start(TARGETS, async () => ({ counts: [{ criterionId: '1.1', active }] }))
+    await until(() => found().length > 0)
+    expect(found().map((f) => [f.code, f.severity, f.text])).toEqual([['SPEC_QUALITY_NO_PROOF', 'info', en('specs.quality.checks.noProof', { id: '1.1', name: 'Answer time' })]])
+    const html = render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID } }))
+    expect(textOf(html)).toContain(en('specs.productDocs.checks.source.quality'))
+    active = 1
+    page.event('specs.document.renamed')
+    await wait(30)
+    expect(page.reads()).toBe(1)
+    page.event('specs.test_case.created')
+    await until(() => found().length === 0)
+    expect(page.reads()).toBe(2)
+    stop!()
+    stop = null
+    expect(page.stopped()).toBe(1)
+  })
+
+  test('while the test cases cannot be read nothing is said about a target; no right to read them leaves the measurement as the proof', async () => {
+    start(TARGETS, async () => Promise.reject(Object.assign(new Error('x'), { status: 503, code: 'service_unavailable' })))
+    await ready()
+    await wait(30)
+    expect(found()).toEqual([])
+  })
+
+  test('the constraints document has no test cases: each target needs a named measurement, and nothing is read', async () => {
+    const page = start(TARGETS, async () => ({ counts: [] }), { specId: null, kind: 'product' })
+    await until(() => found().length > 0)
+    expect(found().map((f) => f.text)).toEqual([en('specs.quality.checks.noMeasurement', { id: '1.1', name: 'Answer time' })])
+    expect(page.reads()).toBe(0)
+  })
+
+  test('the switch off, and a document without a target, read and list nothing', async () => {
+    for (const [markdown, on] of [[TARGETS, false], [DOC, true]] as const) {
+      const page = start(markdown, async () => ({ counts: [] }), { on })
+      await ready()
+      await wait(30)
+      expect([found(), page.reads()]).toEqual([[], 0])
+      stop?.()
+      stop = null
+    }
+  })
+
+  test('a vague word the catalogue has questions for offers Set a target to people who may write the document', () => {
+    const { result } = checked(DOC)
+    const fast = result.findings.find((f) => f.qualityTopic !== undefined)!
+    expect(fast.qualityTopic).toBe('answer_time')
+    checksStore.update('quality-doc', { ...EMPTY_CHECKS_VIEW, status: 'ready', kind: 'requirements', findings: [{ ...fast, id: 'f', text: fast.message, underlined: true }] })
+    const ctx = { documentId: 'quality-doc', orgId: 'o', kind: 'requirements' as const, mode: 'editing' as const, editor: { isEditable: true } as never, allowed: ['document.edit' as const], shared: false }
+    const shown = (overrides: Partial<Parameters<typeof ChecksPanel>[0]['ctx']> = {}) => render(createElement(ChecksPanel, { ctx: { ...ctx, ...overrides } }))
+    expect(shown()).toContain('data-check-set-target="answer_time"')
+    expect(textOf(shown())).toContain('Set a target: Answer time')
+    // a Commenter, a page that shares one document, and the Viewing mode only read the finding
+    for (const other of [{ allowed: ['document.suggest' as const] }, { shared: true }, { mode: 'viewing' as const }]) expect(shown(other)).not.toContain('data-check-set-target')
+    // a finding of another document of the spec has no place here
+    checksStore.update('quality-doc', { kind: 'design' })
+    expect(shown()).not.toContain('data-check-set-target')
   })
 })
 

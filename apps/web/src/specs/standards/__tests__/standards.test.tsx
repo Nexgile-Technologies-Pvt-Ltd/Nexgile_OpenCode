@@ -89,7 +89,7 @@ describe('refusals', () => {
     }
     const sentences = [
       say(refusal(409, 'version_conflict')),
-      ...['standards_off', 'empty_design', 'already_added', 'kind_in_use', 'already_requested', 'decided', 'past'].map((reason) => say(refusal(409, 'conflict', { reason }))),
+      ...['standards_off', 'empty_design', 'already_added', 'file_restricted', 'kind_in_use', 'already_requested', 'decided', 'past'].map((reason) => say(refusal(409, 'conflict', { reason }))),
       say(refusal(409, 'limit_reached', { limit: 'standards_files' })),
       say(refusal(409, 'limit_reached', { limit: 'exceptions_per_project' })),
       say(refusal(403, 'forbidden')),

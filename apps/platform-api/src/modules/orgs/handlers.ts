@@ -11,6 +11,10 @@
  * PUT    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.set   org.update (AGT-8)
  * GET    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.get org.read (DRD-8)
  * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
+ * GET    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.get         org.read (TRC-4)
+ * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
+ * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
+ * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
  * GET    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.get     org.read (DSI-6)
  * PUT    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.set     org.update (DSI-6)
  * DELETE /api/v1/orgs/:orgId                                orgs.delete               org.delete, recent sign-in
@@ -46,6 +50,8 @@ import { sessionOf } from '../identity/sessions.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
 import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
+import { membershipEnd } from './ending.ts'
+import { lastDayOf } from './last-day.ts'
 import { decodeCursor, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -75,9 +81,12 @@ function orgJson(o: OrgRow) {
 }
 
 /** A member as the caller may see them: emails only for owners and admins (privacy). */
-function memberJson(m: MemberRow, callerRole: OrgRole) {
+function memberJson(m: MemberRow, callerRole: OrgRole, callerId: string | null) {
   const base = { userId: m.userId, displayName: m.displayName, role: m.role, joinedAt: iso(m.joinedAt) }
-  return callerRole === 'owner' || callerRole === 'admin' ? { ...base, email: m.email } : base
+  // a last day (SGN-10) is between the member and those who set it
+  const end = m.endsAt ? { endsOn: lastDayOf(m.endsAt) } : {}
+  if (callerRole === 'owner' || callerRole === 'admin') return { ...base, email: m.email, ...end }
+  return m.userId === callerId ? { ...base, ...end } : base
 }
 
 function invitationJson(i: InvitationRow, nowMs: number) {
@@ -125,6 +134,10 @@ export function orgHandlers(
   'orgs.specsWebSearch.set': HandlerDef<Routes['orgs.specsWebSearch.set']>
   'orgs.describePictures.get': HandlerDef<Routes['orgs.describePictures.get']>
   'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
+  'orgs.timeZone.get': HandlerDef<Routes['orgs.timeZone.get']>
+  'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
+  'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
+  'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
   'orgs.personalData.get': HandlerDef<Routes['orgs.personalData.get']>
   'orgs.personalData.set': HandlerDef<Routes['orgs.personalData.set']>
   'orgs.delete': HandlerDef<Routes['orgs.delete']>
@@ -289,6 +302,44 @@ export function orgHandlers(
       },
     },
 
+    // TRC-4: the calendar that says which day it is
+    'orgs.timeZone.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { timeZone: await store.timeZone(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.timeZone.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { timeZone: await store.setTimeZone(orgScope(ctx).tx, actorOf(ctx), body.timeZone) }
+      },
+    },
+
+    // DRD-9: whether a knowledge file with a secret is refused or read without that line
+    'orgs.refuseSecretFiles.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { enabled: await store.refuseSecretFiles(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.refuseSecretFiles.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { enabled: await store.setRefuseSecretFiles(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
     // DSI-6: what happens with each kind of personal data (every member reads it: the browser hints by it before a comment is sent)
     'orgs.personalData.get': {
       authz: { action: 'org.read', orgFrom: 'params.orgId' },
@@ -351,7 +402,7 @@ export function orgHandlers(
         const { tx, role } = orgScope(ctx)
         const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: page.items.map((m) => memberJson(m, role)), nextCursor: page.nextCursor }
+        return { items: page.items.map((m) => memberJson(m, role, actorOf(ctx).userId)), nextCursor: page.nextCursor }
       },
     },
 
@@ -361,12 +412,14 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx, role } = orgScope(ctx)
-        await store.updateRole(tx, actorOf(ctx), role, params.userId, body.role)
+        if (body.role !== undefined) await store.updateRole(tx, actorOf(ctx), role, params.userId, body.role)
+        if (body.endsOn != null && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.project_guests' } })
+        if (body.endsOn !== undefined) await store.setEnd(tx, actorOf(ctx), role, params.userId, body.endsOn === null ? null : membershipEnd(body.endsOn, deps.now()))
         const member = await store.member(tx, params.userId)
         if (!member) throw new ApiError('not_found')
         // The caller's role may have changed (an owner demoting themselves): read it again for the email rule.
         const me = await store.member(tx, actorOf(ctx).userId)
-        return memberJson(member, me?.role ?? 'viewer')
+        return memberJson(member, me?.role ?? 'viewer', actorOf(ctx).userId)
       },
     },
 

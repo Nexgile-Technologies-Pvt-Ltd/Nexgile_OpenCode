@@ -16,11 +16,14 @@ import {
   type WorkItemLinkOrigin,
   type WorkItemPriority,
   type WorkItemStatus,
+  type WorkItemTicket,
   type WorkItemType,
 } from '@nexgile/platform-client'
 import { parseRequirements, parseBugfix } from '@nexgile/spec-model/grammar'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
+import { ticketAddress } from '../../trackers/client.ts'
+import { ownersOf, sendsOf, setsOf } from '../../trackers/sync/rules.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { specsResolver } from '../authz.ts'
 import { isUuid, uuidArray } from './rules.ts'
@@ -131,11 +134,20 @@ export interface WorkItemRow {
   orderKey: string | null
   detachedAt: Date | null
   pendingLink: boolean
+  /** JSY-2: the ticket it is kept in step with, while its Jira project is and the item links the ticket. */
+  ticket: { trackerId: string; key: string; address: string; state: string; owners: Record<string, unknown>; sending: boolean; problems: WorkItemTicket['problems']; sendProblems: WorkItemTicket['problems'] } | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
   version: number
 }
+
+/** JSY-2: the pairs of items (`tl.item_id`) and tickets that count now: the sync of their project (`ts`) is on, and the item still links the ticket. */
+export const pairsNow = (tx: OrgTx) => tx.fragment`
+  tracker_links tl
+  join tracker_sync ts on ts.org_id = tl.org_id and ts.tracker_id = tl.tracker_id and ts.state = 'on'
+  join tracker_projects tp on tp.org_id = tl.org_id and tp.id = tl.tracker_id and tp.state not in ('disconnected', 'removing')
+  join work_item_links wl on wl.id = tl.link_id and wl.org_id = tl.org_id and wl.unlinked_at is null`
 
 const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
   w.id, w.org_id as "orgId", w.number, w.project_id as "projectId", p.key as "projectKey", w.spec_id as "specId", w.title, w.status,
@@ -148,7 +160,10 @@ const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
             where ll.org_id = w.org_id and ll.item_id = w.id), '[]'::json) as labels,
   w.purpose, w.acceptance, w.out_of_scope as "outOfScope", w.requirement_ids::text[] as "requirementIds", w.blocked_reason as "blockedReason",
   w.blocked_by as "blockedBy", w.blocked_source as "blockedSource", w.canceled_from as "canceledFrom", w.task_ref as "taskRef",
-  w.order_key as "orderKey", w.detached_at as "detachedAt", w.pending_link as "pendingLink", w.created_by as "createdBy",
+  w.order_key as "orderKey", w.detached_at as "detachedAt", w.pending_link as "pendingLink",
+  (select json_build_object('trackerId', tl.tracker_id, 'key', tl.key, 'address', tp.address, 'state', tl.state, 'owners', ts.owners, 'sending', ts.sending = 'on', 'problems', tl.problems, 'sendProblems', tl.send_problems)
+   from ${pairsNow(tx)} where tl.org_id = w.org_id and tl.item_id = w.id) as ticket,
+  w.created_by as "createdBy",
   w.created_at as "createdAt", w.updated_at as "updatedAt", w.version`
 
 const ITEM_FROM = (tx: OrgTx) => tx.fragment`
@@ -183,8 +198,30 @@ const iso = (d: Date | null): string | null => (d ? d.toISOString() : null)
 
 export const keyOf = (r: Pick<WorkItemRow, 'projectKey' | 'number'>): string => workItemKey(r.projectKey, r.number)
 
+/** Whether an item is linked to a task line now (not detached, not canceled: a canceled item's line is removed). */
+export function hasTaskLine(row: Pick<WorkItemRow, 'taskRef' | 'detachedAt' | 'status'>): boolean {
+  return !!row.taskRef?.taskId && !row.detachedAt && row.status !== 'canceled'
+}
+
+/**
+ * The ticket of an item as the API answers it, with the fields that it sets: not the title while a line of `tasks.md` does,
+ * and none once Jira does not show the ticket any more, for they are the item's own again then. `sends`: the fields that
+ * the ticket gets from here (JSY-2.2), while `sending`; in a test nothing is sent.
+ */
+export function ticketJson(row: Pick<WorkItemRow, 'ticket' | 'taskRef' | 'detachedAt' | 'status'>): WorkItemTicket | null {
+  const t = row.ticket
+  if (!t) return null
+  const there = t.state === 'linked'
+  const owners = ownersOf(t.owners)
+  const [sets, sends] = there ? [setsOf(owners), sendsOf(owners)] : [[], []]
+  // what was said of a field that another side sets by now counts for nothing
+  const problems = [...t.problems.filter((p) => sets.includes(p.field)), ...t.sendProblems.filter((p) => sends.includes(p.field))]
+  return { kind: 'jira', key: t.key, url: ticketAddress(t.address, t.key), there, sets: sets.filter((field) => field !== 'title' || !hasTaskLine(row)), sends, sending: there && t.sending, problems }
+}
+
 /** An item as the API answers it. */
 export function itemJson(r: WorkItemRow): WorkItem {
+  const ticket = ticketJson(r)
   return {
     id: r.id,
     key: keyOf(r),
@@ -200,7 +237,8 @@ export function itemJson(r: WorkItemRow): WorkItem {
     assigneeId: r.assigneeId,
     assigneeName: r.assigneeName ? r.assigneeName.slice(0, 200) : null,
     assigneeFormer: r.assigneeFormer,
-    parentId: r.parentId,
+    // a parent outside the part of the project that the reader sees is none (SGN-7)
+    parentId: r.parentNumber !== null ? r.parentId : null,
     parentKey: r.parentNumber !== null && r.parentId ? workItemKey(r.projectKey, r.parentNumber) : null,
     phaseId: r.phaseId,
     startDate: r.startDate,
@@ -214,6 +252,7 @@ export function itemJson(r: WorkItemRow): WorkItem {
     orderKey: r.orderKey,
     detachedAt: iso(r.detachedAt),
     pendingLink: r.pendingLink,
+    ...(ticket ? { ticket } : {}),
     createdBy: r.createdBy,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
@@ -315,6 +354,8 @@ export interface SpecInfo {
   /** The connected repository's specs folder (`.nexgile/specs` unless the connection says otherwise). */
   specsRoot: string
   documents: Array<{ kind: string; markdown: string }>
+  /** The file names of its API contracts (DSI-1). */
+  contracts?: string[]
 }
 
 export async function specInfo(tx: OrgTx, specId: string): Promise<SpecInfo | null> {
@@ -325,8 +366,11 @@ export async function specInfo(tx: OrgTx, specId: string): Promise<SpecInfo | nu
   const spec = rows[0]
   if (!spec) return null
   const documents = await tx.named('specs.work_items.spec_documents')<{ kind: string; markdown: string }>`
-    select kind, markdown from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null order by kind`
-  return { id: spec.id, slug: spec.slug, title: spec.title, type: spec.type, specsRoot: spec.specsRoot ?? '.nexgile/specs', documents }
+    select kind, markdown from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind <> 'contract' and deleted_at is null order by kind`
+  // DSI-1: its API contracts by name (the brief names their files; a cloud run gets the texts as files)
+  const contracts = await tx.named('specs.work_items.spec_contracts')<{ name: string }>`
+    select name from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind = 'contract' and deleted_at is null order by lower(name)`
+  return { id: spec.id, slug: spec.slug, title: spec.title, type: spec.type, specsRoot: spec.specsRoot ?? '.nexgile/specs', documents, contracts: contracts.map((c) => c.name) }
 }
 
 /** The text of each criterion id in the spec's requirements (or bugfix) document now; null for one it does not have. */

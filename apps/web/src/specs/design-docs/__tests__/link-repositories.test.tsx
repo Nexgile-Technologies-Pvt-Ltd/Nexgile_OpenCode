@@ -14,7 +14,7 @@ import { codePlace, codeStatusKey } from '../../features/connected-model'
 import { insertReference, LinkPickerDialog, pickerRepositories, RepositoryChoice } from '../CodeLinkPicker'
 import { linkRanges, linkStatusKey, linkStatusPlugin } from '../LinkStatusDecorations'
 import { linkStatusText } from '../LinksPanel'
-import { checkSentence, linkBadge, notConnected } from '../links-model'
+import { checkSentence, CODE_OF_TODAY, linkBadge, notConnected } from '../links-model'
 import { elsewhereLines, MissingHereNote } from '../MissingHereNote'
 
 const t = (key: string, values?: Record<string, unknown>): string => i18n.t(key, values)
@@ -115,7 +115,7 @@ describe('what is said of a link', () => {
     const md = '# T\n\n#[[file:acme/api//app/[id]/page.tsx]] and #[[file:acme/gone//a.ts]] and #[[file:a.ts]].\n'
     const doc = ProseMirrorNode.fromJSON(specSchema('system_design'), parseSpecMarkdown(md, 'system_design').doc)
     let state = EditorState.create({ doc, plugins: [linkStatusPlugin('system_design', (k: string) => k)] })
-    state = state.apply(state.tr.setMeta(linkStatusKey, [link({ href: '#[[file:acme/api//app/[id]/page.tsx]]', repository: API }), { ...gone, href: '#[[file:acme/gone//a.ts]]' }]))
+    state = state.apply(state.tr.setMeta(linkStatusKey, { links: [link({ href: '#[[file:acme/api//app/[id]/page.tsx]]', repository: API }), { ...gone, href: '#[[file:acme/gone//a.ts]]' }], code: CODE_OF_TODAY }))
     const marked = linkStatusKey.getState(state)!.decorations.find().flatMap(d => {
       const status = (d as unknown as { type: { attrs?: Record<string, string> } }).type.attrs?.['data-link-status']
       return status ? [[doc.textBetween(d.from, d.to), status]] : []

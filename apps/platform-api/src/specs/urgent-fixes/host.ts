@@ -1,7 +1,7 @@
 /**
  * What an urgent fix reads of its pull request at the repository's host (IMP-5): its state, labels and author, and after
  * the merge the changed files with their differences. GitHub with an installation token of the `spec_pr_sync` set (pull
- * requests read), GitLab with the connection's token, whatever its scope. Titles, descriptions and differences go into
+ * requests read), GitLab and Azure DevOps with the connection's credential, whatever it may write. Titles, descriptions and differences go into
  * the agent's prompt and are never stored or logged.
  */
 import type { UrgentFixFile } from '@nexgile/spec-model/urgent-fix'
@@ -9,8 +9,11 @@ import type { AppDeps } from '../../http/deps.ts'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError, type GitHubClient } from '../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenService } from '../../modules/git/github/tokens.ts'
-import { GitLabAccessError, GitLabHostRateLimitError, GitLabHostRequestError, type GitLabHostClient } from '../repo-sync/gitlab-host-client.ts'
-import { gitlabHost } from '../repo-sync/routes.ts'
+import type { AzureDevOpsHostClient } from '../repo-sync/azure-host-client.ts'
+import type { GitLabHostClient } from '../repo-sync/gitlab-host-client.ts'
+import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError } from '../repo-sync/host-error-types.ts'
+import type { HostProvider } from '../repo-sync/host-errors.ts'
+import { azureHost, gitlabHost } from '../repo-sync/hosts.ts'
 import type { PullRequestState } from './store.ts'
 
 /** Files read of one pull request: three pages of 100, as the drift check reads. */
@@ -19,16 +22,17 @@ export const URGENT_FIX_MAX_FILES = 300
 export interface UrgentFixHost {
   github: { client: GitHubClient; tokens: Pick<InstallationTokenService, 'installationToken'> | null }
   gitlab: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<GitLabHostClient, 'driftMergeRequest' | 'listMergeRequestFiles'>) | null
+  azure?: ((orgId: string, repo: { installationId: string; gitRepositoryId: string }) => Pick<AzureDevOpsHostClient, 'pullRequest' | 'listPullRequestFiles'>) | null
 }
 
-export const urgentFixHost = (deps: AppDeps): UrgentFixHost => ({ github: { client: deps.git.client, tokens: deps.git.tokens }, gitlab: gitlabHost(deps) })
+export const urgentFixHost = (deps: AppDeps): UrgentFixHost => ({ github: { client: deps.git.client, tokens: deps.git.tokens }, gitlab: gitlabHost(deps), azure: azureHost(deps) })
 
 /** The repository as a read needs it (`repositories`). */
 export interface HostRepository {
   id: string
   installationId: string
   fullName: string
-  provider: 'github' | 'gitlab'
+  provider: HostProvider
 }
 
 export interface HostPullRequest {
@@ -74,11 +78,11 @@ async function reading<T>(read: () => Promise<T>): Promise<T | HostRefusal> {
   try {
     return await read()
   } catch (err) {
-    if (err instanceof GitHubNotFoundError || (err instanceof GitLabHostRequestError && err.status === 404)) return 'pull_request_gone'
-    if (err instanceof GitHubAuthError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError || err instanceof GitLabAccessError) return 'access_lost'
-    if (err instanceof GitLabHostRequestError && err.status === 403) return 'access_lost'
+    if (err instanceof GitHubNotFoundError || (err instanceof HostRequestError && err.status === 404)) return 'pull_request_gone'
+    if (err instanceof GitHubAuthError || err instanceof GitHubInstallationUnavailableError || err instanceof GitHubTokenRefusedError || err instanceof HostAccessError || err instanceof HostScopeError) return 'access_lost'
+    if (err instanceof HostRequestError && err.status === 403) return 'access_lost'
     if (err instanceof GitHubRateLimitError) throw new RetryJobAt(new Date(err.resetAt), 'GitHub rate limit')
-    if (err instanceof GitLabHostRateLimitError) throw new RetryJobAt(new Date(err.resetAt), 'GitLab rate limit')
+    if (err instanceof HostRateLimitError) throw new RetryJobAt(new Date(err.resetAt), `${HOST_NAMES[err.provider]} rate limit`)
     throw err
   }
 }
@@ -95,6 +99,14 @@ async function githubGet(host: UrgentFixHost, orgId: string, repo: HostRepositor
 export function readPullRequest(host: UrgentFixHost, orgId: string, repo: HostRepository, number: number): Promise<HostPullRequest | HostRefusal> {
   return reading(async () => {
     if (repo.provider === 'github') return pullRequestOfGitHub(await githubGet(host, orgId, repo, 'urgent_fixes.pull_request', String(number))) ?? 'pull_request_gone'
+    if (repo.provider === 'azure_devops') {
+      if (!host.azure) return 'access_lost'
+      const pr = await host.azure(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).pullRequest(number, { labels: true })
+      if (!pr) return 'pull_request_gone'
+      // a new one that Azure DevOps has not looked at has no head yet: a moment later it has
+      if (!pr.sha) throw new HostRequestError('azure_devops', 'pull_requests.get', 200, 'Azure DevOps has not looked at the pull request yet.', true)
+      return { number: pr.number, state: pr.state, mergedAt: pr.mergedAt, headSha: pr.sha, title: pr.title, body: pr.description, labels: pr.labels, author: pr.author }
+    }
     if (!host.gitlab) return 'access_lost'
     const mr = await host.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).driftMergeRequest(number)
     if (!mr) return 'pull_request_gone'
@@ -106,6 +118,11 @@ export function readPullRequest(host: UrgentFixHost, orgId: string, repo: HostRe
 /** The changed files, at most `URGENT_FIX_MAX_FILES`, each with its difference when the host gives one. */
 export function readChangedFiles(host: UrgentFixHost, orgId: string, repo: HostRepository, number: number): Promise<{ files: UrgentFixFile[]; more: boolean } | HostRefusal> {
   return reading(async () => {
+    if (repo.provider === 'azure_devops') {
+      if (!host.azure) return 'access_lost'
+      const { files, truncated } = await host.azure(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).listPullRequestFiles(number, URGENT_FIX_MAX_FILES)
+      return { files: files.map((f) => ({ path: f.path, removed: f.status === 'removed', patch: f.patch })), more: truncated }
+    }
     if (repo.provider === 'gitlab') {
       if (!host.gitlab) return 'access_lost'
       const { files, truncated } = await host.gitlab(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).listMergeRequestFiles(number, URGENT_FIX_MAX_FILES)

@@ -97,6 +97,8 @@ interface FakeTurn {
 interface HarnessOptions {
   /** SAG-08: the runner's connected checkouts. */
   checkouts?: HandlerDeps['specAgentCheckouts']
+  /** RPO-5.1: the repositories opened on demand. */
+  codeReading?: HandlerDeps['codeReading']
   git?: CodeIndexGit
   /** Called at the push of the result, before the session is deleted. */
   onPush?: () => void
@@ -126,6 +128,7 @@ function harness(turn: (s: FakeTurn) => void | Promise<void>, pollMs = 20, optio
       imageProcessor: { getMetadata: async () => null, process: async () => Buffer.from('') },
     },
     ...(options.checkouts ? { specAgentCheckouts: options.checkouts } : {}),
+    ...(options.codeReading ? { codeReading: options.codeReading } : {}),
   } as HandlerDeps
   const probes: Array<{ url: string; token: string; timeoutMs: number }> = []
   const probe: McpProbe = async (mcp, timeoutMs) => {
@@ -506,6 +509,42 @@ describe('specs:runAgentJob with a checkout (SAG-08)', () => {
     expect(h.created[0]!.options.workingDirectory).toBe(r.folder())
     expect(await h.finished()).toMatchObject({ ok: true, checkout: { commit: r.first } })
     expect(r.leftovers()).toEqual(clean)
+  }, CHECKOUT_TEST_MS)
+
+  it('RPO-5.1: a repository that is opened on demand is opened for the job, and let go of after the checkout went', async () => {
+    const r = repository()
+    let list: Array<{ path: string }> = []
+    const steps: string[] = []
+    const codeReading: NonNullable<HandlerDeps['codeReading']> = {
+      openAt: async (path, session) => {
+        steps.push(`open ${session}`)
+        if (path !== r.clone) return null
+        list = [{ path: r.clone }]
+        return { ok: true }
+      },
+      openOf: () => [],
+      release: session => { steps.push(`release ${session} ${existsSync(r.folder()) ? 'with' : 'without'} its checkout`) },
+    }
+    const h = harness(t => { setTimeout(() => t.finish(REPLY), 10) }, 20, { checkouts: { ...r.checkouts, repositories: () => list }, codeReading, git: r.git })
+    expect(await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).toEqual({ sessionId: 's1', checkout: { commit: r.first } })
+    expect(await h.finished()).toMatchObject({ ok: true })
+    expect(steps).toEqual([`open job:${JOB}`, `release job:${JOB} without its checkout`])
+
+    // a ref the remote does not have, and a session that cannot be made: nothing stays open
+    steps.length = 0
+    expect(await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ jobId: 'job-2', checkout: { repositoryPath: r.clone, ref: 'refs/heads/gone' } }))).toEqual({ checkout: { error: 'ref_not_found' } })
+    ;(h.manager as unknown as { createSession: () => Promise<never> }).createSession = async () => { throw new Error('no space') }
+    await expect(h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ jobId: 'job-3', checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).rejects.toThrow('no space')
+    expect(steps).toEqual(['open job:job-2', 'release job:job-2 without its checkout', 'open job:job-3', 'release job:job-3 without its checkout'])
+  }, CHECKOUT_TEST_MS)
+
+  it('RPO-5.1: a repository that could not be opened ends the job as a fetch that failed, without a second try or a session', async () => {
+    const r = repository()
+    let asked = 0
+    const codeReading = { openAt: async () => { asked++; return { ok: false } }, openOf: () => [], release: () => {} }
+    const h = harness(() => {}, 20, { checkouts: { ...r.checkouts, repositories: () => [], refresh: async () => {} }, codeReading, git: r.git })
+    expect(await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request({ checkout: { repositoryPath: r.clone, ref: 'refs/heads/main' } }))).toEqual({ checkout: { error: 'fetch_failed' } })
+    expect([asked, h.created, r.gitCalls]).toEqual([1, [], []])
   }, CHECKOUT_TEST_MS)
 
   it('answers ref_not_found for a ref the remote does not have, and on a runner with no connected repository', async () => {

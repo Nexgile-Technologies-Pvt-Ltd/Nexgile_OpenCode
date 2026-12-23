@@ -15,21 +15,27 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 ## Adding files
 
 - **Choose files** (or drop files on the upload area) adds up to 20 files at a time. They can be PDF, Word (`.docx`),
-  PowerPoint (`.pptx`), Excel (`.xlsx`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text
-  or HTML, up to 50 MB each, or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold a script).
-- **Images** have no text of their own: search finds an image by its name and by its **description**, what the image
-  shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
+  PowerPoint (`.pptx`), Excel (`.xlsx`), [old Office files](#how-an-old-office-file-is-read) (`.doc`, `.xls`, `.ppt`,
+  `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), a
+  drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
+  file [up to 200 MB](#very-long-files)), or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold
+  a script).
+- **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
+  the image shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets
   like any file's text, and search finds the new words within a few seconds. A new version of an image keeps its
   description.
 - **New note** writes a Markdown note of up to 200 KB. It is shown as text, never as HTML. The note then opens in the
   Specs editor, where people write it together ([Notes in the editor](#notes-in-the-editor)).
-- A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute.
+- A file shows **Uploading**, then **Processing** while its text is read, then **Ready**, usually within a minute. A long file
+  says how far it is: **Reading: page 300 of 900**.
 - **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and
   note. By the organisation's rules a file with some waits for a decision, is stored with the values hidden, or is
   refused ([personal-data.md](personal-data.md)). Hiding the values keeps the rest of an Excel or Word file as it is.
 - A file with a name the project (or the organisation) already has becomes a new version of that file. Search reads only
-  the newest version. Earlier versions stay downloadable: open **versions** on the row. A file keeps 20 versions; past
+  the newest version. Earlier versions stay downloadable: open **versions** on the row. **Compare with now** shows there what
+  the text of an earlier version said and what it says now, for versions that were replaced since December 2026. When a
+  requirement quotes a passage that changed, it is listed under **Sources to check** ([sources.md](sources.md#sources-to-check)). A file keeps 20 versions; past
   that the oldest go, except version 1 and the current one.
 - A project holds up to 1,000 files, and so does the organisation's own list. All of an organisation's knowledge
   files together, every version counted, hold up to 5 GB.
@@ -100,8 +106,10 @@ A script can push documents in every night, with the address of each original
 
 - **From (the source's name), changed there on (date)**, with **Open the original** in a new tab when the source gave
   an `https` address.
-- **No longer at the source** when the source's last full run did not name the document any more. The copy stays: people
-  and agents still read it, until someone deletes it.
+- **Withdrawn on (date)**, and why, when the original is gone: its last full run did not name the document any more, or the
+  connected system says that it was archived or deleted. The copy stays until someone deletes it, or until the day that
+  [the source's rule](removed-files.md#files-that-are-gone-at-their-source) says, but it does not count any more
+  ([Withdrawn files](#withdrawn-files)).
 - It is not renamed, replaced or moved to another project here, because the next run would undo that: change the
   original. A file added by hand under its name is refused with "A file with this name comes from a source".
   Previews, versions, folders, an image's description, **Retry** and **Delete** work as for every file. A deleted one
@@ -109,19 +117,309 @@ A script can push documents in every night, with the address of each original
 
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
-the organisation's files, asks for it (at most every 5 minutes). Which systems can be connected is told where each one is
-described; none can in this release. For these files:
+the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work, the shared drives of Google
+Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
-- Another version comes when the original has other bytes. A new name, folder or address changes the row only.
+- Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
+  system says who changed the original, the file's page does too.
 - An original that is too large, empty or of a type that is not taken is left out. One that cannot be read is tried three
   times, and again with every later sync.
+- Where a library works with drafts, the last published version is copied. A file that was never published is left out,
+  and comes with the first sync after somebody published it.
 - Nobody is there to ask about personal data, so the organisation's rules decide alone, as for a script's files
   ([personal-data.md](personal-data.md)). A refused original is read again when it, or the rule, has changed; after a new
   rule that is with its next change, or with the next sync that lists everything.
 - They do not count in the files of the project or the bytes of the organisation. A source has its own limits
   ([limits.md](../cloud/limits.md)).
-- A deleted file comes back when its original changes, or with the next sync that lists everything.
+- A deleted file comes back when its original changes, or with the next sync that lists everything. One that was
+  [deleted for legal reasons](removed-files.md#delete-for-legal-reasons) never does.
+- **Files that are gone there** says at each source what happens to copies whose original was deleted: they stay, which is how
+  every source starts, or they are deleted with the next sync or after so many days
+  ([removed-files.md](removed-files.md#files-that-are-gone-at-their-source)).
+
+**Connected sources** stands above the files of a place that has one. Everyone who reads the files sees for each source
+what it is doing now, when it was last synced and when it is next, and what the last sync did. While it syncs, the page
+shows how far it is. When the source asked for time, the page says so ("Team site asked us to wait until 14:32"); the sync
+goes on by itself after that.
+
+- **Sync now**, how often a source is synced, and the files that could not be copied are for the people who may change the
+  files. **Show which** lists these files with the reason, their folder and a link to the original. **Try the failed ones
+  again** reads them once more, also those that were left out. Both buttons start a sync at most every 5 minutes; pressed
+  during a sync, the files are tried in the next one.
+- **Many files gone at once.** When more than 20 % of a source's files, and at least 50, are not there any more, nothing is
+  marked. That is how a deleted folder looks, and also a folder we may not read any more. The source says "Needs a
+  decision", and its Owners and Admins are told (of the project, or of the organisation for its own files). They answer
+  **No, keep them as they are**, or **Yes, they are gone**, which marks the files as withdrawn after one
+  more question. The copies stay either way, unless the source has a rule that deletes them.
+- **A sync that fails** is tried again with the next one, and the files that were copied stay. The page says why it failed.
+  After three failed ones in a row the organisation's Owners and Admins get one notice, and another only after it has worked
+  again meanwhile.
+
+### Connections to SharePoint, Google Drive, Notion and Confluence
+
+An Owner or Admin connects the organisation's document systems under **Settings, Connections** (SRC-2). Jira is connected
+on the same page, for its tickets: [Tickets from Jira](jira.md). Nobody at Nexgile gets access by itself: your own IT makes
+an app or an account that only reads, chooses its sites, shared drives, pages or spaces, and can take it back at any time.
+
+1. **Connect a system** says in one sentence what each right is for. **Open the guide** or **Copy its address** and
+   send it to your IT: [SharePoint](connect-sharepoint.md), [Google Drive](connect-google-drive.md),
+   [Notion](connect-notion.md), [Confluence](connect-confluence.md). It opens without an account.
+2. Enter what they send you, and the sites or spaces. For Google Drive this is one file, and the shared drives are found by
+   themselves: every drive that the account is a member of. For Notion it is one token, and the pages and databases that are
+   shared with it are found the same way. Nexgile signs in at once. What is refused is said at its field, and
+   nothing is stored then.
+3. When the app or account could do more than read, Nexgile names what is too much and asks before it stores it. It is
+   better to go back and ask your IT for one that only reads. If you connect anyway, the card keeps the warning.
+
+Each connection has a card: whether it works, each site, drive, page or space with **Can be read** or **No access to site (name)**, when
+the sign-in ends (with a warning 30 days before), and how many files came through it. **Check now** looks again, **Change**
+is for the name and the places, and **Replace sign-in** takes a new secret, certificate, token or key file, which must read what the
+old one read. **Pause** stops everything until **Resume**.
+
+**Remove** on this card forgets the sign-in at once, stops every source of the connection, and asks what happens to the
+copies, with their number. **Keep the copies**: they
+stay readable, are marked **No longer connected** and do not change any more. **Delete** takes them away with all their
+versions within a few minutes.
+
+A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
+
+### Who reads the copies
+
+Not everyone who can open a project may open every document of the company. So whoever connects a place says who reads its
+copies here (SRC-6), and can change it later with **Change** on the row of the source:
+
+| Answer | Who reads the copies |
+| --- | --- |
+| **The same people as in SharePoint** (or Google Drive, or Confluence), chosen until you say otherwise | For each file, the people who can open it there. They are found by the email address of their account here, which must be confirmed, and by nothing else. While we do not know who can open a file there, nobody reads it here. [More about it](#how-the-people-of-the-source-are-found) |
+| **Only people you choose** | The people on your list, at most 500, read every file of this source, and nobody else does. |
+| **Everyone who can open this project**, or everyone in the organisation | Also people who cannot open the files at their origin. You confirm this, and it is written to the audit log. |
+
+**Notion** tells no other program who can open a page, so its permissions cannot be copied. This is said before the connection
+is made and before anything is copied, the first answer is not offered, and you choose one of the other two.
+
+- It holds everywhere and at once: in lists and their numbers, search, previews and downloads, for the agent and its answers, in
+  exports, and for scripts and MCP clients. Who may not read a file gets the same answer as when it was never there.
+- **Also for Owners and Admins.** They see how many files a source has and which of them nobody can read, with the reason and
+  the name, so that they can put it right. They cannot open them. **Show which** next to "Nobody can read 3 files here" lists these.
+- An API token of a service, which stands for no person, and a guest read only what everyone reads.
+- **Who can read it** on the page of a file says how many people here can.
+- A person who sees none of a source's files is told why on its row: their address is not confirmed, nobody there has it, or
+  they are not on the list.
+- Folders that come from a source are there for who can read a file in them. The name of a file that somebody cannot read stays
+  taken: another file of this name in the same place is refused with "A file here has this name".
+- A file that not everyone can read cannot become one of the organisation's standards, and whoever cannot read it does not see
+  its rules.
+- What a person writes from such a file into a requirement or a document is their text, and everyone of the project reads it.
+- When the connection is removed and its copies are kept, nobody can ask any more who may open them. They are closed until an
+  Owner or Admin chooses people, or everyone.
+
+#### How the people of the source are found
+
+With **The same people as in SharePoint** (or Confluence), Nexgile asks there who can open each file (SRC-6.3):
+
+- **With the copy.** Who can read a file is stored together with it, so there is no moment in which others find it.
+- **Before an answer.** When we asked longer than 60 minutes ago, we ask again before anybody is shown words of a file: in the
+  search, on its page, in a download, and before the agent reads it. Somebody who lost the right there has lost it here with the
+  next answer after that time, also when they were only taken out of a group.
+- **Once a day for every file**, also when nobody changed it. The names of files in lists and the number of files follow this reading,
+  and so does somebody who gets a right there: they find the file here within 24 hours.
+
+If the source does not answer within 2 seconds, nobody waits: its files are left out, the search says of which source files are
+missing, the page of a file says "Try again in a moment", and the agent tells you that it could not ask. We go on asking in the
+background. A file that we could not ask about for 24 hours is closed for everyone until the source answers.
+
+Who counts:
+
+- **People, and groups with the groups in them**: groups of Entra ID and of the site in SharePoint, groups of Confluence.
+- **In Confluence, every place counts**: a person must be let in by the space, and by each restriction from the page to the top.
+  A file attached to a page has the readers of the page.
+- **A SharePoint list is one file here**, or several when it is long. Who may not open one of its rows there does not read the
+  file it is in. When more than 100 rows of such a file are for some people only, nobody reads it, and you choose the people yourself.
+- **Links**: one that names people lets these in. A link for everyone in the company, or for anybody who has it, lets nobody in
+  here, and neither do "Everyone except external users", or pages of Confluence that are open without an account.
+
+What is missing closes a file and never opens it. **Show which** at the source names each file that nobody can read, with the reason:
+
+| Reason | What to do |
+| --- | --- |
+| The connection is not told who can open it | Its rights are missing: **Settings**, **Connections** says which. After **Check** the files open by themselves. [What to grant in SharePoint](connect-sharepoint.md), [in Confluence](connect-confluence.md) |
+| It is not at the source any more, or the connection can't open it | Nothing, when it was deleted there. A page in the archive of Confluence stays open to the same people |
+| It is below something in Confluence that doesn't say who can open it | Move the page, or choose who reads the files of this source |
+| More than 100 rows of the list are for some people only | Choose who reads the files of this source |
+| We asked again and again and got no answer | Look at the connection: it says what is wrong |
+
+### Connect a place
+
+A connection alone copies nothing. An Owner or Admin chooses what is copied, on the page where the copies shall be:
+**Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2, SRC-3). This is there for SharePoint, Google
+Drive, Notion and Confluence, and only where Nexgile has turned it on for your organisation. For all but Confluence, steps 1 and 2
+are described below ([SharePoint](#choose-what-is-copied-from-sharepoint), [Google Drive](#choose-what-is-copied-from-google-drive),
+[Notion](#choose-what-is-copied-from-notion)).
+
+1. **Connect a place** opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
+   paste its address. The list has every space the connection's account can read. An archived space and a person's own
+   space cannot be chosen, and the line under the field says why.
+2. Choose what is copied from it:
+   - **The whole space**, with the pages that are added later.
+   - **One page and everything below it.** Find it by words of its title, or paste its address, also a short one from
+     **Share**. In a space with very many pages, **Search on** looks further.
+   - **The pages with a label**, also those that get it later.
+3. **Count the files** counts first and copies nothing. You see how many files would be copied and how large they are (the
+   pages of Confluence and Notion have no size), and every reason why some are left out: "4,000 files, 3.1 GB, 120 left out (90 pictures
+   of an unknown type, 30 over 50 MB)". The files that are copied and the ones left out add up to the first number. You also
+   see who will be able to read the copies. Large places take a few minutes; you can close the window, and the count stands
+   under **Connected sources** as **Not started**. Only Owners and Admins see it there. Nobody has to start it: after a day it
+   is deleted.
+4. Give the source a name, which stands next to each file, and press **Start copying**. From then on it is a connected source
+   like every other one.
+
+A source that is over a limit cannot be started: it has at most 50,000 files and 20 GB ([limits.md](../cloud/limits.md)), and
+the storage of the organisation must have room for it. Choose one page or a label instead, in SharePoint and Google Drive a smaller
+folder, in Notion a page further down, or leave more out. Nothing was copied then. When a source grows past the limit later, its next sync ends before it copies
+anything, and the source says so. The same choice can be made once in a place.
+
+**Remove** at a source stops this source only and asks what happens to its copies: **Keep the copies**, or delete them with
+all their versions. The connection and its other sources go on. For a source whose connection is gone it takes the entry
+out of the list.
+
+What a person may not know: drafts, archived pages, and pages the connection's account cannot read are not in the numbers,
+because Confluence does not show them to the account.
+
+#### Choose what is copied from SharePoint
+
+1. Open a site, then press **Choose** at a library, or open the library and go on into its folders. **Choose this library**
+   and **Choose this folder** take the one that is open, with everything below it. OneDrive for work is a site too. A site that
+   is missing in the list is found by its address, under **A site that is not in the list**.
+2. Leave out what you do not need: **Types of files**, files over a size (**Largest file**), files that nobody changed since a
+   day (**Changed since**), and up to 100 folders with everything in them (**Folders to leave out**).
+
+Then the files are counted, as in step 3 above.
+
+**Lists and pages of a site.** Below its libraries a site shows **Site pages** and each of its lists, with how many pages or
+rows there are. Press **Choose** at one. It is copied as a whole, so there is nothing to leave out.
+
+| What you choose | What it becomes |
+| --- | --- |
+| A list | One file with a table: a heading for each column that people see in SharePoint, a line for each row, and the row's ID. So a search for one country finds its row with the values under their headings. A list of more than 2,000 rows becomes several files, for the IDs 1 to 2,000, 2,001 to 4,000 and so on. |
+| **Site pages** | One file for each published page, with its headings and text. A picture and any other web part is named as not included, with the description its author gave it. |
+
+- Of a person in a list only the initials are copied. A day reads as `2026-03-31`, a moment is in UTC, and several values have
+  a comma between them. At most 60 columns are copied, and at most 12 that take their values from people, terms or other
+  lists; the file names the ones that are missing. All rows and columns are copied, whatever the list's view in SharePoint shows
+  at first: Microsoft does not tell us its views.
+- When rows change, the file has one new version for the sync, however many rows changed.
+- A list of more than 20,000 rows is left out, and the numbers say why. If one that is copied grows over that, its copy stays as it is.
+- A page that nobody published is left out. While someone is editing a page, its copy stays as it was, and the new text comes with the
+  first sync after it was published.
+- Files that are attached to a row, comments, classic pages, and links to news on other sites are not copied.
+
+- **A site you cannot choose** says **No access to site (name)** and what your SharePoint administrator has to do, with the
+  [guide for them](connect-sharepoint.md). After they did it, press **Check again**.
+- **Change what is copied** at a source changes what is left out. The files are counted again with the new choice. Until you
+  press **Use this from now on**, the files stay as they are and the source is not synced; **Leave it as it is** drops the
+  count, and after a day it is dropped by itself; the source is synced at once then. Files that are no longer among the ones to copy are marked **No longer at the
+  source**; their copies stay until someone deletes them, or go by the source's
+  [rule](removed-files.md#files-that-are-gone-at-their-source), which the count says then. To copy another library or folder, connect it as a source of its own.
+- **Pages and files that Nexgile put there itself** ([Publish approved specs](publishing.md)) are left out: a spec is no source of itself.
+- **What cannot be read** is left out and counted: notebooks of OneNote (Microsoft lets no app read them without a person who is signed in), shortcuts to other libraries, videos, sound recordings,
+  and pictures of other types than PNG, JPEG, WebP and GIF. A draft that was never published is left out too, and says so.
+- Editors and Viewers see the source and how it is going, and cannot choose or start anything.
+
+#### Choose what is copied from Google Drive
+
+1. The list has every shared drive that the connection's account is a member of. Open a drive, then press **Choose** at a
+   folder, or go on into it. **Choose this shared drive** and **Choose this folder** take the one that is open, with everything
+   below it. A drive that is added for the account later is in the list the next time you open it. The files in somebody's own
+   **My Drive** cannot be connected.
+2. Leave out what you do not need: types, large files, old files and folders, as in SharePoint.
+
+- **Google Docs, Sheets and Slides** are copied as Word, Excel and PowerPoint files, with their tables, comments and hidden sheets, and are
+  read like any other: "Plan" becomes "Plan.docx". Google says no size of them before they are copied, so the numbers say
+  that their size is not known. Google hands over at most 10 MB of one. A larger one is named after the first
+  sync, among the files that were not copied.
+- **Not copied:** forms, drawings, sites, maps and shortcuts, videos, sound recordings, and files that their owner lets nobody download.
+- **A shared drive you cannot choose** says **No access to (name)**: its settings keep people with the role **Viewer** from
+  downloading files. A folder can be closed too, to everybody who is not named on it. The [guide](connect-google-drive.md) for
+  your administrator says what to do.
+- A file in the bin, deleted, moved to another shared drive or closed to the account is marked **No longer at the source** with
+  the next sync. A file that only moved or got another name stays the same file.
+- **Change what is copied** works as it does for SharePoint.
+
+#### Choose what is copied from Notion
+
+1. The list has the pages and databases that are shared with the connection. Open a page to see what is in it, or type words of a
+   title into **Find a page or a database by its title**. **Choose** takes a page with everything below it, or one database.
+2. Say who can read the copies: people you name, or everybody here ([Who reads the copies](#who-reads-the-copies)).
+
+| What you choose | What it becomes |
+| --- | --- |
+| A page | One file for the page and one for each page below it, with headings, lists, tables, code and links. The folders follow the pages in Notion. |
+| A database, also one below a page | One file with a table: a column for each property, a line for each page of the database. Beside it one file for each of these pages, with its values at the top and its text below them. A database of 200 pages makes 201 files. More than 2,000 pages make several tables. |
+
+- Of a person only the initials are copied, or "somebody" when the connection may not read names. A day reads as `2026-03-31`,
+  a moment is in UTC. At most 60 columns are copied; the table names the ones that are missing.
+- **Not copied:** comments, and the files and pictures of a page. The text names each where it was. A page that is closed to the
+  connection is named as not included.
+- A database with more than 20,000 pages is left out, and the numbers say why. If one that is copied grows over that, its copy stays as it is.
+- A page in the trash, moved out of the chosen place or closed to the connection is marked **No longer at the source** with the next
+  sync. A page that only moved below the same place or got another name stays the same file.
+- Notion answers a few questions in a second, so the first copying takes longer than elsewhere: about half an hour for a
+  thousand pages. The count says before how many files there are.
+- **Notion's search does not always know a new page at once.** If a page is missing in the list, open the page it is in, or try again a few minutes
+  later.
+
+#### What the words of SharePoint and Confluence mean
+
+**States** on a connection's card (Owners and Admins) lists the words its files carry, how many files each is on, and what it
+means here: a draft, valid, replaced, or nothing.
+
+| System | Which words | Known by themselves |
+| --- | --- | --- |
+| SharePoint, in a library with content approval | Pending, Rejected, Draft, Scheduled, and "Approved, or needs no approval" | The first four mean a draft. The last means nothing until you say so: SharePoint gives the same value to a file that was approved and to one in a library that asks for no approval. |
+| Confluence Cloud | The page statuses of your spaces, such as "Rough draft", "In progress", "Ready for review", "Verified" | Those four, and common words such as "Obsolete" or "Entwurf". Your own statuses mean nothing until you say so. |
+| Confluence Data Center | The labels of a page, because it has no page statuses | The same common words, as labels. |
+
+- You can add a word that no file has yet. A change counts at once for the files that are here.
+- A file or a page with two words gets the state that warns more: replaced, then draft, then valid.
+- In a SharePoint library with drafts, only published versions are copied. **A file that was never published is left out**, so
+  it does not appear as a draft either.
+- Confluence Cloud answers the status of a page only to a token with one more right, which only reads
+  ([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it everything else works.
+
+#### The columns with a file's days
+
+If your SharePoint libraries have columns that say from which and until which day a file is valid, an Owner or Admin names them
+under **Columns with dates** on the connection's card: the one with the first day, the one with the last day, or both, by their
+**internal** names. In SharePoint, open the settings of the library and then the column: the internal name is the end of the
+address, after `Field=`. "Valid until" is often `Valid_x0020_until`.
+
+- The names count for every library of the connection. A library without such a column gives no days.
+- After a change every library is listed again. The card then says how many files have a day from the columns; none means that
+  the names are wrong, or that the columns are empty.
+- A column with a date and no time gives that day for sites between UTC-10 (Hawaii) and UTC+13 (New Zealand). A value that is no
+  day, and a last day before the first one, says nothing.
+- Leave both names empty to read no days. The days that came from the columns then go; what people said stays.
+
+Confluence has no such columns, and a script cannot send days: set them on the file.
+
+#### The column with a file's owner
+
+If your SharePoint libraries have a column that names who is responsible for a file, an Owner or Admin names it under
+**Column with the owner** on the connection's card, by its **internal** name, as for [the columns with days](#the-columns-with-a-files-days).
+
+- A column with people names one person; of several, the first. A column with words can name a role or a team. Words with an `@` in them are
+  not taken, because an address is no name to show.
+- Where a file's column is empty, and in a library without the column, the team of the site keeps the file.
+- After a change every library is listed again. Leave the name empty to use no column: the team of each site then keeps its files. What
+  people said stays.
+- For a list and for the pages of a site it is always the team.
+- The app needs no other right for this. If Microsoft refuses to say who a person is, the file has no owner until it does.
+- A file of a shared drive in Google Drive belongs to the drive and to no person, so it gets no owner from there. Name one here. A page of
+  Notion gets none either.
+
+For Confluence Cloud the token needs one scope more to know the people
+([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it the pages have no owner.
 
 ## Folders
 
@@ -156,7 +454,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
   the project's knowledge files ([ask-the-agent.md](ask-the-agent.md), [mcp.md](mcp.md#list_knowledge_folders)).
 - **Old specs.** Keep earlier specs, requirements documents and PRDs in a folder named **Old specs** (or Legacy specs):
   the built-in skill Compare old specs (BRN-7) reads the files there beside today's feature documents, requirements and
-  designs, and comments wherever one disagrees with them, citing the old file and section
+  designs, and raises every place where one disagrees with them, as an open point or a comment, citing the old file and section
   ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's toolbar starts it.
 - **Turned off.** An operator can turn folders off for an organisation (`specs.knowledge_folders`). The folders and the
   files in them still show, and a file can still be taken out of its folder, but no folder is made, renamed, moved or
@@ -176,7 +474,8 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - **HTML**: in a separate frame on the frames site, as a plain page. Its scripts do not run, its forms do not send,
   its links do not open, and it cannot read the app's cookies or reach the app.
 - Markdown and HTML show their first 200,000 characters; the rest is in the download.
-- Word, PowerPoint, Excel, CSV and plain-text files have no preview yet: download them.
+- Word, PowerPoint, Excel, CSV and plain-text files have no preview: **Read the text** shows what they say
+  ([below](#the-text-of-a-file-and-the-address-of-a-passage)).
 
 | What you see | Why | What to do |
 | --- | --- | --- |
@@ -186,6 +485,41 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 | This version is no longer available | Someone deleted the file, or its version is gone, since the page loaded. | Reload the page. |
 | This PDF could not be read for a preview | The PDF is damaged, encrypted or uses something the viewer cannot draw. | Download it. |
 
+## The text of a file, and the address of a passage
+
+**Read the text** on a Ready file's row opens the file on a page of its own (TRC-6). It shows what searches and agents read:
+the text as it was converted, with the file's headings as **Contents** beside it. So it also shows what the converter
+made of a drawing, a table or a scan. Everyone who can see the file can open it, Viewers included.
+
+- **40 parts at a time.** **Show more of the text** and **Show the text before this** go on. A heading in the contents
+  jumps to its place. A file with more than 1,000 headings lists its upper levels only, and says how many are left out.
+- **PDF**: the page of the PDF is shown as it looks, and **Show the text** puts the text beside it. In the text, each
+  page says its number where it begins. A file that was read before this release has no page numbers until it is read again.
+- **Slides and sheets** are headings, so they are in the contents. The rows of a sheet have the numbers they have in Excel.
+- A file from a connected source offers **Open the original**.
+
+**Every passage has an address**: `/o/<org>/specs/<KEY>/knowledge/<fileId>?version=3&passage=<id>`. The chips of the agent's
+answers, the sources of requirements, **Sources to check** and the results of the search lead there. The page opens
+with the passage marked: in a PDF on its page, for all other files in the text. The mark is underlined, not only coloured. A
+line above says where it is and quotes it, and a screen reader hears it. **Go to the marked passage** takes the keyboard
+there; in the text, the start and the end of the mark are said too.
+
+A passage is found by its words, never by its position. So the address still leads there after the file was read again by a
+better converter. A line end, a hyphen at the end of a line and other quotation marks do not matter.
+
+| What the page says | What it means |
+| --- | --- |
+| This is version 2. Version 3 is newer. | The address names an older version, and shows that one. **Open the newest version** looks for the same passage there. |
+| This version does not have the words of the passage any more. What stands in their place is marked. | The text was changed since, and the page knows where ([sources.md](sources.md#when-a-source-file-changes)). |
+| This version does not have the words of the passage any more. The file is shown from its start. | The words are gone. The line above still quotes them. |
+| The passage is somewhere in the section that is marked. No sentence is named. | Only the heading is known: the agent named no sentence, or one that the file does not have. |
+| The passage is on page 12. It could not be marked on the page itself, so it is marked in the text beside it. | The page is a scan or a picture, or its words are stored in another order than they are read. |
+| This passage is not kept any more. The file is shown from its start. | The address is of a passage that is gone: a source that was taken away, or a hit of a search from before the file was read again. |
+| The text of version 2 is not there: it is not kept any more, or not read yet. This is version 3. | The texts of older versions go when the version goes. |
+
+Whoever may not see the file gets the page for an address that does not exist. An operator can turn the text and the addresses off
+(`specs.knowledge_passages`): citations lead to the list of files then, as before.
+
 ## What agents can see
 
 - **Spec drafts.** When the agent drafts or refines a spec document, it searches the project's files and the
@@ -194,9 +528,12 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
   ([sources.md](sources.md)); while those are turned off it cites them in the text, as "(Knowledge: rate-limits.pdf,
   Limits > Per minute)". The job records which file versions it quoted. Files linked to the document come first. The passages are a start: the draft also has the read tools
   below, so when you ask it to use a file it reads the whole file, page by page, and cites the sections it used, even
-  ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)).
+  ones far beyond the five passages ([agent-jobs.md](agent-jobs.md#what-the-agent-sees-and-keeps)). A passage found
+  [by its meaning](#search-by-meaning) says so to the agent, which is told to use it only when it really speaks of the
+  same thing.
 - **Coding agents** connected through the Specs MCP endpoint ([mcp.md](mcp.md)), **Ask the agent** chats and **spec
-  drafts** have three read tools: `search_knowledge`, `read_knowledge_file` and `view_knowledge_image`. They read only
+  drafts** have four read tools: `search_knowledge`, `read_knowledge_outline` ([the map of a long
+  file](#the-map-of-a-long-file)), `read_knowledge_file` and `view_knowledge_image`. They read only
   what the person who connected them (or who asks) may read; a file they cannot read is not found. A work item's agent
   brief has a "Reference files" section naming the files linked to the item, with their ids. A file is linked to an
   item from the item's **Context** section too (WI-3, [work-items.md](work-items.md#context)): there it counts toward
@@ -217,12 +554,31 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - **Where the original is.** For a file a source keeps, `search_knowledge` and `read_knowledge_file` answer the source's
   name, the original's address and whether it is still there (`sourceName`, `sourceUrl`, `sourceState`), and the
   passages in a chat's or a draft's prompt say it inside their data tag.
+- **Drafts and replaced files** are named as such to the agent, also when a file only looks like one
+  ([below](#draft-valid-or-replaced)).
+- **Copies.** Of files that say nearly the same, agents get the one that counts, once a person has said which one that is
+  ([below](#copies-that-say-nearly-the-same)).
+- **The sentence behind an answer.** In a chat, the agent names the first words of the sentence it rests on. The server looks
+  them up in the file and keeps the whole sentence, so that the chip leads to it ([ask-the-agent.md](ask-the-agent.md#citations)).
+  Words that the file does not have are never shown as if it had them.
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
-  listed, found, quoted or linked for them.
+  listed, found, quoted or linked for them. The same holds for a [file for named people](#files-for-named-people) and
+  everybody who is not one of them.
 
 A file of the organisation with numbered rules can be marked as **Standards** ([standards.md](standards.md)): the agent
 then checks the designs of every project against its rules.
+
+## Files for named people
+
+A [list of demands for named people](demands.md#lists-for-named-people) (SCP-2), such as one of a contract, keeps the files it was
+read from to the same people, with every version of them and the files taken out of them. For everybody else, whatever their role,
+such a file is not there: not in the list or its folder, not in the search, not by its address, not for the agent or a coding
+agent, and a document that quotes it does not name it. The
+[sources file](sources.md) in a repository leaves it out for everybody, since more people read the repository.
+
+What was indexed, quoted or copied into a document before stays where it is. The files are open again when the list is opened
+to everybody or deleted.
 
 ## Notes the agent writes
 
@@ -267,6 +623,8 @@ the project's `Decision log` note.
   box follows the paragraph it hangs on.
 - **The arrows of a drawing** follow it as steps, and a Visio drawing inside the file is read like one of its own
   ([below](#how-drawings-and-pictures-are-read)).
+- **The numbers Word works out itself**, such as `3.2.1` before a heading or a paragraph of a list, stand in the text as Word
+  shows them, so a requirement can be found and quoted by its number.
 - Headings, lists, links, fields and footnotes are read as text. A picture is read as its description, with a mark that
   nobody read the picture itself.
 
@@ -319,6 +677,67 @@ the project's `Decision log` note.
   and a mark for each picture ([below](#how-drawings-and-pictures-are-read)). Charts are not read.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
+
+## How an old Office file is read
+
+- **As the new one it would be.** A `.doc`, `.rtf` or `.odt` file is turned into a `.docx` file on our own servers, a
+  `.xls` or `.ods` file into `.xlsx`, a `.ppt` or `.odp` file into `.pptx`, and read by the rules above. So it has the
+  same tables, struck-through text, open changes and hidden sheets, and the same notes. The file you download is the one
+  that was uploaded.
+- **Nothing in it runs and nothing is loaded for it.** Its macros are off, and a picture or a table that it only links to
+  is not fetched.
+- **What the file is counts, not its name.** Many programs save a web page or a table of text as `.xls` or `.doc`: it is
+  read as that. A file that is something else altogether [fails](#refused-and-failed-files).
+- **Not in the old formats, so not read**: replies to a comment in a Word file, and whether it was resolved. A date field
+  that updates itself may show the day the file was read.
+- **Only where the server can read them.** The upload is refused with "Old Office, OpenDocument and RTF files and saved
+  emails can't be read here now." where that part is not installed or is turned off. Save the file as `.docx`, `.xlsx`,
+  `.pptx` or PDF then.
+- **Not taken**: older Visio files (`.vsd`) and OneNote notebooks.
+
+## How a saved email is read
+
+An email saved from Outlook (`.msg`) or from another mail program (`.eml`) is one file with its subject, who wrote to
+whom, the date and time (UTC), the names of the attached files, and what was written. Tables in it stay tables.
+
+- **Addresses are left out.** People appear with their name and the domain of their address: `Ada Example (acme.com)`.
+  An address in the text reads `…@acme.com`. The file you download has them all.
+- **Attached files become files beside the email**, named after both: `Offer - prices.xlsx`. They are in the email's
+  folder, and are read, checked and searched like every other file. An email that is attached to an email is read in the
+  same way, three levels deep.
+- **They lead to each other.** The email's row says **2 attached files**: press it for the list, and a name for that
+  file's row. The row of an attached file says **Attached to** with the email's name.
+- **What is not here is named.** A file of a type that Knowledge does not read, one for which there was no room, and any
+  after the 50th stay out, and the email [says so](#what-a-file-says-about-itself). Pictures that stand in the text, such
+  as a logo in a signature, do not count as attached.
+- **A new version of the email** brings new versions of the files that changed. A file that is no longer attached stays.
+- **Deleting the email** leaves the files that were attached to it, without the line that names it. Delete them too when
+  they should go.
+- **Personal data.** An email nearly always holds addresses of people. When the organisation's rules ask about email
+  addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
+  stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
+- An Outlook email that was written in rich text only is read from its plain text, without its tables.
+
+## Files with a password
+
+A PDF, Word, Excel or PowerPoint file that needs a password to open says so on its row. An Editor and above press **Enter the
+password**; the file is then read with it and becomes Ready, or the row says that the password was not right.
+
+- The password is used once and kept nowhere: not with the file, not in a log and not in the audit log, which only says
+  who entered one, and when. The stored file stays locked, so whoever downloads it needs the password too. The text read
+  from it is stored, searched and shown to agents like the text of any other file.
+- A new version of the file asks again. So does a file whose personal data somebody decided about after it was read, and
+  one whose reading was cut off by a restart.
+- A file's password can be entered 5 times in 10 minutes, whoever enters it.
+- What needs the file itself later is not there: its pictures, its scanned pages and a preview of a PDF.
+- A PDF that anyone can open, but only its owner may print or change, and an Excel file that is only protected against
+  changes need no password here.
+- An old Office or OpenDocument file (`.doc`, `.xls`, `.ppt`, `.odt` and so on) only says that it needs one: save a copy
+  without it.
+- A file under your company's rights management (Microsoft Purview, "sensitivity labels" that encrypt) opens for the
+  people it names, on their own devices, and for no password. Save a copy without that protection, if your company's
+  rules allow it, and upload the copy.
+- In a chat with the agent there is nowhere to enter a password: attach a copy without it.
 
 ## How drawings and pictures are read
 
@@ -408,6 +827,113 @@ Confluence's storage format. Nothing is loaded for it from the network, and none
 - **Plain text and Markdown** (`.txt`, `.md`) are read as they are. A file that is no text, such as a picture named
   `.txt`, [fails](#refused-and-failed-files).
 
+## Scanned pages
+
+A PDF can hold pages that are pictures of text, from a scanner or a camera. Nexgile reads these pages itself, on its own
+servers; no page leaves them.
+
+- The file is **Ready** at once, with a note that text is still being read. The scanned pages are read in the background, 2 to 4
+  seconds each, and what was read is found every few seconds after that. No new version is made.
+- Each page has a heading that a search result and the agent name: **Page 4 (read from a scan)**, or **Page 4 (read from a
+  scan, hard to read)** when the words are likely wrong. Pages with text of their own stay in their place between them.
+- Text in an image (PNG, JPEG, GIF, WebP) is read in the same way and found beside its name and description.
+- English and German are read; your operator can add languages. Handwriting is not read, and the cells of a scanned table become
+  lines of text.
+- At most 300 scanned pages of a file are read; the file says which ones are missing, and you can type their text.
+- What is read is checked like any text: a line that looks like a secret is hidden
+  ([Lines that look like a secret](#lines-that-look-like-a-secret)), and personal data on a page is
+  treated by your organisation's rules ([personal-data.md](personal-data.md)).
+
+### Check and correct what was read
+
+**Preview** shows the text of a scanned page beside the page (below it on a narrow screen), and the text of an image beside
+the image. Everyone who can see the file sees it.
+
+- **Scanned pages** lists them with what is known of each: hard to read, corrected, still being read, or without text. A
+  button leads to the next page that was hard to read.
+- People who can change the file press **Correct the text**, or **Type the text** for a page without any, and save. Search
+  and the agent use the corrected text a few seconds later and no longer find the wrong one; the heading becomes **Page 4 (read
+  from a scan, corrected by a person)**. The preview says who corrected the page and when.
+- **Use the text that was read** takes a correction back.
+- When somebody else corrected the page while you were writing, you see their text beside yours and choose: **Replace it with
+  my text** or **Keep their text**.
+- A correction belongs to this version of the file. It stays when the file is read again after an improvement of Nexgile. A new
+  version is read anew, and a note names the pages that were corrected in the version before.
+- A correction is checked like any text. One that looks like it holds a password or a key, or personal data your
+  organisation refuses, is not saved. A page can have at most 100,000 characters.
+
+## Very long files
+
+Manuals, tenders and contracts of many hundred pages are read whole: a PDF page by page, and a long Word file, Markdown file
+or plain text in parts, which begin at its headings.
+
+- A PDF and a Word file (`.docx`) may have 200 MB, every other file 50 MB. A PDF of 900 pages of text takes a few seconds; one
+  with many pictures, or with scanned pages, some minutes.
+- Its row says **Reading: page 300 of 900** (a Word file or a text: **Reading: part 2 of 9**). You can leave the page: the file is
+  read on without you. When our servers restart meanwhile, reading goes on where it stopped.
+- **The version before answers until the new one is Ready.** When you upload a new version of a long file, search and the agent
+  keep reading the earlier one, and change to the new one at once.
+- **A page that cannot be read does not cost the others.** It is left out, and the file [says which one](#what-a-file-says-about-itself).
+  Only when more than 20 pages take over a minute each, or more memory than there is, does the whole file fail.
+- Of one file 10 million characters are kept, about 5,000 pages of text. The pages after that are left out, and named.
+- A [file with a password](#files-with-a-password) is read in the same way, but starts again from its first page when it is
+  interrupted, since nothing of it is stored before it is done.
+
+## The map of a long file
+
+The answer to a question can be spread over ten chapters of one manual. So agents get a map of a file, and people see which
+chapters an answer rests on (TRC-8).
+
+- **The outline.** `read_knowledge_outline` gives an agent the headings of a file, each with its level, its page, its length and
+  the id of its section, by which `read_knowledge_file` reads just that section. A file without headings is listed in pieces of
+  about 5,000 characters, each with its first line. An outline holds at most 300 entries: of a file with more headings the
+  deepest levels are left out, and `section` shows what is under an entry.
+- **What the search did not show.** `search_knowledge` shows at most two passages of a file. With the first it says how many more
+  match, and names up to 20 of their sections.
+- **What a chapter is about.** For a file above 100,000 characters (about 50 pages) the agent writes one sentence for each
+  chapter, at most 200 of them. The sentences help to find a chapter. They are never a source, and no search finds them. They
+  stand in the outline, and under the headings in the **Contents** of [the file's page](#the-text-of-a-file-and-the-address-of-a-passage),
+  marked as written by the agent.
+  - They are written when an agent looks at the outline of such a file for the first time, with the organisation's own AI
+    connection and within its daily limit ([agent-jobs.md](agent-jobs.md)). Without a connection the headings stand alone.
+  - They are written once each time the file is read: a new version, or one whose text was read anew, gets new ones. A try that
+    failed is made again after a day at the earliest.
+- **What was not read.** Under an answer of the agent stands, for each long file it read in part: "the answer read 6 of 31
+  chapters", with the names of the others. The first suggestion of a draft says the same in its note. The server counts what the
+  agent really opened, so this does not depend on what the agent says. A passage that only a search showed is not counted as
+  read. A file that was read whole, or that has one chapter only, is not named.
+
+A chapter is an outermost heading. When the whole file is under one heading (the title), its chapters are the headings below it.
+An operator can turn the map off (`specs.knowledge_outline`), or only the sentences (`specs.knowledge_chapters`).
+
+## Lines that look like a secret
+
+A long runbook often holds one line with a password or a key. Nexgile hides that line and reads the rest of the file.
+
+- **What is hidden**: a line with something shaped like a key, a token, or a password in an address, and a private key from its
+  first line to its last. The text says `[line hidden: looks like a secret]` in its place. Search, the agent and coding
+  agents get the text without the line; so do the audit log and our own logs.
+- **What the file says**: it is **Ready** and has the note **Places in this file that look like a secret are hidden (1)**. **Details**
+  names each place and what it looks like, such as `line 88: an AWS access key`, or `page 4, line 3` for a PDF. It never says
+  the secret.
+- **What is not hidden**: the file itself. Its preview and its download still show the line to everyone who can see the file. So
+  remove the secret where the file comes from, change it if it is still in use, and upload the file again. The new version
+  has no note, and you can delete the file to remove the versions before it.
+- **Too many**: a file with more than 20 such places, or with more than 5 % of its lines hidden, is a list of secrets and is
+  refused. Empty lines do not count. In a PDF with scanned pages the lines are counted when the last page was read.
+- **Always refused**: an image, because the agent looks at the image itself; and what you type yourself, such as a note, a
+  description or the corrected text of a page, because you can take the secret out.
+- Files that a [connected source](#files-a-source-keeps) copies are read in the same way.
+
+**Refuse files with secrets**, on the organisation's **Knowledge** settings page under **Secrets in files**, refuses a file as soon as
+one line looks like a secret. It is off at first; Owners and Admins can turn it on. It counts for the files that are read from then on:
+files that are here stay. After it was turned off, **Retry** on a refused file reads the file again. A change is in the audit log
+(`org.refuse_secret_files_changed`), and so is each file with hidden lines (`specs.knowledge.lines_hidden`: the kind of secret and the
+line, never the value).
+
+The check looks for known shapes. It does not find a password that stands in a sentence like any other word, nor the middle page of
+a private key that covers three scanned pages, and it can hide a made-up example.
+
 ## What a file says about itself
 
 A file can be **Ready** and still have parts that no one could read, a scan for example. Such a file shows a line with a
@@ -417,8 +943,16 @@ to a chat with the agent, show the same words.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | Upload a version with real text, for example one that a scanner has made searchable. |
+| No text was found in this file. It may be a scan. | Reading the file gave no letter and no digit: its pages are pictures, or it is empty. No search finds it. | If text is still being read, wait some minutes ([Scanned pages](#scanned-pages)). Otherwise upload a version with real text, for example one that a scanner has made searchable. |
+| Places in this file that look like a secret are hidden (1). | That many lines, or private keys, look like a secret; the note names each and what it looks like. | Remove the secret where the file comes from and upload the file again ([above](#lines-that-look-like-a-secret)). |
+| Text in pictures of this file is still being read (12). | That many scanned pages, or this image, wait for their turn. | Nothing. The note goes away by itself. |
 | This PDF has very little text for its number of pages. Some pages may be scans. | It has fewer than 40 letters and digits a page on average. Only the text that was found is searched. | The same. |
+| Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Open the preview, compare what matters with the page and [correct it](#check-and-correct-what-was-read). |
+| Some scanned pages were hard to read (1). | The computer was unsure of the words on them, for example because they are blurred. The agent is told so. | Open the preview and correct them, or scan these pages again, straight and at 300 dots an inch, and upload the file again. |
+| Some scanned pages have no text (2). | They could not be read, or the file has more than 300 scanned pages. | Open the preview and type what matters, or split the file and upload the pages that matter as a file of their own. |
+| A person corrected text that was read from pictures (1). | The note names the pages. Search and the agent use the corrected text. | Nothing. |
+| Pages corrected in the version before were read anew in this one (1). | Corrections belong to one version of a file. | Open the preview, compare these pages and correct them again where it matters. |
+| Part of this file is missing (2). | These pages of a PDF, or parts of a Word file or a text, are damaged, took over a minute to read, or come after the 10 million characters that are kept of one file. The note names them (`page 7`, `pages 801 to 900`). | Open the file at these pages. When they matter, save them as a file of their own and upload it. |
 | This file has struck-through text (3). | A Word file, a presentation or a web page has that many passages with a line through them. | Nothing, when they are meant as removed. If one still holds, take the line away and upload the file again. |
 | This file has open changes (2). | A Word file has that many tracked changes that nobody accepted or rejected yet. | Settle them in Word and upload the file again. Until then search and the agent read both texts, marked. |
 | This file has comments (3). | A Word file has that many comments, a workbook that many notes and comments on cells, or a presentation that many on its slides; replies do not count. | Nothing, when they may be read. Otherwise take out the settled ones and upload the file again. |
@@ -431,6 +965,7 @@ to a chat with the agent, show the same words.
 | This file has more rows than can be read. The rest was left out. | A workbook or a CSV file has more than 100,000 filled cells, or more text than a file may have. The note names the row where reading stopped, for each sheet. | Split the file, or upload the part that matters as a file of its own. |
 | This workbook has more formulas than can be read. Some were left out. | It has more than 2,000 different formulas and rules for what can be entered, or more text than a file may have. The note names the sheets where some are missing. Their results are read. | Upload the sheets whose rules matter as a file of their own. |
 | This file has pictures that were not read (2). | A Word, PowerPoint, Excel, Visio or draw.io file or a PDF holds that many pictures; the note says where. | Open the pictures to describe them ([above](#describe-the-pictures-in-a-file)), or write what matters into the file as text. |
+| Files attached to this email are not here (2). | They are of a type that is not read, there was no room for them, or there are more than 50. The note names them. | Save what matters from the email and upload it. |
 | This file could not be read again after an improvement. Its earlier text is still used. | Nexgile got better at reading files and read this one again, which failed. Search and the agent use the text of before. | Check that the file opens, and upload it again. |
 | Part of this file could not be read. | A newer version of Nexgile wrote a note this page does not know yet. | Open the file and check that nothing important is missing. Reload the page. |
 
@@ -438,9 +973,9 @@ to a chat with the agent, show the same words.
   for such a file, and nothing extra for other files. A spec draft gets the note with the passages of the file. A file
   linked to the document that has no text at all is named to the draft with its note, so the agent writes an open
   question instead of drafting as if the file were not there.
-- **A note never quotes the file**, except the name of a sheet, a page or a Confluence macro, and the heading a picture
-  stands under.
-- **Images have no such notes**: people describe them ([Adding files](#adding-files)).
+- **A note never quotes the file**, except the name of a sheet, a page, a Confluence macro or an attached file, and the
+  heading a picture stands under.
+- **An image** has such a note only when text was found in it. What it shows, people describe ([Adding files](#adding-files)).
 - **When Nexgile gets better at reading files**, the files of before are read again without anyone uploading them. They
   stay Ready, and search finds their earlier text until the new one is there.
 - A file added before December 2026 has no notes until it is read again.
@@ -479,21 +1014,204 @@ company for it.
 - Nothing has to be set, and a file never fails because of it. Deleting a file, or a version replacing it, removes these
   readings with the text.
 
+**One search.** The search on the Knowledge page, coding agents and the agent's drafts and chats use the same one. It looks
+for the words of your question and for passages that mean the same, and answers with one list:
+
+1. Files linked to the document the agent works on (drafts only).
+2. Passages with a code from the question, such as `ERR-4711` or an invoice number.
+3. The others: a passage high in both lists comes before one that is high in only one of them.
+
+At most two passages of a file are listed. One that no word of your question led to says **Found by its meaning**. It can be
+about something else: a question the files do not answer may still find the passage nearest to it. Only passages you may read
+are looked at, by words and by meaning.
+
+| You type | It is searched |
+| --- | --- |
+| Words or a question | By its words and by its meaning |
+| `"a phrase"` in quotes | By words only, exactly as written |
+| `refund -deposit` | By words only, without passages that have the excluded word |
+| Only codes or numbers, such as `ERR-4711` | By words only |
+
+**Very many files.** Up to 10,000 passages (some 500 long files), every passage with your words is compared. Where you may
+read more, the search looks at the 10,000 most promising ones: those with the rarest words of your question, and those near
+the start of their files. A rare word, a number or a phrase in quotes finds its passage wherever it stands. For a question
+made only of words that are in most files, name one that is not.
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| Passages about something else, marked **Found by its meaning** | The files may have no answer, and these are the nearest. | Put the words that must be there in quotes. |
+| Nothing is marked, and a question finds only its own words | The file was added a moment ago or is a long one, the service was busy for a moment, or the search by meaning is off on this server. | Ask again in a minute. |
+
+## Copies that say nearly the same
+
+The same guideline is often there three times: from 2024, from 2025, and as "final". The service compares each file with the
+others a moment after it was read, by its text, on our own servers. Files that say nearly the same are listed together, so that
+a person can say which one counts.
+
+- Above the list of files stands **2 groups of files whose texts say nearly the same**. Press **Show similar files** to see each
+  group with the names, dates and sizes, and how far a text agrees with the first one of its group ("72% the same as …").
+- **Compare** shows where two of the texts differ, in the same view as the versions of a document.
+- **This one counts** (people who may change files) puts the others behind it. Nothing is deleted: they stay in the list with
+  **Replaced by …**. The search shows them after everything else, with the same words. **AI agents get the passages of the one
+  that counts only**, are told how many copies were left out, and can ask for them when somebody wants an earlier version.
+- **They all count** when they look alike but are about different things: the group goes away, and these files are not
+  listed together again. **Both count** does the same for one file beside the one that was chosen.
+- **Undo** gives back what stood there before the last choice. **Let it count again** on a file's row does that for one file.
+- When a new file is like the one that counts, its row asks: **This looks like a newer copy of … Does it replace it?**
+
+Which files come together: those whose texts agree to about 60 in 100 or more, or to 40 in 100 when their names are alike too
+(without the year, "final", "copy" or a version number). Two policies made from one template stay apart when most of their words
+differ. Empty files, scans without text, images and texts of a few lines are never compared.
+
+- On a project's page the files of the project are compared with each other and with the organisation's own files. A project's file
+  can only replace files of the same project, because other projects could not find it. Copies in two different projects are not
+  compared.
+- You see only files you may read. When a group holds others, nothing says that they exist.
+- When the file that counts is deleted or refused, the files it replaced count again.
+
+## Draft, valid or replaced
+
+A rule from a draft, or from a policy that was replaced last year, does harm in a requirement. So a file says what it is, for
+people and for agents (REG-3).
+
+- **Looks like a draft.** When a file is read, its page headers, footers and watermarks, its first page, the status in its
+  properties (Office files) and its name are searched for words such as "DRAFT", "Status: in review", "Entwurf" or "Superseded by
+  policy 12". The row shows the badge with the words it rests on: *Its page header, footer or watermark says “DRAFT”.* A word
+  in the middle of a sentence proposes nothing, and neither does "This is not a draft".
+- **It is a draft** confirms it, **Not a draft** takes the badge away (people who may change files). Until then it is a
+  proposal, and it is shown as one everywhere. When a later version says something else, the question comes back.
+- **Change state** says it by hand: a draft, valid, replaced (and by which file, found by a part of its name) or neither.
+  The row then says who said it and for which version. **A new version does not change it.** **Undo** takes it back.
+- **From SharePoint and Confluence** no click is needed: the approval state of a file, the status of a page or, on
+  Confluence Data Center, a page's label say it ([Connections](#what-the-words-of-sharepoint-and-confluence-mean)). What a person
+  says of a file goes before what its source says, and both go before the words found in it.
+- **Replaced by** another file is the same mark as in [Copies that say nearly the same](#copies-that-say-nearly-the-same): such a
+  file comes last in the search, and agents do not get its passages. A file that is replaced without a word of by what, a draft,
+  and a file that only looks like one are still searched and quoted, with their state beside them.
+
+Where the state shows:
+
+- in the list of files, on a search result, in what [the tools of agents](mcp.md) answer, and in the prompt of a draft. The agent is
+  told not to write a requirement from such a file without naming its state;
+- in the note of the agent's suggestion: "Rests on a draft: pricing.docx." The service writes this sentence, not the agent. When the
+  agent named no source at all, every suggestion of the job says which drafts were at hand;
+- at a requirement's [mark of sources](sources.md#on-the-page), and in the **Approve** dialog: "1 requirement rests on a
+  draft". That keeps nobody from approving.
+
+What is not seen: a stamp that is a picture (unless its text was read from the scan), and a watermark in a PDF that is drawn
+and not written. Files from before December 2026 are read for their state one after the other after the update.
+
+## Withdrawn files
+
+A policy that was archived last month should not decide what is built next month. A file whose original is gone stays here with all its
+versions, and is **withdrawn** (TRC-3): its row says since when and why.
+
+| The row says | When |
+| --- | --- |
+| The original was archived. | Confluence says that the page is archived |
+| The original was deleted. | it is in the trash, or SharePoint says that it does not exist |
+| No access to the original. Its permissions may have changed, or it was deleted. | SharePoint refuses it to the connection, or Confluence does not show it: Confluence says the same of a page that is closed to us and of one that was deleted for good |
+| The original is no longer among the files chosen for its source. | it is still there, but the folders, labels or dates chosen for the source leave it out |
+| Its source no longer has it. | a script's full run did not name it, or the system did not answer the question |
+| It no longer applies. | a person said so |
+
+- **A file that only moved or got another name** is the same file: it keeps its versions, its links and the requirements that rest on it,
+  and nobody is told.
+- **A connected source** finds out with its next sync, a script with its next full run. Of many files that are gone at once, the reason is
+  asked for 200 of them.
+- **An uploaded file** is marked by a person who may change files: **Mark as withdrawn** on its row, with the reason and, if they like, a
+  note of at most 500 characters. **It counts again** takes that back, and so does a new version of the file. A file with a source is
+  not marked here: change the original.
+- **What changes:** in the search the file comes after those that count, with its badge, and before copies that were replaced. The tools
+  and prompts of agents leave it out and say how many they left out; asked for what held before, an agent searches the withdrawn files
+  too, and says that the file was withdrawn, and when.
+- **What rests on it** is not changed. Each requirement that has it as a source is listed under
+  [Sources to check](sources.md#a-source-that-was-withdrawn) with the question whether it still holds. After **No access** that waits for
+  7 days, because a right often comes back.
+- **When the original is back**, the file counts again with the next sync, and what was still asked goes away.
+- Files that were gone before this release have the date of their last change. They are listed under Sources to check, and nobody
+  was sent a message about them.
+
+The kill switch is `specs.knowledge_withdrawals` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_withdrawals)).
+
+## When a rule holds
+
+"From 1 July a refund takes 2 days, until then 5." Two files say it, both are right, and which one counts depends on the day. A
+file, or one passage that a requirement quotes, can say from which and until which day it holds (TRC-4).
+
+- **By a person who may change files:** **Set from when until when it is valid** on the file's row takes a first day, a last day or
+  both. An empty field has no limit. A last day before the first one is refused. **Undo** takes back what was said.
+- **From the source:** two columns of a SharePoint library can give the days
+  ([the columns with a file's days](#the-columns-with-a-files-days)). What a person says counts before that.
+- **Out of the text:** when the file's name or its first page says "valid until 30 June 2027" or "gültig ab 1. Juli 2027", the row
+  shows these words and asks whether they are its days. **Nothing counts before somebody answers**, and agents are not told of it.
+  A text that names several first or several last days, and a day such as 03/04/2027 that can be read in two ways, is not
+  asked about.
+
+| Its badge | What it means |
+| --- | --- |
+| Valid until 30 Jun 2027 | it holds today |
+| Valid from 1 Jul 2027 | it does not hold yet |
+| Ended on 30 Jun 2026 | it is over |
+
+- **Both days belong to the period.** They are calendar days in the time zone of the organisation, which Owners and Admins choose under
+  **Settings > General** ([organisation-settings.md](../cloud/organisation-settings.md#general)). Without one, a day begins at
+  midnight UTC.
+- **In the search** a file that is over, or does not hold yet, comes after those that hold today.
+- **Agents** read the days with each file. They name the period with each rule they take from it, and prefer the rule that holds
+  today, unless the question is about another time.
+- **What rests on it:** 30 days before the last day, and again on the day after it, each requirement that has the file as a source
+  is listed under [Sources to check](sources.md#a-source-that-ends).
+- A new version of the file changes neither what a person nor what the source said. Other days in the new text are a new question.
+- A file without days behaves as before.
+
+The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
+
+## Who keeps a file
+
+A rule is unclear, and the person who can say what it means is the one who keeps the page. So each file says who that is (TRC-5):
+
+- **From the source.** A page of Confluence Cloud has an owner. In Confluence Data Center it is who made the page. For
+  SharePoint it is the team of the site, or whom a column of the library names, when an Owner or Admin
+  [named that column](#the-column-with-a-files-owner). The files attached to a page have the same owner as the page.
+- **By a person who may change files:** **Name an owner** on the file's row takes a member, or a role or team in words, such
+  as "Head of Billing". This counts before what the source says. **Take this back** goes back to the source's owner. The owner has
+  to be able to open the file: a project's file needs a role on the project, and a file that
+  [only some people may open](#who-reads-the-copies) is kept by one of them.
+
+**When does the source's owner become a member here?** When the address of the owner in Confluence or SharePoint is the confirmed
+address of a member of your organisation. Otherwise the row shows the name alone. The address is compared while the source is read, and is
+stored and shown nowhere: neither the app nor an export has it. Somebody who gets an account later becomes the owner by the next day.
+
+- **Only files without an owner** above the list keeps the files that nobody is known to keep.
+- **When the owner leaves the organisation,** what they keep is passed on with everything else
+  ([handover.md](handover.md)). Until then these files have no owner, and are in that list.
+- A new version, another name or another folder changes nothing about the owner.
+- Anybody who may see the file sees its owner. Nobody else does.
+- **Ask the owner** is on each source of a requirement ([sources.md](sources.md#ask-who-keeps-the-file)).
+
+The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_owners)).
+
 ## Refused and failed files
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| Refused: line N looks like a secret (rule) | The text holds something shaped like a key, token or private key. The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. |
+| Refused: line N looks like a secret (rule) | The file holds more secrets than are hidden, or your organisation refuses every file with one ([above](#lines-that-look-like-a-secret)). The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. **Retry** reads it again after the organisation's setting was turned off. |
 | Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
 | Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
-| Failed: converting the file took too long | Reading the text took over a minute. | Use **Retry**, or split the file. |
-| Failed: the file has too much text… | Over 2 million characters, or reading it needed too much memory. | Split the file into smaller ones. |
-| Failed: the file could not be converted to text | The file is damaged, encrypted or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
+| Failed: converting the file took too long | Reading the text took over a minute (of a [long file](#very-long-files): more than 20 of its pages did). | Use **Retry**, or split the file. |
+| Failed: the file has too much text… | Over 2 million characters in a file that is not read in parts, or reading it needed too much memory. | Split the file into smaller ones. |
+| This file needs a password to open… | The file is locked with a password. | Press **Enter the password**, or save a copy without it ([Files with a password](#files-with-a-password)). |
+| The password was not right… | The password entered last does not open the file. | Enter it again: capitals and spaces count. |
+| This file's password was entered too often… | 5 passwords in 10 minutes for one file. | Wait as long as the page says. |
+| This file is protected by your company's rights management… | Only the people it names can open it, and no password does. | Upload an unprotected copy. |
+| Failed: the file could not be converted to text | The file is damaged or not what its type says. | Check that it opens, then upload it again or use **Retry**. |
 | Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
-| A file is larger than the 50 MB… | The file is over the size limit. | Split or compress the file. |
+| Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
+| A file is larger than the 50 MB… (200 MB for a PDF or a `.docx`) | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
-| Refused: line N looks like a secret (an image) | The image's description holds something shaped like a key or token. | Edit the description: the image is checked again. |
+| Refused: line N looks like a secret (an image) | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
 | There are as many folders here as there can be (500) | 500 folders per project, and 500 in the organisation's own list. | Delete an empty folder first. |
 | This folder still holds files or folders | Only an empty folder is deleted. | Move or delete what is in it first. |
@@ -507,3 +1225,11 @@ company for it.
 the agents at once; its stored copies are deleted within minutes, and links to it disappear. Deleting a whole
 organisation deletes all its knowledge files. A person's account deletion keeps the files they added with the
 organisation ("Deleted user").
+
+A file that proves something in a document's [history from before Nexgile](past-versions.md#the-proof-stays) cannot be
+deleted while an entry names it. Remove the entries first. The version that proves it is also kept when newer versions of
+the file come.
+
+When a file **has to** go, because its original was deleted or for legal reasons, more goes with it: the words that
+requirements, open points and document histories quote from it. The organisation's Owners and Admins see where its words still stand.
+[removed-files.md](removed-files.md) is the guide to both.

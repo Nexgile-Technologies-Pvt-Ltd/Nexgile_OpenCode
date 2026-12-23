@@ -1,0 +1,246 @@
+/**
+ * Connections (SRC-2, #896): `/o/<slug>/settings/connections`, for Owners and Admins (`knowledge.connect`): the
+ * SharePoint and Confluence connections that knowledge is read through, and the Jira ones that tickets are read through
+ * (JSY-1.1).
+ *
+ * - A card for each: its state, the places with what the last check could read, what is missing by name, what is more
+ *   than reading by name, the credential's kind and end (never the credential), and how many files came through it.
+ * - Check now, change, replace the credential, pause, resume and remove. One action of a card runs at a time.
+ * - While the kill switch `specs.knowledge_connections` is off, the page says so and only pausing and removing work.
+ * - The list is read again after a change and when a dialog closes, so two Admins see each other's changes.
+ * - Below them the places that approved specs are published to (SRC-17, `PublishTargets.tsx`), which are no connections.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Cable, Plus } from 'lucide-react'
+import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
+import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { flagsStore, useFlag } from '../../shell/flags'
+import { KNOWLEDGE_STATES_FLAG } from '../../specs/knowledge/state-model'
+import { KNOWLEDGE_OWNERS_FLAG } from '../../specs/knowledge/owner-model'
+import { KNOWLEDGE_VALIDITY_FLAG } from '../../specs/knowledge/validity-model'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { LoadFailed } from '../components/LoadFailed'
+import { ProblemNotice } from '../components/ProblemNotice'
+import { ListEmpty } from '../components/SettingsList'
+import { SettingsLoading } from '../components/SettingsLoading'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { usePagedList } from '../components/use-paged-list'
+import { ShellLink } from '../../specs/components/parts'
+import { reportSettingsProblem } from '../settings-crash'
+import { connectionProblem, FAMILY_KEYS, familyOf, type ConnectionProblem } from './connection-model'
+import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
+import { ConnectionCard, type CardAction } from './ConnectionParts'
+import { ConnectionDaysDialog, hasColumns } from './ConnectionDaysDialog'
+import { ConnectionOwnerDialog } from './ConnectionOwnerDialog'
+import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
+import { PublishTargets } from './PublishTargets'
+
+type Dialog = { kind: 'connect' } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'remove'; connection: KnowledgeConnection }
+
+const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+
+export default function ConnectionsPage() {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const enabled = useFlag('specs.knowledge_connections', org.orgId)
+  useFlag('specs.knowledge_connected_sources', org.orgId)
+  // behind a rollout flag (SRC-4.2): said only once the platform answered that it is on
+  const canChoose = enabled && flagsStore.isSetOn(org.orgId, 'specs.knowledge_connected_sources')
+  const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, org.orgId)
+  const daysOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, org.orgId)
+  const ownersOn = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
+  const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
+    items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
+    nextCursor: null,
+  }))
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [running, setRunning] = useState<{ id: string; action: CardAction } | null>(null)
+  const [problem, setProblem] = useState<{ id: string; problem: ConnectionProblem } | null>(null)
+  const taken = useMemo(() => snapshot.items.map(c => c.name), [snapshot.items])
+  const told = useRef<HTMLDivElement>(null)
+  const [removals, setRemovals] = useState(0)
+  const [ran, setRan] = useState<{ id: string } | null>(null)
+
+  // The button that opened the dialog went with its card: the words about it take the focus
+  useEffect(() => {
+    if (removals > 0) told.current?.focus()
+  }, [removals])
+
+  // A button that is disabled while it runs loses the focus, and Pause and Resume take each other's place
+  useEffect(() => {
+    if (ran && document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-connection="${ran.id}"] button:enabled`)?.focus()
+  }, [ran])
+
+  function keep(connection: KnowledgeConnection, words: string) {
+    list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
+    setNotice(words)
+  }
+
+  function open(next: Dialog) {
+    setNotice(null)
+    setProblem(null)
+    setDialog(next)
+  }
+
+  function close() {
+    setDialog(null)
+    void list.refresh()
+  }
+
+  async function run(connection: KnowledgeConnection, action: 'check' | 'pause' | 'resume') {
+    if (running) return
+    setNotice(null)
+    setProblem(null)
+    setRunning({ id: connection.id, action })
+    try {
+      const answer = await platform.call(`specs.knowledgeConnections.${action}`, { params: { orgId: org.orgId, connectionId: connection.id } })
+      const { state } = answer.connection
+      keep(
+        answer.connection,
+        action === 'pause'
+          ? t('web.settings.connections.pausedNotice', { name: connection.name })
+          : state === 'ok'
+            ? t(action === 'check' ? 'web.settings.connections.checkedOk' : 'web.settings.connections.resumedOk', { name: connection.name })
+            : t('web.settings.connections.checkedFailing', { name: connection.name }),
+      )
+    } catch (error) {
+      const found = connectionProblem(error)
+      if (found.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
+      if (!found.silent) setProblem({ id: connection.id, problem: found })
+      if (found.gone) void list.refresh()
+    } finally {
+      setRunning(null)
+      setRan({ id: connection.id })
+    }
+  }
+
+  function act(connection: KnowledgeConnection, action: CardAction) {
+    if (action === 'edit' || action === 'states' || action === 'days' || action === 'owner' || action === 'credential' || action === 'remove') open({ kind: action, connection })
+    else void run(connection, action)
+  }
+
+  const orphan = problem && !snapshot.items.some(c => c.id === problem.id)
+  return (
+    <SettingsColumn>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SettingsPageHeading title={t('web.settings.connections.title')}>{t('web.settings.connections.description')}</SettingsPageHeading>
+        <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={!enabled} onClick={() => open({ kind: 'connect' })} data-connection-action="connect">
+          <Plus aria-hidden="true" className="size-4 shrink-0" />
+          {t('web.settings.connections.connectTitle')}
+        </PrimaryButton>
+      </div>
+      {!enabled && <Notice tone="info">{t('web.settings.connections.off')}</Notice>}
+      {notice && <div ref={told} tabIndex={-1} className="outline-none"><Notice tone="info">{notice}</Notice></div>}
+      {orphan && <ProblemNotice problem={problem.problem} />}
+      {snapshot.status === 'loading' && snapshot.items.length === 0 && <SettingsLoading />}
+      {snapshot.status === 'error' && snapshot.items.length === 0 && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} />}
+      {snapshot.status === 'ready' && snapshot.items.length === 0 && (
+        <ListEmpty icon={Cable} title={t('web.settings.connections.empty')}>{t('web.settings.connections.emptyHint')}</ListEmpty>
+      )}
+      {canChoose && snapshot.items.some(c => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind)) && (
+        <p className="text-label-sm" data-connection-choose="">
+          {t('web.settings.connections.chooseNext')}{' '}
+          <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/knowledge`} className="font-medium text-accent underline underline-offset-2">{t('web.settings.connections.chooseNextLink')}</ShellLink>
+        </p>
+      )}
+      {snapshot.items.map(connection => (
+        <div key={connection.id} className="flex flex-col gap-2">
+          <ConnectionCard
+            connection={connection}
+            locale={i18n.language || 'en'}
+            now={Date.now()}
+            running={running?.id === connection.id ? running.action : null}
+            enabled={enabled}
+            states={statesOn && hasStates(connection.kind)}
+            days={daysOn && hasColumns(connection.kind)}
+            owner={ownersOn && hasColumns(connection.kind)}
+            onAction={action => act(connection, action)}
+          />
+          {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}
+        </div>
+      ))}
+
+      <PublishTargets />
+
+      {dialog?.kind === 'connect' && (
+        <ConnectDialog
+          taken={taken}
+          onClose={close}
+          onConnected={(connection) => {
+            close()
+            keep(connection, t(connection.state === 'ok' ? 'web.settings.connections.connected' : 'web.settings.connections.connectedFailing', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'edit' && (
+        <EditConnectionDialog
+          connection={dialog.connection}
+          taken={taken}
+          onClose={close}
+          onSaved={(connection) => {
+            close()
+            keep(connection, t('web.settings.connections.saved', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'states' && (
+        <ConnectionStatesDialog
+          connection={dialog.connection}
+          onClose={close}
+          onSaved={() => {
+            const { name } = dialog.connection
+            close()
+            setNotice(t('web.settings.connections.states.saved', { name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'owner' && (
+        <ConnectionOwnerDialog
+          connection={dialog.connection}
+          onClose={close}
+          onSaved={(connection) => {
+            close()
+            keep(connection, t(connection.ownerColumn ? 'web.settings.connections.owner.saved' : 'web.settings.connections.owner.cleared', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'days' && (
+        <ConnectionDaysDialog
+          connection={dialog.connection}
+          onClose={close}
+          onSaved={(connection) => {
+            close()
+            keep(connection, t(connection.validityColumns ? 'web.settings.connections.days.saved' : 'web.settings.connections.days.cleared', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'credential' && (
+        <CredentialDialog
+          connection={dialog.connection}
+          onClose={close}
+          onSaved={(connection) => {
+            close()
+            keep(connection, t('web.settings.connections.credentialSaved', { name: connection.name }))
+          }}
+        />
+      )}
+      {dialog?.kind === 'remove' && (
+        <RemoveConnectionDialog
+          connection={dialog.connection}
+          onClose={close}
+          onRemoved={(copies) => {
+            const { connection } = dialog
+            close()
+            list.update(items => items.filter(c => c.id !== connection.id))
+            setRemovals(n => n + 1)
+            setNotice(t(connection.fileCount === 0 ? 'web.settings.connections.removed' : FAMILY_KEYS[familyOf(connection.kind)][copies === 'keep' ? 'removedKept' : 'removedDeleted'], { name: connection.name, count: connection.fileCount, number: formatNumber(connection.fileCount) }))
+          }}
+        />
+      )}
+    </SettingsColumn>
+  )
+}

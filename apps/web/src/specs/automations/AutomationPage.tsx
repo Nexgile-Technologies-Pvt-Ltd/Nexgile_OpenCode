@@ -30,11 +30,12 @@ import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { AutomationForm, type FormPerson } from './AutomationForm'
+import { AutomationForm, type AutomationRepository, type FormPerson } from './AutomationForm'
 import {
   automationProblem,
   AUTOMATIONS_POLL_MS,
@@ -205,7 +206,7 @@ type Loaded = { status: 'loading' } | { status: 'ready'; automation: Automation 
 function useProjectChoices(client: SpecsClient, orgId: string, projectId: string) {
   const [members, setMembers] = useState<FormPerson[]>([])
   const [specs, setSpecs] = useState<Array<{ id: string; title: string }>>([])
-  const [repositories, setRepositories] = useState<Array<{ id: string; fullName: string }>>([])
+  const [repositories, setRepositories] = useState<AutomationRepository[]>([])
   // AUTO-1.3: the skills an agent prompt may follow (null until read, and when they cannot be)
   const [skills, setSkills] = useState<Array<{ name: string; title: string }> | null>(null)
   // SYNC-5: the knowledge files an agent prompt may check against (null until read, and when they cannot be)
@@ -222,7 +223,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       () => undefined,
     )
     client.call('specs.repositories.list', { params, query: { limit: 100 } }).then(
-      (page) => live && setRepositories(page.items.filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName }))),
+      (page) => live && setRepositories(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName, provider: r.provider }))),
       () => undefined,
     )
     client.call('specs.skills.list', { params }).then(
@@ -537,6 +538,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 fields={fields}
                 canManage={rights.canManage}
                 canSetRisky={rights.canSetRisky}
+                programme={project.kind === 'programme'}
                 members={choices.members}
                 specs={choices.specs}
                 repositories={choices.repositories}

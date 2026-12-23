@@ -256,7 +256,8 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await expect(editor.page.getByRole('heading', { level: 1, name: 'Dark mode toggle' })).toBeVisible()
   const waiting = en('specs.project.phaseWaiting', { file: 'requirements.md' })
   expect(waiting).toBe('Waiting for requirements.md approval')
-  await expect(editor.page.locator('[data-spec-page] [data-spec-phase]')).toHaveText(waiting)
+  // the page tells a document nobody wrote yet from one that waits for approval; the list below does not
+  await expect(editor.page.locator('[data-spec-page] [data-spec-phase]')).toHaveText(en('specs.approvals.bar.starter', { file: 'requirements.md' }))
   await expect(editor.page.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
   await editor.page.locator('[data-breadcrumb-project]').click()
   const row = editor.page.locator('[data-spec-row="dark-mode-toggle"]')
@@ -940,8 +941,9 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
 
-  // The spec page's document tabs
-  await tabTo(page, '[data-document-tab="design"]')
+  // The spec page's document tabs, after the project's own, which are many
+  const toDesign = await tabTo(page, '[data-document-tab="design"]', { max: 60 })
+  expect(toDesign.lastIndexOf('tabs'), `focus order ${toDesign.join(', ')}`).toBeLessThan(toDesign.length - 1)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys', 'design')}`)
   await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')

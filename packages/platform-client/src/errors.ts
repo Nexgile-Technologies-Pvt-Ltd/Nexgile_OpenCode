@@ -90,6 +90,9 @@ export const ERROR_CODES = {
   invalid_name: { status: 422, i18nKey: 'specs.project.errors.invalidName' },
   /** The person is not a member of the organisation, so they cannot join one of its projects. */
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
+  // SGN-7: a role on a part of a project for somebody who has one on all of it, or in a project the whole organisation reads
+  project_member: { status: 409, i18nKey: 'specs.areas.errors.projectMember' },
+  project_open: { status: 409, i18nKey: 'specs.areas.errors.projectOpen' },
   /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   /** SAG-05: a feedback field breaks its limit (`details.field`, `details.rule`, `details.max`): too long, not one line, not an email address. */
@@ -151,18 +154,43 @@ export const ERROR_CODES = {
   // TRC-1: the sources of a requirement.
   /** A source that cannot be attached (`details.problem`, one of `REQUIREMENT_SOURCE_PROBLEMS`): no such place in the document, or words that are not in the file. */
   source_refused: { status: 422, i18nKey: 'specs.sources.errors.refused' },
+  // SCP-1: the demands of a tender.
+  /** A source or a demand that cannot be taken (`details.problem`, one of `DEMAND_SOURCE_PROBLEMS`): a file without text, one with too many demands, words that are not in it. */
+  demands_refused: { status: 422, i18nKey: 'specs.demands.errors.refused' },
+  // REG-1: open points.
+  /** A point about the same passages is there already (`details.number` and `details.state`). */
+  change_request_required: { status: 409, i18nKey: 'specs.changes.errors.required' },
+  change_request_incomplete: { status: 422, i18nKey: 'specs.changes.errors.incomplete' },
+  open_point_exists: { status: 409, i18nKey: 'specs.openPoints.errors.exists' },
   // SCP-4: releases (a project frozen as one version).
   /** Another release of the project has this name (`details.name`). */
   release_name_taken: { status: 409, i18nKey: 'specs.releases.errors.nameTaken' },
   /** The release is frozen: nothing of it changes, and it is not frozen twice. */
   release_frozen: { status: 409, i18nKey: 'specs.releases.errors.frozen' },
   release_not_frozen: { status: 409, i18nKey: 'specs.releases.errors.notFrozen' },
+  // SGN-4.2: a programme's releases and its weekly state.
+  /** Projects stop the freeze of a programme's release (`details.projects`: id, name and `reason`, one of `PROGRAMME_STOPS`). */
+  programme_not_ready: { status: 409, i18nKey: 'specs.programmes.errors.notReady' },
+  /** The weekly page was sent: nothing of it changes. */
+  week_sent: { status: 409, i18nKey: 'specs.programmes.errors.weekSent' },
+  /** Sentences of a weekly page have neither a number nor a link (`details.sentences`). */
+  week_sentence_unproven: { status: 422, i18nKey: 'specs.programmes.errors.weekUnproven' },
   /** The project's policy stops this freeze (`details.blockedBy`, and `details.<warning>`: how many). */
   release_blocked: { status: 409, i18nKey: 'specs.releases.errors.blocked' },
   /** A signed approval names the release: it cannot be deleted. */
   release_signed: { status: 409, i18nKey: 'specs.releases.errors.signed' },
   /** The scope holds no document, or names a spec or feature the project does not have (`details.reason`: `empty` or `unknown`; `details.ids`). */
   release_scope_invalid: { status: 422, i18nKey: 'specs.releases.errors.scopeInvalid' },
+  // SCP-11: what fits before a date.
+  /** A requirement cannot need itself, or one that needs it (`details.reason`: `itself` or `loop`; `details.anchor`). */
+  scope_need_invalid: { status: 422, i18nKey: 'specs.scope.errors.needInvalid' },
+  /** Everything the work item is for is "not now" (`details.anchors`): nobody makes a work item of it. */
+  requirement_not_now: { status: 409, i18nKey: 'specs.scope.errors.notNow' },
+  // JSY-5: the history a document had before Nexgile.
+  /** An entry, or a file it comes from, that cannot be taken over (`details.problem`: `day_missing`, `day_too_new`, `nothing_said`, `already`, `decided`, …; `details.madeOn`). */
+  past_version_refused: { status: 422, i18nKey: 'specs.pastVersions.errors.refused' },
+  /** The knowledge file proves entries of a document's history (`details.entries`): it is not deleted while they name it. */
+  file_is_proof: { status: 409, i18nKey: 'specs.pastVersions.errors.fileIsProof' },
   // SPC-08: product and steering documents.
   /** Another product or steering document of the project, or a system design document's export file, has this name (`details.name`). */
   name_taken: { status: 409, i18nKey: 'specs.productDocs.errors.nameTaken' },
@@ -234,6 +262,8 @@ export const ERROR_CODES = {
   secret_in_comment: { status: 422, i18nKey: 'specs.comments.errors.secretInComment' },
   /** DRD-8: the description of a picture holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
   secret_in_description: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
+  /** DRD-5: the corrected text of a scanned page holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
+  secret_in_page: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
   // DSI-6: personal data in what is stored.
   /** The text holds personal data the policy asks about (`details.found`: kinds and counts, never a value). */
   personal_data_found: { status: 422, i18nKey: 'specs.personalData.errors.found' },
@@ -250,12 +280,20 @@ export const ERROR_CODES = {
   pending_suggestions: { status: 409, i18nKey: 'specs.approvals.errors.pendingSuggestions' },
   /** The policy blocks approval while the document has open comment threads (`details.count`). */
   open_comments: { status: 409, i18nKey: 'specs.approvals.errors.openComments' },
+  /** REG-1.3: the policy blocks approval while open points concern the spec (`details.count`). */
+  open_points: { status: 409, i18nKey: 'specs.approvals.errors.openPoints' },
+  /** The policy blocks approval while sources of the document changed and nobody looked at them (`details.count`). */
+  changed_sources: { status: 409, i18nKey: 'specs.approvals.errors.changedSources' },
+  /** IMP-1: the policy has the spec's impact looked at before its design is approved: `details.count` entries are open, or `details.reason` `no_report`. */
+  impact_not_looked_at: { status: 409, i18nKey: 'specs.approvals.errors.impactNone' },
   /** The person already has an open approval of this phase: nothing changed. */
   already_approved: { status: 409, i18nKey: 'specs.approvals.errors.alreadyApproved' },
   /** The phase is neither approved nor has open approvals, so there is nothing to reopen. */
   phase_not_approved: { status: 409, i18nKey: 'specs.approvals.errors.phaseNotApproved' },
   /** Finish approval while the open approvals are fewer than `required` (`details.count`, `details.required`). */
   approvals_missing: { status: 409, i18nKey: 'specs.approvals.errors.approvalsMissing' },
+  /** SGN-2: the organisation has no guests now, or none from this mail domain: `details.reason` `off`, `sso`, `personal_space` or `domain`. */
+  guest_not_allowed: { status: 403, i18nKey: 'specs.guests.errors.notAllowed' },
   /**
    * RPL-2: the policy asks for a rehearsal in which every check held before the spec's last approval. `details.reason`:
    * `none` (no rehearsal), `failed` (a check of the latest one did not hold) or `no_checks` (the requirements name none).
@@ -270,8 +308,12 @@ export const ERROR_CODES = {
   /** SCP-8: whether the value came true is said for a case with `yes` whose theme shipped. */
   case_not_shipped: { status: 409, i18nKey: 'specs.cases.errors.notShipped' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
+  deputy_role_missing: { status: 422, i18nKey: 'specs.deputies.errors.roleMissing' },
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   word_template_refused: { status: 422, i18nKey: 'specs.docFiles.template.errors.refused' },
+  /** SGN-3.3: `details.reason` is one of `RETURNED_FILE_REFUSALS`. */
+  config_table_refused: { status: 422, i18nKey: 'specs.configTables.errors.refused' },
+  word_file_refused: { status: 422, i18nKey: 'specs.docFiles.returned.errors.refused' },
   /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */
   step_not_open: { status: 409, i18nKey: 'specs.approvals.errors.stepNotOpenAny' },
   // SPC-10: work items.
@@ -289,6 +331,8 @@ export const ERROR_CODES = {
   repository_not_connected: { status: 422, i18nKey: 'specs.workItems.errors.repositoryNotConnected' },
   /** An item with pull requests or threads linked cannot be deleted (`details.links`): unlink them or cancel it. */
   work_item_linked: { status: 409, i18nKey: 'specs.workItems.errors.workItemLinked' },
+  /** JSY-2: the item's ticket sets the field (`details.fields`), which is changed there (`details.key`, `details.url`). */
+  set_in_tracker: { status: 409, i18nKey: 'specs.workItems.errors.setInJira' },
   // SPC-12: pull requests that follow work items.
   /** The repository was re-scanned less than 10 minutes ago (`Retry-After`, `details.retryAfterSeconds`). */
   rescan_too_soon: { status: 429, i18nKey: 'specs.prs.errors.rescanTooSoon' },

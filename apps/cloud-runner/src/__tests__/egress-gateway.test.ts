@@ -93,6 +93,17 @@ describe('allow-list entries', () => {
   })
 })
 
+describe('RPO-3.3: a workspace with a repository of Azure DevOps', () => {
+  it('reaches dev.azure.com, which serves Git and the REST API, and no other host of Microsoft; one without such a repository not even that', () => {
+    // what the platform adds for such a repository (platform-api's azure-workspaces.integration.ts)
+    const allow = rulesFor({ NEXGILE_ENV: 'production', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'dev.azure.com' }).allow
+    expect(allowListAnswer(allow, 'dev.azure.com', 443)).toBe('allowed')
+    expect(allowListAnswer(allow, 'dev.azure.com', 22)).toBe('port')
+    for (const host of ['ssh.dev.azure.com', 'vsaex.dev.azure.com', 'contoso.visualstudio.com', 'app.vssps.visualstudio.com', 'pkgs.dev.azure.com', 'azure.com', 'dev.azure.com.evil.test']) expect(allowListAnswer(allow, host, 443), host).toBe('not_allowed')
+    expect(allowListAnswer(rulesFor({ NEXGILE_ENV: 'production' }).allow, 'dev.azure.com', 443)).toBe('not_allowed')
+  })
+})
+
 describe('the environment rules', () => {
   for (const env of ['test', 'staging', 'production']) {
     it(`refuses host.docker.internal in ${env} with the line`, () => {

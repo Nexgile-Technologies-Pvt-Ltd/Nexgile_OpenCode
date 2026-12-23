@@ -11,9 +11,12 @@
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
+import { guestsWithRole } from '../authz/guest.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { withdrawStaleApprovals } from './approvals.ts'
+import { areasOn } from './areas/reach.ts'
+import { peopleWithParts } from './areas/store.ts'
 import { actorOf, memberJson, noteLastOwner, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { getMember, listMembers, type MemberView } from './reads.ts'
 import { putMember, removeMember } from './store.ts'
@@ -32,8 +35,11 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const page = await listMembers(orgScope(ctx).tx, params.projectId, query)
-        return { items: page.items.map(memberJson), nextCursor: page.nextCursor }
+        const { tx } = orgScope(ctx)
+        const page = await listMembers(tx, params.projectId, query)
+        const guests = query.cursor === undefined && deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId }) ? await guestsWithRole(tx, params.projectId) : []
+        const parts = query.cursor === undefined && areasOn(params.orgId, actorOf(ctx).userId) ? await peopleWithParts(tx, params.projectId) : []
+        return { items: page.items.map(memberJson), nextCursor: page.nextCursor, ...(parts.length > 0 ? { parts } : {}), ...(guests.length > 0 ? { guests } : {}) }
       },
     },
 

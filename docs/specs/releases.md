@@ -8,10 +8,10 @@ The service is the "Releases" section of [`apps/platform-api/README.md`](../../a
 
 ## What a release holds
 
-- **Documents.** For the whole project: its specs' documents, the product, steering, system design and feature
-  documents and its skills, as a download of the project has them. Not its knowledge files: they are sources, not what
-  was agreed. A release can also hold only some **features** (with every feature under them, and the specs that change
-  one of them) or only some **specs**.
+- **Documents.** For the whole project: its specs' documents with their [API contracts](api-contracts.md), the product,
+  steering, system design and feature documents and its skills, as a download of the project has them. Not its knowledge
+  files: they are sources, not what was agreed. A release can also hold only some **features** (with every feature under
+  them, and the specs that change one of them) or only some **specs**.
 - **States**, as a list of keys, titles and states, never a copy of a text and never a person's name:
   - each spec's phases and which were approved, and each approval (who and when stays with the approval; it reads as
     "Deleted user" once that account is deleted);
@@ -20,6 +20,9 @@ The service is the "Releases" section of [`apps/platform-api/README.md`](../../a
   - test cases: number, title, status, the criteria they check, and the last result with when it was recorded;
   - which spec changes which feature;
   - the sources of the requirements ([sources.md](sources.md)) that counted then, each at its place;
+  - what was decided about the requirements ([scope.md](scope.md)): importance, value, effort and who said so;
+  - for a whole project, the [controls of its regulations](controls.md#the-export-for-an-auditor) with their states, the requirements
+    and tests behind them and their proofs;
   - open points: today the comment threads that are open on a held document. The questions and assumptions of REG-1
     will be counted here too when a project has them.
 - **Name**, unique in the project whatever its case, **kind** (a *baseline*, a state everybody agreed on, or a
@@ -53,6 +56,9 @@ Before it, `POST …/releases/check` says what a freeze would hold and what is s
 By default these only warn, and the release keeps the numbers. An Owner or Admin can make each of them a **stop** for
 the project; a freeze then answers 409 `release_blocked` and leaves nothing.
 
+What was agreed can still change afterwards: with a [change request](change-requests.md) people see what it touches and costs, and
+decide. A project can ask for one before a phase of a frozen version is reopened.
+
 ## In the web app
 
 **Releases** in the project's tabs lists them: the planned ones first, then the frozen ones, newest first, and what was
@@ -60,6 +66,10 @@ deleted, with who, when and why. **New release or baseline** asks for a name, wh
 note and the code; it says at once how much it would hold and what is still open. **Plan it** (or Enter) keeps it for
 later, **Freeze now** freezes it. **What stops a freeze** is the project's rule for each warning. Everyone on the project
 reads, compares and downloads; the buttons that change something are there for those who may.
+
+A project in a [programme](programmes.md#the-releases-of-a-programme) can say, under **Settings > Programmes**, which of its
+releases belongs to a release of the programme, and when that one is ready. It is then frozen together with those of the
+other projects, by the programme's Owners and Admins, if it has not been frozen before.
 
 ### Reading a frozen release
 
@@ -75,6 +85,9 @@ froze it and when.
   site opens there.
 - Images, prototypes and videos show as they were, also those of a document that was deleted since.
 
+- **Controls** is there when the project had a regulation: how many controls were in each state, and each list
+  [as a file for an auditor](controls.md#the-export-for-an-auditor).
+
 An address can be shared: it opens the same release, document and heading for everyone who may read the project.
 
 ### What changed
@@ -89,6 +102,7 @@ An address can be shared: it opens the same release, document and heading for ev
   words when the document was numbered again: taking out requirement 2 is one removed, and the rest only have another
   number.
 - **Approvals** given and lost.
+- **Scope**: requirements that are more or less important now, or worth or take something else ([scope.md](scope.md)).
 
 The counts are always whole; a list ends at 2,000 entries and says so. Two releases of 300 documents compare in well
 under a second in the test; 5 seconds is the most it may take. Two releases that do not hold the same part of the
@@ -101,7 +115,8 @@ project say so: a document outside one of them reads as added or removed.
 | File | What it is |
 |---|---|
 | `.nexgile/specs/<spec>/requirements.md`, … | Each document as a file, at the path a [repository sync](repository.md) writes it to; the images its text shows are in `assets/` beside it |
-| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals and the counts, to read |
+| `.nexgile/specs/<spec>/api/orders.yaml`, … | Each [API contract](api-contracts.md) as the file it is, byte for byte |
+| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals, what was [decided about the requirements](scope.md), what was [taken over from before Nexgile](past-versions.md) and the counts, to read |
 | `release.json` | The same for a program, with the ids, and the recorded work items, test cases and open comment threads |
 | `SHA256SUMS` | The SHA-256 sum of every other file |
 
@@ -128,6 +143,30 @@ those two can differ in a later download after somebody was renamed or deleted t
 A text that holds what looks like a password or a key stops the download and names the file (422 `secret_in_export`), as
 for every download of a project. A download is at most 2,000 files and 50 MB, and each one is in the audit log
 (`specs.release.exported`).
+
+## Ask about the code of a release
+
+A release that names a branch, tag or commit of a repository can be asked about, planned or frozen (RPO-10). The question "How long is a session valid in
+release 5?" is answered from the code of release 5, not from today's, and the answer says which commit it read.
+
+- **Ask about this release** (in the list and on a frozen release's page) opens the agent on a new chat that names the release;
+  you write the question. Naming the release in any chat of the project does the same.
+- The agent opens the code with its tool [`open_code_release`](mcp.md#open_code_release). The first question takes longer: the workspace
+  fetches the commit and makes its index from the one of the default branch, which reads only the files that differ. The chat shows
+  how far it is. Under the answer stands "Read for this answer: the code of release Release 5 in acme/shop, at commit abc1234." Links to its code name the
+  release.
+- **Compare the code** (on **Compare**) asks for the differences between two releases, or between one and the default branch as it
+  is now. The guide [Compare releases](skills.md#compare-releases) reports what a user of the product notices: rules, limits and pages that
+  were added, changed or removed, each with the line in both releases. The report is a note in the project's knowledge, which you accept as every
+  proposal. The agent's tool [`compare_code_releases`](mcp.md#compare_code_releases) lists more than 300 files folder by folder.
+- **A document can be about a release**: its links and its coverage are then checked against that code
+  ([design documents](design-documents.md#a-document-about-a-release)).
+- When the branch or tag is gone from the Git host, the agent says so and does not answer from other code.
+
+Who may ask the agent may ask about a release. A repository that the person may not open on the Git host
+([whose access](ask-the-agent.md#whose-access-the-agent-reads-with)) stays closed for its releases too. How it is stored, how long and how much:
+[The code of a release](../cloud/code-index.md#the-code-of-a-release). Kill switch: `specs.code_releases`
+([kill switches](../runbooks/kill-switches.md#specscode_releases)).
 
 ## Coding agents
 
@@ -187,8 +226,9 @@ limits: [limits.md](../cloud/limits.md).
 | `GET …/spec-releases/:releaseId/compare?to=current` | what changed until now, or until another frozen release (`to`: its id) |
 | `GET …/spec-releases/:releaseId/compare/:documentId?to=current` | the same for one document's text |
 | `GET …/spec-releases/:releaseId/export.zip` | the download (signed in only) |
+| `GET …/spec-releases/:releaseId/control-lists/:listId/export?format=docx` | the controls of one list for an auditor, or as `csv` (signed in only) |
 
-The last six answer 409 `release_not_frozen` for a planned release.
+The last seven answer 409 `release_not_frozen` for a planned release.
 
 The kill switch is `specs.releases` ([kill switches](../runbooks/kill-switches.md#specsreleases)); while it is off, what
 releases hold stays held.

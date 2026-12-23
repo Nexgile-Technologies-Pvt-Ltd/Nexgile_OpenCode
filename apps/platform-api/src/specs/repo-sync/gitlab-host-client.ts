@@ -16,6 +16,7 @@
  * - RPO-2.1: the whole tree of a commit is read page by page by its caller (`readTreePage`, which gives the place the
  *   next page starts at), because 50,000 files take 500 calls: design-docs/tree-store.ts keeps what was read and goes on
  *   after a limit or a restart. The pages are of one commit, so a push between two of them mixes nothing.
+ *   RPO-11: `readFolder` is the same call with `recursive=false`: one folder of a commit that a submodule is pinned to.
  * - RPO-2.1: `compareCommits` is `GET /repository/compare?from&to&straight=false` (from the merge base, as GitHub's), with
  *   `GET /repository/merge_base` for the difference between `ahead` and `diverged`; `changedFiles` is the same call with
  *   `straight=true`: what differs between two commits. GitLab stops a comparison at a limit of its own (3,000 files on
@@ -23,6 +24,8 @@
  *   diff alone is too large (`collapsed`, `too_large`) is listed with its path and no diff.
  * - `readBlob`: `GET /repository/blobs/:sha/raw` (the exact bytes); `readBlobUpTo` stops at a size, because GitLab's
  *   tree does not tell how large a file is; `blobAt` (`HEAD /repository/files/:path?ref`) tells a file's blob and size.
+ * - `readFileAt` (RUL-1): `GET /repository/files/:path?ref=<sha>` (`blob_id` and the content in base64; GitLab turns text
+ *   in another encoding into UTF-8 there).
  * - `createCommit`: one `POST /repository/commits` with every file as an action (`create` for a path that is not a
  *   file at the parent, `update` for one that is; text as `text`, bytes as `base64`). A new branch starts at the
  *   parent (`start_sha`); an existing branch takes the commit only when its head is still the parent, else
@@ -36,6 +39,10 @@
  *   name `api`; otherwise `GET /personal_access_tokens/self` says, and a GitLab without that endpoint is left to
  *   answer the first write (the commit) with 403 `insufficient_scope`, before anything is written.
  *
+ * - DBR-3.2, what was written about a change: `pullRequestsOf` (`GET /repository/commits/:sha/merge_requests`, then each
+ *   one's notes, the oldest first) and `readIssue` (`GET /issues/:iid` or `/merge_requests/:iid`). A confidential issue
+ *   and an internal note are nobody's to read here: the token may read what not every member of the project may.
+ *
  * - SYNC-6's drift checks on merge requests: `listMergeRequestFiles` (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or
  *   later), `driftMergeRequest` (`GET /merge_requests/:iid`), `latestCommitStatus` and `setCommitStatus`
  *   (`GET /repository/commits/:sha/statuses`, `POST /statuses/:sha`), the merge request's notes
@@ -48,10 +55,12 @@
  * (and `retryAt` when a 5xx came with `Retry-After`: a busy Gitaly answers 503 so); any other answer is `GitLabHostRequestError` with GitLab's status and
  * message (at most 300 characters, never the token).
  */
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
-import { GitHostBranchMovedError, type ChangedTreeFile, type GitFileChange, type GitHostClient, type GitTreeEntry, type RepoRef, type TreePage } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
+import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
 export interface GitLabAccess {
@@ -85,10 +94,12 @@ const MAX_RESET_MS = 3_600_000
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 
 /** The connection cannot be used: no credential, PLT-06 marked it invalid or expired, or GitLab refused the token (401). */
-export class GitLabAccessError extends Error {
+export class GitLabAccessError extends HostAccessError {
   override readonly name = 'GitLabAccessError'
-  constructor(readonly reason: 'no_credential' | 'credential_invalid' | 'credential_expired' | 'token_refused') {
+  constructor(reason: HostAccessReason) {
     super(
+      'gitlab',
+      reason,
       reason === 'token_refused'
         ? 'GitLab refused the connection token.'
         : reason === 'credential_expired'
@@ -103,42 +114,25 @@ export class GitLabAccessError extends Error {
 export type GitLabScope = 'api' | 'read_api'
 
 /** The token lacks a scope (GitLab's 403 `insufficient_scope`, or the scopes GitLab or PLT-06 listed). */
-export class GitLabScopeError extends Error {
+export class GitLabScopeError extends HostScopeError {
   override readonly name = 'GitLabScopeError'
-  constructor(
-    readonly op: string,
-    /** `api` for a call that writes, `read_api` for one that reads (`api` includes it). */
-    readonly scope: GitLabScope,
-  ) {
-    super(scope === 'api' ? 'This GitLab token cannot open merge requests (needs the api scope).' : 'This GitLab token cannot read the repository (needs the read_api scope).')
+  /** `scope`: `api` for a call that writes, `read_api` for one that reads (`api` includes it). */
+  constructor(op: string, scope: GitLabScope) {
+    super('gitlab', op, scope, scope === 'api', scope === 'api' ? 'This GitLab token cannot open merge requests (needs the api scope).' : 'This GitLab token cannot read the repository (needs the read_api scope).')
   }
 }
 
-export class GitLabHostRateLimitError extends Error {
+export class GitLabHostRateLimitError extends HostRateLimitError {
   override readonly name = 'GitLabHostRateLimitError'
-  constructor(
-    readonly op: string,
-    readonly status: number,
-    /** Epoch ms when GitLab takes calls again. */
-    readonly resetAt: number,
-  ) {
-    super(`GitLab is limiting calls (${op}).`)
+  constructor(op: string, status: number, resetAt: number) {
+    super('gitlab', op, status, resetAt)
   }
 }
 
-export class GitLabHostRequestError extends Error {
+export class GitLabHostRequestError extends HostRequestError {
   override readonly name = 'GitLabHostRequestError'
-  constructor(
-    readonly op: string,
-    /** GitLab's status; null when it never answered. */
-    readonly status: number | null,
-    message: string,
-    /** 5xx, a timeout or an unreachable host: another attempt may work. */
-    readonly retryable: boolean,
-    /** Epoch ms before which GitLab asked not to be called again (a 5xx with `Retry-After`). */
-    readonly retryAt: number | null = null,
-  ) {
-    super(message)
+  constructor(op: string, status: number | null, message: string, retryable: boolean, retryAt: number | null = null) {
+    super('gitlab', op, status, message, retryable, retryAt)
   }
 }
 
@@ -148,13 +142,6 @@ export class GitLabHostTooLargeError extends GitLabHostRequestError {
     super(op, null, 'GitLab could not be reached (too_large).', false)
   }
 }
-
-/** GitLab is down, slow or limiting calls: worth another attempt of the export job. */
-export const isGitLabUnavailable = (err: unknown): err is GitLabHostRequestError | GitLabHostRateLimitError =>
-  err instanceof GitLabHostRateLimitError || (err instanceof GitLabHostRequestError && err.retryable)
-
-export const isGitLabError = (err: unknown): boolean =>
-  err instanceof GitLabAccessError || err instanceof GitLabScopeError || err instanceof GitLabHostRateLimitError || err instanceof GitLabHostRequestError
 
 interface Call {
   op: string
@@ -262,6 +249,25 @@ export interface GitLabHostClientOptions {
   maxTreeEntries?: number
 }
 
+/** A merge request, an issue or a note, as far as it is read. */
+interface GitLabText {
+  iid?: unknown
+  state?: unknown
+  title?: unknown
+  description?: unknown
+  body?: unknown
+  web_url?: unknown
+  confidential?: unknown
+  internal?: unknown
+  system?: unknown
+  author?: { username?: unknown; name?: unknown } | null
+}
+const listed = (list: unknown): GitLabText[] => (Array.isArray(list) ? list.filter((e): e is GitLabText => e !== null && typeof e === 'object') : [])
+/** The account of a project's or a group's access token. */
+const isBot = (t: GitLabText) => typeof t.author?.username === 'string' && /^(?:project|group)_\d+_bot/.test(t.author.username)
+const namesOf = (t: GitLabText) => (isBot(t) ? [] : [t.author?.username, t.author?.name].filter((n): n is string => typeof n === 'string'))
+const gitlabText = (sign: '#' | '!', t: GitLabText): HostChangeText => ({ name: `${sign}${t.iid}`, title: changeText(t.title), body: changeText(t.description), url: typeof t.web_url === 'string' ? t.web_url : null, comments: [], people: namesOf(t) })
+
 export class GitLabHostClient implements GitHostClient {
   private access: Promise<GitLabAccess> | null = null
   private readonly now: () => number
@@ -362,6 +368,20 @@ export class GitLabHostClient implements GitHostClient {
     return { commitSha: c.id, treeSha: c.id }
   }
 
+  /** RPO-10: a tag by its own call (`/repository/commits/` would take a branch of that name too), a commit also by the beginning of its id. */
+  async getReleaseCommit(repo: RepoRef, { type, name }: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null> {
+    if (type === 'branch') return this.getBranchHead(repo, name)
+    if (type === 'commit') {
+      const found = await this.getCommit(repo, name)
+      return found?.commitSha.startsWith(name.toLowerCase()) ? found : null
+    }
+    const t = await this.call<{ commit?: { id?: unknown } }>({ op: 'tags.get', path: `/repository/tags/${enc(name)}` }, 'null')
+    if (!t) return null
+    const id = t.commit?.id
+    if (typeof id !== 'string' || !SHA.test(id)) throw new GitLabHostRequestError('tags.get', 200, 'GitLab gave the tag no commit.', false)
+    return { commitSha: id, treeSha: id }
+  }
+
   async readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]> {
     const t = await this.readTreeListing(repo, treeSha, roots)
     if (t.truncated) throw new GitLabHostRequestError('tree.list', 200, `The folders hold more than ${this.maxTreeEntries} entries: too many for one read.`, false)
@@ -392,18 +412,30 @@ export class GitLabHostClient implements GitHostClient {
     return this.treePage(commitSha, cursor, '')
   }
 
+  async readFolder(_repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry[] | null> {
+    const entries: GitTreeEntry[] = []
+    let cursor: string | null = null
+    do {
+      const page: TreePage | null = await this.treePage(commitSha, cursor, path, false)
+      if (!page) return null
+      entries.push(...page.entries)
+      cursor = page.next
+    } while (cursor && entries.length < this.maxTreeEntries)
+    return entries
+  }
+
   /**
    * One page of a commit's tree below `root` from `cursor` (`t:<page token>`, or `p:<page number>` on a GitLab without
    * keyset pages); null when `root` is no folder there (404).
    */
-  private async treePage(commitSha: string, cursor: string | null, root: string): Promise<TreePage | null> {
+  private async treePage(commitSha: string, cursor: string | null, root: string, recursive = true): Promise<TreePage | null> {
     const at = cursor?.slice(2)
     const res = await this.send({
       op: 'tree.list',
       path: '/repository/tree',
       query: {
         ref: commitSha,
-        recursive: true,
+        recursive,
         per_page: 100,
         pagination: 'keyset',
         path: root || undefined,
@@ -474,6 +506,26 @@ export class GitLabHostClient implements GitHostClient {
     return at && !Number.isNaN(at.getTime()) ? at : null
   }
 
+  async pullRequestsOf(_repo: RepoRef, commitSha: string, max: number): Promise<HostChangeText[]> {
+    if (!SHA.test(commitSha)) throw new TypeError('pullRequestsOf takes a commit id')
+    const found = listed(await this.call<unknown>({ op: 'commits.merge_requests', path: `/repository/commits/${commitSha}/merge_requests`, query: { per_page: 20 } }, 'null'))
+    const requests = found.filter((r) => Number.isSafeInteger(r.iid)).sort((a, b) => Number(b.state === 'merged') - Number(a.state === 'merged'))
+    return Promise.all(
+      requests.slice(0, max).map(async (r) => {
+        const notes = listed(await this.call<unknown>({ op: 'merge_requests.notes', path: `/merge_requests/${Number(r.iid)}/notes`, query: { sort: 'asc', order_by: 'created_at', per_page: 100 } }, 'null'))
+        // GitLab's own notes, and those that not everybody with the project may read
+        const said = notes.filter((n) => n.system !== true && n.internal !== true && n.confidential !== true && !isBot(n)).slice(0, CHANGE_COMMENTS_MAX)
+        return { ...gitlabText('!', r), comments: said.map((n) => changeText(n.body)), people: [r, ...said].flatMap(namesOf) }
+      }),
+    )
+  }
+
+  async readIssue(_repo: RepoRef, kind: 'issue' | 'merge_request', number: number): Promise<HostChangeText | null> {
+    const found = await this.call<GitLabText>(kind === 'issue' ? { op: 'issues.get', path: `/issues/${number}` } : { op: 'merge_requests.get', path: `/merge_requests/${number}` }, 'null')
+    // the project's token reads confidential issues, which its members may not
+    return found && typeof found === 'object' && found.confidential !== true ? gitlabText(kind === 'issue' ? '#' : '!', { ...found, iid: number }) : null
+  }
+
   /** The best common ancestor of two commits; null when they have none. */
   private async mergeBase(a: string, b: string): Promise<string | null> {
     const found = await this.call<{ id?: unknown }>({ op: 'repository.merge_base', path: `/repository/merge_base?refs[]=${enc(a)}&refs[]=${enc(b)}` }, 'null')
@@ -518,6 +570,22 @@ export class GitLabHostClient implements GitHostClient {
     const res = await this.send({ op: 'blobs.raw', path: `/repository/blobs/${enc(sha)}/raw`, maxBytes: GITLAB_BLOB_MAX_BYTES })
     if (res.status < 200 || res.status >= 300) throw new GitLabHostRequestError('blobs.raw', res.status, gitlabMessage(res), false)
     return res.body
+  }
+
+  async readFileAt(_repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('readFileAt takes a commit id')
+    let f: { blob_id?: unknown; content?: unknown; encoding?: unknown } | null
+    try {
+      // base64 is four thirds of the file; 64 KB for the rest of the answer
+      f = await this.call({ op: 'files.get', path: `/repository/files/${enc(path)}`, query: { ref: commitSha }, maxBytes: Math.ceil((maxBytes * 4) / 3) + 65_536 }, 'null')
+    } catch (err) {
+      if (err instanceof GitLabHostTooLargeError) return { sha: null, bytes: null }
+      throw err
+    }
+    if (!f) return null
+    if (typeof f.blob_id !== 'string' || !SHA.test(f.blob_id) || typeof f.content !== 'string') throw new GitLabHostRequestError('files.get', 200, 'GitLab gave the file no content.', false)
+    const bytes = f.encoding === 'base64' ? Uint8Array.from(Buffer.from(f.content, 'base64')) : new TextEncoder().encode(f.content)
+    return { sha: f.blob_id, bytes: bytes.byteLength > maxBytes ? null : bytes }
   }
 
   async createCommit(
@@ -633,18 +701,18 @@ export class GitLabHostClient implements GitHostClient {
 
   /**
    * The files a merge request changes (`GET /merge_requests/:iid/diffs`, GitLab 15.7 or later, pages of 100), at most
-   * `max`, each with its difference (IMP-5; null for a binary file or one GitLab finds too large); `truncated` when it
-   * changes more.
+   * `max`, each with its difference (IMP-5; null for a binary file or one GitLab finds too large) and, for one that
+   * moved, where it was (`from`, IMP-2); `truncated` when it changes more.
    */
-  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean; patch: string | null }>; truncated: boolean }> {
-    const files: Array<{ path: string; removed: boolean; patch: string | null }> = []
+  async listMergeRequestFiles(iid: number, max = 300): Promise<{ files: Array<{ path: string; removed: boolean; from?: string; patch: string | null }>; truncated: boolean }> {
+    const files: Array<{ path: string; removed: boolean; from?: string; patch: string | null }> = []
     for (let page = 1; files.length < max; page++) {
-      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown; diff?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
+      const list = await this.call<Array<{ new_path?: unknown; old_path?: unknown; deleted_file?: unknown; renamed_file?: unknown; diff?: unknown }>>({ op: 'merge_requests.diffs', path: `/merge_requests/${iid}/diffs`, query: { page, per_page: 100 } })
       const entries = Array.isArray(list) ? list : []
       for (const d of entries) {
         const removed = d.deleted_file === true
         const path = removed ? d.old_path : d.new_path
-        if (typeof path === 'string' && path) files.push({ path, removed, patch: typeof d.diff === 'string' && d.diff ? d.diff : null })
+        if (typeof path === 'string' && path) files.push({ path, removed, ...(d.renamed_file === true && typeof d.old_path === 'string' ? { from: d.old_path } : {}), patch: typeof d.diff === 'string' && d.diff ? d.diff : null })
       }
       if (entries.length < 100) return { files: files.slice(0, max), truncated: files.length > max }
     }

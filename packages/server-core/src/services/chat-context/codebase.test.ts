@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { configureCodebaseIndexes, disposeAllCodebaseIndexes } from '@nexgile/shared/codebase-index'
+import { largeSource } from '../../../../shared/src/codebase-index/__tests__/made-up-large-file.ts'
 import {
   chatContextStatus,
   codebaseFolder,
@@ -16,6 +17,9 @@ import {
 } from './index'
 import { resolveCodebaseContext, suggestCodebaseArguments } from './codebase'
 import type { ContextIgnore } from './ignore'
+
+/** The made-up .NET shop (CIX-2). */
+const SHOP = join(import.meta.dir, '../../../../../infra/dev/fixtures/dotnet-demo')
 
 let base: string
 let project: string
@@ -64,6 +68,86 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     expect(body).toContain('### hr/pay_api.pkb:1-5 (pay_api, settle_overtime)\nThe specification of pay_api: hr/pay_api.pks:1\n```sql\nCREATE OR REPLACE PACKAGE BODY')
     expect(body).toContain('### hr/pay_api.pks:1-4 (pay_api, settle_overtime)\nThe body of pay_api: hr/pay_api.pkb:1\n```sql\n')
     expect((await resolveCodebaseContext('overtime_hours', undefined, oracle)).body).toContain('### hr/hours_bi.trg:1-3 (hours_bi on overtime_hours)\n```sql')
+  })
+
+  it('shows a JSP page as HTML with the rule and the form in it, and offers both by name (CIX-3)', async () => {
+    const desk = join(import.meta.dir, '../../../../../infra/dev/fixtures/jsp-demo')
+    const { body } = await resolveCodebaseContext('approve manager', undefined, desk)
+    expect(body).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(if hasRole\('MANAGER'\), form \/orders\/\{order\.id\}\/approve, if order\.total > 5000, if !hasRole\('MANAGER'\)\)\n```html\n/)
+    expect(body).toContain('Only managers can approve an order.')
+    expect((await suggestCodebaseArguments(desk, 'hasRole')).map(s => [s.value, s.detail])).toContainEqual(["hasRole('MANAGER')", 'condition · src/main/webapp/WEB-INF/views/orders/approve.jsp:18'])
+    expect((await suggestCodebaseArguments(desk, 'returnForm')).map(s => s.detail)).toEqual(['form · src/main/webapp/returns.xhtml:7'])
+  })
+
+  it('shows a rule of Salesforce and a message of SAP in words, and offers both by name (CIX-7)', async () => {
+    const desk = join(import.meta.dir, '../../../../../infra/dev/fixtures/platforms-demo')
+    const { body } = await resolveCodebaseContext('why does an order need a reason for its rebate?', undefined, desk)
+    expect(body).toContain('/Discount_Needs_Reason.validationRule-meta.xml:1-11 (Discount_Needs_Reason (Order__c): AND( Discount__c > 0.15, ISBLANK(Discount_Reason__c) ) → "Please say why the customer gets a rebate above fifteen per cent.")\n```xml\n')
+    expect((await suggestCodebaseArguments(desk, 'Discount_Needs')).map(s => [s.value, s.detail])).toEqual([
+      ['Discount_Needs_Reason', 'rule in Order__c · force-app/main/default/objects/Order__c/validationRules/Discount_Needs_Reason.validationRule-meta.xml:2'],
+    ])
+    expect((await resolveCodebaseContext('release_order', undefined, desk)).body).toContain("AUTHORITY-CHECK OBJECT 'Z_CREDIT'")
+    // where the metadata places a box on the screen says nothing to a reader
+    expect((await resolveCodebaseContext('amount 10000', undefined, desk)).body).not.toContain('locationX')
+  })
+
+  it('shows a process and a decision table in words, says so, and gives the lines of the file (CIX-8)', async () => {
+    const shop = join(import.meta.dir, '../../../../../infra/dev/fixtures/rules-demo')
+    const { body } = await resolveCodebaseContext('framework contract platinum', undefined, shop)
+    expect(body).toMatch(/### decisions\/discount\.dmn:\d+-\d+ \([^\n]*\)\nThis says in words what the file holds \(DMN\); the lines are those of the file\.\n```markdown\n/)
+    expect(body).toContain('| 11 | >= 5000 | "platinum" | 17.5 | Framework contract |')
+    expect(body).not.toContain('<inputEntry')
+    const large = (await resolveCodebaseContext('large order amount 25000', undefined, shop)).body
+    expect(large).toContain('(BPMN); the lines are those of the file.')
+    expect(large).toContain('If amount > 25000 ("Yes"): go to 4. Ask the manager')
+    // a damaged file and one that names other documents are as they were written, and nothing says otherwise
+    const old = (await resolveCodebaseContext('old-approval', undefined, shop)).body
+    expect(old).toContain('### processes/old-approval.bpmn:')
+    expect(old.split('### ').find(part => part.startsWith('processes/old-approval.bpmn'))).not.toContain('in words')
+    expect((await suggestCodebaseArguments(shop, 'Discount of an order')).map(s => s.detail)).toContain('decision · decisions/discount.dmn:4')
+  })
+
+  it('shows what was set up on a platform in words, whose lines are not those of the file, and names nobody (DBR-9)', async () => {
+    const purchasing = join(import.meta.dir, '../../../../../infra/dev/fixtures/exports-demo')
+    const { body } = await resolveCodebaseContext('purchase request without a cost center', undefined, purchasing)
+    expect(body).toMatch(/### servicenow\/sys_remote_update_set_purchasing\.xml:\d+-\d+ \([^\n]*\)\nThis says in words what the file holds \(ServiceNow\); the lines are those of these words, not of the file\.\n```markdown\n/)
+    expect(body).toContain('Amount (u_amount) > 10000 and Cost center (u_cost_center) is empty')
+    expect(body).not.toMatch(/<unload|<payload|sys_created_by/)
+    const flow = (await resolveCodebaseContext('Approve large purchase requests', undefined, purchasing)).body
+    expect(flow).toMatch(/### power-platform\/Purchasing_1_2_0_5\.zip:\d+-\d+ [^\n]*\nThis says in words what the file holds \(Power Platform\); the lines are those of these words, not of the file\./)
+    expect(flow).toContain('If Amount (nwm_amount) > 10000')
+    expect((await suggestCodebaseArguments(purchasing, 'Stop large requests')).map(s => s.detail)).toEqual([expect.stringContaining('servicenow/sys_remote_update_set_purchasing.xml:')])
+    // who made and changed it, and whom a flow asks
+    for (const text of [body, flow]) expect(text).not.toMatch(/lindqvist|okafor|northwind\b/i)
+  })
+
+  it('shows a page of .NET with its code file, in the language of each, without the password of a connection string (CIX-2)', async () => {
+    const { body } = await resolveCodebaseContext('btnSave_Click', undefined, SHOP)
+    expect(body).toContain('The code file of Order.aspx: Shop.Web/Orders/Order.aspx.vb:16\n```html\n')
+    expect(body).toContain('The page of Order.aspx.vb: Shop.Web/Orders/Order.aspx:39\n```vb\n')
+    const settings = (await resolveCodebaseContext('ShopDb', undefined, SHOP)).body
+    expect(settings).toMatch(/### Shop\.Web\/Web\.config:1-\d+ \(ShopDb, [^\n]*\n```xml\n/)
+    expect(settings).toContain('Password=[REDACTED];MultipleActiveResultSets=True')
+    expect(settings).not.toContain('example-only')
+    expect((await suggestCodebaseArguments(SHOP, 'btnSave_Click')).map(s => s.detail).sort()).toEqual([
+      'handler of btnSave · Shop.Web/Orders/Order.aspx:39', 'method · Shop.Web/Orders/Order.aspx.vb:16',
+    ])
+  })
+
+  it('says that a file is not in UTF-8, and finds what lies deep in a large one (CIX-9)', async () => {
+    const old = join(base, 'old-forms')
+    mkdirSync(old, { recursive: true })
+    writeFileSync(join(old, 'Maße.vb'), Buffer.from('Public Class Maße\r\n  Public Function Größe() As Integer\r\n    Return 1\r\n  End Function\r\nEnd Class\r\n', 'latin1'))
+    writeFileSync(join(old, 'Plain.vb'), 'Public Class Plain\n  Public Function Weight() As Integer\n    Return 1\n  End Function\nEnd Class\n')
+    const large = largeSource('java', 900_000, 300)
+    writeFileSync(join(old, 'Large.java'), large)
+    const { body } = await resolveCodebaseContext('Größe', undefined, old)
+    expect(body).toContain('### Maße.vb:1-5 (Maße, Größe)\nThe file is in Windows-1252, not in UTF-8. Keep that when you change it.\n```vb\nPublic Class Maße')
+    expect((await resolveCodebaseContext('Weight', undefined, old)).body).not.toContain('UTF-8')
+    const line = large.split('\n').findIndex(l => l.includes('premiumOfTariff291x(')) + 1
+    expect(line).toBeGreaterThan(5_000)
+    const found = (await resolveCodebaseContext('premiumOfTariff291x', undefined, old)).body
+    expect(found).toMatch(new RegExp(`### Large\\.java:${line}-\\d+ \\(premiumOfTariff291x\\)\\n`))
   })
 
   it('does not name a half that the ignore rules hide', async () => {

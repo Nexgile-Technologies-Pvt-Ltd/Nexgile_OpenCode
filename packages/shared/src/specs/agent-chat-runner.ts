@@ -11,7 +11,8 @@
  *   (the egress host is blocked, `/mcp` is down or turned off), or without `mcp` (OPS-16's `specs.mcp` is off), the turn
  *   runs with no source and `promptWithoutTools` (the documents inline, and the note that the tools were not reachable),
  *   and its events say `toolsUnreachable`.
- * - `specs:agentChatCancel(workspaceId, chatId)` → `{ stopped }`.
+ * - `specs:agentChatCancel(workspaceId, chatId, messageId?)` → `SpecAgentChatStopped`: with the answer's id only that
+ *   answer's turn, and with what the turn used (RPO-7.2: a long recovery run counts the cost of a stopped answer too).
  * - AGT-9: `specs:agentChatSteer(workspaceId, SpecAgentChatSteer)` → `{ steered }`: a message the person sent while the
  *   answer `messageId` streams, given to that turn's session (the engine's `steer`: delivered into the running turn,
  *   or, when the turn cannot take it now, read in the same session right after, within the same answer). `steered` is
@@ -21,6 +22,7 @@
  *
  * Pure, browser-safe. Tokens and texts are never logged by either side.
  */
+import { isAzureFullName } from '../threads/azure-devops.ts';
 
 /** A turn stops at this cost (US dollars) at the most. */
 export const SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT = 100;
@@ -52,13 +54,32 @@ export interface SpecAgentChatRequest {
   timeoutMs: number;
   /** The checkouts folder the agent may read (Explore mode); absent when the project has no repository. */
   workingDirectory?: string;
-  /** `owner/name` of the repositories under `workingDirectory` whose commit the answer's code links use. */
+  /**
+   * The full names of the repositories under `workingDirectory` whose commit the answer's code links use: `owner/name`,
+   * or a GitLab project's path through its groups (`group/sub/name`).
+   */
   repositories?: string[];
+  /**
+   * RPO-7.2: all that this turn may read (an answer that works on one area of a long recovery run): these places of one
+   * repository, as `RecoveryPath` writes them (`/`, `src/billing/`, `src/*`, `src/main.ts`). No places: no file at all.
+   * Such a turn has the file and search tools, the code graph's and its MCP source, and nothing that reaches further (a
+   * terminal, the web). Absent: whatever is in the checkouts folder.
+   */
+  reads?: SpecAgentChatReads;
   llmConnection?: string;
   model?: string;
   /** How long the session is kept after this turn (tests pass a short one). */
   idleMs?: number;
 }
+
+export interface SpecAgentChatReads {
+  repository?: string;
+  places: string[];
+}
+
+/** Places of one turn's `reads`, and the length of one. */
+export const SPEC_AGENT_CHAT_READS_MAX = 1_000;
+export const SPEC_AGENT_CHAT_PLACE_MAX_CHARS = 4_100;
 
 export interface SpecAgentChatStart {
   sessionId: string;
@@ -110,13 +131,22 @@ export interface SpecAgentChatSteer {
   text: string;
 }
 
+export interface SpecAgentChatStopped {
+  stopped: boolean;
+  /** What the turn used: of the one that was stopped, or of the named answer when its turn had ended already. */
+  usage?: SpecAgentChatUsage;
+}
+
 export interface SpecAgentChatSteered {
   steered: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
-const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'llmConnection', 'model', 'idleMs']);
+/** A full name as the runner checks repositories out (cloud-runner's `PATH_NAME`): GitLab's groups nest up to 20 deep, a generic server may have one part. */
+const PATH_REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/;
+/** RPO-3.3: or `organisation/project/repository` of Azure DevOps, whose names hold spaces and letters of any script. */
+const isRepository = (name: string): boolean => (PATH_REPOSITORY.test(name) && !name.split('/').some((p) => p === '.' || p === '..')) || isAzureFullName(name);
+const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs']);
 
 function text(v: unknown, name: string, max: number): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
@@ -132,6 +162,21 @@ export function checkSpecAgentChatSteer(value: unknown): SpecAgentChatSteer {
   if (typeof v.chatId !== 'string' || !UUID.test(v.chatId)) throw new TypeError('chatId must be a UUID');
   if (typeof v.messageId !== 'string' || !UUID.test(v.messageId)) throw new TypeError('messageId must be a UUID');
   return { chatId: v.chatId.toLowerCase(), messageId: v.messageId.toLowerCase(), text: text(v.text, 'text', SPEC_AGENT_CHAT_STEER_MAX_CHARS) };
+}
+
+/** A place inside a repository: never one that leads out of it. */
+const placeProblem = (p: unknown): boolean =>
+  typeof p !== 'string' || !p || p.length > SPEC_AGENT_CHAT_PLACE_MAX_CHARS || p.includes('\0') || (p !== '/' && p.startsWith('/')) || p.split('/').some((part) => part === '..' || part === '.');
+
+function checkReads(value: unknown, repositories: readonly string[]): SpecAgentChatReads {
+  const v = value as Record<string, unknown> | null;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new TypeError('reads must be an object');
+  const extra = Object.keys(v).find((k) => k !== 'repository' && k !== 'places');
+  if (extra) throw new TypeError(`reads has an unknown field: ${extra.slice(0, 40)}`);
+  if (!Array.isArray(v.places) || v.places.length > SPEC_AGENT_CHAT_READS_MAX || v.places.some(placeProblem)) throw new TypeError(`reads.places must be a list of at most ${SPEC_AGENT_CHAT_READS_MAX} places of a repository`);
+  if (v.repository !== undefined && !repositories.includes(v.repository as string)) throw new TypeError('reads.repository must be one of repositories');
+  if (v.repository === undefined && v.places.length > 0) throw new TypeError('reads.places need a repository');
+  return { ...(v.repository !== undefined ? { repository: v.repository as string } : {}), places: v.places as string[] };
 }
 
 /** The request after checking each field; throws a `TypeError` naming the first bad one (never its value). */
@@ -174,11 +219,12 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
   if (v.repositories !== undefined) {
     if (!Array.isArray(v.repositories) || v.repositories.length > SPEC_AGENT_CHAT_REPOSITORIES_MAX) throw new TypeError(`repositories must be a list of at most ${SPEC_AGENT_CHAT_REPOSITORIES_MAX}`);
     repositories = v.repositories.map((r) => {
-      if (typeof r !== 'string' || !REPOSITORY.test(r) || r.split('/').some((p) => p === '.' || p === '..')) throw new TypeError('repositories must be owner/name');
+      if (typeof r !== 'string' || !isRepository(r)) throw new TypeError('repositories must be owner/name or a path such as group/sub/name');
       return r;
     });
     if (repositories.length > 0 && v.workingDirectory === undefined) throw new TypeError('repositories need a workingDirectory');
   }
+  const reads = v.reads === undefined ? undefined : checkReads(v.reads, repositories ?? []);
   for (const name of ['llmConnection', 'model'] as const) {
     const s = v[name];
     if (s !== undefined && (typeof s !== 'string' || !s || s.length > 200)) throw new TypeError(`${name} must be 1 to 200 characters`);
@@ -197,6 +243,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     timeoutMs: v.timeoutMs,
     ...(v.workingDirectory !== undefined ? { workingDirectory: v.workingDirectory as string } : {}),
     ...(repositories ? { repositories } : {}),
+    ...(reads ? { reads } : {}),
     ...(v.llmConnection !== undefined ? { llmConnection: v.llmConnection as string } : {}),
     ...(v.model !== undefined ? { model: v.model as string } : {}),
     ...(v.idleMs !== undefined ? { idleMs: v.idleMs as number } : {}),
@@ -228,8 +275,8 @@ export function specAgentChatSourceSlug(chatId: string): string {
  * a comment in a work item's discussion, and the proposals of AGT-2.2 (a new document, work items, a rename, a move, a
  * delete) and TST-2's Draft test cases that the person applies in the chat, GRN-1.1's saved progress of a guided
  * workflow (it changes no document), TST-5's `file_bug` (an Unresolved bug from an execution of a test run, which
- * the team triages), DSI-4's `propose_terms` (terms a person agrees to in the project's settings) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
- * Each only proposes, comments, keeps progress or reports; a person decides. HND-01 answers them
+ * the team triages), REG-1's `propose_open_point` (a contradiction a person accepts and decides), DSI-4's `propose_terms` (terms a person agrees to in the project's settings), SCP-5's `suggest_quality_targets` (suggestions with the person's answers), IMP-8's `suggest_measured_targets` (the same out of measured values), SCP-12's `record_topics` (which topics are missing; a person says what happens with each), SCP-1's `propose_demands` and `propose_demand_links` (demands of a tender and what answers them, which a person accepts), RPL-1's `propose_parity` (what stands for the features of an old system, which a person accepts on the parity page), SGN-4.2's `write_programme_week` (the page about a programme's week, which a person sends), RPL-6's `propose_difference_reasons` (why the two systems answer differently, which a person decides there), JSY-3's `read_ticket_file` (a file attached to a copied ticket becomes a knowledge file, as an upload of the person would) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
+ * Each only proposes, comments, keeps progress, reports or brings a source; a person decides. HND-01 answers them
  * only for a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`,
  * `link_pull_request` or `submit_feedback`.
  */
@@ -249,13 +296,39 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_work_item_changes',
   // UX-1: a wireframe of a requirement, suggested as an embed the person accepts in the editor
   'propose_wireframe',
+  // DSI-1: an API contract for a spec the person adds in the chat
+  'propose_contract',
+  // REG-1: two sources that contradict each other, which wait for a person on the page Open points
+  'propose_open_point',
   // DSI-4: terms that wait for a person in the project's settings
   'propose_terms',
+  // SCP-5: the person's quality targets as suggestions in a document
+  'suggest_quality_targets',
+  // IMP-8: targets out of measured values, with the margins the person chose, as suggestions in a document
+  'suggest_measured_targets',
+  // SCP-12: which topics no document speaks of, on the project's page Topics
+  'record_topics',
+  // SCP-1: what a tender asks for, and the requirements that answer it; both wait for a person
+  'propose_demands',
+  'propose_demand_links',
+  // RPL-1: what stands for the features of an old system, on the parity page
+  'propose_parity',
+  // RPL-6: why both systems answer differently, beside the difference that waits for a decision
+  'propose_difference_reasons',
+  // RPL-5: the steps of a switch-over, on its page
+  'propose_cutover',
+  // JSY-3: a file attached to a copied ticket, into the project's knowledge files
+  'read_ticket_file',
+  // RPL-9: what has to be done to close the old system, on the parity page
+  'propose_closing',
+  // RPL-8: how products that become one differ, on their page
+  'propose_merge',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)
   'file_bug',
   // FB-3: feedback triage and theme grooming (a proposal in a chat; an automation's run waits for a person to confirm)
+  'write_programme_week',
   'triage_feedback',
   'update_feedback_theme',
   'merge_feedback_themes',
@@ -264,12 +337,13 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
 /**
  * The read tools of the Specs MCP server as `permissions.json` `allowedMcpPatterns` (scoped by the app to
  * `mcp__<slug>__`): tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`). KB-1.2's
- * Draft and Refine jobs get these alone: a job only proposes its document as suggestions the person reviews.
+ * Draft and Refine jobs get these alone: a job only proposes its document as suggestions the person reviews. JSY-3's
+ * `read_ticket_file` starts with one and writes a knowledge file, so it is left out here; a chat has it by its name.
  */
 export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
   '(?<=__)list_[a-z_]+$',
   '(?<=__)get_[a-z_]+$',
-  '(?<=__)read_[a-z_]+$',
+  '(?<=__)read_(?!ticket_file$)[a-z_]+$',
   '(?<=__)search_[a-z_]+$',
   '(?<=__)view_[a-z_]+$',
 ];
@@ -295,10 +369,16 @@ export function isSpecAgentChatAskTool(toolName: unknown, slug: string | null): 
  */
 export const SPEC_AGENT_CHAT_REPORT_TOOL = 'report_security_finding';
 
+/** RPO-5.1: the tool that opens a connected repository which is not in the working folder yet. It changes nothing of the project. */
+export const SPEC_AGENT_CHAT_OPEN_TOOL = 'open_repository';
+
+/** RPO-10: the tools that open and compare the code of the project's releases. They change nothing either. */
+export const SPEC_AGENT_CHAT_RELEASE_TOOLS = ['open_code_release', 'compare_code_releases'] as const;
+
 /**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
  * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), the write and proposal tools of AGT-2 and
- * GRN-2's `ask_questions` and IMP-10's `report_security_finding` by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes
+ * GRN-2's `ask_questions`, IMP-10's `report_security_finding` and RPO-5.1's `open_repository` by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes
  * refuse the rest anyway.
  */
 export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
@@ -306,4 +386,6 @@ export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   ...SPEC_AGENT_CHAT_WRITE_TOOLS.map((name) => `(?<=__)${name}$`),
   `(?<=__)${SPEC_AGENT_CHAT_ASK_TOOL}$`,
   `(?<=__)${SPEC_AGENT_CHAT_REPORT_TOOL}$`,
+  `(?<=__)${SPEC_AGENT_CHAT_OPEN_TOOL}$`,
+  ...SPEC_AGENT_CHAT_RELEASE_TOOLS.map((name) => `(?<=__)${name}$`),
 ];

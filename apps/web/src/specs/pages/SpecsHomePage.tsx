@@ -5,7 +5,7 @@
  * editors); the view-only role is told to ask an admin. The list is read again on window focus and every 30 s, so a
  * project someone added the person to shows without a reload. The header links to My work, Connect a coding agent and
  * the organisation's Skills Library (SAG-03). Below the projects, "Shared with me" (EDT-7): documents of other
- * projects shared with the person.
+ * projects shared with the person. Between them, the programmes of several projects (SGN-4).
  *
  * SPJ-2: under **Archived**, the archived projects the person may restore (a project's owner, an organisation's owners
  * and admins: only what `GET …/archived-spec-projects` returns for them), newest archived first, each with the date it
@@ -17,23 +17,26 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderOpen, Library, ListTodo, Plug, Scale, Plus } from 'lucide-react'
+import { ClipboardCheck, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, Scale, Plus } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { formatDate } from '../../settings/format'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SwitchedOffBadge } from '../components/SwitchedOff'
 import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { clearHomeNotice, peekHomeNotice } from '../home-notice'
-import { connectAgentPath, myWorkPath, newProjectPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
+import { compareSystemsPath, connectAgentPath, myWorkPath, newProjectPath, orgControlsPath, orgQualityPath, orgTopicsPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
+import { ProgrammesBlock } from '../programmes/ProgrammesBlock'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { SharedWithMe } from '../shares/SharedWithMe'
 import { SPECS_CONFLICT_KEYS, specsProblem, type SpecsProblem } from '../specs-errors'
@@ -120,8 +123,14 @@ export interface SpecsHomeViewProps {
   notice?: string | null
   noticeRef?: Ref<HTMLDivElement>
   search?: ReactNode
+  /** SGN-4's programmes, under the projects. */
+  programmes?: ReactNode
   /** EDT-7's "Shared with me", under the projects. */
   shared?: ReactNode
+  /** SCP-7: the organisation's lists of controls are turned on. */
+  controlsOn?: boolean
+  /** RPO-16: whether systems can be compared here. */
+  compareOn?: boolean
 }
 
 function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; orgSlug: string; now: number }) {
@@ -137,6 +146,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
             <span {...nameProps(project.name, PROJECT_NAME_MAX)} />
           </ShellLink>
           <KeyBadge projectKey={project.key} />
+          {project.switchedOff && <SwitchedOffBadge switchedOff={project.switchedOff} />}
         </div>
         {project.description && <p className="line-clamp-2 text-label-sm text-muted-foreground" {...nameProps(project.description, 200)} />}
       </div>
@@ -155,7 +165,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, shared }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
@@ -193,6 +203,26 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
                 <Scale aria-hidden="true" className={SHORTCUT_ICON} />
                 {t('specs.standards.title')}
               </ShellLink>
+              <ShellLink href={orgQualityPath(orgSlug)} className={SHORTCUT} data-quality-questions-link="">
+                <Gauge aria-hidden="true" className={SHORTCUT_ICON} />
+                {t('specs.quality.entries.title')}
+              </ShellLink>
+              <ShellLink href={orgTopicsPath(orgSlug)} className={SHORTCUT} data-org-topics-link="">
+                <ListChecks aria-hidden="true" className={SHORTCUT_ICON} />
+                {t('specs.topics.own.title')}
+              </ShellLink>
+              {controlsOn && (
+                <ShellLink href={orgControlsPath(orgSlug)} className={SHORTCUT} data-org-controls-link="">
+                  <ClipboardCheck aria-hidden="true" className={SHORTCUT_ICON} />
+                  {t('specs.controls.org.title')}
+                </ShellLink>
+              )}
+              {compareOn && (
+                <ShellLink href={compareSystemsPath(orgSlug)} className={SHORTCUT} data-compare-systems-link="">
+                  <GitCompare aria-hidden="true" className={SHORTCUT_ICON} />
+                  {t('specs.compareSystems.title')}
+                </ShellLink>
+              )}
               {mayCreate && projects.length > 0 && newButton}
             </div>
           </div>
@@ -228,6 +258,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           </ul>
         </section>
       )}
+      {programmes}
       {shared}
       {archived && <ArchivedProjects {...archived} />}
     </div>
@@ -242,6 +273,8 @@ export default function SpecsHomePage({ client }: { client?: SpecsClient }) {
 function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: string; orgSlug: string; orgName: string; mayCreate: boolean; client?: SpecsClient }) {
   const { t } = useTranslation()
   const { snapshot, store } = useSpecsProjects(orgId, client)
+  const controlsOn = useFlag('specs.controls', orgId)
+  const compareOn = useFlag('specs.compare_systems', orgId)
   const archived = useArchivedProjects(orgId, client)
   const [notice, setNotice] = useState<string | null>(() => peekHomeNotice(orgId))
   const [restoringId, setRestoringId] = useState<string | null>(null)
@@ -308,6 +341,9 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       notice={notice}
       noticeRef={noticeRef}
       search={<SpecsSearchBar embedded {...(client ? { client } : {})} />}
+      programmes={<ProgrammesBlock orgId={orgId} orgSlug={orgSlug} mayCreate={mayCreate} {...(client ? { client } : {})} />}
+      controlsOn={controlsOn}
+      compareOn={compareOn}
       shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />
   )

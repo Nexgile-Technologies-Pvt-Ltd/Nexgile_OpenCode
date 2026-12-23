@@ -11,6 +11,8 @@
  *   does not have, answers null (404);
  * - one link (`knowledge_link`, the link's id, step 8): the rule of its file (the right on its target is the route's
  *   own check);
+ * - `knowledge.decide` (SRC-5: whether many files of a source may be marked as withdrawn) for the project's Owners and
+ *   Admins, and for an organisation source the organisation's;
  * - one folder (`knowledge_folder`, the folder's id, KB-2) or one source (`knowledge_source`, SRC-1): the rule of where
  *   it lives, as a file.
  *
@@ -18,16 +20,27 @@
  * OAuth scopes only narrow the actions. SRC-1: a personal token has its owner's rights; a service token its own role in
  * the organisation and no person's project roles (`KnowledgeCaller`), so an `admin` one manages every project's files,
  * an `editor` or `viewer` one reads those of organisation-wide projects.
+ *
+ * SCP-2: the files of a list of demands that only named people read are there for them alone, whatever their role. The
+ * database hides them from the person of the transaction (policy `limited_people`, migration 0257_contract_scope.sql); what
+ * is asked here for somebody else, in a job, is held against the same rule (`isOpenTo`).
+ *
+ * SRC-6: a role is not enough for a file copied from a document system: the person must be one who may open it there
+ * (readers/, the policy `source_readers`). The database takes the others' files away, so to the rules here such a file does
+ * not exist (404), for an Owner too. The functions that are asked about a caller look with that caller's eyes, whoever the
+ * transaction is for.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { FileReader, OrgTx } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
-import { combineRoles, effectiveRole, findLiveProject, type SpecsRole } from '../specs/authz.ts'
+import { combineRoles, effectiveAccess, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
+import { isFolderShown } from './readers/folders.ts'
+import { unchecked } from './readers/fresh.ts'
 
-export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage'] as const
+export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage', 'knowledge.decide'] as const
 export type KnowledgeAction = (typeof KNOWLEDGE_ACTION_NAMES)[number]
 
 export const KNOWLEDGE_FILE_RESOURCE = 'knowledge_file'
@@ -39,6 +52,7 @@ export const KNOWLEDGE_SOURCE_RESOURCE = 'knowledge_source'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PROJECT_MANAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
+const PROJECT_DECIDERS: readonly SpecsRole[] = ['owner', 'admin']
 const ORG_MANAGERS: readonly OrgRole[] = ['owner', 'admin']
 
 /**
@@ -52,6 +66,12 @@ export interface KnowledgeCaller {
 type Caller = string | KnowledgeCaller
 const callerOf = (caller: Caller): KnowledgeCaller => (typeof caller === 'string' ? { userId: caller } : caller)
 
+/** SRC-6: whose files `caller` sees; a service token's own role opens no file at its source. */
+export function readerOfCaller(caller: Caller): FileReader {
+  const { userId, serviceRole } = callerOf(caller)
+  return serviceRole ? 'nobody' : { userId }
+}
+
 /** The caller a principal is, or null for one that is nobody of an organisation. */
 export function knowledgeCallerOf(principal: Principal): KnowledgeCaller | null {
   const userId = memberIdOf(principal)
@@ -62,16 +82,19 @@ export function knowledgeCallerOf(principal: Principal): KnowledgeCaller | null 
 }
 
 /** Where a file lives, as far as permissions go. */
-export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null } | { kind: 'org'; orgRole: OrgRole | null }
+export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null; areas?: true } | { kind: 'org'; orgRole: OrgRole | null }
 
 /** The knowledge actions of a caller in `scope`; null when they have no access there (404). Pure: the reads are in the resolvers. */
 export function knowledgeActionsIn(scope: KnowledgeScope): Set<KnowledgeAction> | null {
   if (scope.kind === 'project') {
     if (!scope.role) return null
+    // SGN-7: a role for a part of the project reads the files its documents and work items use
+    if (scope.areas) return new Set<KnowledgeAction>(['knowledge.read'])
+    if (PROJECT_DECIDERS.includes(scope.role)) return new Set<KnowledgeAction>(KNOWLEDGE_ACTION_NAMES)
     return new Set<KnowledgeAction>(PROJECT_MANAGERS.includes(scope.role) ? ['knowledge.read', 'knowledge.manage'] : ['knowledge.read'])
   }
   if (!scope.orgRole) return null
-  return new Set<KnowledgeAction>(ORG_MANAGERS.includes(scope.orgRole) ? ['knowledge.read', 'knowledge.manage'] : ['knowledge.read'])
+  return new Set<KnowledgeAction>(ORG_MANAGERS.includes(scope.orgRole) ? KNOWLEDGE_ACTION_NAMES : ['knowledge.read'])
 }
 
 async function orgRoleOf(tx: OrgTx, caller: Caller): Promise<OrgRole | null> {
@@ -88,15 +111,13 @@ async function projectScope(tx: OrgTx, caller: Caller, projectId: string): Promi
   const project = await findLiveProject(tx, projectId)
   if (!project) return null
   const { userId, serviceRole } = callerOf(caller)
-  return { kind: 'project', role: serviceRole ? combineRoles(serviceRole, null, project.visibility) : await effectiveRole(tx, { userId }, project) }
-}
-
-/** Where a file lives: its project (null for an organisation file); null when the organisation has no such live file. */
-export async function findKnowledgeFileProject(tx: OrgTx, fileId: string): Promise<{ projectId: string | null } | null> {
-  if (!UUID.test(fileId)) return null
-  const rows = await tx.named('knowledge.authz.file')<{ projectId: string | null }>`
-    select project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
-  return rows[0] ? { projectId: rows[0].projectId } : null
+  if (!serviceRole) {
+    const { role, areas } = await effectiveAccess(tx, { userId }, project)
+    return areas ? { kind: 'project', role, areas } : { kind: 'project', role }
+  }
+  const role = combineRoles(serviceRole, null, project.visibility)
+  // RPL-9: a service token reads the project of a system that was switched off, as everybody does
+  return { kind: 'project', role: role && (await isReadOnly(tx, project.id)) ? lowerRole(role, 'viewer') : role }
 }
 
 /** KB-2: where a folder lives (its project, null for one of the organisation's own); null when the organisation has no such folder. */
@@ -115,11 +136,31 @@ export async function findKnowledgeSourceProject(tx: OrgTx, sourceId: string): P
   return rows[0] ? { projectId: rows[0].projectId } : null
 }
 
+/** An id no account has: what is hidden from it is hidden from everybody who is on no list. */
+export const NOBODY = '00000000-0000-0000-0000-000000000000'
+
+/** SCP-2: `knowledge_files` rows (`f`) that no list of demands keeps from `caller`; a service token is nobody by name. */
+export const isOpenTo = (tx: OrgTx, caller: Caller) => {
+  const { userId, serviceRole } = callerOf(caller)
+  const hidden = tx.fragment`((select hidden_knowledge_files_of(${serviceRole ? NOBODY : userId}::uuid))::uuid[])`
+  return tx.fragment`f.id <> all (${hidden}) and (f.attached_to is null or f.attached_to <> all (${hidden}))`
+}
+
+/**
+ * SRC-6.3: what becomes of a file that a person may read as far as is known, when its source did not say just now that it is
+ * still so (readers/fresh.ts): 503 `unavailable`, for who can try again, or as if it was not there.
+ */
+export type WhenUnchecked = 'refuse' | 'leave_out'
+
 /** The scope of `caller` on the file, or null (404) when there is none. */
-export async function knowledgeFileScope(tx: OrgTx, caller: Caller, fileId: string): Promise<KnowledgeScope | null> {
-  const file = await findKnowledgeFileProject(tx, fileId)
+export async function knowledgeFileScope(tx: OrgTx, caller: Caller, fileId: string, whenUnchecked: WhenUnchecked = 'refuse'): Promise<KnowledgeScope | null> {
+  if (!UUID.test(fileId)) return null
+  const [file] = await tx.readFilesAs(readerOfCaller(caller), () => tx.named('knowledge.authz.file_for')<{ projectId: string | null; mirrored: boolean }>`
+    select f.project_id as "projectId", f.access_state = 'mirrored' as mirrored from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${isOpenTo(tx, caller)}`)
   if (!file) return null
-  return file.projectId ? projectScope(tx, caller, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, caller) }
+  const scope: KnowledgeScope | null = file.projectId ? await projectScope(tx, caller, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, caller) }
+  if (file.mirrored && scope && knowledgeActionsIn(scope) && (await unchecked(tx, [fileId], whenUnchecked)).size > 0) return null
+  return scope
 }
 
 /** The knowledge actions of `caller` on a project's files (or, for null, the organisation's own); null (404) without access. */
@@ -147,8 +188,9 @@ export async function knowledgeReadScopes(tx: OrgTx, caller: Caller, projectId?:
 export async function hasReadableKnowledge(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
   const scopes = await knowledgeReadScopes(tx, userId, projectId)
   if (!scopes.org && !scopes.projectId) return false
-  const rows = await tx.named('knowledge.authz.any_file')<{ found: boolean }>`
-    select exists (select 1 from knowledge_files where org_id = ${tx.orgId} and status = 'ready' and ((${scopes.org} and project_id is null) or project_id = ${scopes.projectId}::uuid)) as found`
+  const rows = await tx.readFilesAs({ userId }, () => tx.named('knowledge.authz.any_file')<{ found: boolean }>`
+    select exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.status = 'ready' and ((${scopes.org} and f.project_id is null) or f.project_id = ${scopes.projectId}::uuid)
+      and ${isOpenTo(tx, userId)}) as found`)
   return rows[0]?.found === true
 }
 
@@ -162,8 +204,8 @@ function narrowed(principal: Principal, actions: Set<KnowledgeAction> | null): R
 }
 
 /** Whether `userId` may do `action` on the file (for code that is not a route: the object class's `canRead`, MCP, agent snippets). */
-export async function mayOnKnowledgeFile(tx: OrgTx, userId: string, fileId: string, action: KnowledgeAction): Promise<boolean> {
-  const scope = await knowledgeFileScope(tx, userId, fileId)
+export async function mayOnKnowledgeFile(tx: OrgTx, userId: string, fileId: string, action: KnowledgeAction, whenUnchecked: WhenUnchecked = 'refuse'): Promise<boolean> {
+  const scope = await knowledgeFileScope(tx, userId, fileId, whenUnchecked)
   return Boolean(scope && knowledgeActionsIn(scope)?.has(action))
 }
 
@@ -179,20 +221,25 @@ export interface ReadableKnowledgeFile {
 /**
  * Which of `fileIds` `userId` may read now (`mayOnKnowledgeFile` for many files, one check per place): what a list that
  * names files asks before it shows a name or a quote (TRC-1). A deleted file, and one of another organisation, is not
- * among them.
+ * among them, and neither is one whose source could not say just now who may open it (SRC-6.3), unless the caller is about
+ * just these files (`refuse`).
  */
-export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[]): Promise<Map<string, ReadableKnowledgeFile>> {
+export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[], whenUnchecked: WhenUnchecked = 'leave_out'): Promise<Map<string, ReadableKnowledgeFile>> {
   const ids = [...new Set(fileIds)].filter((id) => UUID.test(id))
   const out = new Map<string, ReadableKnowledgeFile>()
   if (ids.length === 0) return out
-  const rows = await tx.named('knowledge.authz.files')<ReadableKnowledgeFile>`
-    select id, name, current_version as "currentVersion", project_id as "projectId" from knowledge_files
-    where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and status <> 'deleted'`
+  const rows = await tx.readFilesAs({ userId }, () => tx.named('knowledge.authz.files')<ReadableKnowledgeFile & { mirrored: boolean }>`
+    select f.id, f.name, f.current_version as "currentVersion", f.project_id as "projectId", f.access_state = 'mirrored' as mirrored from knowledge_files f
+    where f.org_id = ${tx.orgId} and f.id = any(${`{${ids.join(',')}}`}::uuid[]) and f.status <> 'deleted' and ${isOpenTo(tx, userId)}`)
   const allowed = new Map<string | null, boolean>()
-  for (const row of rows) {
+  const toCheck: string[] = []
+  for (const { mirrored, ...row } of rows) {
     if (!allowed.has(row.projectId)) allowed.set(row.projectId, Boolean((await knowledgeActionsAt(tx, userId, row.projectId))?.has('knowledge.read')))
-    if (allowed.get(row.projectId)) out.set(row.id, row)
+    if (!allowed.get(row.projectId)) continue
+    out.set(row.id, row)
+    if (mirrored) toCheck.push(row.id)
   }
+  for (const id of (await unchecked(tx, toCheck, whenUnchecked)).keys()) out.delete(id)
   return out
 }
 
@@ -221,8 +268,8 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
       async resolve(tx, principal, ref) {
         const caller = knowledgeCallerOf(principal)
         if (!caller || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
-        const rows = await tx.named('knowledge.authz.link')<{ fileId: string }>`
-          select file_id as "fileId" from knowledge_links where id = ${ref.id} and org_id = ${tx.orgId}`
+        const rows = await tx.readFilesAs(readerOfCaller(caller), () => tx.named('knowledge.authz.link')<{ fileId: string }>`
+          select file_id as "fileId" from knowledge_links where id = ${ref.id} and org_id = ${tx.orgId}`)
         if (!rows[0]) return null
         const scope = await knowledgeFileScope(tx, caller, rows[0].fileId)
         return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
@@ -234,7 +281,7 @@ export function knowledgeResolvers(): ResourceGrantResolver[] {
         const caller = knowledgeCallerOf(principal)
         if (!caller || ref.orgId !== tx.orgId) return null
         const folder = await findKnowledgeFolderProject(tx, ref.id)
-        if (!folder) return null
+        if (!folder || !(await tx.readFilesAs(readerOfCaller(caller), () => isFolderShown(tx, ref.id, folder.projectId)))) return null
         const scope = folder.projectId ? await projectScope(tx, caller, folder.projectId) : { kind: 'org' as const, orgRole: await orgRoleOf(tx, caller) }
         return scope ? narrowed(principal, knowledgeActionsIn(scope)) : null
       },

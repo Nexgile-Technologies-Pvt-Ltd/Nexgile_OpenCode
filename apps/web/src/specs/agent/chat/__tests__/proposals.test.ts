@@ -46,6 +46,9 @@ describe('what a proposal says', () => {
     expect(proposalLine(document({ documentType: 'feature', title: 'Shopping list' }), en)).toBe('New feature document: Shopping list')
     expect(proposalLine(document({ sourceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 source')
     expect(proposalLine(document({ sourceCount: 12 }), en)).toBe('New system design document: Billing service · with 12 sources')
+    // RUL-1: lines of code
+    expect(proposalLine(document({ evidenceCount: 1 }), en)).toBe('New system design document: Billing service · with 1 piece of evidence from the code')
+    expect(proposalLine(document({ sourceCount: 2, evidenceCount: 40 }), en)).toBe('New system design document: Billing service · with 2 sources · with 40 pieces of evidence from the code')
     expect(proposalLine(rename, en)).toBe('Rename the work item AGT-7 Lock after five tries to Lock after 5 tries')
     expect(proposalLine(move, en)).toBe('Move AGT-7 Lock after five tries under AGT-2 Sign-in')
     expect(proposalLine(top, en)).toBe('Move AGT-7 Lock after five tries to the top level')
@@ -212,10 +215,10 @@ describe('WI-1: work items extracted from a document', () => {
     const p = extracted(3)
     expect(appliedLine(p, { at: AT, workItems: [{ id: ID, key: 'SHOP-1' }, { id: ID, key: 'SHOP-2' }, { id: ID, key: 'SHOP-3' }] }, en)).toBe('Created SHOP-1, SHOP-2, SHOP-3.')
     expect(appliedLine(p, { at: AT, workItems: [{ id: ID, key: 'SHOP-9' }], duplicates: [{ key: 'SHOP-1', title: 'Part 1' }] }, en)).toBe(
-      'Created SHOP-9. SHOP-1 has the same title and is linked to the same document already, so that item was left out.',
+      'Created SHOP-9. SHOP-1 is there for the same work already, so that item was left out.',
     )
     expect(appliedLine(p, { at: AT, workItems: [], duplicates: [{ key: 'SHOP-1', title: 'Part 1' }, { key: 'SHOP-2', title: 'Part 2' }] }, en)).toBe(
-      'Nothing was created. SHOP-1, SHOP-2 have the same titles and are linked to the same document already, so those 2 items were left out.',
+      'Nothing was created. SHOP-1, SHOP-2 are there for the same work already, so those 2 items were left out.',
     )
     // an empty list without duplicates (a proposal of none cannot be made, but the line still reads)
     expect(appliedLine(p, { at: AT, workItems: [] }, en)).toBe('Nothing was created.')

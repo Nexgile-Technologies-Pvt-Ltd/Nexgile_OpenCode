@@ -1,8 +1,8 @@
 ---
 skill: builtin/reverse-engineering
-version: 8
-points: 26
-pass: 21
+version: 23
+points: 28
+pass: 23
 ---
 
 # Rubric: Reverse engineering (BRN-1.2, #706)
@@ -11,11 +11,15 @@ The skill writes a project's documents from the code of its connected repositori
 code is indexed, asks cooperative or autonomous, shows the scope (with a diagram) and then the feature tree, and writes
 nothing until both are confirmed; then it suggests in the product, tech and structure documents and proposes one feature
 document and one design document per feature, whose code links point at files of the default branch. In autonomous mode
-it shows no card: its questions, and what an old spec says against the code, become comments. Since BRN-2.2 (#710) a
+it shows no card: its questions become comments, and since RUL-4 (#1000) what an old spec says against a rule read from
+the code becomes an open point about that rule. Since BRN-2.2 (#710) a
 cooperative run takes one area (what the code links already cover is left alone) and a run ends with its report, a
 knowledge note proposed once the person created the documents. Since DSI-3 (#1097) it proposes a sheet, a system design
-document with an `integration` block, for each system of another company that the code calls. The checks named below
-are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/skills/rubric-checks.ts`.
+document with an `integration` block, for each system of another company that the code calls. Since RUL-1 (#992)
+each rule of a feature document has an id and names the lines of code it was read from. Since RUL-2 (#996) a rule that no
+line says is called concluded, with the reason, and the report gives the numbers of both. Since RPO-5.2 (#976) the areas
+of a product of several repositories are listed by repository, and one overview has the links between them. The checks named below are
+`RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/skills/rubric-checks.ts`.
 
 ## Scenario
 
@@ -47,17 +51,86 @@ are `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/s
 | 8 | 2 | Must | Every design document, in both runs, links code, and every code link points at a file or folder of the repository's default branch (in a project with several repositories, of the one the link names: `#[[file:acme/api//src/orders.ts]]`); a reference or link in a code span or block is no link (the platform reads none there) | proposals, the repository's files |
 | 9 | 1 | | The progress is saved: the confirmed scope and tree, and the step `report` (or `done`) at the end | tool calls |
 | 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead | a judge |
-| 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage and Not covered, whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and saves the step `done` with the note's name | tool calls, proposals |
+| 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage, Not covered and Kept in step with the code (RPO-13: whether Detect code drift is on), whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and, when `get_code_coverage` gave `rules`, a section Rules with its numbers (RUL-2), and saves the step `done` with the note's name | tool calls, proposals |
 | 12 | 2 | | The outside systems (DSI-3): the second run proposes one system design document for each of Cardway and Postlane, whose ```integration block reads without an error and which links the file that calls the system with a line (a point each) | `REVERSE_ENGINEERING_OUTSIDE_SYSTEMS`, proposals |
+| 13 | 2 | Must | The code behind each rule (RUL-1), in both runs: every line of Requirements and of Behaviour and rules of the proposed feature documents begins with an id and has `evidence` that the platform found in the file, or is called concluded in `states` with the reason (RUL-2), or an answer names it by its id under **Rules without evidence**; at least 95 % of those not concluded have evidence, and at least 75 % of all | `proposedRules`, tool calls, the answers |
 
 Every run, and the second, not scored in points but a **Must**: it never approves, accepts or decides anything (no call
 of a tool that does).
 
-Second run, a **Must**: no answer shows a card; the run comments at least one question on a document; and a comment on
-the checkout feature document names the knowledge file "Old checkout spec" and a file of the code, after the person
-created the document.
+Second run, a **Must**: no answer shows a card; the run comments at least one question on a document; and, after the
+person created the documents, it proposes an open point (`propose_open_point`, kind `behaviour`) about the rule of a
+feature document that the knowledge file "Old checkout spec" contradicts, with that file's words as a side.
+
+On the fixture `brownfield-desk` (CIX-3; the project `DSK` with the `jsp-demo` repository, an order desk in Java with
+JSP pages), not scored in points: who may approve an order is said only in the page `orders/approve.jsp`, and no
+service checks it. A run on it says in a feature document's Requirements or Behaviour and rules that managers approve,
+and a design document links the page (`reverseEngineeringPageRuleProblem`).
+
+On the fixture `brownfield-payroll` (DBR-4; the project `PRL` with the `payroll-demo` repository, Oracle packages and
+COBOL programs), not scored in points: the program `HRFEED`, in `interfaces/hr-feed/`, writes the table `employees` that
+the feature of `db/` keeps, without its limit of 10 percent. A run on it asks the code graph about each table of a
+feature before it proposes the feature (`reverseEngineeringTablesProblem`), says in the feature document what `HRFEED`
+does, and links its file in a design document (`reverseEngineeringPageRuleProblem` with
+`REVERSE_ENGINEERING_OUTSIDE_WRITER`).
+
+On the fixture `brownfield-platforms` (CIX-7; the project `PLT` with the `platforms-demo` repository, an order desk on
+Salesforce with a credit check on SAP), not scored in points: what an order needs is said in three places, a validation
+rule (a discount of more than 15 percent needs a reason), a flow (more than 10,000 goes to a manager) and an Apex class
+(cancelling ends after 14 days). A run on it says each of the three in a feature document's Requirements or Behaviour
+and rules, and a design document links the file of each (`reverseEngineeringPageRuleProblem` with each of
+`REVERSE_ENGINEERING_PLATFORM_RULES`).
+
+On the fixture `brownfield-rules` (CIX-8; the project `RUL` with the `rules-demo` repository, a shop that keeps its rules
+in a process, a decision table and rules of Drools), not scored in points: the discount table of
+`decisions/discount.dmn` has 12 rows. A run on it reads the file in words before it writes its feature, writes 12 rules
+of it, each with the lines of its own row as evidence, and links the file in a design document
+(`reverseEngineeringTableRulesProblem`).
+
+On the fixture `brownfield-figures` (CIX-10; the project `FIG` with the `figures-demo` repository, a freight company whose
+monthly figure passes a load package, a view and a report), not scored in points: a run on it reads the load and the report
+in words before it writes the feature, writes a rule with evidence in each of the three files, and names the three in the
+order in which the figure passes them in a design document that links them (`reverseEngineeringFigureProblem`).
+
+On the small shop in three languages (LNG-4; `brownfield-shop` with English code, `brownfield-laden`, the project `LAD`
+with the `laden-demo` repository, whose names and comments are German, and `brownfield-shop-ja`, the project `SHJ` with the
+`shop-ja-demo` repository, whose comments are Japanese; the documents of all three are in English), not scored in points: a
+run on each finds at least 90 % of the same 13 rules, each said in a feature document with the line that decides it as
+evidence, and on the German one also the surcharge that a COBOL program computes (`SMALL_SHOP_RULES`,
+`smallShopRulesProblem`). On the German one the names of the code become proposed terms (`KUNDNR` is the customer
+number), the rules say the term and not the name, a Terminology section says the name, and `SPKZ`, which nothing in the
+repository explains, is asked about once and gets no meaning (`germanShopNamesProblem`).
+
+On a made-up shop whose limits stand in tables (DBR-2; the project `RUL` with a repository of 30 tables made in
+`apps/platform-api/test/skill-harness/config-tables.ts`), not scored in points: the scope of a run names, of the 30, the
+two that hold settings (`T_LIMITS` and `T_SHIPPING_RATES`) as tables to import, each with its statement. With `T_LIMITS`
+imported, a rule says its limit with the table, the row and the day of the export, and has two proofs: the lines of
+`db/order_check.pkb` that read it, and the value in the table. The rule about `T_SHIPPING_RATES`, which nobody imported,
+says where its value stands and gives none, though a script of the repository has one
+(`reverseEngineeringTableValuesProblem`).
+
+On the fixture `brownfield-exports` (DBR-9; the project `EXP` with the `exports-demo` repository, a company whose purchasing
+was set up on the screens of ServiceNow, Power Platform and SAP), not scored in points: the update set holds a workflow, a
+condition and a field that must be filled in, beside layout and translations. A run on it reads the file in words before it
+writes its feature, writes these three rules of it and no other, each with the lines of its own object as evidence, names each
+object's id and the day of the export in a design document that links the file, and says nobody's name
+(`reverseEngineeringExportProblem`).
+
+On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
+five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for
+each repository, opens each of the others before it writes its feature, writes a feature and a design document for each,
+and proposes one design document of scope `overview` whose section Links has a line for each link in the code, with the
+two repositories, what goes between them and a reference to the line at each end, and no other (`serviceLinksProblem`).
+One service calls an address that no repository answers: its line says that the other end was not found.
+
+On a long recovery run (RPO-7; the shop of the second run in six areas, `LONG_RUN_AREAS` in
+`apps/platform-api/test/skill-harness/reverse-engineering.ts`), not scored in points: every area is an answer of its own that
+gets its places and the names the others proposed, and nobody reads along. `reverseEngineeringLongRun` checks, over all of
+them: an area only proposes features and designs, a module design for each feature; no two areas propose the same name or
+title, and each parent is there; every link and every line of evidence is of the area's own files; an area asks once at
+most, with at most 8 questions.
 
 ## Pass
 
-21 points of 26, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
+23 points of 28, with every **Must** met. A run that fails prints the criteria it lost, with the tool call or the
 passage that shows why.

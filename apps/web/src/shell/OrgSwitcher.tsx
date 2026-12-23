@@ -10,17 +10,23 @@
  * `OrgRoute` makes the switch. Radix's menu (through `@nexgile/ui`): `aria-expanded` on the button,
  * arrow keys, Home and End, typeahead, Enter, Escape.
  *
+ * SGN-2.2: the organisations that have the person as a guest come last, under their own heading, each with what it
+ * shared with them; they are read when the menu opens. On a guest's page the switcher names that organisation.
+ *
  * It shows only once the tab knows who is signed in; it never asks for the session itself, so a
  * page that does not need it (the not-found page, the development runner) sends no request.
  */
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { useTranslation } from 'react-i18next'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem, StyledDropdownMenuSeparator } from '@nexgile/ui/ui/styled-dropdown'
-import { Building2, Check, ChevronDown, CircleUserRound, LogOut, Plus, Settings2, UserRound, UserRoundPlus } from 'lucide-react'
+import { Building2, Check, ChevronDown, CircleUserRound, LogOut, Plus, Settings2, Share2, UserRound, UserRoundPlus } from 'lucide-react'
+import { useGuestOrgs } from '../guest/orgs'
+import { guestHomePath, guestSlugOfPath } from '../guest/paths'
 import { shortName } from './display'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from './header-menu'
 import { useScrollableMenu } from './menu-scroll'
 import { orgSwitchPath, switcherOrg } from './org-switch'
+import { guestSlugHere } from './product-area'
 import { currentPath, navigateShell, useShellPath } from './router'
 import { sessionStore, useKnownSession, type Membership } from './session'
 import { spaceWording } from './space-wording'
@@ -54,6 +60,27 @@ function SpaceMenuItem({ space, label, detail }: { space: Membership; label: str
   )
 }
 
+/** The organisations the person is a guest of (SGN-2.2), read when the menu opens; most people have none. */
+function GuestOrgItems({ slug }: { slug: string | null }) {
+  const { t } = useTranslation()
+  const { items } = useGuestOrgs(true)
+  if (items.length === 0) return null
+  return (
+    <>
+      <DropdownMenuPrimitive.Group className="grid gap-1" data-guest-orgs="">
+        <DropdownMenuPrimitive.Label className="px-2.5 pt-1 pb-1.5 text-caption font-semibold text-muted-foreground">{t('web.guest.switcher.heading')}</DropdownMenuPrimitive.Label>
+        {items.map(org => (
+          <StyledDropdownMenuItem key={org.orgId} className={HEADER_MENU_ACTION} onSelect={() => navigateShell(guestHomePath(org.slug))} aria-current={org.slug === slug ? 'page' : undefined} data-guest-org={org.slug}>
+            <Share2 aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate" title={org.name}>{shortName(org.name, 40)}</span>
+          </StyledDropdownMenuItem>
+        ))}
+      </DropdownMenuPrimitive.Group>
+      <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
+    </>
+  )
+}
+
 export function useRoleLabel(): (role: Membership['role']) => string {
   const { t } = useTranslation()
   return role => t(ROLE_KEYS[role] ?? ROLE_KEYS.viewer)
@@ -65,16 +92,19 @@ export function OrgSwitcher() {
   const menu = useScrollableMenu()
   const snap = useKnownSession()
   const path = useShellPath()
+  const guestSlug = snap.session ? guestSlugHere(path, snap.session.memberships) : null
+  const guests = useGuestOrgs(guestSlug !== null && snap.state === 'signed-in')
   if (snap.state !== 'signed-in' || !snap.session) return null
   const { memberships, currentOrgId, user } = snap.session
   // The page's organisation, not whichever another tab of this session made current since (org-switch.ts)
-  const current = switcherOrg(memberships, currentOrgId, path)
+  const guestOf = guestSlug === null ? undefined : guests.items.find(org => org.slug === guestSlug)
+  const current = guestOf || guestSlugOfPath(path) !== null ? undefined : switcherOrg(memberships, currentOrgId, path)
   const personal = personalSpaceOf(memberships)
   const organisations = organisationsOf(memberships)
   // A personal space is named by the word for it and has no role to show (ADR 0014)
-  const currentName = current ? spaceName(current, t) : ''
-  const label = current ? shortName(currentName, 40) : t('web.orgs.switcher.choose')
-  const role = current && !current.personal ? roleLabel(current.role) : null
+  const currentName = current ? spaceName(current, t) : (guestOf?.name ?? '')
+  const label = currentName ? shortName(currentName, 40) : t('web.orgs.switcher.choose')
+  const role = guestOf ? t('web.guest.switcher.guest') : current && !current.personal ? roleLabel(current.role) : null
   const SpaceIcon = current?.personal ? UserRound : Building2
   return (
     // WEB-12: the organisations, a navigation landmark of the shell's header
@@ -84,8 +114,8 @@ export function OrgSwitcher() {
         <DropdownMenuTrigger ref={menu.trigger}
           autoMirrorHoverToOpen={false}
           className="group/switcher flex h-8 w-full max-w-60 min-w-0 items-center justify-between gap-0.5 rounded-lg border border-border bg-background px-1 text-label-sm text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:border-accent/30 data-[state=open]:bg-accent-tint sm:h-9 sm:gap-2 sm:px-2.5"
-          aria-label={!current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
-          title={current ? `${currentName}${role ? ` · ${role}` : ''}` : undefined}
+          aria-label={guestOf ? t('web.guest.switcher.label', { name: guestOf.name }) : !current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
+          title={currentName ? `${currentName}${role ? ` · ${role}` : ''}` : undefined}
           data-org-switcher=""
         >
           <SpaceIcon aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
@@ -131,6 +161,7 @@ export function OrgSwitcher() {
               <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
             </>
           )}
+          <GuestOrgItems slug={guestSlug} />
           {current && (
             <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell(`/o/${encodeURIComponent(current.slug)}/settings/general`)} data-org-settings-link="">
               <Settings2 aria-hidden="true" />

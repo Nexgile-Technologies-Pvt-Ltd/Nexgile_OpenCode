@@ -1107,6 +1107,21 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.codebaseIndex.STATUS,
   RPC_CHANNELS.codebaseIndex.REFRESH,
   RPC_CHANNELS.codebaseIndex.SEARCH,
+  // codeGraph — DBR-4: what uses a piece of code or data; IMP-1: what a change reaches; DBR-2: tables that look like settings; on the cloud runner, for the same service
+  RPC_CHANNELS.codeGraph.USES,
+  RPC_CHANNELS.codeGraph.REACH,
+  RPC_CHANNELS.codeGraph.SETTING_TABLES,
+  // codeReading — RPO-5.1: the repositories the Specs agent opens on demand, on the cloud runner, for platform-api's specs-agent service
+  RPC_CHANNELS.codeReading.OPEN,
+  RPC_CHANNELS.codeReading.STATUS,
+  RPC_CHANNELS.codeReading.SEARCH,
+  // codeRelease — RPO-10: the code of a project's releases, on the cloud runner, for the same service
+  RPC_CHANNELS.codeRelease.OPEN,
+  RPC_CHANNELS.codeRelease.STATUS,
+  RPC_CHANNELS.codeRelease.SEARCH,
+  RPC_CHANNELS.codeRelease.COMPARE,
+  // codeHistory — DBR-3.2: which commits changed some lines, on the cloud runner, for the same service
+  RPC_CHANNELS.codeHistory.LINES,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

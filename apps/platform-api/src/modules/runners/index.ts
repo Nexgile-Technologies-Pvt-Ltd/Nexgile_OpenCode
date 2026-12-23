@@ -55,7 +55,7 @@ import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
 import { getWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 
-export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'gitlab_event' | 'platform_call'
+export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'gitlab_event' | 'azure_devops_event' | 'bitbucket_event' | 'platform_call'
 export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended' | 'abuse'
 /** Who asked a workspace to run, for its `workspace.started` row. */
 export type StartActor = { type: AuditActorType; id: string | null }
@@ -138,7 +138,7 @@ export interface RunnerServices {
   /** Give a project agent workspace the spec project's new owner, stopping its runner first (SAG-01). */
   transferAgentWorkspace(orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow>
   /** Make a project agent workspace's repositories its spec project's connected ones (SAG-01; agent-workspace.ts). */
-  setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
+  setAgentWorkspaceRepositories(orgId: string, workspaceId: string, repositoryIds: readonly string[], readingIds?: readonly string[]): Promise<AgentWorkspaceRepositoriesChange>
   /** BRN-4: delete the organisation's agent workspaces that hold only some people's repositories (agent-workspace.ts). */
   retireAccessWorkspaces(orgId: string, by: { userId: string; requestId?: string | null }): Promise<number>
   /** Resolves when the reconciles `kick` started in this process are done (tests). */
@@ -326,10 +326,10 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
         try {
           changed = await services.requestRunning(tx, ws, reason)
         } catch (err) {
-          if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message)
-          if (err instanceof ApiError && err.code === 'capacity_full') throw new WorkspaceUnavailableError('capacity', err.message)
-          if (err instanceof ApiError && err.code === 'feature_disabled') throw new WorkspaceUnavailableError('feature_disabled', err.message)
-          if (err instanceof ApiError && (err.code === 'workspace_suspended' || err.code === 'org_suspended')) throw new WorkspaceUnavailableError('suspended', err.message)
+          if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message, { cause: err })
+          if (err instanceof ApiError && err.code === 'capacity_full') throw new WorkspaceUnavailableError('capacity', err.message, { cause: err })
+          if (err instanceof ApiError && err.code === 'feature_disabled') throw new WorkspaceUnavailableError('feature_disabled', err.message, { cause: err })
+          if (err instanceof ApiError && (err.code === 'workspace_suspended' || err.code === 'org_suspended')) throw new WorkspaceUnavailableError('suspended', err.message, { cause: err })
           throw err
         }
         if (changed) {
@@ -441,8 +441,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     transferAgentWorkspace(orgId, workspaceId, newOwnerUserId) {
       return transferAgentWorkspace(agentDeps, orgId, workspaceId, newOwnerUserId)
     },
-    setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds) {
-      return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds)
+    setAgentWorkspaceRepositories(orgId, workspaceId, repositoryIds, readingIds) {
+      return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds, readingIds)
     },
     retireAccessWorkspaces(orgId, by) {
       return retireAccessWorkspaces(agentDeps, orgId, by)

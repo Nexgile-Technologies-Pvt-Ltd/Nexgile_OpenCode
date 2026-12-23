@@ -4,39 +4,15 @@
  * tests are what an engine update has to pass (scripts/vendor-code-graph.ts), so they use the engine's real answers.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import {
-  ENGINE, ENGINE_ID, findCodeGraphHost, graphDatabase, hostFlags, nodeRunsEngine, parseHostLine, readGraphManifest, removeAbandonedWork, WORK_FOLDER,
-  type BuildMessage, type BuildRequest, type CodeGraphTool, type ServeMessage,
-} from '../index.ts'
+import { ENGINE, ENGINE_ID, hostFlags, nodeRunsEngine, readGraphManifest, removeAbandonedWork, WORK_FOLDER } from '../index.ts'
+import { ask, build, hasNode, host } from './helpers.ts'
 
 const PACKAGE = resolve(import.meta.dir, '..', '..')
-const host = findCodeGraphHost([import.meta.dir])!
-const nodeVersion = spawnSync('node', ['-p', 'process.versions.bun ? "" : process.version'], { encoding: 'utf8' }).stdout?.trim() ?? ''
-const hasNode = nodeRunsEngine(nodeVersion)
-
-function build(request: Partial<BuildRequest> & { root: string; store: string }): { messages: BuildMessage[]; last: BuildMessage; status: number | null } {
-  const run = spawnSync('node', [...hostFlags(512), host, 'build', JSON.stringify({ engineId: ENGINE_ID, env: { NXGRAPH_PARSE_WORKERS: '1' }, ...request })], { encoding: 'utf8', timeout: 60_000 })
-  const messages = run.stdout.split('\n').map(line => parseHostLine<BuildMessage>(line)).filter(message => message !== null)
-  if (!messages.length) throw new Error(run.stderr)
-  return { messages, last: messages.at(-1)!, status: run.status }
-}
-
-async function ask(store: string, view: string, questions: Array<[CodeGraphTool, Record<string, unknown>]>): Promise<string[]> {
-  const database = graphDatabase(store, readGraphManifest(store)!)
-  const child = spawn('node', [...hostFlags(512), host, 'serve'], { stdio: ['pipe', 'pipe', 'inherit'] })
-  let out = ''
-  child.stdout.on('data', chunk => { out += chunk })
-  questions.forEach(([tool, args], index) => child.stdin.write(`${JSON.stringify({ id: index, database, view, tool, args })}\n`))
-  child.stdin.end()
-  await new Promise(done => child.once('close', done))
-  const answers = out.split('\n').map(line => parseHostLine<ServeMessage>(line)).filter(message => message?.type === 'answer')
-  return answers.map(answer => (answer?.type === 'answer' && answer.ok ? answer.text : `not answered: ${JSON.stringify(answer)}`))
-}
 
 describe('the packed engine', () => {
   it('is the file engine.json and package.json name', () => {
@@ -134,6 +110,20 @@ describe.skipIf(!hasNode)('the helper process', () => {
     removeAbandonedWork(root)
     expect(existsSync(join(root, WORK_FOLDER))).toBe(false)
   }, 60_000)
+
+  it('gives the comments of a file that say why, which no tool of the engine shows', async () => {
+    const own = join(dir, 'comments')
+    mkdirSync(own)
+    writeFileSync(join(own, 'pay.sql'), '-- WHY: the contract of 2016 allows a week more\nCREATE TABLE terms (days NUMBER DEFAULT 37);\n-- plain words\n-- see RFC 4180 for the export\nCREATE TABLE exports (id NUMBER);\n')
+    writeFileSync(join(own, 'other.ts'), '// TODO: later\nexport const a = 1\n')
+    expect(build({ root: own, store: join(dir, 'comments-store') }).last).toMatchObject({ type: 'done' })
+    const answers = await ask(join(dir, 'comments-store'), own, [['comments', { file: 'pay.sql' }], ['comments', { file: 'none.sql' }], ['comments', { file: "x' OR 1=1 --" }], ['comments', {}]])
+    expect(JSON.parse(answers[0]!)).toEqual([
+      { line: 1, marker: 'WHY', text: 'the contract of 2016 allows a week more' },
+      { line: 3, marker: 'CITE', text: 'plain words see RFC 4180 for the export' },
+    ])
+    expect(answers.slice(1)).toEqual(['[]', '[]', '[]'])
+  })
 
   it('refuses a repository with too many files before it reads them, and cleans up', () => {
     expect(build({ root, store: join(dir, 'other'), maxFiles: 3 }).last).toEqual({ type: 'failed', code: 'too_large' })
@@ -286,7 +276,7 @@ describe.skipIf(!hasNode)('file endings the engine is told (CIX-4)', () => {
     }
     return { root, store: join(dir, `${name}-store`) }
   }
-  const read = async (p: { root: string; store: string }) => JSON.parse((await ask(p.store, p.root, [['files' as CodeGraphTool, {}]]))[0]!) as string[]
+  const read = async (p: { root: string; store: string }) => JSON.parse((await ask(p.store, p.root, [['files', {}]]))[0]!) as string[]
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-endings-')))

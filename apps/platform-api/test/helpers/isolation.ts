@@ -14,7 +14,7 @@
  * Each call must answer the expected status, its body must hold none of A's values (ids, names, slugs, emails,
  * display names) and no row of A may change (an md5 of A's rows before and after).
  */
-import { ORG_ROLES, pathParamNames, responseKind, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
+import { ORG_ROLES, pathParamNames, responseKind, SpecDocumentKindSchema, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
 import { isAction, type Action } from '../../src/authz/actions.ts'
 import type { Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
@@ -67,6 +67,7 @@ export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: s
  * Spec documents and their versions count by id and `xmin` instead of their text: any write to a row, even one of the
  * same values, gives it a new `xmin`, and their Markdown is most of A's data (every project starts with the three
  * writing-rules skills, SSK-2), which reading twice a call for thousands of fixture projects made the suite overrun.
+ * The audit log and the activity count the same way: thousands of rows that nothing ever changes once they are written.
  *
  * The rows are hashed without an order (#832): the count, and the XOR of each row's 64-bit `hashtextextended`. It
  * hashes the same rows and the same text as an md5 of the sorted rows did, and any change to one of them still changes
@@ -81,7 +82,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'm' || row_to_json(m)::text from memberships m where org_id = ${a}
       union all select 'i' || row_to_json(i)::text from invitations i where org_id = ${a}
       union all select 's' || row_to_json(s)::text from org_slugs s where org_id = ${a}
-      union all select 'a' || row_to_json(e)::text from audit_events e where org_id = ${a} and action <> 'authz.denied'
+      union all select 'a' || e.id::text || ':' || e.xmin::text from audit_events e where org_id = ${a} and action <> 'authz.denied'
       union all select 'j' || row_to_json(j)::text from jobs j where org_id = ${a}
       union all select 'k' || row_to_json(k)::text from org_keys k where org_id = ${a}
       union all select 'c' || row_to_json(c)::text from secrets c where org_id = ${a}
@@ -94,6 +95,52 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sp' || row_to_json(t)::text from spec_projects t where org_id = ${a}
       union all select 'sm' || row_to_json(t)::text from spec_project_members t where org_id = ${a}
       union all select 'sr' || row_to_json(t)::text from spec_project_repositories t where org_id = ${a}
+      union all select 'pa1' || row_to_json(t)::text from parity_plans t where org_id = ${a}
+      union all select 'pa2' || row_to_json(t)::text from parity_items t where org_id = ${a}
+      union all select 'pa3' || row_to_json(t)::text from parity_targets t where org_id = ${a}
+      union all select 'pa4' || row_to_json(t)::text from parity_events t where org_id = ${a}
+      union all select 'pa5' || row_to_json(t)::text from parity_proposals t where org_id = ${a}
+      union all select 'pa6' || row_to_json(t)::text from parity_steps t where org_id = ${a}
+      union all select 'pa7' || row_to_json(t)::text from parity_records t where org_id = ${a}
+      union all select 'co1' || row_to_json(t)::text from cutover_plans t where org_id = ${a}
+      union all select 'co2' || row_to_json(t)::text from cutover_steps t where org_id = ${a}
+      union all select 'co3' || row_to_json(t)::text from cutover_runs t where org_id = ${a}
+      union all select 'co4' || row_to_json(t)::text from cutover_entries t where org_id = ${a}
+      union all select 'rv1' || row_to_json(t)::text from recovery_runs t where org_id = ${a}
+      union all select 'rv2' || row_to_json(t)::text from recovery_areas t where org_id = ${a}
+      union all select 'pc1' || row_to_json(t)::text from parity_closings t where org_id = ${a}
+      union all select 'pc2' || row_to_json(t)::text from parity_closing_points t where org_id = ${a}
+      union all select 'pc3' || row_to_json(t)::text from parity_closing_dates t where org_id = ${a}
+      union all select 'pc4' || row_to_json(t)::text from parity_closing_checks t where org_id = ${a}
+      union all select 'pm1' || row_to_json(t)::text from product_merges t where org_id = ${a}
+      union all select 'pm2' || row_to_json(t)::text from product_merge_sides t where org_id = ${a}
+      union all select 'pm3' || row_to_json(t)::text from product_merge_rows t where org_id = ${a}
+      union all select 'pm4' || row_to_json(t)::text from product_merge_features t where org_id = ${a}
+      union all select 'pr1' || row_to_json(t)::text from parity_runs t where org_id = ${a}
+      union all select 'pr2' || row_to_json(t)::text from parity_run_rules t where org_id = ${a}
+      union all select 'pr3' || row_to_json(t)::text from parity_run_groups t where org_id = ${a}
+      union all select 'pr4' || row_to_json(t)::text from parity_run_sums t where org_id = ${a}
+      union all select 'pr5' || row_to_json(t)::text from parity_run_rows t where org_id = ${a}
+      union all select 'fr1' || row_to_json(t)::text from feature_rechecks t where org_id = ${a}
+      union all select 'fr2' || row_to_json(t)::text from feature_recheck_items t where org_id = ${a}
+      union all select 'fr3' || row_to_json(t)::text from feature_code_commits t where org_id = ${a}
+      union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
+      union all select 'fc2' || row_to_json(t)::text from feature_looks t where org_id = ${a}
+      union all select 'fc3' || row_to_json(t)::text from feature_look_pairs t where org_id = ${a}
+      union all select 'fc4' || row_to_json(t)::text from feature_pair_refusals t where org_id = ${a}
+      union all select 'fc5' || row_to_json(t)::text from feature_comparisons t where org_id = ${a}
+      union all select 'fc6' || row_to_json(t)::text from feature_comparison_features t where org_id = ${a}
+      union all select 'fc7' || row_to_json(t)::text from feature_comparison_rows t where org_id = ${a}
+      union all select 'fc8' || row_to_json(t)::text from feature_comparison_cells t where org_id = ${a}
+      union all select 'me1' || row_to_json(t)::text from measurement_imports t where org_id = ${a}
+      union all select 'me2' || row_to_json(t)::text from measurement_series t where org_id = ${a}
+      union all select 'me3' || row_to_json(t)::text from requirement_source_measurements t where org_id = ${a}
+      union all select 'pl1' || row_to_json(t)::text from project_places t where org_id = ${a}
+      union all select 'pl2' || row_to_json(t)::text from feature_place_states t where org_id = ${a}
+      union all select 'pl3' || row_to_json(t)::text from feature_place_changes t where org_id = ${a}
+      union all select 'rt1' || row_to_json(t)::text from repository_templates t where org_id = ${a}
+      union all select 'rt2' || row_to_json(t)::text from repository_creations t where org_id = ${a}
+      union all select 'gs1' || row_to_json(t)::text from org_git_settings t where org_id = ${a}
       union all select 'ss' || row_to_json(t)::text from specs t where org_id = ${a}
       union all select 'sd' || t.id::text || ':' || t.xmin::text from spec_documents t where org_id = ${a}
       union all select 'sv' || t.id::text || ':' || t.xmin::text from spec_document_versions t where org_id = ${a}
@@ -108,12 +155,24 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sf1' || row_to_json(t)::text from spec_feature_links t where org_id = ${a}
       union all select 'sf2' || row_to_json(t)::text from feature_rules t where org_id = ${a}
       union all select 'sf3' || row_to_json(t)::text from spec_rule_changes t where org_id = ${a}
+      union all select 'sq1' || row_to_json(t)::text from source_questions t where org_id = ${a}
+      union all select 'rk1' || row_to_json(t)::text from rule_checks t where org_id = ${a}
+      union all select 'rk2' || row_to_json(t)::text from rule_check_answers t where org_id = ${a}
       union all select 'uf1' || row_to_json(t)::text from urgent_fixes t where org_id = ${a}
       union all select 'sw1' || row_to_json(t)::text from spec_workflow_runs t where org_id = ${a}
       union all select 'mr1' || row_to_json(t)::text from spec_migration_rehearsals t where org_id = ${a}
       union all select 'tc1' || row_to_json(t)::text from feedback_theme_cases t where org_id = ${a}
       union all select 'td1' || row_to_json(t)::text from feedback_theme_decisions t where org_id = ${a}
-      union all select 'sa' || row_to_json(t)::text from spec_activity t where org_id = ${a}
+      union all select 'op1' || row_to_json(t)::text from open_points t where org_id = ${a}
+      union all select 'op2' || row_to_json(t)::text from open_point_sides t where org_id = ${a}
+      union all select 'op3' || row_to_json(t)::text from open_point_links t where org_id = ${a}
+      union all select 'op4' || row_to_json(t)::text from open_point_events t where org_id = ${a}
+      union all select 'op5' || row_to_json(t)::text from open_point_code t where org_id = ${a}
+      union all select 'sa' || t.id::text || ':' || t.xmin::text from spec_activity t where org_id = ${a}
+      union all select 'gu1' || (to_jsonb(t) - 'last_seen_at')::text from org_guests t where org_id = ${a}
+      union all select 'gu2' || row_to_json(t)::text from org_guest_grants t where org_id = ${a}
+      union all select 'gu3' || row_to_json(t)::text from guest_invitations t where org_id = ${a}
+      union all select 'gu4' || row_to_json(t)::text from org_guest_settings t where org_id = ${a}
     ) rows`
   return (row as { h: string }).h
 }
@@ -145,11 +204,15 @@ export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
       union all select key from spec_projects where org_id = ${a}
       union all select description from spec_projects where org_id = ${a}
       union all select id::text from spec_project_repositories where org_id = ${a}
+      union all select id::text from parity_plans where org_id = ${a}
+      union all select id::text from parity_items where org_id = ${a}
+      union all select id::text from repository_templates where org_id = ${a}
+      union all select id::text from repository_creations where org_id = ${a}
       union all select id::text from specs where org_id = ${a}
       union all select slug from specs where org_id = ${a}
       union all select title from specs where org_id = ${a}
       union all select id::text from spec_documents where org_id = ${a}
-      union all select markdown_sha256 from spec_documents where org_id = ${a}
+      union all select distinct markdown_sha256 from spec_documents where org_id = ${a}
     ) v where v is not null and length(v) >= 6`) as Array<{ v: string }>
   return [...new Set(rows.map((r) => r.v.toLowerCase()))]
 }
@@ -348,4 +411,138 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
     }
   }
   return { problems, calls, pairs }
+}
+
+/** The ids of the routes whose handler lets a guest of the organisation in (`authz.guests`, SGN-2), sorted. */
+export function guestRoutes(handlers: Record<string, unknown>): string[] {
+  return Object.entries(handlers as Record<string, HandlerDef>)
+    .filter(([, h]) => isOrgAuthz(h.authz) && h.authz.guests === true)
+    .map(([id]) => id)
+    .sort()
+}
+
+/**
+ * SGN-2: a guest of A calls every route with A's ids. `give` runs before each call and hands them every document A has
+ * by then, so a route that answers them does so because it lets guests in, and not because the ids were somebody
+ * else's. Only the routes of `named` may; every other one answers what somebody of no organisation gets (404, or the
+ * fixture's answer for a route about the caller's own data), tells nothing of A and changes nothing.
+ */
+export async function guestPass(input: PassInput, guest: Person, give: () => Promise<void>, named: ReadonlySet<string>): Promise<PassResult> {
+  const problems: string[] = []
+  let calls = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    if (named.has(id) || !setupOfExists(input.fixtures[id])) continue
+    const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
+    await give()
+    problems.push(...(await check(input, 'guest of A', guest, route, s.input, s.expect ?? 404, s.ids)))
+    calls++
+  }
+  return { problems, calls }
+}
+
+/** Tables whose rows are no trace of what is outside somebody's part of a project: the part itself, who works there, and the project's states. */
+const NOT_OUTSIDE = new Set(['spec_project_area_members', 'spec_project_area_features', 'spec_project_members', 'spec_work_item_statuses', 'org_guest_grants', 'guest_invitations'])
+/** Columns that say what a row is about. */
+const TELLING = ['id', 'title', 'name', 'slug', 'body', 'markdown', 'quote', 'question', 'reason', 'instruction']
+
+/** What the projects of A hold of which `supplierId` sees a part (null: all of them), beside `own` (that part): ids, and the first words of what each row says. */
+export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string | null, own: ReadonlySet<string>): Promise<string[]> {
+  const { admin } = ctx.world.t
+  const columns = (await admin`
+    select c.table_name as "table", c.column_name as "column" from information_schema.columns c
+    where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${TELLING}::jsonb))
+      and exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id')
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+  const parts = columns
+    .filter((c) => !NOT_OUTSIDE.has(c.table))
+    .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id ${supplierId === null ? 'is not null' : `in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`}`)
+  const rows = (await admin.unsafe(`select distinct lower(v) as v from (${parts.join(' union all ')}) x where v is not null and length(v) >= 8`)) as Array<{ v: string }>
+  // "Requirements" is what most such documents are called, and a kind of document besides
+  return rows.map((r) => r.v).filter((v) => !own.has(v) && !(SpecDocumentKindSchema.options as readonly string[]).includes(v))
+}
+
+/** Rows of an organisation that are no trace of it for a guest who works in its projects: what is theirs, and what every project's pages say. */
+const NOT_OF_THE_ORG = new Set(['org_slugs', 'org_guests', 'api_tokens', 'notifications', 'jobs', 'email_outbox', 'org_guest_reads', 'objects', 'knowledge_files', 'knowledge_chunks', 'knowledge_links'])
+
+/** The tables without a `project_id` whose every row hangs on a row of a project all the same: comments, the versions of a file, … */
+async function hangingOnProjects(ctx: TwoOrgContext): Promise<ReadonlySet<string>> {
+  const rows = (await ctx.world.t.admin`
+    with recursive of_a_project (oid) as (
+      select c.oid from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+        and (c.relname = 'spec_projects' or exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'project_id' and a.attnotnull))
+      union
+      select k.conrelid from pg_constraint k join of_a_project p on k.confrelid = p.oid
+      where k.contype = 'f' and not exists (select 1 from pg_attribute a where a.attrelid = k.conrelid and a.attnum = any (k.conkey) and not a.attnotnull)
+    )
+    select distinct p.oid::regclass::text as name from of_a_project p`) as Array<{ name: string }>
+  return new Set(rows.map((r) => r.name))
+}
+
+/**
+ * SGN-10: what A holds that is not in a table of its projects: its people's addresses, connections, tokens, settings, workspaces, …
+ * For a guest of all of its projects (`ofEveryProject`), without what hangs on one of them.
+ */
+export async function orgValuesOfA(ctx: TwoOrgContext, guestId: string, ofEveryProject = false): Promise<string[]> {
+  const { admin } = ctx.world.t
+  const theirs = ofEveryProject ? await hangingOnProjects(ctx) : new Set<string>()
+  const columns = (await admin`
+    select c.table_name as "table", c.column_name as "column" from information_schema.columns c
+    where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${[...TELLING, 'email', 'label', 'login', 'domain']}::jsonb))
+      and not exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id')
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+  const parts = columns
+    .filter((c) => !NOT_OF_THE_ORG.has(c.table) && !theirs.has(c.table))
+    .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}'`)
+  const people = `select u.primary_email::text from users u join memberships m on m.user_id = u.id where m.org_id = '${ctx.orgA.id}' and u.id <> '${guestId}'`
+  const rows = (await admin.unsafe(`select distinct lower(v) as v from (${[...parts, people].join(' union all ')}) x where v is not null and length(v) >= 8`)) as Array<{ v: string }>
+  return rows.map((r) => r.v)
+}
+
+/** The type of the resource a route of an organisation asks about, for this request; null when it asks about none. */
+function resourceTypeOf(handler: unknown, req: FixtureRequest): string | null {
+  const authz = (handler as HandlerDef | undefined)?.authz
+  if (!isOrgAuthz(authz) || !authz.resource) return null
+  return authz.resource({ params: req.params ?? {}, query: req.query ?? {}, body: req.body } as never)?.type ?? null
+}
+
+/** Resources that are not of a project: a role on a part of one says nothing about them. */
+const NOT_OF_A_PROJECT = new Set(['workspace', 'knowledge_org', 'knowledge_connection'])
+
+/**
+ * SGN-7: a supplier, who has a role on one new feature of each project of A, calls every route of the organisation with A's ids.
+ * `give` runs before each call. A route of a project that is not in `open` answers 404, as to a member without a role; an open one
+ * answers whatever it likes that says nothing of the rest of the project. No answer is an error of the service.
+ *
+ * SGN-10: a guest with a role on whole projects walks the same way, with two differences (`guest`): the routes that are no project's
+ * are closed to them too, and what an answer must not say is what `guest` returns.
+ */
+export async function areaPass(input: PassInput, supplier: Person, give: () => Promise<ReadonlySet<string>>, open: ReadonlySet<string>, guest?: () => Promise<string[]>): Promise<PassResult & { closed: number; answered: string[] }> {
+  const problems: string[] = []
+  const answered: string[] = []
+  let calls = 0
+  let closed = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    if (route.scope !== 'org') continue
+    const s = await setupOf(input.fixtures[id], input.ctx)
+    if (!s) continue
+    const own = await give()
+    const outside = guest ? await guest() : await outsideValuesOfA(input.ctx, supplier.userId, own)
+    const before = await snapshotA(input.ctx)
+    const { method, path, body } = requestFor(route, s.input)
+    const answer = await input.app.call(supplier, method, path, body)
+    calls++
+    const type = resourceTypeOf(input.handlers[id], s.input)
+    // what the request itself said is no news to them
+    const said = `${path}\n${JSON.stringify(body ?? null)}`.toLowerCase()
+    const found = leaked(answer, outside).filter((v) => !said.includes(v))
+    const at = `${id}: ${method} ${path}`
+    if (answer.status >= 500 && answer.body?.error?.code === 'internal') problems.push(`${at} answered ${answer.status} (${answer.text.slice(0, 160)})`)
+    if (found.length > 0) problems.push(`${at} tells of ${found.slice(0, 3).join(', ')}`)
+    if ((guest || (type !== null && !NOT_OF_A_PROJECT.has(type))) && !open.has(id)) {
+      closed++
+      if (answer.status !== 404) problems.push(`${at} [${type ?? 'org'}] answered ${answer.status}, expected 404 (${answer.text.slice(0, 160)})`)
+      if ((await snapshotA(input.ctx)) !== before) problems.push(`${at}: a row of A changed`)
+    } else if (answer.status < 300) answered.push(id)
+  }
+  return { problems, calls, closed, answered }
 }

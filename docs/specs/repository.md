@@ -17,6 +17,7 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 |---|---|
 | A feature spec's requirements, design and tasks | `<specs folder>/<slug>/requirements.md`, `design.md`, `tasks.md` |
 | A bugfix spec's bugfix, design and tasks | `<specs folder>/<slug>/bugfix.md`, `design.md`, `tasks.md` |
+| A spec's API contracts ([API contracts](api-contracts.md)) | `<specs folder>/<slug>/api/<file name>`, byte for byte (YAML or JSON, up to 2 MB) |
 | The spec's phases and approvals | `<specs folder>/<slug>/workflow.json`, as the desktop app writes it (two-space JSON and a newline), without the desktop's session id |
 | Product and steering documents | `<steering folder>/<name>.md`, front matter included |
 | The project's agreed terms ([terms](terms.md)) | `<steering folder>/glossary.md`, unless a project document has that path |
@@ -70,11 +71,25 @@ the file it rests on is reviewed and kept with the requirement:
 }
 ```
 
-- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment` or `statement`. `anchorText` finds the place again
-  when the text was renumbered.
+- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement`, `ticket`, `code`, `frame` or `conclusion`. `anchorText` finds the place
+  again when the text was renumbered.
+- **Lines of code** ([rule-evidence.md](rule-evidence.md)) are written as `"code": { "repository": "acme/shop", "path":
+  "src/billing/refund.ts", "lines": { "from": 41, "to": 43 }, "commit": "c0ff…" }`, with `routine` and `part` when they
+  were given, and never the code itself: it is in the repository already.
+- **A frame in Figma** ([figma-frames.md](figma-frames.md)) is written as its `url` with the frame's name as `label`, and
+  never what it showed.
+- **A ticket in Jira, or a comment of it** ([jira.md](jira.md#comments-and-attached-files)) is written as its `url`, with the key
+  and the number of the comment as `label` (`SHOP-14 #3`) and the `quote`. Who wrote it is not written.
+- **The features** have one file, `.nexgile/features/sources.json`, written only when one of them has a source. In place of
+  `documents` it has `features`: the entries by the feature's file name. A line of code and a conclusion of a feature have
+  `wording`, a hash of the words they were named for, and `confirmed` lists by feature the rules a person confirmed, each
+  with a seal ([rule-evidence.md](rule-evidence.md#in-a-repository)).
 - **A file that not everyone who reads the project may read** is written as `"restricted": true`, with its id, version
   and hash and without its name, headings and quote; so is a file attached to somebody's chat. No person is named.
 - Sources that wait with a suggestion are not written, as the suggestion's text is not.
+- A reason that was kept from **Why?** beside a rule ([rule-evidence.md](rule-evidence.md)) is not written: it has the words of
+  commits, pull requests and tickets, and others may read the repository. Nor is a value of a configuration table
+  ([config-tables.md](config-tables.md)).
 - Only specs have this file: product, steering and system design documents are exported without their sources.
 
 Edit it by hand only to take an entry out before an import. An import adds and never takes away, so an entry removed
@@ -124,7 +139,7 @@ approved them (display names, never email addresses), the number of work items a
 findings (they do not stop the export) and a link back to the project. It never holds comments.
 
 **What an export publishes.** The documents' text, the workflow (phases and approval state), approvers' display names
-and work item keys go into the customer's repository on GitHub, where everyone with access to that repository can
+and work item keys go into the customer's repository on GitHub, GitLab or Azure DevOps, where everyone with access to that repository can
 read them, and stay in its history after the pull request is closed.
 
 ### Limits
@@ -146,6 +161,11 @@ read them, and stay in its history after the pull request is closed.
 | `not_found`, `base_branch_not_found` | The base branch does not exist | Pick another base branch |
 | `unavailable`, `github_rate_limited` or `github_unavailable` | GitHub is limiting calls or failing | Try again later; a short limit is waited out within the export |
 | `conflict`, `github_refused` | GitHub refused a call (for example branch protection) | The export's details name the call and GitHub's status |
+
+For a GitLab repository the export and the import answer `gitlab_refused`, `gitlab_unavailable`, `gitlab_rate_limited` and
+`gitlab_access_unavailable` ([Git hosts](../cloud/git-hosts.md#spec-export-as-a-merge-request)). For one on Azure DevOps they are
+`azure_devops_refused`, `azure_devops_unavailable`, `azure_devops_rate_limited` and `azure_devops_access_unavailable`
+([Git hosts](../cloud/git-hosts.md#files-exports-and-drift-checks)).
 
 An expired GitHub token is renewed once during the export without anyone noticing. A deploy during an export does not
 lose it: it carries on from the last step it finished, and opens exactly one pull request.
@@ -217,6 +237,8 @@ person took the source away meanwhile.
 - A quote is looked for in the file's text, where that version's text is here. Words that are not in it are left out.
 - An entry whose place is not in the document is left out.
 - Entries for an approved document are not added: the file is refused with `document_locked`.
+- Lines of code come in as not checked yet and are compared with the repository soon after.
+- `.nexgile/features/sources.json` is read after the features, in the same way.
 - While `specs.requirement_sources` is off, an export writes no `sources.json` and an import leaves the file alone.
 
 **Applying.** Every conflict needs a resolution: "Keep ours" or "Take theirs" for the whole file, a side for each
@@ -290,13 +312,20 @@ the text). **Download as Word or PDF** beside it makes a
 | "Export PR #12 open" | The last export opened or updated that pull request (with a link), which is not merged yet |
 | "Exporting…" or "Last export failed: <reason>" | An export runs, or the last one stopped (a changed repository is shown as the next line instead) |
 | "Repository changed 3 files since last sync: Import" | An import preview or a refused export found files someone changed in the repository; **Import** opens that preview |
-| "Removed from GitHub" | The repository is no longer reachable through the organisation's installation |
+| "Removed from GitHub", "Removed from the GitLab connection" | The repository is no longer reachable through the organisation's installation or connection |
 
 Beside it, **Export** (Editors, Admins and Owners) and **Import** (Admins and Owners) open the dialogs for this spec,
 and **Download spec** saves the zip. A document's toolbar has **Download**. A viewer sees the status and the
 downloads only. **On the project's page**, **Export to repository**, **Import from repository** and **Download
 project** do the same for the whole project, and **Download as one file** (under the filters, and on the Product
 and Design pages) saves the page's documents as one Markdown file.
+
+### Repositories inside a repository
+
+A repository can hold others as submodules. Their code is read when the project is connected to them as well: connect each one
+here as you connect any repository (RPO-11). The Design page's **Code coverage** and the **Code index** dialog name each one that is
+not read and why, and an Admin gets **Connect** there, which leads to this setting. A submodule on another Git host, or one whose
+address is not a repository, cannot be read. How links and figures count: [design documents](design-documents.md#links-into-submodules).
 
 ### Folders that are not counted
 
@@ -315,13 +344,67 @@ repository the folders left out on its default branch, each with the reason and 
   has them without a button, and a choice for one is refused with the reason.
 - At most 100 choices for a repository. They belong to the project: another project with the same repository has its
   own. Disconnecting the repository deletes them.
-- A repository that cannot be read (paused sync, its Git host not answering, a repository that is neither on GitHub nor on GitLab) shows the project's
+- A repository that cannot be read (paused sync, its Git host not answering, a repository on a host that is not read, such as a generic Git server) shows the project's
   choices alone, and a choice is made by the folder's path.
 
 The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-rules`
 ([README](../../apps/platform-api/README.md)). A change is in the audit log as `specs.repository.code_rules_changed`,
 with the kind of the choice and never the folder's name. The switch `specs.code_rules` turns the rules and the choices
 off ([kill switches](../runbooks/kill-switches.md#specscode_rules)).
+
+### Folders to index first
+
+The [code index](../cloud/code-index.md#large-repositories) of a workspace has room for at least 20,000 files of a
+repository, and for more by the workspace's memory: some 40,000 to 50,000 on the smallest. Of a repository with more
+files (RPO-6), **Folders to index first**, on the **Repositories** tab of the project's settings (Admins and Owners),
+says how much is indexed ("42,000 of 90,000 files are indexed, chosen by area.") and which folders come first:
+
+- **The list** has each folder with its files and how many of them are indexed. The one at the top comes first; the
+  arrows move one, the cross takes it off. A folder inside one above it adds nothing. When the folders alone have more
+  files than there is room for, the page says so.
+- **Proposed** are folders the project's documents link to, those with the most links first, then folders whose files
+  changed most in the last year (a workspace counts that once it has indexed the repository). **Add** and **Add all**
+  put them at the end of the list; any other folder is added by its path.
+- Nothing is saved before **Save folders**. When somebody saved another list meanwhile nothing is overwritten: the page
+  names their folders, and the person saves theirs again or discards it.
+- The agent workspace of the project follows within a minute or two while it runs, else at its next start, without
+  reading unchanged files again. Everything outside the list stays readable for the agent by its path; the search does
+  not find it.
+- At most 50 folders a repository. They belong to the project, and disconnecting the repository deletes them. A folder
+  that is not on the default branch, or that is never read (`node_modules`), is refused with its name.
+- A repository whose files all have room says so, and needs no list.
+
+The Design page's **Code coverage** and the workspace's **Code index** dialog name the same numbers and folders. The
+coverage always counts all files of the repository.
+
+The API: `GET` and `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-areas`
+([README](../../apps/platform-api/README.md)). A change is in the audit log as `specs.repository.code_areas_changed`,
+with the number of folders and never their names. The switch `specs.code_areas` turns the list off
+([kill switches](../runbooks/kill-switches.md#specscode_areas)).
+
+### Mainframe files
+
+The code index works out the character set of a file from its bytes: UTF-8, UTF-16, Windows-1252, ISO 8859-1 and Shift JIS need no
+setting ([character sets](../cloud/code-index.md#character-sets)). Source files copied from a mainframe without conversion
+are in EBCDIC, which has a code page for each country, and the bytes do not say which one. **Mainframe files**, on the
+**Repositories** tab of the project's settings (Admins and Owners), has a list for each connected repository: **None**, or
+one of nineteen pages, such as IBM-1141 for Germany and Austria with the euro sign (CIX-9).
+
+- Nothing is saved before **Save**. The agent workspace of the project reads the repository's files again within a minute or two
+  while it runs, else at its next start; the links into the repository are checked again.
+- A file that is in UTF-8 or that has a byte order mark is read as before, so a repository may have both. A file that makes no
+  text with the page stays left out as binary.
+- The page belongs to the project, and disconnecting the repository deletes it. An imported database has none: its files
+  are in UTF-8.
+
+The API: `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-page` with `{ codePage }`, null for none; the list of
+the project's repositories has it as `codePage`. A change is in the audit log as `specs.repository.code_page_changed`, with
+the page. The switch `specs.code_files` turns it off ([kill switches](../runbooks/kill-switches.md#specscode_files)).
+
+### Databases
+
+The definitions of a database can be imported as a repository of the project that nobody pushes to: **Database definitions**
+on the same tab. It has its own guide, [Exporting the definitions of a database](../cloud/database-export.md#import-it).
 
 **The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
 steering documents, the base branch and the pull request's title, and follows the export until it opens or updates

@@ -11,7 +11,7 @@
  *   workspaces/<workspaceId>/sessions/<sessionId>.json   session bundles from the runner's `sessions:export`
  *   tables/<table>.jsonl                            the organisation's other rows, one per line (export-tables.ts)
  *   audit-log.jsonl                                 PLT-10's export of the organisation's sealed audit rows
- *   objects/<class>/<objectId>-<file name>          objects of lasting classes (none at launch)
+ *   objects/<class>/<objectId>-<file name>          objects of lasting classes that the person who asked may read (SRC-6)
  *
  * A person's archive, `nexgile-export-personal-<yyyy-mm-dd>.zip`: manifest.json, profile.json, identities.json,
  * sign-in-sessions.json (never a token or its hash), memberships.json (every organisation they belong to),
@@ -45,6 +45,7 @@ import { startAuditExport, AUDIT_EXPORT_MAX_ROWS } from '../audit/export-stream.
 import type { AuditMetrics, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { objectIsReadable } from '../knowledge/readers/objects.ts'
 import { textArray } from '../modules/oauth/clients.ts'
 import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
 import { RunnerCallError } from '../modules/runners/call-runner.ts'
@@ -194,8 +195,8 @@ async function orgPart(ctx: ExportPartContext): Promise<void> {
 async function membersPart(ctx: ExportPartContext): Promise<void> {
   const rows = await ctx.db.withOrg(
     ctx.orgId!,
-    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null }>`
-      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by
+    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null; ends_at: Date | null }>`
+      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by, m.ends_at
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
       order by m.created_at, m.user_id`,
@@ -203,7 +204,7 @@ async function membersPart(ctx: ExportPartContext): Promise<void> {
   )
   ctx.archive.addJson(
     'members.json',
-    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, joinedAt: iso(r.created_at), invitedBy: r.invited_by })),
+    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, joinedAt: iso(r.created_at), invitedBy: r.invited_by, endsAt: r.ends_at ? iso(r.ends_at) : null })),
   )
   ctx.count('members', rows.length)
 }
@@ -314,7 +315,7 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
         select wr.workspace_id, wr.repository_id, wr.position, r.full_name, r.provider, r.html_url
         from workspace_repositories wr join repositories r on r.id = wr.repository_id
-        where wr.org_id = ${tx.orgId}
+        where wr.org_id = ${tx.orgId} and not wr.reading
         order by wr.workspace_id, wr.position`,
       access: await tx.named('privacy.export_workspace_access')<{ workspace_id: string; user_id: string; role: string; added_by: string | null; created_at: Date }>`
         select workspace_id, user_id, role, added_by, created_at from workspace_access where org_id = ${tx.orgId}
@@ -397,26 +398,35 @@ async function auditPart(ctx: ExportPartContext): Promise<void> {
   ctx.count('auditEvents', out.rows)
 }
 
-/** Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes. */
-async function objectsPart(ctx: ExportPartContext): Promise<void> {
+/**
+ * Objects of lasting classes (no `retentionDays`): SPC-17's attachments, SAG-02's knowledge files and later classes.
+ * SRC-6: without the knowledge files that the person who asked may not read; the notes say how many.
+ */
+export async function objectsPart(ctx: ExportPartContext): Promise<void> {
   const lasting = Object.entries(ctx.deps.objects.classes)
     .filter(([, spec]) => spec.retentionDays === null && !spec.developmentOnly)
     .map(([name]) => name)
   let n = 0
+  let closed = 0
   if (lasting.length > 0) {
     const rows = await ctx.db.withOrg(
       ctx.orgId!,
-      (tx) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string }>`
-        select id, class, file_name from objects where org_id = ${tx.orgId} and state = 'ready' and class = any(${textArray(lasting)}::text[])
-        order by class, created_at, id`,
-      { name: 'privacy.export_objects' },
+      (tx) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string; closed: boolean }>`
+        select o.id, o.class, o.file_name, not ${objectIsReadable(tx)} as closed from objects o where o.org_id = ${tx.orgId} and o.state = 'ready' and o.class = any(${textArray(lasting)}::text[])
+        order by o.class, o.created_at, o.id`,
+      { name: 'privacy.export_objects', files: { userId: ctx.userId } },
     )
     for (const r of rows) {
+      if (r.closed) {
+        closed++
+        continue
+      }
       const body = await ctx.deps.objects.read(ctx.orgId!, r.id)
       await ctx.archive.addStream(`objects/${safeSegment(r.class)}/${r.id}-${safeSegment(r.file_name)}`, body, ctx.signal)
       n++
     }
   }
+  if (closed > 0) ctx.note('objects', `knowledge files not included: ${closed} (every version counts), copied from a document system where the person who asked may not open them`)
   ctx.count('objects', n)
 }
 
@@ -501,13 +511,14 @@ interface MyOrg {
   role: string
   created_at: Date
   invited_by: string | null
+  ends_at: Date | null
 }
 
 async function myOrgs(ctx: ExportPartContext): Promise<MyOrg[]> {
   return ctx.db.withUser(
     ctx.userId,
     (tx) => tx.named('privacy.export_my_orgs')<MyOrg>`
-      select m.org_id, o.name, o.slug, m.role, m.created_at, m.invited_by
+      select m.org_id, o.name, o.slug, m.role, m.created_at, m.invited_by, m.ends_at
       from memberships m join organizations o on o.id = m.org_id
       where m.user_id = ${ctx.userId} and o.deleted_at is null
       order by m.created_at, m.org_id`,
@@ -519,7 +530,7 @@ async function membershipsPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await myOrgs(ctx)
   ctx.archive.addJson(
     'memberships.json',
-    orgs.map((m) => ({ org: { id: m.org_id, name: m.name, slug: m.slug }, role: m.role, joinedAt: iso(m.created_at), invitedBy: m.invited_by })),
+    orgs.map((m) => ({ org: { id: m.org_id, name: m.name, slug: m.slug }, role: m.role, joinedAt: iso(m.created_at), invitedBy: m.invited_by, endsAt: m.ends_at ? iso(m.ends_at) : null })),
   )
   ctx.count('memberships', orgs.length)
 }

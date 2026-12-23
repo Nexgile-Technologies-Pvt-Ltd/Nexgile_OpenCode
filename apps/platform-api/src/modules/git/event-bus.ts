@@ -6,20 +6,28 @@
  * Handlers run inside the job, in registration order. A handler that throws fails the job, which the queue retries
  * with backoff, so the handlers before it see the same delivery again: every subscriber must be idempotent by
  * `deliveryId`. `repositoryId` is null for installation-level events.
+ *
+ * RPO-2.2: a push is read through `pushOf(event)` (push.ts), one shape for every host; no subscriber reads the payload of
+ * one. A push to a GitLab or Azure DevOps repository without a webhook is found by the platform (push-look.ts): it has no
+ * payload and carries its `push`. RPO-3.3: a push event of Azure DevOps may move many branches and tags; each is an event
+ * with its own `push`, and with a number at the end of the delivery id.
  */
+import type { GitPush } from './push.ts'
 
 export interface GitEvent {
-  provider: 'github' | 'gitlab'
+  provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket'
   orgId: string
   /** Our repository id, or null for installation-level events. */
   repositoryId: string | null
   /** The host's event name (`X-GitHub-Event`). */
   event: string
   action: string | null
-  /** The host's delivery id (`X-GitHub-Delivery`): the same on every retry and redelivery. */
+  /** The host's delivery id (`X-GitHub-Delivery`): the same on every retry and redelivery; `look:…` for a push the platform found. */
   deliveryId: string
-  /** The parsed body, as the host sent it. */
+  /** The parsed body, as the host sent it (of Azure DevOps only what the platform reads, `AzureEvent`); null for a push the platform found. */
   payload: unknown
+  /** RPO-2.2: a push the platform found by itself, or RPO-3.3: one branch of a push to Azure DevOps. Read every push through `pushOf` (push.ts). */
+  push?: GitPush
 }
 
 export interface GitEventFilter {

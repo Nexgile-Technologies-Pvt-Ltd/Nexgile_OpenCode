@@ -3,20 +3,26 @@
  * when it opens and kept up to date (`store.ts`), each is followed to where its place is in the text as people type
  * (400 ms after the last change, anyone's), and each place with a source gets its mark (`source-marks.ts`).
  *
- * The text is read only while the document has a source or the form for a new one is open. A press of a mark opens the
+ * The text is read only while the document has a source, the form for a new one is open, or the project wants a source for
+ * every requirement (TRC-7: the tab says how many have one). A press of a mark opens the
  * Sources tab at its place.
  */
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
 import { DecorationSet } from '@tiptap/pm/view'
-import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
+import { sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { serializedDoc } from '../checks/serialized'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
-import { groupSources, placeName, SOURCED_KINDS, type SourceGroup } from './model'
+import { keepInSight, revealRange } from '../editor/reveal'
+import { badgeOf } from '../knowledge/state-model'
+import { dayWords } from '../knowledge/validity-model'
+import { useSourceRequired } from './coverage'
+import { ASSUMPTION_KEYS, assumptionOf, doubtOf, groupSources, isSource, placeName, SOURCED_KINDS, startsOn, toCheck, type SourceGroup } from './model'
 import { anchorAt, placeAnchors, setSourceMarks, sourceMarksKey, type PlacedAnchor, type SourceMark } from './source-marks'
 import { sourcesStoreFor, type SourcesClient, type SourcesStore } from './store'
 
@@ -35,24 +41,75 @@ export function placesIn(editor: Pick<SourcesEditor, 'state'>, kind: string): Pl
   return placeAnchors(sourceAnchorsOf(serialized.markdown, kind), { doc, ...serialized })
 }
 
-/** Opens the Sources tab with the form for a new source, at the place of the caret (or of the start of the selection). */
-export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: SourcesStore, kind: string): void {
+/** Puts the caret at a place of the text and brings it into view; nothing when the text has no such place. */
+export function goToPlace(editor: Pick<Editor, 'state' | 'view' | 'isDestroyed'> | null, kind: string, anchor: string): boolean {
+  if (!editor || editor.isDestroyed) return false
+  const place = placesIn(editor, kind).find((p) => p.anchor.id === anchor)
+  if (!place) return false
+  const { $from } = TextSelection.near(editor.state.doc.resolve(Math.min(place.from, editor.state.doc.content.size)))
+  // the caret at its start; for somebody who only reads, and has no caret, its words
+  revealRange(editor, { from: $from.pos, to: editor.view.editable ? $from.pos : $from.end() })
+  return true
+}
+
+/**
+ * The same for a link, which may be faster than the text: now, or as soon as there is a text, and still there once the rest
+ * of the page stands. `done` hears whether the text has the place. The function returned stops the waiting for a text.
+ */
+export function goToPlaceSoon(editor: SourcesEditor | null, kind: string, anchor: string, done: (found: boolean) => void): () => void {
+  const look = () => {
+    if (!editor || editor.isDestroyed || placesIn(editor, kind).length === 0) return
+    editor.off('update', look)
+    const found = goToPlace(editor, kind, anchor)
+    if (found) keepInSight(editor)
+    done(found)
+  }
+  editor?.on('update', look)
+  look()
+  return () => void editor?.off('update', look)
+}
+
+/** Opens the Sources tab with the form for a new source, at `anchor` or at the place of the caret (or of the start of the selection). */
+export function startAddingSource(editor: Pick<SourcesEditor, 'state'>, store: SourcesStore, kind: string, anchor?: string): void {
   const placed = placesIn(editor, kind)
   store.setText(placed.map((p) => p.anchor))
-  const at = anchorAt(placed, editor.state.selection.from)
+  const at = anchor === undefined ? anchorAt(placed, editor.state.selection.from) : (placed.find((p) => p.anchor.id === anchor)?.anchor ?? null)
   // the document's title is where the caret is before anybody put it somewhere: the person chooses then
   store.startAdding(at && at !== placed[0]?.anchor ? at.id : null)
   showSpecSidePanel(SOURCES_PANEL_ID)
 }
 
-/** The marks of `groups`: at the end of each place's line. */
-export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
+/** Opens the Sources tab at a place, from anywhere on the document's page. */
+export function showSourcesOf(client: SourcesClient, orgId: string, documentId: string, anchor: string): void {
+  sourcesStoreFor(client, orgId, documentId).show(anchor)
+  showSpecSidePanel(SOURCES_PANEL_ID)
+}
+
+/** The marks of `groups`: at the end of each place's line, with the number there and what `words` says of a group. */
+export function placedMarks<G extends { anchor: string; sources: readonly unknown[] }>(groups: readonly G[], placed: readonly PlacedAnchor[], words: (group: G, place: SourceAnchor) => Pick<SourceMark, 'label' | 'toCheck' | 'doubtful' | 'text'>): SourceMark[] {
   const at = new Map(placed.map((p) => [p.anchor.id, p]))
   return groups.flatMap((group) => {
     const place = at.get(group.anchor)
-    if (!place) return []
-    const count = group.sources.length
-    return [{ anchor: group.anchor, pos: place.to, count, label: t('specs.sources.mark', { count, place: placeName(place.anchor, t) }) }]
+    return place ? [{ anchor: group.anchor, pos: place.to, count: group.sources.length, ...words(group, place.anchor) }] : []
+  })
+}
+
+/** The marks of the sources: how many a place has, how many of them are to check (RUL-1.2), and whether one is a draft or replaced (REG-3) or an assumption (REG-4), and from when on they hold (TRC-4). */
+export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
+  // why the agent concluded a rule (RUL-2) is no source: a place with nothing else has no mark
+  const sourced = groups.map((g) => ({ ...g, sources: g.sources.filter(isSource) })).filter((g) => g.sources.length > 0)
+  return placedMarks(sourced, placed, (group, place) => {
+    const checks = group.sources.filter(toCheck).length
+    const doubt = doubtOf(group.sources)
+    const counted = t('specs.sources.mark', { count: group.sources.length, place: placeName(place, t) })
+    const named = checks > 0 ? `${counted}. ${t('specs.sources.markToCheck', { count: checks })}` : counted
+    const assumed = group.sources.map(assumptionOf)
+    const states = [...(doubt ? [badgeOf(doubt).key] : []), ...(['wrong', 'open'] as const).flatMap((s) => (assumed.includes(s) ? [ASSUMPTION_KEYS[s]] : []))]
+    const doubted = states.reduce((mark, key) => t('specs.sources.markDoubt', { mark, state: t(key) }), named)
+    const start = startsOn(group.sources)
+    const from = start && t('specs.knowledge.validity.period.from', { from: dayWords(start) })
+    const label = from ? t('specs.sources.markFrom', { mark: doubted, from }) : doubted
+    return { toCheck: checks, label, ...(states.length > 0 ? { doubtful: true as const } : {}), ...(from ? { from } : {}) }
   })
 }
 
@@ -60,6 +117,8 @@ export interface FollowSourcesDeps {
   t: Translate
   report: (error: unknown) => void
   open: (anchor: string) => void
+  /** The text is read also while the document has no source. */
+  always?: boolean
   debounceMs?: number
 }
 
@@ -85,7 +144,7 @@ export function followSources(editor: SourcesEditor, store: SourcesStore, kind: 
     timer = null
     if (stopped || editor.isDestroyed) return
     const { active, adding } = store.snapshot()
-    if (active.length === 0 && !adding) {
+    if (active.length === 0 && !adding && !deps.always) {
       show([])
       return
     }
@@ -138,14 +197,17 @@ export interface RequirementSourcesTarget {
   projectId: string | null
   documentId: string
   kind: string
+  /** SGN-2.2: a guest is shown no sources (they name the organisation's own files and feedback), nor is somebody with a role on a part of the project (SGN-7): nothing is asked for. */
+  guest?: boolean
 }
 
 export function useRequirementSources(editor: Editor | null, target: RequirementSourcesTarget, client: SourcesClient = platform): void {
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
-  const { orgId, projectId, documentId, kind } = target
-  const on = useFlag('specs.requirement_sources', orgId) && SOURCED_KINDS.has(kind)
+  const { orgId, projectId, documentId, kind, guest = false } = target
+  const on = useFlag('specs.requirement_sources', guest ? null : orgId) && !guest && SOURCED_KINDS.has(kind)
+  const always = useSourceRequired(orgId, on && kind === 'requirements' ? projectId : null)
   useEffect(() => {
     if (!on) return
     const store = sourcesStoreFor(client, orgId, documentId)
@@ -162,6 +224,7 @@ export function useRequirementSources(editor: Editor | null, target: Requirement
         store.show(anchor)
         showSpecSidePanel(SOURCES_PANEL_ID)
       },
+      always,
     })
-  }, [client, documentId, editor, kind, on, orgId])
+  }, [always, client, documentId, editor, kind, on, orgId])
 }

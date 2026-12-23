@@ -48,4 +48,24 @@ describe('codeQueryOf', () => {
     expect(codeQueryOf('Kasse', german)).toBe('Kasse Zahlungsdienst Gutschein einlösen')
     expect(codeQueryOf('Caisse', [doc('requirements', "# Document d'exigences : Caisse\n\n## Exigences\n\n### Exigence 1 : Bon d'achat\n\n#### Critères d'acceptation\n")])).toBe("Caisse Bon d'achat")
   })
+
+  describe("what the code calls the project's terms (LNG-4)", () => {
+    const term = (word: string, codeName: string | null) => ({ id: word, term: word, meaning: '', allowed: [], avoid: [], exceptions: [], codeName, language: 'en' as const })
+    const terms = [term('customer number', 'KUNDNR'), term('surcharge', 'BERECHNE-ZUSCHLAG'), term('invoice', null)]
+
+    test('is searched for beside the words of the headings', () => {
+      const design = [doc('design', '# Design Document\n\n## Customer numbers\n\n## Invoice\n')]
+      expect(codeQueryOf('Sign-up', design, terms)).toBe('Sign-up Customer numbers Invoice KUNDNR')
+      expect(codeQueryOf('Sign-up', design)).toBe('Sign-up Customer numbers Invoice')
+      expect(codeQueryOf('', [], terms)).toBe('')
+    })
+
+    test('has room in a document with many headings, only when a term has a name in the code', () => {
+      const many = [doc('design', Array.from({ length: 80 }, (_, i) => `## Surcharge rule ${i}`).join('\n'))]
+      const q = codeQueryOf('Orders', many, terms)
+      expect(q.length).toBeLessThanOrEqual(CODE_QUERY_MAX_CHARS)
+      expect(q.endsWith(' BERECHNE-ZUSCHLAG')).toBe(true)
+      expect(codeQueryOf('Orders', many, [term('surcharge', null)])).toBe(codeQueryOf('Orders', many))
+    })
+  })
 })

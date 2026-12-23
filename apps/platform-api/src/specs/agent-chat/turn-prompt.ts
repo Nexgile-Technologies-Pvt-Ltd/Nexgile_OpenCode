@@ -50,7 +50,7 @@ export function agentChatTurnSkillLines(input: AgentChatTurnSkillInput, withTool
 }
 
 /** What the instructions are built from, but the switches the turn sets for its two sessions. */
-export type AgentChatTurnBase = Omit<AgentChatPromptInput, 'toolsAvailable' | 'writesAvailable' | 'writeLimits' | 'questionsAvailable' | 'testCasesAvailable' | 'itemChangesAvailable' | 'wireframesAvailable' | 'termsAvailable'>
+export type AgentChatTurnBase = Omit<AgentChatPromptInput, 'toolsAvailable' | 'writesAvailable' | 'writeLimits' | 'questionsAvailable' | 'testCasesAvailable' | 'itemChangesAvailable' | 'wireframesAvailable' | 'contractsAvailable' | 'termsAvailable' | 'qualityAvailable' | 'demandsAvailable' | 'topicsAvailable' | 'openPointsAvailable' | 'impactAvailable' | 'ruleFilesAvailable'>
 
 export interface AgentChatTurnPromptInput {
   base: AgentChatTurnBase
@@ -65,8 +65,22 @@ export interface AgentChatTurnPromptInput {
   itemChanges: boolean
   /** UX-1: the turn may propose wireframes. */
   wireframes?: boolean
+  /** DSI-1: the turn may propose API contracts. */
+  contracts?: boolean
   /** DSI-4: `specs.terms` is on: the turn reads the project's list of terms, and proposes terms when it may write. */
   terms?: boolean
+  /** SCP-5: `specs.quality_targets` is on: the turn reads the quality questions, and suggests the answers when it may write. */
+  quality?: boolean
+  /** SCP-1: `specs.demands` is on: the turn reads the source of a list of demands, and proposes what it asks for when it may write. */
+  demands?: boolean
+  /** SCP-12: `specs.missing_topics` is on: a turn that may write checks which topics no document speaks of. */
+  topics?: boolean
+  /** REG-1: `specs.open_points` is on: the turn reads what is not settled, and proposes a contradiction when it may write. */
+  openPoints?: boolean
+  /** IMP-1: `specs.impact` is on: the turn reads what a spec touches. */
+  impact?: boolean
+  /** CIX-8: `specs.rule_files` is on: the turn reads processes and decision tables in words. */
+  ruleFiles?: boolean
   /** The conversation, the question last. */
   messages: AgentChatTurnMessage[]
   /** The lines before the question, with and without the tools (`agentChatTurnSkillLines`). */
@@ -84,7 +98,7 @@ export interface AgentChatTurnPromptInput {
 /** The turn's three prompts, each within `maxChars`. */
 export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt: string; promptWithoutTools: string; followUp: string } {
   const { base, messages } = input
-  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, termsAvailable: input.terms === true })
+  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, contractsAvailable: input.contracts === true, termsAvailable: input.terms === true, qualityAvailable: input.quality === true, demandsAvailable: input.demands === true, topicsAvailable: input.topics === true, openPointsAvailable: input.openPoints === true, impactAvailable: input.impact === true, ruleFilesAvailable: input.ruleFiles === true })
   const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
   const fit = (tools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(input.references(tools, budget)), input.maxChars)
   return {

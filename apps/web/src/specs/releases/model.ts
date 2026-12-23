@@ -24,6 +24,7 @@ export const DOCUMENT_KIND_KEYS: Readonly<Record<ReleaseDocument['kind'], string
   feature: 'specs.automations.documentKind.feature',
   skill: 'specs.productDocs.kind.skill',
   knowledge: 'specs.releases.kind.knowledge',
+  contract: 'specs.workItems.context.documentKinds.contract',
 }
 
 export const WARNING_KEYS: Readonly<Record<ReleaseWarning, string>> = {
@@ -283,6 +284,6 @@ export function requirementGroups(compare: Pick<ReleaseCompare, 'documents' | 'r
 
 /** Nothing differs between the two sides. */
 export function sameEverywhere(c: ReleaseCompare): boolean {
-  const { documents: d, approvals: a } = c.counts
-  return d.added + d.removed + d.changed + a.gained + a.lost === 0
+  const { documents: d, approvals: a, scope = 0 } = c.counts
+  return d.added + d.removed + d.changed + a.gained + a.lost + scope === 0
 }

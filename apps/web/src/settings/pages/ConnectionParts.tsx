@@ -1,0 +1,491 @@
+/**
+ * The pieces of the Connections page (SRC-2, #896) that take everything they show as props: a connection's card, the
+ * rights an administrator gives (one sentence each) with the guide to send, the form's fields, the warning before a
+ * credential that could write is stored, and the question what happens to the copies. `ConnectionDialogs.tsx` and
+ * `ConnectionsPage.tsx` hold the state and make the calls.
+ */
+import { useId, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
+import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, tellsReaders, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
+import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
+import { SecondaryButton } from '../../pages/page-parts'
+import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
+import { SettingsCard } from '../components/SettingsCard'
+import { formatDate, formatShortDateTime } from '../format'
+import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersNotesOf, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess } from './connection-model'
+import { firstExpiryDay } from './secret-rules'
+
+export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
+
+// ── a connection ─────────────────────────────────────────────────────────────
+
+export type CardAction = 'check' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'pause' | 'resume' | 'remove'
+
+export interface ConnectionCardProps {
+  connection: KnowledgeConnection
+  locale: string
+  now: number
+  /** The action that runs now: its button says so, and the card's others wait. */
+  running: CardAction | null
+  /** False while the kill switch is off: nothing that calls the document system works. */
+  enabled: boolean
+  /** REG-3: what the system's own words for a document's state mean can be said; false while that is switched off, and for a tracker. */
+  states: boolean
+  /** TRC-4: the columns with a file's days can be named; false while that is switched off, and for what has no columns. */
+  days: boolean
+  /** TRC-5: the same of the column that names who keeps a file. */
+  owner: boolean
+  onAction(action: CardAction): void
+}
+
+export const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> = {
+  ok: 'bg-success-tint text-success',
+  failing: 'bg-destructive-tint text-destructive',
+  expired: 'bg-destructive-tint text-destructive',
+  paused: 'bg-fill-selected text-secondary',
+}
+
+export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, owner, onAction }: ConnectionCardProps) {
+  const { t } = useTranslation()
+  const id = `connection-${c.id}`
+  const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
+  const checked = c.lastCheckedAt ? formatShortDateTime(c.lastCheckedAt, locale) : null
+  const words = FAMILY_KEYS[familyOf(c.kind)]
+  const button = (action: CardAction, label: string, busy: string, off = false, danger = false) => (
+    <SecondaryButton
+      className={`${SMALL_BUTTON} ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
+      disabled={running !== null || off}
+      aria-label={t('web.settings.connections.actionOf', { action: label, name: c.name })}
+      data-connection-action={action}
+      onClick={() => onAction(action)}
+    >
+      {running === action ? busy : label}
+    </SecondaryButton>
+  )
+  return (
+    <div data-connection={c.id} data-connection-state={c.state}>
+      <SettingsCard
+        id={id}
+        icon={Cable}
+        title={<span className="[overflow-wrap:anywhere]">{c.name}</span>}
+        subtitle={<KindAndAddress connection={c} />}
+        toolbar={<span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${STATE_TONE[c.state]}`}>{t(STATE_KEYS[c.state])}</span>}
+        footer={
+          <div className="flex flex-wrap gap-2">
+            {c.state === 'paused'
+              ? button('resume', t('web.settings.connections.resume'), t('web.settings.connections.resuming'), !enabled)
+              : button('check', t('web.settings.connections.check'), t('web.settings.connections.checking'), !enabled)}
+            {button('edit', t('web.settings.connections.edit'), t('web.settings.connections.edit'), !enabled)}
+            {states && button('states', t('web.settings.connections.states.open'), t('web.settings.connections.states.open'), !enabled)}
+            {days && button('days', t('web.settings.connections.days.open'), t('web.settings.connections.days.open'), !enabled)}
+            {owner && button('owner', t('web.settings.connections.owner.open'), t('web.settings.connections.owner.open'), !enabled)}
+            {button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
+            {c.state !== 'paused' && button('pause', t('web.settings.connections.pause'), t('web.settings.connections.pausing'))}
+            {button('remove', t('web.settings.connections.remove'), t('web.settings.connections.remove'), false, true)}
+          </div>
+        }
+      >
+        {c.state !== 'paused' && c.lastErrorCode && (
+          <Finding tone="error" name="problem">{t(problemKey(c.lastErrorCode, c.kind))}</Finding>
+        )}
+        {c.missingRights.length > 0 && (
+          <Finding tone={c.state === 'ok' ? 'warning' : 'error'} name="missing">
+            {t('web.settings.connections.missing', { rights: c.missingRights.join(', ') })}
+          </Finding>
+        )}
+        <ExcessFinding connection={c} />
+        <ReadersFinding connection={c} />
+        {endsSoon(c, now) && c.state !== 'expired' && <Finding tone="warning" name="ends">{t('web.settings.connections.endsSoon', { date: ends })}</Finding>}
+
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
+          <Fact label={t('web.settings.connections.credentialLabel')}>
+            {ends ? t('web.settings.connections.credentialEnds', { kind: t(CREDENTIAL_KEYS[c.credential]), date: ends }) : t(CREDENTIAL_KEYS[c.credential])}
+          </Fact>
+          <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>
+          <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>
+        </dl>
+
+        {owner && c.ownerColumn && (
+          <p className="text-label-sm text-secondary wrap-anywhere" data-connection-owner="">{t('web.settings.connections.owner.now', { column: c.ownerColumn })}</p>
+        )}
+
+        {days && c.validityColumns && (
+          <p className="text-label-sm text-secondary" data-connection-days={c.validityColumns.files}>
+            {t(c.validityColumns.files > 0 ? 'web.settings.connections.days.files' : 'web.settings.connections.days.filesNone', { count: c.validityColumns.files, number: formatNumber(c.validityColumns.files, { locale }), columns: formatList([c.validityColumns.from, c.validityColumns.to].filter((name) => name !== null), { locale }) })}
+          </p>
+        )}
+
+        <div className="flex flex-col gap-2">
+          <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>
+          {c.places.length > 0 && <ul aria-labelledby={`${id}-places`} className="flex flex-col divide-y divide-border rounded-md border border-border">
+            {c.places.map(place => (
+              <li key={place.ref} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-place={place.ref} data-place-access={place.access}>
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium [overflow-wrap:anywhere]">{placeName(place)}</span>
+                  {place.name && place.name !== place.ref && <span className="text-caption text-secondary [overflow-wrap:anywhere]">{place.ref}</span>}
+                </span>
+                <PlaceAccess kind={c.kind} place={place} />
+              </li>
+            ))}
+          </ul>}
+          {c.places.length === 0 && <p className="text-label-sm text-secondary">{t(words.noPlaces)}</p>}
+          {familyOf(c.kind) === 'jira' && <p className="text-label-sm text-secondary" data-connection-next="">{t('web.settings.connections.jira.next')}</p>}
+        </div>
+      </SettingsCard>
+    </div>
+  )
+}
+
+/** What the connection leads to, and where that is; Notion and Figma have one address for everybody. */
+export function KindAndAddress({ connection: c }: { connection: Pick<KnowledgeConnection, 'kind' | 'address' | 'tenant' | 'account'> }) {
+  const { t } = useTranslation()
+  const address = c.address ?? c.tenant ?? c.account
+  return <>{t(KIND_KEYS[c.kind])}{address && <><span aria-hidden="true"> · </span><span className="[overflow-wrap:anywhere]" data-connection-address="">{address}</span></>}</>
+}
+
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="text-caption text-secondary">{label}</dt>
+      <dd className="[overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  )
+}
+
+function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: KnowledgeConnection['places'][number] }) {
+  const { t } = useTranslation()
+  if (place.access === 'none') {
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5 text-destructive">
+        <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+        {t(FAMILY_KEYS[familyOf(kind)].noAccess, { name: shortPlaceName(place) })}
+      </span>
+    )
+  }
+  if (place.access === 'unknown') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-secondary">
+        <CircleHelp aria-hidden="true" className="size-4 shrink-0" />
+        {t('web.settings.connections.notChecked')}
+      </span>
+    )
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-secondary">
+      <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
+      {t('web.settings.connections.canRead')}
+    </span>
+  )
+}
+
+const FINDING_TONE = {
+  error: 'border-destructive/40 bg-destructive/5 text-destructive',
+  warning: 'border-info-border bg-info-tint text-info-text',
+  note: 'border-border bg-sunken text-foreground',
+} as const
+
+/** One thing the check found, in words; the tone is also said by the icon's place in front of them. */
+export function Finding({ tone, name, children }: { tone: 'error' | 'warning' | 'note'; name: string; children: ReactNode }) {
+  const Icon = tone === 'error' ? CircleAlert : tone === 'warning' ? TriangleAlert : CircleHelp
+  return (
+    <div
+      className={`flex items-start gap-2 rounded-md border px-3 py-2 text-label-sm ${FINDING_TONE[tone]}`}
+      data-connection-finding={name}
+    >
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">{children}</div>
+    </div>
+  )
+}
+
+// ── too much ─────────────────────────────────────────────────────────────────
+
+/** The names of what is more than reading: permissions, and the sites, spaces or projects it could write to. */
+function ExcessWords({ kind, excess }: { kind: KnowledgeConnectionKind; excess: Excess }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {excess.rights.length > 0 && <p>{t(kind === 'sharepoint' ? 'web.settings.connections.excess.appRights' : 'web.settings.connections.excess.tokenRights', { rights: excess.rights.join(', ') })}</p>}
+      {excess.places.length > 0 && <p>{t(FAMILY_KEYS[familyOf(kind)].writes, { places: excess.places.join(', ') })}</p>}
+    </>
+  )
+}
+
+export const excessOf = (c: Pick<KnowledgeConnection, 'excessRights' | 'places'>): Excess => ({ rights: c.excessRights, places: c.places.filter(p => p.writable && !tellsReaders(p)).map(placeName) })
+
+function ExcessFinding({ connection }: { connection: KnowledgeConnection }) {
+  const { t } = useTranslation()
+  const excess = excessOf(connection)
+  if (excess.rights.length + excess.places.length === 0) return null
+  return (
+    <Finding tone="warning" name="excess">
+      <p className="font-medium">{t('web.settings.connections.excess.title')}</p>
+      <ExcessWords kind={connection.kind} excess={excess} />
+      <p>{t('web.settings.connections.excess.advice')}</p>
+    </Finding>
+  )
+}
+
+/** SRC-6.3: where we are not told who may open files, and that the role which tells it could write. The connection works all the same. */
+function ReadersFinding({ connection: c }: { connection: KnowledgeConnection }) {
+  const { t } = useTranslation()
+  const notes = readersNotesOf(c)
+  if (!notes || c.state === 'paused') return null
+  const places = (names: string[]) => ({ places: names.join(', ') })
+  const missing = notes.rights.length + notes.closed.length + notes.groups.length > 0
+  return (
+    <Finding tone="note" name="readers">
+      {missing && <p className="font-medium">{t('web.settings.connections.readers.title')}</p>}
+      {notes.rights.length > 0 && <p>{t('web.settings.connections.readers.missing', { rights: notes.rights.join(', ') })}</p>}
+      {notes.closed.length > 0 && <p>{t(readersClosedKey(c.kind), places(notes.closed))}</p>}
+      {notes.groups.length > 0 && <p>{t('web.settings.connections.readers.groups', places(notes.groups))}</p>}
+      {missing && <p>{t('web.settings.connections.readers.effect')}</p>}
+      {notes.writable.length > 0 && <p>{t('web.settings.connections.readers.writable', places(notes.writable))}</p>}
+    </Finding>
+  )
+}
+
+/** Before a credential that can do more than read is stored: what it can do, and that the person may go back. */
+export function ExcessQuestion({ kind, excess }: { kind: KnowledgeConnectionKind; excess: Excess }) {
+  const { t } = useTranslation()
+  return (
+    <div role="alert" className="flex flex-col gap-2 rounded-md border border-info-border bg-info-tint px-3 py-3 text-label-sm text-info-text [overflow-wrap:anywhere]" data-excess-question="">
+      <ExcessWords kind={kind} excess={excess} />
+      <p>{t('web.settings.connections.excess.question')}</p>
+    </div>
+  )
+}
+
+// ── what the administrator gives ─────────────────────────────────────────────
+
+function RightRows({ rights }: { rights: ReadonlyArray<readonly [string, string]> }) {
+  const { t } = useTranslation()
+  return (
+    <dl className="flex flex-col gap-2">
+      {rights.map(([right, key]) => (
+        <div key={right} data-right={right}>
+          <dt className="font-mono text-caption font-medium [overflow-wrap:anywhere]">{right}</dt>
+          <dd className="text-secondary">{t(key)}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** Each right a connection reads with, and why it is needed. */
+function readingRights(kind: KnowledgeConnectionKind): Array<readonly [string, string]> {
+  const placeRight = KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]
+  return [...KNOWLEDGE_CONNECTION_RIGHTS[kind].map(right => [right, RIGHT_KEYS[right]] as const), [placeRight, PLACE_RIGHT_KEYS[placeRight]]]
+}
+
+/** Each right it takes, besides these, to be told who may open a file there. */
+function readerRights(kind: KnowledgeConnectionKind): Array<readonly [string, string]> {
+  const placeRight = KNOWLEDGE_READER_PLACE_RIGHTS[kind]
+  return [...KNOWLEDGE_READER_RIGHTS[kind].map(right => [right, READER_RIGHT_KEYS[right]] as const), ...(placeRight ? [[placeRight, READER_PLACE_RIGHT_KEYS[placeRight]] as const] : [])]
+}
+
+/**
+ * Each right with why it is needed, and the guide to send. `origin`: the address the copied link starts with. `rights` and
+ * `section`: other ones than for reading, and the heading of the guide that says how to give them (SRC-17).
+ */
+export function RightsExplained({ kind, origin, rights, section }: { kind: KnowledgeConnectionKind; origin: string; rights?: ReadonlyArray<readonly [string, string]>; section?: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [copied, setCopied] = useState<boolean | null>(null)
+  const path = `${guidePath(CONNECTION_GUIDES[kind])}${section ? `#${section}` : ''}`
+  const forReaders = rights ? [] : readerRights(kind)
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-sunken p-3 text-label-sm" data-connection-rights={kind}>
+      <h3 id={id} className="font-semibold">{t('web.settings.connections.rightsTitle')}</h3>
+      <RightRows rights={rights ?? readingRights(kind)} />
+      {forReaders.length > 0 && (
+        <div className="flex flex-col gap-2" data-reader-rights="">
+          <h4 className="font-semibold">{t('web.settings.connections.readers.rightsTitle')}</h4>
+          <p className="text-secondary">{t('web.settings.connections.readers.rightsHelp')}</p>
+          <RightRows rights={forReaders} />
+        </div>
+      )}
+      {KNOWLEDGE_KINDS_WITHOUT_READERS.includes(kind) && <p data-connection-readers="">{t('web.settings.connections.readersNotTold', { system: t(KIND_KEYS[kind]) })}</p>}
+      <p>{t('web.settings.connections.guideHelp')}</p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <a href={path} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4" data-connection-guide="">
+          {t('web.settings.connections.guideOpen')}
+          <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+        </a>
+        <SecondaryButton
+          className="gap-1.5 !px-3 !text-label-sm"
+          onClick={() => {
+            const written = navigator.clipboard?.writeText(`${origin}${path}`) ?? Promise.reject(new Error('no clipboard'))
+            written.then(() => setCopied(true), () => setCopied(false))
+          }}
+        >
+          <Copy aria-hidden="true" className="size-4 shrink-0" />
+          {t('web.settings.connections.guideCopy')}
+        </SecondaryButton>
+        <span role="status">{copied === null ? '' : copied ? t('web.settings.connections.guideCopied') : t('web.settings.connections.guideNotCopied', { address: `${origin}${path}` })}</span>
+      </div>
+    </section>
+  )
+}
+
+// ── the form ─────────────────────────────────────────────────────────────────
+
+/** The form's state, as `useCheckedForm` gives it. */
+export type FormFieldsProps = FieldsOf<ConnectionForm, ConnectionField>
+
+export function KindChoice({ kind, busy, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
+  const { t } = useTranslation()
+  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
+}
+
+export function NameField(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  const field = useLine(props)
+  return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
+}
+
+/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion and Figma, which have one address. */
+export function AddressFields(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  const field = useLine(props)
+  if (hasAddress(props.form.kind)) {
+    const words = ADDRESS_WORDS[props.form.kind]
+    return field('address', t('web.settings.connections.form.address'), {
+      hint: t(words.hint),
+      placeholder: words.example,
+      type: 'url',
+      maxLength: KNOWLEDGE_CONNECTION_LIMITS.addressChars,
+    })
+  }
+  if (props.form.kind !== 'sharepoint') return null
+  return (
+    <>
+      {field('tenant', t('web.settings.connections.form.tenant'), { hint: t('web.settings.connections.form.tenantHint'), mono: true })}
+      <ClientIdField {...props} />
+    </>
+  )
+}
+
+/** SharePoint: the app's id. */
+export function ClientIdField(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  const field = useLine(props)
+  return field('clientId', t('web.settings.connections.form.clientId'), { hint: t('web.settings.connections.form.clientIdHint'), mono: true })
+}
+
+/**
+ * The file of a service account's key, chosen or pasted. It is read in this browser, and what is too large for one is not
+ * read at all: the field then says that this is not such a file.
+ */
+function KeyFileField(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  const input = useRef<HTMLInputElement>(null)
+  const { busy, onChange, onLeave } = props
+  async function take(file: File | undefined) {
+    if (!file) return
+    onChange({ keyFile: file.size > KNOWLEDGE_CONNECTION_LIMITS.keyFileChars ? file.name : await file.text().catch(() => file.name) })
+    onLeave('keyFile')
+  }
+  return (
+    <div className="flex flex-col items-start gap-2 [&>:first-child]:w-full">
+      <TextArea {...props} field="keyFile" rows={5} label={t('web.settings.connections.google.key')} hint={t('web.settings.connections.google.keyHint')} />
+      <SecondaryButton className={SMALL_BUTTON} disabled={busy} onClick={() => input.current?.click()} data-connection-key-choose="">
+        {t('web.settings.connections.google.keyChoose')}
+      </SecondaryButton>
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          void take(event.target.files?.[0])
+          // the same file can be chosen again after it was changed
+          event.target.value = ''
+        }}
+        data-connection-key-file=""
+      />
+    </div>
+  )
+}
+
+/**
+ * The secret, the certificate with its key, the token, or the key file; what is typed is never shown again. `tokenHint` and
+ * `endsHint`: other words under the two, where the token is not the one that reads (JSY-2.2). `toPublish`: it only writes (SRC-17).
+ */
+export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string; toPublish?: boolean }) {
+  const { t } = useTranslation()
+  const field = useLine(props)
+  const { form, busy, onChange } = props
+  const certificate = form.kind === 'sharepoint' && form.proof === 'certificate'
+  return (
+    <>
+      {form.kind === 'sharepoint' && (
+        <Choice
+          legend={t('web.settings.connections.form.proof')}
+          name="proof"
+          value={form.proof}
+          busy={busy}
+          onPick={proof => onChange({ proof })}
+          options={[
+            { value: 'secret', label: t('web.settings.connections.credential.secret') },
+            { value: 'certificate', label: t('web.settings.connections.credential.certificate') },
+          ]}
+        />
+      )}
+      {form.kind === 'google_drive' ? <KeyFileField {...props} /> : form.kind !== 'sharepoint'
+        ? field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })
+        : !certificate && field('secret', t('web.settings.connections.form.secret'), { type: 'password', mono: true, hint: t('web.settings.connections.form.secretHint') })}
+      {/* it finds the people who read a page: an account that only publishes (SRC-17) needs none */}
+      {form.kind === 'confluence_cloud' && !props.toPublish && field('organisationKey', t('web.settings.connections.form.organisationKey'), { type: 'password', mono: true, hint: t('web.settings.connections.form.organisationKeyHint') })}
+      {certificate && (
+        <>
+          <TextArea {...props} field="certificate" rows={4} label={t('web.settings.connections.form.certificate')} hint={t('web.settings.connections.form.certificateHint')} />
+          <TextArea {...props} field="privateKey" rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
+        </>
+      )}
+      {!certificate && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
+    </>
+  )
+}
+
+export function PlacesField(props: FormFieldsProps) {
+  const { t } = useTranslation()
+  if (!hasPlaces(props.form.kind)) return null
+  const words = FAMILY_KEYS[familyOf(props.form.kind)]
+  return (
+    <TextArea
+      {...props}
+      field="places"
+      rows={3}
+      label={t(words.places)}
+      hint={t(words.placesHint)}
+    />
+  )
+}
+
+// ── removing ─────────────────────────────────────────────────────────────────
+
+/** What happens to the copies; nothing is picked beforehand. Without a copy there is nothing to ask. */
+export function CopiesQuestion({ kind, files, value, busy, onPick }: { kind: KnowledgeConnectionKind; files: number; value: 'keep' | 'delete' | null; busy: boolean; onPick(value: 'keep' | 'delete'): void }) {
+  const { t } = useTranslation()
+  const words = FAMILY_KEYS[familyOf(kind)]
+  const number = formatNumber(files)
+  if (files === 0) return <p className="text-label-sm" data-copies-none="">{t(words.removeNone)}</p>
+  return (
+    <Choice
+      legend={t(words.removeQuestion, { count: files, number })}
+      name="copies"
+      value={value}
+      busy={busy}
+      onPick={onPick}
+      options={[
+        { value: 'keep', label: t('web.settings.connections.removeKeep'), hint: t('web.settings.connections.removeKeepHint') },
+        { value: 'delete', label: t(words.removeDelete, { count: files, number }), hint: t('web.settings.connections.removeDeleteHint') },
+      ]}
+    />
+  )
+}

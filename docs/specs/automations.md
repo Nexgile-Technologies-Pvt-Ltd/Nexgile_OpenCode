@@ -39,6 +39,7 @@ editor names the second.
 | A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
 | A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
 | A knowledge file is added | A knowledge file is added to the project (its first version) | — |
+| A knowledge file has a new version | A later version of a project's file was uploaded, pushed or copied by a sync, **and its text was read**, so the agent finds the new words. Once for each version. Not for a version that could not be read, for a file of the organisation, or for edits of a note in the editor | — |
 | Feedback arrives | A feedback item is created | A theme, kept as it was set. |
 | A test case is created | A test case of the project's [Tests](tests.md) is made (by hand, by a person accepting the agent's draft, or through the API) | — |
 | A test case is edited | A test case was changed and then left alone (also a change made to many cases at once) | The quiet minutes (5 to 240, default 10). It runs once nobody has changed the case for that long, and at most once an hour for each case. A case deleted meanwhile starts nothing. |
@@ -95,18 +96,28 @@ bug.
   only when every trigger the push matches has it ticked.
 - An automation saved before AUTO-3 keeps its one trigger; the API answers it in `trigger` and in `triggers`.
 
+### Pushes to a GitLab repository
+
+With the webhook set up in GitLab, a push to any branch starts the run at once, as on GitHub. Without it, a push to the
+repository's default branch is noticed within 15 minutes, several pushes in that time as one, and pushes to other branches are
+not noticed. The editor says so under **Branches** ([pushes](../cloud/git-hosts.md#pushes)).
+
 ### Pushes that change a linked file
 
 A code push trigger with **Only pushes that change a linked file** (SYNC-1.1, `linkedFilesOnly`) runs its action only
-for a push that changes a file a document's code links point at, or a file in a folder one points at
-([design documents](design-documents.md)): a link to `src/api` covers `src/api/limits.ts`. Only live documents of the
-automation's project count, and only those whose links point into the pushed repository. Any other push is recorded
-as **Skipped** with "the push changed no file that a document's code links point at", before the action starts: no
-agent job, cloud task, webhook or agent turn, and no cost. A skipped run counts towards no limit.
+for a push that changes a file a document's code links point at, or a file in a folder one points at ([design
+documents](design-documents.md)): a link to `src/api` covers `src/api/limits.ts`. A file that a rule's code is in counts
+too, also when no link covers it ([rule-evidence.md](rule-evidence.md)). Only live documents of the automation's project
+count, and only those whose links point into the pushed repository. Any other push is recorded as **Skipped** with "the
+push changed no file that a document's code links point at", before the action starts: no agent job, cloud task, webhook
+or agent turn, and no cost. A skipped run counts towards no limit.
 
 - The changed files are the ones GitHub's push lists for each commit (a renamed file counts with its old and its new
   path). When the push may not list every file, the action runs as it would without the setting: a new branch, a
   forced push, a push of 20 commits or more, a commit of 3,000 files or more, or more than 5,000 paths.
+- For a GitLab repository they are the ones GitLab's comparison of the commits before and after the push lists, however
+  many commits the push has. A new branch, or a comparison that GitLab cuts short (more than 3,000 files on GitLab.com),
+  runs the action.
 - It is decided when the push arrives, with the links the documents hold then.
 - A push's run names its repository, the commit before the push and its commit (`repositoryId`, `before`, `commit`).
   An agent's run reads the changes with the MCP tool `get_push_changes` and finds the documents that link them with
@@ -147,13 +158,18 @@ Each of the project agent's tools has a setting:
 |---|---|---|
 | Allow | Call it. | The tools that read (documents, work items, knowledge, feedback, comments) |
 | Confirm | Ask first: the call is kept for a person to approve or reject (below), and made only once approved. | The tools that write: suggest a change, comment on a document, comment on a work item, and FB-3's triage feedback items, change feedback themes and merge feedback themes |
-| Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | |
+| Deny | Nothing: the tool is not offered, and a call is refused with "The automation … does not allow …". | Create system design documents (RPO-8) |
 
 - A write is made only if the run-as person may make it in the project now: a write their role does not allow is
   **Deny** in the run, whatever the setting says. Saving a write tool as **Allow** for a run-as person whose role does
   not allow it (a project Viewer) is refused: "<Name> may not comment on documents in this project, so
   comment_on_document cannot be set to Allow."
-- The Ask the agent chat's proposal tools (a new document, work items, a rename, a move or a delete; AGT-2.2) are not
+- **Create system design documents** (`propose_document`; RPO-8) is **Confirm** or **Deny**, never **Allow** (400 `validation_failed`):
+  a person approves each new document. The approved call makes a system design document as the run-as person, and the
+  agent's text waits in it as suggestions. A design whose code links lead nowhere is refused before it waits for
+  anyone, so that the agent corrects it. The run-as person needs the right to create documents (a project Editor or
+  above).
+- The Ask the agent chat's other proposal tools (work items, a rename, a move or a delete; AGT-2.2) are not
   among an automation's tools and cannot be set: a proposal waits for the person reading the chat to apply it, and
   nobody reads an automation's chat. A call is refused with that reason.
 - Nor are the saved progress of a guided workflow (`get_workflow_state`, `set_workflow_state`; GRN-1.1): a guided
@@ -240,7 +256,7 @@ not a risky setting):
   stays chosen and reads "<name> (no longer in this project)" until another is chosen.
 - **Tools**: the project agent's tools, **Reads** then **Writes**, each with its name and **Allow**, **Confirm** or
   **Deny** (a group of three choices named by the tool, for keyboards and screen readers). **Use the defaults** sets
-  reads to Allow and writes to Confirm again. The automation keeps only the tools set otherwise than their default.
+  reads to Allow, writes to Confirm and **Create system design documents** to Deny again. The automation keeps only the tools set otherwise than their default.
   When the server refuses a write set to Allow (above), the refusal is shown under **Tools** and the tool's row is
   marked.
 
@@ -265,7 +281,7 @@ On the **Agent** page, a chat an automation started says "Started by the automat
 
 The **Recommended** automations are ready automations that come with Nexgile, for keeping specs and the project's
 knowledge up to date (AUTO-2): **Detect code drift**, **Requirements and design in step**, **Check design references**,
-**Architecture standards** and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
+**Architecture standards**, **Document new code** and **Triage feedback**, each listed once the story that ships its skill has landed (an automation whose skill is not
 there yet is not listed), and the two knowledge automations below (KB-5). Every member of the project sees them;
 Editors and above add them. **Detect code drift** ships (SYNC-1.2): on each push to the default branch that changes a
 linked file it comments on the passages the code now contradicts ([drift-checks.md](drift-checks.md#drift-on-push)).
@@ -287,16 +303,19 @@ document it comments on the design wherever it and the requirements disagree (be
 - The catalogue is the same for every organisation; it is not shared or edited between organisations.
 - **A first run** (SYNC-1.2, Detect code drift): an entry may run once when it is added. The list gives its estimate
   for the project, in all and for each repository (`firstRun`: the design documents with code links, the estimated
-  cost and the cost limit of a run), and Add with `firstRun: true` starts it at once as you, though the automation
+  cost, the cost limit of a run, and the runs and cost of a typical month: `monthlyRuns`, `monthlyCostUsd`), and Add with `firstRun: true` starts it at once as you, though the automation
   stays off, the run's trigger being `{ type: 'first_run', repositoryId, documents }`; Add's answer carries the run.
   None starts when the repository has nothing for it to read. It is a run like Run now's: the organisation's pause,
   the limits and the switches apply, and the audit row (`automations.run_requested`) says `first_run`.
+- **The offer** (RPO-13, Detect code drift): the end of a Reverse engineering run and the Design page offer to add it and
+  turn it on in one press, for every repository whose pushes nobody checks
+  ([drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)).
 - **An entry's skill** is a built-in skill. A project made before that skill shipped, or whose team deleted its copy,
   gets the copy when the entry is added, as **Add built-in skill** gives it (by you, in the project's activity); with
   no room for it, the automation is added all the same and its runs say the skill is missing.
 - **An entry's own switch**: Detect code drift has the kill switch `specs.code_drift`, Requirements and design in step
   `specs.design_in_step`, Check design references (SYNC-3) `specs.design_references`, Architecture standards (SYNC-5)
-  `specs.architecture_standards`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
+  `specs.architecture_standards`, Document new code (RPO-8) `specs.new_code`, the two knowledge automations (KB-5) `specs.knowledge_automations`, and Triage feedback (FB-3) `specs.feedback_agent`. While it is off for the organisation the entry is not listed, Add
   answers 404, its update `not_offered`, and the runs of automations added from it are skipped as turned off.
 
 ### Requirements and design in step (SYNC-2.2)
@@ -372,6 +391,40 @@ approves, see [standards.md](standards.md) (DSI-2); both can run side by side.
 - **Kill switch**: `specs.architecture_standards` (the entry and the runs of automations added from it; Review design
   in a chat, and an automation of your own that names a knowledge file, stay).
 
+### Document new code (RPO-8)
+
+**Document new code** writes a design document for code that came with a push and that no document links, from the list
+**New code** of the Design page ([new-code.md](new-code.md)).
+
+- **When**: every Monday at 05:00 (UTC). **Run now** starts one at once.
+- **What it does**: reads the list (`get_code_coverage`) and takes up to three of its folders, the longest waiting
+  first, without those that a system design document describes already and those that need none (tests, scripts,
+  sample data). For each it writes a system design document of scope module that links the folder and its main files, as
+  the project's copy of the skill Reverse engineering says of one, which it reads with `read_skill`. With nothing on the
+  list it asks for nothing and says so.
+- **Each document waits for a person.** Its tools: the reads (Allow), **Create system design documents** set to **Confirm** (it cannot
+  be set to Allow), and every other write set to **Deny**. Approved under **Needs attention**, the document is made as
+  the person the automation runs as and holds the agent's text as suggestions. A folder leaves the list once a
+  suggestion that links it is accepted.
+- **Restrictions**: at most $1 a run and 2 runs a day. A person who may not create documents (a project Viewer or
+  Commenter) as the person it runs as gets **Create system design documents** as Deny.
+- **Kill switch**: `specs.new_code`, the list's own: off, the entry is not offered and the runs of an added one are
+  skipped.
+
+### Weekly state of a programme
+
+**Weekly state of the programme** (SGN-4) is offered in a [programme](programmes.md) alone. Every Friday at 14:00 (UTC) the
+agent writes the page about the week from the numbers that the programme's projects publish, with what changed since the
+last page.
+
+- It reads with `read_programme_state` and writes with `write_programme_week`, which only a programme's automations have.
+  Writing is set to Allow here, because the page waits under **Weekly state** until a person sends it. In an automation of
+  your own it is Deny until you choose it.
+- The server refuses a sentence without a number or a link, and a number that nobody counted; the agent corrects what the
+  answer names. A page that a person changed is left alone, and the run says so.
+- It needs no skill. **Kill switch**: `specs.programmes`, the programmes' own: off, the entry is not offered and the runs of
+  an added one are skipped.
+
 ### Knowledge automations (KB-5)
 
 Two recommended automations keep a project's knowledge notes ([knowledge.md](knowledge.md)) current, each with a
@@ -442,8 +495,8 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
   other buttons wait.
 - An entry with a first run (Detect code drift): when the repository chosen has design documents with code links,
   **Add** first asks "Run a first check when you add it?", with how many documents it reads there, the estimated cost
-  and where a run stops, then **Add and run the first check**, **Add without the first check** or **Cancel** (Escape
-  too). The focus moves to the question, and back to **Add** on Cancel; the repository picker waits while it is asked.
+  and where a run stops, and what a typical month costs once it is on (RPO-13), then **Add and run the first check**,
+  **Add without the first check** or **Cancel** (Escape too). The focus moves to the question, and back to **Add** on Cancel; the repository picker waits while it is asked.
   After Add, the status adds "Its first check has started." (or "did not start.") with **Open the first check**.
 - After **Add**, the page says "Added "<name>". It is off until you turn it on." with a link to the automation, whose
   page has **Turn on**. The new automation is in the list above, **Off**. A refused Add is said under its entry: an
@@ -480,7 +533,9 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
   creator, for a new one.
 - If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** and its
   creator, the run-as person and the project's Admins and Owners are told. Another member takes it over, then **Turn
-  on** starts it again ("Ask a member to take it over first" until then).
+  on** starts it again ("Ask a member to take it over first" until then). **Pass on** asks one person to take over
+  everything somebody looked after, their automations among it ([handover.md](handover.md)); these stay paused until
+  that person presses **Take over**.
 - Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
   succeeds starts the count again, and **Turn on** ends the pause.
 

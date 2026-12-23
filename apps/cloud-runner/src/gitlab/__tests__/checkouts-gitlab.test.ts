@@ -5,11 +5,12 @@
  * connection's bot as its commit identity, then fetched; the GitHub broker never asked for it; a connection PLT-06
  * marked invalid and a repository with no token fail without running Git; a token GitLab refuses is `auth_failed` and
  * makes the next lookup read the tokens again (a replaced token then works); the network gateway's refusal is named;
- * a GitLab and a GitHub repository with the same name are kept apart, also across a restart.
+ * a GitLab and a GitHub repository with the same name are kept apart, also across a restart. RPO-3.3: the entries of Azure
+ * DevOps, whose clone and push `test/azure-devops.integration.test.ts` runs.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -147,6 +148,11 @@ describe('validateRepository: GitLab and generic entries', () => {
     expect(validateRepository({ ...base, cloneUrl: 'http://127.0.0.1:4111/acme/platform/api.git' }, { ...opts, allowHttp: true })).toBeNull()
     expect(validateRepository({ ...base, provider: 'generic', fullName: 'scm/tools', cloneUrl: 'https://git.example.org/scm/tools.git', mountPath: '/data/workspace/scm/tools' }, opts)).toBeNull()
     expect(validateRepository({ ...base, provider: 'generic', fullName: 'tools', cloneUrl: 'https://git.example.org/tools', mountPath: '/data/workspace/tools' }, opts)).toBeNull()
+    // or what follows the path of its connection: the platform's imported databases (DBR-1.2)
+    const imported = { ...base, provider: 'generic' as const, readOnlyCopy: true, fullName: 'database/shop', cloneUrl: 'https://app.example.com/api/v1/git/database/shop.git', mountPath: '/data/workspace/database/shop' }
+    expect(validateRepository(imported, opts)).toBeNull()
+    expect(validateRepository({ ...imported, cloneUrl: 'https://app.example.com/api/v1/git/xdatabase/shop.git' }, opts)).toContain('own URL')
+    expect(validateRepository({ ...imported, cloneUrl: 'https://app.example.com/api/v1/git/database/Shop.git' }, opts)).toContain('own URL')
   })
 
   test('refuses names, URLs and hosts it cannot trust', () => {
@@ -172,6 +178,39 @@ describe('validateRepository: GitLab and generic entries', () => {
     expect(validateRepository({ ...base, cloneUrl: 'https://github.com/acme/platform/api.git' }, { workspaceRoot: root, host: hostOf('https://github.com') })).toContain('GITHUB_WEB_URL')
     // A generic server's name is its exact path
     expect(validateRepository({ ...base, provider: 'generic', fullName: 'scm/Tools', cloneUrl: 'https://git.example.org/scm/tools.git' }, opts)).toContain('own URL')
+  })
+
+  test("RPO-3.3: a repository of Azure DevOps: its three names with spaces and umlauts, its own clone address, in any case", () => {
+    const azure: RunnerRepository = { id: 'az', fullName: 'contoso/Rückgaben & Zahlung/Web Shop', cloneUrl: 'https://dev.azure.com/contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop', defaultBranch: 'main', mountPath: '/data/workspace/contoso/Rückgaben & Zahlung/Web Shop', provider: 'azure_devops' }
+    expect(validateRepository(azure, opts)).toBeNull()
+    expect(validateRepository({ ...azure, cloneUrl: azure.cloneUrl.replace('contoso', 'Contoso') }, opts)).toBeNull()
+    expect(validateRepository({ ...azure, fullName: 'contoso/Tools/Tools', cloneUrl: 'https://dev.azure.com/contoso/_git/Tools', mountPath: '/data/workspace/contoso/Tools/Tools' }, opts)).toBeNull()
+    expect(repositoryKey(azure)).toBe('azure_devops:dev.azure.com/contoso/rückgaben & zahlung/web shop')
+    const own = 'own URL'
+    const bad: Array<[Partial<RunnerRepository>, string]> = [
+      [{ fullName: 'contoso/web' }, 'Azure DevOps organisation, project and repository'],
+      [{ fullName: 'contoso/../web' }, 'Azure DevOps organisation, project and repository'],
+      [{ fullName: 'contoso/Shop\nx/web' }, 'Azure DevOps organisation, project and repository'],
+      [{ fullName: 'contoso/a\\b/web' }, 'Azure DevOps organisation, project and repository'],
+      [{ cloneUrl: azure.cloneUrl.replace('https:', 'http:') }, 'not HTTPS'],
+      [{ cloneUrl: azure.cloneUrl.replace('https://', 'https://u:p@') }, 'user name'],
+      [{ cloneUrl: 'git@ssh.dev.azure.com:v3/contoso/x/y' }, 'cloneUrl'],
+      [{ cloneUrl: azure.cloneUrl.replace('Web%20Shop', 'web') }, own],
+      [{ cloneUrl: azure.cloneUrl.replace('/contoso/', '/fabrikam/') }, own],
+      [{ cloneUrl: azure.cloneUrl.replace('/contoso/', '/x/../contoso/') }, own],
+      [{ cloneUrl: azure.cloneUrl.replace('/contoso/R', '/contoso%2FR') }, own],
+      [{ cloneUrl: `${azure.cloneUrl}/pullrequest/12` }, own],
+      [{ cloneUrl: 'https://dev.azure.com/contoso/%E0%A4%A/_git/web' }, own],
+      [{ mountPath: '/data/config/x' }, 'outside'],
+    ]
+    for (const [over, why] of bad) expect({ over, why: validateRepository({ ...azure, ...over }, opts) }).toEqual({ over, why: expect.stringContaining(why) })
+    // GitLab's and a plain server's names stay as strict as they were
+    for (const provider of ['gitlab', 'generic'] as const) expect(validateRepository({ ...azure, provider }, opts)).not.toBeNull()
+  })
+
+  test('RPO-3.3: what Azure DevOps and Microsoft Entra ID refuse, and what passes by itself', () => {
+    for (const said of ['Azure DevOps did not take the sign-in of the Git connection "contoso": an owner or admin must check it.', "remote: TF401019: The Git repository with name or identifier web does not exist or you do not have permissions for the operation you are attempting.\nfatal: repository not found", 'remote: TF400813: Resource not available for anonymous access. Client authentication required.\nfatal: Authentication failed']) expect({ said, code: classifyGitError(said, false) }).toEqual({ said, code: 'auth_failed' })
+    for (const said of ['Microsoft Entra ID did not answer. Try again in a minute.', 'Azure DevOps is turned off for this organisation.']) expect({ said, code: classifyGitError(`${said}\nfatal: could not read Username`, false) }).toEqual({ said, code: 'platform_unavailable' })
   })
 
   test('PLT-06 texts and GitLab refusals are auth_failed; the host-token outage is platform_unavailable', () => {
@@ -312,4 +351,61 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts: GitLab repositories against the fake 
     const state = JSON.parse(readFileSync(join(dir, 'alike-state.json'), 'utf8')) as { repositories: Array<{ key?: string }> }
     expect(state.repositories.map(r => r.key ?? 'github (by name)').sort()).toEqual(['github (by name)', `gitlab:${glHost()}/acme/hello-world`])
   }, 60_000)
+  test('DBR-1.2: a read-only copy is cloned under the path of its connection, and its files go when it leaves the list or another one takes its name', async () => {
+    const root = freshRoot('copy')
+    answer = { credentials: [{ ...credential(TOKEN_A, ['acme/hello-world']), provider: 'generic', scopes: undefined }] }
+    hostTokens.invalidate()
+    const copy = (id: string) => glRepo('acme/hello-world', root, { id, provider: 'generic', readOnlyCopy: true })
+    const kept = glRepo('acme/kept', root, { id: 'kept', provider: 'generic' })
+    const path = join(root, 'acme', 'hello-world')
+    const first = make(root)
+    first.checkouts.setRepositories([copy('one')], '1')
+    expect((await first.checkouts.sync()).repositories).toMatchObject([{ state: 'ready', path }])
+    expect(first.checkouts.removedCopies()).toEqual([])
+    writeFileSync(join(path, 'left.txt'), 'of the first one')
+
+    // deleted and imported again under the same name: another database, so nothing of the old one stays
+    first.checkouts.setRepositories([copy('two')], '2')
+    expect(existsSync(join(path, 'left.txt'))).toBe(false)
+    expect((await first.checkouts.sync()).repositories).toMatchObject([{ state: 'ready' }])
+
+    // deleted while the runner was stopped: it is not shown as disconnected, and its files go, not those beside it
+    mkdirSync(join(root, 'acme', 'kept'), { recursive: true })
+    writeFileSync(join(root, 'acme', 'kept', 'own.txt'), 'work')
+    const second = make(root)
+    second.checkouts.setRepositories([kept], '3')
+    expect(second.checkouts.status().repositories.map((r) => r.nameWithOwner)).toEqual(['acme/kept'])
+    const removed = second.checkouts.removedCopies()
+    expect(removed).toEqual([{ key: `generic:${glHost()}/acme/hello-world`, nameWithOwner: 'acme/hello-world', path }])
+    expect(second.checkouts.forgetCopy(removed[0]!)).toBe(true)
+    expect([existsSync(path), readFileSync(join(root, 'acme', 'kept', 'own.txt'), 'utf8')]).toEqual([false, 'work'])
+    expect(second.checkouts.removedCopies()).toEqual([])
+    const third = make(root)
+    third.checkouts.setRepositories([kept], '4')
+    expect(third.checkouts.removedCopies()).toEqual([])
+  }, 60_000)
+
+  test('RPO-3.3: a repository of Azure DevOps that was removed is still shown as disconnected after a restart', () => {
+    const root = freshRoot('azure')
+    const name = 'contoso/Rückgaben & Zahlung/Web Shop'
+    const kept = glRepo('acme/hello-world', root)
+    const azure: RunnerRepository = { id: 'az', fullName: name, cloneUrl: 'https://dev.azure.com/contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop', defaultBranch: 'main', mountPath: join(root, name), provider: 'azure_devops' }
+    const first = make(root)
+    first.checkouts.setRepositories([azure, kept], '1')
+    expect(first.connectedHosts.at(-1)).toEqual([{ host: 'dev.azure.com', fullName: name }, { host: glHost(), fullName: 'acme/hello-world' }])
+    mkdirSync(join(root, name, '.git'), { recursive: true })
+    const second = make(root)
+    second.checkouts.setRepositories([kept], '2')
+    expect(second.checkouts.status().repositories.map(r => [r.nameWithOwner, r.path, r.state])).toContainEqual([name, join(root, name), 'disconnected'])
+  })
+
+  test('DBR-1.2: a remembered path outside the workspace, or behind a link, is never deleted', () => {
+    const root = freshRoot('copy-paths')
+    const outside = join(dir, 'outside')
+    mkdirSync(join(outside, 'data'), { recursive: true })
+    symlinkSync(outside, join(root, 'link'))
+    const { checkouts } = make(root)
+    for (const path of [outside, root, join(root, '..'), join(root, 'link', 'data')]) expect({ path, gone: checkouts.forgetCopy({ key: 'generic:x/y', nameWithOwner: 'acme/x', path }) }).toEqual({ path, gone: false })
+    expect(existsSync(join(outside, 'data'))).toBe(true)
+  })
 })

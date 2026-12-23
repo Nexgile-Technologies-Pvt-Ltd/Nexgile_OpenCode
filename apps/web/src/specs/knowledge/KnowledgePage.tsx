@@ -3,7 +3,11 @@
  * project's and the organisation's files, and the project's own files (`KnowledgePanel`). Everyone with a role on the
  * project reads and searches them; its Editors, Admins and Owners add, retry and delete. Agents read them too: a
  * draft or refine job quotes the best passages, and coding agents read them with the `read_knowledge_file` tool.
+ *
+ * SRC-5: above them, the sources a connection copies files from (`KnowledgeSources`), when the project has one,
+ * and for an organisation's Owners and Admins the way to connect one (SRC-4.2).
  */
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -12,8 +16,13 @@ import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { WithProject } from '../pages/ProjectHomePage'
+import { seesLess } from '../permissions'
 import { canManageKnowledge } from './model'
 import { KnowledgePanel, type KnowledgeClient } from './KnowledgePanel'
+import { KnowledgeSources } from './KnowledgeSources'
+import { canEraseKnowledge } from './removal-model'
+import { canDecideKnowledge } from './sources-model'
+import { useCanConnectPlaces } from './use-can-connect'
 
 export default function KnowledgePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectKnowledge key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
@@ -21,6 +30,11 @@ export default function KnowledgePage({ projectKey, client = platform }: { proje
 
 function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: KnowledgeClient }) {
   const { t } = useTranslation()
+  const canConnect = useCanConnectPlaces(org)
+  const [reread, setReread] = useState(0)
+  // SGN-7: with a role on a part, its files are read; adding and changing them is for people of the whole project
+  const part = seesLess(project)
+  const canManage = canManageKnowledge({ projectRole: project.myRole }) && !part
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="knowledge">
       <section aria-labelledby="project-knowledge-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-project-knowledge="">
@@ -28,7 +42,8 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
-        <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} />
+        {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} orgSlug={org.slug} client={client} onReadersChanged={() => setReread((n) => n + 1)} />}
+        <KnowledgePanel part={part} guest={project.guest === true} scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} client={client} orgSlug={org.slug} canErase={canEraseKnowledge(org.role)} reread={reread} />
       </section>
     </ProjectFrame>
   )

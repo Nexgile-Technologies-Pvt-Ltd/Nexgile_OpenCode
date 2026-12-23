@@ -23,15 +23,18 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobResult, SpecAgentJobTools, SpecAgentKnowledgeSnippet, SpecAgentSource } from '@nexgile/spec-model'
+import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobTools, SpecAgentSource } from '@nexgile/spec-model'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { AgentKnowledgeInput, AgentKnowledgeSearch } from '../../knowledge/agent-context.ts'
+import { forgetReader } from '../../knowledge/outline/reads.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
+import type { GitHostClient } from '../repo-sync/git-host.ts'
+import type { ConnectedRepository } from '../repo-sync/store.ts'
 import type { PersonScopeCheck } from './person-scope.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
@@ -41,6 +44,7 @@ import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from 
 import { effectiveRole, findLiveDocumentProject, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
 import type { CommentsEnv } from '../comments.ts'
+import type { OpenPointsEnv } from '../open-points/service.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
 import { refuseWhenNotReady } from './readiness.ts'
 import { checkedJobSources } from './sources.ts'
@@ -77,10 +81,11 @@ export interface AgentJobsEnv {
   /**
    * `specs.agent_drafting`; KB-1.2 reads `specs.agent_job_tools`, `specs.mcp` and `specs.knowledge` at each dispatch;
    * GRN-6.1 reads `specs.agent_job_sources` at create and at dispatch; GRN-6.2 `specs.agent_job_guesses` at dispatch
-   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources` and IMP-3 `specs.rule_states`.
+   * and when the answer arrives, and so does TRC-1 `specs.requirement_sources`, IMP-3 `specs.rule_states`, RUL-1 `specs.rule_evidence`, DBR-3.2 `specs.rule_why` and RPO-16 `specs.compare_systems`;
+   * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -113,10 +118,14 @@ export interface AgentJobsEnv {
    * (person-scope.ts). Absent: every connected repository, as before.
    */
   personScope?: PersonScopeCheck
+  /** DBR-3.2: a repository's host with its pull requests and issues read (`change_reason`); null for one without them. */
+  changeHost?: (orgId: string, repo: ConnectedRepository) => Pick<GitHostClient, 'pullRequestsOf' | 'readIssue'> | null
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
   suggestions: SuggestionsEnv
   /** GRN-6.2: SPC-05's comments (a draft's guesses become comment threads); without it no job comments. */
   comments?: CommentsEnv
+  /** REG-1: the open points a draft proposes where its sources contradict each other; without it no job proposes any. */
+  openPoints?: OpenPointsEnv
   /** The kind's own check of the target (`specsCheckOf(deps)`: the app's authorizer); PLT-04's default registry without it. */
   checkSpecs?: SpecsCheck
   /** The dispatcher's wait: how often it reads the job's status (default 2 s) and the kill switch (default 10 s). */
@@ -159,10 +168,20 @@ export interface CreateAgentJobInput {
   workItemIds?: string[]
   /** SAG-06's `drift_check`: the `drift_checks` row the job belongs to (never taken from a request body). */
   driftCheckId?: string
-  /** DRD-8's `describe_drawings`: the knowledge file whose pictures are described (never taken from a request body). */
+  /** DRD-8's `describe_drawings`: the knowledge file whose pictures are described; JSY-5's `read_past_versions` and TRC-8's `describe_chapters`: the file it reads (never taken from a request body). */
   knowledgeFileId?: string
   /** IMP-5's `urgent_fix`: the urgent fix the agent writes down (never taken from a request body). */
   urgentFixId?: string
+  /** RUL-7's `feature_recheck`: the look the feature is read for (never taken from a request body). */
+  recheckId?: string
+  /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
+  openPoint?: number
+  /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */
+  ruleWhy?: { documentId: string; ruleId: string }
+  /** RUL-6's `feature_second_look`: the repository whose code is read again for a feature document, and the ones with code of it that are not (never taken from a request body). */
+  secondLook?: { repository: { id: string; gitRepositoryId: string; fullName: string }; others: readonly string[] }
+  /** RPO-16's `compare_features`: the comparison whose rules the agent compares (never taken from a request body). */
+  comparisonId?: string
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
@@ -181,6 +200,11 @@ export interface AgentJobTargetInfo {
   result?: Record<string, unknown>
 }
 
+/** DBR-3.2: the runner of the job's agent workspace, asked before the turn; `payload` is the channel's own request. */
+export interface RunnerQuestions {
+  ask(channel: string, payload: unknown, timeoutMs: number): Promise<unknown>
+}
+
 /** The runner request of one job, and what its `onResult` needs from the time it was built (kept in memory). */
 export interface AgentJobRequestPlan {
   prompt: string
@@ -197,7 +221,7 @@ export interface AgentJobRequestPlan {
    */
   knowledgeSearch?: AgentKnowledgeInput
   /** The prompt with what the searches found (SAG-02's knowledge, SAG-07's code); without it, `codeSearch.render`. */
-  render?(found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }): string
+  render?(found: Pick<SpecAgentJobPromptInput, 'knowledge' | 'knowledgeNotChecked' | 'codeSnippets'>): string
   /**
    * SAG-08: the turn reads a detached checkout of this repository at this ref (the runner's `checkout`), not the
    * checkouts folder; the commit it read is kept in `agent_jobs.base_commit`. SAG-06 adds `diffBase` and `maxFiles`:
@@ -211,6 +235,12 @@ export interface AgentJobRequestPlan {
    * (its dispatch is tried again) until the last attempt, which ends it `turn_failed`.
    */
   prepare?: () => Promise<string>
+  /**
+   * DBR-3.2: the prompt is made once the project's agent workspace runs, from what its runner and others answer, outside
+   * any transaction. An outcome in place of a prompt ends the job with it and without a turn: there was nothing to ask the
+   * agent. What it throws counts as `prepare`'s; a runner that is not reached is tried again.
+   */
+  collect?: (runner: RunnerQuestions) => Promise<string | AgentJobOutcome>
   /**
    * SAG-05: the turn reads nothing but its prompt (Suggest themes), so no working folder is sent even when the project
    * has repositories: the runner runs it in its temporary folder.
@@ -229,6 +259,8 @@ export interface AgentJobRequestPlan {
 export interface AgentJobBuildContext {
   /** Whether the project's agent workspace has a checkout of a connected repository. */
   repositoryAvailable: boolean
+  /** RPO-5.1: a job's own checkout may be of a repository the workspace opens on demand (absent: only of a main one). */
+  openOnDemand?: boolean
   /**
    * KB-1.2: the Specs read tools a kind may give its turn (the organisation's slug and the project's key its prompt
    * names); null while `specs.agent_job_tools` or `specs.mcp` is off, or without an MCP address. Draft and refine use
@@ -242,6 +274,8 @@ export interface AgentJobBuildContext {
   sources?: { sources: SpecAgentSource[]; unavailable: number } | null
   /** DRD-8: `specs.knowledge_drawings` is on for the person who asked. */
   drawings?: boolean
+  /** JSY-5: `specs.past_versions` and `specs.knowledge` are on for them. */
+  pastVersions?: boolean
   /** GRN-6.2: the prompt asks where the agent had to guess (`specs.agent_job_guesses` on for the person who asked). */
   guesses?: boolean
   /**
@@ -249,6 +283,13 @@ export interface AgentJobBuildContext {
    * are on for the person who asked, and there is a knowledge file they may read.
    */
   namedSources?: boolean
+  /**
+   * REG-1: the prompt asks for an open point where two sources cannot both hold: `specs.open_points` and
+   * `specs.knowledge` are on for the person who asked, and there is a knowledge file they may read.
+   */
+  openPoints?: boolean
+  /** REG-4: the prompt asks for the assumptions the agent went on with (`specs.open_points` on for the person who asked). */
+  assumptions?: boolean
   /**
    * SSK-2.2: the team's writing rules go into the prompt (the skills tied to the target's kind of writing, read as the
    * person who asked); false while `specs.skill_rules` is off for the organisation and that person.
@@ -259,11 +300,14 @@ export interface AgentJobBuildContext {
    * (terms.ts `promptTerms`: none while `specs.terms` is off). Absent: the prompt says nothing about terms.
    */
   terms?: (about: { specId?: string | null; texts: readonly string[] }) => Promise<Term[]>
+  /** LNG-4: all of the project's agreed terms, for what the code calls the things a search of it asks for. */
+  allTerms?: () => Promise<Term[]>
   /**
    * IMP-3: a draft of requirements lists the rules of the features the spec changes and asks which of them it changes,
    * and a feature update keeps to the rules people linked; null while `specs.rule_states` is off. `at`: the job's time.
+   * RUL-2: with `certainty` (`specs.rule_certainty`), the ones an agent concluded are called uncertain.
    */
-  ruleStates?: { at: Date } | null
+  ruleStates?: { at: Date; certainty: boolean } | null
 }
 
 /**
@@ -416,7 +460,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
     }
   }
   // ACC-5: on Nexgile's own model the day's limit is its own, lower cap
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), cap, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), cap, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'daily_cost')
     throw new ApiError('quota_exceeded', "The organisation's agent jobs reached today's cost limit.", {
@@ -523,6 +567,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
         select jsonb_agg(case when jsonb_typeof(e->'passage') = 'object' then jsonb_set(e - 'passageText', '{passage,quote}', '""'::jsonb) else e - 'passageText' end order by n)
         from jsonb_array_elements(sources) with ordinality as x(e, n)) end
     where id = ${job.id} and org_id = ${tx.orgId}`
+  await forgetReader(tx, { jobId: job.id })
   const row = await readJob(tx, job.id)
   if (!row) throw new Error('agent_jobs: the finished job is gone')
   const durationMs = Math.max(0, at.getTime() - row.createdAt.getTime())

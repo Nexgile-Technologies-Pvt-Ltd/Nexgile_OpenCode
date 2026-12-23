@@ -1,0 +1,7 @@
+{
+  "name": "Eckladen",
+  "key": "LAD",
+  "description": "A small online shop (articles, orders, customers) whose code, comments and tables have German names, in the laden-demo repository, with a surcharge that a COBOL program computes. The project's documents are in English, and it has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "laden-demo"
+}

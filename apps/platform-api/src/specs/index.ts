@@ -1,9 +1,10 @@
 /**
- * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, TRC-1's `requirement-sources.ts`, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, SGN-3's `doc-files/`, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
+ * The specs module (SPC-01, SPC-02's `collab/`, SPC-04's suggestions, TRC-1's `requirement-sources.ts`, SPC-06's `versions/`, SPC-13's `repo-sync/`, SPC-07's approvals, SPC-08's product documents and `checks/`, SPC-09's `design-docs/`, SSK-1's `skills.ts`, DOC-1's `features.ts`, DSI-1's `contracts/`, SAG-01's `agent-jobs/`, SAG-09's `agent-chat/`, SPC-10's `work-items/` with SPC-11's views and phases, SPC-12's `github/`, SAG-06's `drift/`, SPC-17's attachments, SGN-3's `doc-files/`, EDT-7's `shares.ts`, ACC-3's `project-home.ts`): the handlers of every `specs.*` route, for the handler map of `createHandlers`
  * (src/handlers.ts). The resolvers the routes' `authorize()` calls use are registered at startup by main.ts
  * (`registerSpecsResolvers`).
  */
 import type {
+  CODE_REPOSITORIES_ROUTES,
   SPECS_AGENT_CHAT_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
@@ -12,13 +13,29 @@ import type {
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
   SPECS_COMMENTS_ROUTES,
+  SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
+  SPECS_CODE_IMPORT_ROUTES,
+  SPECS_CODE_OWNER_ROUTES,
+  SPECS_CODE_USES_ROUTES,
   SPECS_DOCUMENT_FILE_ROUTES,
+  SPECS_RETURNED_FILE_ROUTES,
   SPECS_DRIFT_ROUTES,
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
+  SPECS_NEW_CODE_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
+  SPECS_DEPUTY_ROUTES,
+  SPECS_PROJECT_REQUEST_ROUTES,
+  SPECS_PROGRAMME_RELEASE_ROUTES,
+  SPECS_PROGRAMME_ROUTES,
+  GUEST_ROUTES,
+  SPECS_IMPACT_ROUTES,
+  SPECS_OVERLAP_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
+  SPECS_RULE_CHECK_ROUTES,
+  SPECS_RULE_WHY_ROUTES,
+  SPECS_SECOND_LOOK_ROUTES,
   SPECS_STANDARDS_ROUTES,
   SPECS_HOME_ROUTES,
   SPECS_WORKFLOW_ROUTES,
@@ -26,16 +43,39 @@ import type {
   SPECS_PRS_ROUTES,
   SPECS_REPO_ROUTES,
   SPECS_ROUTES,
+  SPECS_AREA_ROUTES,
   SPECS_SHARE_ROUTES,
   SPECS_MIGRATION_ROUTES,
   SPECS_SKILLS_ROUTES,
+  SPECS_RULE_ID_ROUTES,
+  SPECS_SOURCE_QUESTIONS_ROUTES,
   SPECS_SOURCES_ROUTES,
+  SPECS_OPEN_POINT_ROUTES,
+  SPECS_CHANGE_REQUEST_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
+  SPECS_PARITY_ROUTES,
+  SPECS_TRANSITION_ROUTES,
+  SPECS_CUTOVER_ROUTES,
+  SPECS_RECOVERY_ROUTES,
+  SPECS_PARITY_RUN_ROUTES,
+  SPECS_MEASUREMENT_ROUTES,
+  SPECS_CLOSING_ROUTES,
+  SPECS_RECHECK_ROUTES,
+  SPECS_PRODUCT_MERGE_ROUTES,
+  SPECS_COMPARISON_ROUTES,
+  SPECS_PLACE_ROUTES,
+  SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
+  SPECS_QUALITY_ROUTES,
+  SPECS_CONTROL_ROUTES,
+  SPECS_DEMAND_ROUTES,
+  SPECS_TOPIC_ROUTES,
+  SPECS_SCOPE_ROUTES,
   SPECS_WORK_ITEM_ROUTES,
   SPECS_VERSIONS_ROUTES,
+  SPECS_PAST_VERSION_ROUTES,
   SPECS_VIEW_ROUTES,
 } from '@nexgile/platform-client'
 import { driftHandlers } from '../drift/routes.ts'
@@ -51,50 +91,102 @@ import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
 import { commentHandlers } from './comments.ts'
+import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
+import { codeImportHandlers } from './code-imports/routes.ts'
+import { codeOwnerHandlers } from './code-owners/routes.ts'
+import { codeUsesHandlers } from './code-uses/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
+import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { impactHandlers } from './impact/routes.ts'
+import { overlapHandlers } from './overlaps/routes.ts'
+import { deputyHandlers } from './deputies/routes.ts'
+import { programmeReleaseHandlers } from './programmes/release-routes.ts'
+import { programmeHandlers } from './programmes/routes.ts'
+import { projectRequestHandlers } from './project-requests/routes.ts'
+import { guestHandlers } from './guests/routes.ts'
+import { newCodeHandlers } from './new-code/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
+import { ruleConfirmationHandlers } from './rule-confirmations.ts'
 import { standardsHandlers } from '../standards/routes.ts'
 import { prSyncHandlers } from './github/routes.ts'
 import { traceProject } from './http.ts'
+import { areaHandlers } from './areas/routes.ts'
 import { memberHandlers } from './members.ts'
 import { projectDocHandlers } from './project-docs.ts'
 import { projectHomeHandlers } from './project-home.ts'
 import { workflowRunHandlers } from './workflow-runs.ts'
 import { projectHandlers } from './projects.ts'
+import { codeRepositoriesHandlers } from './code-repositories.ts'
 import { repositoryHandlers } from './repositories.ts'
 import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
+import { sourcesToCheckHandlers } from './source-changes/to-check.ts'
+import { sourceQuestionHandlers } from './source-questions/routes.ts'
+import { changeRequestHandlers } from './change-requests/routes.ts'
+import { sourceCoverageHandlers } from './source-coverage.ts'
+import { openPointHandlers } from './open-points/routes.ts'
+import { ruleIdHandlers } from './rule-ids.ts'
+import { ruleCheckHandlers } from './rule-checks/routes.ts'
+import { ruleWhyHandlers } from './rule-why/routes.ts'
+import { secondLookHandlers } from './second-look/routes.ts'
 import { shareHandlers } from './shares.ts'
 import { skillHandlers } from './skills.ts'
 import { specHandlers } from './specs.ts'
 import { suggestionHandlers } from './suggestions.ts'
 import { templateHandlers } from './templates.ts'
+import { parityHandlers } from './parity/routes.ts'
+import { transitionHandlers } from './parity/transition/routes.ts'
+import { cutoverHandlers } from './cutover/routes.ts'
+import { recheckHandlers } from './feature-rechecks/routes.ts'
+import { comparisonHandlers } from './comparisons/routes.ts'
+import { recoveryHandlers } from './recovery/routes.ts'
+import { closingHandlers } from './parity/closing/routes.ts'
+import { productMergeHandlers } from './product-merges/routes.ts'
+import { parityRunHandlers } from './parity/runs/routes.ts'
+import { measurementHandlers } from './measurements/routes.ts'
+import { placeHandlers } from './places/routes.ts'
+import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
+import { qualityHandlers } from './quality.ts'
+import { controlHandlers } from './controls/handlers.ts'
+import { demandHandlers } from './demands/handlers.ts'
+import { topicHandlers } from './topics/routes.ts'
+import { scopeHandlers } from './scope/routes.ts'
 import { workItemHandlers } from './work-items/routes.ts'
 import { savedViewHandlers } from './work-items/view-routes.ts'
 import { versionHandlers } from './versions/routes.ts'
+import { pastVersionHandlers } from './past-versions/routes.ts'
 
 export function specsHandlers(
   deps: AppDeps,
 ): Handlers<
   typeof SPECS_ROUTES &
+    typeof CODE_REPOSITORIES_ROUTES &
     typeof SPECS_HOME_ROUTES &
     typeof SPECS_WORKFLOW_ROUTES &
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
+    typeof SPECS_SOURCE_QUESTIONS_ROUTES &
+    typeof SPECS_OPEN_POINT_ROUTES &
+    typeof SPECS_CHANGE_REQUEST_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
     typeof SPECS_FEATURE_ROUTES &
+    typeof SPECS_CONTRACT_ROUTES &
     typeof SPECS_FEATURE_RULE_ROUTES &
+    typeof SPECS_RULE_ID_ROUTES &
+    typeof SPECS_RULE_CHECK_ROUTES &
+    typeof SPECS_RULE_WHY_ROUTES &
+    typeof SPECS_SECOND_LOOK_ROUTES &
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
@@ -103,19 +195,50 @@ export function specsHandlers(
     typeof SPECS_APPROVAL_TEMPLATE_ROUTES &
     typeof SPECS_WORK_ITEM_ROUTES &
     typeof SPECS_VERSIONS_ROUTES &
+    typeof SPECS_PAST_VERSION_ROUTES &
     typeof SPECS_REPO_ROUTES &
     typeof SPECS_PRS_ROUTES &
     typeof SPECS_VIEW_ROUTES &
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_DOCUMENT_FILE_ROUTES &
+    typeof SPECS_CODE_IMPORT_ROUTES &
+    typeof SPECS_CODE_USES_ROUTES &
+    typeof SPECS_CODE_OWNER_ROUTES &
+    typeof SPECS_RETURNED_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
+    typeof SPECS_REPOSITORY_TEMPLATE_ROUTES &
+    typeof SPECS_PARITY_ROUTES &
+    typeof SPECS_TRANSITION_ROUTES &
+    typeof SPECS_CUTOVER_ROUTES &
+    typeof SPECS_RECOVERY_ROUTES &
+    typeof SPECS_PARITY_RUN_ROUTES &
+    typeof SPECS_MEASUREMENT_ROUTES &
+    typeof SPECS_CLOSING_ROUTES &
+    typeof SPECS_RECHECK_ROUTES &
+    typeof SPECS_PRODUCT_MERGE_ROUTES &
+    typeof SPECS_COMPARISON_ROUTES &
+    typeof SPECS_PLACE_ROUTES &
     typeof SPECS_TERM_ROUTES &
+    typeof SPECS_QUALITY_ROUTES &
+    typeof SPECS_DEMAND_ROUTES &
+    typeof SPECS_CONTROL_ROUTES &
+    typeof SPECS_TOPIC_ROUTES &
+    typeof SPECS_SCOPE_ROUTES &
     typeof SPECS_SHARE_ROUTES &
+    typeof SPECS_AREA_ROUTES &
     typeof SPECS_MIGRATION_ROUTES &
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
-    typeof SPECS_URGENT_FIX_ROUTES
+    typeof SPECS_NEW_CODE_ROUTES &
+    typeof SPECS_URGENT_FIX_ROUTES &
+    typeof SPECS_PROJECT_REQUEST_ROUTES &
+    typeof SPECS_DEPUTY_ROUTES &
+    typeof SPECS_PROGRAMME_ROUTES &
+    typeof SPECS_PROGRAMME_RELEASE_ROUTES &
+    typeof GUEST_ROUTES &
+    typeof SPECS_OVERLAP_ROUTES &
+    typeof SPECS_IMPACT_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -123,18 +246,30 @@ export function specsHandlers(
     ...workflowRunHandlers(deps),
     ...memberHandlers(deps),
     ...repositoryHandlers(deps),
+    ...codeRepositoriesHandlers(deps),
     ...specHandlers(deps),
     ...documentHandlers(deps),
     ...activityHandlers(),
     ...collabHandlers(deps),
     ...suggestionHandlers(deps),
     ...requirementSourceHandlers(deps),
+    ...sourcesToCheckHandlers(deps),
+    ...sourceQuestionHandlers(deps),
+    ...sourceCoverageHandlers(deps),
+    ...openPointHandlers(deps),
+    ...ruleCheckHandlers(deps),
+    ...ruleWhyHandlers(deps),
+    ...secondLookHandlers(deps),
+    ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
     ...featureHandlers(deps),
+    ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
+    ...ruleConfirmationHandlers(deps),
+    ...ruleIdHandlers(deps),
     ...agentJobHandlers(deps),
     ...statusProposalHandlers(deps),
     ...agentChatHandlers(deps),
@@ -143,19 +278,50 @@ export function specsHandlers(
     ...approvalTemplateHandlers(deps),
     ...workItemHandlers(deps),
     ...versionHandlers(deps),
+    ...pastVersionHandlers(deps),
     ...repoSyncHandlers(deps),
     ...prSyncHandlers(deps),
     ...savedViewHandlers(deps),
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
     ...documentFileHandlers(deps),
+    ...codeImportHandlers(deps),
+    ...codeUsesHandlers(deps),
+    ...codeOwnerHandlers(deps),
+    ...returnedFileHandlers(deps),
     ...templateHandlers(deps),
+    ...repositoryTemplateHandlers(deps),
+    ...parityHandlers(deps),
+    ...transitionHandlers(deps),
+    ...cutoverHandlers(deps),
+    ...recoveryHandlers(deps),
+    ...parityRunHandlers(deps),
+    ...measurementHandlers(deps),
+    ...closingHandlers(deps),
+    ...recheckHandlers(deps),
+    ...productMergeHandlers(deps),
+    ...comparisonHandlers(deps),
+    ...placeHandlers(deps),
     ...termHandlers(deps),
+    ...qualityHandlers(deps),
+    ...demandHandlers(deps),
+    ...controlHandlers(deps),
+    ...topicHandlers(deps),
+    ...scopeHandlers(deps),
     ...shareHandlers(deps),
     ...rehearsalHandlers(deps),
     ...findingHandlers(deps),
     ...standardsHandlers(deps),
+    ...newCodeHandlers(deps),
     ...urgentFixHandlers(deps),
+    ...projectRequestHandlers(deps),
+    ...deputyHandlers(deps),
+    ...programmeHandlers(deps),
+    ...areaHandlers(deps),
+    ...programmeReleaseHandlers(deps),
+    ...guestHandlers(deps),
+    ...overlapHandlers(deps),
+    ...impactHandlers(deps),
   })
 }
 

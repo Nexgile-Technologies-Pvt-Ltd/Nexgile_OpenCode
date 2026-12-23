@@ -27,40 +27,12 @@ import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { productPath } from '../paths'
+import { seesLess } from '../permissions'
+import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { specsProblem } from '../specs-errors'
 import './product-document.css'
-// SPC-04: Suggesting works in these documents as in a spec's (front matter aside)
-import '../suggestions'
-// the Front matter tab
-import './index'
-// SPC-08: the Checks tab and Insert EARS criterion
-import '../checks'
-import '../standards'
-// SPC-17: Insert image
-import '../editor/attachments'
-// EDT-4: Insert table
-import '../editor/tables'
-// SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab on the steering documents (after the
-// Checks tab, as on a spec's page)
-import '../agent'
-// TRC-1.3: the Sources tab and Add source
-import '../sources'
-// SPC-06: the History tab
-import '../versions'
-// SPC-13: Download in the document toolbar
-import '../repo'
-// SGN-3: Download as Word or PDF in the document toolbar
-import '../doc-files'
-// EDT-7: Share in the document toolbar
-import '../shares'
-// SPC-09: the Links, Linked from and Design level tabs, and Link to code
-import '../design-docs'
-// SSK-1: the Skill tab (description and category) of a skill
-import '../skills'
-// DOC-1: the Changes tab of a feature (the specs that change it)
-import '../features'
-// IMP-3: the Rules tab of a feature document
-import '../feature-rules'
+// every tab, button and bar of a document
+import '../editor/document-parts'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',
@@ -159,6 +131,8 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               </div>
             </dl>
           </div>
+          {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
+          {ready.kind === 'feature' && !seesLess(project) && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
           {session && (
             <SpecDocumentEditor
               key={ready.id}
@@ -168,7 +142,9 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               specId={null}
               document={{ id: ready.id, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: ready.kind === 'skill' ? 'SKILL.md' : `${ready.name}.md`, name: ready.name }}
               approvedAt={null}
+              part={seesLess(project)}
               user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
+              orgSlug={org.slug}
               // the room refused: the person's rights changed, or the document was deleted meanwhile (its deletion is
               // not in the project's events for those who may no longer read it), so read the project and the list again
               onRightsChanged={() => {

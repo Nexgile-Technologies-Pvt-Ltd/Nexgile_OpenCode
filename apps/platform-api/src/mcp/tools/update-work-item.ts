@@ -15,6 +15,7 @@
  * `feature_disabled` while `specs.coding_agent_writes` is off.
  */
 import { ApiError } from '../../http/errors.ts'
+import { lockCircles } from '../../specs/project-requests/links.ts'
 import { dependenciesOf, readItem } from '../../specs/work-items/records.ts'
 import { addDependency, removeDependency, updateWorkItem } from '../../specs/work-items/service.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -33,6 +34,7 @@ export const updateWorkItemTool = defineSpecsTool('update_work_item', async (dep
   requireCodingAgentWrites(deps, ctx, found.org)
   const out = await inOrg(deps, ctx, found.org, 'update_work_item', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'workItem.write', { projectId: found.hit.projectId })
+    if (input.addDependencies?.length) await lockCircles(tx, found.hit.projectId)
     const before = await readItem(tx, found.hit.id, { forUpdate: true })
     if (!before) throw new McpToolFailure('not_found', `The work item ${input.item} was not found, or you cannot open it.`)
     const waitsBefore = (await dependenciesOf(tx, before.id)).waitsFor.map((d) => d.key)

@@ -26,6 +26,8 @@ import { invitationTokenHash } from '../../modules/orgs/invitation-token.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { isNotificationType, notificationTypeSpec, type NotificationType } from '../catalogue.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
+import { guestReceives } from '../guests.ts'
+import { partMayReceive } from '../parts.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
 import { EmailPermanentError, EmailTransientError, errorText, type EmailProvider } from './provider.ts'
@@ -97,7 +99,8 @@ interface OutboxRow {
   digest: boolean
 }
 
-type Check = { ok: true; data: unknown } | { ok: false; status: 'cancelled'; reason: string }
+/** `guest`: the person is not a member but a guest of the organisation (SGN-2): the links are those of their own page. */
+type Check = { ok: true; data: unknown; guest: boolean } | { ok: false; status: 'cancelled'; reason: string }
 
 interface OrgInfo {
   name: string
@@ -106,6 +109,9 @@ interface OrgInfo {
   personal: boolean
   detail: EmailDetail
 }
+
+/** The invitations by email, to become a member or a guest (SGN-2): one address gets a few a day of both together. */
+const INVITATIONS: ReadonlySet<NotificationType> = new Set(['invitation.received', 'guest.invitation_received'])
 
 const HOUR = 3_600_000
 const DAY = 86_400_000
@@ -203,42 +209,46 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
   async function check(tx: OrgTx, row: OutboxRow, type: NotificationType, now: Date): Promise<Check> {
     const spec = notificationTypeSpec(type)
     const data = await dataOf(tx, row)
+    let guest = false
     if (row.user_id) {
       const [member] = await tx.named('email.member')<{ role: string }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${row.user_id}`
-      if (!member) return { ok: false, status: 'cancelled', reason: 'not_a_member' }
+      const through = member ? null : await guestReceives(tx, o.authorizer, row.user_id, type, spec.payload.parse(data))
+      if (!member && !through) return { ok: false, status: 'cancelled', reason: 'not_a_member' }
+      guest = through === 'document'
       const [person] = await tx.named('email.person')<{ primary_email: string | null; email_verified: boolean }>`
         select primary_email::text as primary_email, email_verified from users where id = ${row.user_id} and deleted_at is null and disabled_at is null`
       if (!person || !person.email_verified || !person.primary_email) return { ok: false, status: 'cancelled', reason: 'address_not_verified' }
       if (person.primary_email.toLowerCase() !== row.to_address.toLowerCase()) return { ok: false, status: 'cancelled', reason: 'address_changed' }
       if (!channelEnabled(type, 'email', tx.orgId, await preferencesFor(tx, [row.user_id], type))) return { ok: false, status: 'cancelled', reason: 'email_turned_off' }
-      if (spec.resource) {
+      if (spec.resource && member) {
         const payload = spec.payload.parse(data)
         const decision = await o.authorizer.check(tx, { kind: 'user', userId: row.user_id, sessionId: 'notifier' }, spec.resource.action, { orgId: tx.orgId, resource: spec.resource.of(payload as never, tx.orgId) })
-        if (!decision.allow) return { ok: false, status: 'cancelled', reason: 'no_access' }
+        if (!decision.allow && !(await partMayReceive(tx, row.user_id, type, payload))) return { ok: false, status: 'cancelled', reason: 'no_access' }
       }
     }
-    if (type === 'invitation.received') {
+    if (INVITATIONS.has(type)) {
       const p = data as { invitationId?: string; acceptUrl?: string }
+      const table = type === 'invitation.received' ? tx.fragment`invitations` : tx.fragment`guest_invitations`
       const [inv] = await tx.named('email.invitation')<{ open: boolean; token_hash: Uint8Array }>`
         select (accepted_at is null and revoked_at is null and expires_at > ${now}) as open, token_hash
-        from invitations where id = ${p.invitationId ?? null}::uuid and org_id = ${tx.orgId}`
+        from ${table} where id = ${p.invitationId ?? null}::uuid and org_id = ${tx.orgId}`
       if (!inv || !inv.open) return { ok: false, status: 'cancelled', reason: 'invitation_closed' }
       // A resend makes a new token: an email still queued with the old link is not sent.
       const hash = p.acceptUrl ? invitationTokenHash(new URL(p.acceptUrl).hash.replace(/^#token=/, '')) : null
       const stored = new Uint8Array(inv.token_hash)
       if (!hash || hash.length !== stored.length || !timingSafeEqual(hash, stored)) return { ok: false, status: 'cancelled', reason: 'invitation_resent' }
     }
-    return { ok: true, data }
+    return { ok: true, data, guest }
   }
 
   /** A limit that stops this row now: cancel it, or move it (into the next digest, or later). */
   async function limitOf(row: OutboxRow, type: NotificationType, now: Date): Promise<{ cancel: string } | { later: Date; digest: boolean } | null> {
     const spec = notificationTypeSpec(type)
     return system('email.limits', async (tx) => {
-      if (type === 'invitation.received') {
+      if (INVITATIONS.has(type)) {
         const [r] = await tx.named('email.invitation_count')<{ n: number }>`
           select count(*)::int as n from email_outbox
-          where template = 'invitation.received' and to_address = ${row.to_address} and created_at > ${new Date(now.getTime() - DAY)} and status = 'sent'`
+          where template in ('invitation.received', 'guest.invitation_received') and to_address = ${row.to_address} and created_at > ${new Date(now.getTime() - DAY)} and status = 'sent'`
         if ((r?.n ?? 0) >= limits.invitationsPerAddressPerDay) return { cancel: 'daily_invitation_limit' }
       }
       if (row.user_id && !spec.mandatory) {
@@ -372,7 +382,9 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         orgName: org.name,
         orgSlug: org.slug,
         personal: org.personal,
-        detail: org.detail,
+        // a guest's email names no spec and no project of an organisation that is not theirs
+        detail: leaderCheck.guest ? 'minimal' : org.detail,
+        guest: leaderCheck.guest,
         preferencesPath: row.user_id ? PREFERENCES_PATH : null,
         unsubscribeUrl: links?.page ?? null,
         unsubscribeAllUrl: links?.pageAll ?? null,

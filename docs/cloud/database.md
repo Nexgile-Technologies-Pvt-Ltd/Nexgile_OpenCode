@@ -136,9 +136,9 @@ The base tables:
   also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
   organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
   organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
-- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab or generic Git
-  connection, one row per `git_installations` row of provider `gitlab` or `generic`, deleted with the connection
-  ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
+- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab, Azure DevOps or
+  generic Git connection, one row per `git_installations` row of provider `gitlab`, `azure_devops` or `generic`, deleted
+  with the connection ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
   repository.
 - `workspaces`, `workspace_repositories`, `workspace_access`, `runner_instances` and `workspace_events` (PLT-07)
   follow the tenant convention. `runner_instances_active_key` (unique on `workspace_id` where `stopped_at is null`)
@@ -534,7 +534,7 @@ The base tables:
   (`feature-update:<spec>:<feature>:<finish>`) runs one update per feature and finish. Expand only.
 - `0120_spec_workflow_runs.sql` (GRN-1.1) adds `spec_workflow_runs`: where a guided workflow of the Specs agent stands
   in a project (GRN-1's Get started), one row per project and workflow (`get_started`), keyed `(org_id, project_id,
-  workflow)`, its `state` a JSON object of at most 16 KB (checked), with who started it and who last saved it and
+  workflow)`, its `state` a JSON object of at most 48 KB (16 KB before RPO-5.2; the table checks 96 KB of `jsonb` text), with who started it and who last saved it and
   when. A composite foreign key takes a run away with its project; `started_by` and `updated_by` are set to null when
   the person is deleted. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
 - `0121_agent_job_guesses.sql` (GRN-6.2) adds `agent_jobs.guess_count` (`integer not null default 0`, 0 to 10): how
@@ -754,6 +754,15 @@ The base tables:
   version whose bytes were deleted because the organisation's rules refused it; and `held` in `knowledge_search` and
   `knowledge_search_languages`. Expand only. `0169_knowledge_personal_data_indexes.sql` (no transaction) builds the two
   partial indexes its jobs read.
+- `0183_specs_contracts.sql` (DSI-1, [../specs/api-contracts.md](../specs/api-contracts.md)) lets a spec hold API
+  contracts: `spec_documents.kind` may be `contract`, the first documents with both a spec and a name (a file name). Their
+  text may take 2 MB, in `spec_documents`, `spec_document_versions` and `spec_sync_states`; every other document stays at
+  512 KB. `repository_path` says which file of the connected repository a contract is compared with, `approved_version_id`
+  which of its versions was approved last, and `spec_phase_approvals.contracts` what an approval said about its breaking
+  changes. The checks of `spec_release_documents` let a release hold a contract. Each new check allows every row the old
+  one did; it is added `not valid` and then validated. Expand only. `0184_specs_contracts_indexes.sql` (no transaction)
+  makes the unique index on a spec's documents leave contracts out, keeps a contract's name unique in its spec whatever
+  its case, and indexes the two new references.
 - `0173_design_standards.sql` (DSI-2, [../specs/standards.md](../specs/standards.md)) adds six tables on the tenant
   convention: `design_standard_settings` (whether an organisation checks its designs, what a day of checks may cost, its
   kinds of project), `design_standards` (a knowledge file marked as Standards, its owner, and which state of the file was
@@ -789,11 +798,497 @@ The base tables:
   the credential encrypted under a label of its own (`knowledge-connection`), and `knowledge_sources.connection_id`, which
   becomes null when the connection is removed. Expand only. `0182_knowledge_connections_index.sql` (no transaction) builds
   the index from a connection to its sources.
-- `0183_repository_trees.sql` (RPO-2.1, [../specs/design-documents.md](../specs/design-documents.md#checking-code-links))
+- `0185_repository_trees.sql` (RPO-2.1, [../specs/design-documents.md](../specs/design-documents.md#checking-code-links))
   adds `repository_trees`, on the tenant convention: the list of files of a GitLab repository at a commit (modes, blob
   ids and paths, compressed), which GitLab gives 100 at a time, with the place to go on from while it is read. At most
   two for a repository, and none once no project is connected to it. A backup may leave it out: it is read again.
   Expand only.
+- `0186_knowledge_pages.sql` (DRD-5, [../adr/0022-text-recognition.md](../adr/0022-text-recognition.md)) adds
+  `knowledge_pages` on the tenant convention: one row for each page of a PDF that has scanned pages, and one for an image
+  file, with the page's own text, the text that was read in its picture, how sure text recognition was, and the state
+  (`text`, `waiting`, `read`, `failed`, `left_out`). A page is stored as soon as it was read, so a stopped
+  `knowledge.recognise` goes on with the next one. A partial index finds the pages that wait. Rows go with their version
+  and with a file that is refused. Expand only.
+- `0187_knowledge_attachments.sql` (DRD-11, [../specs/knowledge.md](../specs/knowledge.md#how-a-saved-email-is-read)) adds
+  `knowledge_files.attached_to`, the saved email a file was attached to. It becomes null when that email is deleted for
+  good. Expand only. `0188_knowledge_attachments_index.sql` (no transaction) builds the index from an email to its files.
+- `0189_knowledge_search_meaning.sql` (LNG-1.3, [Search by meaning](#search-by-meaning)) adds the function
+  `knowledge_search_meaning`: the passages nearest to a question's vector, in the files the caller says the person may read,
+  of the transaction's organisation alone. Security definer for `nexgile_app` only, like `knowledge_search_languages`, which
+  finds them by words. It is accepted by a server without pgvector and finds nothing there. Expand only.
+- `0190_quality_entries.sql` (SCP-5, [../specs/quality-targets.md](../specs/quality-targets.md)) adds `quality_entries` on
+  the tenant convention: what an organisation changed in the product's catalogue of quality targets, one row per entry
+  (`entry_id`, the product's name of it or a UUID for one of the organisation's own), with whether it is hidden, its
+  words (`content`, null for the product's) and a revision that counts the changes. Everything goes with the
+  organisation; the people are set to null once they are deleted. Expand only.
+- `0191_spec_past_versions.sql` (JSY-5, [../specs/past-versions.md](../specs/past-versions.md)) adds `spec_past_versions` on
+  the tenant convention: the versions and approvals a document had before Nexgile, as records beside
+  `spec_document_versions` and `spec_phase_approvals`: `state` (`proposed`, `taken_over`), `origin`, the version, days and
+  names as the original has them, the proof (a knowledge file's version with its name and SHA-256, or an address) and who took
+  it over. It goes with its document, project and organisation; the job, the file and the people are set to null. Expand only.
+- `0194_repository_templates.sql` (SCP-9, [../specs/repository-templates.md](../specs/repository-templates.md)) adds
+  `repository_templates` (the repositories an organisation starts new ones from: the Git connection and path, what it is
+  for, who may use it), `repository_creations` (a repository a person went to the Git host to make from one for a spec
+  project, `opened` until it is `connected` or `cancelled`) and `org_git_settings.repository_name_rule` (how new names
+  look), on the tenant convention. Rows go with the organisation, the Git connection and the project; people are set to
+  null once they are deleted. Expand only.
+- `0195_knowledge_passwords.sql` (DRD-13, [../specs/knowledge.md](../specs/knowledge.md#files-with-a-password)) adds three
+  reasons a knowledge file is `failed` for (`needs_password`, `wrong_password`, `rights_protected`) and
+  `knowledge_files.password_tried_at`, when a password was entered for it in the last ten minutes. The password itself is
+  stored nowhere. Expand only.
+- `0196_rule_evidence.sql` (RUL-1, [../specs/rule-evidence.md](../specs/rule-evidence.md)) lets `requirement_sources.kind`
+  be `code` and adds two tables on the tenant convention: `requirement_source_code` (one row for each source of that
+  kind: repository, file, lines and commit, the lines themselves with credentials masked, and whether they were compared
+  with the file) and `feature_rule_prefixes` (the highest number given under each prefix of rule ids in a project, so
+  that none is given twice). Rows go with the source and the project; `repository_id` and `document_id` are set to null.
+  The two checks of `requirement_sources` are added `not valid` and then validated. Expand only.
+- `0197_parity_plans.sql` (RPL-1, [../specs/parity.md](../specs/parity.md)) adds four tables on the tenant convention.
+  `parity_plans`: two sides, each a project and a folder of its feature tree, with their last names, and what the feature
+  documents looked like when the items were last compared with them. `parity_items`: one row for each old feature and rule
+  (and for each new one that nothing old is paired with), with its last words, the decision, what it was made on, and the
+  proof. `parity_targets`: what stands for an item in the new system. `parity_events`: the history. A purged document,
+  rule or test sets its id to null and leaves the names; a person whose account is gone too. Expand only.
+- `0198_knowledge_page_corrections.sql` (DRD-5.3, [../specs/knowledge.md](../specs/knowledge.md#check-and-correct-what-was-read))
+  adds `corrected_text`, `corrected_by`, `corrected_at` and `revision` to `knowledge_pages`: the text a person put in the place
+  of what was read, which stays beside it. `revision` counts the changes, so that the second of two people is told. A
+  conversion of the same version keeps them, a new version starts without. Expand only.
+- `0199_knowledge_source_nodes.sql` (SRC-4, [../specs/connect-confluence.md](../specs/connect-confluence.md)) adds
+  `knowledge_source_nodes` on the tenant convention: the pages, folders and attached files of a connected space with the
+  one each is below, which the next listing of the source writes again and which go with the source or its connection.
+  `knowledge_sources.settings` says what of a connection a source reads. Expand only.
+- `0201_demands.sql` (SCP-1, [../specs/demands.md](../specs/demands.md)) adds four tables on the tenant convention.
+  `demand_lists`: one list for each tender, contract or regulation of a project, with the version of its source that is read
+  now. `demand_sections`: what a version is read in; the text stays in the knowledge file, and its hash finds it there again.
+  `demands`: one row for each demand in the words of the source, with where it stands, whether a person accepted it and what
+  waits for a decision. `demand_answers`: a project's answer to each. Everything goes with the list or the project; a deleted
+  file and a deleted person are set to null. Expand only.
+- `0202_project_requests.sql` (SGN-5, [../specs/project-requests.md](../specs/project-requests.md)) adds `project_requests`
+  on the tenant convention: one row for each thing a project asks another project of its organisation for, with the work
+  item or the spec it is for, the date it is needed by, the answer (a promised date and the work item that answers, or a
+  reason) and who sent and answered it. Rows go with the project that asked; when the other project, an item, a spec or
+  a person is deleted, the row stays without it and keeps the other project's name. Whether a project takes requests, and
+  who hears of them, is `spec_projects.settings.requests`. Expand only.
+- `0203_knowledge_parts.sql` (DRD-12, [../specs/knowledge.md](../specs/knowledge.md#very-long-files)) adds `knowledge_parts` on
+  the tenant convention: the pages of a long PDF, or the parts of a long Word file or text, while the file is being read,
+  so that a run that stops is followed by one that goes on. The rows go when the file is ready, refused, held or failed,
+  and with their version. Expand only.
+- `0204_trackers.sql` (JSY-1, [../specs/jira.md](../specs/jira.md)) adds three tables on the tenant convention:
+  `tracker_projects` (a project of the organisation's Jira that is copied into a spec project, through a connection of
+  `knowledge_connections`), `tracker_runs` (one reading of it with its bookmark; one open run for each project, and `holder`
+  names the job that may write for it) and `tracker_items` (a ticket as it was last read, known by the Jira's own id, with a
+  digest that keeps an unchanged one from being written again). Rows go with the project and the organisation; the
+  connection and the people are set to null. 40,000 tickets take about 40 MB. Expand only.
+- `0205_gitlab_pushes.sql` (RPO-2.2, [git-hosts.md](git-hosts.md#pushes)) adds to `repositories` the head of a GitLab
+  repository's default branch as last heard of (`head_branch`, `head_commit`, `head_source`, `head_checked_at`) and when a
+  webhook last reported a push (`push_reported_at`). All nullable, and null for GitHub's repositories. Expand only.
+- `0206_open_points.sql` (REG-1, [../specs/open-points.md](../specs/open-points.md)) adds `open_points` (one row per point
+  of a project, with its state, owner, date and decision), `open_point_sides` (what each side says and where, with the
+  SHA-256 of each sentence it touches, so the same question is not added twice), `open_point_links` (the specs and
+  documents a point concerns as a whole) and `open_point_events` (its history, only ever added to), on the tenant
+  convention. Rows go with their project; people are set to null once they are deleted, and so are a side's file and
+  document. `requirement_sources.kind` and `spec_search_chunks.object_type` may be `open_point`. Expand only.
+- `0207_requirement_sources_ref_index.sql` (REG-1, no transaction) builds `requirement_sources_ref_idx` on `(org_id,
+  ref_id) where ref_id is not null` concurrently, dropped concurrently first: the places that name a point. Expand only.
+- `0208_knowledge_source_folders.sql` (SRC-3, [../specs/connect-sharepoint.md](../specs/connect-sharepoint.md)) adds
+  `knowledge_source_folders` on the tenant convention: the folders of a connected library by the library's own ids, which
+  its lists of changes are read with, and which go with the source or its connection. `knowledge_sources.top_folder` and
+  `filters` say which part of it a person chose, `knowledge_sync_runs.to_place` that everything is listed and waits for its
+  folder, and `knowledge_versions.source_modified_by` who changed the original. Expand only.
+- `0209_knowledge_copies.sql` and `0210_knowledge_copies_indexes.sql` (REG-2,
+  [../specs/knowledge.md](../specs/knowledge.md#copies-that-say-nearly-the-same)) add two tables on the tenant convention.
+  `knowledge_fingerprints`: 128 numbers of the text of a file and 64 made of them, with a GIN index by which near-copies are found.
+  `knowledge_similar_files`: two files whose texts agree, how far, and whether a person said that both count.
+  `knowledge_files.superseded_by` names the file that counts instead, and `compared_version` says which files the job
+  `knowledge.compare` still has to look at. The functions of the search get a parameter that keeps the replaced files out or puts them last;
+  the ones from before stay and answer as they did. Rows go with their files. Expand only.
+- `0211_guests.sql` (SGN-2, [../specs/guests.md](../specs/guests.md), [ADR 0025](../adr/0025-guests.md)) adds five tables
+  on the tenant convention. `org_guests`: one row for each stay of a person as a guest of an organisation, which is no
+  membership; `org_guest_grants`: the documents and specs given to them, with a role and an end; `guest_invitations`: like
+  `invitations`; `org_guest_settings`: the organisation's rules for guests; `org_guest_reads`: that a guest read a document on
+  a day, so the audit log gets one entry. `spec_phase_approvals` keeps the mail domain and the signed name of a guest's
+  approval. **A guest's transaction** (`Db.withGuest`) sets `app.guest_org_id` and `app.guest_user_id` and not `app.org_id`,
+  so `org_isolation` shows it nothing; the `guest_read` policies open eleven tables, for select only, for the rows of the
+  documents that `guest_documents()` answers. The rule of who is a guest now is in the functions `guest_stays_of` and
+  `guest_documents_of` (security definer, not granted to `nexgile_app`), and the granted ones answer only about the
+  transaction's own organisation or person. A trigger on `memberships` ends the stay of whoever becomes a member. The
+  `default` plan gets `guests.max`. Expand only.
+- `0212_rule_evidence_pushes.sql` (RUL-1, [../specs/rule-evidence.md](../specs/rule-evidence.md#after-a-push)) adds to
+  `requirement_source_code` what follows its lines through pushes: the newest commit they were compared with
+  (`seen_commit_sha`), what stands in their place when a push changed them (`now_path`, `now_commit_sha`,
+  `now_line_from`, `now_line_to`, `now_lines`), when (`changed_at`), and whether a forced push took their commit away
+  (`commit_gone`). Its check is added `not valid` and then validated. Expand only.
+- `0213_tracker_mappings.sql` (JSY-1) adds `tracker_mappings` on the tenant convention: what the tickets of a copied project
+  become (their types, statuses and resolutions, by id and name), or, with a `name` in place of `tracker_id`, a set that
+  every project of the organisation can start from. The row goes with the copied project, a set with the organisation; who
+  saved it is set to null. Expand only.
+- `0214_parity_proposals.sql` (RPL-1.2, [../specs/parity.md](../specs/parity.md#what-the-agent-proposes)) adds
+  `parity_proposals` on the tenant convention: one row for each old feature of a parity plan the agent looked at, with the new
+  features it found, the rules it compared and a person's answer. A run of the agent goes on with the features that have none,
+  so nothing else keeps its place. The row goes with its item. `parity_events` may have the kind `undone`: its check is
+  replaced by a wider one. Expand only.
+- `0215_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
+  keeps itself: the definitions of a database, uploaded as one file. `git_installations.provider` and
+  `repositories.provider` accept `import`, and an import is a row of `repositories` like every other, under one
+  `git_installations` row of its organisation. Five tables on the tenant convention: `code_imports` (a project's import),
+  `code_import_versions` (one for each upload: its state, what was in it, which files changed, the places where a secret was
+  hidden), `code_import_objects` (the Git objects, compressed as Git compresses them; a later version adds only what is
+  new), `code_import_comparisons` (what differs from the project's other repositories) and `code_import_files` (the
+  routines a file of such a repository defines: names, lines and signs, never a text). Everything goes with the import,
+  its project and its organisation; the people are set to null once they are deleted. Expand only.
+- `0216_demand_requirements.sql` (SCP-1) adds `demand_requirements` on the tenant convention: the place of a document that
+  answers a demand, proposed by the agent or accepted by a person. A link follows its words through the document's text, and
+  `anchor_gone_at` says that they are not there now; it goes with the demand, the document or the project.
+  `demand_answers.reopened_from` keeps the state a demand had before its requirement went. Expand only.
+- `0217_knowledge_states.sql` and `0218_knowledge_states_indexes.sql` (REG-3,
+  [../specs/knowledge.md](../specs/knowledge.md#draft-valid-or-replaced)) add columns, no table. `knowledge_files.document_state` is what holds:
+  `unknown`, `draft`, `valid` or `replaced`. `state_set`, its version, person and day are what a person said; `state_words`, `state_word` and
+  `state_source` what the source says; `state_found`, its words and place what the text says of itself, which is a proposal only.
+  `state_read` says which way of reading it was read with. `knowledge_connections.state_map` holds what a source's words mean here, and
+  `knowledge_source_nodes.state_words` the words a listing gave before the file was read. The indexes find the files that wait
+  for the job `knowledge.states`. Expand only.
+- `0219_code_areas.sql` (RPO-6, [code-index.md](code-index.md#large-repositories)) adds
+  `spec_project_repositories.code_areas`, the folders a project put first in the code index (a list of at most 50 paths,
+  empty by default; the check is added `not valid` and then validated), and `workspace_repositories.index_changes`, how
+  often the files of each folder changed in the last year (nullable). `index_status` may be 256 KB instead of 4 KB: it
+  names those folders with their numbers. Expand only.
+- `0220_knowledge_hidden_lines.sql` (DRD-9, [../specs/knowledge.md](../specs/knowledge.md#lines-that-look-like-a-secret)) adds
+  `hidden_lines` to `knowledge_pages`: which lines of a page's text were hidden because they look like a secret, as rules and line
+  numbers, so that the file's note can be made again whenever its text is put together from its pages. Never a value. Expand only.
+- `0221_parity_transition.sql` (RPL-3, [../specs/transition.md](../specs/transition.md)) adds two tables on the tenant
+  convention for the time in which an old and a new system run side by side. `parity_steps`: the steps of a parity plan with
+  their days, conditions and way back, and as JSON only what changes with each: where people use a feature, and which system
+  owns a kind of record. `parity_records`: the kinds of record, with the features that change them. Both go with the plan.
+- `0222_source_changes.sql` and `0223_source_changes_index.sql` (TRC-2, [../specs/sources.md](../specs/sources.md#when-a-source-file-changes)) add
+  two tables on the tenant convention. `knowledge_version_texts` holds the text of a version that a later one replaced, as its passages
+  were (`passages`: `h` the headings, `t` the text), and goes with the row of its version. `requirement_source_files` has a row for each
+  source that quotes a knowledge file: the passage and its digest, `state` (`same`, `changed`, `gone`), the passage before (`was`), what stands there now
+  (`now_*`) in which file and version, and since when (`changed_at`). `knowledge_files.sources_due_at` says since when the job
+  `knowledge.source_changed` has to look at a file; the migration sets it for the files that requirements quote already.
+  `knowledge_versions.change_untold` holds what added a new version until automations were told of it, and
+  `automations_trigger_check` accepts `knowledge_file_changed`. Expand only.
+- `0224_rule_certainty.sql` (RUL-2, [../specs/rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed)) adds
+  to `feature_rules` the key of a rule's words (`text_key`) and its last confirmation (`confirmed_at`, `confirmed_by`,
+  `confirmed_text`, `confirmed_key`, `unconfirmed_at`), and to `requirement_sources` the words a source was named for
+  (`wording_key`) and the kind `conclusion`. The state of a rule is stored nowhere: `specs/rule-certainty.ts` works it out.
+  `0225_rule_certainty_index.sql` indexes `confirmed_by` for the deletion of an account. Expand only.
+- `0226_tracker_sync.sql` (JSY-2) adds what keeps work items and tickets in step, on the tenant convention.
+  `tracker_sync`: for each copied project whether it is on, which side sets each field, what Jira's priorities mean, and its
+  webhook (the secret encrypted with the organisation's key; the index `tracker_sync_hook` finds the project of a message).
+  `tracker_links`: a work item and its ticket, one to one, with what was applied last. `tracker_people`: which member an
+  account of a Jira is, for each address of a Jira. `tracker_hints`: ids of tickets that a webhook named and that wait to be
+  read. All go with the copied project or the work item, a row of `tracker_people` with the member or the organisation.
+  `work_item_events.source` may also be `tracker` (its check is added `not valid` and then validated). Expand only.
+- `0228_handover.sql` (SGN-9, [../specs/handover.md](../specs/handover.md)) adds `handover_things` on the tenant convention:
+  a thing somebody looked after that nobody took yet (they left, or it was given to nobody), a connection somebody was asked
+  to look after, and who looks after what has no column for its person (specs, features, connections). `kind` and `object_id`
+  name the thing without a foreign key; what is gone, closed or taken is left out when the rows are read. Rows go with their
+  project; deleted people are set to null, with the name kept for the list. Expand only.
+- `0229_knowledge_source_preview.sql` (SRC-3, [../specs/knowledge.md](../specs/knowledge.md#choose-what-is-copied-from-sharepoint))
+  lets a run of a source stop before its first copy, for a person to confirm its numbers. `knowledge_sync_runs` gets `preview`,
+  `filters`, `found` (files and bytes by type and by reason, no name), `counted_at`, `confirmed_at` and `confirmed_by` (set to
+  null once the person is deleted); `knowledge_sources.place` keeps the chosen place as a person knows it. Expand only.
+- `0230_knowledge_search_many.sql` (SRC-3) replaces both functions `knowledge_search_languages` (0160, 0209), with the same
+  parameters and columns, so that a search over a million passages answers in 0.3 s. While the files a person may read have at
+  most 10,000 passages, all that match are ranked, as before; above that 10,000 are, chosen by the rarest words and by how near
+  they are to the start of their files. `knowledge_search_passages` does it for one language and `search_rows_expected` asks
+  the planner how common a word is; neither is granted to anyone. The words of the passages written from now on are kept
+  in the row (`knowledge_chunks.tsv`, storage `main`); no row is rewritten. Measure it with `bun
+  apps/platform-api/scripts/knowledge-bench.ts --files 50000 --chunks 1000000`. Expand only.
+- `0231_spec_overlaps.sql` (IMP-6, [../specs/overlaps.md](../specs/overlaps.md)) adds two tables on the tenant convention:
+  `spec_design_files`, the files a spec's design names with the repository each is in, and `spec_overlaps`, one row for a
+  pair of open specs that were found to change the same, with what a person says was agreed. What the two share is worked out
+  when it is read, never stored. `specs.design_files_at` says that a design's files were read once; null for a spec from
+  before. Rows go with either spec. Expand only.
+- `0232_sources_to_check.sql` (TRC-2, [../specs/sources.md](../specs/sources.md#sources-to-check)) adds to `requirement_sources` who said
+  last that a place is still right after its source changed (`confirmed_at`, `confirmed_by`, `confirm_note`), and to
+  `requirement_source_files` when the people of the document were told of the change (`told_at`; the migration sets it for what is open
+  already). Expand only.
+- `0233_rule_checks.sql` (RUL-3, [../specs/rule-checks.md](../specs/rule-checks.md)) adds `rule_checks` (one row for each
+  rule and person asked: the rule's words when it was sent or answered, the newest answer, the correction's suggestion and
+  the open point about answers that contradict each other) and `rule_check_answers` (every answer, only ever added to), on
+  the tenant convention. Rows go with their rule; deleted people are set to null. Expand only.
+- `0234_cutover_plans.sql` (RPL-5, [../specs/switch-over.md](../specs/switch-over.md)) adds four tables on the tenant
+  convention for the switch-over from an old system to a new one. `cutover_plans`: the window as the clock in the plan's
+  time zone says it, how to reach people as the team typed it, and the steps the agent proposes until somebody answers.
+  `cutover_steps`: what is done, by whom, for how long, after what. `cutover_runs`: a rehearsal or the real run with a copy of the
+  plan; one goes on at a time. `cutover_entries`: the log of a run. Two triggers refuse every change of a run that ended and
+  of its log, but for the document made from it and for a deleted account's columns.
+- `0236_deputies.sql` (SGN-8, [../specs/deputies.md](../specs/deputies.md)) adds `person_deputies` on the tenant convention:
+  who stands in for whom, on which days (in the person's time zone, and the two moments they come to), in which projects
+  (`project_ids`; null is all) and who set it. Nothing runs when the last day is over: every reader compares `ends_at` with
+  the time. Rows go with either person's membership or account. `spec_phase_approvals.for_user_id` (set to null with the
+  account) and `as_deputy` say whom an approval was given for, `spec_phase_reopens.for_user_id` the same of a phase that was
+  sent back or reopened, and `guest_people()` lets a guest read that name. `0237_deputies_indexes.sql` builds the index of the
+  first concurrently. Expand only.
+- `0238_open_points_assumptions.sql` (REG-4, [../specs/open-points.md](../specs/open-points.md#assumptions)) adds to
+  `open_points` what an assumption says (`assumed`, `how_to_check`, `if_wrong`, null for a contradiction), the due date its
+  Admins were told of (`overdue_for`) and the newest agent job that writes what a wrong one changes (`changes_job_id`, set to
+  null with the job). Its kind and states were in 0206's checks already. Expand only.
+- `0239_code_page.sql` (CIX-9, [code-index.md](code-index.md#character-sets)) adds
+  `spec_project_repositories.code_page`, the EBCDIC code page of a repository's mainframe files (nullable, one of
+  nineteen; the check is added `not valid` and then validated). Expand only.
+- `0240_change_requests.sql` (SCP-3, [../specs/change-requests.md](../specs/change-requests.md)) adds `change_requests` (one
+  row per request of a project, with its places, its effect as it was when it was sent, the rule that decides and the
+  decision) and `change_request_decisions` (what each person said, in which step, with their reason), on the tenant
+  convention. Once a request is decided, triggers refuse every change of both, except that an accepted one becomes done
+  and that a deleted account, frozen version or original is set to null; rows go with their project.
+  `spec_phase_reopens.change_request_id` and `urgent_fix_id` say what a phase was reopened for. Expand only.
+- `0241_uncovered_code.sql` (RPO-8, [../specs/new-code.md](../specs/new-code.md)) adds `uncovered_code` on the tenant
+  convention: one row for each folder of a connected repository with new files that no document links, or that somebody
+  left out with a reason. The row goes with the project and with the connection. `spec_project_repositories` gets
+  `new_code_commit`, the commit the last look was at; `spec_projects` gets the two notices (`new_code_weekly`,
+  `new_code_alert_files`, `new_code_alert_days`) and `new_code_summary_at`. Expand only.
+- `0242_tracker_sending.sql` (JSY-2, [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira)) adds what sends changes to
+  tickets. `tracker_writers`, on the tenant convention: the token of a connection that may write, encrypted with the
+  organisation's key; it goes with the connection. `tracker_sync` gets whether changes are sent, whose turn it is and until
+  when, the statuses that a person chose, the rule for new tickets, and the tickets that are being made; `tracker_links` which
+  version of the item and which state of the ticket were compared last, and what Jira refused; `tracker_items` when the rule
+  made a work item of a ticket. Every new column is null or has a constant default. Expand only.
+- `0243_change_request_deputies.sql` (SCP-3 with SGN-8, [../specs/deputies.md](../specs/deputies.md)) adds
+  `change_request_decisions.for_user_id` (set to null with the account) and `as_deputy`: whom a deputy decided a request
+  for. The trigger that keeps decisions lets the first be set to null. `0244_change_request_deputies_index.sql` builds its
+  index concurrently. Expand only.
+- `0245_programmes.sql` (SGN-4, [../specs/programmes.md](../specs/programmes.md)) lets `spec_projects.kind` be `programme`: a
+  space of its own for several projects, with the same members, documents and rights as a project. `programme_projects` on the
+  tenant convention says which projects are in it, who added each, and whether the project's own people publish its numbers
+  to it (`publishes`, `published_by`). It gives no right on a project: no policy and no role check reads it. Rows go with
+  either of the two. Expand only.
+- `0246_spec_impact.sql` (IMP-1, [../specs/impact.md](../specs/impact.md)) adds two tables on the tenant convention:
+  `spec_impact_reports`, what a spec touches as it was worked out for a person (at most 200 entries of each group, as JSON
+  with the ids of the projects they are in), of which the newest one of a spec is kept beside the one under way, and
+  `spec_impact_repositories`, the repositories it looked through with the files it touches, against which a push is compared.
+  Rows go with the spec. Expand only.
+- `0247_knowledge_removals.sql` (SRC-19, [../specs/removed-files.md](../specs/removed-files.md)) adds three tables on the tenant
+  convention for files that were deleted because their original had to go. `knowledge_removals`: one row a file, with the reason,
+  the numbers and how far the deletion is, and no name; `knowledge_removal_places`: where at least 40 characters of it still stand,
+  by id and without the words; `knowledge_never_copied`: digests of originals that no sync and no push brings back.
+  `knowledge_sources.delete_after_days` is a source's rule (null: the copies stay), `knowledge_files.source_gone_at` since when a file
+  is gone at its source, kept by a trigger. `passage_removed_at` of `requirement_sources` and `open_point_sides`, and
+  `spec_past_versions.proof_removed_at`, say since when the quoted words are gone from the row. `0248_knowledge_removals_indexes.sql`
+  builds two indexes concurrently. Expand only.
+- `0249_withdrawn_files.sql` (TRC-3, [../specs/knowledge.md](../specs/knowledge.md#withdrawn-files)) adds to `knowledge_files` since when
+  and why a file is withdrawn, who marked it and their note, and when people were told. Files that were withdrawn before get the date of
+  their last change and count as told. `knowledge_search_languages` and `knowledge_search_meaning` get two parameters in functions beside the old
+  ones, which answer as before: what sets a file aside, and which files are found. Expand only.
+- `0250_withdrawn_files_indexes.sql` adds three indexes, `concurrently`: the withdrawn files of an organisation, those whose people
+  were not told yet, and who marked one.
+- `0251_recovery_runs.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds `recovery_runs` (a long
+  recovery run of a project: its state, what it may cost and did cost, what the plan found in each repository; one that has
+  not ended for each project) and `recovery_areas` (the folders and files of each area in the run's order, with the work on
+  it), on the tenant convention. Rows go with their project; an area outlives the connection of its repository. Expand only.
+- `0252_feature_places.sql` (RPL-7, [../specs/places.md](../specs/places.md)) adds three tables on the tenant convention for
+  where each feature is live. `project_places`: the countries, customers or sites of a project, each in one group or none.
+  `feature_place_states`: the state of a feature in a place with the day it began; no row means not yet.
+  `feature_place_changes`: one row for each action, with the cells before and after by id, so that it can be taken back as one;
+  the service keeps the latest 100 of a project. `spec_projects.places_word` is what the team calls the places, and `parity_steps`
+  gets the places a transition step is for (`places`) and what a person said once it was over (`places_answer`).
+- `0253_specs_submodule_links.sql` (RPO-11, [../specs/design-documents.md](../specs/design-documents.md#links-into-submodules))
+  adds to `spec_document_links` where a linked file really is when the path leads into a submodule: the project's connection
+  to that repository (`submodule_repository_id`, set to null with it) and the path there (`submodule_path`, empty for the
+  whole repository). The link check writes both. `0254_specs_submodule_links_index.sql` builds the index concurrently.
+  Expand only.
+- `0255_knowledge_passages.sql` (TRC-6, [../specs/knowledge.md](../specs/knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)) adds
+  `knowledge_chunks.page`, the page a passage of a PDF starts on (null for files read before), and `knowledge_passages` on the tenant
+  convention: the sentences of a file that answers of the agent cite, found again by their words in every version. They go with the
+  file. Expand only.
+- `0256_figma_frames.sql` (DSI-5, [../specs/figma-frames.md](../specs/figma-frames.md)) adds four tables on the tenant convention for
+  frames in Figma that requirements rest on. `figma_files`: the files a project reads frames of, when each is asked for next
+  and until when Figma lets us wait, and the webhook of the file with its passcode, encrypted. `figma_frames`: a frame that a
+  source names. `figma_frame_versions`: what it showed (texts, parts, states) and its picture; only the newest and those that
+  a source rests on are kept. `requirement_source_frames`: the version each source rests on and what is different since.
+  `spec_projects.figma_ready_only` is the project's setting, and `requirement_sources.kind` may be `frame`; the check is
+  added `not valid` and then validated. Expand only.
+- `0257_contract_scope.sql` (SCP-2, [../specs/demands.md](../specs/demands.md#contracts)) adds what a clause of a contract
+  names besides its words to `demands` (`deliverable`, `acceptance`, `has_penalty`, `due_on`), the customer's acceptance to
+  `demand_answers`, and two tables on the tenant convention. `contract_scope_marks`: why a spec, a feature or a work item
+  that no clause asks for is done; it goes with what it is about. `demand_list_members`: who may open a list that is
+  `is_limited`. The files of such a list (`demand_lists.file_ids`) are read by the same people alone, and row-level
+  security keeps to both: the restrictive policy `limited_people` on `demand_lists` and `knowledge_files` takes away what
+  `hidden_demand_lists()` and `hidden_knowledge_files()` name for the person of the transaction (`app.user_id`). A
+  transaction without a person is a job of the platform and sees all of it; a service token (`app.service_token`) and a
+  guest are nobody by name and see none. What reads another table of a list or of a file for a person joins one of the two.
+  `demand_list_heads` gives the names of all lists of a project, for who may only know that there is one. The two searches
+  of knowledge files are replaced by ones that ask the same function. Expand only.
+- `0258_knowledge_outline.sql` (TRC-8, [../specs/knowledge.md](../specs/knowledge.md#the-map-of-a-long-file)) adds two tables on the
+  tenant convention. `knowledge_chapters`: one sentence that an agent wrote of each chapter of a long file. `knowledge_reads`: the
+  parts of a file that the agent read for an answer or a job, while it works. A run of parts is of one `reading`, the id of the
+  file's first part, because the parts change each time a file is read. `spec_agent_chat_messages.knowledge_read` keeps which chapters
+  an answer read, `oauth_tokens.agent_job_org_id` and `agent_job_id` name the job of an agent job's token, and the function
+  `knowledge_file_matches` says where a search by words matches in some files, without any text. Expand only.
+- `0261_azure_devops.sql` (RPO-3.1, [azure-devops.md](azure-devops.md)) lets `git_installations` and `repositories` have the
+  provider `azure_devops`. `git_token_credentials` gets `sign_in` (`token`, `client_secret` or `certificate`; every row so
+  far is a `token`), `tenant` and `client_id`: the application of the customer's Microsoft Entra tenant that signs in.
+  `repositories.external_id` takes 100 characters, because an Azure DevOps repository's holds two UUIDs. Expand only.
+- `0262_programme_releases.sql` (SGN-4.2, [../specs/programmes.md](../specs/programmes.md#the-releases-of-a-programme)) adds
+  three tables on the tenant convention. `programme_releases` are the releases of a whole programme. `programme_release_projects`
+  says of each project which of its own releases is meant, whether its people said that it is ready (`ready_version`: of which
+  version), and whether it is left out; the freeze writes the names, the numbers and whether the project published then, and
+  such a row stays when the project leaves or is deleted (`project_id` is set to null). `programme_weeks` are the pages about a
+  week with the numbers they were written from; a partial unique index lets one of a programme wait to be sent. Expand only.
+- `0264_recovery_work.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds two tables on the tenant convention
+  for the work on a long recovery run. `recovery_jobs`: each answer of the agent that worked on an area or looked for features to put
+  together, with its limit, its cost and the time until which somebody holds it. `recovery_documents`: the documents that the areas
+  proposed; the two unique indexes keep each name and each title once in a run. `recovery_runs` gets how many tries failed one
+  after another, `recovery_areas` how many questions were asked. Rows go with their run; a job outlives its chat. Expand only.
+- `0265_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
+  `requirement_sources.kind` be `change`: what somebody wrote about a change of a rule's code. Its `ref_id` is the connection of
+  the repository. The answers to **Why?** are in `agent_jobs.result`; `0266_rule_why_index.sql` builds the index
+  that finds them by the rule, concurrently. Expand only.
+- `0267_spec_impact_marks.sql` (IMP-1, [../specs/impact.md](../specs/impact.md)) adds two tables on the tenant convention:
+  `spec_impact_marks`, that a person looked at an entry of the report or says it is not affected (one open mark for each
+  person and entry; a mark that is changed or taken back is ended, never written over), and `spec_impact_approvals`, the
+  report an approval was given with. `spec_impact_reports.replaced_at` says since when a report is not the newest: one that an
+  approval was given with is kept, any other goes when the next one is done. Rows go with the spec. Expand only.
+- `0268_parity_runs.sql` (RPL-6, [../specs/parallel-runs.md](../specs/parallel-runs.md)) adds five tables on the tenant
+  convention for what an old and a new system answered differently on the same input. `parity_runs`: one row for each day of a
+  parity plan, with its sums. `parity_run_rows`: the differences themselves, which a daily job deletes 90 days after they were sent;
+  `rule_id` and `group_id` there are no foreign keys, because up to 100,000 rows a run would be looked at when a rule goes.
+  `parity_run_rules`: the expected differences. `parity_run_groups`: a kind of difference and what a person decided on it.
+  `parity_run_sums`: how many differences of a run are under a rule or in a group, for good. `parity_plans.quiet_goal` is how many runs in a
+  row without a new difference are enough.
+- `0269_knowledge_readers.sql` (SRC-6, [ADR 0026](../adr/0026-who-may-read-a-copied-file.md)) lets the database check who may
+  read a file that was copied from a document system ([Who reads a copied file](#who-reads-a-copied-file)). On the tenant
+  convention: `knowledge_principals` (people and groups of a source), `knowledge_principal_members` (who is in a group),
+  `knowledge_reader_lists` and `knowledge_list_readers` (one set of readers, which every file with the same readers names).
+  `knowledge_sources.readers_rule` is what an Admin chose; `knowledge_files.access_state`, `readers_id` and `access_reason` are
+  what holds for a file. It adds the restrictive policy `source_readers` to the tables with a file's name or text, and the
+  same check to the search functions, which run as their owner; those that only a service of the version before asks call the others now. The files of connected sources that are there already are
+  closed until an Admin says who reads them. `0270_knowledge_readers_index.sql` (no transaction) builds two indexes: on
+  `readers_id`, and one that alone answers which files of a place a person may read, which every search asks. Expand only.
+- `0271_knowledge_validity.sql` (TRC-4, [../specs/knowledge.md](../specs/knowledge.md#when-a-rule-holds)) adds to `knowledge_files`
+  from which and until which day a file holds: what counts, what a person said and who, what its source says, and what its own
+  words name with the version of the reading. `requirement_sources` gets the same for one passage, and for which end a person
+  answered or people were told. `knowledge_connections` gets the names of the columns a SharePoint library keeps the days in. The checks
+  and foreign keys are added `not valid` and then validated. `0272_knowledge_validity_indexes.sql` builds five indexes concurrently.
+  Expand only.
+- `0273_tracker_comments.sql` (JSY-3, [../specs/jira.md](../specs/jira.md#comments-and-attached-files)) adds two tables on the
+  tenant convention: `tracker_comments` (a comment of a copied ticket as it was last read, known by Jira's own id, with its number)
+  and `tracker_files` (which knowledge file an attached file became). `tracker_items` gets `comments_total`, `comments_out` (the
+  numbers of the comments that are not here, by why), `files` (what Jira says of the attached files) and `aside_digest`;
+  `tracker_projects.comments_read` and `tracker_runs.comments` say whether comments were read. `requirement_sources.kind` and
+  `open_point_sides.kind` may be `ticket`; the checks are added `not valid` and then validated. Rows go with their ticket, project
+  and organisation. Expand only.
+- `0274_knowledge_search_once.sql` (SRC-6) makes `knowledge_search_languages()` and `knowledge_file_matches()` again as `0269` has
+  them, but for one thing: which files of limited lists are hidden is asked once for a statement instead of once for each file
+  that was found (with 50,000 files and somebody who may read few of them, a search took 1 s, now 0.2 s). Expand only.
+- `0275_missing_topics.sql` (SCP-12, [../specs/missing-topics.md](../specs/missing-topics.md)) adds three tables on the tenant
+  convention. `organization_topics`: the topics an organisation added to the product's list. `project_topic_checks`: which kinds
+  of system a project is, who chose them, and when its topics were last checked. `project_topics`: how one topic stands in a
+  project: what the agent found with the words that prove it (a document's id and the quote, never its place, which is worked
+  out when it is read), a person's reason why it does not matter there, and the open point made of it. They go with their
+  project or organisation, people and points are set to null. Expand only.
+- `0276_control_matrix.sql` (SCP-7.2, [../specs/controls.md](../specs/controls.md)) adds `demand_requirements.quote`, the sentence
+  that led the agent to a demand (null for a criterion, a rule and what a person linked), and lets `spec_release_records` hold the
+  sections `controlLists` and `controls`: the controls of a regulation as they stood at the freeze. Expand only.
+- `0277_knowledge_owners.sql` (TRC-5, [../specs/knowledge.md](../specs/knowledge.md#who-keeps-a-file)) adds to `knowledge_files` who
+  keeps a file: what counts, when a person said it and who, and whom its source names, by an id there and never by an address.
+  `knowledge_source_nodes` gets the same while a source is listed, and `knowledge_connections` the name of a SharePoint
+  library's column for it. `source_questions` has a row for each question about a source: its comment thread, whom it went to
+  and why, and how often they were reminded. `requirement_sources` gets who said a statement and when. The foreign keys on the older
+  tables are added `not valid` and then validated. `0278_knowledge_owners_index.sql` builds four indexes concurrently. Expand only.
+- `0279_recovery_review.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds what the page of a long recovery run
+  needs: `recovery_documents` gets the document that a person created from a proposal, filled for those that were
+  created already, and `recovery_runs` what the person it works for was told (areas that are ready, most of the budget, the limit of the
+  day). Expand only.
+- `0280_parity_closings.sql` (RPL-9, [../specs/close-old-system.md](../specs/close-old-system.md)) adds four tables on the tenant
+  convention for closing the old system of a parity plan. `parity_closings`: one row for a plan; while `closed_at` is set, the project in
+  `read_only_project_id` can only be read, which `specs/authz.ts` asks with every check of a role (a partial index answers it).
+  `parity_closing_points`: what has to be done, with its proof. `parity_closing_dates` and `parity_closing_checks`: what comes years later, and each
+  time it was done. A file as a proof is a `spec_attachments` row with the target `closing_point`; its two checks are
+  written again. The function `guest_documents_of` of 0211 is replaced: a guest of a project that can only be read is a Viewer. Expand only.
+- `0281_spec_rule_holds.sql` (IMP-2, [../specs/hold-behavior.md](../specs/hold-behavior.md)) adds `spec_rule_holds` on the tenant
+  convention: a rule, the work item whose tests hold how it behaves today, and the spec that waits for it. Several specs can
+  wait for one item, each with a row of its own. `case_id` is the test case of a rule that a person tests by hand, `tests` the
+  test files of the item's pull request that name the rule. Rows go with the spec, the rule and the item. Expand only.
+- `0282_feature_rechecks.sql` (RUL-7, [../specs/feature-rechecks.md](../specs/feature-rechecks.md)) adds three tables on the
+  tenant convention. `feature_code_commits`: for each feature and repository the commit its rules are known to be right at.
+  `feature_rechecks`: a look at what changed since, and the reading of it by the agent; a partial unique index keeps two of a
+  project from working at the same time. `feature_recheck_items`: what it says of each feature, the names of the files
+  that differ, and what the agent found. `rule_checks` gets the agent's suggestion for a rule that a person confirmed
+  (`proposal_id`, `proposal_text`, `proposal_why`); `0283_rule_checks_proposal_index.sql` builds the index that finds a check
+  by it, concurrently. Everything goes with the project, a feature's part with the feature. Expand only.
+- `0284_requirement_scope.sql` (SCP-11, [../specs/scope.md](../specs/scope.md)) adds three tables on the tenant convention.
+  `requirement_scope`: what somebody said about a requirement (importance, value, effort, who said so), beside the text: its ID
+  and title follow the requirement when the text is renumbered, as `requirement_sources` do. `requirement_needs`: which
+  requirement needs which other. `scope_plans`: the person days there are for a spec or a planned release, and a spec's date.
+  They go with their project, document, spec or release; people are set to null. `spec_projects.scope_settings` holds the days
+  a size stands for and the share of "must" that the board warns at. A frozen release may record a section
+  `requirementScope`: the check of `spec_release_records` is replaced by one that allows it (added `not valid`, then
+  validated). Expand only.
+- `0285_publishing.sql` (SRC-17, [../specs/publishing.md](../specs/publishing.md)) adds four tables on the tenant convention for
+  approved specs that are pages in Confluence or files in SharePoint. `publish_targets`: one space or folder with the credential
+  that may write there, encrypted with the organisation's key; it is no `knowledge_connections` row, because a connection only
+  reads. `publish_projects`: the target of a project, and whether every spec goes there. `spec_publications`: when a spec is
+  published next and what came of the last time. `published_pages`: each page or file that we made there, by its id. Such a row
+  stays when its spec, project or target goes (the references are set to null), because the sync of the same place leaves our own
+  pages out by it. Expand only.
+- `0286_product_merges.sql` (RPL-8, [../specs/merge-products.md](../specs/merge-products.md)) adds four tables on the tenant
+  convention for two or three products that become one. `product_merges`: one in the project of the target. `product_merge_sides`: its
+  old products, each with a parity plan of its own against that project. `product_merge_rows`: what the products do, with the choice for
+  it, its reason, the difference between the products and its feature in the target. `product_merge_features`: the old features of a row,
+  each an item of its side's plan, with what people typed about them. Expand only.
+- `0287_release_record_sections.sql` lets a frozen release record `controlLists` and `controls` again: the check of
+  `spec_release_records` that `0284_requirement_scope.sql` set had left out the two sections of `0276_control_matrix.sql`.
+- `0288_second_look_index.sql` (RUL-6, [../specs/second-look.md](../specs/second-look.md)) builds, concurrently, the index that
+  finds the newest second look at a feature. What it found is in `agent_jobs.result`.
+- `0289_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+  convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
+  columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
+  and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.
+  `requirement_source_config_rows`: the cell a source rests on, and what is there since. `requirement_sources.kind` may be
+  `config_row`, whose digest names the cell, also of an empty one; both checks are added `not valid` and then validated.
+  Expand only.
+- `0290_feature_comparisons.sql` (RPO-16, [../specs/compare-systems.md](../specs/compare-systems.md)) adds eight tables on the
+  tenant convention. `feature_vectors`: what the language model of the search by meaning makes of a feature document.
+  `feature_looks` with `feature_look_pairs`: the newest look for features that may be the same in two or three projects, and the
+  pairs it found. `feature_pair_refusals`: pairs that somebody said are not the same. `feature_comparisons` with
+  `feature_comparison_features`: features that are the same capability. `feature_comparison_rows` with
+  `feature_comparison_cells`: the table that the agent made of their rules; a cell names the rule, never its words. Everything
+  goes with its project, document or rule. Expand only.
+- `0293_project_areas.sql` and `0294_project_area_policies.sql` (SGN-7, [../specs/areas.md](../specs/areas.md),
+  [ADR 0027](../adr/0027-project-areas.md)) let somebody have a role on a part of a project only. `spec_project_area_members` and
+  `spec_project_area_features` are on the tenant convention and say who, with which role, and which features with everything under
+  them; `org_guest_grants.with_area` gives a guest the same. What belongs to a part is worked out by `area_documents_of` and the
+  functions beside it, never stored. The restrictive policy `area_limit`, on every table that holds something of a project, shows the
+  person of the transaction (`app.user_id`, or `app.reader_id` for a job that reads for somebody) no more than that. A transaction
+  without a person is a job of the platform and sees every row. For somebody without a part it costs one look at an index a
+  statement. A new table of a project gets the policy too: `src/specs/areas/__tests__/tables.integration.ts` fails until then.
+  `hidden_knowledge_files()` and `spec_search_languages` leave out what the person does not see. Expand only.
+- `0295_spec_documents_code_release.sql` (RPO-10, [../specs/design-documents.md](../specs/design-documents.md#a-document-about-a-release)) adds
+  `spec_documents.code_release_id`: the release whose code a project document describes, null for the code as it is today. A check keeps it off a
+  spec's documents. A release is marked deleted, not removed, so the reference is only emptied when the project goes. Expand only.
+- `0296_spec_documents_code_release_idx.sql` builds the partial index of that column, concurrently: the documents of a release are looked up when
+  its branch is pushed to and when it changes. Expand only.
+- `0297_measurements.sql` (IMP-8, [../specs/measurements.md](../specs/measurements.md)) adds three tables on the tenant convention
+  for what was measured of a system that runs today. `measurement_imports`: a file, with its number of rows, its days and the
+  digest of what was read; the rows are not kept. `measurement_series`: what one name of a file came to (average, places of 100,
+  worst value and its day). `requirement_source_measurements`: the values a target was set with, its limit, and what was measured
+  since. Rows go with their project, import or source; the person who imported is set to null. The check of
+  `requirement_sources.kind` is replaced by one that allows `measurement` (added `not valid`, then validated). Expand only.
+- `0298_knowledge_readers_checked.sql` (SRC-6, [../specs/knowledge.md](../specs/knowledge.md#how-the-people-of-the-source-are-found))
+  adds as of when the readers of a file hold (`knowledge_files.access_checked_at`), when a person's address was read
+  (`knowledge_principals.read_at`) and when a source's permissions are read next (`knowledge_sources.readers_next_at`, which is
+  now for the sources that are there). `0299_knowledge_readers_checked_index.sql` builds two indexes concurrently: the files of a source
+  with that moment, and the sources that are due. Expand only.
+- `0300_oddities.sql` (IMP-7, [../specs/oddities.md](../specs/oddities.md)) lets an open point be an oddity (`kind` `oddity`): something the
+  product does that looks wrong and that no rule of a feature says. `open_points.relied_on_by` says who relies on it, of a rule that
+  looks wrong too, and `test_item_id` is the work item that holds it with a test. `open_point_code`, on the tenant convention, has its
+  files and lines. Expand only.
+- `0301_guest_projects.sql`, `0302_guest_project_indexes.sql` and `0303_guest_project_policies.sql` (SGN-10,
+  [../specs/guests.md](../specs/guests.md#a-role-on-a-whole-project), [ADR 0028](../adr/0028-guests-of-a-project.md)) let a guest have a role
+  on a whole project, and let accesses end by themselves. A row of `org_guest_grants` without a spec and a document is such a role;
+  the table gets who was asked about the end (`ending_told`), who confirmed it when (`confirmed_at`, `confirmed_by`,
+  `review_asked_at`) and since when it is paused (`paused_at`), `memberships` a last day (`ends_at`, `ends_set_by`, `ending_told`) and
+  `org_guest_settings` the months of the review and what guests may use of the agent. For such a guest `area_projects()` answers
+  every project but theirs, so `area_limit` closes the others; the restrictive policy `guest_limit` closes the tables of the
+  organisation that name no project. A new table of an organisation gets one of the two:
+  `src/specs/guests/__tests__/guest-tables.integration.ts` fails until then. Expand only.
+- `0291_azure_devops_webhooks.sql` (RPO-3.3, [azure-devops.md](azure-devops.md)) lets `webhook_deliveries` have the provider
+  `azure_devops`. Expand only.
+- `0304_code_owners.sql` (RPO-12, [../specs/code-owners.md](../specs/code-owners.md)) adds two tables on the tenant convention.
+  `spec_code_owner_files`: the CODEOWNERS file of each connected repository as it was read last. `spec_code_owner_people`: who an
+  owner that such a file names is in the project, where a person said so. Both go with the project, a file also with its repository's
+  connection. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -807,6 +1302,28 @@ from zero and fails when:
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
 - a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
 - `organizations` loses its policy on `id`.
+
+## Who reads a copied file
+
+A file that was copied from a document system is read only by who may open it there (SRC-6). The database checks it, so a new
+query, route or tool cannot forget it:
+
+- A transaction has a reader, the setting `app.file_reader`: the person of `withOrg(orgId, fn, { userId })`, or what `files`
+  says: `{ userId }`, `'nobody'` (a service token, a guest) or `'platform'` (every file). `tx.readFilesAs(reader, fn)` changes it
+  for one call. Without any of them only the files that everyone of the place may read are there. A job that has to see every
+  file and does not say `files: 'platform'` therefore does nothing with a copied one: say it, add the file of the code to the
+  list in `scripts/__tests__/knowledge-file-readers.test.ts`, and let no name, word or number of a file out.
+- The policy `source_readers` is restrictive, so it only takes rows away. It is on `knowledge_files` and on each table with a
+  file's words. **A new table that names a knowledge file needs it too**, or a line in `WITHOUT` of
+  `knowledge/__tests__/knowledge-readers.integration.ts` that says who hides what of it is not for everyone.
+- An `update` or `delete` by a reader who may not see the row changes no row and is no error.
+- **How old may it be?** The policy knows who reads a file as it was read last. Before words of a file go to somebody,
+  `unchecked()` (`knowledge/readers/fresh.ts`) asks whether that was in the last 60 minutes; `knowledgeFileScope`,
+  `mayOnKnowledgeFile`, `readableKnowledgeFiles` and the retriever do it for you. When it was not, `AppDeps.db` rolls the transaction
+  back, asks the source, and **runs it again**: do nothing outside the database in it that must not happen twice. A job's own
+  `ctx.db` does not ask, so for it such a file is not there.
+- `knowledge_readable()` gives the lists the reader is in. A `security definer` function runs without the policy, so one that
+  reads files asks it itself, as `knowledge_search` does.
 
 ## Writing queries
 
@@ -927,11 +1444,15 @@ there and the index is missing or broken (`ensureVectorIndexes` in `packages/db/
 `vector_index_created`, or `vector_index_failed`, which is a note and fails no deploy). A row and its index entry take about
 4 kB. Deleting a passage deletes its rows.
 
+**How they are searched.** `knowledge_search_meaning` (`0189_knowledge_search_meaning.sql`) compares the question with every
+passage the person may read while those are 10,000 or fewer: exact, and a small organisation is not in the way of a large one.
+Above that it uses the index, which goes on past the rows of others until it has the 50 nearest, for at most 40,000 rows.
+
 **Where they are computed.** On the worker, by a model that platform-api's image holds
 (`KNOWLEDGE_EMBED_MODEL_DIR=/app/models/embedding`), or by the extract service when `KNOWLEDGE_EXTRACT_MODE=service`, which
 then needs the same variable; the image is the same. Nothing leaves the machine. Plan for:
 
-- **memory**: about 700 MB for each process of the model, of which there are at most two in the service that computes, one
+- **memory**: up to 950 MB for each process of the model while it computes, of which there are at most two in the service that computes, one
   for passages and one for questions;
 - **time**: about half a second of two processor cores a passage. The files from before are filled in in the background,
   newest first, in the part of the time that `KNOWLEDGE_EMBED_FILL_PERCENT` allows (50 when it is not set): 10,000 passages
@@ -1077,6 +1598,10 @@ closes every connection of the organisation).
 - Each transaction sets `statement_timeout` to `DATABASE_STATEMENT_TIMEOUT_MS` (15 s). A cancelled statement
   (SQLSTATE `57014`) is `DbStatementTimeoutError`. The request answers 503 `unavailable` and logs
   `db_statement_timeout` with the query name.
+- Each transaction sets `jit` to `off`, whatever the server's setting is. PostgreSQL has it on by default and then
+  compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
+  `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to
+  100 ms.
 - Bun's pool waits without limit for a free connection when every connection is taken by a transaction. `createDb`
   gates each pool. A transaction that waits longer than `DATABASE_ACQUIRE_TIMEOUT_MS` (5 s) fails with
   `DbPoolTimeoutError`: 503 `unavailable` and `db_pool_timeout`.
@@ -1093,6 +1618,13 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
 - Plain `bun test` never needs a database. platform-api's unit tests use the fake `Db` of
   `apps/platform-api/test/helpers/fake-db.ts`: `ping` resolves, and every other method throws
   `fake Db: not available in unit tests`.
+- `0263_controls.sql` (SCP-7, [../specs/controls.md](../specs/controls.md)) adds four tables on the tenant convention.
+  `demand_list_projects`: which projects use a list of controls that belongs to the organisation (such a list is in the
+  organisation's knowledge project). `control_proofs`: the proofs a person added to a control, each good until a day.
+  `control_states` and `control_follows`: the state each control was last seen in and when it was looked at, to know since
+  when it is so and to tell its owner; the state itself is worked out when it is read. `demand_lists` gets the address and
+  the date of the official text, `demands` a title, `demand_answers` who gave the state and when, and since when the words
+  have to be looked at again. `spec_attachments` takes a proof as its target. Expand only.
 - Database tests are `*.integration.ts` files under the folders of `PLATFORM_TEST_FOLDERS` in
   `scripts/run-platform-integration-tests.ts` (`packages/db`, `apps/platform-api`). Run them with:
 

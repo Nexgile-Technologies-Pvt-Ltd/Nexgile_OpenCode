@@ -160,7 +160,7 @@ describe('the dialog', () => {
 })
 
 const found = [{ kind: 'email' as const, count: 5 }]
-const file = (personalData: KnowledgeFile['personalData'], over: Partial<KnowledgeFile> = {}): KnowledgeFile => ({ id: 'f1', projectId: null, name: 'customers.xlsx', kind: 'file', status: 'ready', currentVersion: 2, contentType: 'text/csv', sizeBytes: 100, description: null, refused: null, failedReason: null, createdBy: null, createdAt: '2026-12-22T10:00:00.000Z', updatedAt: '2026-12-22T10:00:00.000Z', documentId: null, folderId: null, source: null, readingReport: [], pictures: 0, languages: [], language: null, personalData, ...over })
+const file = (personalData: KnowledgeFile['personalData'], over: Partial<KnowledgeFile> = {}): KnowledgeFile => ({ id: 'f1', projectId: null, name: 'customers.xlsx', kind: 'file', status: 'ready', currentVersion: 2, contentType: 'text/csv', sizeBytes: 100, description: null, refused: null, failedReason: null, createdBy: null, createdAt: '2026-12-22T10:00:00.000Z', updatedAt: '2026-12-22T10:00:00.000Z', documentId: null, folderId: null, source: null, readingReport: [], pictures: 0, languages: [], language: null, documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, withdrawn: null, personalData, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0, ...over })
 const row = (over: Partial<FileRowProps>) =>
   render(<FileRow file={file(null)} orgId="o1" canManage locale="en" addedBy="Ann Editor" expanded={false} versions={null} confirmingDelete={false} busy={false} onToggleVersions={none} onRetry={none} onAskDelete={none} onDelete={none} onCancelDelete={none} onDecide={none} onDiscardVersion={none} {...over} />)
 
@@ -181,7 +181,7 @@ describe("a file's row", () => {
   })
 
   test('an earlier version nobody decided about can be deleted, the current one is decided in the dialog', () => {
-    const version = (n: number, state: 'held' | 'listed' | 'kept' | null) => ({ version: n, contentType: 'text/csv' as const, sizeBytes: 10, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-22T10:00:00.000Z', downloadable: state !== 'held', personalData: state ? { state, found, deleteAt: null } : null })
+    const version = (n: number, state: 'held' | 'listed' | 'kept' | null) => ({ version: n, contentType: 'text/csv' as const, sizeBytes: 10, sha256: 'a'.repeat(64), uploadedBy: null, uploadedAt: '2026-12-22T10:00:00.000Z', downloadable: state !== 'held', comparable: false, personalData: state ? { state, found, deleteAt: null } : null })
     const versions = [version(2, 'listed'), version(1, 'listed')]
     const html = row({ expanded: true, versions })
     expect(html.match(/data-knowledge-version-delete="\d+"/g)).toEqual(['data-knowledge-version-delete="1"'])

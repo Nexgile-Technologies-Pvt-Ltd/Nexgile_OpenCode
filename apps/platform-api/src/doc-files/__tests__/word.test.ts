@@ -144,6 +144,18 @@ const BLOCKS: Record<TreeBlockType, { markdown: string; kind?: SpecDocumentKind;
   raw: { markdown: '<div align="center">as it is</div>', check: ({ file }) => expect(file.text).toContain('<div align="center">as it is</div>') },
 }
 
+test('SCP-7.2: a file about something frozen says when it was made, and is the same file each time', async () => {
+  const madeAt = '2026-12-01T09:08:06.500Z'
+  const first = await word('# Payments', { head: { madeAt } })
+  // two seconds is the finest a zip can say
+  await Bun.sleep(2_100)
+  const again = await word('# Payments', { head: { madeAt } })
+  expect(Buffer.from(first.bytes).equals(Buffer.from(again.bytes))).toBe(true)
+  expect([...first.file.xml('docProps/core.xml').matchAll(/<dcterms:(\w+)[^>]*>([^<]*)/g)].map((m) => [m[1], m[2]])).toEqual([['created', '2026-12-01T09:08:06Z'], ['modified', '2026-12-01T09:08:06Z']])
+  // without it, it is made now
+  expect((await word('# Payments')).file.xml('docProps/core.xml')).not.toContain('2026-12-01')
+})
+
 describe('every kind of block', () => {
   for (const [type, { markdown, kind, check }] of Object.entries(BLOCKS)) {
     test(type, async () => {

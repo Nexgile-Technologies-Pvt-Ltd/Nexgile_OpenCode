@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListQuery, type TestCaseStatus, type TestCaseSummary, type TestsAction } from '@nexgile/platform-client'
+import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListQuery, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton, DangerButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -31,11 +31,13 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
+import { onPartsOnly } from '../permissions'
 import { testsProblem, type TestsProblem } from './errors'
 import { filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
 import { criteriaReference, draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
+import { RESULT_KEYS } from './runs-model'
 import { CaseStatusBadge, FIELD, LabelChips, TestsNav, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
@@ -68,6 +70,8 @@ export interface Person {
 }
 
 export interface TestCasesViewProps {
+  /** SGN-7: for somebody with a role on a part of the project there are the test cases only, no runs and no bugs. */
+  part?: boolean
   orgSlug: string
   projectKey: string
   filters: CaseFilters
@@ -127,6 +131,13 @@ function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewP
         <select id={`${id}-status`} className={SELECT} value={filters.status ?? ''} onChange={(event) => onFilters({ ...filters, status: (event.target.value || null) as TestCaseStatus | null })} data-filter="status">
           <option value="">{t('specs.tests.filters.any')}</option>
           {TEST_CASE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={`${id}-result`} className="text-label-sm font-medium">{t('specs.tests.filters.result')}</label>
+        <select id={`${id}-result`} className={SELECT} value={filters.result ?? ''} onChange={(event) => onFilters({ ...filters, result: (event.target.value || null) as TestResult | null })} data-filter="result">
+          <option value="">{t('specs.tests.filters.any')}</option>
+          {TEST_RESULTS.map((r) => <option key={r} value={r}>{t(RESULT_KEYS[r])}</option>)}
         </select>
       </div>
       <div className="flex flex-col gap-1">
@@ -313,7 +324,7 @@ export function TestCasesView(props: TestCasesViewProps) {
   return (
     <div className="flex flex-col gap-4" data-tests-list="">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />
+        {!props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />}
         {rights.write && (
           <div className="flex flex-wrap gap-2">
             {props.draftShown && <SecondaryButton onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
@@ -534,6 +545,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests">
       <TestCasesView
+        part={onPartsOnly(project)}
         orgSlug={org.slug}
         projectKey={project.key}
         filters={filters}

@@ -90,6 +90,11 @@ refused the connection's token (revoked, expired, or without the `api` scope) or
 token on the connection, then Retry. Its writes are counted under the ops `gitlab_status`, `gitlab_note_create` and
 `gitlab_note_update` of `drift_github_requests_total`.
 
+An Azure DevOps pull request's check (RPO-3.2) uses them for Azure DevOps: `github_access_lost` there means that the sign-in was
+refused, the application was taken out of the organisation or lost **Contribute to pull requests**, or the pull request is gone. Its
+writes are the ops `azure_devops_status`, `azure_devops_comment_create` and `azure_devops_comment_update`. A status is not set for
+an older commit when a newer one was pushed.
+
 ### The agent part fails
 
 Drift checks share the agent jobs' runners and limits; mitigate as [specs-agent-jobs.md](specs-agent-jobs.md) says.

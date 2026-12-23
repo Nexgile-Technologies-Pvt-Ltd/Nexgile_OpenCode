@@ -19,28 +19,47 @@
  *   first, so a runner killed during a clone never leaves a half checkout behind.
  * - Git gets its token only from the credential helper; after each clone `.git/config` is checked for
  *   `x-access-token`, `ghs_`, `glpat-` and any URL with a user name.
+ * - DBR-1.2: an imported database (`readOnlyCopy`) removed from the connected list loses its checkout.
  * - A repository removed from the connected list keeps its checkout and shows as `disconnected` (the list of every
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
  * - One sync at a time: a call while one runs waits for it and gets its result.
+ * - RPO-5.1: in a Specs agent's workspace (`followDefault`), where nobody changes a file, each fetch moves the checkout to
+ *   the default branch's head, so the agent reads today's code. The repositories it opens on demand (`reading.ts`) are
+ *   cloned and fetched here too (`checkoutReading`), outside the syncs; while they are open (`setReading`) they count as
+ *   connected.
+ *
+ * - RPO-11: after each clone and fetch, and in each thread's worktree, the submodules whose repositories are connected are
+ *   checked out at their pinned commits (`submodules.ts`); the others are named with the reason (`ConnectedCheckout.submodules`).
  *
  * Each clone or fetch is one `github.checkout` line (repository, action, result, code, seconds).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
+import type { CodePage } from '@nexgile/platform-client'
+import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import type { CloudRepositoryErrorCode, CloudRepositoryStatus, CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { isInside } from '../config.ts'
+import { putPointersBack } from '@nexgile/server-core/services/coding-repos/large-files'
 import { logEvent, redact } from '../log.ts'
 import { repositoryOfPath, type GitHubHost } from './host.ts'
 import { NOT_CONNECTED_MESSAGE } from './credential-socket.ts'
 import { credentialHelperValue } from './gitconfig.ts'
-import { GitHubAccessError, type GitHubAccess } from './token-broker.ts'
+import type { RepositoryAt } from './large-files.ts'
+import { moduleName, MODULES_FOLDER, Submodules, type SubmoduleGitRun } from './submodules.ts'
+import { GitHubAccessError, tokenForRepository, type GitHubAccess } from './token-broker.ts'
+import { azureAddressOf, isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import type { GitHostTokens } from '../gitlab/host-tokens.ts'
 import { devGitLabCaArgs, type DevGitLabCa } from '../gitlab/dev-ca.ts'
 
 export const DEFAULT_CLONE_TIMEOUT_MS = 10 * 60 * 1000
 export const CLONE_CONCURRENCY = 2
+/** What is kept of a short answer of Git. */
+const STDOUT_MAX_CHARS = 256 * 1024
+/** How often a clone opened on demand asks if it has to stop. */
+const STOP_CHECK_MS = 1_000
 const FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 /** A GitLab project path (`group/sub/project`) or a generic server's repository path (RUN-19). */
 const PATH_NAME = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+){0,21}$/
@@ -53,7 +72,7 @@ const PARTIAL_SWEEP_DEPTH = 24
 /** A token or a user name in a URL, in a clone's `.git/config` (only the credential helper may hold one). */
 const TOKEN_IN_CONFIG = /x-access-token|ghs_|glpat-|https?:\/\/[^\s/@]+@/
 
-export type RepositoryProvider = 'github' | 'gitlab' | 'generic'
+export type RepositoryProvider = NonNullable<RunnerRepository['provider']>
 
 /** A connected repository's provider (`github` from platforms before RUN-19). */
 export function providerOf(repo: RunnerRepository): RepositoryProvider {
@@ -89,14 +108,14 @@ export interface CheckoutsOptions {
   allowHttp: boolean
   /** RUN-19, development and test only: the fake GitLab's certificate for its address (`gitlab/dev-ca.ts`). */
   devGitLabCa?: DevGitLabCa | null
-  /** RUN-19: the GitLab and generic connections' tokens, asked before each of their repositories' clones and fetches. */
+  /** RUN-19: the tokens of the GitLab, generic and Azure DevOps connections, asked before each of their repositories' clones and fetches. */
   hostTokens?: Pick<GitHostTokens, 'forRepository' | 'invalidate'>
   /**
    * RUN-19: after Git failed with a 403 or 503 from the proxy, the network gateway's reason for refusing the clone
    * URL's host (`egressRefusal`), or null: the status then says the network policy refused it, with the reason.
    */
   egressRefusal?: (cloneUrl: string) => Promise<string | null>
-  /** RUN-19: the commit identity of a GitLab or generic repository's checkout (its connection's bot), or null. */
+  /** RUN-19: the commit identity of the checkout of a repository that is not GitHub's (its connection's bot), or null. */
   identityFor?: (repo: RunnerRepository) => Promise<{ name: string; email: string } | null>
   cloneTimeoutMs?: number
   concurrency?: number
@@ -105,10 +124,17 @@ export interface CheckoutsOptions {
   now?: () => number
   /** After each change of a repository's state, and after each sync. */
   onChange?: (status: CloudWorkspaceStatus) => void
-  /** Told the connected GitHub repositories (valid entries only) whenever the list changes: the broker's `allows`. */
-  onConnected?: (names: string[]) => void
-  /** Told the connected GitLab and generic repositories (valid entries only), by the host of their clone URL. */
-  onConnectedHosts?: (repos: Array<{ host: string; fullName: string }>) => void
+  /** RPO-5.1: move each checkout to the default branch's head after its fetch (a workspace in which nobody works). */
+  followDefault?: boolean
+  /** RPO-11: true while the switch `specs.submodules` is off: no submodule is fetched, and none is spoken of. */
+  submodulesOff?: () => boolean
+  /**
+   * Told the connected GitHub repositories (valid entries only) whenever the list changes: the broker's `allows`. The
+   * second argument is every connected repository's id while one is open on demand (RPO-5.1), else null.
+   */
+  onConnected?: (names: string[], repositoryIds: string[] | null) => void
+  /** Told the connected repositories that are not GitHub's (valid entries only), by the host of their clone URL. */
+  onConnectedHosts?: (repos: Array<{ host: string; fullName: string }>, repositoryIds: string[] | null) => void
   /** Runs inside each sync, after the checkouts (projects for new repositories). */
   afterSync?: (status: CloudWorkspaceStatus) => Promise<void> | void
 }
@@ -118,6 +144,46 @@ interface Entry {
   status: CloudRepositoryStatus
   /** Why the entry is refused, when it is. */
   invalid: string | null
+  /** RPO-5.1: opened on demand, not one of the synced list. */
+  reading?: boolean
+  /** Its clone was stopped (`ReadingCheckoutHooks.stopWhen`). */
+  stopped?: boolean
+}
+
+/** A connected checkout, as the rest of the runner uses it. */
+export interface ConnectedCheckout {
+  id: string
+  nameWithOwner: string
+  path: string
+  defaultBranch: string
+  provider: RepositoryProvider
+  host: string
+  cloneUrl: string
+  codeFolders: NonNullable<RunnerRepository['codeFolders']>
+  /** RPO-6: the folders the index starts with, and those a run works on now. */
+  codeAreas: string[]
+  openAreas: string[]
+  /** CIX-9: the EBCDIC code page of its mainframe files. */
+  codePage?: CodePage
+  /** RPO-5.1: opened on demand: nobody works in its files, and they go again when the space is needed. */
+  reading?: true
+  /** RPO-11: its submodules, by folder, with what became of each. */
+  submodules?: readonly Submodule[]
+}
+
+/** What `checkoutReading` tells while it runs, and when it has to stop. */
+export interface ReadingCheckoutHooks {
+  /** Git's progress in all (0 to 100), never going back. */
+  onPercent?: (percent: number) => void
+  /** Asked every second: true stops the clone (the disk is running full). */
+  stopWhen?: () => boolean
+}
+
+export interface ReadingCheckout {
+  path: string
+  /** Null: the files are there. With `fetched` false they are those of an earlier opening. */
+  error: { code: CloudRepositoryErrorCode | 'stopped'; message: string } | null
+  fetched: boolean
 }
 
 interface Remembered {
@@ -126,6 +192,15 @@ interface Remembered {
   lastFetchedAt: string | null
   /** `repositoryKey` of a GitLab or generic repository (absent: GitHub's, keyed by its name). */
   key?: string
+  /** DBR-1.2: the platform's id of a read-only copy, whose checkout goes when the repository leaves the list. */
+  copyOf?: string
+}
+
+/** A read-only copy that is no longer connected. */
+export interface RemovedCopy {
+  key: string
+  nameWithOwner: string
+  path: string
 }
 
 /** Why a repository of the connected list may not be used, or null. */
@@ -135,6 +210,8 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
     if (!FULL_NAME.test(repo.fullName)) return 'fullName is not owner/name'
     const [owner, name] = repo.fullName.split('/') as [string, string]
     if (owner === '.' || owner === '..' || name === '.' || name === '..') return 'fullName names . or ..'
+  } else if (provider === 'azure_devops') {
+    if (!isAzureFullName(repo.fullName)) return 'fullName is not an Azure DevOps organisation, project and repository'
   } else {
     if (!PATH_NAME.test(repo.fullName) || (provider === 'gitlab' && !repo.fullName.includes('/'))) return provider === 'gitlab' ? 'fullName is not a GitLab project path' : 'fullName is not a repository path'
     if (repo.fullName.split('/').some(part => part === '.' || part === '..')) return 'fullName names . or ..'
@@ -159,11 +236,24 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
   }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && opts.allowHttp)) return 'cloneUrl is not HTTPS'
   if (url.host.toLowerCase() === opts.host.host) return 'cloneUrl is on GITHUB_WEB_URL'
+  if (provider === 'azure_devops') {
+    // RPO-3.3: names may need percent-encoding, but not for a slash; and a segment that is `.` or `..`, also once decoded, is no name
+    if (/%(?:2f|5c)/i.test(url.pathname) || /\/\.\.?(?:[/?#]|$)/.test(repo.cloneUrl)) return 'cloneUrl is not the repository\'s own URL'
+    let path: string
+    try {
+      path = decodeURIComponent(url.pathname)
+    } catch {
+      return 'cloneUrl is not the repository\'s own URL'
+    }
+    const at = azureAddressOf(path)
+    return at && at.pullRequest === null && at.fullName.toLowerCase() === repo.fullName.toLowerCase() ? null : 'cloneUrl is not the repository\'s own URL'
+  }
   const urlPath = url.pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
   // The URL parser drops `.` and `..` segments, Git's credential request keeps them: the text itself must have none
   if (/%|\/\/|\/\.\.?(?:\/|$)/.test(urlPath) || /^[a-z]+:\/\/[^/]*\/(?:.*\/)?\.\.?(?:[/?#]|$)/i.test(repo.cloneUrl)) return 'cloneUrl is not the repository\'s own URL'
-  // GitLab's project path follows the server's sub-path; a generic server's repository is the whole path
-  const own = provider === 'gitlab' ? urlPath.toLowerCase().endsWith(`/${repo.fullName.toLowerCase()}`) : urlPath === `/${repo.fullName}`
+  // GitLab's project path follows the server's sub-path; a generic server's repository is the whole path, or follows the
+  // path of its connection (DBR-1.2: the platform's own `/api/v1/git`), compared exactly
+  const own = provider === 'gitlab' ? urlPath.toLowerCase().endsWith(`/${repo.fullName.toLowerCase()}`) : urlPath.endsWith(`/${repo.fullName}`)
   if (!own) return 'cloneUrl is not the repository\'s own URL'
   return null
 }
@@ -185,15 +275,23 @@ function linkBelow(root: string, path: string): boolean {
   return false
 }
 
+function realPath(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
 /** Git's reason as a code, from its stderr. */
 export function classifyGitError(stderr: string, timedOut: boolean): CloudRepositoryErrorCode {
   if (timedOut) return 'clone_timeout'
   if (stderr.includes(NOT_CONNECTED_MESSAGE)) return 'not_connected'
-  if (/GitHub access is not available|has no GitHub access|Git access to this host is not available/.test(stderr)) return 'platform_unavailable'
+  if (/GitHub access is not available|has no GitHub access|Git access to this host is not available|Microsoft Entra ID did not answer|Azure DevOps is turned off/.test(stderr)) return 'platform_unavailable'
   // PLT-06's text for a connection whose token an owner must replace (RUN-19)
-  if (/Git connection to \S+ (?:is not valid|has expired)|The Git connection of a repository is gone/.test(stderr)) return 'auth_failed'
+  if (/Git connection to \S+ (?:is not valid|has expired)|The Git connection of a repository is gone|Azure DevOps did not take the sign-in/.test(stderr)) return 'auth_failed'
   if (/No space left on device|ENOSPC|Disk quota exceeded/i.test(stderr)) return 'disk_full'
-  if (/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Invalid username or token|Repository not found|Permission to \S+ denied|HTTP Basic: Access denied|You are not allowed to push code|returned error: 40[134]|HTTP 40[134]/i.test(stderr)) return 'auth_failed'
+  if (/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Invalid username or token|Repository not found|Permission to \S+ denied|HTTP Basic: Access denied|You are not allowed to push code|returned error: 40[134]|HTTP 40[134]|TF40(?:0813|1019|1444)\b/i.test(stderr)) return 'auth_failed'
   return 'git_error'
 }
 
@@ -224,19 +322,62 @@ interface GitRun {
   code: number | null
   stderr: string
   timedOut: boolean
+  stopped?: boolean
+}
+
+/**
+ * The progress of `git clone --progress` as one number that never goes back: a clone without file contents receives the
+ * history first (to 20), then the files (to 90), then writes them (to 100).
+ */
+export function cloneProgress(): (stderr: string) => number | null {
+  let passes = 0
+  let last = 100
+  let best = 0
+  return (chunk) => {
+    for (const m of chunk.matchAll(/(Receiving objects|Updating files):\s+(\d{1,3})%/g)) {
+      const share = Math.min(100, Number(m[2]))
+      if (m[1] === 'Updating files') {
+        best = Math.max(best, 90 + share / 10)
+        continue
+      }
+      if (share < last) passes++
+      last = share
+      best = Math.max(best, passes <= 1 ? share * 0.2 : 20 + share * 0.7)
+    }
+    return best > 0 ? Math.min(100, Math.round(best)) : null
+  }
 }
 
 export class Checkouts {
   private entries: Entry[] = []
+  /** RPO-5.1: the repositories open on demand now. */
+  private reading: Entry[] = []
   private version: string | null = null
   private remembered = new Map<string, Remembered>()
   private running: Promise<CloudWorkspaceStatus> | null = null
   private initialDone = false
+  /** RPO-11: the repositories the agent may open, which can be submodules too, and those that are one now. */
+  private openable: RunnerRepository[] = []
+  private readonly asSubmodule = new Map<string, RunnerRepository>()
+  private readonly submodules: Submodules
+  private readonly submodulesOf = new Map<string, Submodule[]>()
   private readonly cloneTimeoutMs: number
   private readonly concurrency: number
   private readonly now: () => number
 
   constructor(private readonly opts: CheckoutsOptions) {
+    this.submodules = new Submodules({
+      git: (args, o) => this.gitText(args, o),
+      repositories: () => this.readable(),
+      access: repo => this.submoduleAccess(repo),
+      identity: (repo, gitDir) => this.applyIdentity({ repo }, gitDir),
+      retry: async (repo, stderr) => {
+        if (providerOf(repo) === 'github' || !opts.hostTokens || classifyGitError(stderr, false) !== 'auth_failed') return false
+        opts.hostTokens.invalidate()
+        return (await opts.hostTokens.forRepository(cloneHostOf(repo), repo.fullName)).ok
+      },
+      ...(opts.now ? { now: opts.now } : {}),
+    })
     this.cloneTimeoutMs = opts.cloneTimeoutMs ?? DEFAULT_CLONE_TIMEOUT_MS
     this.concurrency = opts.concurrency ?? CLONE_CONCURRENCY
     this.now = opts.now ?? Date.now
@@ -284,12 +425,17 @@ export class Checkouts {
       const invalid = validateRepository(repo, this.opts)
       const old = previous.get(repositoryKey(repo))
       const path = invalid ? repo.mountPath : resolve(repo.mountPath)
-      if (old && !old.invalid && !invalid && old.status.path === path) return { repo, status: old.status, invalid }
+      const key = repositoryKey(repo)
+      // DBR-1.2: a database deleted and imported again under its old name is another one: nothing of the old one stays
+      const before = invalid ? undefined : this.remembered.get(key)
+      const replaced = before?.copyOf !== undefined && before.copyOf !== repo.id
+      if (replaced) this.forgetCopy({ key, nameWithOwner: before.nameWithOwner, path: before.path })
+      if (old && !old.invalid && !invalid && !replaced && old.status.path === path) return { repo, status: old.status, invalid }
       if (invalid) {
         logEvent('github.checkout', { repository: repo.fullName.slice(0, 200), action: 'validate', result: 'error', code: 'invalid_repository', reason: invalid }, 'warn')
         return { repo, invalid, status: { nameWithOwner: repo.fullName, path, state: 'failed', lastFetchedAt: null, error: { code: 'invalid_repository', message: `This repository cannot be checked out: ${invalid}.` } } }
       }
-      const remembered = this.remembered.get(repositoryKey(repo))
+      const remembered = this.remembered.get(key)
       const hasCheckout = existsSync(join(path, '.git'))
       return { repo, invalid, status: { nameWithOwner: repo.fullName, path, state: hasCheckout ? 'ready' : 'cloning', lastFetchedAt: remembered?.path === path ? remembered.lastFetchedAt : null } }
     })
@@ -298,10 +444,117 @@ export class Checkouts {
       this.remember(e, e.status.lastFetchedAt)
     }
     this.saveRemembered()
-    const valid = this.entries.filter(e => !e.invalid)
-    this.opts.onConnected?.(valid.filter(e => providerOf(e.repo) === 'github').map(e => e.repo.fullName))
-    this.opts.onConnectedHosts?.(valid.filter(e => providerOf(e.repo) !== 'github').map(e => ({ host: cloneHostOf(e.repo), fullName: e.repo.fullName })))
+    this.announce()
     this.changed()
+  }
+
+  /** RPO-5.1: the repositories open on demand now; they are connected (credentials, index, trust) while they are listed. */
+  setReading(repos: readonly RunnerRepository[]): void {
+    this.reading = repos.map(repo => this.readingEntry(repo)).filter(e => !e.invalid)
+    this.announce()
+  }
+
+  /** RPO-11: the repositories that the workspace's agent may open on demand: a submodule can be one of them. */
+  setOpenable(repos: readonly RunnerRepository[]): void {
+    this.openable = repos.filter(repo => validateRepository(repo, this.opts) === null)
+    const still = new Set(this.openable.map(repositoryKey))
+    let gone = false
+    for (const key of [...this.asSubmodule.keys()]) if (!still.has(key)) gone = this.asSubmodule.delete(key) || gone
+    if (gone) this.announce()
+  }
+
+  /** The repositories this workspace may read. */
+  private readable(): RunnerRepository[] {
+    const own = this.entries.filter(e => !e.invalid).map(e => e.repo)
+    const keys = new Set(own.map(repositoryKey))
+    return [...own, ...this.openable.filter(repo => !keys.has(repositoryKey(repo)))]
+  }
+
+  /** Lists a submodule's repository with the connected ones, so that its token is handed out, and asks for that token. */
+  private async submoduleAccess(repo: RunnerRepository): Promise<string | null> {
+    const key = repositoryKey(repo)
+    if (!this.entries.some(e => !e.invalid && repositoryKey(e.repo) === key) && !this.asSubmodule.has(key)) {
+      this.asSubmodule.set(key, repo)
+      this.announce()
+    }
+    if (providerOf(repo) === 'github') return this.opts.broker.get().then(() => null, (error: unknown) => (error instanceof GitHubAccessError ? error.code : 'platform_unavailable'))
+    const access = this.opts.hostTokens ? await this.opts.hostTokens.forRepository(cloneHostOf(repo), repo.fullName) : { ok: false as const, code: 'platform_unavailable' as const }
+    return access.ok ? null : access.code
+  }
+
+  /** Checks out the submodules of an entry's checkout at `path`; where nobody works, at the commit its files are moved to. */
+  private async takeSubmodules(entry: Entry, path: string): Promise<void> {
+    if (this.opts.submodulesOff?.()) {
+      this.submodulesOf.delete(path)
+      return
+    }
+    const follow = this.opts.followDefault === true || entry.reading === true
+    try {
+      this.submodulesOf.set(path, await this.submodules.checkout({ dir: path, cloneUrl: entry.repo.cloneUrl, follow, ...(follow ? { commit: `refs/remotes/origin/${entry.repo.defaultBranch}` } : {}) }))
+    } catch (error) {
+      logEvent('github.submodule', { repository: entry.repo.fullName, action: 'list', result: 'error', reason: lastLine(error instanceof Error ? error.message : String(error)) }, 'warn')
+    }
+  }
+
+  /**
+   * RPO-11: checks out the submodules of `worktree`, a new worktree of one of the checkouts here (a thread's, a job's);
+   * nothing for any other folder. `before`: the commit it was at, when it was moved on. Never throws.
+   */
+  async submodulesInWorktree(worktree: string, before?: string): Promise<readonly Submodule[]> {
+    if (this.opts.submodulesOff?.()) return []
+    try {
+      const common = await this.gitText(['-C', worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir'])
+      const of = common.code === 0 ? realPath(dirname(common.stdout.trim())) : null
+      const entry = of === null ? undefined : [...this.entries, ...this.reading].find(e => !e.invalid && realPath(e.status.path) === of)
+      return entry ? await this.submodules.checkout({ dir: worktree, cloneUrl: entry.repo.cloneUrl, ...(before ? { before } : {}) }) : []
+    } catch (error) {
+      logEvent('github.submodule', { action: 'worktree', result: 'error', reason: lastLine(error instanceof Error ? error.message : String(error)) }, 'warn')
+      return []
+    }
+  }
+
+  /** RPO-11: the repository whose files are in `folder`: a checkout's, a worktree's of one, or a submodule's; null for any other. */
+  async repositoryAt(folder: string): Promise<RepositoryAt | null> {
+    const run = await this.gitText(['-C', folder, 'rev-parse', '--path-format=absolute', '--show-toplevel', '--git-dir', '--git-common-dir'])
+    const [top, gitDir, common] = run.stdout.split('\n')
+    if (run.code !== 0 || !top || !gitDir || !common) return null
+    const of = realPath(common)
+    const entry = [...this.entries, ...this.reading].find(e => !e.invalid && join(realPath(e.status.path), '.git') === of)
+    const repo = entry?.repo ?? (basename(dirname(of)) === MODULES_FOLDER && this.inCheckout(of) ? this.readable().find(r => moduleName(r) === basename(of)) : undefined)
+    return repo ? { repo, top: realPath(top), gitDir } : null
+  }
+
+  /** Whether `path` is in the Git folder of one of the checkouts here. */
+  private inCheckout(path: string): boolean {
+    return [...this.entries, ...this.reading].some(e => !e.invalid && path.startsWith(join(realPath(e.status.path), '.git') + sep))
+  }
+
+  /** RPO-11: what a request to the repository's own host, for the content of a large file, is signed with. */
+  async credentialsOf(repo: RunnerRepository): Promise<{ username: string; password: string } | null> {
+    if ((await this.submoduleAccess(repo)) !== null) return null
+    if (providerOf(repo) === 'github') {
+      const access = this.opts.broker.current()
+      return access ? { username: 'x-access-token', password: tokenForRepository(access, repo.fullName) } : null
+    }
+    const access = await this.opts.hostTokens?.forRepository(cloneHostOf(repo), repo.fullName)
+    return access?.ok ? { username: access.entry.username, password: access.entry.token } : null
+  }
+
+  private readingEntry(repo: RunnerRepository): Entry {
+    const invalid = validateRepository(repo, this.opts)
+    const path = invalid ? repo.mountPath : resolve(repo.mountPath)
+    return { repo, invalid, reading: true, status: { nameWithOwner: repo.fullName, path, state: 'cloning', lastFetchedAt: null } }
+  }
+
+  /** Tells the tokens which repositories are connected. */
+  private announce(): void {
+    const listed = [...this.entries, ...this.reading].filter(e => !e.invalid).map(e => e.repo)
+    const keys = new Set(listed.map(repositoryKey))
+    const others = [...this.asSubmodule].filter(([key]) => !keys.has(key)).map(([, repo]) => repo)
+    const valid = [...listed, ...others]
+    const ids = this.reading.length > 0 || others.length > 0 ? valid.map(repo => repo.id) : null
+    this.opts.onConnected?.(valid.filter(repo => providerOf(repo) === 'github').map(repo => repo.fullName), ids)
+    this.opts.onConnectedHosts?.(valid.filter(repo => providerOf(repo) !== 'github').map(repo => ({ host: cloneHostOf(repo), fullName: repo.fullName })), ids)
   }
 
   repositoriesVersion(): string | null {
@@ -310,22 +563,75 @@ export class Checkouts {
 
   /**
    * The valid connected repositories, their checkout paths and default branches (and, RUN-19, provider, host and clone
-   * URL; CIX-5, the platform's id and the folders a project counts or leaves out).
+   * URL; CIX-5, the platform's id and the folders a project counts or leaves out; RPO-6, those the index starts with;
+   * CIX-9, the code page of its mainframe files).
+   * RPO-5.1: then those open on demand (`reading`), unless `synced` asks for the list's own.
    */
-  connected(): Array<{ id: string; nameWithOwner: string; path: string; defaultBranch: string; provider: RepositoryProvider; host: string; cloneUrl: string; codeFolders: NonNullable<RunnerRepository['codeFolders']> }> {
-    return this.entries.filter(e => !e.invalid).map(e => ({ id: e.repo.id, codeFolders: e.repo.codeFolders ?? [], nameWithOwner: e.repo.fullName, path: e.status.path, defaultBranch: e.repo.defaultBranch, provider: providerOf(e.repo), host: cloneHostOf(e.repo), cloneUrl: e.repo.cloneUrl }))
+  connected(which: 'all' | 'synced' = 'all'): ConnectedCheckout[] {
+    return [...this.entries, ...(which === 'all' ? this.reading : [])].filter(e => !e.invalid).map(e => ({
+      id: e.repo.id,
+      codeFolders: e.repo.codeFolders ?? [],
+      codeAreas: e.repo.codeAreas ?? [],
+      openAreas: e.repo.openAreas ?? [],
+      ...(e.repo.codePage ? { codePage: e.repo.codePage } : {}),
+      nameWithOwner: e.repo.fullName,
+      path: e.status.path,
+      defaultBranch: e.repo.defaultBranch,
+      provider: providerOf(e.repo),
+      host: cloneHostOf(e.repo),
+      cloneUrl: e.repo.cloneUrl,
+      ...(e.reading ? { reading: true } : {}),
+      ...(this.submodulesOf.get(e.status.path)?.length ? { submodules: this.submodulesOf.get(e.status.path)! } : {}),
+    }))
+  }
+
+  /**
+   * RPO-5.1: clones a repository opened on demand, or fetches it when its clone is still there, and moves its files to
+   * the default branch's head. The caller lists it in `setReading` first, so that its token is handed out. A fetch that
+   * fails keeps the files that are there (`fetched` false).
+   */
+  async checkoutReading(repo: RunnerRepository, hooks: ReadingCheckoutHooks = {}): Promise<ReadingCheckout> {
+    const entry = this.readingEntry(repo)
+    const had = !entry.invalid && existsSync(join(entry.status.path, '.git'))
+    await this.syncOne(entry, hooks)
+    const error = entry.status.error ? { ...entry.status.error, ...(entry.stopped ? { code: 'stopped' as const } : {}) } : null
+    if (error && !(had && entry.status.state === 'ready')) return { path: entry.status.path, error, fetched: false }
+    return { path: entry.status.path, error: null, fetched: error === null }
   }
 
   status(): CloudWorkspaceStatus {
     const current = new Set(this.entries.map(e => repositoryKey(e.repo)))
     const disconnected: CloudRepositoryStatus[] = [...this.remembered.entries()]
-      .filter(([key]) => !current.has(key))
+      .filter(([key, r]) => !current.has(key) && r.copyOf === undefined)
       .map(([, r]) => ({ nameWithOwner: r.nameWithOwner, path: r.path, state: 'disconnected', lastFetchedAt: r.lastFetchedAt }))
     const access = this.opts.broker.current()
     return {
       repositories: [...this.entries.map(e => ({ ...e.status, ...(e.status.error ? { error: { ...e.status.error } } : {}) })), ...disconnected],
       tokenExpiresAt: access ? new Date(access.expiresAt).toISOString() : null,
     }
+  }
+
+  /** DBR-1.2: the read-only copies that left the connected list and whose files are still here (`forgetCopy`). */
+  removedCopies(): RemovedCopy[] {
+    const current = new Set(this.entries.map(e => repositoryKey(e.repo)))
+    return [...this.remembered.entries()].filter(([key, r]) => r.copyOf !== undefined && !current.has(key)).map(([key, r]) => ({ key, nameWithOwner: r.nameWithOwner, path: r.path }))
+  }
+
+  /** Deletes the checkout of a read-only copy; it is remembered, and tried again, until it is gone. */
+  forgetCopy(copy: RemovedCopy): boolean {
+    const root = resolve(this.opts.workspaceRoot)
+    const path = resolve(copy.path)
+    try {
+      if (path === root || !isInside(path, root) || linkBelow(root, path)) throw new Error('its folder is not one of the workspace')
+      rmSync(path, { recursive: true, force: true })
+    } catch (error) {
+      logEvent('github.checkout', { repository: copy.nameWithOwner, action: 'remove_copy', result: 'error', reason: lastLine(error instanceof Error ? error.message : String(error)) }, 'warn')
+      return false
+    }
+    this.remembered.delete(copy.key)
+    this.saveRemembered()
+    logEvent('github.checkout', { repository: copy.nameWithOwner, action: 'remove_copy', result: 'ok' })
+    return true
   }
 
   /** Ready once the first sync has cloned or failed every connected repository. */
@@ -372,8 +678,8 @@ export class Checkouts {
     return run
   }
 
-  private async syncOne(entry: Entry): Promise<void> {
-    if (!this.entries.includes(entry)) return
+  private async syncOne(entry: Entry, hooks: ReadingCheckoutHooks = {}): Promise<void> {
+    if (!entry.reading && !this.entries.includes(entry)) return
     const path = entry.status.path
     const name = entry.repo.fullName
     const started = this.now()
@@ -437,13 +743,15 @@ export class Checkouts {
       if (run.code !== 0 && await retryWithNewToken(run)) run = await fetchOrigin()
       if (run.code === 0) {
         await this.applyIdentity(entry, path)
+        await this.moveToDefault(entry, path)
+        await this.takeSubmodules(entry, path)
         this.finish(entry, action, started, null, true)
       } else {
         this.finish(entry, action, started, await failure(run, 'git fetch failed'), true)
       }
       return
     }
-    const partial = `${path}.partial-${this.opts.runnerId}`
+    const partial = `${path}.partial-${entry.reading ? 'reading-' : ''}${this.opts.runnerId}`
     rmSync(partial, { recursive: true, force: true })
     try {
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
@@ -452,7 +760,7 @@ export class Checkouts {
       this.finish(entry, action, started, { code: /ENOSPC/.test(message) ? 'disk_full' : 'git_error', message: lastLine(message) }, false)
       return
     }
-    const clone = () => this.git(['clone', '--filter=blob:none', '--quiet', '--', entry.repo.cloneUrl, partial])
+    const clone = () => this.git(['clone', '--filter=blob:none', entry.reading ? '--progress' : '--quiet', '--', entry.repo.cloneUrl, partial], hooks)
     let run = await clone()
     if (run.code !== 0) {
       rmSync(partial, { recursive: true, force: true })
@@ -460,7 +768,8 @@ export class Checkouts {
     }
     if (run.code !== 0) {
       rmSync(partial, { recursive: true, force: true })
-      this.finish(entry, action, started, await failure(run, 'git clone failed'), false)
+      entry.stopped = run.stopped === true
+      this.finish(entry, action, started, run.stopped ? { code: 'disk_full', message: 'The clone was stopped: the disk was running full.' } : await failure(run, 'git clone failed'), false)
       return
     }
     let config = ''
@@ -485,6 +794,8 @@ export class Checkouts {
       return
     }
     await this.applyIdentity(entry, path)
+    // Before the checkout counts as ready: an agent that starts now must not find an empty folder
+    await this.takeSubmodules(entry, path)
     this.finish(entry, action, started, null, true)
   }
 
@@ -492,7 +803,7 @@ export class Checkouts {
    * RUN-19: a GitLab or generic checkout commits as its connection's bot (`user.name` and `user.email` in its own
    * `.git/config`, which its worktrees share), not as GitHub's App. Best effort: without it, `~/.gitconfig`'s identity applies.
    */
-  private async applyIdentity(entry: Entry, path: string): Promise<void> {
+  private async applyIdentity(entry: Pick<Entry, 'repo'>, path: string): Promise<void> {
     if (providerOf(entry.repo) === 'github' || !this.opts.identityFor) return
     let identity: { name: string; email: string } | null = null
     try {
@@ -509,6 +820,18 @@ export class Checkouts {
     await set('user.email', identity.email)
   }
 
+  /**
+   * RPO-5.1: where nobody works in the files (`followDefault`, a repository opened on demand), they follow the fetched
+   * default branch. Best effort: a branch that is gone or a tree Git cannot move leaves the files as they are.
+   */
+  private async moveToDefault(entry: Entry, path: string): Promise<void> {
+    // a repository opened on demand is moved by its index's job, which reads the same files
+    if (!this.opts.followDefault || entry.reading) return
+    await putPointersBack(path)
+    const run = await this.git(['-C', path, 'checkout', '--detach', '--force', '--quiet', `refs/remotes/origin/${entry.repo.defaultBranch}`])
+    if (run.code !== 0) logEvent('github.checkout', { repository: entry.repo.fullName, action: 'follow_default', result: 'error', code: classifyGitError(run.stderr, run.timedOut) }, 'warn')
+  }
+
   private finish(entry: Entry, action: 'clone' | 'fetch', started: number, error: CloudRepositoryStatus['error'] | null, hasCheckout: boolean): void {
     const seconds = Math.round((this.now() - started) / 100) / 10
     logEvent('github.checkout', {
@@ -522,6 +845,7 @@ export class Checkouts {
     else {
       const at = new Date(this.now()).toISOString()
       this.setStatus(entry, { state: 'ready', lastFetchedAt: at, error: undefined })
+      if (entry.reading) return
       this.remember(entry, at)
       this.saveRemembered()
     }
@@ -529,14 +853,14 @@ export class Checkouts {
 
   private remember(entry: Entry, lastFetchedAt: string | null): void {
     const key = repositoryKey(entry.repo)
-    this.remembered.set(key, { nameWithOwner: entry.repo.fullName, path: entry.status.path, lastFetchedAt, ...(providerOf(entry.repo) === 'github' ? {} : { key }) })
+    this.remembered.set(key, { nameWithOwner: entry.repo.fullName, path: entry.status.path, lastFetchedAt, ...(providerOf(entry.repo) === 'github' ? {} : { key }), ...(entry.repo.readOnlyCopy ? { copyOf: entry.repo.id } : {}) })
   }
 
   private setStatus(entry: Entry, patch: Partial<CloudRepositoryStatus>): void {
     const next: CloudRepositoryStatus = { ...entry.status, ...patch }
     if (next.error === undefined) delete next.error
     entry.status = next
-    this.changed()
+    if (!entry.reading) this.changed()
   }
 
   private changed(): void {
@@ -545,29 +869,60 @@ export class Checkouts {
     } catch { /* a push that fails never stops a clone */ }
   }
 
+  /** `git` with its stdout: the NUL-ended entries that `keep` picks, or its first `maxBytes`. */
+  private async gitText(args: string[], opts: { keep?: (entry: string) => boolean; maxBytes?: number } = {}): Promise<SubmoduleGitRun> {
+    const kept: string[] = []
+    let text = ''
+    const decoder = new StringDecoder('utf8')
+    const run = await this.git(args, {}, chunk => {
+      text += decoder.write(chunk)
+      if (opts.keep) {
+        const entries = text.split('\0')
+        text = entries.pop()!
+        for (const entry of entries) if (opts.keep(entry)) kept.push(entry)
+      } else text = text.slice(0, opts.maxBytes ?? STDOUT_MAX_CHARS)
+    })
+    return { ...run, stdout: opts.keep ? kept.join('\0') : text }
+  }
+
   /** Runs Git with the runner's own credential and transport settings, killed with its children on timeout. */
-  private git(args: string[]): Promise<GitRun> {
+  private git(args: string[], hooks: ReadingCheckoutHooks = {}, onStdout?: (chunk: Buffer) => void): Promise<GitRun> {
     const config = runnerGitTransportArgs(this.opts)
     const env = { ...(this.opts.env?.() ?? process.env), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '', SSH_ASKPASS: '' }
     return new Promise(done => {
       let stderr = ''
       let timedOut = false
-      const child = spawn('git', [...config, ...args], { env, stdio: ['ignore', 'ignore', 'pipe'], detached: true })
+      let stopped = false
+      const progress = hooks.onPercent ? cloneProgress() : null
+      const child = spawn('git', [...config, ...args], { env, stdio: ['ignore', onStdout ? 'pipe' : 'ignore', 'pipe'], detached: true })
+      const kill = () => {
+        try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
+      }
       const timer = setTimeout(() => {
         timedOut = true
-        try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill('SIGKILL') }
+        kill()
       }, this.cloneTimeoutMs)
+      const watch = hooks.stopWhen
+        ? setInterval(() => {
+          if (stopped || !hooks.stopWhen!()) return
+          stopped = true
+          kill()
+        }, STOP_CHECK_MS)
+        : null
+      const end = (run: GitRun) => {
+        clearTimeout(timer)
+        if (watch) clearInterval(watch)
+        done(stopped ? { ...run, stopped } : run)
+      }
+      if (onStdout) child.stdout!.on('data', onStdout)
       child.stderr!.on('data', (chunk: Buffer) => {
-        stderr = (stderr + chunk.toString('utf8')).slice(-16_384)
+        const text = chunk.toString('utf8')
+        stderr = (stderr + text).slice(-16_384)
+        const percent = progress?.(text)
+        if (percent !== null && percent !== undefined) hooks.onPercent!(percent)
       })
-      child.on('error', error => {
-        clearTimeout(timer)
-        done({ code: null, stderr: error.message, timedOut })
-      })
-      child.on('close', code => {
-        clearTimeout(timer)
-        done({ code, stderr, timedOut })
-      })
+      child.on('error', error => end({ code: null, stderr: error.message, timedOut }))
+      child.on('close', code => end({ code, stderr, timedOut }))
     })
   }
 
@@ -577,8 +932,8 @@ export class Checkouts {
       for (const r of data.repositories ?? []) {
         if (typeof r?.nameWithOwner !== 'string' || typeof r.path !== 'string') continue
         const lastFetchedAt = typeof r.lastFetchedAt === 'string' ? r.lastFetchedAt : null
-        if (typeof r.key === 'string' && /^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) {
-          this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase() })
+        if (typeof r.key === 'string' && ((/^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) || (/^azure_devops:[^\s/]+\//.test(r.key) && isAzureFullName(r.nameWithOwner)))) {
+          this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase(), ...(typeof r.copyOf === 'string' ? { copyOf: r.copyOf } : {}) })
         } else if (r.key === undefined && FULL_NAME.test(r.nameWithOwner)) {
           this.remembered.set(r.nameWithOwner.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt })
         }

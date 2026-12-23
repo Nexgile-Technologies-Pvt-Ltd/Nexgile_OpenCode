@@ -7,7 +7,7 @@ steering documents, then a feature tree with a feature document and a design doc
 
 This page walks through a run, then has the check before it starts and where its progress is kept (BRN-1.1), how it
 works with you and what it writes (BRN-1.2), how a large codebase is done one area at a time with a report at the end
-of each run (BRN-2.2), its cost, and how it is tested (BRN-1.3). A team that planned its work in Jira reads
+of each run (BRN-2.2), what happens with code whose names are not in English (LNG-4), its cost, and how it is tested (BRN-1.3). A team that planned its work in Jira reads
 [Coming from Jira](#coming-from-jira) (BRN-6). The skill's text is
 [`reverse-engineering.md`](../../packages/spec-model/src/skills/builtin/reverse-engineering.md): each project has its
 own copy, which Editors and above can change ([skills.md](skills.md#reverse-engineering)).
@@ -32,6 +32,9 @@ own copy, which Editors and above can change ([skills.md](skills.md#reverse-engi
    agent write the run's report, a knowledge note "Reverse engineering report <date>, <area>", for you to **Create**
    ([One area at a time](#one-area-at-a-time)). The run is done when the answer says so. The next run takes the next
    area.
+7. **Keep them in step.** Under the answer that ended the run, "Keep these documents in step with the code?" offers to
+   turn on **Detect code drift** for the run's repositories, with its cost (RPO-13,
+   [drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)); not while it is on already.
 
 Who may run it: Commenters and above, the people who may suggest in the project. A Viewer may choose the skill, but
 the platform refuses the run's tools, and the agent says so and saves nothing.
@@ -55,6 +58,15 @@ The agent reads the code through the code index of the project's agent workspace
   agent workspace was made is checked out at the project's next chat answer or agent job, then indexed.
 - **The code index is switched off** for the organisation (`specs.code_index`): no repository counts as ready.
 
+A repository that is too large for the workspace is indexed in part and is `ready` all the same (RPO-6,
+[code-index.md](../cloud/code-index.md#large-repositories)). The agent then says in the scope how much of it is indexed
+and which folders come first ("42,000 of 90,000 files, chosen by area: …"), reads the other files by their path, and
+takes no search without a result as proof that something is not there. The folders of the run's areas are added to the
+index once you have confirmed the scope, for as long as the run goes on.
+
+A project may have more than five repositories (RPO-5): the agent keeps five open, and the others count as ready too,
+because it opens each when it comes to its code ([Many repositories](#many-repositories)).
+
 The tool needs a role on the project (Viewers and above). Repository names are shown as code and treated as data.
 
 ## Where its progress is kept
@@ -72,6 +84,7 @@ It holds:
 | Feature tree | each feature's name (the name of its feature document, which its design document's name starts with), its parent, its paths, how far it got (`feature_document`, `design`, `done`) and its documents' names; whether the tree is confirmed |
 | Steering documents | which of product, tech, structure, problem and users were proposed |
 | Note | what the next chat should know |
+| Links and overview | what the project's repositories call of each other, with the line at each end, and the name of the design document that has them (RPO-5.2) |
 | Report | the name of the run's report note, once proposed (BRN-2.2) |
 
 Nothing is written before the scope and the feature tree are confirmed: the steps `steering`, `features`, `report`
@@ -79,8 +92,9 @@ and `done` are refused without the mode, a confirmed scope and a confirmed tree,
 mode and a confirmed scope. A cooperative scope holds one area: one of several is refused, with what to do instead (keep
 the area you named, else the first not covered, and leave the others for a later run). The epic's real-repository runs
 (#615) found a real model taking five areas on its own card and saving its tree without the scope. A feature's parent
-must be a feature of the tree, and none may lead back to itself. The state holds at most 30 areas, 50 features and 20 paths each, and 16 KB in
-all. Names and paths were written by people or the agent: the agent reads them as data, not instructions.
+must be a feature of the tree, and none may lead back to itself. The state holds at most 60 areas, 50 features and 20 paths each, 60 links, and 48 KB in
+all (30 areas and 16 KB before RPO-5.2: with 12 repositories the scope takes 4 KB, and with three features in each the
+whole state 18 KB; with 40 repositories, 50 features and 40 links it takes over 32 KB). Names and paths were written by people or the agent: the agent reads them as data, not instructions.
 
 A saved document is found by its name or its title, so a run that saved "Billing design" for `billing-design` does not
 propose it again. When the agent proposes a document under a name the project already has (an answer that did not save
@@ -127,6 +141,24 @@ document or approves anything.
   when you create the parent from the same answer (unless you have moved it yourself meanwhile, or the parent is at
   the tree's deepest level). A parent proposed in an earlier answer and not created leaves it at the top: move it on
   the **Features** page.
+- **The code behind each rule** (RUL-1, skill version 11). Every line of Requirements and of Behaviour and rules begins
+  with an id (`REQ-CHK-001`) and names the lines of code that decide it, which the platform compares with the file
+  before it takes the proposal ([rule-evidence.md](rule-evidence.md)). Once you accept a section, the **Sources** tab
+  shows the lines beside each rule, and a later push that changes them marks the rule to be checked again. The agent
+  names the condition, the limit or the calculation, not the comment above it. When no lines say a rule, because it
+  follows from something missing or from several parts together, the agent calls it **concluded** and says from what
+  (RUL-2, skill version 13): the document marks it so until a person confirms it
+  ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)), and the answer lists it under **Rules without
+  evidence**. Read those first.
+- **What else changes the data** (DBR-4, skill version 14). A program that writes a feature's table can stand in a folder
+  that nothing of the feature names: a nightly feed that sets salaries without the limit the screen has. Before the agent
+  proposes a feature, it asks the [code graph](../cloud/code-graph.md) for each table, view and data file of the feature
+  what reads, writes and runs it. What such a program does becomes a rule with its lines as evidence, the design links its
+  file under **What else changes this data** with the jobs that run it, and a check that it skips is a question for you. The
+  scope is settled the same way: a program that writes a table of the area belongs to the area, one that only reads it is
+  named as what depends on it. Without a graph (the repository is too large for one, or the switch is off) the agent
+  searches for the table's name and the design says so. You can ask the same question on the
+  [Uses page](code-uses.md).
 - **One design document per feature**: a system design document of scope Module, titled "<feature> design", that names
   the feature document it designs and links the code that implements it with `#[[file:<path>]]` and
   `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,
@@ -148,6 +180,27 @@ document or approves anything.
   repository of each file: `#[[file:acme/api//src/orders.ts]]`, the full name, two slashes, then the path. The answer
   to a design proposal names a repository that is not connected, with the connected ones.
 
+  Pages hold rules that no service has (CIX-3, #955, skill version 9): the agent reads the pages and templates of a
+  feature together with its services, and writes a condition of a page ("only managers see **Approve**", "from 5,000 on
+  a second name is asked for") into the feature document's rules. Where the service does not check the same, the design
+  says so and the run asks about it: whoever sends the request without the page is not stopped.
+
+  Processes and decision tables hold rules as rows and conditions (CIX-8, #960, skill version 18): the agent reads such a
+  file in words with [`read_code_file_as_rules`](mcp.md#read_code_file_as_rules) instead of its XML, and writes one rule for each
+  row and for each condition or timer, with the lines of that row as [evidence](rule-evidence.md#a-line-in-words). It never sums
+  a table up in one rule, and says how several rows that hold at once work together.
+
+  A figure on a report or a page is often computed somewhere else (CIX-10, #962, skill version 20): in a load package, a view, a
+  program of SAS or a notebook. The agent goes back from where people see the figure, searches the code for the name of each
+  table on the way, and reads the loads and reports [in words](../cloud/code-index.md#loads-reports-programs-of-sas-and-notebooks-in-words).
+  Each filter, join and computed column is a rule with its lines, and the design names the files in the order in which the figure
+  passes them.
+
+  What was set up on the screens of ServiceNow, Power Platform or SAP is in no program (DBR-9, #1020, skill version 22). When its
+  [export](../cloud/platform-exports.md) is in the repository, the agent reads it in words, and each object that decides something is a rule with
+  its id in the platform and the day of the export. Layout and translations are none. The design says of each whether it is standard,
+  configured or the company's own. When a feature runs on such a platform and no export is there, the run says so and asks for it.
+
   The answer to a design proposal also names each code link that is no file or folder of the default branch of the
   project's first connected repository (at most eight, then how many more): a monorepo's path, a path behind the
   repository's name (`owner/name/src/index.ts`, the folder of the agent's checkout), a file that is not there, or a link
@@ -163,13 +216,28 @@ document or approves anything.
   answers wrongly or is down. What the code does not say stays open on the sheet, for the team to answer. Its evidence is
   a link to each place that calls the system, with its line, as `#[[file:<owner>/<name>//<path>#L<line>]]`. A system the
   project already has a sheet of is not proposed again.
-- **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
+- **Numbers that stand in a table** (DBR-2, skill version 21). Code that reads a limit from `T_LIMITS` says half of the rule.
+  When the agent plans the work, it names the tables that look like settings and asks for their export, with the query to
+  run; you import them on the page [Configuration tables](config-tables.md). A rule then says the number, the table, the row
+  and the day of the export, and rests on the lines of code and on the row. For a table nobody imported, the rule says
+  which table holds the number and leaves the number open. A script in the repository that once filled the table is no
+  source for the number of today.
+- **On SAP and Salesforce, the rules of the configuration too** (CIX-7, skill version 16). Most of such a product comes
+  with the platform, and what a team added is more often configured than coded. A validation rule, a flow's decision,
+  the values of a list and the texts of messages are read as rules, each with its lines as evidence, and each design
+  has a section **Standard, configured, code** that tells the three apart. Settings that a team made inside SAP are read
+  from an [export of the tables](../cloud/platform-exports.md#sap); without one they are in no file, and the run says so and asks for them.
+- **An overview of the links between the repositories** (RPO-5.2, skill version 15), for a run that reads several: see
+  [Many repositories](#many-repositories).
+- **Questions from old specs** (RUL-4, skill version 17). For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
-  in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
-  and says the feature document follows the code. A comment needs the document to exist: until you press **Create**,
-  the agent keeps the difference in the run's note and comments in a later answer, after "continue". It finds the
-  document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)), and
-  quotes a passage only when the document holds it: accept its sections first for a comment on a passage.
+  in), it proposes an open point about that rule, with the rule and its lines of code beside the old spec's words
+  ([a rule that looks wrong](open-points.md#a-rule-that-looks-wrong)): you keep the rule, have the code fixed, or say that
+  nobody knows yet. The feature document goes on saying what the code does. A later run does not ask about a rule again
+  while its code is as it was. A point needs the rule to be in the text: until you press **Create** and accept the
+  section, the agent keeps the difference in the run's note and proposes the point in a later answer, after "continue". It
+  finds the document you created by its title (`search_specs` names each document's id, [mcp.md](mcp.md#search_specs)).
+  What an old spec says against anything else stays a comment, and so does all of it while these points are turned off.
 
 An answer holds at most 30 proposals, so after about five features the agent saves its progress and asks you to say
 "continue". Each answer ends with what it saved and wrote, and what you do next.
@@ -184,12 +252,19 @@ a larger part by what it does, so a folder of many modules is several areas. A r
 `apps/platform-api` (#615) made one area of 190 files and seven broad features, and had not reached its report after
 six "continue"s.
 
+For a large product the agent also offers a long recovery run (RPO-7, [recovery-runs.md](recovery-runs.md)): one plan for the whole
+of it, a budget, and the work on area after area while nobody says "continue". The **Code coverage** panel has the same
+entry.
+
 - **What is covered already.** Before the scope, the agent reads the project's code coverage with `get_code_coverage`
   ([mcp.md](mcp.md#get_code_coverage)), the numbers of the **Code coverage** panel on the Design page: which folders
   the code links of the project's documents already cover. Those parts are shown under **Already covered**, with the
   documents that cover them, and the run neither analyses them again nor proposes documents for them. A later run so
   adds to what the earlier ones wrote. A product or steering section that already says what the code shows gets a
   suggestion only for what the new area adds.
+- **When the code has changed since**, no new run is needed for what is written already: **What changed?** on the
+  Features page finds the features that do something else now, and the agent reads only those differences
+  ([feature-rechecks.md](feature-rechecks.md)).
 - **What the search cannot read** (CIX-1, skill version 6). `get_code_coverage` also says which files it does not count,
   by type. The agent names the unknown types in the scope, under **Left out** ("This repository has 300 .xyz files that I
   cannot search. I can read them one by one."), reads those of the run's area one by one, and names them again in the
@@ -197,10 +272,11 @@ six "continue"s.
 - **The report.** When every feature of the run is written, the run waits at the step `report` for you to press
   **Create** on its proposals and accept the design documents' sections (their code links count from then on). Then
   "continue" has it read the coverage again and propose a knowledge note, **Reverse engineering report <date>,
-  <area>**, with four sections: **Documents** (what it created or suggested in), **Conflicts and questions** (each
+  <area>**, with five sections: **Documents** (what it created or suggested in), **Conflicts and questions** (each
   comment it left, linked to its thread), **Coverage** (per repository, the files covered of the files counted and by
-  how many documents, as the tool gave them, the same as the Code coverage panel, and the panel's address) and **Not
-  covered** (the folders by name, and the areas left for a later run). Press **Create** on it to add it to the
+  how many documents, as the tool gave them, the same as the Code coverage panel, and the panel's address), **Not
+  covered** (the folders by name, and the areas left for a later run) and **Kept in step with the code** (skill version 10:
+  for which repositories Detect code drift is on, and for which nothing compares the documents with the code yet). Press **Create** on it to add it to the
   project's knowledge, where the team sees it. The run is then `done`, with the note's name saved.
 - **Carrying on.** "Continue reverse engineering", in the same chat or a new one, carries a run on from the step it
   stopped at. `get_workflow_state` says where each document the run names is now: **created**, **proposed, not created
@@ -211,6 +287,64 @@ six "continue"s.
   under their names (`<name>` and `<name>-design`) also when the run did not save them (#615: a real model's later
   answers spent themselves searching the project for documents it had proposed and not saved). Once a run is `done`,
   "continue reverse engineering" starts the next run, on the next area.
+
+## Many repositories
+
+A product of twelve services lives in twelve repositories, and a project may have 200 (RPO-5). The agent keeps five of them
+open ([which five](../cloud/code-index.md#repositories-opened-on-demand)) and opens the others one after another
+(RPO-5.2, skill version 15).
+
+- **Areas by repository.** The scope lists the areas by repository: an area is one repository, or a part of one that is
+  too large for a run (more than about 100 files). A part of the product with its screen in one repository and its API in another is
+  an area in each, and one feature with paths in both. The platform refuses an area that names a repository and has a path in another. The
+  files of every repository are counted without opening it (`get_code_coverage`). A cooperative run takes one area, so
+  one repository or a part of it; an autonomous run takes them all.
+- **One after another.** The agent writes the features repository by repository, and opens each repository before it reads
+  it (`open_repository`; at most five are open at once, and the one used longest ago is closed for the next). One that cannot
+  be opened is named in the answer with the reason, and its features stay to be written.
+- **The links between them.** While it reads, the agent notes where the code of one repository calls another: an address
+  of an API, a topic or queue, an API description, a table or a file both use. It looks for the other end in the code of all of
+  them with `search_code_all`, open or not, and reads both ends. The links are saved with the run's progress, so that a later
+  answer goes on with them.
+- **One overview.** After the last feature it proposes the design document "Services overview" (scope Overview): a table of the
+  services, one line for each link with the two repositories, what goes between them ("POST /charges", "order.placed") and a
+  link to the line at each end, and a diagram. A call whose other end is in none of the repositories stands there too, with "the
+  other end was not found", and becomes a question. A later run adds its links to the same document as suggestions.
+
+The code graph (who calls what) works inside one repository; between repositories the links are what the agent read, with their
+evidence, for a person to check. While `specs.open_repository` is off the run covers the five open ones, and names the others
+as left out.
+
+A run over more code than a chat can carry on with "continue" is what RPO-7 is for.
+
+## Code in another language
+
+A field is called `KUNDNR`, a routine `BERECHNE-ZUSCHLAG`, or the comments are in Japanese. The documents say "customer
+number" and "surcharge", and still lead to the real names (LNG-4, skill version 23).
+
+- **The names first.** Before the feature tree, the agent looks at the names and the comments of the area. When they are in
+  another language than the project's documents, its answer has a table **Names in the code**: the name, its meaning and where
+  it was seen. A name that the project's [terms](terms.md) have already is taken from there.
+- **The list becomes terms.** Once you confirm the tree, the agent proposes the names as terms of the project, each with its
+  **Name in the code** and the word of the code's language as another word for it. They wait in **Project settings**, **Terms**,
+  until somebody presses **Agree**: nothing uses them before.
+- **The documents say the term.** A rule reads "An order below 50 euros has a surcharge of 4.90 euros." Its evidence
+  ([rule-evidence.md](rule-evidence.md)) shows the lines of the code as they are, and the document's **Terminology** says what
+  the code calls each term.
+- **What nothing explains is asked.** A column `SPKZ` without a comment is one question on the card of the tree, or one comment
+  in an autonomous run, and never a guess. Until somebody answers, the rules name it as it is: "When `SPKZ` is `J`, the order
+  has no surcharge."
+- **Searching.** With the terms agreed, a search of the agent for "customer number" looks for `KUNDNR` too
+  ([names through the terms](../cloud/code-index.md#names-through-the-terms)). Comments in Japanese, Chinese and Korean are
+  found by the words in them ([other languages](../cloud/code-index.md#code-in-other-languages)).
+- **Not here.** Nothing in the code is renamed. Terms have English, German or French words, so in a project with documents in
+  another language the names stand in the Terminology sections only.
+
+How well it works is measured on one small shop that the repository has three times: in English, with German names and
+comments, and with Japanese comments. The three have the same rules at the same lines, so one list measures a run on each: a
+run has to find at least 90 % of them (`smallShopRulesProblem`), and the nightly run asks it of a real model
+([below](#how-it-is-tested)). Before LNG-4 the search found 2 of the 13 rules of the German shop when it was asked in English;
+with the terms agreed it finds 10. Of the shop with Japanese comments it found 1 rule when it was asked in Japanese, and finds 12.
 
 ## Cost and limits
 
@@ -240,11 +374,60 @@ about 80 to 170 model requests, 6.5 to 15 million prompt tokens of which 97% wer
 rereads the conversation, so most of the prompt is cached; a model or provider without a prompt cache costs many
 times more.
 
+Evidence (version 11) makes the skill's text 8 % longer and adds an id and about 1.4 pieces of evidence to a rule, some
+70 tokens. Set against the runs above that is 3 to 10 % of the cost, for 40 to 100 rules: an estimate from the scripted
+runs, not measured with a real model yet. The nightly test prints the numbers of a run with it.
+
+## How alike two runs are
+
+The same agent on the same code does not write the same rules twice. `scripts/rule-runs.ts` measures by how much: it runs
+the nightly test with a real model several times over the same repository, pairs the rules of the runs, and counts those that
+every run has, those that only some have, and those where two runs say something else (RUL-6):
+
+```sh
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> bun scripts/rule-runs.ts run --runs 3 [--repository <folder>]
+bun scripts/rule-runs.ts compare <run.json> <run.json> <run.json>
+```
+
+It prints a table in Markdown for this place, and below it every rule that is not in all runs or not the same, to be read
+by hand. Without `--repository` it takes the test's own fixture projects. Three runs cost three times what one does ([above](#cost-and-limits)).
+
+**Not measured yet**: this needs a model key and the local stack with runner containers. Until then, count on it that a run
+misses rules, and use the two ways to find them: [**Second look**](second-look.md) for one feature, and the people who
+know the software ([rule-checks.md](rule-checks.md)).
+
+A rule that a person confirmed is not touched by any run: it is changed by a person, or by a suggestion that a person
+accepts.
+
 ## How it is tested
 
-- **The skill and its rubric**, with a scripted model in `bun test` on two fixture projects: `brownfield-demo` (the
-  `specs-demo` repository) and `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec")
+- **The skill and its rubric**, with a scripted model in `bun test` on three fixture projects: `brownfield-demo` (the
+  `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
+  `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). A fourth,
+  `brownfield-platforms` (`platforms-demo`), has a rule in a validation rule, one in a flow and one in Apex, and a run
+  that reads only the code loses two of them; `brownfield-rules` (`rules-demo`) has a decision table of 12 rows, of which a run
+  writes 12 rules with the lines of each row, and a run that sums it up is told; `brownfield-figures` (`figures-demo`) has a
+  monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three; `brownfield-exports`
+  (`exports-demo`) has the rules of a made-up company in exports of ServiceNow, Power Platform and SAP, and a run writes the three of
+  the update set with their ids and its day, takes no rule from a layout or a translation, and names nobody. Another, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three. `brownfield-laden`
+  (`laden-demo`) and `brownfield-shop-ja` (`shop-ja-demo`) are the shop with German names and with Japanese comments, and one
+  list of rules measures the runs on all three ([Code in another language](#code-in-another-language)). A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
+  without the graph does not find it, and the check says so. The
+  harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
+  through the platform's own `propose_document`, **Create** and accepting in `rule-evidence.integration.ts`
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).
+- **Over twelve repositories** (RPO-5.2, `apps/platform-api/test/skill-harness/services.test.ts`): a made-up shop of twelve
+  services, each in a repository of its own, with eleven calls and messages between them, one of which nobody answers. A
+  scripted autonomous run saves an area for each repository, opens the seven that are not kept open before it writes
+  about them, writes a feature and a design document for each, takes the other end of each call from the search over all
+  of them, and proposes one overview, whose links `serviceLinksProblem` compares with the lines of the code.
+- **A long recovery run over six areas** (RPO-7, `apps/platform-api/test/skill-harness/long-run.test.ts`): the shop in six
+  small areas, each an answer of its own with the prompt and the tools of [a long run](recovery-runs.md). A scripted model
+  proposes the features and designs of each; the second "Checkout" is refused and becomes "Card payment" under the first.
+  `reverseEngineeringLongRun` checks all areas together: names and titles once, parents that exist, links and evidence only
+  from the area's own files, a design for each feature, one card of at most 8 questions.
 - **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
   model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the
   cooperative run's three cards (chosen by keyboard), its scope diagram (axe, 320 px), the writing step the platform
@@ -252,7 +435,7 @@ times more.
   accepted, the workflow caps on the run's turns and not on a plain question, a Viewer refused, guided workflows
   turned off and on again for the organisation; the autonomous run on
   the shop with no card, a question as a comment, a turn stopped at its cost limit keeping the saved step, and
-  "continue" commenting on the checkout feature with the old spec and the code. One area at a time (BRN-2.2), on the
+  "continue" proposing an open point about the checkout feature's rule with the old spec's words. One area at a time (BRN-2.2), on the
   shop: the first run on the catalogue leaves the two other areas for a later run, and its report names them and
   their folders as not covered, with the numbers the Code coverage panel shows; a second run in a new chat shows the
   catalogue as covered and proposes nothing for it; stopped by the person during its features, "continue reverse
@@ -273,6 +456,11 @@ times more.
   `NEXGILE_E2E_MODEL_PRICES="<input>,<cached input>,<output>"` (USD per million tokens) sets the prices the cost is
   estimated at; without it, the provider's list price when the test was written. The arithmetic is unit tested
   (`apps/web/e2e/support/__tests__/run-numbers.test.ts`).
+
+  A line `[rul-1.3]` gives the share of rules that have evidence, and the share of the pieces that show their rule as
+  the judge model reads them. The attached `rule-evidence.md` has every rule with its lines and the judge's word, those
+  that do not show their rule first, to be read by hand (`specs/support/rule-evidence.ts`, unit tested beside the
+  arithmetic). The runs on a real repository below print and attach the same.
 - **On a real repository** (BRN-1's Definition of done), opt-in in the same file: `NEXGILE_E2E_REAL_REPOSITORY` names a
   folder of a Git checkout (a whole repository, or a part such as `apps/platform-api`). Its tracked text files (none
   over 512 KB) replace the files of the fixture project `brownfield-real`'s repository before the workspace clones it,
@@ -280,7 +468,8 @@ times more.
   `NEXGILE_E2E_REAL_ROUNDS` times (default 6), until the run saves `done`; its report note is created. The rubric's
   fixture criteria do not hold on another repository, so the test checks what holds on any
   (`reverseEngineeringOnRepository`: nothing decided, no card, a feature and a module design document for each feature
-  of the saved tree, every code link on the default branch, the report), has a judge mark criterion 10, and attaches
+  of the saved tree, every code link on the default branch, the report, evidence for each rule or the rule named as
+  without), has a judge mark criterion 10, and attaches
   `real-repository-report.md` (the checks, the numbers, the feature tree and the report note):
 
   ```sh
@@ -304,6 +493,16 @@ times more.
   code links, 81% of 1,343 files covered; about 30 minutes and 1.40 USD); the cooperative pair met every check (the
   Specs documents area, then the MCP endpoint: 6 features each, 188 code links, 340 then 484 files covered; about an
   hour and 3 USD, most of it in the per-feature answers).
+
+- **On code in another language** (LNG-4). `code-in-other-languages.test.ts` in the harness runs a scripted model on the small
+  shop in English, with German names and with Japanese comments, scores the three with one list of rules, and tells a run that
+  guesses, asks twice or writes the names of the code. With a real model, each of the three autonomously until its report,
+  about 14 rules each:
+
+  ```sh
+  NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> \
+    bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium -g "LNG-4"
+  ```
 
 ## Coming from Jira
 

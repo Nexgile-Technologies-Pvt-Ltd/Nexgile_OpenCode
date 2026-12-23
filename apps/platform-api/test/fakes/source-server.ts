@@ -11,9 +11,10 @@
  * - `{ kind: 'status', status: 429, retryAfter: 120 }`: that status with the body the product documents for it
  *   (401, 403, 404, 410, 429, 503 and any other); `retryAfter` is a number of seconds or a date;
  * - `{ kind: 'slow', ms }`: the usual answer, later;
- * - `{ kind: 'cut' }`: the connection ends without an answer, or after `afterBytes` bytes of the body.
+ * - `{ kind: 'cut' }`: the connection ends before the product gets the request, or after `afterBytes` bytes of the answer's
+ *   body; `afterBytes: 0`: the product did what was asked, and nothing of its answer arrives.
  *
- * `seen` never holds a credential: how a request signed in is `bearer`, `basic` or `none`.
+ * `seen` never holds a credential: how a request signed in is `bearer`, `basic`, `token` (Figma's own header) or `none`.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -56,15 +57,18 @@ export interface SeenRequest {
   host: string
   /** Path and query. */
   path: string
-  signIn: 'bearer' | 'basic' | 'none'
+  signIn: 'bearer' | 'basic' | 'token' | 'none'
   userAgent: string
+  /** The ids that a request of Git asks for. */
+  wants?: string[]
   /** 0: the connection was cut. */
   status: number
 }
 
 /** One product: which hosts it answers for, its answers, and its documented body for a status. */
 export interface SourceFake {
-  answersFor(host: string): boolean
+  /** Two products of one maker share a host: the path tells them apart. */
+  answersFor(host: string, path?: string): boolean
   handle(request: SourceRequest): SourceAnswer | Promise<SourceAnswer>
   /** The answer of an ordered failure: the documented error body, and what goes with it (the new address of a 410). */
   failure(status: number, request: SourceRequest): SourceAnswer
@@ -82,7 +86,8 @@ export interface SourceServer {
   forget(): void
   /** Orders a failure; the function it answers takes it back. */
   fail(match: FaultMatch, fault: SourceFault): () => void
-  clearFaults(): void
+  /** Takes back every failure, or those that were ordered for this path. */
+  clearFaults(path?: string): void
   /** Sends a request to the fake of the address's host, as `fake-network.ts` does; a redirect is not followed. */
   ask(address: string, init?: RequestInit): Promise<Response>
   stop(): Promise<void>
@@ -90,7 +95,7 @@ export interface SourceServer {
 
 const SEEN_KEPT = 20_000
 
-const signInOf = (header: string | undefined): SeenRequest['signIn'] => (/^bearer /i.test(header ?? '') ? 'bearer' : /^basic /i.test(header ?? '') ? 'basic' : 'none')
+const signInOf = ({ authorization = '', 'x-figma-token': token }: Record<string, string>): SeenRequest['signIn'] => (/^bearer /i.test(authorization) ? 'bearer' : /^basic /i.test(authorization) ? 'basic' : token ? 'token' : 'none')
 
 function matches(match: FaultMatch, request: SourceRequest): boolean {
   if (match.method && match.method.toUpperCase() !== request.method) return false
@@ -132,12 +137,13 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
     for (const [name, value] of Object.entries(incoming.headers)) headers[name] = Array.isArray(value) ? value.join(', ') : (value ?? '')
     const host = (headers['x-fake-host'] ?? headers.host ?? '').toLowerCase()
     const request: SourceRequest = { method: incoming.method ?? 'GET', host, url: new URL(incoming.url ?? '/', `https://${host || 'localhost'}`), headers, body: await bodyOf(incoming) }
-    const entry: SeenRequest = { at: now(), method: request.method, host, path: request.url.pathname + request.url.search, signIn: signInOf(headers.authorization), userAgent: headers['user-agent'] ?? '', status: 0 }
+    const entry: SeenRequest = { at: now(), method: request.method, host, path: request.url.pathname + request.url.search, signIn: signInOf(headers), userAgent: headers['user-agent'] ?? '', status: 0 }
+    if (request.url.pathname.endsWith('/git-upload-pack')) entry.wants = [...Buffer.from(request.body).toString('latin1').matchAll(/want ([0-9a-f]{40})/g)].map((m) => m[1]!)
     requests++
     seen.push(entry)
     if (seen.length > SEEN_KEPT) seen.splice(0, seen.length - SEEN_KEPT)
 
-    const fake = fakes.find((f) => f.answersFor(host)) ?? (fakes.length === 1 && !headers['x-fake-host'] ? fakes[0] : undefined)
+    const fake = fakes.find((f) => f.answersFor(host, request.url.pathname)) ?? (fakes.length === 1 && !headers['x-fake-host'] ? fakes[0] : undefined)
     const fault = faultFor(request)
     if (fault?.kind === 'cut' && fault.afterBytes === undefined) return void incoming.socket.destroy()
     if (fault?.kind === 'slow') await Bun.sleep(fault.ms)
@@ -159,6 +165,7 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
     const out: Record<string, string> = { connection: 'close', ...(json ? { 'content-type': 'application/json; charset=utf-8' } : {}), ...result.headers }
     if (result.status !== 204 && result.status !== 304) out['content-length'] = String(bytes.byteLength)
     if (fault?.kind === 'cut') {
+      if (fault.afterBytes === 0) return void incoming.socket.destroy()
       response.writeHead(result.status, out)
       response.write(bytes.subarray(0, fault.afterBytes), () => response.destroy())
       return
@@ -208,8 +215,8 @@ export async function serveSources(fakes: readonly SourceFake[], options: { port
         order.left = 0
       }
     },
-    clearFaults() {
-      faults.length = 0
+    clearFaults(path) {
+      for (let i = faults.length - 1; i >= 0; i--) if (path === undefined || faults[i]!.match.path === path) faults.splice(i, 1)
     },
     ask(address, init = {}) {
       const to = new URL(address)

@@ -43,19 +43,33 @@ export interface PolicyDraft {
   phases: Partial<Record<SpecPhase, RuleDraft>>
   blockOnOpenComments: boolean
   blockOnPendingSuggestions: boolean
+  /** REG-1.3: nobody approves while an open point concerns the spec. */
+  blockOnOpenPoints: boolean
+  /** REG-4: nor while the spec rests on an assumption nobody confirmed. */
+  blockOnAssumptions: boolean
+  /** TRC-2: sources that changed since somebody looked keep the phase from being approved. */
+  blockOnChangedSources: boolean
   /** RPL-2: the last approval waits for a rehearsal in which every check held (a spec that moves data only). */
   requireRehearsal: boolean
+  /** DSI-1: whoever approves the design gives a reason for each breaking change of an API contract. */
+  requireBreakingChangeReasons: boolean
+  /** IMP-1: nobody approves the design while an entry of the spec's impact report is open. */
+  requireImpactLookedAt: boolean
   allowSamePerson: boolean
   earlierApprovals: EarlierApprovals
   /** null: nobody is reminded; NaN while the field is empty. */
   remindAfterDays: number | null
 }
 
-/** Someone a policy can name and count. `role`: on the project (absent for an organisation's template). */
+/**
+ * Someone a policy can name and count. `role`: on the project (absent for an organisation's template); a guest (SGN-2)
+ * has none, and approves only the phases they were invited for.
+ */
 export interface PolicyCandidate {
   userId: string
   displayName: string | null
-  role?: ApproverRole
+  role?: ApproverRole | 'guest'
+  guest?: { domain: string; phases: readonly SpecPhase[] }
 }
 
 /** `phase`: a rule of one phase; null: the rule of every phase. */
@@ -79,7 +93,12 @@ export function draftOf(policy: ApprovalPolicy): PolicyDraft {
     phases: Object.fromEntries(Object.entries(policy.phases ?? {}).flatMap(([phase, rule]) => (rule ? [[phase, ruleDraft(rule)]] : []))),
     blockOnOpenComments: policy.blockOnOpenComments,
     blockOnPendingSuggestions: policy.blockOnPendingSuggestions,
+    blockOnOpenPoints: policy.blockOnOpenPoints ?? false,
+    blockOnAssumptions: policy.blockOnAssumptions ?? false,
+    blockOnChangedSources: policy.blockOnChangedSources ?? false,
     requireRehearsal: policy.requireRehearsal,
+    requireBreakingChangeReasons: policy.requireBreakingChangeReasons ?? false,
+    requireImpactLookedAt: policy.requireImpactLookedAt ?? false,
     allowSamePerson: policy.allowSamePerson ?? false,
     earlierApprovals: policy.earlierApprovals ?? 'again_if_changed',
     remindAfterDays: policy.remindAfterDays ?? null,
@@ -112,7 +131,13 @@ export function policyOfDraft(draft: PolicyDraft): ApprovalPolicy {
     ...ruleOf(draft.rule),
     blockOnOpenComments: draft.blockOnOpenComments,
     blockOnPendingSuggestions: draft.blockOnPendingSuggestions,
+    // said when it is off too: a template that says nothing of open points has them block
+    blockOnOpenPoints: draft.blockOnOpenPoints,
+    ...(draft.blockOnAssumptions ? { blockOnAssumptions: true } : {}),
     requireRehearsal: draft.requireRehearsal,
+    ...(draft.blockOnChangedSources ? { blockOnChangedSources: true } : {}),
+    ...(draft.requireBreakingChangeReasons ? { requireBreakingChangeReasons: true } : {}),
+    ...(draft.requireImpactLookedAt ? { requireImpactLookedAt: true } : {}),
     ...(Object.keys(phases).length > 0 ? { phases } : {}),
     ...(draft.allowSamePerson ? { allowSamePerson: true } : {}),
     ...(draft.earlierApprovals !== 'again_if_changed' ? { earlierApprovals: draft.earlierApprovals } : {}),
@@ -137,7 +162,12 @@ export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Pa
   }
   if (before.blockOnOpenComments !== after.blockOnOpenComments) out.blockOnOpenComments = after.blockOnOpenComments
   if (before.blockOnPendingSuggestions !== after.blockOnPendingSuggestions) out.blockOnPendingSuggestions = after.blockOnPendingSuggestions
+  if ((before.blockOnOpenPoints ?? false) !== (after.blockOnOpenPoints ?? false)) out.blockOnOpenPoints = after.blockOnOpenPoints ?? false
+  if ((before.blockOnAssumptions ?? false) !== (after.blockOnAssumptions ?? false)) out.blockOnAssumptions = after.blockOnAssumptions ?? false
+  if ((before.blockOnChangedSources ?? false) !== (after.blockOnChangedSources ?? false)) out.blockOnChangedSources = after.blockOnChangedSources ?? false
   if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
+  if ((before.requireBreakingChangeReasons ?? false) !== (after.requireBreakingChangeReasons ?? false)) out.requireBreakingChangeReasons = after.requireBreakingChangeReasons ?? false
+  if ((before.requireImpactLookedAt ?? false) !== (after.requireImpactLookedAt ?? false)) out.requireImpactLookedAt = after.requireImpactLookedAt ?? false
   if (!sameSteps(before.steps, after.steps)) out.steps = after.steps ?? null
   const phases = new Set([...Object.keys(before.phases ?? {}), ...Object.keys(after.phases ?? {})]) as Set<SpecPhase>
   if ([...phases].some((phase) => !sameRule(before.phases?.[phase], after.phases?.[phase]))) out.phases = after.phases ?? null
@@ -222,18 +252,24 @@ export interface ShortRule {
 /**
  * The steps nobody could complete with the people there are, for a sentence before the policy is saved. `candidates`
  * with a role are a project's people. Without one (an organisation's template) a role stands for any number of people.
+ * `phases`: the spec's, so that a guest counts for a rule only when they may approve every phase that goes by it (a
+ * list stands for every phase, as the server counts it).
  */
-export function shortOf(draft: PolicyDraft, candidates: readonly PolicyCandidate[]): ShortRule[] {
-  const byRole = candidates.some((c) => c.role !== undefined)
-  const known = new Set(candidates.map((c) => c.userId))
+export function shortOf(draft: PolicyDraft, everyone: readonly PolicyCandidate[], phases: readonly SpecPhase[] = []): ShortRule[] {
+  const byRole = everyone.some((c) => c.role !== undefined)
   const out: ShortRule[] = []
   for (const [scope, rule] of [[null, draft.rule], ...Object.entries(draft.phases)] as Array<[RuleScope, RuleDraft | undefined]>) {
     if (!rule || !ruleComplete(rule)) continue
+    const covered = scope !== null ? [scope] : rule.steps ? phases.filter((phase) => !draft.phases[phase]) : phases
+    const candidates = everyone.filter((c) => covered.every((phase) => c.guest?.phases.includes(phase) ?? true))
+    const known = new Set(candidates.map((c) => c.userId))
     const steps = stepsOfPhase(ruleOf(rule), 'any')
     const most = steps.reduce((sum, s) => sum + s.required, 0)
     const people = (step: ApprovalStepRule) => {
       const named = step.approvers.filter((id) => known.has(id))
-      if (byRole) return candidates.filter((c) => (c.role !== undefined && step.approverRoles.includes(c.role)) || named.includes(c.userId)).map((c) => c.userId)
+      // a guest Approver counts in a rule without steps, named or not; in a step they are named (as the server counts)
+      const inRole = (role: PolicyCandidate['role']) => (role === 'guest' ? !rule.steps : role !== undefined && step.approverRoles.includes(role))
+      if (byRole) return candidates.filter((c) => inRole(c.role) || named.includes(c.userId)).map((c) => c.userId)
       return step.approverRoles.length > 0 ? [...named, ...Array.from({ length: most }, (_, i) => `someone ${i}`)] : named
     }
     for (const s of shortSteps(steps, people, { allowSamePerson: draft.allowSamePerson })) out.push({ scope, step: s.name, people: s.people, required: s.required, shared: s.people >= s.required })

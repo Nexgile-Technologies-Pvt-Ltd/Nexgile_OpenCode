@@ -104,7 +104,7 @@ export interface DraftFile {
   percent: number
   /**
    * Why it is `refused` or `failed`: the platform's (`upload_rejected`, `secret_in_attachment`, `timeout`,
-   * `too_large`, `convert_error`) or the box's (`upload`, `disabled`, `quota`, `tooFast`, `chatGone`, `gone`).
+   * `too_large`, `convert_error`, `needs_password`, `rights_protected`) or the box's (`upload`, `disabled`, `quota`, `tooFast`, `chatGone`, `gone`).
    */
   reason: string | null
   /** DRD-1: what reading it left out, once it is `ready` (no text, little text); absent when there is nothing to say. */
@@ -300,6 +300,8 @@ interface DeltaData {
   seq: number
   offset: number
   text: string
+  /** RPO-5.1: what the answer read of the code, when that changed. */
+  codeRead?: AgentChatMessage['codeRead']
 }
 
 function parse(data: string): unknown {
@@ -324,7 +326,7 @@ function reasonCode(reason: string | null): string | null {
 function createRefusal(error: unknown): FileRefusal | null {
   const code = codeOf(error)
   if (code === 'payload_too_large' || statusOf(error) === 413) return 'tooLarge'
-  if (code === 'unsupported_media_type' || statusOf(error) === 415) return 'type'
+  if (code === 'unsupported_media_type' || statusOf(error) === 415) return detailString(error, 'reason') === 'cannot_read_here' ? 'cannotReadHere' : 'type'
   if (code === 'limit_reached') return 'tooMany'
   return null
 }
@@ -474,7 +476,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         connect(chatId)
         return
       }
-      replaceMessage({ ...m, text, seq: data.seq })
+      replaceMessage({ ...m, text, seq: data.seq, ...(data.codeRead && Array.isArray(data.codeRead.opened) ? { codeRead: data.codeRead } : {}) })
       return
     }
     if (e.event === 'done') {

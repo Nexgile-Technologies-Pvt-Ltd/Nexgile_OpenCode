@@ -1,10 +1,13 @@
 /**
- * The daily validation of GitLab and generic tokens (PLT-06 step 10).
+ * The daily validation of GitLab and generic tokens (PLT-06 step 10), and of what Azure DevOps connections sign in with
+ * (RPO-3.1), and of Bitbucket's tokens (RPO-4).
  *
  * - `git.token.validate` (every 24 hours) queues one `git.token.validate_one` per attached connection (dedupe key per
  *   connection and day) and sets the `git_connections{provider,state}` gauge.
  * - `git.token.validate_one` (payload `{ installation_id }`) validates the connection's token as on create (GitLab:
- *   the token self endpoint, user and target; generic: `info/refs` of each repository):
+ *   the token self endpoint, user and target; generic: `info/refs` of each repository; Azure DevOps: the sign-in, the
+ *   organisation, the access level and the repositories, `azure-devops/organisation.ts`;
+ *   Bitbucket: the repositories of the place, `bitbucket/cloud.ts`):
  *   - the host accepts it: `state = 'valid'`, `validated_at` now, the scopes, push right and expiry it reports;
  *   - the host refuses it (401 or 403, a missing scope, a revoked or personal token): `state = 'invalid'`;
  *   - `token_expires_at` has passed: `state = 'expired'` without calling the host;
@@ -18,7 +21,13 @@ import type { OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Gauge, MetricsRegistry } from '../../observability/metrics.ts'
 import { SafeFetchError } from '../../http/safe-fetch.ts'
-import { probeAll, rulesOf, type GitTokenDeps, type TokenProvider } from './connections.ts'
+import { PATIENCE_JOB_MS } from './azure-devops/api.ts'
+import { azureApi, azureProblem } from './azure-devops/connection.ts'
+import { checkCredential, credentialOfStored } from './azure-devops/entra.ts'
+import { inspectOrganisation } from './azure-devops/organisation.ts'
+import { bitbucketApi, bitbucketProblem, inspectPlace } from './bitbucket/connection.ts'
+import { placeOfConnection } from './bitbucket/place.ts'
+import { isTokenProvider, isTurnedOff, probeAll, rulesOf, TOKEN_PROVIDERS, type GitTokenDeps, type TokenProvider } from './connections.ts'
 import { allAttachedInstallations, getInstallation } from './github/store.ts'
 import { ConnectionInputError, HostUnavailableError, validateGitLabToken } from './gitlab.ts'
 import { credentialOf, recordValidation, tokenOf, type CredentialState } from './token-store.ts'
@@ -35,7 +44,7 @@ const gauges = new WeakMap<MetricsRegistry, Gauge>()
 function connectionsGauge(registry: MetricsRegistry): Gauge {
   let g = gauges.get(registry)
   if (!g) {
-    g = registry.gauge('git_connections', 'GitLab and generic connections, by provider and credential state (set by the daily git.token.validate).', ['provider', 'state'])
+    g = registry.gauge('git_connections', 'GitLab, generic, Azure DevOps and Bitbucket connections, by provider and credential state (set by the daily git.token.validate).', ['provider', 'state'])
     gauges.set(registry, g)
   }
   return g
@@ -55,7 +64,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
     orgId,
     async (tx) => {
       const installation = await getInstallation(tx, installationId)
-      if (!installation || installation.removedAt || (installation.provider !== 'gitlab' && installation.provider !== 'generic')) return null
+      if (!installation || installation.removedAt || !isTokenProvider(installation.provider)) return null
       const credential = await credentialOf(tx, installationId)
       if (!credential) return null
       const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
@@ -65,6 +74,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
   )
   if (!read || !read.token) return null
   const provider = read.installation.provider as TokenProvider
+  if (isTurnedOff(deps, orgId, provider)) return null
   const { credential } = read
   const now = new Date(deps.now())
 
@@ -76,12 +86,27 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
       if (provider === 'gitlab') {
         const info = await validateGitLabToken(credential.baseUrl, read.token, rulesOf(deps))
         verdict = { state: 'valid', result: 'valid', lastError: null, scopes: info.scopes, canPush: info.canPush, tokenExpiresAt: info.expiresAt }
+      } else if (provider === 'azure_devops') {
+        const signIn = credentialOfStored(credential, read.token)
+        checkCredential(signIn, now.getTime())
+        const info = await inspectOrganisation(azureApi(deps, rulesOf(deps), credential.baseUrl, signIn, PATIENCE_JOB_MS), signIn)
+        verdict = { state: 'valid', result: 'valid', lastError: null, canPush: info.canPush }
+      } else if (provider === 'bitbucket') {
+        const at = { baseUrl: credential.baseUrl, host: credential.host }
+        const info = await inspectPlace(bitbucketApi(deps, rulesOf(deps), at, read.token, 'job'), placeOfConnection({ ...at, ...read.installation }))
+        verdict = { state: 'valid', result: 'valid', lastError: null, scopes: info.scopes, canPush: info.canPush }
       } else {
         const probes = read.cloneUrls.length > 0 ? await probeAll(read.cloneUrls, { baseUrl: credential.baseUrl, host: credential.host }, { username: credential.username, token: read.token }, rulesOf(deps)) : []
         verdict = { state: 'valid', result: 'valid', lastError: null, ...(probes.length > 0 ? { canPush: probes.every((p) => p.probe.canPush) } : {}) }
       }
     } catch (err) {
-      if (err instanceof ConnectionInputError && err.path === 'token') {
+      const problem = provider === 'azure_devops' ? azureProblem(err) : provider === 'bitbucket' ? bitbucketProblem(err) : null
+      if (problem?.refused) {
+        const expired = problem.error.reason === 'credential_expired'
+        verdict = { state: expired ? 'expired' : 'invalid', result: expired ? 'expired' : 'invalid', lastError: problem.error.message, reason: problem.error.reason }
+      } else if (problem) {
+        verdict = { state: credential.state, result: 'unreachable', lastError: problem.error.message, reason: problem.error.reason }
+      } else if (err instanceof ConnectionInputError && err.path === 'token') {
         verdict = { state: 'invalid', result: 'invalid', lastError: err.message, reason: err.reason }
       } else if (err instanceof ConnectionInputError || err instanceof HostUnavailableError || err instanceof SafeFetchError) {
         // the host could not say: the state stays
@@ -110,7 +135,9 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
           ...(verdict.tokenExpiresAt !== undefined ? { tokenExpiresAt: verdict.tokenExpiresAt } : {}),
         })
       }
-      const recipients = became || (verdict.state === 'valid' && verdict.tokenExpiresAt) ? await ownersAndAdmins(tx) : []
+      // a host that does not say when the credential ends (Azure DevOps, Bitbucket): the day that was given, or the certificate's
+      const expiresAt = verdict.state === 'valid' ? (verdict.tokenExpiresAt === undefined ? credential.tokenExpiresAt : verdict.tokenExpiresAt) : null
+      const recipients = became || expiresAt ? await ownersAndAdmins(tx) : []
       if (became) {
         await deps.auditSink.record(
           {
@@ -133,7 +160,6 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
           })
         }
       }
-      const expiresAt = verdict.state === 'valid' ? (verdict.tokenExpiresAt === undefined ? credential.tokenExpiresAt : verdict.tokenExpiresAt) : null
       if (expiresAt && recipients.length > 0 && deps.notifier) {
         const daysLeft = (expiresAt.getTime() - now.getTime()) / DAY_MS
         // the latest threshold reached: 3 once there are 3 days or fewer left, else 14
@@ -194,13 +220,13 @@ export function registerTokenValidateJobs(registry: JobRegistry, deps: () => Git
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const day = dayOf(ctx.now())
-        const all = await allAttachedInstallations(ctx.db, ['gitlab', 'generic'])
+        const all = await allAttachedInstallations(ctx.db, TOKEN_PROVIDERS)
         for (const { orgId, id } of all) {
           await ctx.queue.enqueue({ kind: TOKEN_VALIDATE_ONE_JOB, orgId, payload: { installation_id: id }, dedupeKey: `${TOKEN_VALIDATE_ONE_JOB}:${id}:${day}` })
         }
         if (metrics) {
           const gauge = connectionsGauge(metrics)
-          for (const provider of ['gitlab', 'generic']) for (const state of ['valid', 'invalid', 'expired']) gauge.set(0, { provider, state })
+          for (const provider of TOKEN_PROVIDERS) for (const state of ['valid', 'invalid', 'expired']) gauge.set(0, { provider, state })
           for (const r of await countConnections({ ...deps(), db: ctx.db })) gauge.set(r.n, { provider: r.provider, state: r.state })
         }
         ctx.log.info('Git tokens queued for validation', { event: 'git_tokens_validate_queued', connections: all.length })

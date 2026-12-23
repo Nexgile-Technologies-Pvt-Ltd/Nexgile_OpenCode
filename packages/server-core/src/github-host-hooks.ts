@@ -5,11 +5,13 @@
  * the App's bot login for threads.
  * RUN-19: its own Git host for threads (GitLab's merge requests next to GitHub's pull requests), with what it is built
  * from (`ThreadGitHub`, its errors and its command runner), and the chat chip's GitLab hosts and merge request reader.
+ * RPO-11: what fills in the submodules of a new worktree.
  * The desktop calls none of them: it keeps using the person's `gh` login.
  */
 export { setPlatformGitHubToken, type PlatformGitHubTokenSource } from './services/pr-watch/token-chain'
 export { listedRepoKey, setGitHubRepoLister, type GitHubRepoLister } from './services/coding-repos/github'
 export { NOT_CONNECTED_MESSAGE } from './services/coding-repos/worktree'
+export { setWorktreeSubmodules, type WorktreeSubmodules } from './services/coding-repos/worktree-submodules'
 export { setGitHubApiBase, graphqlEndpoint, type GitHubApiBase } from './services/pr-watch/remote-url'
 export { setGitHubViewerLogin } from './threads/github'
 export { setThreadGitHost, type ThreadGitHost } from './threads/git-host'

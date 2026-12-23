@@ -197,13 +197,19 @@ export interface WorkItemSource {
   labels: readonly string[]
 }
 
-/** A work item's one chunk. */
 /** A test case (TST-1): one chunk of its key and title; nothing else of it is searched. */
 export function testCaseChunk(c: { key: string; title: string }): SearchChunk {
   const text = cleanSearchText(`${c.key} ${c.title}`.trim()).slice(0, SEARCH_RECORD_CHARS)
   return chunk(0, null, { key: c.key }, text)
 }
 
+/** An open point (REG-1): its key, title, note, what an assumption says (REG-4), who relies on what looks wrong (IMP-7) and the decision; never what a side says, which not everyone may read. */
+export function openPointChunk(p: { key: string; title: string; note: string | null; decision: string | null; reason: string | null; assumed?: string | null; howToCheck?: string | null; ifWrong?: string | null; reliedOnBy?: string | null }): SearchChunk {
+  const text = cleanSearchText([`${p.key} ${p.title}`, p.assumed, p.note, p.reliedOnBy, p.decision, p.reason, p.howToCheck, p.ifWrong].map((t) => t?.trim()).filter(Boolean).join('\n\n')).slice(0, SEARCH_RECORD_CHARS)
+  return chunk(0, null, { key: p.key }, text)
+}
+
+/** A work item's one chunk. */
 export function workItemChunk(item: WorkItemSource): SearchChunk {
   const parts = [`${item.key} ${item.title}`, item.purpose, item.acceptance.map((line) => `- ${line}`).join('\n'), item.outOfScope, item.labels.join(', ')]
   const text = cleanSearchText(parts.map((p) => p.trim()).filter(Boolean).join('\n\n')).slice(0, SEARCH_RECORD_CHARS)

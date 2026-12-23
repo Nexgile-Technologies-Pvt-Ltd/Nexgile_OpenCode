@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import type { CodeGraphTool, GraphManifest } from '@nexgile/code-graph'
 import { isSecretsExempt, isSensitiveFile } from '@nexgile/shared/agent/sensitive-files'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
-import { getAgentIgnoreChecker, type AgentIgnoreChecker } from '@nexgile/shared/ignore'
+import { getAgentIgnoreChecker, type AgentIgnoreChecker, type AgentReadScope } from '@nexgile/shared/ignore'
 import type { CodeGraphFailure, CodeGraphProgress, CodeGraphReply, CodeGraphRoot, CodeGraphs } from './code-graphs.ts'
 import { withoutHiddenFiles } from './hidden-files.ts'
 
@@ -29,6 +29,8 @@ export interface CodeGraphQuestion {
   folder: string | undefined
   /** The workspace's folder, for its ignore rules. */
   workspaceRootPath: string
+  /** RPO-7.2: all that the chat may read; absent for every other chat. */
+  only?: AgentReadScope
 }
 
 const INSTEAD = 'Use the search and read tools for this.'
@@ -91,10 +93,10 @@ function ago(ms: number): string {
 }
 
 /** One line that says what the answer is an answer about. */
-function footer(manifest: GraphManifest, updating: boolean, folder: string, view: string, left: number, now: number): string {
+function footer(manifest: GraphManifest, updating: boolean, { folder, only }: Pick<CodeGraphQuestion, 'only'> & { folder: string }, view: string, left: number, now: number): string {
   const parts = [`Code graph of ${manifest.files.toLocaleString('en-US')} files, ${manifest.commit ? `commit ${manifest.commit.slice(0, 12)}` : `compared with the folder ${ago(now - manifest.checkedAt)}`}${updating ? '; a newer one is being built' : ''}. Code written since is not in it: find that with search.`]
   if (resolve(folder) !== resolve(view)) parts.push(`Paths are relative to ${view}.`)
-  if (left > 0) parts.push(`${left} ${left === 1 ? 'file' : 'files'} left out: ignored for the agent, or may hold secrets.`)
+  if (left > 0) parts.push(`${left} ${left === 1 ? 'file' : 'files'} left out: ${only ? 'outside the places this work may read, ' : ''}ignored for the agent, or may hold secrets.`)
   return parts.join(' ')
 }
 
@@ -104,8 +106,8 @@ function footer(manifest: GraphManifest, updating: boolean, folder: string, view
  */
 const hiddenLists = new WeakMap<AgentIgnoreChecker, Map<string, readonly string[]>>()
 
-function hiddenFiles(files: readonly string[], database: string, view: string, question: CodeGraphQuestion): readonly string[] {
-  const checkerOf = (workingDirectory: string | undefined) => getAgentIgnoreChecker({ workspaceRootPath: question.workspaceRootPath, workingDirectory })
+export function hiddenFiles(files: readonly string[], database: string, view: string, question: Pick<CodeGraphQuestion, 'folder' | 'workspaceRootPath' | 'only'>): readonly string[] {
+  const checkerOf = (workingDirectory: string | undefined) => getAgentIgnoreChecker({ workspaceRootPath: question.workspaceRootPath, workingDirectory, only: question.only })
   const hidden = hiddenBy(checkerOf(question.folder), files, database, view)
   if (isPathInside(view, question.folder ?? view)) return hidden
   return [...new Set([...hidden, ...hiddenBy(checkerOf(view), files, database, view)])]
@@ -141,7 +143,7 @@ export async function answerCodeGraph(access: CodeGraphAccess, question: CodeGra
     const files = await access.graphs.files(place.root, place.view, reply.manifest)
     if (!files) continue
     const { text: shown, left } = withoutHiddenFiles(reply.text, hiddenFiles(files, reply.manifest.file, place.view, question))
-    return `${shown.trimEnd()}\n\n${footer(reply.manifest, reply.updating, question.folder, place.view, left, now)}`
+    return `${shown.trimEnd()}\n\n${footer(reply.manifest, reply.updating, { folder: question.folder, only: question.only }, place.view, left, now)}`
   }
   return `The code graph did not answer. ${INSTEAD}`
 }

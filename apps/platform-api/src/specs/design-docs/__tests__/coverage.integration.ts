@@ -423,10 +423,11 @@ describe('get_code_coverage', () => {
     ] as const) {
       const out = await callTool(who, { project })
       expect(out.isError).toBeUndefined()
-      const { project: named, url, ...rest } = out.structuredContent as { project: { key: string }; url: string } & CodeCoverage
+      const { project: named, url, ...rest } = out.structuredContent as { project: { key: string }; url: string; newCode: unknown } & CodeCoverage
       expect(named.key).toBe(m.key)
       expect(url).toEndWith(`/o/${c.orgA.slug}/specs/${m.key}/design`)
-      expect(rest).toEqual(route)
+      // RPO-8: and the list of new code, which the Design page reads from a route of its own
+      expect(rest).toEqual({ ...route, newCode: { folders: [], more: 0 } })
       const text = out.content[0]!.text
       expect(text).toContain(`- ${ALPHA} (main at ${route.repositories[0]!.commitSha!.slice(0, 7)}): 4 of 7 files covered (57%) by 2 documents.`)
       expect(text).toContain('Not covered: `src/catalog`.')
@@ -436,8 +437,9 @@ describe('get_code_coverage', () => {
       expect(text).toContain('2 `.xyz` (unknown type)')
       expect(text).toContain('Many files of this repository are of a type the code index does not read')
       expect(text).toContain('In all: 5 of 12 files covered by 3 documents.')
-      // BRN-2.2: the page's address, as the structured answer gives it, ends the text (a run's report quotes it)
-      expect(text.split('\n').at(-1)).toBe(`The Code coverage page (on the project's Design page): ${url}`)
+      // BRN-2.2: the page's address, as the structured answer gives it, ends the coverage (a run's report quotes it); RPO-8's list comes after it
+      expect(text.split('\n').at(-2)).toBe(`The Code coverage page (on the project's Design page): ${url}`)
+      expect(text.split('\n').at(-1)).toBe('New code without a document: none.')
     }
   })
 
@@ -641,7 +643,7 @@ describe('propose_document: the links of a design off the default branch (the ep
     expect(await w.t.admin`select 1 from spec_suggestions where document_id = ${id}`).toHaveLength(0)
     const taken = await suggest('replace', 'The greeting is old.', `The greeting is in #[[file:${BETA}//src/greet.ts]].`)
     const kept = await suggest('insert', 'Gone:', ' (before #[[file:octo-org/gone//b.ts]])')
-    // both names pass; this world has no co-editing service, which is what writes a suggestion
-    for (const out of [taken, kept]) expect(out.content[0]!.text).toBe('unavailable: Live documents cannot be changed from this process.')
+    // both names pass; this world has no co-editing service, which is what writes a suggestion (or one another file of the run shut down)
+    for (const out of [taken, kept]) expect(out.content[0]!.text).toMatch(/^unavailable: (Live documents cannot be changed from this process|The co-editing service is shutting down)\.$/)
   })
 })

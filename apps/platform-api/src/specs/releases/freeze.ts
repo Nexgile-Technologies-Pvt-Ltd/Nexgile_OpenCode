@@ -2,8 +2,9 @@
  * Freezing a release (SCP-4 steps 2 to 4 and 7): one transaction that names, for every document in the scope, the
  * version it holds, and writes the states beside the text, all as they are in one moment.
  *
- * 0. The project's row is held (`for key share`): whoever makes a spec or a document of the project locks it first, so
- *    a new one waits until the freeze is through, or the freeze waits for it.
+ * 0. The project's row is held (`for key share`), and nobody adds to it (`waitForFreeze`): whoever makes a spec or a
+ *    document of the project asks for the same lock first, so a new one waits until the freeze is through, or the freeze
+ *    waits for it.
  * 1. The documents of the scope are locked in the order of their ids (`for no key update`, the lock a group commit of
  *    typed text takes): from then on nobody stores a change of them until the freeze is through. People keep typing;
  *    what they typed since goes to the database, and so to the live document, right after.
@@ -18,6 +19,7 @@
  *    the open points. A statement sees
  *    one state of the database, the documents cannot change under it, and its time is `frozen_at`. When a document
  *    joined the scope between the last round and this statement, it writes nothing and step 1 starts again.
+ *    Of the whole project, the controls of its regulations with what proves them follow (SCP-7, `controls/frozen.ts`).
  * 5. The project's policy is asked with the numbers of that statement (409 `release_blocked`), and the release becomes
  *    `frozen`.
  *
@@ -32,9 +34,12 @@ import type { Logger } from '../../observability/logger.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { afterEveryVersion, writeDocumentVersion, type DocumentVersionKind } from '../collab/versions.ts'
+import { dayOf } from '../controls/chain.ts'
+import { recordControls } from '../controls/frozen.ts'
+import { decisionEntries } from '../scope/decisions.ts'
 import { activeSourcesOf } from '../source-rows.ts'
 import { rootsOf } from '../repo-sync/archive.ts'
-import type { SpecsChangeActor } from '../store.ts'
+import { waitForFreeze, type SpecsChangeActor } from '../store.ts'
 import { phasesOf, readReleasePolicy, refuseBlocked, requireKnownScope, scopeTables, type WarningCounts } from './scope.ts'
 import { createRelease, lockReleases, readRelease, requirePlanned, requireRoom, type ReleaseRow, type ReleasesEnv } from './store.ts'
 
@@ -43,6 +48,8 @@ export interface FreezeEnv extends ReleasesEnv {
   logger: Logger
   /** SPECS_MAX_DOCUMENT_BYTES. */
   maxDocumentBytes: number
+  /** SCP-7: the controls of a regulation are on (`specs.controls`), so a release of the whole project holds them. */
+  controlsOn?: (orgId: string, userId: string | null) => boolean
   onVersionWritten?: (kind: DocumentVersionKind) => void
   /** Tests: called inside the transaction, before each round and before the last statement. */
   onStep?: (step: 'round' | 'record' | 'end') => Promise<void>
@@ -79,7 +86,7 @@ const latestTable = (tx: OrgTx) => tx.fragment`,
       ) stored
     )`
 
-interface Written {
+export interface Written {
   versions: string[]
   materialized: DocumentMaterialized[]
   kinds: DocumentVersionKind[]
@@ -200,6 +207,7 @@ async function record(tx: OrgTx, release: ReleaseRow, written: readonly string[]
       select t.id as ord, jsonb_strip_nulls(jsonb_build_object('id', t.id, 'kind', 'comment', 'documentId', t.document_id, 'specId', d.spec_id, 'openedAt', t.created_at)) as entry
       from spec_comment_threads t join scope_documents d on d.id = t.document_id where t.org_id = ${tx.orgId} and t.status = 'open'
     ),
+    decided as (select ord, entry from (${decisionEntries(tx, tx.fragment`select id from scope_documents`)}) e where said),
     recorded as (
       insert into spec_release_records (org_id, release_id, section, part, entries)
       ${part('workItems', tx.fragment`select entry, row_number() over (order by ord) as n from items`)}
@@ -207,6 +215,7 @@ async function record(tx: OrgTx, release: ReleaseRow, written: readonly string[]
       union all ${part('featureLinks', tx.fragment`select entry, row_number() over (order by ord) as n from links`)}
       union all ${part('sources', tx.fragment`select entry, row_number() over (order by ord) as n from sources`)}
       union all ${part('openPoints', tx.fragment`select entry, row_number() over (order by ord) as n from points`)}
+      union all ${part('requirementScope', tx.fragment`select entry, row_number() over (order by ord) as n from decided`)}
       returning 1 as one
     )
     select statement_timestamp() as at,
@@ -239,8 +248,9 @@ function specEntry(s: NonNullable<Recorded['specs']>[number]) {
 }
 
 /** Freezes a planned release whose row this transaction holds. Throws what stops it; the caller's transaction rolls back. */
-async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeActor, release: ReleaseRow, written: Written): Promise<ReleaseRow> {
+export async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeActor, release: ReleaseRow, written: Written): Promise<ReleaseRow> {
   const started = performance.now()
+  await waitForFreeze(tx, release.projectId, 'all')
   const project = await tx.named('specs.releases.freeze.project')`select 1 from spec_projects where org_id = ${tx.orgId} and id = ${release.projectId} and archived_at is null for key share`
   if (project.length === 0) throw new ApiError('not_found')
   await requireKnownScope(tx, release.projectId, release.scope)
@@ -267,6 +277,8 @@ async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeActor, re
       insert into spec_release_records (org_id, release_id, section, part, entries)
       values (${tx.orgId}, ${release.id}, 'specs', ${part}, (${{ v: specs.slice(part * RECORD_PART, (part + 1) * RECORD_PART) }}::jsonb) -> 'v')`
   }
+  // read right after the one statement, so that something recorded in between may be in them; the documents are locked
+  if (release.scope.type === 'project' && env.controlsOn?.(tx.orgId, actor.userId)) await recordControls(tx, release, dayOf(new Date(env.now())))
   const counts: ReleaseCounts = { documents: out.documents, specs: specs.length, features: out.features, approvals: out.approvals, workItems: out.workItems, testCases: out.testCases, ...warnings }
   const roots = await rootsOf(tx, release.projectId)
   await tx.named('specs.releases.freeze.done')`
@@ -288,10 +300,11 @@ async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeActor, re
 
 const RETRIED = new Set(['40P01', '40001'])
 
-async function inFreezeTransaction(env: FreezeEnv, actor: SpecsChangeActor, orgId: string, run: (tx: OrgTx, written: Written) => Promise<ReleaseRow>): Promise<ReleaseRow> {
+/** Runs a transaction that freezes one release or several (SGN-4.2), again after a deadlock; what it wrote is passed on once it is through. */
+export async function inFreezeTransaction<T>(env: FreezeEnv, actor: SpecsChangeActor, orgId: string, run: (tx: OrgTx, written: Written) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     const written: Written = { versions: [], materialized: [], kinds: [] }
-    let row: ReleaseRow
+    let row: T
     try {
       row = await env.db.withOrg(orgId, (tx) => run(tx, written), { userId: actor.userId, name: 'specs.releases.freeze' })
     } catch (err) {

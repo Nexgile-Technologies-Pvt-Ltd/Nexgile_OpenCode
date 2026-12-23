@@ -2,7 +2,8 @@
  * A Git host in memory for the repo-sync unit tests (SPC-13 step 12): one repository with blobs, flat trees, commits,
  * branches and pull requests, counters of what was called, and faults to throw once.
  */
-import type { GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
+import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, RepoRef } from '../git-host.ts'
 import { gitBlobSha } from '../git-host.ts'
 
 interface Commit {
@@ -32,9 +33,15 @@ export class InMemoryGitHostClient implements GitHostClient {
   readonly trees = new Map<string, Map<string, GitTreeEntry>>()
   readonly commits = new Map<string, Commit>()
   readonly branches = new Map<string, string>()
+  /** RPO-10: tag → commit. */
+  readonly tags = new Map<string, string>()
   readonly pulls: MemoryPullRequest[] = []
   /** Calls per operation. */
   readonly calls = new Map<Op, number>()
+  /** RUL-1: what `readFileAt` read, `<commit>:<path>`, in order. */
+  readonly fileReads: string[] = []
+  /** RUL-1: each `readFileAt` answers after this many milliseconds. */
+  fileReadDelayMs = 0
   /** Blob shas read. */
   readonly blobReads: string[] = []
   private faults: Array<{ op: Op; error: Error }> = []
@@ -65,17 +72,18 @@ export class InMemoryGitHostClient implements GitHostClient {
     return this.calls.get(op) ?? 0
   }
 
-  private putTree(base: Map<string, GitTreeEntry>, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string }>): string {
+  private putTree(base: Map<string, GitTreeEntry>, files: Record<string, null | string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string; sha?: string }>): string {
     const tree = new Map(base)
     for (const [path, f] of Object.entries(files)) {
-      if (typeof f === 'string' || f instanceof Uint8Array) {
+      if (f === null) tree.delete(path)
+      else if (typeof f === 'string' || f instanceof Uint8Array) {
         const bytes = typeof f === 'string' ? new TextEncoder().encode(f) : f
         const sha = gitBlobSha(bytes)
         this.blobs.set(sha, bytes)
         tree.set(path, { path, mode: '100644', type: 'blob', sha, size: bytes.byteLength })
       } else {
         const bytes = new TextEncoder().encode(f.content ?? '')
-        const sha = f.type === 'blob' ? gitBlobSha(bytes) : hex(`${f.type}:${path}`)
+        const sha = f.type === 'blob' ? gitBlobSha(bytes) : (f.sha ?? hex(`${f.type}:${path}`))
         if (f.type === 'blob') this.blobs.set(sha, bytes)
         tree.set(path, { path, mode: f.mode, type: f.type, sha, ...(f.type === 'blob' ? { size: bytes.byteLength } : {}) })
       }
@@ -91,8 +99,8 @@ export class InMemoryGitHostClient implements GitHostClient {
     return sha
   }
 
-  /** A person's push to `branch` (outside the export): a commit on its head changing `files`. */
-  push(branch: string, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string }>, message = 'a push'): string {
+  /** A person's push to `branch` (outside the export): a commit on its head changing `files` (null deletes one). */
+  push(branch: string, files: Record<string, null | string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string; sha?: string }>, message = 'a push'): string {
     const head = this.branches.get(branch)
     const base = head ? this.trees.get(this.commits.get(head)!.treeSha)! : new Map<string, GitTreeEntry>()
     const sha = this.putCommit(this.putTree(base, files), head ? [head] : [], message)
@@ -100,11 +108,11 @@ export class InMemoryGitHostClient implements GitHostClient {
     return sha
   }
 
-  /** The text of `path` on `branch`, or undefined. */
+  /** The text of `path` on `branch` (a byte order mark stays), or undefined. */
   fileAt(branch: string, path: string): string | undefined {
     const head = this.branches.get(branch)
     const entry = head ? this.trees.get(this.commits.get(head)!.treeSha)!.get(path) : undefined
-    return entry ? new TextDecoder().decode(this.blobs.get(entry.sha)!) : undefined
+    return entry ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(this.blobs.get(entry.sha)!) : undefined
   }
 
   /** Every path of the branch's tree. */
@@ -136,6 +144,13 @@ export class InMemoryGitHostClient implements GitHostClient {
     return c ? { commitSha: c.sha, treeSha: c.treeSha } : null
   }
 
+  async getReleaseCommit(_repo: RepoRef, { type, name }: CodeReleaseRef) {
+    this.enter('getReleaseCommit')
+    const sha = type === 'branch' ? this.branches.get(name) : type === 'tag' ? this.tags.get(name) : [...this.commits.keys()].find((k) => k.startsWith(name))
+    const c = sha ? this.commits.get(sha) : undefined
+    return c ? { commitSha: c.sha, treeSha: c.treeSha } : null
+  }
+
   async readTree(_repo: RepoRef, treeSha: string): Promise<GitTreeEntry[]> {
     this.enter('readTree')
     const tree = this.trees.get(treeSha)
@@ -158,6 +173,17 @@ export class InMemoryGitHostClient implements GitHostClient {
     const b = this.blobs.get(sha)
     if (!b) throw new Error(`no blob ${sha}`)
     return b
+  }
+
+  async readFileAt(_repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null> {
+    this.fileReads.push(`${commitSha}:${path}`)
+    if (this.fileReadDelayMs > 0) await Bun.sleep(this.fileReadDelayMs)
+    this.enter('readFileAt')
+    const commit = this.commits.get(commitSha)
+    const entry = commit ? this.trees.get(commit.treeSha)!.get(path) : undefined
+    if (!entry || entry.type !== 'blob' || entry.mode === '120000') return null
+    const bytes = this.blobs.get(entry.sha)!
+    return { sha: entry.sha, bytes: bytes.byteLength > maxBytes ? null : bytes }
   }
 
   async createCommit(_repo: RepoRef, c: { parentSha: string; baseTreeSha: string; files: GitFileChange[]; message: string }) {

@@ -30,26 +30,62 @@
  * while `specs.feedback_agent` is off; feedback-writes.ts).
  * GRN-7: in a Plan first turn (its token reads only), a write tool the chat's client would have with `specs:write`
  * answers `insufficient_scope` with why, rather than `forbidden`.
+ * DBR-2 added the read tool `read_config_tables` (configuration tables and their rows, and which tables look like such), for every client;
+ * DSI-5 added the read tool `read_frames` (what the frames in Figma beside a document's places show), for every client;
  * UX-3 added the read tool `read_wireframe` (the page of a wireframe or HTML prototype of a document), for every client;
  * a call answers `feature_disabled` while `specs.agent_wireframes` is off.
+ * DSI-1 added the turn's `propose_contract` (chat-only, and not listed while `specs.contracts` is off).
  * DSI-4 added the read tool `list_terms` (the project's word for each thing), for every client, and the turn's
  * `propose_terms` (chat-only); neither is listed while `specs.terms` is off.
+ * SCP-5 added the read tool `list_quality_questions` (which numbers a system needs), for every client, and the turn's
+ * `suggest_quality_targets` (chat-only); neither is listed while `specs.quality_targets` is off.
+ * IMP-8 added the read tool `list_measurements` (what was measured of the system that runs today), for every client, and the
+ * turn's `suggest_measured_targets` (chat-only); neither is listed while `specs.measurements` is off.
+ * RPL-1 added the read tool `list_parity` (what an old system did, and whether the new one does it), for every client, and
+ * the turn's `read_parity_folder` and `propose_parity` (chat-only); neither of these is listed while `specs.parity` is off.
+ * RPL-5 adds the turn's `propose_cutover` (chat-only), not listed while `specs.cutover` is off.
+ * RPL-6 adds the turn's `propose_difference_reasons` (chat-only), not listed while `specs.parity_runs` is off.
+ * RPL-9 adds the turn's `propose_closing` (chat-only), not listed while `specs.closing` is off.
+ * RPL-8 adds the turn's `propose_merge` (chat-only), not listed while `specs.product_merge` is off.
+ * RPL-7 added the read tool `list_live_features` (what is live in one country, at one customer or site), for every client.
+ * SGN-4.2 adds `read_programme_state` and `write_programme_week` (agent-only), not listed while `specs.programmes` is off.
+ * JSY-1 added the read tool `list_tracker_items` (the tickets copied from Jira, for an import), for every client, not
+ * listed while `specs.agent_tracker_items` is off. JSY-3 added the read tool `read_tracker_item` (one of them with its
+ * comments) and the write tool `read_ticket_file` (a file attached to one becomes a knowledge file), for every client,
+ * neither listed while `specs.tracker_comments` or `specs.agent_tracker_items` is off.
+ * SCP-9 added the read tool `list_repository_templates` (what a person can start a new repository from), for every
+ * client, not listed while `specs.repository_templates` is off.
+ * SCP-1 added the turn's `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` (chat-only);
+ * none is listed while `specs.demands` is off.
+ * SCP-12 added the turn's `list_topics` and `record_topics` (chat-only); neither is listed while `specs.missing_topics` is off.
+ * IMP-1 added the read tool `get_spec_impact` (what a spec touches), for every client, not listed while `specs.impact` is
+ * off.
+ * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client, and the turn's
+ * `propose_open_point` (chat-only); neither is listed while `specs.open_points` is off.
+ * RPO-5.1 added the turn's `open_repository` (the chat's client's alone, and only for a turn), not listed while
+ * `specs.open_repository` is off; RPO-5.2 the same with `search_code_all`, not listed while `specs.search_all_code` is off
+ * either. RPO-10 the same with `open_code_release` and `compare_code_releases`, not listed while `specs.code_releases` is off.
+ * CIX-8 added the read tool `read_code_file_as_rules` (a process or a decision table of a repository in words), for every
+ * client, not listed while `specs.rule_files` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
-import { automationHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
+import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
+import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
+import { turnHidesTool } from '../agent-turn.ts'
+import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
 import { createFeedbackThemeTool } from './create-feedback-theme.ts'
 import { createKnowledgeNoteTool } from './create-knowledge-note.ts'
 import { createWorkItemTool } from './create-work-item.ts'
-import { installToolCalls, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
+import { installToolCalls, installToolList, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
 import { FEEDBACK_AGENT_OFF, feedbackAgentOn, isFeedbackWriteTool, mergeFeedbackThemesTool, triageFeedbackTool, updateFeedbackThemeTool } from './feedback-writes.ts'
 import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
 import { getCodeIndexStatusTool } from './get-code-index-status.ts'
+import { OPEN_REPOSITORY_OFF, openRepositoryTool } from './open-repository.ts'
 import { getFeedbackItemTool } from './get-feedback-item.ts'
 import { getFeedbackThemeTool } from './get-feedback-theme.ts'
 import { getDocumentChangesTool } from './get-document-changes.ts'
@@ -63,16 +99,43 @@ import { listBacklinksTool } from './list-backlinks.ts'
 import { listLinkedDocumentsTool } from './list-linked-documents.ts'
 import { listProjectsTool } from './list-projects.ts'
 import { listSkillsTool } from './list-skills.ts'
+import { listLiveFeaturesTool } from './list-live-features.ts'
+import { listParityTool } from './list-parity.ts'
+import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTool, writeProgrammeWeekTool } from './programme-week.ts'
+import { CLOSING_OFF, closingToolOn, proposeClosingTool } from './propose-closing.ts'
+import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
+import { CUTOVER_OFF, cutoverToolOn, proposeCutoverTool } from './propose-cutover.ts'
+import { PARITY_RUNS_OFF, parityRunsToolOn, proposeDifferenceReasonsTool } from './propose-difference-reasons.ts'
+import { PARITY_OFF, parityToolsOn, proposeParityTool, readParityFolderTool } from './propose-parity.ts'
+import { listRepositoryTemplatesTool, REPOSITORY_TEMPLATES_OFF, repositoryTemplatesOn } from './list-repository-templates.ts'
+import { getSpecImpactTool, IMPACT_OFF, impactToolOn } from './get-spec-impact.ts'
+import { knowledgeOutlineOn, knowledgeOutlineTool, OUTLINE_OFF } from './knowledge-outline.ts'
+import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
+import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
+import { readTicketFileTool } from './read-ticket-file.ts'
+import { readTrackerItemTool, TICKET_COMMENTS_OFF, ticketToolsOn } from './read-tracker-item.ts'
+import { listMeasurementsTool, MEASUREMENTS_OFF, measurementToolsOn } from './list-measurements.ts'
+import { listQualityQuestionsTool } from './list-quality-questions.ts'
+import { QUALITY_OFF, qualityToolsOn } from './quality-documents.ts'
+import { suggestMeasuredTargetsTool } from './suggest-measured-targets.ts'
+import { suggestQualityTargetsTool } from './suggest-quality-targets.ts'
+import { isTopicTool, listTopicsTool, recordTopicsTool, TOPICS_OFF, topicToolsOn } from './topics.ts'
+import { DEMANDS_OFF, demandToolsOn, isDemandTool, listDemandsTool, proposeDemandLinksTool, proposeDemandsTool, readDemandSectionTool } from './demands.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
 import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { DONE_WORK_ITEMS_OFF, doneWorkItemsOn, listDoneWorkItemsTool } from './list-done-work-items.ts'
 import { proposeTermsTool } from './propose-terms.ts'
+import { proposeOpenPointTool } from './propose-open-point.ts'
 import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
+import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
 import { ITEM_CHANGES_OFF, proposeDeleteTool, proposeDocumentTool, proposeMoveTool, proposeRenameTool, proposeTestCasesTool, proposeWorkItemChangesTool, proposeWorkItemsTool, TEST_CASES_OFF } from './propose.ts'
 import { readChatAttachmentTool } from './read-chat-attachment.ts'
+import { CONFIG_TABLES_OFF, configTablesToolOn, readConfigTablesTool } from './read-config-tables.ts'
+import { FRAMES_OFF, framesToolOn, readFramesTool } from './read-frames.ts'
+import { readCodeFileAsRulesTool, RULE_FILES_OFF, ruleFilesOn } from './read-code-file-as-rules.ts'
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSharedChatsTool } from './read-shared-chats.ts'
 import { readSkillTool } from './read-skill.ts'
@@ -80,6 +143,8 @@ import { readSpecDocumentTool } from './read-spec-document.ts'
 import { readWireframeTool } from './read-wireframe.ts'
 import { recordTestResultTool } from './record-test-result.ts'
 import { reportSecurityFindingTool, SECURITY_FINDINGS_OFF, securityFindingsOn } from './report-security-finding.ts'
+import { SEARCH_CODE_ALL_OFF, searchCodeAllTool } from './search-code-all.ts'
+import { CODE_RELEASES_OFF, compareCodeReleasesTool, openCodeReleaseTool } from './code-releases.ts'
 import { searchKnowledgeTool } from './search-knowledge.ts'
 import { searchSpecsTool } from './search-specs.ts'
 import { submitFeedbackTool } from './submit-feedback.ts'
@@ -89,6 +154,7 @@ import { updateWorkItemTool } from './update-work-item.ts'
 import { updateWorkItemStatusTool } from './update-work-item-status.ts'
 import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
 import { readWebPageTool, searchWebTool, WEB_OFF } from './web.ts'
+import { AREA_TOOLS } from '../area-tools.ts'
 import { whoamiTool } from './whoami.ts'
 import { getWorkflowStateTool, setWorkflowStateTool, WORKFLOWS_OFF, workflowsOn } from './workflow-state.ts'
 
@@ -112,13 +178,31 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readSpecDocumentTool,
   searchSpecsTool,
   searchKnowledgeTool,
+  knowledgeOutlineTool,
   readKnowledgeFileTool,
   listKnowledgeFoldersTool,
   viewKnowledgeImageTool,
   readWireframeTool,
+  readFramesTool,
+  readConfigTablesTool,
   readChatAttachmentTool,
   listSkillsTool,
   listTermsTool,
+  listQualityQuestionsTool,
+  listMeasurementsTool,
+  listTopicsTool,
+  listParityTool,
+  listLiveFeaturesTool,
+  listTrackerItemsTool,
+  readTrackerItemTool,
+  readTicketFileTool,
+  readParityFolderTool,
+  listRepositoryTemplatesTool,
+  readDemandSectionTool,
+  getSpecImpactTool,
+  listOpenPointsTool,
+  readProgrammeStateTool,
+  listDemandsTool,
   readSkillTool,
   readSharedChatsTool,
   searchWebTool,
@@ -131,6 +215,11 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getTestCaseTool,
   getCodeCoverageTool,
   getCodeIndexStatusTool,
+  readCodeFileAsRulesTool,
+  openRepositoryTool,
+  searchCodeAllTool,
+  openCodeReleaseTool,
+  compareCodeReleasesTool,
   getPushChangesTool,
   listLinkedDocumentsTool,
   getDocumentChangesTool,
@@ -147,7 +236,19 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeDeleteTool,
   proposeWorkItemChangesTool,
   proposeWireframeTool,
+  proposeContractTool,
+  proposeOpenPointTool,
   proposeTermsTool,
+  proposeParityTool,
+  proposeDifferenceReasonsTool,
+  proposeCutoverTool,
+  proposeClosingTool,
+  proposeMergeTool,
+  suggestQualityTargetsTool,
+  suggestMeasuredTargetsTool,
+  recordTopicsTool,
+  proposeDemandsTool,
+  proposeDemandLinksTool,
   proposeTestCasesTool,
   askQuestionsTool,
   reportSecurityFindingTool,
@@ -161,15 +262,19 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   createKnowledgeNoteTool,
   suggestKnowledgeChangeTool,
   createFeedbackThemeTool,
+  writeProgrammeWeekTool,
   triageFeedbackTool,
   updateFeedbackThemeTool,
   mergeFeedbackThemesTool,
 ]
 
+const isCodeReleaseTool = (name: string) => name === 'open_code_release' || name === 'compare_code_releases'
+
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
   // TST-4: a test agent turn's token gets its own three tools in place of its client's list
   const allowed = ctx.testTurn ? SPECS_TEST_AGENT_TOOLS : allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
-  // AUTO-1: an automation's turn does not list the tools its run denies; AGT-2.2: a chat-only tool is listed only for a
+  // AUTO-1: an automation's turn does not list the tools its run denies, nor an area of a long run (RPO-7.2) what its work
+  // does not need; AGT-2.2: a chat-only tool is listed only for a
   // turn; AGT-4.2: an agent-only tool only for the chat's own client
   // GRN-2: the Questions card only while its kill switch is on (a call then answers `feature_disabled`)
   const questionsOff = (name: string) => name === 'ask_questions' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_questions', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
@@ -183,16 +288,26 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // UX-1: wireframes only while their kill switch is on
   const wireframesOff = (name: string) =>
     name === 'propose_wireframe' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_wireframes', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // DSI-1: API contracts only while their kill switch is on
+  const contractsOff = (name: string) => name === 'propose_contract' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.contracts', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
   const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
   // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
   const webOff = (name: string) => (name === 'search_web' || name === 'read_web_page') && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_web_search', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // RPO-5.1: opening a repository only for a turn (its answer is what the opening is for), and while its kill switch is on
+  const openWithoutTurn = (name: string) => OPENED_FOR_A_TURN.has(name) && !ctx.agentTurn
+  const openOff = (name: string) => name === 'open_repository' && ctx.agentTurn != null && !opensOnDemand((key, scope) => deps.app.flags.isEnabled(key, scope), ctx.agentTurn.orgId)
+  // RPO-5.2: the search over all repositories only while its kill switch is on too
+  const searchAllOff = (name: string) => name === 'search_code_all' && ctx.agentTurn != null && !searchesAllCode((key, scope) => deps.app.flags.isEnabled(key, scope), ctx.agentTurn.orgId)
+  // RPO-10: the code of releases only while its kill switch is on
+  const codeReleasesOff = (name: string) => isCodeReleaseTool(name) && ctx.agentTurn != null && !deps.app.flags.isEnabled(CODE_RELEASES_FLAG, { orgId: ctx.agentTurn.orgId })
   const listedWhenOn = (name: string) =>
     (allowed === null || allowed.includes(name)) &&
     testTurnTool(name) &&
     !(isChatOnlyTool(name) && !ctx.agentTurn) &&
+    !openWithoutTurn(name) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
-    !automationHidesTool(ctx.agentTurn ?? null, name)
+    !turnHidesTool(ctx.agentTurn ?? null, name)
   // KB-4: the items done in a range of dates only while its kill switch is on (for the turn's organisation when there is a turn)
   const doneOff = (name: string) => name === 'list_done_work_items' && !doneWorkItemsOn(deps, ctx, ctx.agentTurn?.orgId)
   // FB-3: the agent's feedback writes only while their kill switch is on
@@ -201,10 +316,50 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const findingsOff = (name: string) => name === REPORT_SECURITY_FINDING && !securityFindingsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DSI-4: the project's list of terms only while its kill switch is on
   const termsOff = (name: string) => (name === 'list_terms' || name === 'propose_terms') && !termsOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name)
+  // SCP-5: the questions and the targets only while their kill switch is on
+  const qualityOff = (name: string) => (name === 'list_quality_questions' || name === 'suggest_quality_targets') && !qualityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // IMP-8: what was measured, and targets out of it, only while their kill switch is on
+  const measurementsOff = (name: string) => (name === 'list_measurements' || name === 'suggest_measured_targets') && !measurementToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // SCP-9: the repository templates only while their kill switch is on
+  const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
+  // JSY-1: the tickets copied from Jira only while their kill switch is on
+  const trackerItemsOff = (name: string) => name === 'list_tracker_items' && !trackerItemsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // JSY-3: a ticket with its comments and its files only while their kill switch is on too
+  const ticketOff = (name: string) => (name === 'read_tracker_item' || name === 'read_ticket_file') && !ticketToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // DSI-5: the frames in Figma only while their kill switch is on
+  const framesOff = (name: string) => name === 'read_frames' && !framesToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // DBR-2: configuration tables only while their kill switch is on
+  const configTablesOff = (name: string) => name === 'read_config_tables' && !configTablesToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // SCP-1: the demands of a tender only while their kill switch is on
+  const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // SCP-12: the topics to check only while their kill switch is on
+  const topicsOff = (name: string) => isTopicTool(name) && !topicToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // IMP-1: what a spec touches only while its kill switch is on
+  const impactOff = (name: string) => name === 'get_spec_impact' && !impactToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // REG-1: the project's open points only while their kill switch is on
+  // TRC-8: the outline of knowledge files only while its kill switch is on
+  const outlineOff = (name: string) => name === 'read_knowledge_outline' && !knowledgeOutlineOn(deps, ctx, ctx.agentTurn?.orgId ?? ctx.agentJob?.orgId)
+  const pointsOff = (name: string) => (name === 'list_open_points' || name === 'propose_open_point') && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // RPL-1: what the agent proposes for a parity plan only while its kill switch is on (list_parity goes on reading)
+  const parityOff = (name: string) => (name === 'read_parity_folder' || name === 'propose_parity') && !parityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // RPL-6: what the agent suggests for differences of compared runs only while their kill switch is on
+  const runsOff = (name: string) => name === 'propose_difference_reasons' && !parityRunsToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // RPL-5: what the agent proposes for a switch-over only while its kill switch is on
+  const cutoverOff = (name: string) => name === 'propose_cutover' && !cutoverToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // RPL-9: what the agent proposes for closing an old system only while its kill switch is on
+  const isClosingOff = (name: string) => name === 'propose_closing' && !closingToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // RPL-8: what the agent says of products that become one only while the kill switch is on
+  const mergeOff = (name: string) => name === 'propose_merge' && !mergeToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // SGN-4.2: a programme's numbers and its weekly page only while the kill switch is on
+  const programmesOff = (name: string) => isProgrammeTool(name) && !programmeToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // SGN-7: a turn of somebody with a role on a part of the project lists what works for a part
+  const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
+  // CIX-8: processes and decision tables in words only while their kill switch is on
+  const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
+  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
-  // GRN-1.1, TST-2, WI-2, UX-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
-  // propose_wireframe, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
+  // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
+  // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
   const switchedOff = (name: string) =>
     !listedWhenOn(name)
       ? null
@@ -216,17 +371,63 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
             ? ITEM_CHANGES_OFF
             : wireframesOff(name)
               ? WIREFRAMES_OFF
-              : webOff(name)
-                ? WEB_OFF
-                : doneOff(name)
-                  ? DONE_WORK_ITEMS_OFF
-                  : feedbackOff(name)
-                    ? FEEDBACK_AGENT_OFF
-                    : findingsOff(name)
-                      ? SECURITY_FINDINGS_OFF
-                      : termsOff(name)
-                      ? TERMS_OFF
-                      : null
+              : contractsOff(name)
+                ? CONTRACTS_OFF
+                : webOff(name)
+                  ? WEB_OFF
+                  : doneOff(name)
+                    ? DONE_WORK_ITEMS_OFF
+                    : feedbackOff(name)
+                      ? FEEDBACK_AGENT_OFF
+                      : findingsOff(name)
+                        ? SECURITY_FINDINGS_OFF
+                        : termsOff(name)
+                          ? TERMS_OFF
+                          : qualityOff(name)
+                            ? QUALITY_OFF
+                            : measurementsOff(name)
+                              ? MEASUREMENTS_OFF
+                            : templatesOff(name)
+                              ? REPOSITORY_TEMPLATES_OFF
+                            : demandsOff(name)
+                              ? DEMANDS_OFF
+                              : topicsOff(name)
+                                ? TOPICS_OFF
+                              : impactOff(name)
+                                ? IMPACT_OFF
+                              : pointsOff(name)
+                                ? OPEN_POINTS_OFF
+                                : outlineOff(name)
+                                ? OUTLINE_OFF
+                                : trackerItemsOff(name)
+                                ? TRACKER_ITEMS_OFF
+                                : ticketOff(name)
+                                ? TICKET_COMMENTS_OFF
+                                : framesOff(name)
+                                ? FRAMES_OFF
+                                : configTablesOff(name)
+                                ? CONFIG_TABLES_OFF
+                                : parityOff(name)
+                                ? PARITY_OFF
+                                : runsOff(name)
+                                ? PARITY_RUNS_OFF
+                                : cutoverOff(name)
+                                ? CUTOVER_OFF
+                                : isClosingOff(name)
+                                ? CLOSING_OFF
+                                : mergeOff(name)
+                                ? MERGE_OFF
+                                : programmesOff(name)
+                                ? PROGRAMMES_OFF
+                                : openOff(name)
+                                  ? OPEN_REPOSITORY_OFF
+                                  : searchAllOff(name)
+                                  ? SEARCH_CODE_ALL_OFF
+                                  : codeReleasesOff(name)
+                                  ? CODE_RELEASES_OFF
+                                  : ruleFilesOff(name)
+                                  ? RULE_FILES_OFF
+                                  : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn
   const readsOnly = async (name: string) =>
@@ -240,6 +441,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     switchedOff,
     readsOnly,
   )
+  installToolList(server, ctx.agentTurn != null)
 }
 
 /** GRN-7: what a write tool called in a Plan first turn answers (`insufficient_scope`). */

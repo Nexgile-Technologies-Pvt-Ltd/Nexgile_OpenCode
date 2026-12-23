@@ -12,12 +12,9 @@ import { createIdempotencyKey, type SpecExport } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { exportOutcome, exportRequestKeys, importsFrom, repoProblem, type RepoProblem } from './model'
+import { followExport } from './follow-export'
+import { exportRequestKeys, importsFrom, repoProblem, type RepoProblem } from './model'
 import { ProblemWithPaths, type RepoChoice } from './parts'
-
-/** How often the dialog reads a running export, and for how long at most. */
-export const EXPORT_POLL_MS = 1_500
-export const EXPORT_POLL_LIMIT_MS = 5 * 60_000
 
 export interface ExportDialogProps {
   client: SpecsClient
@@ -62,40 +59,14 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
   const runningId = phase.kind === 'running' ? phase.exportId : null
   useEffect(() => {
     if (!runningId) return
-    const started = Date.now()
-    let timer: ReturnType<typeof setTimeout> | null = null
-    const read = async () => {
-      try {
-        const e = await client.call('specs.exports.get', { params: { orgId, exportId: runningId } })
-        if (!open.current) return
-        const outcome = exportOutcome(e)
-        if (outcome.kind === 'pullRequest') {
-          setPhase({ kind: 'done', number: outcome.number, url: outcome.url, updated: outcome.updated })
-          onExported?.(e)
-          return
-        }
-        if (outcome.kind === 'failed') {
-          setPhase({ kind: 'failed', problem: outcome.problem })
-          return
-        }
-      } catch (error) {
-        if (!open.current) return
-        const problem = repoProblem(error)
-        if (!problem.retryable) {
-          setPhase({ kind: 'failed', problem })
-          return
-        }
-      }
-      if (Date.now() - started > EXPORT_POLL_LIMIT_MS) {
-        setPhase({ kind: 'failed', problem: { key: 'specs.repo.export.slow', retryable: true } })
+    return followExport(client, orgId, runningId, (end) => {
+      if (end.kind === 'failed') {
+        setPhase({ kind: 'failed', problem: end.problem })
         return
       }
-      timer = setTimeout(() => void read(), EXPORT_POLL_MS)
-    }
-    timer = setTimeout(() => void read(), EXPORT_POLL_MS)
-    return () => {
-      if (timer) clearTimeout(timer)
-    }
+      setPhase({ kind: 'done', number: end.number, url: end.url, updated: end.updated })
+      onExported?.(end.export)
+    })
   }, [client, orgId, runningId, onExported])
 
   async function start(overwrite: boolean) {
@@ -156,7 +127,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
             )
       }
     >
-      <fieldset disabled={busy || running || phase.kind === 'done'} className="flex flex-col gap-3">
+      <fieldset disabled={busy || running || phase.kind === 'done'} className="flex min-w-0 flex-col gap-3">
         <label className="flex flex-col gap-1 text-label-sm">
           <span className="font-medium">{t('specs.repo.repository')}</span>
           <select

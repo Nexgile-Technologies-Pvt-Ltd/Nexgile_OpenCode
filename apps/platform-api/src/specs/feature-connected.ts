@@ -59,7 +59,8 @@ interface SpecRow {
   statuses: FinishItemStatus[]
 }
 
-async function mayReadTests(tx: OrgTx, reader: ConnectedReader, projectId: string): Promise<boolean> {
+/** Whether the reader may see the project's test cases (a token's scopes count). */
+export async function mayReadTests(tx: OrgTx, reader: ConnectedReader, projectId: string): Promise<boolean> {
   if (!reader.testsOn) return false
   const actions = await testsActionsOn(tx, reader.userId, projectId)
   if (!actions?.has('tests.read')) return false
@@ -97,7 +98,7 @@ export function namesFeaturePage(href: string, slugs: ReadonlySet<string>, proje
 const likeEscape = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`)
 
 /** The project's live system design documents with a link to the feature's page (see the file comment). */
-async function linkedFrom(tx: OrgTx, projectId: string, projectKey: string, name: string | null): Promise<Array<{ id: string; name: string | null; title: string }>> {
+export async function linkedFrom(tx: OrgTx, projectId: string, projectKey: string, name: string | null): Promise<Array<{ id: string; name: string | null; title: string }>> {
   if (!name) return []
   const rows = await tx.named('specs.features.connected.linked_from')<{ id: string; name: string | null; title: string; href: string }>`
     select d.id, d.name, d.title, l.href

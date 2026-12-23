@@ -68,7 +68,7 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
   const functions = page.locator('[data-connection-functions]')
   await openShown(page, team, `/o/${team.orgSlug}/settings/git`, functions)
   await expect(functions.getByRole('heading', { name: en('web.settings.git.functions.title') })).toBeVisible()
-  await expect(functions.getByRole('listitem')).toHaveCount(5)
+  await expect(functions.getByRole('listitem')).toHaveCount(6)
   for (const id of ['clone', 'push', 'code', 'export']) await expect(functions.locator(`[data-connection-function="${id}"]`)).toHaveAttribute('data-state', 'works')
   await expect(functions.locator('[data-connection-function="drift"]')).toContainText(en('web.settings.git.functions.needsWebhook'))
   await expectNoSeriousViolations(page)
@@ -170,7 +170,7 @@ test('a GitLab repository in Specs: what its token can do, the path search, link
   }
   await expect
     .poll(async () => {
-      await openShown(page, team, designPage(team), page.locator('[data-code-coverage]'))
+      await openShown(page, team, designPage(team), own.locator('[data-coverage-summary], [data-coverage-error]'))
       return await own.locator('[data-coverage-summary]').count()
     }, { timeout: 60_000, intervals: [2_000] })
     .toBe(1)

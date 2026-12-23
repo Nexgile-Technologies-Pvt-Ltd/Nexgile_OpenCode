@@ -15,7 +15,8 @@ settings, Git) and that are connected to the project (project settings, Reposito
 the App's installation token, never with a person's GitHub sign-in. The App needs the permissions listed in
 [docs/cloud/github-app.md](../cloud/github-app.md) (checks write for the check run, issues write for the optional
 comment). GitLab merge requests get the same check as a commit status and a note: see
-[On GitLab merge requests](#on-gitlab-merge-requests).
+[On GitLab merge requests](#on-gitlab-merge-requests). Azure DevOps pull requests get a pull request status and a comment: see
+[On Azure DevOps pull requests](#on-azure-devops-pull-requests).
 
 ## When a pull request is checked
 
@@ -79,6 +80,33 @@ checked at all.
 - GitLab 15.7 or later lists a merge request's changed files for "Not covered by any document"; an older GitLab gives
   the check no list (the rest of the check is unchanged).
 
+### On Azure DevOps pull requests
+
+A repository of an Azure DevOps connection ([docs/cloud/azure-devops.md](../cloud/azure-devops.md)) that is connected to the
+project gets the same check (RPO-3.2). The connection's [service hooks](../cloud/azure-devops.md#5-let-azure-devops-tell-nexgile-what-happens)
+start it when a pull request is created, gets new commits or stops being a draft, once for each commit (RPO-3.3); without them no
+pull request there is checked by itself. The application needs **Contribute to pull requests**; without it nothing is checked. As on GitLab, a
+pull request from a fork is never checked, and neither is a draft.
+
+- **The status** `nexgile/Nexgile drift check` on the pull request, for the commits that were checked, links to the check in Nexgile:
+
+  | The check | Azure DevOps shows |
+  |---|---|
+  | queued, running | **pending** |
+  | everything matches (success) | **succeeded** |
+  | differences, with **When the code and the spec differ** on Neutral | **succeeded**, its description ending "(information only)" |
+  | differences, with Failure | **failed** |
+  | compared nothing (the hourly limit, nobody to attribute it to, could not run) | **not applicable**, with the reason |
+
+  A new push gets a status of its own, and the late result of an older one does not cover it.
+- **The comment**: after every check that compared something, the pull request gets one comment with the table of items, verdicts and
+  evidence, which later checks update in place. In a public project it has the counts and the link only. Its thread is closed, so that
+  a policy which wants all comments resolved does not wait for it. When a person deletes it, the next check writes it again.
+- **As a branch policy**: in the repository's **Policies**, for the branch, add a **Status check** with the genre `nexgile` and the name
+  `Nexgile drift check`. Choose **Conditional** under the policy's applicability, because a pull request that names no work item gets no
+  status, and a policy that applies always would hold it for ever. Tick **Reset status whenever there are new changes**. A policy lets
+  **succeeded** and **not applicable** pass.
+
 ## What is read, and where it goes
 
 The check is an agent job (see [Agent jobs](agent-jobs.md)) that runs in the project's agent workspace, on the
@@ -110,9 +138,23 @@ documents' exported files and removed files are not listed. The list is read fro
 never changes the conclusion. When GitHub cannot list the files, the check completes without the list. The "Drift
 checks" list in the project's settings shows the count ("3 changed files no document covers").
 
+Nexgile also compares the project's **API contracts** that name an API file of this repository
+([API contracts](api-contracts.md#in-the-repository)) with that file at the pull request's head commit, under **API
+contracts**. When the pull request changes the file, each breaking difference counts: something that a client who follows
+the contract does not find in the code's API. A file that is gone or cannot be read any more counts too. A file the pull
+request leaves alone is reported as information. At most 10 contracts are compared in one check, those of the linked
+items' specs first, with at most 10 differences named for each. When the files cannot be read, the check completes
+without them.
+
+When a linked item asks for **tests of today's behaviour**, or a linked item's spec changes a rule that such tests hold,
+Nexgile compares the changed files with that, under **Tests of today's behaviour**
+([Hold today's behaviour](hold-behavior.md#the-pull-request-with-the-tests)). Two things count: a file of the product in a
+pull request that is for such tests only, and a changed test whose rules all have to stay as they are. The check names the
+ids of the rules, never their words.
+
 | Result | Conclusion on GitHub |
 |---|---|
-| every linked item matches, no spec update proposed, nothing unexpected | **Success** |
+| every linked item matches, no spec update proposed, nothing unexpected, no API contract broken, no file changed that should stay as it is | **Success** |
 | anything else (an item differs, partly matches or is not addressed; a spec update; an unexpected change) | **Neutral** by default; **Failure** when the project chose it |
 | the check could not run (the agent failed, a limit was reached, agent drafting or drift checks are turned off) | always **Neutral**, with the reason |
 | the pull request is an [urgent fix](urgent-fixes.md): nothing is compared, "Urgent, spec owed by 12 March 2027" | always **Neutral** |
@@ -187,7 +229,9 @@ When GitHub refused or did not answer the check's updates four times, the row sa
 still shows the check as it last was. **Retry** (Admins and Owners) sends the updates again. When GitHub refused
 access, check the App's installation first (organisation settings, Git). A GitLab merge request reads
 `group/project!12`, links to the merge request and has no check run link; its row says **GitLab not updated** when
-GitLab refused the status or the note (check the connection's token and its **api** scope) or did not answer.
+GitLab refused the status or the note (check the connection's token and its **api** scope) or did not answer. One of Azure DevOps
+reads `organisation/project/repository!12` and says **Azure DevOps not updated**, when the application may no longer
+**Contribute to pull requests** or Azure DevOps did not answer.
 
 ## Turning it off
 
@@ -204,16 +248,19 @@ the documents in step with the code once it is merged, where the pull request ch
 before it is merged.
 
 - **Add** it on the project's Automations page (Editors and above) for one of the project's repositories; it can be
-  added once per repository. It is made as you and stays **off** until you turn it on.
+  added once per repository. It is made as you and stays **off** until you turn it on. Or press **Turn on** where Nexgile
+  [offers it](#the-offer-to-turn-it-on): that adds it and turns it on in one step.
 - Once on, it runs on each push to that repository's default branch that changes a file a document's code links point
-  at, or a file in a folder one points at ([design documents](design-documents.md)). Any other push is recorded as
-  skipped before the agent starts, at no cost; a push to another branch starts nothing.
-- A run is an agent turn as the person it runs as. The agent reads what the push changed (`get_push_changes`), finds
-  the documents whose links point at the changed files (`list_linked_documents`), reads them with their comments, and
-  leaves one comment on each passage the code now contradicts, quoting it and naming the commit and the file ("Source:
-  commit 7c2e9a4, src/rate-limit.ts"): in technical words on a design document, in product words on a feature,
-  product or requirements document. It changes no document and proposes no change: **Comment on documents** is Allow,
-  **Suggest a change** is Deny (change either on the automation's page). It ends with a summary: the documents it
+  at, or a file in a folder one points at ([design documents](design-documents.md)), or a file that a rule's code is in.
+  Any other push is recorded as skipped before the agent starts, at no cost; a push to another branch starts nothing. In a
+  GitLab repository without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hosts.md#pushes)).
+- A run is an agent turn as the person it runs as. The agent reads what the push changed (`get_push_changes`), finds the
+  documents whose links point at the changed files (`list_linked_documents`), with the rules whose own code lies in
+  those files ([rule-evidence.md](rule-evidence.md)), compares these rules first, reads the documents with their
+  comments, and leaves one comment on each passage the code now contradicts, quoting it and naming the commit and the
+  file ("Source: commit 7c2e9a4, src/rate-limit.ts"): in technical words on a design document, in product words on a
+  feature, product or requirements document. It changes no document and proposes no change: **Comment on documents** is
+  Allow, **Suggest a change** is Deny (change either on the automation's page). It ends with a summary: the documents it
   checked, the comments it left and why it left none.
 - Its comments read **Automation "Detect code drift" (runs as <person>)**, with the **Automation** badge, so the
   people who read them know which automation wrote them and with whose access.
@@ -224,7 +271,8 @@ before it is merged.
 
 When the repository you choose has design documents with code links, **Add** asks first: how many design documents
 (kind design and system design) the first run reads in that repository, the estimated cost (5 cents a document, for at
-most 30) and where a run stops (the automation's cost limit). Past 30 documents it reads the first 30 and its summary
+most 30), where a run stops (the automation's cost limit) and what a typical month costs once it is on (20 pushes that
+change a linked file, each read with two documents, or with one where there is only one). Past 30 documents it reads the first 30 and its summary
 names the rest as not checked.
 
 - **Add and run the first check** adds the automation and starts the first run at once, as you, though the automation
@@ -237,6 +285,36 @@ names the rest as not checked.
 
 The skill it follows is the built-in `detect-code-drift` ([skills.md](skills.md#detect-code-drift)). A project made
 before it shipped, or whose copy was deleted, gets the copy when the automation is added.
+
+### The offer to turn it on
+
+A team that writes its documents from its code easily forgets this automation, and the documents drift. So Nexgile offers
+it (RPO-13) while a repository's code is linked from the project's design documents and no automation compares its pushes
+with them:
+
+- **In the chat**, under the answer in which a [Reverse engineering](reverse-engineering.md) run ended: "Keep these
+  documents in step with the code?", for the person whose chat it is. It appears by itself once the run's documents are
+  created and their links accepted.
+- **On the Design page**, as one line for the people who may turn it on: "Nobody checks if these 14 documents still match
+  the code."
+
+Both name the repositories and show the cost before anything is spent: the first check's estimate, where a run stops, and
+a typical month, the same figures as **Add** shows.
+
+- **Turn on** (Editors and above) does everything in one press, for every repository of the offer: it adds the
+  automation as you, turns it on and starts the first check. The next push that changes a linked file runs it. An
+  automation that is there already but off or paused is turned on instead of added again: it goes on running as the person
+  it ran as, unless it is paused because that person has no access any more, when it runs as you from then on. Its first
+  check runs only if it never did one. Where the project has no room for another automation, nothing is added at all.
+- A person who may not add automations reads in the chat whom to ask (three of the project's Owners, Admins and Editors).
+- **Not now** (Editors and above) hides both for everybody in the project for 60 days, and is in the project's activity.
+  The automation can still be added on the Automations page.
+- **What counts as a check**: an automation that is on and not paused, runs on pushes to the repository, and was added from
+  Detect code drift or follows its skill.
+- **What is not offered**: a repository that is not on GitHub, GitLab or Azure DevOps, or one that is no longer connected, since its
+  pushes start no automation. Nothing is offered while the organisation's automations are paused, or while an operator turned off
+  `specs.code_drift`, `specs.automations`, `specs.agent_chat` or the offer itself (`specs.code_drift_offer`).
+- A Reverse engineering run says in its report whether the check is on, for each repository.
 
 ### How it differs from the pull request check
 
@@ -252,7 +330,7 @@ before it shipped, or whose copy was deleted, gets the copy when the automation 
 Adding Detect code drift changes nothing in the pull request check. To stop it, turn the automation off or delete it;
 Nexgile's operators can turn it off for an organisation with `specs.code_drift`
 ([docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)): it is no longer offered and the runs of
-automations added from it are skipped.
+automations added from it are skipped. `specs.code_drift_offer` turns off the offer alone.
 
 ## Fix design from drift
 

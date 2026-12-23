@@ -1,0 +1,175 @@
+/**
+ * The contract pages without React (DSI-1): which view the address asks for, a file a person picked, the words of a
+ * refused request and of a change, and the routes as the reading view lists them.
+ */
+import type { ContractChangeJson, ContractComparisonResult } from '@nexgile/platform-client'
+import { isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS } from '@nexgile/spec-model/contracts/files'
+import type { ContractRouteSummary, SchemaRow } from '@nexgile/spec-model/contracts/view'
+import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../../shell/errors'
+import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+export type ContractViewName = 'source' | 'read' | 'changes'
+export const CONTRACT_VIEWS: readonly ContractViewName[] = ['source', 'read', 'changes']
+
+/** The view of `?view=`; the source text without one, and for a link to a comment (`?thread=`), which is in it. */
+export function contractViewOf(search: string): ContractViewName {
+  const params = new URLSearchParams(search)
+  const view = params.get('view')
+  return !params.has('thread') && (view === 'read' || view === 'changes') ? view : 'source'
+}
+
+// ── a picked file ───────────────────────────────────────────────────────────
+
+export type PickedFile = { ok: true; text: string } | { ok: false; key: string; values?: Record<string, number> }
+
+/** The text of a file, byte for byte (its byte order mark too); or why it is not a contract's. */
+export async function readPickedFile(file: Blob): Promise<PickedFile> {
+  if (file.size > MAX_CONTRACT_BYTES) return { ok: false, key: 'specs.contracts.file.tooLarge', values: { max: MAX_CONTRACT_BYTES / 1024 / 1024 } }
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
+    if (text.trim() === '') return { ok: false, key: 'specs.contracts.file.empty' }
+    return text.includes('\u0000') ? { ok: false, key: 'specs.contracts.file.notText' } : { ok: true, text }
+  } catch {
+    return { ok: false, key: 'specs.contracts.file.notText' }
+  }
+}
+
+/** The name a contract takes from the file or path a person chose: `Orders API (1).yaml` gives `Orders-API-1.yaml`. */
+export function nameOfFile(file: string): string {
+  const base = file.split(/[\\/]/).at(-1) ?? ''
+  const match = /^(.*)\.(yaml|yml|json)$/i.exec(base)
+  if (!match) return ''
+  const end = `.${match[2]!.toLowerCase()}`
+  const stem = match[1]!
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/^[^A-Za-z0-9]+/, '')
+    .slice(0, MAX_CONTRACT_NAME_CHARS - 1 - end.length)
+    .replace(/[-.]+$/, '')
+  return stem === '' ? '' : `${stem}${end}`
+}
+
+/** What is wrong with a name before it is sent (the server checks the same). */
+export function nameFault(name: string): string | null {
+  if (name.trim() === '') return 'specs.contracts.name.required'
+  return isContractName(name.trim()) ? null : 'specs.contracts.name.rule'
+}
+
+/** What is wrong with a repository path before it is sent. */
+export function pathFault(path: string): string | null {
+  const value = path.trim()
+  if (value === '') return 'specs.contracts.path.required'
+  return value.length <= 400 && /\.(?:yaml|yml|json)$/i.test(value) && !/^\/|\/\/|\\|\p{Cc}|(?:^|\/)\.{1,2}(?:\/|$)/u.test(value) ? null : 'specs.contracts.path.rule'
+}
+
+// ── a refused request ───────────────────────────────────────────────────────
+
+export type ContractProblemField = 'name' | 'path' | 'text'
+export type ContractRequestProblem = Omit<SpecsProblem, 'field'> & { field?: ContractProblemField; /** The contract changed since: read it again. */ stale?: boolean }
+
+export function contractProblem(error: unknown): ContractRequestProblem {
+  const code = codeOf(error)
+  switch (code) {
+    case 'name_taken':
+      return { key: 'specs.contracts.errors.nameTaken', field: 'name' }
+    case 'name_locked':
+      return { key: 'specs.contracts.errors.nameLocked', field: 'name' }
+    case 'document_locked':
+      return { key: 'specs.contracts.errors.locked' }
+    case 'stale_revision':
+      return { key: 'specs.contracts.errors.stale', stale: true }
+    case 'feature_disabled':
+      return { key: 'specs.contracts.errors.off' }
+    case 'limit_reached': {
+      const limit = detailString(error, 'limit')
+      const max = detailNumber(error, 'max') ?? 0
+      if (limit === 'contracts_per_spec') return { key: 'specs.contracts.errors.tooMany', values: { max } }
+      if (limit === 'document_bytes') return { key: 'specs.contracts.file.tooLarge', values: { max: MAX_CONTRACT_BYTES / 1024 / 1024 }, field: 'text' }
+      if (limit === 'contract_references') return { key: 'specs.contracts.errors.tooManyReferences' }
+      break
+    }
+    case 'validation_failed': {
+      const fields = invalidFields(error)
+      if (fields.includes('name')) return { key: 'specs.contracts.name.rule', field: 'name' }
+      if (fields.includes('repository')) return { key: 'specs.contracts.path.rule', field: 'path' }
+      if (fields.includes('text')) return { key: 'specs.contracts.file.notText', field: 'text' }
+      break
+    }
+    case 'not_found':
+      if (reasonOf(error) === 'repository_file_missing') return { key: 'specs.contracts.errors.fileMissing', values: { path: detailString(error, 'path') ?? '', branch: detailString(error, 'branch') ?? '' }, field: 'path' }
+      break
+  }
+  const { field, ...problem } = specsProblem(error)
+  return field === 'name' ? { ...problem, field } : problem
+}
+
+// ── the changes ─────────────────────────────────────────────────────────────
+
+/** The sentence of a change, in the person's language. */
+export const changeText = (change: Pick<ContractChangeJson, 'messageKey' | 'values' | 'message'>, t: Translate): string =>
+  t(`specs.contracts.changes.${change.messageKey}`, { ...change.values, defaultValue: change.message })
+
+/** Where in the route a change is: "Answer 200, items[].price". */
+export function changePlace(change: Pick<ContractChangeJson, 'where' | 'trail'>, t: Translate): string {
+  const { part, name = '', status = '' } = change.where
+  if (part === 'schema') return change.trail === '' || change.trail.startsWith('[') ? `${name}${change.trail}` : `${name}.${change.trail}`
+  const base = t(`specs.contracts.changes.place.${part}`, { name, status, defaultValue: name || part })
+  return change.trail === '' ? base : t('specs.contracts.changes.placeWithin', { place: base, field: change.trail })
+}
+
+/** The sentence said instead of a list when there is nothing to compare, or it cannot be read. */
+export const COMPARISON_STATE_KEYS: Readonly<Record<Exclude<ContractComparisonResult['state'], 'compared'>, string>> = {
+  never_approved: 'specs.contracts.compare.neverApproved',
+  no_repository_file: 'specs.contracts.compare.noRepositoryFile',
+  repository_file_missing: 'specs.contracts.compare.repositoryFileMissing',
+  base_unreadable: 'specs.contracts.compare.baseUnreadable',
+  unreadable: 'specs.contracts.compare.unreadable',
+  other_format: 'specs.contracts.compare.otherFormat',
+}
+
+// ── the reading view ────────────────────────────────────────────────────────
+
+/** The routes whose method, path, summary, group or requirement holds every word of `query`. */
+export function filterRoutes(routes: readonly ContractRouteSummary[], query: string): ContractRouteSummary[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return [...routes]
+  return routes.filter((route) => {
+    const text = [route.id, route.summary ?? '', route.tag ?? '', ...route.requirements].join('\n').toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+}
+
+export interface RouteGroup {
+  /** Null for the routes without a group. */
+  tag: string | null
+  routes: ContractRouteSummary[]
+}
+
+/** By their first tag, in the order the tags come; the routes without one last. */
+export function groupRoutes(routes: readonly ContractRouteSummary[]): RouteGroup[] {
+  const groups = new Map<string | null, ContractRouteSummary[]>()
+  for (const route of routes) {
+    const group = groups.get(route.tag)
+    if (group) group.push(route)
+    else groups.set(route.tag, [route])
+  }
+  const untagged = groups.get(null)
+  groups.delete(null)
+  return [...[...groups].map(([tag, list]) => ({ tag, routes: list })), ...(untagged ? [{ tag: null, routes: untagged }] : [])]
+}
+
+/** What stands before each row's name in its whole path (`items[].` of `items[].price`), for people who hear the list. */
+export function rowPrefixes(rows: ReadonlyArray<Pick<SchemaRow, 'depth' | 'name'>>): string[] {
+  const above: string[] = []
+  return rows.map((row) => {
+    above.length = Math.max(0, row.depth)
+    let prefix = ''
+    // `1.` is the first form of a value that has several
+    for (const name of above.map((one) => (one.length > 1 && one.endsWith('.') ? one.slice(0, -1) : one))) prefix += name === '[]' ? '[]' : prefix === '' ? name : `.${name}`
+    above[row.depth] = row.name
+    return prefix === '' ? '' : row.name === '[]' ? prefix : `${prefix}.`
+  })
+}

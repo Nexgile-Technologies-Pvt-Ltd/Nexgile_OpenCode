@@ -78,6 +78,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [jobs-dead.md](jobs-dead.md) | PLT-02 | `JobsDeadPrivacy` (page), `JobsDead` (ticket) (PLT-02) | page, ticket | 2026-12-10 |
 | [keys.md](keys.md) | PLT-09 | started by people: rotating the master key, a suspected key leak, decrypt failures (PLT-09) | at least SEV2 for a leak | 2026-12-03 |
 | [kill-switches.md](kill-switches.md) | OPS-16 | `KillSwitchChanged`, `FlagRulesUnreadable` (OPS-16); also how to turn a feature off during any incident | ticket | 2026-12-03 |
+| [knowledge-sync.md](knowledge-sync.md) | SRC-5 | `SpecsKnowledgeSyncLate` (SRC-5); also a source that keeps failing, and the question before many files are marked as gone | ticket | 2026-12-22 |
 | [oauth.md](oauth.md) | HND-06 | `OAuthVerifyErrors` (page), `OAuthRegistrationsHigh`, `OAuthRefreshReuseHigh` (ticket) (HND-06); also revoking an OAuth client's grants | page, ticket | 2026-12-02 |
 | [object-storage-errors.md](object-storage-errors.md) | PLT-17 | `ObjectStorageErrors` (PLT-17) | page | 2026-12-10 |
 | [object-storage.md](object-storage.md) | PLT-17 | started by people: `storage.ts check` failures, stuck uploads, quota disputes, restoring an object version (PLT-17) | by the case | 2026-12-03 |
@@ -124,6 +125,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-suggestions-apply.md](specs-suggestions-apply.md) | SPC-04 | `SpecsSuggestionsApplyFailing` (SPC-04) | ticket | 2026-12-02 |
 | [specs-versions-prune.md](specs-versions-prune.md) | SPC-06 | `SpecsVersionsPruneDead` (SPC-06) | ticket | 2026-12-03 |
 | [specs-work-items-generate.md](specs-work-items-generate.md) | SPC-10 | `SpecsWorkItemsGenerateDead`, `SpecsWorkItemsSyncFailing` (SPC-10); also generating the items of one spec by hand | ticket | 2026-12-03 |
+| [specs-trackers.md](specs-trackers.md) | JSY-2 | `SpecsTrackerWebhooksNotRenewed`, `SpecsTrackerChangesNotSent`, `SpecsTrackerJobsDead` (JSY-2); also work items that do not follow their Jira tickets, and changes that do not get to Jira | ticket | 2026-12-23 |
 | [specs-work-items-list-slow.md](specs-work-items-list-slow.md) | SPC-11 | `SpecsWorkItemsListSlow` (SPC-11); also finding a slow view's filters and plan | ticket | 2026-12-03 |
 | [sso.md](sso.md) | PLT-18 | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket | 2026-12-02 |
 | [status-page.md](status-page.md) | OPS-04 | `StatusPageUpdaterFailing`, `StatusPageUpdaterSilent` (tickets); also how components change, holding one during an incident, the incident templates | ticket | 2026-12-10 |

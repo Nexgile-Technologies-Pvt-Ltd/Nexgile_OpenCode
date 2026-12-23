@@ -20,6 +20,9 @@
  * its host.
  */
 import {
+  AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES,
+  AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES,
+  AGENT_PROMPT_PROGRAMME_TOOL_NAMES,
   AGENT_PROMPT_READ_TOOL_NAMES,
   AGENT_PROMPT_WRITE_TOOL_NAMES,
   AgentPromptSkill,
@@ -53,6 +56,7 @@ import {
   type AutomationTestRecordType,
   type AutomationTriggerType,
   type AutomationsPause,
+  type GitProvider,
   type RecommendedAutomation,
   type SpecsRole,
   type PlatformClient,
@@ -85,6 +89,10 @@ export const AUTOMATABLE_JOB_KINDS = ['refine', 'analyze_requirements', 'check_a
 /** The documents an agent job may work on (SAG-01's targets). */
 export const JOB_TARGETS = ['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure'] as const
 
+/** What stands under the branches of Code is pushed: only GitHub always tells of every push. */
+export const branchesHintKey = (provider: GitProvider | undefined): string =>
+  provider === 'gitlab' ? 'specs.automations.editor.branchesHintGitLab' : provider === 'azure_devops' ? 'specs.automations.editor.branchesHintAzureDevOps' : 'specs.automations.editor.branchesHint'
+
 export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = {
   schedule: 'specs.automations.triggerType.schedule',
   once: 'specs.automations.triggerType.once',
@@ -94,6 +102,7 @@ export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> 
   work_item_created: 'specs.automations.triggerType.workItemCreated',
   work_item_status: 'specs.automations.triggerType.workItemStatus',
   knowledge_file_added: 'specs.automations.triggerType.knowledgeFileAdded',
+  knowledge_file_changed: 'specs.automations.triggerType.knowledgeFileChanged',
   feedback_created: 'specs.automations.triggerType.feedbackCreated',
   test_case_created: 'specs.automations.triggerType.testCaseCreated',
   test_case_edited: 'specs.automations.triggerType.testCaseEdited',
@@ -118,8 +127,14 @@ export const AGENT_TOOLS: readonly string[] = [...AGENT_PROMPT_READ_TOOL_NAMES, 
 
 export const isAgentWriteTool = (tool: string): boolean => (AGENT_PROMPT_WRITE_TOOL_NAMES as readonly string[]).includes(tool)
 
-/** A tool's policy when the action leaves it out: reads Allow, writes Confirm (as platform-api decides). */
-export const defaultToolPolicy = (tool: string): AgentPromptToolPolicy => (isAgentWriteTool(tool) ? 'confirm' : 'allow')
+/** RPO-8: a tool of which a person approves each call: it cannot be set to Allow, and is Deny until somebody sets it to Confirm. */
+export const toolAlwaysAsks = (tool: string): boolean => (AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES as readonly string[]).includes(tool)
+
+/** SGN-4.2: a tool only a programme has a use for: another project's editor does not show it. */
+export const isProgrammeTool = (tool: string): boolean => (AGENT_PROMPT_PROGRAMME_TOOL_NAMES as readonly string[]).includes(tool)
+
+/** A tool's policy when the action leaves it out: reads Allow, writes Confirm, one that always asks or that only a programme has Deny (as platform-api decides). */
+export const defaultToolPolicy = (tool: string): AgentPromptToolPolicy => ((AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES as readonly string[]).includes(tool) ? 'deny' : isAgentWriteTool(tool) ? 'confirm' : 'allow')
 
 export const TOOL_POLICY_KEYS: Readonly<Record<AgentPromptToolPolicy, string>> = {
   allow: 'specs.automations.toolPolicy.allow',
@@ -138,14 +153,26 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   read_spec_document: 'specs.automations.tool.readSpecDocument',
   search_specs: 'specs.automations.tool.searchSpecs',
   search_knowledge: 'specs.automations.tool.searchKnowledge',
+  read_knowledge_outline: 'specs.automations.tool.knowledgeOutline',
   read_knowledge_file: 'specs.automations.tool.readKnowledgeFile',
   list_knowledge_folders: 'specs.automations.tool.listKnowledgeFolders',
   view_knowledge_image: 'specs.automations.tool.viewKnowledgeImage',
   read_wireframe: 'specs.automations.tool.readWireframe',
+  read_frames: 'specs.automations.tool.readFrames',
   read_chat_attachment: 'specs.automations.tool.readChatAttachment',
   list_skills: 'specs.automations.tool.listSkills',
   read_skill: 'specs.automations.tool.readSkill',
   list_terms: 'specs.automations.tool.listTerms',
+  list_quality_questions: 'specs.automations.tool.listQualityQuestions',
+  list_measurements: 'specs.automations.tool.listMeasurements',
+  list_parity: 'specs.automations.tool.listParity',
+  list_live_features: 'specs.automations.tool.listLiveFeatures',
+  list_tracker_items: 'specs.automations.tool.listTrackerItems',
+  read_tracker_item: 'specs.automations.tool.readTrackerItem',
+  list_repository_templates: 'specs.automations.tool.listRepositoryTemplates',
+  get_spec_impact: 'specs.automations.tool.getSpecImpact',
+  list_open_points: 'specs.automations.tool.listOpenPoints',
+  read_programme_state: 'specs.automations.tool.readProgrammeState',
   read_shared_chats: 'specs.automations.tool.readSharedChats',
   list_feedback_themes: 'specs.automations.tool.listFeedbackThemes',
   get_feedback_item: 'specs.automations.tool.getFeedbackItem',
@@ -155,6 +182,12 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   get_test_case: 'specs.automations.tool.getTestCase',
   get_code_coverage: 'specs.automations.tool.getCodeCoverage',
   get_code_index_status: 'specs.automations.tool.getCodeIndexStatus',
+  read_code_file_as_rules: 'specs.automations.tool.readCodeFileAsRules',
+  read_config_tables: 'specs.automations.tool.readConfigTables',
+  open_repository: 'specs.automations.tool.openRepository',
+  search_code_all: 'specs.automations.tool.searchCodeAll',
+  open_code_release: 'specs.automations.tool.openCodeRelease',
+  compare_code_releases: 'specs.automations.tool.compareCodeReleases',
   get_push_changes: 'specs.automations.tool.getPushChanges',
   list_linked_documents: 'specs.automations.tool.listLinkedDocuments',
   get_document_changes: 'specs.automations.tool.getDocumentChanges',
@@ -162,6 +195,8 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   suggest_spec_change: 'specs.automations.tool.suggestSpecChange',
   comment_on_document: 'specs.automations.tool.commentOnDocument',
   add_comment: 'specs.automations.tool.addComment',
+  propose_document: 'specs.automations.tool.proposeDocument',
+  write_programme_week: 'specs.automations.tool.writeProgrammeWeek',
   triage_feedback: 'specs.automations.tool.triageFeedback',
   update_feedback_theme: 'specs.automations.tool.updateFeedbackTheme',
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
@@ -377,7 +412,8 @@ export function triggerWords(trigger: AutomationTrigger, locale: string, t: (key
         : { key: 'specs.automations.trigger.workItemStatus', values: { to } }
     }
     case 'knowledge_file_added':
-      return { key: TRIGGER_TYPE_KEYS.knowledge_file_added }
+    case 'knowledge_file_changed':
+      return { key: TRIGGER_TYPE_KEYS[trigger.type] }
     case 'feedback_created':
       return { key: TRIGGER_TYPE_KEYS.feedback_created }
     case 'test_case_created':
@@ -598,7 +634,7 @@ export interface PermissionLine {
  * the cost limit, the webhook hosts and the knowledge sources ("None" for none named: a run reaches no host and uses no
  * source).
  */
-export function permissionLines(p: AutomationEffectivePermissions, t: (key: string) => string, roleKey: (role: string) => string | null): PermissionLine[] {
+export function permissionLines(p: AutomationEffectivePermissions, t: (key: string) => string, roleKey: (role: string) => string | null, programme = false): PermissionLine[] {
   const yesNo = (v: boolean) => t(v ? 'specs.automations.run.yes' : 'specs.automations.run.no')
   const role = p.projectRole ? roleKey(p.projectRole) : null
   const mode = Object.hasOwn(MODE_KEYS, p.cloudTaskPermissionMode) ? t(MODE_KEYS[p.cloudTaskPermissionMode as AutomationPermissionMode]) : p.cloudTaskPermissionMode
@@ -617,7 +653,7 @@ export function permissionLines(p: AutomationEffectivePermissions, t: (key: stri
     ...(p.mayRunAgentPrompt === undefined ? [] : [{ key: 'specs.automations.run.permAgentPrompt', value: yesNo(p.mayRunAgentPrompt) }]),
     ...(p.agentTools
       ? (['confirm', 'deny'] as const).map((policy) => {
-          const tools = AGENT_TOOLS.filter((tool) => p.agentTools?.[tool] === policy)
+          const tools = AGENT_TOOLS.filter((tool) => p.agentTools?.[tool] === policy && (programme || !isProgrammeTool(tool)))
           return { key: policy === 'confirm' ? 'specs.automations.run.permToolsConfirm' : 'specs.automations.run.permToolsDeny', value: tools.length ? tools.map((tool) => toolWords(tool, t)).join(', ') : t('specs.automations.run.noTools') }
         })
       : []),
@@ -936,7 +972,8 @@ function triggerInput(d: TriggerDraft): unknown {
     case 'work_item_status':
       return { type: 'work_item_status', ...(d.statusFrom.length > 0 ? { from: d.statusFrom } : {}), to: d.statusTo }
     case 'knowledge_file_added':
-      return { type: 'knowledge_file_added' }
+    case 'knowledge_file_changed':
+      return { type: d.triggerType }
     case 'feedback_created':
       return { type: 'feedback_created', ...(d.themeId ? { themeId: d.themeId } : {}) }
     case 'test_case_created':
@@ -1100,6 +1137,8 @@ export function automationProblem(error: unknown): SpecsProblem & { draftField?:
   if (code === 'forbidden' && reasonOf(error) === 'risky_setting') return { key: 'specs.automations.errors.riskySetting' }
   if (code === 'forbidden' && reasonOf(error) === 'not_requested') return { key: 'specs.automations.errors.notRequested' }
   if (code === 'conflict' && reasonOf(error) === 'run_as_no_access') return { key: 'specs.automations.errors.takeOverFirst' }
+  // RPO-13: Turn on while Pause all holds: the check would not run
+  if (code === 'conflict' && reasonOf(error) === 'org_paused') return { key: 'specs.automations.driftOffer.errors.orgPaused' }
   // AUTO-1.3: a write set to Allow that the person it runs as may not make (the server names the tool)
   if (code === 'invalid_action' && reasonOf(error) === 'run_as_not_allowed') {
     return { key: 'specs.automations.errors.toolNotAllowed', values: { tool: detailString(error, 'tool') ?? '' }, draftField: 'agentTools' }
@@ -1212,14 +1251,24 @@ export interface FirstRunPlan {
   estimatedCostUsd: number
   /** Where a run of the automation stops. */
   maxCostUsd: number
+  /** RPO-13: once it is on: the runs of a typical month, and what they cost. */
+  monthlyRuns: number
+  monthlyCostUsd: number
 }
 
 export function firstRunPlan(entry: Pick<RecommendedAutomation, 'firstRun' | 'trigger'>, repositoryId: string | null): FirstRunPlan | null {
   const f = entry.firstRun
   if (!f) return null
-  const scoped = entry.trigger.type === 'code_push' ? (f.repositories.find((r) => r.repositoryId === repositoryId) ?? null) : { documents: f.documents, estimatedCostUsd: f.estimatedCostUsd }
+  const scoped = entry.trigger.type === 'code_push' ? (f.repositories.find((r) => r.repositoryId === repositoryId) ?? null) : { documents: f.documents, estimatedCostUsd: f.estimatedCostUsd, monthlyCostUsd: f.monthlyCostUsd }
   if (!scoped || scoped.documents === 0) return null
-  return { documents: scoped.documents, checked: Math.min(scoped.documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS), estimatedCostUsd: scoped.estimatedCostUsd, maxCostUsd: f.maxCostUsd }
+  return {
+    documents: scoped.documents,
+    checked: Math.min(scoped.documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS),
+    estimatedCostUsd: scoped.estimatedCostUsd,
+    maxCostUsd: f.maxCostUsd,
+    monthlyRuns: f.monthlyRuns,
+    monthlyCostUsd: scoped.monthlyCostUsd,
+  }
 }
 
 /** Whether adding the entry asks for one of the project's repositories (its trigger is a code push). */

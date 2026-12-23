@@ -500,6 +500,383 @@
  * answers and bodies, `KNOWLEDGE_CONNECTION_LIMITS`, the reasons a connection does not work, the audit actions and the
  * kill switch's key), which the organisation's Connections page reads, add 5,192 bytes minified and 1,174 gzip (498,140
  * and 115,383 on Linux before them; 503,332 and 116,557 with them). The budget holds.
+ *
+ * SRC-2.3 (2026-12-22): the rights we ask a document system's administrator for (`KNOWLEDGE_CONNECTION_RIGHTS`), what a
+ * connection's answer says is missing or too much, and the connection's name at a file's source, which the Connections
+ * page and a project's Knowledge page read, add 647 bytes minified and 202 gzip (512,792 and 118,716 on Linux before
+ * them; 513,439 and 118,918 with them). The budget holds.
+ *
+ * JSY-5 (2026-12-22): a document's history from before Nexgile (the seven `specs.pastVersions` routes with their
+ * answers and bodies, `PAST_VERSION_LIMITS`, the report of the reading job, the audit actions, two error codes and the
+ * kill switch's key), which a document's History tab and the project's History page read, add 5,563 bytes minified and
+ * 1,397 gzip (518,498 and 120,488 on Linux before them, with SRC-2; 524,061 and 121,885 with them). LNG-3 had set the
+ * budget to 900 KB and 300 KB by mistake, a value its measuring needs for a moment. The budget is now 530 KB minified
+ * and 125 KB gzip.
+ *
+ * RPL-1.1 (2026-12-22): parity plans (the twelve `specs.parity` routes with their answers and bodies, `PARITY_LIMITS`, the
+ * tool `list_parity`, the audit actions and the kill switch's key), which the parity page and the agent's tool read, add
+ * 7,628 bytes minified and 1,874 gzip (535,809 and 125,020 on Linux before them, 543,437 and 126,894 with them). The
+ * budget is now 550 KB minified and 128 KB gzip.
+ *
+ * SGN-5 (2026-12-23): requests between projects (the ten `specs.projectRequests` routes with their answers and bodies,
+ * `PROJECT_REQUEST_LIMITS`, a work item's requests, four notification types, the audit actions and the kill switch's key),
+ * which the requests' pages, a work item's page and a spec's header read, add 6,909 bytes minified and 1,518 gzip (564,669
+ * and 131,594 on Linux with them, SCP-1.1 included). The budget is now 570 KB minified and 133 KB gzip.
+ *
+ * JSY-1.1 (2026-12-23): tickets read from the organisation's Jira (the seven `specs.trackers` routes with their answers
+ * and bodies, `TRACKER_LIMITS`, the reasons a reading waits or fails, the two kinds of connection to Jira with their
+ * rights, the audit actions and the kill switch's key), which a project's settings and the Connections page read, add
+ * 4,504 bytes minified and 1,143 gzip (564,811 and 131,619 on Linux before them, with SGN-5; 569,315 and 132,762 with
+ * them). The budget of 570 KB minified and 133 KB gzip holds.
+ *
+ * SGN-2.1 (2026-12-23): guests of an organisation (the eighteen routes of `GUEST_ROUTES` with their answers and bodies,
+ * `GUEST_LIMITS`, the pattern of a mail domain, three notification types, the audit actions and the kill switch's key),
+ * which the guest's own page, inviting one and the Admins' overview read, add 9,422 bytes minified and 2,186 gzip
+ * (577,610 and 134,584 on Linux before them, with REG-1.1 and SRC-3.1; 587,032 and 136,770 with them). The budget is now
+ * 590 KB minified and 138 KB gzip.
+ *
+ * JSY-1.2 (2026-12-23): what the tickets of a copied Jira project become (the routes `specs.trackers.mapping`,
+ * `saveMapping` and `removeMappingSet` with the mapping, its numbers and its sets, the audit actions, the kill switch's
+ * key, and the state and reason an item of a proposal may start with), which the tab Jira tickets reads, add 2,664
+ * bytes minified and 682 gzip (590,198 and 137,313 on Linux before them, with SGN-2.1; 592,862 and 137,995 with them).
+ * The budget of 590 KB minified and 138 KB gzip holds.
+ *
+ * DBR-1.2 (2026-12-23): imported databases (the eleven `specs.codeImports` routes with their answers and bodies, what Git
+ * asks a runner's copy with, `CODE_IMPORT_LIMITS`, the reasons an upload is not taken, the comparison, the audit actions
+ * and the kill switch's key), which a project's settings, its Design page and the import's page read, add 7,155 bytes
+ * minified and 1,761 gzip (592,862 and 137,995 on Linux before them, with JSY-1.2; 600,017 and 139,756 with them). The
+ * budget of 590 KB minified and 138 KB gzip holds.
+ *
+ * SRC-4.2 (2026-12-23): choosing a place of a connection (`specs.knowledgeConnections.places|createSource|preview|start`
+ * with their answers and bodies, `KNOWLEDGE_PLACE_LIMITS`, `KNOWLEDGE_CHOOSABLE_KINDS` and `KNOWLEDGE_PLACE_REASONS`),
+ * which a Knowledge page reads, adds 3,243 bytes minified and 715 gzip (601,611 and 140,130 on Linux before them, with
+ * DBR-1.2; 604,854 and 140,845 with them), past 590 KB by 694 bytes. The budget is now 600 KB minified and 141 KB gzip.
+ *
+ * RPO-6 adds the folders a repository is indexed first with: two routes with their schemas, and how much of a
+ * repository is indexed in the coverage and the workspace's status add 1,919 bytes minified and 404 gzip (612,859 and
+ * 142,499 on Linux before them; 614,778 and 142,903 with them), past 600 KB by 378 bytes. The budget is now 601 KB
+ * minified; 141 KB gzip holds.
+ *
+ * DBR-4 (2026-12-23): what uses a table, a column or a routine (the two `specs.codeUses` routes, the question and its
+ * answers with `CODE_USES_LIMITS`, the kinds of use and the reasons there is no graph), which a project's Uses page and
+ * the panel of a rule read, adds 3,009 bytes minified and 779 gzip (614,778 and 142,903 on Linux before them, with RPO-6;
+ * 617,787 and 143,682 with them), past 601 KB by 2,363 bytes. The budget is now 604 KB minified; 141 KB gzip holds.
+ *
+ * RPL-3 (2026-12-23): the transition steps of a parity plan (the nine `specs.transition` routes with their answers and
+ * bodies, `TRANSITION_LIMITS`, the words for uses, owners and copies, the audit action and the kill switch's key), which the
+ * parity page reads, add 5,862 bytes minified and 1,320 gzip (617,787 and 143,682 on Linux before them, with DBR-4;
+ * 623,649 and 145,002 with them), past 604 KB by 5,153 bytes. The budget is now 610 KB minified and 143 KB gzip.
+ *
+ * RUL-2 (2026-12-23): how far a rule of a feature can be relied on (the state of each rule with its counts, the routes
+ * `specs.featureRules.confirm` and `unconfirm`, the counts on a project's home, the source kind `conclusion`, the audit
+ * actions and the kill switch's key), which the document, its Rules tab and the home read, adds 1,718 bytes minified and
+ * 523 gzip (624,251 and 145,105 on Linux before them, with TRC-2.1; 625,969 and 145,628 with them), past 610 KB by 1,329
+ * bytes. The budget is now 613 KB minified; 143 KB gzip holds.
+ *
+ * JSY-2.1 (2026-12-23): work items that follow their Jira tickets (the four `specs.trackerSync` routes with their
+ * settings, the route of Jira's webhook, the ticket of a work item with its fields and problems, the `tracker` source
+ * of its history, the code `set_in_tracker` and the kill switch) add 3,765 bytes minified and 1,003 gzip (625,969 and
+ * 145,628 on Linux before them, with RUL-2; 629,734 and 146,631 with them), past 613 KB by 2,022 bytes and past 143 KB
+ * gzip by 199. The budget is now 616 KB minified and 144 KB gzip.
+ *
+ * RPO-5.1 (2026-12-23): the repositories the agent can read (`specs.codeRepositories.get` and
+ * `specs.repositories.update` with their answers, the steps and errors of an opening, `AGENT_WORKSPACE_REPOSITORIES`,
+ * the notes under an answer, an audit action and the kill switch's key), which the chat and a project's settings read,
+ * add 2,470 bytes minified and 617 gzip (629,734 and 146,631 on Linux before them, with JSY-2.1; 632,204 and 147,248
+ * with them). The budget is now 620 KB minified and 144 KB gzip (616 and 144 before).
+ *
+ * SGN-9 (2026-12-23): passing on what somebody looks after (the eight `handover` routes with their answers and bodies,
+ * the kinds of things, the reasons something stays, `HANDOVER_LIMITS`, the two notification types and the kill switch's
+ * key), which the Members page, a project's home and its settings read, adds 4,555 bytes minified and 1,096 gzip
+ * (632,608 and 147,306 on Linux before it; 637,163 and 148,402 with it). The budget is now 624 KB minified and 146 KB
+ * gzip (620 and 144 before).
+ *
+ * SRC-3.2 (2026-12-23): choosing a library or folder of SharePoint and what is left out of it (the routes
+ * `specs.knowledgeConnections.findPlace|choice|recount|discard`, the filters, the numbers by reason, the audit action),
+ * which the same dialog reads, adds 2,006 bytes minified and 514 gzip (637,163 and 148,402 on Linux before them, with
+ * SGN-9; 639,169 and 148,916 with them), past 624 KB by 193 bytes. The budget is now 626 KB minified; 146 KB gzip holds.
+ *
+ * IMP-6 (2026-12-23): open specs that change the same (the three `specs.overlaps` routes with their answer) add 3,108
+ * bytes minified and 599 gzip (639,169 and 148,916 on Linux before them, with SRC-3.2; 642,277 and 149,515 with them),
+ * past 626 KB by 1,253 bytes and past 146 KB gzip by 11. The budget is now 628 KB minified and 147 KB gzip.
+ *
+ * TRC-2.2 (2026-12-23): the sources to check of a project (`specs.sources.toCheck` with its list, a source's change with
+ * both passages and who said that it is still right, the comparison of two versions of a file, the policy
+ * `blockOnChangedSources` with its count and error, the notification type), which the page, the Sources tab, the approvals
+ * and the Knowledge page read, adds 2,718 bytes minified and 519 gzip (642,277 and 149,515 on Linux before it, with
+ * IMP-6; 644,995 and 150,034 with it), past 628 KB by 1,923 bytes. The budget is now 631 KB minified; 147 KB gzip holds.
+ *
+ * RUL-3 (2026-12-23): rules sent to the people who know them (the seven `specs.ruleChecks` routes with their answers and
+ * bodies, the states and answers of a check, `RULE_CHECK_LIMITS`, the two notification types and the kill switch's key),
+ * which the queue of a person and the sender's page read, adds 7,021 bytes minified and 1,874 gzip (644,995 and 150,034
+ * on Linux before it, with TRC-2.2; 652,016 and 151,908 with it). The budget is now 638 KB minified and 149 KB gzip (631
+ * and 147 before).
+ *
+ * RPL-5 (2026-12-23): the plan for a switch-over with its rehearsal and its run (the thirteen `specs.cutover` routes with
+ * their plans, steps, runs, entries and bodies, `CUTOVER_LIMITS`, the refusals, the agent's tool, four audit actions and
+ * the kill switch's key), which the page and the dialog of its files read, adds 9,129 bytes minified and 2,137 gzip
+ * (652,016 and 151,908 on Linux before it, with RUL-3; 661,145 and 154,045 with it). The budget is now 646 KB minified
+ * and 151 KB gzip (638 and 149 before).
+ *
+ * RPO-5.2 (2026-12-23): the search over the code of all repositories (`search_code_all` with its answer,
+ * `AgentChatCodeSearch` in what an answer read, its labels and the kill switch's key) and a run over many repositories
+ * (an area's repository, the links and the overview in a run's state, with their checks), which the chat and the
+ * automation editor read, add 407 bytes minified and 119 gzip (661,145 and 154,045 on Linux before them, with RPL-5;
+ * 661,552 and 154,164 with them). The budget is now 649 KB minified and 151 KB gzip (646 and 151 before).
+ *
+ * SGN-8 (2026-12-23): somebody who stands in for a person (the four `specs.deputies` routes with their bodies and
+ * answers, `DEPUTY_LIMITS`, whom an approval was given for in approvals, releases and a project's home, the code
+ * `deputy_role_missing`, the notification type and the kill switch's key), which the account, the Members pages and the
+ * approval bar read, adds 3,026 bytes minified and 915 gzip (661,552 and 154,164 on Linux before it; 664,578 and
+ * 155,079 with it). The budget is now 650 KB minified and 152 KB gzip (649 and 151 before).
+ *
+ * REG-4 (2026-12-23): the assumptions of a project (`specs.openPoints.keepQuestions|restsOnIt|changes|followUp` with their
+ * answers, the texts of an assumption, `openQuestionKey` and `unansweredQuestions`, the policy `blockOnAssumptions` with its
+ * list, the point a source names, the notification type), which the open points, the chat, the approvals, the Sources tab
+ * and a work item read, adds 4,550 bytes minified and 1,142 gzip (669,151 and 156,116 on Linux with it).
+ * The budget is now 655 KB minified and 153 KB gzip (650 and 152 before).
+ *
+ * CIX-9 adds the code page of mainframe files: one route with its schemas, and the list of the nineteen pages add 678
+ * bytes minified and 171 gzip (669,151 and 156,116 on Linux before them; 669,829 and 156,287 with them). The budget
+ * holds.
+ *
+ * SCP-3 (2026-12-23): change requests (the fifteen `specs.changeRequests` routes and the three of a guest with their
+ * bodies and answers, the effect, `CHANGE_REQUEST_LIMITS`, what a phase is reopened for, the audit actions, two error
+ * codes and the kill switch's key), which a project's Changes pages, the dialog that reopens a phase and a guest's page
+ * read, add 14,224 bytes minified and 3,048 gzip (669,829 and 156,287 on Linux before them, with CIX-9; 684,053 and
+ * 159,335 with them). The budget is now 669 KB minified and 156 KB gzip (655 and 153 before).
+ *
+ * TRC-7 (2026-12-23): the requirements without a source (`specs.sources.without` with its list and numbers, which the
+ * project's home and the approvals have too, the project's switch, the finding's place), which these pages and the checks
+ * read, adds 1,188 bytes minified and 179 gzip (684,053 and 159,335 on Linux before it, with SCP-3; 685,241 and 159,514
+ * with it), past 669 KB by 185 bytes. The budget is now 671 KB minified; 156 KB gzip holds.
+ *
+ * RPO-8 (2026-12-23): new code that no document links (the five `specs.newCode` routes with the list, its settings and
+ * their limits, two notices and the kill switch's key), which the Design page and a project's settings read, adds 3,010
+ * bytes minified and 638 gzip (685,241 and 159,514 on Linux before them, with TRC-7; 688,251 and 160,152 with them).
+ * The budget is now 674 KB minified and 157 KB gzip (671 and 156 before).
+ *
+ * JSY-2.2 (2026-12-23): changes of work items that go to their Jira tickets (the four `specs.trackerSending` routes
+ * with their lists, the ticket that is made of a work item, the state of the sending and the rule for new tickets in
+ * the settings, the owner `nexgile`, the problems of a ticket that was refused, and the kill switch) add 3,793 bytes
+ * minified and 975 gzip (688,251 and 160,151 on Linux before them, with RPO-8; 692,044 and 161,126 with them), past 674
+ * KB by 1,868 bytes and past 157 KB gzip by 358. The budget is now 677 KB minified and 158 KB gzip.
+ *
+ * SGN-4 (2026-12-23): the schemas and routes of programmes and of what a project publishes to one
+ * (schemas/specs-programmes.ts) adds 2,651 bytes minified and 528 gzip (692,272 and 161,195 on Linux before it; 694,923
+ * and 161,723 with it). The budget is now 680 KB minified and 159 KB gzip (677 and 158 before).
+ *
+ * IMP-1 (2026-12-23): what a spec touches (the two `specs.impact` routes with the report, the tool `get_spec_impact`
+ * with its answer) add 4,068 bytes minified and 1,133 gzip (694,923 and 161,723 on Linux before them, with SGN-4.1;
+ * 698,991 and 162,856 with them), past 680 KB by 2,671 bytes and past 159 KB gzip by 40. The budget is now 683 KB
+ * minified and 160 KB gzip.
+ *
+ * SRC-19 (2026-12-23): files that had to be deleted (four routes with their schemas, the kinds of places where their
+ * words still stand, the rule of a source and three dates) add 3,055 bytes minified and 703 gzip (698,991 and 162,856 on
+ * Linux before them, with IMP-1; 702,046 and 163,559 with them), past 683 KB by 2,654 bytes. The budget is now 686 KB
+ * minified; 160 KB gzip holds.
+ *
+ * TRC-3 (2026-12-23): withdrawn knowledge files (`specs.knowledge.withdrawal.set`, the reasons, the mark of a file, of a hit and
+ * of a source with from when on it is asked about, another source in the place of one, the two fields of `search_knowledge`), which
+ * the Knowledge page, the Sources tab, Sources to check and the agents' tools read, adds 1,296 bytes minified and 346 gzip (703,338
+ * and 163,932 on Linux with it). The budget is now 688 KB minified and 161 KB gzip (686 and 160 before).
+ *
+ * RPO-7.1 (2026-12-23): long recovery runs (the twelve `specs.recovery` routes with their runs, areas, estimate and
+ * bodies, `RECOVERY_LIMITS`, the states, the reasons and refusals, the audit entry's changes and the kill switch's
+ * key), which the page of a run will read, add 6,506 bytes minified and 1,589 gzip (703,359 and 163,939 on Linux before
+ * them, with TRC-3; 709,865 and 165,528 with them). The budget is now 696 KB minified and 162 KB gzip (688 and 161
+ * before).
+ *
+ * RPL-7 (2026-12-23): the schemas and routes of the places of a project (schemas/specs-places.ts: the states, the actions
+ * and their undo, the steps that are over, a feature's own states) and the search's place add 6,108 bytes minified and
+ * 1,398 gzip (709,865 and 165,528 on Linux before them, with RPO-7.1; 715,973 and 166,926 with them). The budget is now 702
+ * KB minified and 164 KB gzip (696 and 162 before).
+ *
+ * RPO-11 (2026-12-23): the submodules of a repository in two answers, the switch and the report of pointers add 498 bytes
+ * minified and 181 gzip (715,973 and 166,926 on Linux before them, with RPL-7; 716,471 and 167,107 with them), within the
+ * 702 KB minified and 164 KB gzip.
+ *
+ * DSI-5 (2026-12-23): frames in Figma as sources of requirements (the six `specs.figma` routes and the webhook's with
+ * their answers, what a source says of its frame and what differs in it, and the reader of a frame's link) add 4,922
+ * bytes minified and 1,585 gzip (718,183 and 167,465 on Linux before them, with RPO-11; 723,105 and 169,050 with them),
+ * past 702 KB by 4,257 bytes and past 164 KB gzip by 1,114. The budget is now 707 KB minified and 166 KB gzip.
+ *
+ * SCP-2 (2026-12-23): what a contract says (the fields and the delivery of a clause, who a list is for, what stands outside the
+ * contract with its marks, the clauses on a project's home, three routes and the kill switch's key), which the pages Demands and
+ * the project's home read, add 3,716 bytes minified and 845 gzip (723,105 and 169,050 on Linux before them, with DSI-5; 726,821 and
+ * 169,895 with them). The budget is now 711 KB minified and 167 KB gzip (707 and 166 before).
+ *
+ * RUL-4 (2026-12-23): rules that look wrong (the kind `behaviour` of an open point with its rule, the three answers, the bug
+ * and how far its fix is, two routes, the decision beside each rule of a feature, the fields of two agent tools), which the
+ * page of a point, the Rules tab and the rule checks read, add 2,402 bytes minified and 517 gzip (727,573 and 170,018 on
+ * Linux before them, with TRC-8; 729,975 and 170,535 with them), past 711 KB by 1,911 bytes. The budget is now 714 KB
+ * minified; 167 KB gzip holds.
+ *
+ * RPO-3.1 (2026-12-23): an Azure DevOps connection (its three ways to sign in, what can be missing, and what a connection
+ * says of its application), which the Git settings page sends and shows, adds 1,315 bytes minified and 453 gzip (729,975 and
+ * 170,535 on Linux before them, with TRC-8; 731,290 and 170,988 with them), past 714 KB by 154 bytes. The budget is now 716
+ * KB minified and 168 KB gzip (714 and 167 before).
+ *
+ * SGN-4.2 (2026-12-23): the schemas and routes of a programme's releases and its weekly state
+ * (schemas/specs-programme-releases.ts), the filters they lead to and the agent's two tools of a programme adds 7,332
+ * bytes minified and 1,295 gzip (731,290 and 170,988 on Linux before it; 738,622 and 172,283 with it). The budget is
+ * now 723 KB minified and 169 KB gzip (716 and 168 before).
+ *
+ * SCP-7.1 (2026-12-23): the schemas and routes of the controls of a regulation (schemas/specs-controls.ts: the states, the
+ * chain of a control, the proofs and the lists of an organisation) and what demands gained for them add 7,048 bytes
+ * minified and 1,390 gzip (738,622 and 172,283 on Linux before them, with SGN-4.2; 745,670 and 173,673 with them). The
+ * budget is now 729 KB minified and 170 KB gzip (723 and 169 before).
+ *
+ * RPO-7.2 (2026-12-23): the work on long recovery runs (the limits of areas at once, tries and features to put
+ * together, the questions and the chat of an area, the pairs a run proposes to put together), which the page of a run
+ * will read, add 268 bytes minified and 165 gzip (745,670 and 173,673 on Linux before them, with SCP-7.1; 745,938 and
+ * 173,838 with them). The budget of 729 KB minified and 170 KB gzip holds.
+ *
+ * DBR-3.2 (2026-12-23): "Why?" beside a rule (schemas/specs-rule-why.ts: its three routes, the answer with its source,
+ * change and tickets, the states), the source of the kind `change`, the report of the job and the switch, which the
+ * Rules tab reads, add 2,351 bytes minified and 477 gzip (745,940 and 173,886 on Linux before them, with RPO-7.2;
+ * 748,291 and 174,363 with them). Both budgets, 731 KB minified and 171 KB gzip, hold.
+ *
+ * CIX-8 (2026-12-23): the languages and the kinds of a file that holds rules (schemas/code-index.ts), what an index
+ * searches as plain text only, the field that says a hit is in words, and the kill switch `specs.rule_files`, which the
+ * web app reads, add 369 bytes minified and 157 gzip (748,291 and 174,363 on Linux before them; 748,660 and 174,520
+ * with them), past 731 KB by 116 bytes. The budget is now 732 KB minified; 171 KB gzip holds.
+ *
+ * IMP-1.2 (2026-12-23): marks on what a spec touches (the route `specs.impact.mark`, the marks and the report of an
+ * approval in the answers, the step rule `requireImpactLookedAt`) add 1,345 bytes minified and 309 gzip (748,660 and
+ * 174,520 on Linux before them, with CIX-8; 750,005 and 174,829 with them), past 732 KB by 437 bytes. The budget is now
+ * 733 KB minified and 171 KB gzip.
+ *
+ * RPL-6 (2026-12-23): the schemas and routes of the compared results of two systems (schemas/specs-parity-runs.ts: the runs,
+ * the kinds of differences with their patterns, the rules and the decisions) and the tool `propose_difference_reasons` add
+ * 8,954 bytes minified and 2,019 gzip (750,005 and 174,829 on Linux before them; 758,959 and 176,848 with them).
+ * The budget is now 743 KB minified and 174 KB gzip (733 and 171 before).
+ *
+ * SRC-14 (2026-12-23): lists and the pages of a site as places of a connection, and whether the files of a source can
+ * be chosen again add 150 bytes minified and 9 gzip (758,959 and 176,848 on Linux before them, with RPL-6; 759,109
+ * and 176,857 with them), within the 743 KB minified and 174 KB gzip.
+ *
+ * SRC-6.2 (2026-12-23): who may read the files of a source (three `specs.knowledgeConnections.readers` routes with the
+ * three rules, the people who were chosen and the files that nobody reads, and what a source and a file say of their
+ * readers) add 1,763 bytes minified and 416 gzip (759,109 and 176,857 on Linux before them; 760,872 and 177,273 with them).
+ * The budget is now 744 KB minified and 174 KB gzip (743 and 174 before).
+ *
+ * TRC-4 (2026-12-23): the days a knowledge file and a quoted passage hold from and until, with the four routes that say and read
+ * them and the organisation's time zone, which the Knowledge page, the Sources tab and the settings read, adds 2,817 bytes
+ * minified and 585 gzip (763,731 and 177,855 on Linux with it). The budget is now 747 KB minified and 174 KB gzip (744 and 174 before).
+ *
+ * JSY-3 (2026-12-23): comments and attached files of the tickets copied from Jira (which comments are read and why
+ * others are not, the kind of source that names a ticket or a comment of it, and the reader of its key and address) add
+ * 2,159 bytes minified and 598 gzip (763,731 and 177,855 on Linux before them, with TRC-4; 765,890 and 178,453 with
+ * them), past 747 KB by 962 bytes and past 174 KB gzip by 277. The budget is now 749 KB minified and 175 KB gzip.
+ *
+ * SCP-12 (2026-12-23): the topics that are missing altogether in a project's documents: the nine routes of a project's
+ * topics and of the organisation's own, and the tools `list_topics` and `record_topics` with the words an agent may
+ * read, add 4,545 bytes minified and 1,039 gzip (765,890 and 178,453 on Linux before them, with JSY-3; 770,435 and
+ * 179,492 with them). The budget is now 753 KB minified and 176 KB gzip (749 and 175 before).
+ * SCP-7.2 (2026-12-23): the gaps of a regulation, the sentence of a proposed link, the controls of a frozen release and
+ * their export add 1,105 bytes minified and 271 gzip (770,435 and 179,492 on Linux before them, with SCP-12; 771,540 and
+ * 179,763 with them), past 753 KB by 468 bytes. The budget is now 754 KB minified; the 176 KB gzip stay.
+ *
+ * TRC-5 (2026-12-23): who keeps a knowledge file and the questions about a source, with the six routes that say, ask, list and
+ * use them, which the Knowledge page, the Sources tab, the comments, the settings and "Waiting for an answer" read
+ * (775,729 and 180,594 on Linux with it). The budget is now 759 KB minified and 177 KB gzip (754 and 176 before).
+ *
+ * RPO-7.3 (2026-12-23): the page of a long recovery run (the documents an area proposed, the time that is left, what a
+ * run says about its areas and its chats, the mark of its list, four kinds of notification, and the run's address in
+ * `get_code_coverage`) add 1,555 bytes minified and 327 gzip (775,729 and 180,594 on Linux before them, with TRC-5;
+ * 777,284 and 180,921 with them). The budget is now 762 KB minified and 177 KB gzip (759 and 177 before).
+ *
+ * RPL-9 (2026-12-23): the schemas and routes for closing an old system (schemas/specs-closing.ts: the points with their
+ * proofs, the later dates, what the agent proposes), the tool `propose_closing` and the day a project was switched off add
+ * 8,768 bytes minified and 2,192 gzip (777,314 and 180,943 on Linux before them; 786,082 and 183,135 with them).
+ * The budget is now 769 KB minified and 180 KB gzip (762 and 177 before).
+ *
+ * IMP-2 (2026-12-23): the schemas of the rules that tests hold as they are today (the route `specs.impact.hold`, the
+ * hold of a rule in the impact report, the held rules in the verdict of a drift check) add 1,432 bytes minified and 466
+ * gzip (786,082 and 183,135 on Linux before them, with RPL-9; 787,514 and 183,601 with them), past 769 KB by 58 bytes.
+ * The budget is now 770 KB minified and 180 KB gzip.
+ *
+ * RUL-7 (2026-12-23): what changed in the code since the rules were read (schemas/specs-rechecks.ts: six routes, what a look
+ * says of each feature, what the agent found, the prices), and what the agent proposes for a confirmed rule in the queue of a
+ * person, which the page What changed? and the rule checks read, add 3,916 bytes minified and 1,022 gzip (787,514 and 183,601
+ * on Linux before them, with IMP-2; 791,430 and 184,623 with them). The budget is now 774 KB minified and 182 KB gzip (770
+ * and 180 before).
+ *
+ * SRC-12 (2026-12-23): Google Drive as a kind of connection, with the key file it signs in with and its own reasons,
+ * and shared drives among the places, add 504 bytes minified and 159 gzip (791,430 and 184,623 on Linux before them,
+ * with RUL-7; 791,934 and 184,782 with them), within the 774 KB minified and 182 KB gzip.
+ *
+ * SCP-11 (2026-12-23): what a requirement is worth and takes (schemas/specs-scope.ts: the board, its cut, the days
+ * there are), with what a release, a change request and the note `notNow` of `read_spec_document` keep of it, which
+ * the pages of all three read, add 6,409 bytes minified and 1,619 gzip (791,934 and 184,782 on Linux before them, with
+ * SRC-12; 798,343 and 186,401 with them). The budget is now 780 KB minified and 183 KB gzip (774 and 182 before).
+ * SRC-17 (2026-12-23): the places that approved specs are published to, what a project chose and where a spec is
+ * published, with the ten routes that the settings and the spec's page call, add 5,623 bytes minified and 1,446 gzip
+ * (798,343 and 186,401 on Linux before them, with SRC-12; 803,966 and 187,847 with them), past 780 KB by 5,246 bytes
+ * and past 183 KB gzip by 455. The budget is now 786 KB minified and 184 KB gzip.
+ *
+ * RPL-8 (2026-12-23): the schemas and routes for products that become one (schemas/specs-product-merges.ts: a merge with
+ * its sides and sums, its rows with the choices, and the target's tree) and the flag `specs.product_merge` add 8,613
+ * minified, 2,078 gzip bytes: 812,579 minified, 189,925 gzip. The budget is 795 KiB minified, 186 KiB gzip (from 786 and 184).
+ *
+ * RUL-6 (2026-12-23): a second look at the code of a feature (schemas/specs-second-look.ts: three routes, the pairs of rules
+ * with what became of each), which the page Second look reads, adds 2,865 bytes minified and 706 gzip (812,579 and 189,925 on
+ * Linux before them, with RPL-8; 815,444 and 190,631 with them). The budget is now 798 KB minified and 188 KB gzip (795 and
+ * 186 before).
+ *
+ * DBR-2 (2026-12-23): configuration tables (schemas/specs-config-tables.ts: the routes, the limits, what a file holds
+ * and leaves out, the rows, the candidates), the source of the kind `config_row` and the switch `specs.config_tables`,
+ * which the web app reads, add 6,798 bytes minified and 1,711 gzip (815,449 and 190,672 on Linux before them, with
+ * RUL-6; 822,247 and 192,383 with them). The budget is now 804 KB minified (798 before); 188 KB gzip holds.
+ *
+ * RPO-16 (2026-12-23): the same capability in several systems (the features that may be the same, a person's answer,
+ * the comparison of their rules with its evidence, the limits and the words of the job), add 5,669 bytes minified and
+ * 1,399 gzip (822,247 and 192,383 on Linux before them, with DBR-2; 827,916 and 193,782 with them). The budget is now
+ * 811 KB minified and 190 KB gzip (804 and 188 before).
+ *
+ * RPO-3.3 (2026-12-23): the route of Azure DevOps' service hooks, the user name in the answer of `git.connections.webhook`, and
+ * how a runner sends an Azure DevOps token, add 577 bytes minified and 101 gzip (827,916 and 193,782 on Linux before them, with
+ * RPO-16; 828,493 and 193,883 with them), within the 811 KB minified and 190 KB gzip.
+ *
+ * SRC-12 (2026-12-23): Notion as a kind of connection, a page and a database among the places that can be chosen and
+ * searched for, and which document systems tell nobody who may read, add 283 bytes minified and 91 gzip (828,493 and
+ * 193,883 on Linux before them, with RPO-3.3; 828,776 and 193,974 with them), within the 811 KB minified and 190 KB
+ * gzip.
+ *
+ *
+ * SGN-7 (2026-12-23): the schemas and routes of a role on a part of a project (`specs-areas.ts`), its switch and two
+ * error codes adds 3,681 bytes minified and 855 gzip (828,776 and 193,974 on Linux before it; 832,457 and 194,829 with
+ * it). The budget is now 814 KB minified and 191 KB gzip (811 and 190 before).
+ *
+ * RPO-10 (2026-12-23): the release a project document is about (one route, the answers of its links and of the coverage), and
+ * the code of releases that an answer of the agent opened, which the Links tab, the Design page and the chat read, add 1,475
+ * bytes minified and 468 gzip (832,457 and 194,829 on Linux before them, with SGN-7; 833,932 and 195,297 with them). The budget is
+ * now 816 KB minified and 191 KB gzip.
+ *
+ * IMP-8 (2026-12-23): what was measured of the system that runs today (schemas/specs-measurements.ts: four routes, what
+ * each name of a file came to, how it changed, the targets), and that measurement as the source of a requirement, which
+ * the Sources tab and the page Measurements read, add 4,850 bytes minified and 1,200 gzip (834,537 and 195,328 on Linux
+ * before them, with RPO-10; 839,387 and 196,528 with them), past 816 KB by 3,803 bytes and past 191 KB gzip by 944. The
+ * budget is now 820 KB minified and 192 KB gzip.
+ *
+ * SRC-6.3 (2026-12-23): what a connection may read of the people of its source, the reasons why nobody reads a file, and the
+ * switch `specs.knowledge_source_permissions`, which the Connections page and the question of who reads the copies show,
+ * add 850 bytes minified and 261 gzip (839,387 and 196,528 on Linux before them; 840,237 and 196,789 with them). The budget
+ * is now 821 KB minified and 193 KB gzip (820 and 192 before).
+ *
+ * IMP-7 (2026-12-23): oddities that somebody relies on (the kind `oddity` with its files and lines, who relies on what
+ * looks wrong, the group of the impact report, the entries of a work item, the route that plans a test, the switch):
+ * 2,429 bytes minified and 584 gzip (840,237 and 196,789 on Linux before them; 842,666 and 197,373 with them). The budget is now
+ * 824 KB minified and 194 KB gzip (821 and 193 before).
+ *
+ * SGN-10 (2026-12-23): guests with a role on a project, the last day of an access and of a membership, and their review
+ * (project-guests.ts, guests.ts, members.ts) adds 2,919 bytes minified and 584 gzip (842,666 and 197,373 on Linux
+ * before it; 845,585 and 197,957 with it). The budget is now 827 KB minified and 194 KB gzip (824 and 194 before).
+ *
+ * RPO-12 (2026-12-23): the four `specs.codeOwners` routes with their answers and limits, the owners in a recovery run's
+ * places and the kill switch's key add 2,423 bytes minified and 605 gzip (845,585 and 197,957 on Linux before them;
+ * 848,008 and 198,562 with them). The budget is now 829 KB minified and 195 KB gzip (827 and 194 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -515,7 +892,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 900 * 1024, gzipBytes: 300 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 829 * 1024, gzipBytes: 195 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -548,8 +925,8 @@ export function importProblems(root: string): ImportProblem[] {
     const specifiers: string[] = []
     for (const re of [
       /\b(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]/g,
-      // A side-effect import; not the end of a string such as SPC-01's action 'repo.import'.
-      /(?<![.\w$])import\s*['"]([^'"]+)['"]/g,
+      // A side-effect import; not the end of a string such as SPC-01's action 'repo.import', nor the string 'import'.
+      /(?<![.\w$'"])import\s*['"]([^'"]+)['"]/g,
       /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
       /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
     ]) {
@@ -671,6 +1048,8 @@ describe('browser build', () => {
       './connect-snippets': './src/connect-snippets.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',
+      // the whole route table, which the web app loads after its first page (`createClient`'s `moreRoutes`)
+      './routes': './src/routes.ts',
       './schemas/*': './src/schemas/*.ts',
     })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])

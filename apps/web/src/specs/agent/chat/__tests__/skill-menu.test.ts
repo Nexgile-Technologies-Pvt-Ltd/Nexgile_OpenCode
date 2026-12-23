@@ -143,6 +143,20 @@ describe('suggestions per page', () => {
     const migration: ChatSkill = { ...skill(40, 'data-migration-mapping', 'Data migration mapping', 'design'), source: 'builtin/data-migration-mapping' }
     expect(suggestedSkills([migration, ...many], ['design']).map((s) => s.name)).toEqual(['d-0', 'd-1', 'd-2', 'd-3'])
     expect(flatSkills(filterSkills([migration, ...many], 'data mig')).map((s) => s.name)).toEqual(['data-migration-mapping'])
+    // SCP-5: Quality targets has its button in the document's toolbar
+    const quality: ChatSkill = { ...skill(41, 'quality-targets', 'Quality targets', 'requirements'), source: 'builtin/quality-targets' }
+    const review: ChatSkill = { ...skill(42, 'review-requirements', 'Review requirements', 'requirements'), source: 'builtin/review-requirements' }
+    // SCP-1: Demand list works on a list of demands, not on a document
+    const demands: ChatSkill = { ...skill(43, 'demand-list', 'Demand list', 'requirements'), source: 'builtin/demand-list' }
+    // RPL-1: Parity works on two projects, not on a document
+    const parity: ChatSkill = { ...skill(44, 'parity', 'Parity', 'requirements'), source: 'builtin/parity' }
+    // SCP-12: Missing topics has its button on the page Topics
+    const topics: ChatSkill = { ...skill(45, 'missing-topics', 'Missing topics', 'requirements'), source: 'builtin/missing-topics' }
+    expect(suggestedSkills([demands, topics, parity, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
+    // RPO-10: Compare releases has its button on the page Releases
+    const releases: ChatSkill = { ...skill(46, 'compare-releases', 'Compare releases', 'knowledge'), source: 'builtin/compare-releases' }
+    expect(suggestedSkills([releases], ['knowledge'])).toEqual([])
+    expect(flatSkills(filterSkills([quality, review], 'quality')).map((s) => s.name)).toEqual(['quality-targets'])
   })
 
   test("a skill from the list keeps what the menu shows; a built-in skill's copy says so", () => {

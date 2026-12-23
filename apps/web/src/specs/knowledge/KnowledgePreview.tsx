@@ -11,19 +11,24 @@
  * - HTML: in WEB-13's isolated frame on the frames origin (no session, no cookies of the app, no API), with no
  *   sandbox token of its own: its scripts never run, its forms never submit, and its links never move this page.
  *
+ * A scanned file and an image with text in it have the text of the page shown beside it (DRD-5.3, ScannedPages.tsx), also
+ * when the page itself cannot be shown.
+ *
  * A file over KNOWLEDGE_PREVIEW_MAX_BYTES is not requested. A refusal says why (too large, previews turned off) and
  * every failure offers the download; one that may pass offers Try again.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgePreviewKind, type KnowledgeReadingNote, type PlatformClient } from '@nexgile/platform-client'
+import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgePreviewKind, type KnowledgeReadingNote, type KnowledgeReadingNoteCode, type KnowledgeScans, type PlatformClient } from '@nexgile/platform-client'
 import { IsolatedFrame } from '@nexgile/ui/frames'
+import type { PdfMark } from '@nexgile/ui/pdf/inline-preview'
 import { formatNumber } from '../../format'
 import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
 import { platform } from '../../shell/platform'
 import { SecondaryButton } from '../../pages/page-parts'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
+import { ScannedPages } from './ScannedPages'
 
 const InlinePdfPreview = lazy(() => import('@nexgile/ui/pdf/inline-preview'))
 
@@ -33,6 +38,13 @@ export const PREVIEW_TEXT_MAX_CHARS = 200_000
 /** Whether the row offers Preview: a Ready file of a type that has one. */
 export function previewOffered(file: Pick<KnowledgeFile, 'status' | 'contentType'>): boolean {
   return file.status === 'ready' && knowledgePreviewKind(file.contentType) !== null
+}
+
+const SCAN_NOTES: ReadonlySet<KnowledgeReadingNoteCode> = new Set(['waiting_pages', 'recognised_pages', 'unsure_pages', 'unread_pages', 'corrected_pages'])
+
+/** Whether something is known of the file's scanned pages, or of text in an image: a photo without any has no such note. */
+export function hasScans(file: Pick<KnowledgeFile, 'readingReport'>): boolean {
+  return (file.readingReport ?? []).some((note) => SCAN_NOTES.has(note.code))
 }
 
 /** Why a preview could not be shown. */
@@ -48,14 +60,14 @@ export function previewProblemOf(status: number, code: string | undefined): Prev
 
 type Loaded = { state: 'loading' } | { state: 'ready'; bytes: Uint8Array } | { state: 'problem'; problem: PreviewProblem }
 
-/** What the preview needs of the platform client: `download` of `specs.knowledge.preview`. */
-export type KnowledgePreviewClient = Pick<PlatformClient, 'download'>
+/** What the preview needs of the platform client: `download` of `specs.knowledge.preview`, and `call` for the scanned pages. */
+export type KnowledgePreviewClient = Pick<PlatformClient, 'download' | 'call'>
 
 /**
  * A version's bytes for the preview, read by the platform client through the person's session (its CSRF, its retries
  * of a gateway error and its sign-in on a 401): a refusal becomes its problem; an abort is thrown.
  */
-export async function loadPreview(client: KnowledgePreviewClient, orgId: string, fileId: string, version: number, signal: AbortSignal): Promise<Loaded> {
+export async function loadPreview(client: Pick<KnowledgePreviewClient, 'download'>, orgId: string, fileId: string, version: number, signal: AbortSignal): Promise<Loaded> {
   try {
     const res = await client.download('specs.knowledge.preview', { params: { orgId, fileId, version } }, { signal })
     return { state: 'ready', bytes: new Uint8Array(await res.arrayBuffer()) }
@@ -73,9 +85,22 @@ export interface KnowledgePreviewProps {
   /** The version's download (the page's own link), offered when the preview cannot show it. */
   downloadHref: string
   locale: string
+  /** DRD-5.3: whether the person may correct the text of a scanned page, who did, and what follows once it is stored. */
+  canManage?: boolean
+  person?(userId: string | null): string
+  onCorrected?(): void
+  /** TRC-6: the page of a PDF that is shown first, and a sentence to mark on it. */
+  startPage?: number | null
+  mark?: PdfMark | null
+  onMark?(page: number | null): void
+  /** Why the file cannot be shown. */
+  onProblem?(problem: PreviewProblem): void
 }
 
-export function KnowledgePreview({ orgId, client = platform, file, downloadHref, locale }: KnowledgePreviewProps) {
+const NOBODY = () => ''
+const NOTHING = () => undefined
+
+export function KnowledgePreview({ orgId, client = platform, file, downloadHref, locale, canManage = false, person = NOBODY, onCorrected = NOTHING, startPage = null, mark = null, onMark, onProblem }: KnowledgePreviewProps) {
   const { t } = useTranslation()
   const kind = knowledgePreviewKind(file.contentType)
   const tooLarge = file.sizeBytes > KNOWLEDGE_PREVIEW_MAX_BYTES
@@ -98,17 +123,59 @@ export function KnowledgePreview({ orgId, client = platform, file, downloadHref,
     return () => abort.abort()
   }, [client, orgId, fileId, version, tooLarge, kind, attempt])
 
+  // the scanned pages, read again when the notes about them change (text recognition goes on, or somebody corrected one)
+  const [page, setPage] = useState(startPage ?? 1)
+  const [scans, setScans] = useState<KnowledgeScans | null>(null)
+  const scanned = hasScans(file)
+  const notes = file.readingReport?.map((note) => `${note.code}:${note.count}`).join()
+  useEffect(() => {
+    if (!scanned) return setScans(null)
+    let live = true
+    client.call('specs.knowledge.pages.list', { params: { orgId, fileId } }).then(
+      (answer) => live && setScans(answer.version === version && answer.pages.length > 0 ? answer : null),
+      // the page itself is still there to see
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [client, orgId, fileId, version, scanned, notes])
+
+  const problem = loaded.state === 'problem' ? loaded.problem : null
+  useEffect(() => {
+    if (problem) onProblem?.(problem)
+  }, [problem, onProblem])
+
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   const label = t('specs.knowledge.preview.regionOf', { name: file.name })
   return (
     <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-label={label} data-knowledge-preview={kind ?? ''} data-knowledge-preview-state={loaded.state}>
-      {loaded.state === 'loading' && (
-        <p className="text-label-sm text-foreground/70" role="status" data-knowledge-preview-loading="">
-          {t('specs.knowledge.preview.loading')}
-        </p>
-      )}
-      {loaded.state === 'problem' && <Problem problem={loaded.problem} downloadHref={downloadHref} name={file.name} onRetry={retry} />}
-      {loaded.state === 'ready' && kind && <PreviewBody kind={kind} bytes={loaded.bytes} file={file} downloadHref={downloadHref} locale={locale} />}
+      <div className={scans ? 'grid min-w-0 gap-4 lg:grid-cols-2' : 'contents'}>
+        <div className={scans ? 'flex min-w-0 flex-col gap-2' : 'contents'}>
+          {loaded.state === 'loading' && (
+            <p className="text-label-sm text-foreground/70" role="status" data-knowledge-preview-loading="">
+              {t('specs.knowledge.preview.loading')}
+            </p>
+          )}
+          {loaded.state === 'problem' && <Problem problem={loaded.problem} downloadHref={downloadHref} name={file.name} onRetry={retry} />}
+          {loaded.state === 'ready' && kind && <PreviewBody kind={kind} bytes={loaded.bytes} file={file} downloadHref={downloadHref} locale={locale} page={page} onPage={setPage} mark={mark} {...(onMark ? { onMark } : {})} />}
+        </div>
+        {scans && (
+          <ScannedPages
+            orgId={orgId}
+            file={file}
+            scans={scans}
+            page={page}
+            canManage={canManage}
+            client={client}
+            locale={locale}
+            person={person}
+            onPage={setPage}
+            onChanged={(scan) => setScans((s) => s && { ...s, pages: s.pages.map((p) => (p.page === scan.page ? scan : p)) })}
+            onStored={onCorrected}
+          />
+        )}
+      </div>
     </section>
   )
 }
@@ -166,7 +233,18 @@ export function previewText(bytes: Uint8Array, report?: readonly KnowledgeReadin
   return all.length > PREVIEW_TEXT_MAX_CHARS ? { text: all.slice(0, PREVIEW_TEXT_MAX_CHARS), cut: true } : { text: all, cut: false }
 }
 
-export function PreviewBody({ kind, bytes, file, downloadHref, locale }: { kind: KnowledgePreviewKind; bytes: Uint8Array; file: KnowledgePreviewProps['file']; downloadHref: string; locale: string }) {
+export interface PreviewBodyProps extends Pick<KnowledgePreviewProps, 'file' | 'downloadHref' | 'locale'> {
+  kind: KnowledgePreviewKind
+  bytes: Uint8Array
+  /** The page of a PDF. */
+  page?: number
+  onPage?(page: number): void
+  /** TRC-6: a sentence of a PDF to show and mark, and on which page it is; null: no page has it. */
+  mark?: PdfMark | null
+  onMark?(page: number | null): void
+}
+
+export function PreviewBody({ kind, bytes, file, downloadHref, locale, page, onPage, mark = null, onMark }: PreviewBodyProps) {
   const { t } = useTranslation()
   if (kind === 'image') return <ImagePreview bytes={bytes} contentType={file.contentType} alt={file.description?.trim() || file.name} />
   if (kind === 'pdf') {
@@ -175,10 +253,13 @@ export function PreviewBody({ kind, bytes, file, downloadHref, locale }: { kind:
         <InlinePdfPreview
           data={bytes}
           name={file.name}
+          {...(page && onPage ? { page, onPage } : {})}
+          mark={mark}
+          {...(onMark ? { onMark } : {})}
           labels={{
             previous: t('specs.knowledge.preview.pdfPrevious'),
             next: t('specs.knowledge.preview.pdfNext'),
-            page: (page, pages) => t('specs.knowledge.preview.pdfPage', { page: formatNumber(page, { locale }), pages: formatNumber(pages, { locale }) }),
+            page: (n, pages) => t('specs.knowledge.preview.pdfPage', { page: formatNumber(n, { locale }), pages: formatNumber(pages, { locale }) }),
             loading: t('specs.knowledge.preview.loading'),
             failed: t('specs.knowledge.preview.pdfFailed'),
           }}

@@ -1,0 +1,111 @@
+/**
+ * RPL-3: the transition steps of a parity plan as an agent reads them (`list_parity` with `steps`): the steps with their
+ * dates, and for each kind of record and each feature that some step names, what holds from which step on. So "Who owns
+ * the address after step 2?" is answered from one line, which names the step and its date.
+ *
+ * Steps count from 1, in the order of the table; 0 is the time before the first one.
+ */
+import type { Transition, TransitionStep } from '@nexgile/platform-client'
+import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import { BEFORE_FEATURE, BEFORE_RECORD, currentStep, featureThrough, recordThrough, transitionFindings, type TransitionFeatureRule, type TransitionFinding, type TransitionRecordRule, type TransitionStepLike } from '@nexgile/spec-model/transition'
+
+const oneLine = (s: string) => s.replace(/\s+/gu, ' ').trim()
+const cut = (s: string | null, max: number = SPECS_MCP_LIMITS.transitionTextChars): string | null => (s === null ? null : [...s].length > max ? `${[...s].slice(0, max - 1).join('')}…` : s)
+
+type From<T> = T & { step: number }
+export interface AgentTransition {
+  steps: Array<{ step: number; name: string; plannedOn: string | null; doneOn: string | null; today: boolean; entry: string | null; exit: string | null; wayBack: string | null; places: { count: number; names: string[] } | null }>
+  records: Array<{ name: string; changedBy: string[]; holds: Array<From<TransitionRecordRule>> }>
+  features: Array<{ id: string; name: string; holds: Array<From<TransitionFeatureRule>> }>
+  problems: Array<{ step: number; kind: TransitionFinding['kind']; record: string | null; feature: string | null }>
+}
+
+export const asSteps = (steps: readonly TransitionStep[]): TransitionStepLike[] =>
+  steps.map((s) => ({ ...s, features: new Map(s.features.map((f) => [f.itemId, { use: f.use, groups: f.groups }])), records: new Map(s.records.map((r) => [r.recordId, { owner: r.owner, share: r.share, delay: r.delay, conflict: r.conflict }])) }))
+
+/** What holds from the start, and from each step that says something else. */
+function changes<T extends object>(before: T, through: ReadonlyArray<T & { own: boolean }>): Array<From<T>> {
+  const out = [{ ...before, step: 0 }]
+  through.forEach(({ own, ...rule }, n) => {
+    if (own && JSON.stringify(rule) !== JSON.stringify({ ...out.at(-1)!, step: undefined })) out.push({ ...(rule as unknown as T), step: n + 1 })
+  })
+  return out
+}
+
+/** The steps, and one page of the kinds of record and the features (records first), those with the words of `query` in their name. */
+export function agentTransition(table: Transition, { query, offset, limit }: { query?: string; offset: number; limit: number }): { transition: AgentTransition; total: number; next: number | null } {
+  const steps = asSteps(table.steps)
+  const number = new Map(steps.map((s, n) => [s.id, n + 1]))
+  const featureName = new Map(table.features.map((f) => [f.itemId, f.name]))
+  const recordName = new Map(table.records.map((r) => [r.id, r.name]))
+  const placeName = new Map(table.places.list.map((p) => [p.id, p.name]))
+  const today = currentStep(steps)?.id ?? null
+  const words = (query ?? '').normalize('NFC').toLowerCase().split(/\s+/u).filter(Boolean)
+  const wanted = (name: string) => words.every((w) => name.normalize('NFC').toLowerCase().includes(w))
+  const named = new Set(steps.flatMap((s) => [...s.features.keys()]))
+  const records = table.records.filter((r) => wanted(r.name))
+  const features = table.features.filter((f) => named.has(f.itemId) && wanted(f.name))
+  const total = records.length + features.length
+  return {
+    transition: {
+      steps: table.steps.map((s, n) => ({ step: n + 1, name: s.name, plannedOn: s.plannedOn, doneOn: s.doneOn, today: s.id === today, entry: cut(s.entry), exit: cut(s.exit), wayBack: cut(s.wayBack), places: s.places.length === 0 ? null : { count: s.places.length, names: s.places.slice(0, SPECS_MCP_LIMITS.transitionPlaces).flatMap((id) => placeName.get(id) ?? []) } })),
+      records: records.slice(offset, offset + limit).map((r) => ({
+        name: r.name,
+        changedBy: r.features.slice(0, SPECS_MCP_LIMITS.transitionChangedBy).map((id) => featureName.get(id)!),
+        holds: changes(BEFORE_RECORD, recordThrough(steps, r.id)).map((h) => ({ ...h, conflict: cut(h.conflict) })),
+      })),
+      features: features.slice(Math.max(0, offset - records.length), Math.max(0, offset + limit - records.length)).map((f) => ({ id: f.itemId, name: f.name, holds: changes(BEFORE_FEATURE, featureThrough(steps, f.itemId)) })),
+      problems: transitionFindings(steps, table.records, new Set(featureName.keys()))
+        .slice(0, SPECS_MCP_LIMITS.transitionProblems)
+        .map((f) => ({ step: number.get(f.step)!, kind: f.kind, record: 'record' in f ? recordName.get(f.record)! : null, feature: 'feature' in f ? featureName.get(f.feature)! : null })),
+    },
+    total,
+    next: offset + limit < total ? offset + limit : null,
+  }
+}
+
+const USE = { old: 'used in the old system', new: 'used in the new system', both: 'used in both systems', off: 'used in neither system' } as const
+const PROBLEM: Record<TransitionFinding['kind'], (p: AgentTransition['problems'][number]) => string> = {
+  two_owners: (p) => `both systems own ${oneLine(p.record!)}`,
+  no_copy_back: (p) => `people change ${oneLine(p.record!)} with ${oneLine(p.feature!)} in a system that does not own it, and nothing copies the change to the owner`,
+  copy_unclear: (p) => `the copies of ${oneLine(p.record!)} have no delay, or no rule for conflicts`,
+  no_way_back: () => 'it has no way back',
+  out_of_order: () => 'it is planned before a step in front of it',
+}
+
+function ruleLine({ owner, share, delay, conflict }: TransitionRecordRule): string {
+  if (owner === 'both') return `both systems own it${conflict ? `; after a conflict: ${oneLine(conflict)}` : ''}`
+  const [mine, other] = owner === 'old' ? ['the old system', 'the new system'] : ['the new system', 'the old system']
+  const shares = {
+    none: `${other} has nothing of it`,
+    reads: `${other} reads it there`,
+    copies: `${other} gets copies`,
+    copies_back: `what is changed in ${other} is copied back to ${mine}`,
+    both_ways: `changes are copied both ways`,
+  }[share]
+  const copied = share !== 'none' && share !== 'reads'
+  return `${mine} owns it; ${shares}${copied ? ` (${delay ? `delay: ${oneLine(delay)}` : 'nobody wrote how late a copy may be'})` : ''}${share === 'copies_back' || share === 'both_ways' ? `; ${conflict ? `after a conflict: ${oneLine(conflict)}` : 'nobody wrote what holds after a conflict'}` : ''}`
+}
+
+/** The same as lines, for a client that reads only text. */
+export function transitionLines(t: AgentTransition): string[] {
+  if (t.steps.length === 0) return ['The plan has no transition steps yet: a person writes them on the page below. Until then the old system has everything.']
+  const date = (s: AgentTransition['steps'][number]) => (s.doneOn ? `done ${s.doneOn}` : s.plannedOn ? `planned for ${s.plannedOn}` : 'no date yet')
+  const at = (step: number) => {
+    if (step === 0) return 'before step 1'
+    const s = t.steps[step - 1]!
+    return `from step ${step} "${oneLine(s.name)}" (${date(s)})`
+  }
+  const today = t.steps.find((s) => s.today)
+  const lines = [
+    today ? `Today: step ${today.step} "${oneLine(today.name)}".` : 'Today: before step 1.',
+    '',
+    '**Steps**',
+    ...t.steps.map((s) => `${s.step}. ${oneLine(s.name)}, ${date(s)}${s.entry ? `. Begins when: ${oneLine(s.entry)}` : ''}${s.exit ? `. Is over when: ${oneLine(s.exit)}` : ''}${s.wayBack ? `. Way back: ${oneLine(s.wayBack)}` : ''}${s.places ? `. For ${s.places.names.length > 0 ? `${s.places.names.map(oneLine).join(', ')}${s.places.count > s.places.names.length ? ` and ${s.places.count - s.places.names.length} more` : ''}` : `${s.places.count} places`} only` : ''}`),
+  ]
+  if (t.records.length > 0) lines.push('', '**Kinds of record**', ...t.records.map((r) => `- ${oneLine(r.name)}${r.changedBy.length > 0 ? ` (changed by ${r.changedBy.map(oneLine).join(', ')})` : ''}: ${r.holds.map((h) => `${at(h.step)}: ${ruleLine(h)}`).join('. ')}.`))
+  if (t.features.length > 0) lines.push('', '**Features**', ...t.features.map((f) => `- ${oneLine(f.name)}: ${f.holds.map((h) => `${at(h.step)}: ${USE[h.use]}${h.groups ? ` (${oneLine(h.groups)})` : ''}`).join('. ')}.`))
+  if (t.records.length + t.features.length === 0) lines.push('', 'No kind of record or feature to show here.')
+  if (t.problems.length > 0) lines.push('', '**What does not fit together**', ...t.problems.map((p) => `- Step ${p.step}: ${PROBLEM[p.kind](p)}.`))
+  return lines
+}

@@ -57,6 +57,7 @@ describe('onMemberRemoved hooks (PLT-04)', () => {
   const event: MemberRemoved = {
     orgId: 'o',
     userId: 'u',
+    name: null,
     role: 'editor',
     reason: 'left',
     actor: { userId: 'u', requestId: 'r', ip: '127.0.0.1', userAgent: null },

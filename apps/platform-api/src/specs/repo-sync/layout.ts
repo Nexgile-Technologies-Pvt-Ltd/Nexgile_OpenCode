@@ -5,12 +5,14 @@
  * | Document | File |
  * |---|---|
  * | requirements, bugfix, design, tasks of spec `<slug>` | `<specsRoot>/<slug>/<kind>.md`, only the kinds of its type |
+ * | the spec's API contracts (DSI-1) | `<specsRoot>/<slug>/api/<file name>`, the text byte for byte (no link in it is rewritten) |
  * | the spec's workflow | `<specsRoot>/<slug>/workflow.json`: the stored state without `sessionId`, as the desktop writes it |
  * | the sources of the spec's requirements (TRC-1) | `<specsRoot>/<slug>/sources.json`, only when the spec has, or once had, a source (sources-file.ts) |
  * | product and steering documents (SPC-08) | `<steeringRoot>/<name>.md`, the text as stored (front matter included) |
  * | system design documents (SPC-09) | the document's `export_path` (stored when it is made: by default `<steeringRoot>/design-<name>.md`) |
  * | skills (SSK-1) | `.nexgile/skills/<name>/SKILL.md` (the folder the desktop app reads, whatever the roots), the text with its front matter's `name` set to the skill's name (`skillExportText`) |
  * | features (DOC-1.3) | `.nexgile/features/<name>.md` (whatever the roots), the text as stored |
+ * | the sources of the features' rules (RUL-1) | `.nexgile/features/sources.json`, only when a feature has, or once had, a source |
  * | the project's agreed terms (DSI-4) | `<steeringRoot>/glossary.md`, a table made for the export (`glossaryMarkdown`), unless a document of the project goes there |
  *
  * A file's text is the document's materialized Markdown (SPC-02), which leaves out pending suggestions (SPC-04). The
@@ -21,12 +23,11 @@
 import type { SpecDocumentKindSchema } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { parseWorkflowState } from '@nexgile/spec-model'
-import { featureFilePath } from '@nexgile/spec-model/features'
+import { featureFilePath, FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
 import { skillExportText, skillFilePath } from '@nexgile/spec-model/skills'
 import { GLOSSARY_DOC_NAME } from '@nexgile/spec-model/terms'
-import { assertExportPath, type ExportRoots } from './paths.ts'
-import { SOURCES_FILE } from './sources-file.ts'
+import { assertExportPath, SOURCES_FILE, type ExportRoots } from './paths.ts'
 
 export type SpecType = 'feature' | 'bugfix'
 export type SpecDocumentKind = z.infer<typeof SpecDocumentKindSchema>
@@ -38,11 +39,16 @@ export const SPEC_FILE_KINDS: Record<SpecType, readonly SpecDocumentKind[]> = {
 }
 
 export const WORKFLOW_FILE = 'workflow.json'
+/** RUL-1: the sources of the features' rules, beside the features. */
+export const FEATURE_SOURCES_PATH = `${FEATURES_ROOT}/${SOURCES_FILE}`
+
+/** The folder of a spec's API contracts (DSI-1), beside its Markdown files. */
+export const CONTRACTS_FOLDER = 'api'
 
 export interface LayoutDocument {
   id: string
   kind: SpecDocumentKind
-  /** A project document's name (null for a spec's documents). */
+  /** A project document's name, or an API contract's file name (null for a spec's Markdown documents). */
   name: string | null
   markdown: string
   revision: number
@@ -69,6 +75,8 @@ export interface LayoutFile {
   documentId: string | null
   /** The spec it belongs to; null for a product, steering or system design document, and for `glossary.md`. */
   specId: string | null
+  /** An API contract (DSI-1): its text is never changed on the way, not even a link in it. */
+  contract?: true
   /** The document's revision; null for `workflow.json`, `sources.json` and `glossary.md`. */
   revision: number | null
   /** DSI-4: `glossary.md`, made from the project's terms: only a file that an export wrote is written over. */
@@ -108,13 +116,20 @@ export function projectDocumentPath(roots: Pick<ExportRoots, 'steeringRoot'>, do
 /** The text a project document exports: a skill's with its name in its front matter (SSK-1), the others as stored. */
 export const projectDocumentText = (doc: Pick<LayoutDocument, 'kind' | 'name' | 'markdown'>): string => (doc.kind === 'skill' && doc.name ? skillExportText(doc.markdown, doc.name) : doc.markdown)
 
-/** The files of one spec: its Markdown documents of its type's kinds, then `workflow.json`, then `sources.json` if it has one. */
+/** The spec's documents an export writes: the Markdown documents of its type's kinds, then its API contracts by file name. */
+export function exportedDocuments<D extends Pick<LayoutDocument, 'kind' | 'name'>>(spec: { type: SpecType; documents: readonly D[] }): D[] {
+  const markdown = SPEC_FILE_KINDS[spec.type].flatMap((kind) => spec.documents.find((d) => d.kind === kind) ?? [])
+  const contracts = spec.documents.filter((d) => d.kind === 'contract' && d.name !== null).sort((a, b) => (a.name! < b.name! ? -1 : 1))
+  return [...markdown, ...contracts]
+}
+
+/** The files of one spec: its Markdown documents of its type's kinds, its API contracts, then `workflow.json`, then `sources.json` if it has one. */
 export function specFiles(roots: ExportRoots, spec: LayoutSpec): LayoutFile[] {
   const out: LayoutFile[] = []
-  for (const kind of SPEC_FILE_KINDS[spec.type]) {
-    const doc = spec.documents.find((d) => d.kind === kind)
-    if (!doc) continue
-    out.push({ path: specFilePath(roots, spec.slug, `${kind}.md`), content: doc.markdown, documentId: doc.id, specId: spec.id, revision: doc.revision })
+  for (const doc of exportedDocuments(spec)) {
+    const contract = doc.kind === 'contract'
+    const path = specFilePath(roots, spec.slug, contract ? `${CONTRACTS_FOLDER}/${doc.name}` : `${doc.kind}.md`)
+    out.push({ path, content: doc.markdown, documentId: doc.id, specId: spec.id, revision: doc.revision, ...(contract ? { contract: true as const } : {}) })
   }
   out.push({ path: specFilePath(roots, spec.slug, WORKFLOW_FILE), content: workflowJson(spec.workflow), documentId: null, specId: spec.id, revision: null })
   if (spec.sources) out.push({ path: specFilePath(roots, spec.slug, SOURCES_FILE), content: spec.sources, documentId: null, specId: spec.id, revision: null })
@@ -135,12 +150,14 @@ export function projectFiles(roots: ExportRoots, docs: readonly LayoutDocument[]
  * Every file of an export or archive, sorted by path, each path checked (422 `path_not_allowed`). Two documents that
  * would write the same path are a 409 `conflict` naming it (a steering document named `design-x` and system design
  * document `x`, which SPC-08 refuses to create, but older rows may hold). `glossary` is the text of `glossary.md` (DSI-4),
- * which gives way to a document of the project at its path: a glossary the team writes itself.
+ * which gives way to a document of the project at its path: a glossary the team writes itself. `featureSources` is the
+ * text of the features' `sources.json` (RUL-1).
  */
-export function layoutOf(roots: ExportRoots, specs: readonly LayoutSpec[], projectDocs: readonly LayoutDocument[], glossary: string | null = null): LayoutFile[] {
+export function layoutOf(roots: ExportRoots, specs: readonly LayoutSpec[], projectDocs: readonly LayoutDocument[], glossary: string | null = null, featureSources: string | null = null): LayoutFile[] {
   const own = projectFiles(roots, projectDocs)
   const glossaryPath = `${roots.steeringRoot}/${GLOSSARY_DOC_NAME}.md`
   const made: LayoutFile[] = glossary !== null && !own.some((f) => f.path === glossaryPath) ? [{ path: glossaryPath, content: glossary, documentId: null, specId: null, revision: null, glossary: true }] : []
+  if (featureSources !== null) made.push({ path: FEATURE_SOURCES_PATH, content: featureSources, documentId: null, specId: null, revision: null })
   const files = [...specs.flatMap((s) => specFiles(roots, s)), ...own, ...made].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   const designPaths = new Set(projectDocs.filter((d) => d.kind === 'system_design').map((d) => projectDocumentPath(roots, d)).filter((p): p is string => p !== null))
   for (let i = 0; i < files.length; i++) {

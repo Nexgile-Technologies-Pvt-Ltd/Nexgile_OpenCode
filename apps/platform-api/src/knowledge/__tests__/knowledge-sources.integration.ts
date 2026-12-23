@@ -251,8 +251,12 @@ describe('the story', () => {
       externalId: 'doc/7',
       url: 'https://docs.example.test/handbook/7',
       state: 'current',
+      deletesAt: null,
+      connectionName: null,
+      disconnected: false,
       version: 'v7',
       modifiedAt: '2026-12-01T08:30:00.000Z',
+      modifiedBy: null,
     })
     const folders = (await by(script, 'GET', `${org()}/spec-projects/${projectA}/knowledge-folders`)).body.folders as Array<{ name: string; fileCount: number }>
     expect(folders.filter((f) => ['Handbook', 'Odd', 'Even'].includes(f.name)).map((f) => [f.name, f.fileCount])).toEqual([['Handbook', 0], ['Even', 25], ['Odd', 25]])
@@ -299,7 +303,7 @@ describe('the story', () => {
 })
 
 describe('what a search and an agent read of the original', () => {
-  test("a hit, a file's text and an agent's passage say the source, the address and that the original is gone; a file without a source says nothing", async () => {
+  test("a hit, a file's text and an agent's passage say the source, the address and that the original is gone; no agent is given a file that was withdrawn (TRC-3)", async () => {
     const id = await mkSource('Travel rules')
     const tag = unique('origin')
     const word = `saffron${n}wombat`
@@ -315,11 +319,18 @@ describe('what a search and an agent read of the original', () => {
     expect((await read())!.origin).toEqual({ name: 'Travel rules', url, withdrawn: false })
     expect((await passage()).origin).toEqual({ name: 'Travel rules', url, withdrawn: false })
     await seen(id, [])
-    expect((await hit()).sourceState).toBe('withdrawn')
-    expect((await passage()).origin?.withdrawn).toBe(true)
-    // the source goes, the file stays: it is a file like any other
+    // a script says that it is not there any more, and not why
+    const at = expect.any(String)
+    expect(await hit()).toMatchObject({ sourceState: 'withdrawn', withdrawn: { at, reason: null } })
+    expect((await read())!.origin).toEqual({ name: 'Travel rules', url, withdrawn: { at, reason: null } })
+    expect(await passage()).toBeUndefined()
+    // the source goes, the file stays, and is no less withdrawn; a person takes that back
     expect((await by(script, 'DELETE', source(id))).status).toBe(204)
     expect(Object.keys(await hit()).filter((k) => k.startsWith('source'))).toEqual([])
+    expect((await hit()).withdrawn).toEqual({ at, reason: null })
+    expect((await read())!.origin).toEqual({ name: null, url: null, withdrawn: { at, reason: null } })
+    expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge/${f.id}/withdrawal`, { withdrawn: null })).body.file.withdrawn).toBeNull()
+    expect(await hit()).not.toHaveProperty('withdrawn')
     expect((await read())!.origin).toBeNull()
     expect(await passage()).not.toHaveProperty('origin')
   })
@@ -520,6 +531,9 @@ describe('by hand', () => {
     expect(code(await by(script, 'POST', projectSources(), { name: name.toUpperCase() }))).toEqual([409, 'name_taken', undefined])
     expect(code(await by(script, 'PATCH', source(id), { name: other }))).toEqual([409, 'name_taken', undefined])
     expect((await by(script, 'PATCH', source(id), { name: `${name} 2` })).body.source.name).toBe(`${name} 2`)
+    // by name, in the database's order (which passes over a hyphen, unlike JavaScript's)
+    const ours = async () => KnowledgeSourceList.parse((await by(script, 'GET', projectSources())).body).sources.map((s) => s.name).filter((n) => [name, `${name} 2`, other].includes(n))
+    expect(await ours()).toEqual([other, `${name} 2`])
     // the same name elsewhere is another source
     const admin = await mint(P.admin, ['knowledge:write'])
     await mkSource(name, admin.token, orgSources())
@@ -530,14 +544,12 @@ describe('by hand', () => {
     expect([after.source, after.name, after.currentVersion]).toEqual([null, `${tag}.md`, 1])
     expect((await w.call(P.editor, 'PATCH', file(f.id), { name: `${tag}-mine.md` })).status).toBe(200)
     expect((await by(script, 'DELETE', source(id))).status).toBe(404)
-    const list = KnowledgeSourceList.parse((await by(script, 'GET', projectSources())).body).sources
-    expect(list.map((s) => s.id)).not.toContain(id)
-    expect(list.map((s) => s.name.toLowerCase())).toEqual(list.map((s) => s.name.toLowerCase()).sort())
+    expect(await ours()).toEqual([other])
   })
 
   test('a source a connection keeps is not changed by a script', async () => {
     const id = Bun.randomUUIDv7()
-    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name) values (${id}, ${A}, ${projectA}, 'sharepoint', ${unique('SharePoint')})`
+    await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, readers_rule) values (${id}, ${A}, ${projectA}, 'sharepoint', ${unique('SharePoint')}, 'everyone')`
     const answers = [
       await push(id, [{ id: '1', name: 'one.md', text: '1' }]),
       await by(script, 'POST', `${source(id)}/seen`, { externalIds: [] }),
