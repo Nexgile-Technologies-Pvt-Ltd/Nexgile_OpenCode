@@ -393,6 +393,8 @@ describe('a project of their own beside the part', () => {
       return row
     }, { userId: who.userId })
     expect([await rows(s.P.sue), await rows(s.P.whole)]).toEqual([{ comparisons: 0, refusals: 0 }, { comparisons: 1, refusals: 1 }])
+    // the other tests look at somebody who has the part and no other project
+    expect((await s.w.call(s.P.owner, 'DELETE', s.org(`/spec-projects/${projectId}/members/${s.P.sue.userId}`))).status).toBe(204)
   })
 })
 
