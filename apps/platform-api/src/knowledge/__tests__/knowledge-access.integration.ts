@@ -297,6 +297,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_contract: { none: MADE_HERE },
   propose_cutover: { none: MADE_HERE },
   propose_closing: { none: 'the list for closing an old system, and passages of the documents written here' },
+  propose_question_sets: { none: 'questions and answers of people, open points by their titles, and topics' },
   propose_merge: { none: 'the features and rules of products that become one: documents written here' },
   propose_test_cases: { none: MADE_HERE },
   suggest_quality_targets: { none: MADE_HERE },
