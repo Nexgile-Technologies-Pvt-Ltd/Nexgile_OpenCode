@@ -375,7 +375,7 @@ describe('RUN-19: a host that opens the merge requests', () => {
     private record(n: (typeof this.mrs)[number]): ThreadPr {
       return { number: n.number, url: this.urlOf(n.number), repo: 'acme/shop', title: n.title, state: n.state, checks: 'none', review: 'none', at: new Date().toISOString() }
     }
-    by: 'gitlab' | 'azure_devops' = 'gitlab'
+    by: 'gitlab' | 'azure_devops' | 'bitbucket' = 'gitlab'
     urlOf = MR_URL
     async requestsBy() {
       return this.by
@@ -517,6 +517,27 @@ describe('RUN-19: a host that opens the merge requests', () => {
     const sha = host.mrs[0]!.sha
     host.mrs[0]!.sha = ''
     await expect(hostRunner.prAction('ws', project.id, th.id, 'merge_it')).rejects.toThrow('Pull request !1 could not be read, so it was not merged.')
+    host.mrs[0]!.sha = sha
+    await hostRunner.prAction('ws', project.id, th.id, 'merge_it')
+    expect(host.merged).toEqual([{ number: 1, method: 'merge', head: sha }])
+  })
+
+  it('RPO-4: pull requests of Bitbucket the same way, in its words', async () => {
+    host.by = 'bitbucket'
+    host.urlOf = n => `https://bitbucket.org/contoso/shop/pull-requests/${n}`
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix returns')
+    await hostRunner.schedule('ws', project.id)
+    const first = sessions.sent.get('s1')![0]!
+    expect(first).toContain("on this repository's Bitbucket")
+    expect(first).not.toMatch(/merge request|GitLab|Azure/)
+    commitAndPush(get(project.slug, th.id))
+    sessions.end('s1', 'Returns work.')
+    await hostRunner.settled()
+    expect(get(project.slug, th.id).pr).toMatchObject({ number: 1, url: host.urlOf(1), state: 'open' })
+    const sha = host.mrs[0]!.sha
+    host.mrs[0]!.sha = ''
+    await expect(hostRunner.prAction('ws', project.id, th.id, 'merge_it')).rejects.toThrow('Pull request #1 could not be read, so it was not merged.')
     host.mrs[0]!.sha = sha
     await hostRunner.prAction('ws', project.id, th.id, 'merge_it')
     expect(host.merged).toEqual([{ number: 1, method: 'merge', head: sha }])

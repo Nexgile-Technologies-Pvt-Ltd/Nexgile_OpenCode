@@ -1,13 +1,12 @@
 /**
  * RUN-19 step 4: which host serves a thread's requests. A folder by its `origin`, a request by its address: the
  * runner's GitHub through `gh`, a GitLab connection's project through GitLab's API, a repository of an Azure DevOps
- * connection through that API (RPO-3.3), anything else "not available".
+ * connection (RPO-3.3) or of a Bitbucket connection (RPO-4) through that host's API, anything else "not available".
  */
 import { describe, expect, test } from 'bun:test'
 import type { CommandRunner, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { HostToken } from '../host-tokens.ts'
-import type { ThreadAzureDevOps } from '../../azure-devops/thread-azure-devops.ts'
-import { NOT_AVAILABLE_MESSAGE, RunnerThreadGitHost, azureRepositoryOf, azureRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, hostAndPath } from '../router.ts'
+import { NOT_AVAILABLE_MESSAGE, RunnerThreadGitHost, azureRepositoryOf, azureRepositoryOfCoords, bitbucketRepositoryOf, bitbucketRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, hostAndPath } from '../router.ts'
 import { HostRequestError } from '../../host-rest.ts'
 import type { ThreadGitLab } from '../thread-gitlab.ts'
 
@@ -21,7 +20,10 @@ const GENERIC = entry({ provider: 'generic', host: 'git.other.example', webBase:
 const AZURE_NAME = 'Contoso/Rückgaben & Zahlung/Web Shop'
 const AZURE = entry({ provider: 'azure_devops', host: 'dev.azure.com', pathPrefix: 'Contoso', webBase: 'https://dev.azure.com/Contoso', apiBase: 'https://dev.azure.com/Contoso', authScheme: 'bearer', repositories: [AZURE_NAME, 'Contoso/Shop/Shop'] })
 const AZURE_TWO = entry({ ...AZURE, pathPrefix: 'fabrikam', webBase: 'https://dev.azure.com/fabrikam', apiBase: 'https://dev.azure.com/fabrikam', repositories: ['fabrikam/Shop/api'] })
-const ENTRIES = [entry(), SUB, GENERIC, AZURE, AZURE_TWO]
+const CLOUD_API = 'https://api.bitbucket.org/2.0'
+const BITBUCKET = entry({ provider: 'bitbucket', host: 'bitbucket.org', pathPrefix: 'contoso', webBase: 'https://bitbucket.org/contoso', apiBase: CLOUD_API, authScheme: 'bearer', repositories: ['contoso/Shop', 'contoso/api'] })
+const BITBUCKET_SERVER = entry({ provider: 'bitbucket', host: 'code.example.com:8443', pathPrefix: 'bitbucket', webBase: 'https://code.example.com:8443/bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest/api/latest', authScheme: 'bearer', repositories: ['PAY/shop', '~ada/notes'] })
+const ENTRIES = [entry(), SUB, GENERIC, AZURE, AZURE_TWO, BITBUCKET, BITBUCKET_SERVER]
 
 describe('hostAndPath', () => {
   test.each([
@@ -125,15 +127,65 @@ describe('azureRepositoryOf', () => {
   })
 })
 
+describe('bitbucketRepositoryOf', () => {
+  const cloud = { product: 'cloud', apiBase: CLOUD_API, webBase: 'https://bitbucket.org/contoso', fullName: 'contoso/Shop' } as const
+  const server = { product: 'data_center', apiBase: 'https://code.example.com:8443/bitbucket/rest/api/latest', webBase: 'https://code.example.com:8443/bitbucket', fullName: 'PAY/shop' } as const
+
+  test.each([
+    'https://bitbucket.org/contoso/Shop.git',
+    'https://bitbucket.org/Contoso/shop',
+    'https://x-token-auth@bitbucket.org/contoso/Shop.git',
+    'https://bitbucket.org/contoso/Shop/pull-requests/12',
+    'https://bitbucket.org/contoso/Shop/pull-requests/12/diff#comment-4',
+  ])('%s', (url) => {
+    expect(bitbucketRepositoryOf(url, ENTRIES)).toEqual(cloud)
+  })
+
+  test.each([
+    'https://code.example.com:8443/bitbucket/scm/pay/shop.git',
+    'https://code.example.com:8443/bitbucket/projects/PAY/repos/shop',
+    'https://code.example.com:8443/bitbucket/projects/PAY/repos/shop/pull-requests/3/overview',
+  ])('%s', (url) => {
+    expect(bitbucketRepositoryOf(url, ENTRIES)).toEqual(server)
+  })
+
+  test("a person's own repository of a server", () => {
+    expect(bitbucketRepositoryOf('https://code.example.com:8443/bitbucket/users/ada/repos/notes', ENTRIES)).toEqual({ ...server, fullName: '~ada/notes' })
+    expect(bitbucketRepositoryOf('https://code.example.com:8443/bitbucket/scm/~ada/notes.git', ENTRIES)).toEqual({ ...server, fullName: '~ada/notes' })
+  })
+
+  test.each([
+    'https://bitbucket.org/contoso/not-listed.git',
+    'https://bitbucket.org/fabrikam/Shop.git',
+    'https://bitbucket.org/contoso',
+    'https://bitbucket.org/contoso/Shop/issues/3',
+    'https://bitbucket.org.evil.example/contoso/Shop',
+    'git@bitbucket.org:contoso/Shop.git',
+    'https://code.example.com/bitbucket/scm/pay/shop.git',
+    'https://code.example.com:8443/scm/pay/shop.git',
+    'https://code.example.com:8443/other/scm/pay/shop.git',
+    'https://github.com/contoso/Shop',
+    '',
+  ])('%j is none of the connections', (url) => {
+    expect(bitbucketRepositoryOf(url, ENTRIES)).toBeNull()
+  })
+
+  test("the chat chip's coordinates, of a server without its port", () => {
+    expect(bitbucketRepositoryOfCoords({ host: 'bitbucket.org', owner: 'Contoso', repo: 'shop' }, ENTRIES)).toEqual(cloud)
+    expect(bitbucketRepositoryOfCoords({ host: 'code.example.com', owner: 'pay', repo: 'shop' }, ENTRIES)).toEqual(server)
+    expect(bitbucketRepositoryOfCoords({ host: 'bitbucket.org', owner: 'contoso', repo: 'other' }, ENTRIES)).toBeNull()
+  })
+})
+
 describe('RunnerThreadGitHost', () => {
   /** A host whose every method records its name and which host answered. */
-  function recording(name: string, calls: string[]): ThreadGitHost & ThreadGitLab & ThreadAzureDevOps {
+  function recording(name: string, calls: string[]): ThreadGitHost & ThreadGitLab {
     const rec = (method: string) => async () => {
       calls.push(`${name}.${method}`)
       return method === 'mergeMethod' ? 'merge' : method === 'baseFailingChecks' ? { branch: 'main', sha: 'x', names: ['ci'] } : undefined
     }
     const methods = ['prForBranch', 'prCreate', 'branchOnRemote', 'prBody', 'prEditBody', 'prView', 'prInlineComments', 'viewerLogin', 'mergeMethod', 'prMerge', 'baseFailingChecks']
-    return Object.fromEntries(methods.map(m => [m, rec(m)])) as unknown as ThreadGitHost & ThreadGitLab & ThreadAzureDevOps
+    return Object.fromEntries(methods.map(m => [m, rec(m)])) as unknown as ThreadGitHost & ThreadGitLab
   }
 
   function router(origins: Record<string, string | null>, githubHost = 'github.com') {
@@ -143,7 +195,7 @@ describe('RunnerThreadGitHost', () => {
       expect(args).toEqual(['remote', 'get-url', 'origin'])
       return origin ? { code: 0, stdout: `${origin}\n`, stderr: '' } : { code: 2, stdout: '', stderr: 'error: No such remote' }
     }
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure: recording('azure', calls), githubHost: () => githubHost, entries: () => ENTRIES, run })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => githubHost, entries: () => ENTRIES, run })
     return { r, calls }
   }
 
@@ -152,6 +204,8 @@ describe('RunnerThreadGitHost', () => {
     '/w/gl': 'https://gitlab.example.com/acme/platform/api.git',
     '/w/az': 'https://dev.azure.com/Contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop',
     '/w/az-gone': 'https://dev.azure.com/Contoso/Shop/_git/not-listed',
+    '/w/bb': 'https://bitbucket.org/contoso/Shop.git',
+    '/w/bb-gone': 'https://bitbucket.org/contoso/gone.git',
     '/w/gl-ssh': 'git@gitlab.example.com:acme/platform/api.git',
     '/w/generic': 'https://git.other.example/x/y.git',
     '/w/none': null,
@@ -163,10 +217,13 @@ describe('RunnerThreadGitHost', () => {
     await r.prCreate('/w/gl', { head: 'b', title: 't', body: 'b' })
     await r.branchOnRemote('/w/gl-ssh', 'b')
     await r.prCreate('/w/az', { head: 'b', title: 't', body: 'b' })
-    expect(calls).toEqual(['github.prForBranch', 'gitlab.prCreate', 'gitlab.branchOnRemote', 'azure.prCreate'])
+    await r.prCreate('/w/bb', { head: 'b', title: 't', body: 'b' })
+    expect(calls).toEqual(['github.prForBranch', 'gitlab.prCreate', 'gitlab.branchOnRemote', 'azure.prCreate', 'bitbucket.prCreate'])
     // Azure DevOps' are pull requests, which the runner opens and merges
     expect(await r.requestsBy('/w/az')).toBe('azure_devops')
     expect(await r.requestsBy('/w/az-gone')).toBe('agent')
+    expect(await r.requestsBy('/w/bb')).toBe('bitbucket')
+    expect(await r.requestsBy('/w/bb-gone')).toBe('agent')
     expect(await r.requestsBy('/w/gh')).toBe('agent')
     expect(await r.requestsBy('/w/gl')).toBe('gitlab')
     expect(await r.requestsBy('/w/gl-ssh')).toBe('gitlab')
@@ -191,12 +248,16 @@ describe('RunnerThreadGitHost', () => {
     await r.prView('/w/az', az)
     await r.prMerge('/w/az', az, { method: 'merge', head: 'a'.repeat(40) })
     expect(calls.splice(-2)).toEqual(['azure.prView', 'azure.prMerge'])
+    const bb = { number: 4, url: 'https://bitbucket.org/contoso/Shop/pull-requests/4', repo: 'contoso/Shop' }
+    await r.prInlineComments('/w/bb', bb)
+    await r.prMerge('/w/bb', bb, { method: 'merge', head: 'a'.repeat(40) })
+    expect(calls.splice(-2)).toEqual(['bitbucket.prInlineComments', 'bitbucket.prMerge'])
     expect(calls).toEqual(['github.prView', 'gitlab.prView', 'gitlab.prBody', 'gitlab.prEditBody', 'gitlab.prInlineComments', 'gitlab.viewerLogin', 'gitlab.mergeMethod', 'github.prMerge', 'github.baseFailingChecks'])
   })
 
   test('any other host: "Merge requests are not available for this Git host", and no host is called', async () => {
     const { r, calls } = router(ORIGINS)
-    for (const cwd of ['/w/generic', '/w/none', '/w/az-gone']) {
+    for (const cwd of ['/w/generic', '/w/none', '/w/az-gone', '/w/bb-gone']) {
       const error = await r.prForBranch(cwd, 'b').catch(e => e)
       expect(error).toBeInstanceOf(HostRequestError)
       expect(error.message).toBe(NOT_AVAILABLE_MESSAGE)
@@ -218,7 +279,7 @@ describe('RunnerThreadGitHost', () => {
     let entries: HostToken[] = ENTRIES
     const calls: string[] = []
     const run: CommandRunner = async () => ({ code: 0, stdout: 'https://gitlab.example.com/acme/platform/api.git\n', stderr: '' })
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure: recording('azure', calls), githubHost: () => 'github.com', entries: () => entries, run })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: recording('gitlab', calls), azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => 'github.com', entries: () => entries, run })
     expect(await r.requestsBy('/w')).toBe('gitlab')
     entries = []
     expect(await r.requestsBy('/w')).toBe('agent')
@@ -229,7 +290,7 @@ describe('RunnerThreadGitHost', () => {
     const calls: string[] = []
     const gitlab = recording('gitlab', calls) as unknown as Record<string, unknown>
     delete gitlab.baseFailingChecks
-    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: gitlab as unknown as ThreadGitLab, azure: recording('azure', calls), githubHost: () => 'github.com', entries: () => ENTRIES, run: async () => ({ code: 0, stdout: '', stderr: '' }) })
+    const r = new RunnerThreadGitHost({ github: recording('github', calls), gitlab: gitlab as unknown as ThreadGitLab, azure_devops: recording('azure', calls), bitbucket: recording('bitbucket', calls), githubHost: () => 'github.com', entries: () => ENTRIES, run: async () => ({ code: 0, stdout: '', stderr: '' }) })
     expect(await r.baseFailingChecks('/w', { number: 1, url: 'https://gitlab.example.com/acme/platform/api/-/merge_requests/1', repo: 'acme/platform/api' }, 'main')).toEqual({ branch: 'main', sha: '', names: [] })
   })
 })

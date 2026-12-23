@@ -208,6 +208,36 @@ describe('validateRepository: GitLab and generic entries', () => {
     for (const provider of ['gitlab', 'generic'] as const) expect(validateRepository({ ...azure, provider }, opts)).not.toBeNull()
   })
 
+  test("RPO-4: a repository of Bitbucket: its two names and its own clone address, in Cloud and on a server", () => {
+    const cloud: RunnerRepository = { id: 'bb', fullName: 'contoso/Shop', cloneUrl: 'https://bitbucket.org/contoso/Shop.git', defaultBranch: 'main', mountPath: '/data/workspace/contoso/Shop', provider: 'bitbucket' }
+    const server: RunnerRepository = { ...cloud, fullName: 'PAY/shop', cloneUrl: 'https://code.example.com/bitbucket/scm/pay/shop.git', mountPath: '/data/workspace/PAY/shop' }
+    for (const good of [cloud, server, { ...server, fullName: '~ada/shop', cloneUrl: 'https://code.example.com/scm/~ada/shop.git', mountPath: '/data/workspace/~ada/shop' }, { ...cloud, cloneUrl: 'https://bitbucket.org/Contoso/shop' }]) expect({ url: good.cloneUrl, why: validateRepository(good, opts) }).toEqual({ url: good.cloneUrl, why: null })
+    expect(repositoryKey(cloud)).toBe('bitbucket:bitbucket.org/contoso/shop')
+    const bad: Array<[Partial<RunnerRepository>, string]> = [
+      [{ fullName: 'Shop' }, 'Bitbucket workspace or project and repository'],
+      [{ fullName: 'contoso/team/Shop' }, 'Bitbucket workspace or project and repository'],
+      [{ fullName: 'contoso/..' }, 'Bitbucket workspace or project and repository'],
+      [{ fullName: 'contoso/a b' }, 'Bitbucket workspace or project and repository'],
+      [{ cloneUrl: 'http://bitbucket.org/contoso/Shop.git' }, 'not HTTPS'],
+      [{ cloneUrl: 'https://x-token-auth@bitbucket.org/contoso/Shop.git' }, 'user name'],
+      [{ cloneUrl: 'git@bitbucket.org:contoso/Shop.git' }, 'cloneUrl'],
+      [{ cloneUrl: 'https://bitbucket.org/contoso/api.git' }, 'own URL'],
+      [{ cloneUrl: 'https://bitbucket.org/fabrikam/Shop.git' }, 'own URL'],
+      [{ cloneUrl: 'https://bitbucket.org/x/../contoso/Shop.git' }, 'own URL'],
+      [{ cloneUrl: 'https://bitbucket.org/contoso/Shop/pull-requests/2' }, 'own URL'],
+      [{ cloneUrl: 'https://bitbucket.org/contoso%2FShop.git' }, 'own URL'],
+      // the same path at another host is no address of Bitbucket Cloud's, and a server's has `scm`
+      [{ cloneUrl: 'https://code.example.com/contoso/Shop.git' }, 'own URL'],
+      [{ mountPath: '/data/config/x' }, 'outside'],
+    ]
+    for (const [over, why] of bad) expect({ over, why: validateRepository({ ...cloud, ...over }, opts) }).toEqual({ over, why: expect.stringContaining(why) })
+  })
+
+  test('RPO-4: what Bitbucket refuses, and what passes by itself', () => {
+    for (const said of ["fatal: Authentication failed for 'https://bitbucket.org/contoso/Shop.git/'", "remote: You may not have access to this repository or it no longer exists in this workspace.\nfatal: unable to access 'https://bitbucket.org/contoso/Shop.git/': The requested URL returned error: 403", 'The access token of the Git connection to bitbucket.org is not valid: an owner or admin must replace it.']) expect({ said, code: classifyGitError(said, false) }).toEqual({ said, code: 'auth_failed' })
+    expect(classifyGitError('Bitbucket is turned off for now.\nfatal: could not read Username', false)).toBe('platform_unavailable')
+  })
+
   test('RPO-3.3: what Azure DevOps and Microsoft Entra ID refuse, and what passes by itself', () => {
     for (const said of ['Azure DevOps did not take the sign-in of the Git connection "contoso": an owner or admin must check it.', "remote: TF401019: The Git repository with name or identifier web does not exist or you do not have permissions for the operation you are attempting.\nfatal: repository not found", 'remote: TF400813: Resource not available for anonymous access. Client authentication required.\nfatal: Authentication failed']) expect({ said, code: classifyGitError(said, false) }).toEqual({ said, code: 'auth_failed' })
     for (const said of ['Microsoft Entra ID did not answer. Try again in a minute.', 'Azure DevOps is turned off for this organisation.']) expect({ said, code: classifyGitError(`${said}\nfatal: could not read Username`, false) }).toEqual({ said, code: 'platform_unavailable' })
@@ -397,6 +427,19 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts: GitLab repositories against the fake 
     const second = make(root)
     second.checkouts.setRepositories([kept], '2')
     expect(second.checkouts.status().repositories.map(r => [r.nameWithOwner, r.path, r.state])).toContainEqual([name, join(root, name), 'disconnected'])
+  })
+
+  test('RPO-4: a repository of Bitbucket that was removed is still shown as disconnected after a restart', () => {
+    const root = freshRoot('bitbucket')
+    const kept = glRepo('acme/hello-world', root)
+    const repos = ['contoso/Shop', '~ada/notes'].map((fullName): RunnerRepository => ({ id: fullName, fullName, cloneUrl: fullName.startsWith('~') ? `https://code.example.com/scm/${fullName}.git` : `https://bitbucket.org/${fullName}.git`, defaultBranch: 'main', mountPath: join(root, fullName), provider: 'bitbucket' }))
+    const first = make(root)
+    first.checkouts.setRepositories([...repos, kept], '1')
+    expect(first.connectedHosts.at(-1)).toEqual([{ host: 'bitbucket.org', fullName: 'contoso/Shop' }, { host: 'code.example.com', fullName: '~ada/notes' }, { host: glHost(), fullName: 'acme/hello-world' }])
+    for (const r of repos) mkdirSync(join(r.mountPath, '.git'), { recursive: true })
+    const second = make(root)
+    second.checkouts.setRepositories([kept], '2')
+    for (const r of repos) expect(second.checkouts.status().repositories.map(x => [x.nameWithOwner, x.path, x.state])).toContainEqual([r.fullName, r.mountPath, 'disconnected'])
   })
 
   test('DBR-1.2: a remembered path outside the workspace, or behind a link, is never deleted', () => {

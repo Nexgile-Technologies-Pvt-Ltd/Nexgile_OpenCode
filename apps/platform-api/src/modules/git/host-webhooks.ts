@@ -173,7 +173,7 @@ async function eventsOf(deps: HostWebhookJobDeps, host: WebhookHost, inst: { id:
     async (tx) => {
       await keepPushReported(tx, repo.id, row.receivedAt)
       const out: GitEvent[] = []
-      for (const [i, push] of refPushes(content).entries()) {
+      for (const [i, push] of refPushes(content, repo.defaultBranch).entries()) {
         const commit = defaultBranchCommit(push, repo.defaultBranch)
         if (commit !== null && push.branch !== null && !(await reportHead(tx, repo.id, { branch: push.branch, commit, source: row.deliveryId, at: row.receivedAt }))) {
           ctx.log.info(`This push to a repository of ${host.name} was noticed before`, { event: `${host.provider}_push_known`, delivery_id: row.deliveryId, repository_id: repo.id })

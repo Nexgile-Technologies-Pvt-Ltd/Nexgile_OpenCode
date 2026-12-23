@@ -295,7 +295,8 @@ export abstract class BitbucketHostClient implements GitHostClient {
     return (await this.git('git.refs', (remote) => lsRefs(remote, [name]))).find((r) => r.name === name)?.sha ?? null
   }
 
-  protected branchHead = (branch: string): Promise<string | null> => this.refOf(`${HEADS}${branch}`)
+  /** The commit that a branch is at, with one request. */
+  branchHead = (branch: string): Promise<string | null> => this.refOf(`${HEADS}${branch}`)
 
   async getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null> {
     const commit = await this.branchHead(branch)

@@ -175,9 +175,11 @@ export function pushLookDeps(deps: AppDeps): PushLookDeps {
     bus: deps.git.bus,
     enabled: (orgId, host) => deps.flags.isEnabled(switches[host], { orgId }),
     headOf: async (orgId, repo, branch, host) => {
+      const place = { installationId: repo.installationId, gitRepositoryId: repo.id }
+      if (host === 'bitbucket') return hosts.bitbucket(orgId, place).branchHead(branch)
       // the clients know their repository by its id; their calls need no owner and name
       const ref = { orgId, repositoryId: repo.id, owner: '', name: '' }
-      return (await hosts[host](orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).getBranchHead(ref, branch))?.commitSha ?? null
+      return (await hosts[host](orgId, place).getBranchHead(ref, branch))?.commitSha ?? null
     },
     failureOf: (err) => {
       const f = hostFailureOf(err)

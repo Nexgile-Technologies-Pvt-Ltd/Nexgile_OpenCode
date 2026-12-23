@@ -36,6 +36,7 @@ export interface BitbucketAddress {
 const NUMBER = /^[1-9]\d{0,9}$/
 
 function addressOf(pathPrefix: readonly string[], owner: string | undefined, repository: string | undefined, rest: readonly string[]): BitbucketAddress | null {
+  if (owner === undefined || repository === undefined) return null
   const fullName = `${owner}/${repository}`
   if (!isBitbucketFullName(fullName) || !pathPrefix.every(p => isName(REPOSITORY, p))) return null
   const [what, number] = rest

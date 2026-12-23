@@ -15,7 +15,8 @@
  * connection's bot (`GET /user`, once per host and token). `gitLab` is the runner's GitLab API client.
  *
  * RPO-3.3: the workspace's Azure DevOps connections the same way: `azureDevOps` is the runner's client of its REST API, and
- * a checkout commits as the app (or the person) the connection signs in as.
+ * a checkout commits as the app (or the person) the connection signs in as. RPO-4: and its Bitbucket connections, whose
+ * checkouts commit as Nexgile Cloud: an access token may not ask for the name of its account.
  *
  * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list. RPO-10: the
  * code of releases of either (`releases`, releases.ts) is made from their clones.
@@ -26,6 +27,7 @@ import { spawnCodeIndexGit } from '@nexgile/server-core/services/code-index'
 import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import { largeFileHost, setLargeFileHost } from '@nexgile/shared/large-files'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
+import { BITBUCKET_CLOUD_HOST } from '@nexgile/shared/threads/bitbucket'
 import type { RunnerConfig } from '../config.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from '../disabled-features.ts'
 import { registerReadinessCheck } from '../health.ts'
@@ -44,15 +46,20 @@ import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
 import { egressRefusal } from './egress-probe.ts'
 import { GitHostTokens, type HostToken } from '../gitlab/host-tokens.ts'
 import { GitLabClient } from '../gitlab/client.ts'
-import { azureRepositoryOf, azureRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, RunnerThreadGitHost } from '../gitlab/router.ts'
+import { azureRepositoryOf, azureRepositoryOfCoords, bitbucketRepositoryOf, bitbucketRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, RunnerThreadGitHost } from '../gitlab/router.ts'
 import { watchedPrOf } from '../gitlab/map.ts'
 import { ThreadGitLab } from '../gitlab/thread-gitlab.ts'
 import { AzureDevOpsClient } from '../azure-devops/client.ts'
-import { watchedPrOf as watchedAzurePrOf } from '../azure-devops/map.ts'
-import { AzurePullRequests, ThreadAzureDevOps } from '../azure-devops/thread-azure-devops.ts'
+import { AzurePullRequests } from '../azure-devops/pull-requests.ts'
+import { BitbucketRest } from '../bitbucket/client.ts'
+import { BitbucketCloudClient } from '../bitbucket/cloud-client.ts'
+import { BitbucketPullRequests } from '../bitbucket/pull-requests.ts'
+import { ThreadPullRequests } from '../host-pull-requests.ts'
 
 /** How often the connected list is read again while the runner runs. */
 export const REPOSITORY_REFRESH_MS = 10 * 60 * 1000
+/** The SSH port of a Bitbucket Data Center server that nobody changed. */
+const BITBUCKET_SSH_PORT = 7999
 export const DEFAULT_SOCKET_PATH = '/run/nexgile/git-credentials.sock'
 /** Variables that would hand a GitHub token to every command; the token comes from the socket instead. */
 export const GITHUB_TOKEN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'] as const
@@ -60,6 +67,9 @@ export const GITHUB_TOKEN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOK
 export const GITLAB_TOKEN_VARS = ['GITLAB_TOKEN', 'GL_TOKEN', 'GITLAB_PRIVATE_TOKEN', 'GITLAB_ACCESS_TOKEN'] as const
 /** RPO-3.3: and for Azure DevOps (its command line, its extensions and its pipelines' scripts read these). */
 export const AZURE_DEVOPS_TOKEN_VARS = ['AZURE_DEVOPS_EXT_PAT', 'AZURE_DEVOPS_PAT', 'AZURE_DEVOPS_TOKEN', 'SYSTEM_ACCESSTOKEN'] as const
+
+/** RPO-4: and for Bitbucket (its pipelines' scripts and the usual command lines read these). */
+export const BITBUCKET_TOKEN_VARS = ['BITBUCKET_TOKEN', 'BITBUCKET_ACCESS_TOKEN', 'BITBUCKET_API_TOKEN', 'BITBUCKET_APP_PASSWORD', 'BITBUCKET_STEP_OAUTH_ACCESS_TOKEN'] as const
 
 /** The engine's setters (`@nexgile/server-core/github-host-hooks`). */
 export type GitHubHostHooks = typeof import('@nexgile/server-core/github-host-hooks')
@@ -145,17 +155,23 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   env.PATH = [cfg.gitHelpersDir, ...(env.PATH ?? '').split(':').filter(p => p && p !== cfg.gitHelpersDir)].join(':')
   env.GIT_TERMINAL_PROMPT = '0'
   env.GH_PROMPT_DISABLED = '1'
-  for (const name of [...GITHUB_TOKEN_VARS, ...GITLAB_TOKEN_VARS, ...AZURE_DEVOPS_TOKEN_VARS]) delete env[name]
+  for (const name of [...GITHUB_TOKEN_VARS, ...GITLAB_TOKEN_VARS, ...AZURE_DEVOPS_TOKEN_VARS, ...BITBUCKET_TOKEN_VARS]) delete env[name]
 
   let hooks: GitHubHostHooks | null = null
   let trust: TrustHooks | null = null
   const decorated = (status: CloudWorkspaceStatus) => (trust ? trust.decorate(status) : status)
   let identity: GitHubAccess['commitIdentity'] | null = null
   const sshHostOf = (e: HostToken) => e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+  /** What the SSH addresses of a host become: the first of an entry's addresses that the names in them follow. */
+  const sshOf = (e: HostToken): { sshHost: string | null; sshBase?: string; sshPort?: number } => {
+    if (e.provider === 'azure_devops') return { sshHost: null }
+    if (e.provider !== 'bitbucket') return { sshHost: sshHostOf(e) }
+    return e.host === BITBUCKET_CLOUD_HOST ? { sshHost: e.host, sshBase: `https://${e.host}` } : { sshHost: sshHostOf(e), sshBase: `${e.webBase}/scm`, sshPort: BITBUCKET_SSH_PORT }
+  }
   const gitConfig = () =>
-    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: e.provider === 'azure_devops' ? null : sshHostOf(e) })), devGitLabCa: cfg.devGitLabCa })
+    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, ...sshOf(e) })), devGitLabCa: cfg.devGitLabCa })
 
-  /** RUN-19: the chat chip's watcher reads the remotes of the connections to GitLab and Azure DevOps. */
+  /** RUN-19: the chat chip's watcher reads the remotes of the connections to GitLab, Azure DevOps and Bitbucket. */
   const remoteHosts = (h: GitHubHostHooks) =>
     h.setExtraRemoteHosts(hostTokens.current().flatMap(e => (e.provider === 'generic' ? [] : [{ host: sshHostOf(e), pathPrefix: e.pathPrefix, kind: e.provider }])))
   const hostTokens: GitHostTokens = new GitHostTokens({
@@ -172,6 +188,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     const entry = await hostTokens.forApi('azure_devops', webBase, fullName)
     return entry && { token: entry.token, authScheme: entry.authScheme }
   }, { onRefused: () => hostTokens.invalidate() })
+  const bitbucketCloud = new BitbucketCloudClient(new BitbucketRest(async r => (await hostTokens.forApi('bitbucket', r.apiBase, r.fullName))?.token ?? null, { onRefused: () => hostTokens.invalidate() }))
   /** Who a connection signs in as (GitLab's bot, Azure DevOps' app), by API base and token, so a replaced token is asked again. */
   const bots = new Map<string, Promise<{ name: string; email: string } | null>>()
   const identityFor = async (repo: RunnerRepository): Promise<{ name: string; email: string } | null> => {
@@ -180,7 +197,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     if (!found.ok) return null
     const entry = found.entry
     const hostname = sshHostOf(entry)
-    if (entry.provider === 'generic' || !entry.apiBase) return { name: 'Nexgile Cloud', email: `${entry.username}@noreply.${hostname}` }
+    // the account of an access token of Bitbucket has no name that the token may read
+    if (entry.provider === 'generic' || entry.provider === 'bitbucket' || !entry.apiBase) return { name: 'Nexgile Cloud', email: `${entry.username}@noreply.${hostname}` }
     const key = `${entry.apiBase}\n${entry.token}`
     let bot = bots.get(key)
     if (!bot) {
@@ -352,7 +370,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         host: hostname,
         getToken: async () => (await broker.get().catch(() => null))?.token ?? null,
       })
-      // The picker lists the connected GitHub repositories and (RUN-19, RPO-3.3) GitLab's and Azure DevOps'; one of theirs is cloned with Git
+      // The picker lists the connected GitHub repositories and (RUN-19, RPO-3.3, RPO-4) those of the other hosts, which are cloned with Git
       next.setGitHubRepoLister(async () => {
         const repos = checkouts.connected('synced').flatMap(r => (r.provider === 'generic' ? [] : [{
           repo: r.provider === 'github'
@@ -372,36 +390,41 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       setLargeFileHost(largeFiles)
       const access = broker.current()
       if (access) next.setGitHubViewerLogin(access.botLogin)
-      // RUN-19: threads' requests: GitHub's through `gh` as before, GitLab's merge requests and (RPO-3.3) Azure DevOps' pull
-      // requests through the runner's clients
+      // RUN-19: threads' requests: GitHub's through `gh` as before, those of the other hosts through the runner's clients
       const github = new next.ThreadGitHub()
-      const gitlab = new ThreadGitLab({
-        client: gitLab,
-        projectOf: url => gitLabProjectOf(url, hostTokens.current()),
-        run: next.runCommand,
-        branchOnRemote: (cwd, branch) => github.branchOnRemote(cwd, branch),
-      })
+      const git = { run: next.runCommand, branchOnRemote: (cwd: string, branch: string) => github.branchOnRemote(cwd, branch) }
+      const gitlab = new ThreadGitLab({ ...git, client: gitLab, projectOf: url => gitLabProjectOf(url, hostTokens.current()) })
       const azurePulls = new AzurePullRequests(azureDevOps)
-      const azure = new ThreadAzureDevOps({
-        pulls: azurePulls,
-        repositoryOf: url => azureRepositoryOf(url, hostTokens.current()),
+      const bitbucketPulls = new BitbucketPullRequests({ cloud: bitbucketCloud })
+      next.setThreadGitHost(new RunnerThreadGitHost({
+        github,
+        gitlab,
+        azure_devops: new ThreadPullRequests({ ...git, host: azurePulls, repositoryOf: url => azureRepositoryOf(url, hostTokens.current()) }),
+        bitbucket: new ThreadPullRequests({ ...git, host: bitbucketPulls, repositoryOf: url => bitbucketRepositoryOf(url, hostTokens.current()) }),
+        githubHost: () => cfg.github.host,
+        entries: () => hostTokens.current(),
         run: next.runCommand,
-        branchOnRemote: (cwd, branch) => github.branchOnRemote(cwd, branch),
-      })
-      next.setThreadGitHost(new RunnerThreadGitHost({ github, gitlab, azure, githubHost: () => cfg.github.host, entries: () => hostTokens.current(), run: next.runCommand }))
+      }))
       // RUN-19 step 5: the chat chip watches a branch's merge request on GitLab (3 calls a read) or its pull request on
-      // Azure DevOps (4 calls a read, 2 more every 10 minutes)
+      // Azure DevOps (4 calls a read, 2 more every 10 minutes) or Bitbucket (4 calls a read, 2 more now and then)
       remoteHosts(next)
+      const unserved = (name: string, coords: { owner: string; repo: string }) => new Error(`No ${name} connection of this workspace serves ${coords.owner}/${coords.repo}.`)
       next.setMergeRequestWatchClient({
         read: async (coords, branch) => {
           if (coords.kind === 'azure_devops') {
             const repository = azureRepositoryOfCoords(coords, hostTokens.current())
-            if (!repository) throw new Error(`No Azure DevOps connection of this workspace serves ${coords.owner}/${coords.repo}.`)
-            const pr = await azureDevOps.pullRequestForBranch(repository, branch)
-            return pr ? watchedAzurePrOf(await azurePulls.facts(repository, pr)) : null
+            if (!repository) throw unserved('Azure DevOps', coords)
+            const pr = await azurePulls.forBranch(repository, branch)
+            return pr ? azurePulls.watchedOf(pr) : null
+          }
+          if (coords.kind === 'bitbucket') {
+            const repository = bitbucketRepositoryOfCoords(coords, hostTokens.current())
+            if (!repository) throw unserved('Bitbucket', coords)
+            const pr = await bitbucketPulls.forBranch(repository, branch)
+            return pr ? bitbucketPulls.watchedOf(pr) : null
           }
           const project = gitLabProjectOfCoords(coords, hostTokens.current())
-          if (!project) throw new Error(`No GitLab connection of this workspace serves ${coords.owner}/${coords.repo}.`)
+          if (!project) throw unserved('GitLab', coords)
           const mr = await gitLab.mergeRequestForBranch(project, branch)
           if (!mr) return null
           const [approvals, notes] = await Promise.all([gitLab.approvals(project, mr.iid), gitLab.discussions(project, mr.iid)])

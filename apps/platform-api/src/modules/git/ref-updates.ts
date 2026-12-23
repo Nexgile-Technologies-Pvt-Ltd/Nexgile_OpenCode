@@ -4,8 +4,10 @@
  */
 import type { GitPush } from './push.ts'
 
-/** Branches and tags of one push that are read, the default branch first: a mirrored repository moves thousands at once. */
+/** Branches and tags of one push that are published, the default branch first: a mirrored repository moves thousands at once. */
 export const REFS_MAX = 50
+/** Those that are kept when the event does not say which branch is the default one (Bitbucket), until the job knows it. */
+const REFS_KEPT = 1_000
 
 const COMMIT = /^[0-9a-f]{40}$/
 const HEADS = 'refs/heads/'
@@ -40,16 +42,17 @@ export interface RefUpdate {
 export interface HostEvent {
   /** The repository's id at the host. */
   repositoryId: string
-  /** The repository's default branch as the event names it. */
+  /** The repository's default branch as the event names it; null when it doesn't. */
   defaultBranch: string | null
   refs?: RefUpdate[]
   /** What it says of a pull request, in the host's own words. */
   pullRequest?: { number: number; state: string }
 }
 
-/** The updates of branches and tags, at most `REFS_MAX`, the default branch's first. */
+/** The updates of branches and tags, the default branch's first; at most `REFS_MAX` of them once that one is known. */
 export function refUpdates(updates: ReadonlyArray<{ name: unknown; before: unknown; after: unknown; forced?: boolean | undefined }>, defaultBranch: string | null): RefUpdate[] {
   const out: RefUpdate[] = []
+  const max = defaultBranch === null ? REFS_KEPT : REFS_MAX
   for (const u of updates) {
     const name = textOf(u.name)
     if (!name || !(name.startsWith(HEADS) || name.startsWith(TAGS))) continue
@@ -59,12 +62,15 @@ export function refUpdates(updates: ReadonlyArray<{ name: unknown; before: unkno
     if (name === HEADS + defaultBranch) out.unshift(update)
     else out.push(update)
   }
-  return out.slice(0, REFS_MAX)
+  return out.slice(0, max)
 }
 
-/** One push for each branch and tag an event moved, in the shape every subscriber reads (`push.ts`). */
-export function refPushes(event: Pick<HostEvent, 'refs' | 'defaultBranch'>): GitPush[] {
-  return (event.refs ?? []).map(({ name, before, after, forced }) => ({
+/**
+ * One push for each branch and tag an event moved, in the shape every subscriber reads (`push.ts`). `known`: the default
+ * branch that the platform has for the repository, for an event that names none.
+ */
+export function refPushes(event: Pick<HostEvent, 'refs' | 'defaultBranch'>, known: string | null = null): GitPush[] {
+  return refUpdates(event.refs ?? [], event.defaultBranch ?? known).slice(0, REFS_MAX).map(({ name, before, after, forced }) => ({
     branch: name.startsWith(HEADS) ? name.slice(HEADS.length) : null,
     tag: name.startsWith(TAGS) ? name.slice(TAGS.length) : null,
     change: after === null ? 'deleted' : before === null ? 'created' : 'updated',

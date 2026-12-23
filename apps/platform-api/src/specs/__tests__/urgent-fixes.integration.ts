@@ -25,7 +25,9 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-
 import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab } from '../../../test/fakes/fake-gitlab.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { azurePullRequestEvent } from '../../../test/fakes/azure-webhook.ts'
+import { API_HOST, WEB_HOST } from '../../../test/fakes/fake-bitbucket-cloud.ts'
 import { azureDevOpsWorld, type AzureDevOpsWorld } from '../../../test/helpers/azure-devops.ts'
+import { bitbucketWorld, type BitbucketWorld } from '../../../test/helpers/bitbucket.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
@@ -41,6 +43,7 @@ import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts'
 import { AZURE_WEBHOOK_JOB, registerAzureWebhookJob } from '../../modules/git/azure-devops/webhooks.ts'
+import { BITBUCKET_WEBHOOK_JOB, registerBitbucketWebhookJob } from '../../modules/git/bitbucket/webhooks.ts'
 import { GITLAB_WEBHOOK_JOB, registerGitLabWebhookJob } from '../../modules/git/gitlab-webhooks.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
@@ -51,7 +54,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../agent-jobs/dispatche
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
-import { azureHost, gitlabHost } from '../repo-sync/hosts.ts'
+import { azureHost, bitbucketHost, gitlabHost, wholeCommitOf } from '../repo-sync/hosts.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { DRAFT_FINISHED_SUBSCRIBER, DRAFT_JOB, type UrgentFixesEnv } from '../urgent-fixes/draft.ts'
 import { registerUrgentFixJobs, startUrgentFixes, urgentFixesEnv } from '../urgent-fixes/index.ts'
@@ -72,6 +75,7 @@ const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issue
 let gh: FakeGitHub
 let gitlab: FakeGitLab
 let az: AzureDevOpsWorld
+let bb: BitbucketWorld
 let forwarder: ReturnType<typeof Bun.serve>
 let w: OrgsWorld
 let c: TwoOrgContext
@@ -139,6 +143,9 @@ beforeAll(async () => {
   gitlab.addGroup({ id: 77, fullPath: 'acme' })
   az = await azureDevOpsWorld(w, { auditSink: createAuditSink({ db: w.t.db, env: 'test' }), logger: log.logger })
   az.net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
+  bb = await bitbucketWorld(w, { auditSink: createAuditSink({ db: w.t.db, env: 'test' }), logger: log.logger })
+  // one set of connections for all hosts
+  for (const host of [API_HOST, WEB_HOST]) az.net.route(host, { addresses: ['104.192.142.25'], port: bb.server.port })
   const { gitTokens } = az
   const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.urgent_fixes', { enabled: false }]])), logger: w.deps.logger })
   await killed.start()
@@ -149,6 +156,7 @@ beforeAll(async () => {
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
   registerGitLabWebhookJob(registry, () => ({ ...gitTokens, pushesEnabled: () => true }), () => w.deps.git.bus)
   registerAzureWebhookJob(registry, () => ({ ...gitTokens, enabled: () => true }), () => w.deps.git.bus)
+  registerBitbucketWebhookJob(registry, () => ({ ...gitTokens, enabled: () => true, wholeCommit: wholeCommitOf({ db: w.t.db, gitTokens }) }), () => w.deps.git.bus)
 
   await shareAiConnection(app, P.owner, A)
   collab = await startCollab({ db: w.t.db, config: collabConfig(app.config.specsCollab), logger: w.deps.logger, authenticator: app.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now, webSockets: new WebSocketRouteRegistry(), flags: w.deps.flags })
@@ -172,9 +180,9 @@ beforeAll(async () => {
     logger: log.logger,
     now: () => w.clock.now,
     flagEnabled: (key) => key !== 'specs.urgent_fixes' || flags.urgent,
-    host: { github: { client: w.deps.git.client, tokens: w.deps.git.tokens }, gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }) },
+    host: { github: { client: w.deps.git.client, tokens: w.deps.git.tokens }, gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }), bitbucket: bitbucketHost({ db: w.t.db, gitTokens }) },
   }
-  drift = { ...driftEnv(w.deps), gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }), logger: log.logger, enabled: () => true, agentDrafting: () => true, urgentFixes: () => flags.urgent, queue }
+  drift = { ...driftEnv(w.deps), gitlab: gitlabHost({ db: w.t.db, gitTokens }), azure: azureHost({ db: w.t.db, gitTokens }), bitbucket: bitbucketHost({ db: w.t.db, gitTokens }), logger: log.logger, enabled: () => true, agentDrafting: () => true, urgentFixes: () => flags.urgent, queue }
   registerAgentJobJobs(registry)
   registerDriftJobs(registry, () => drift)
   registerUrgentFixJobs(registry, () => env)
@@ -193,6 +201,7 @@ afterAll(async () => {
   forwarder?.stop(true)
   gitlab?.stop()
   await az?.stop()
+  await bb?.stop()
   await gh?.stop()
   if (!w) return
   // what people wrote is never in a log line, an audit event or an activity row
@@ -290,7 +299,7 @@ async function run(kind: string): Promise<number> {
 }
 /** Everything the hosts' deliveries and the changes queued, in the order a worker would find it, until nothing is left. */
 async function settle(): Promise<void> {
-  const kinds = [WEBHOOK_JOB, GITLAB_WEBHOOK_JOB, AZURE_WEBHOOK_JOB, DRIFT_PULL_REQUEST_JOB, PULL_REQUEST_JOB, GITHUB_WRITE_JOB, DRAFT_JOB, ...(script ? [DISPATCH_JOB] : [])]
+  const kinds = [WEBHOOK_JOB, GITLAB_WEBHOOK_JOB, AZURE_WEBHOOK_JOB, BITBUCKET_WEBHOOK_JOB, DRIFT_PULL_REQUEST_JOB, PULL_REQUEST_JOB, GITHUB_WRITE_JOB, DRAFT_JOB, ...(script ? [DISPATCH_JOB] : [])]
   for (let round = 0; round < 10; round++) {
     let ran = 0
     for (const kind of kinds) ran += await run(kind)
@@ -690,6 +699,58 @@ describe('a pull request on Azure DevOps', () => {
     expect(after).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
     expect(requests.at(-1)!.prompt).toContain('+export const LIMIT_EUR = 500')
     expect(await suggestionsOf(featureId)).toHaveLength(1)
+  })
+})
+
+describe('a pull request on Bitbucket', () => {
+  test('which has no labels: recorded by its address, its build status says until when, and the merge that the webhook tells of brings the draft', async () => {
+    const repo = await bb.connect(app, P.owner, A, { files: { 'README.md': '# Shop\n', 'src/limit.ts': 'export const LIMIT_EUR = 100\n' } })
+    const send = await bb.hook(app, P.owner, A, repo.installationId)
+    const project = await aProject({ repositories: [repo.gitRepositoryId] })
+    const featureId = await aFeature(project.id)
+    const head = repo.repository.write('night/limit', { 'src/limit.ts': 'export const LIMIT_EUR = 500\n', 'src/pay/limit.test.ts': 'test\n' }, { from: 'main' })
+    const pr = repo.repository.pullRequest({ source: 'night/limit', title: 'Take payments up to 500 euros', description: 'urgent-fix' })
+    const heard = async (what: string) => {
+      expect(await send(`pullrequest:${what}`, repo.repository.event({ pullRequest: pr.id }))).toBe(202)
+      await settle()
+    }
+    await heard('created')
+    expect((await list(project.id)).items).toEqual([])
+
+    // as a person copies it, from the tab of the changed files
+    const address = `${repo.url}/pull-requests/${pr.id}`
+    const made = await record(project.id, { text: 'Night shift: payments up to 500 euros', pullRequestUrl: `${address}/diff#chg-src/limit.ts` })
+    expect([made.status, made.body.pullRequest]).toEqual([201, expect.objectContaining({ provider: 'bitbucket', number: pr.id, url: address, repository: repo.fullName })])
+    expect((await record(project.id, { text: 'Again', pullRequestUrl: address })).body.error.details).toEqual({ reason: 'already_recorded', fixId: made.body.id })
+    // a repository beside it is not connected
+    expect((await record(project.id, { text: 'Another', pullRequestUrl: address.replace('web-shop', 'other') })).body.error.code).toBe('repository_not_connected')
+    await settle()
+    expect((await get(made.body.id)).pullRequest).toMatchObject({ state: 'open' })
+    // Bitbucket has no neutral build status either
+    expect(repo.repository.statuses(head)).toMatchObject([{ name: CHECK_NAME, state: 'STOPPED', description: `Urgent, spec owed by ${plainDate(made.body.dueOn)}` }])
+
+    script = () => answer(NEW_LIMIT)
+    expect(repo.repository.merge(pr.id)).toBe(true)
+    await heard('fulfilled')
+    expect(await get(made.body.id)).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
+    expect(requests.at(-1)!.prompt).toContain('+export const LIMIT_EUR = 500')
+    expect(await suggestionsOf(featureId)).toHaveLength(1)
+  })
+
+  test('declined without a merge: the daily look finds it, and no draft is made', async () => {
+    const repo = await bb.connect(app, P.owner, A, { files: { 'README.md': '# Shop\n' } })
+    const project = await aProject({ repositories: [repo.gitRepositoryId] })
+    repo.repository.write('night/other', { 'src/other.ts': 'export {}\n' }, { from: 'main' })
+    const pr = repo.repository.pullRequest({ source: 'night/other', title: 'Another way' })
+    const made = await record(project.id, { text: 'Tried at night', pullRequestUrl: `${repo.url}/pull-requests/${pr.id}` })
+    expect(made.status).toBe(201)
+    await settle()
+    repo.repository.decline(pr.id)
+    const before = requests.length
+    expect((await refreshUrgentFixes(env)).reads).toBeGreaterThan(0)
+    await settle()
+    expect((await get(made.body.id)).pullRequest).toMatchObject({ state: 'closed' })
+    expect(requests).toHaveLength(before)
   })
 })
 

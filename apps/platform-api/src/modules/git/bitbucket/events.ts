@@ -4,7 +4,7 @@
  *
  * - `repo:push`: `push.changes`, one for each branch and tag that moved, each with what it was (`old`) and is (`new`), and
  *   whether the push rewrote it (`forced`). It lists the newest commits and never their files, so the changed files always
- *   come from a comparison (`specs/repo-sync/push-files.ts`).
+ *   come from a comparison (`specs/repo-sync/push-files.ts`). The repository comes without its main branch.
  * - `pullrequest:created`, `updated`, `push`, `fulfilled` (merged) and `rejected` (declined): `pullrequest`, whose commits are
  *   named by the first 12 characters of their ids. The job asks for the whole ones.
  * - What people say about a pull request (`pullrequest:approved`, `changes_request_created`, `comment_created` and their

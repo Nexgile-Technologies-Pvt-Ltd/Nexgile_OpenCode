@@ -221,6 +221,14 @@ describe('setGitHubRepoLister: GitLab projects (RUN-19)', () => {
     }
   })
 
+  it('RPO-4: a repository of Bitbucket by its two names, in Cloud and on a server, and nothing of another', () => {
+    const listed = { kind: 'github' as const, provider: 'bitbucket' as const, host: 'bitbucket.org', nameWithOwner: 'contoso/Shop', isPrivate: true }
+    expect(listedRepoKey(listed)).toBe('bitbucket.org/contoso/shop')
+    for (const url of ['https://bitbucket.org/contoso/Shop.git', 'https://x-token-auth@bitbucket.org/Contoso/shop']) expect({ url, same: sameRepository(url, 'contoso/Shop', 'bitbucket.org') }).toEqual({ url, same: true })
+    expect(sameRepository('https://code.example.com/bitbucket/scm/pay/shop.git', 'PAY/shop', 'code.example.com')).toBe(true)
+    for (const url of ['https://bitbucket.org/contoso/api.git', 'https://bitbucket.org/fabrikam/Shop.git', 'https://example.com/contoso/Shop.git']) expect({ url, same: sameRepository(url, 'contoso/Shop', 'bitbucket.org') }).toEqual({ url, same: false })
+  })
+
   it('RPO-3.3: a repository of Azure DevOps by its three names: its checkout, a clone of it found again, and nothing of another', async () => {
     const name = 'contoso/Rückgaben & Zahlung/Web Shop'
     const listed = { kind: 'github' as const, provider: 'azure_devops' as const, host: 'dev.azure.com', nameWithOwner: name, isPrivate: true }

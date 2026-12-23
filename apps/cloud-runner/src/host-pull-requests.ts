@@ -87,7 +87,7 @@ export function watchedPrOf(view: PrView, more: { headRef: string; unresolvedThr
   const pr = threadPrOf(view, '', '')
   return {
     number: pr.number,
-    title: pr.title,
+    title: pr.title ?? '',
     url: pr.url,
     state: pr.state,
     headRef: more.headRef,
@@ -108,8 +108,10 @@ export class Kept<T> {
   get(key: string, read: () => Promise<T>): Promise<T> {
     const hit = this.values.get(key)
     if (hit && this.now() - hit.at < this.forMs) return hit.value
+    const now = this.now()
+    for (const [k, v] of this.values) if (now - v.at >= this.forMs) this.values.delete(k)
     const value = read()
-    this.values.set(key, { at: this.now(), value })
+    this.values.set(key, { at: now, value })
     value.catch(() => this.values.delete(key))
     return value
   }

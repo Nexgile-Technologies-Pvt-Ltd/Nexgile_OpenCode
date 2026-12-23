@@ -3,7 +3,7 @@
  * sub-path and repository (GitLab's names case-insensitive, a generic server's exact); two connections on one host;
  * an expired token and a connection PLT-06 marked invalid; when the entries are read again (15 minutes, a token about
  * to expire, a new connected repository, `invalidate()`), one request at a time, the backoff and what a failure keeps;
- * the hosts change hook; no token in a log line. RPO-3.3: Azure DevOps' names and addresses, and a sign-in that Microsoft
+ * the hosts change hook; no token in a log line. RPO-3.3, RPO-4: Azure DevOps' and Bitbucket's names and addresses, and a sign-in that Microsoft
  * did not answer.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -91,6 +91,24 @@ function azure(extra: Partial<GitTokenCredential> = {}): GitTokenCredential {
   }
 }
 
+const BB_TOKEN = `bb-test-token-${'f'.repeat(24)}`
+const BB_TOKEN_2 = `bb-test-token-${'g'.repeat(24)}`
+
+function bitbucket(extra: Partial<GitTokenCredential> = {}): GitTokenCredential {
+  return {
+    provider: 'bitbucket',
+    host: 'bitbucket.org',
+    username: 'x-token-auth',
+    token: BB_TOKEN,
+    expiresAt: null,
+    repositories: ['contoso/Shop'],
+    baseUrl: 'https://bitbucket.org/contoso',
+    authScheme: 'bearer',
+    ...extra,
+  }
+}
+const bitbucketServer = (extra: Partial<GitTokenCredential> = {}) => bitbucket({ host: 'code.example.com:8443', baseUrl: 'https://code.example.com:8443/bitbucket', repositories: ['PAY/shop', '~ada/notes'], ...extra })
+
 describe('pathSegments and hostTokenOf', () => {
   test('a plain path is split and loses .git; anything else is refused', () => {
     expect(pathSegments('/acme/platform/api.git')).toEqual(['acme', 'platform', 'api'])
@@ -120,6 +138,11 @@ describe('pathSegments and hostTokenOf', () => {
     expect(hostTokenOf(azure(), false)).toMatchObject({ webBase: 'https://dev.azure.com/contoso', apiBase: 'https://dev.azure.com/contoso', pathPrefix: 'contoso', authScheme: 'bearer', scopes: null })
     // a platform from before says nothing of the scheme, and a personal token is a password
     expect(hostTokenOf(azure({ authScheme: undefined }), false)?.authScheme).toBe('basic')
+  })
+
+  test("RPO-4: Bitbucket Cloud's API has a host of its own, and a server's is below its address", () => {
+    expect(hostTokenOf(bitbucket(), false)).toMatchObject({ webBase: 'https://bitbucket.org/contoso', pathPrefix: 'contoso', apiBase: 'https://api.bitbucket.org/2.0', authScheme: 'bearer' })
+    expect(hostTokenOf(bitbucketServer(), false)).toMatchObject({ webBase: 'https://code.example.com:8443/bitbucket', pathPrefix: 'bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest/api/latest' })
   })
 })
 
@@ -195,6 +218,59 @@ describe('GitHostTokens.forGit', () => {
     expect(await t.forApi('azure_devops', 'https://dev.azure.com/contoso', 'contoso/Shop/other')).toBeNull()
     expect(await t.forApi('azure_devops', 'https://dev.azure.com/fabrikam')).toBeNull()
     expect(await t.forApi('gitlab', 'https://dev.azure.com/contoso')).toBeNull()
+  })
+
+  test("RPO-4: a repository of Bitbucket Cloud by its clone address, in any case; no other page or workspace", async () => {
+    const { t, calls } = tokens(() => ({ credentials: [bitbucket(), bitbucket({ token: BB_TOKEN_2, repositories: ['fabrikam/api'], baseUrl: 'https://bitbucket.org/fabrikam' }), bitbucket({ token: BB_TOKEN_2, repositories: ['contoso/alone'] })] }))
+    expect(await t.forGit('https', 'bitbucket.org', 'contoso/Shop.git')).toMatchObject({ kind: 'ok', repository: 'contoso/Shop', entry: { token: BB_TOKEN, username: 'x-token-auth' } })
+    expect(await t.forGit('https', 'Bitbucket.org', 'Contoso/shop/')).toMatchObject({ kind: 'ok', entry: { token: BB_TOKEN } })
+    // two connections of one workspace, and two workspaces on the one host
+    expect(await t.forGit('https', 'bitbucket.org', 'contoso/alone.git')).toMatchObject({ kind: 'ok', entry: { token: BB_TOKEN_2 } })
+    expect(await t.forGit('https', 'bitbucket.org', 'fabrikam/api.git')).toMatchObject({ kind: 'ok', entry: { token: BB_TOKEN_2 } })
+    for (const [path, reason] of [
+      ['contoso/api.git', 'repository'],
+      ['fabrikam/Shop.git', 'repository'],
+      ['contoso/Shop/pull-requests/12', 'path'],
+      ['contoso/Shop/src/main/a.ts', 'path'],
+      ['contoso/../fabrikam/api.git', 'path'],
+      ['contoso', 'path'],
+    ] as const) expect({ path, ...(await t.forGit('https', 'bitbucket.org', path)) }).toMatchObject({ path, kind: 'not_connected', reason })
+    expect(await t.forGit('http', 'bitbucket.org', 'contoso/Shop.git')).toMatchObject({ kind: 'not_connected', reason: 'protocol' })
+    for (const host of ['api.bitbucket.org', 'altssh.bitbucket.org', 'bitbucket.org:8443']) expect(await t.forGit('https', host, 'contoso/Shop.git')).toMatchObject({ kind: 'not_connected', reason: 'host' })
+    expect(calls()).toBe(1)
+  })
+
+  test('RPO-4: a repository of a Bitbucket server by its clone address below the path of the server', async () => {
+    const { t } = tokens(() => ({ credentials: [bitbucketServer()] }))
+    expect(await t.forGit('https', 'code.example.com:8443', 'bitbucket/scm/pay/shop.git')).toMatchObject({ kind: 'ok', repository: 'pay/shop', entry: { token: BB_TOKEN } })
+    expect(await t.forGit('https', 'code.example.com:8443', 'bitbucket/scm/~ada/notes.git')).toMatchObject({ kind: 'ok', repository: '~ada/notes' })
+    for (const [path, reason] of [
+      ['bitbucket/scm/pay/other.git', 'repository'],
+      ['scm/pay/shop.git', 'path'],
+      ['other/scm/pay/shop.git', 'path'],
+      ['bitbucket/pay/shop.git', 'path'],
+      ['bitbucket/rest/api/latest/projects', 'path'],
+    ] as const) expect({ path, ...(await t.forGit('https', 'code.example.com:8443', path)) }).toMatchObject({ path, kind: 'not_connected', reason })
+    expect(await t.forGit('https', 'code.example.com', 'bitbucket/scm/pay/shop.git')).toMatchObject({ kind: 'not_connected', reason: 'host' })
+  })
+
+  test("RPO-4: the runner's own calls get the token of the repository's connection; Bitbucket that is turned off passes by itself", async () => {
+    const off = 'Bitbucket is turned off for now.'
+    const answers: GitCredentialsResponse[] = [
+      { credentials: [bitbucket(), bitbucket({ token: BB_TOKEN_2, repositories: ['fabrikam/api'], baseUrl: 'https://bitbucket.org/fabrikam' })] },
+      { credentials: [], unavailable: [{ provider: 'bitbucket', host: 'bitbucket.org', repositories: ['contoso/Shop'], reason: 'turned_off', message: off }] },
+    ]
+    const { t } = tokens(n => answers[Math.min(n, 2) - 1]!)
+    expect((await t.forApi('bitbucket', 'https://api.bitbucket.org/2.0', 'Fabrikam/API'))?.token).toBe(BB_TOKEN_2)
+    expect((await t.forApi('bitbucket', 'https://api.bitbucket.org/2.0', 'contoso/shop'))?.token).toBe(BB_TOKEN)
+    expect(await t.forApi('bitbucket', 'https://api.bitbucket.org/2.0', 'contoso/other')).toBeNull()
+    expect(await t.forApi('azure_devops', 'https://api.bitbucket.org/2.0', 'contoso/shop')).toBeNull()
+    t.invalidate()
+    expect(await t.forGit('https', 'bitbucket.org', 'contoso/Shop.git')).toEqual({ kind: 'unavailable', message: off, repository: 'contoso/Shop' })
+    expect(await t.forRepository('bitbucket.org', 'contoso/Shop')).toEqual({ ok: false, code: 'platform_unavailable', message: off })
+    // of a server too, whose clone address has more in front of the name
+    const server = tokens(() => ({ credentials: [], unavailable: [{ provider: 'bitbucket', host: 'code.example.com:8443', repositories: ['PAY/shop'], reason: 'turned_off', message: off }] }))
+    expect(await server.t.forGit('https', 'code.example.com:8443', 'bitbucket/scm/pay/shop.git')).toEqual({ kind: 'unavailable', message: off, repository: 'PAY/shop' })
   })
 
   test("RPO-3.3: a sign-in that Microsoft did not answer passes: it is asked for again after a minute, and no owner is told to replace anything", async () => {

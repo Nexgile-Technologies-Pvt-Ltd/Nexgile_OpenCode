@@ -94,3 +94,24 @@ describe('setExtraRemoteHosts (RPO-3.3: Azure DevOps)', () => {
     expect(parseRemoteUrl('https://dev.azure.com/contoso/Shop/_git/web')).toBeNull()
   })
 })
+
+describe('setExtraRemoteHosts (RPO-4: Bitbucket)', () => {
+  afterEach(() => setExtraRemoteHosts(null))
+  const cloud = { host: 'bitbucket.org', pathPrefix: 'contoso', kind: 'bitbucket' as const }
+  const server = { host: 'code.example.com', pathPrefix: 'bitbucket', kind: 'bitbucket' as const }
+
+  it("reads the clone addresses of a connected workspace and of a server below its path", () => {
+    setExtraRemoteHosts([cloud, server])
+    for (const url of ['https://bitbucket.org/contoso/shop.git', 'https://x-token-auth@Bitbucket.org/contoso/shop']) expect(parseRemoteUrl(url)).toEqual({ host: 'bitbucket.org', owner: 'contoso', repo: 'shop', kind: 'bitbucket' })
+    expect(parseRemoteUrl('https://bitbucket.org/Contoso/shop.git')).toMatchObject({ owner: 'Contoso', kind: 'bitbucket' })
+    expect(parseRemoteUrl('https://code.example.com:8443/bitbucket/scm/pay/shop.git')).toEqual({ host: 'code.example.com', owner: 'pay', repo: 'shop', kind: 'bitbucket' })
+    expect(parseRemoteUrl('https://code.example.com/bitbucket/scm/~ada/notes.git')).toMatchObject({ owner: '~ada', repo: 'notes', kind: 'bitbucket' })
+  })
+
+  it('no other workspace, page, path or host; nor without the connection, as on the desktop', () => {
+    setExtraRemoteHosts([cloud, server])
+    for (const url of ['https://bitbucket.org/fabrikam/shop.git', 'https://bitbucket.org/contoso/shop/pull-requests/1', 'https://bitbucket.org/contoso', 'https://code.example.com/scm/pay/shop.git', 'https://code.example.com/other/scm/pay/shop.git', 'https://example.com/contoso/shop.git', 'https://bitbucket.org/contoso/%E0%A4%A']) expect({ url, kind: parseRemoteUrl(url)?.kind }).toEqual({ url, kind: undefined })
+    setExtraRemoteHosts(null)
+    expect(parseRemoteUrl('https://bitbucket.org/contoso/shop.git')?.kind).toBeUndefined()
+  })
+})

@@ -269,6 +269,27 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
     expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'azure_devops')).toBeUndefined()
   })
 
+  it('RPO-4: a Bitbucket pull request opens from its card over https, in Cloud and on a server, and names its repository', () => {
+    const PR = 'https://bitbucket.org/contoso/shop/pull-requests/12'
+    const SERVER = 'https://code.example.com/bitbucket/projects/PAY/repos/shop/pull-requests/12'
+    expect([isPrAddress(PR), prRepoOf(PR), prRepoOf(`${PR}/diff#comment-3`), prRepoOf(SERVER), prRepoOf(`${SERVER}/overview`)]).toEqual([true, 'contoso/shop', 'contoso/shop', 'PAY/shop', 'PAY/shop'])
+    for (const url of [PR.replace('https:', 'http:'), 'https://bitbucket.org/contoso/../shop/pull-requests/1', 'https://bitbucket.org/contoso/%E0%A4%A/pull-requests/1', 'https://bitbucket.org/contoso/shop/pull-requests/0', 'https://bitbucket.org/contoso/shop', 'https://bitbucket.org.example.com/contoso/shop/pull-requests/1']) expect({ url, is: isPrAddress(url) }).toEqual({ url, is: false })
+    expect([requestHostOf(PR), requestHostOf(SERVER), requestName(PR, 12)]).toEqual(['bitbucket', 'bitbucket', 'pull request #12'])
+  })
+
+  it('RPO-4: the rules, the reminder and the buttons for Bitbucket, in its words', () => {
+    const where = { branch, base: 'origin/main', requests: 'bitbucket' as const }
+    const all = [
+      ...(['pr', 'push_branch', 'pr_when_asked', 'custom'] as const).map(landing => threadPullRequestRules({ ...where, landing, landingPrompt: 'Push it.' })),
+      threadLandingReminder({ landing: 'pr', requests: 'bitbucket' })!,
+      ...(['resolve_conflicts', 'fix_ci', 'address_comments'] as const).map(action => threadPrInstruction(action, { number: 12 }, 'origin/main', 'bitbucket')!),
+    ].join('\n')
+    expect(all).toContain(`Your work lands through a pull request from \`${branch}\` into \`main\` on this repository's Bitbucket.`)
+    expect(all).toContain('Fix the failing checks of pull request #12')
+    expect(all).not.toMatch(/merge request|GitLab|Azure|glab|gh pr|!12/i)
+    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'bitbucket')).toBeUndefined()
+  })
+
   it('a merge request\'s address: its project path, opened from a card only over https without dot segments', () => {
     expect(isMergeRequestUrl(MR)).toBe(true)
     expect(isMergeRequestUrl(`${MR}#note_4`)).toBe(true)

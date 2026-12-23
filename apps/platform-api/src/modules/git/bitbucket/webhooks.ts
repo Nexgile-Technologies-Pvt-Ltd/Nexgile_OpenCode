@@ -25,8 +25,7 @@ export const BITBUCKET_WEBHOOKS_PER_CONNECTION_SECOND = 20
 const REQUEST_ID = /^\{?([0-9A-Za-z_-]{8,60})\}?$/
 const EVENT_KEY = /^[a-z][a-z0-9_:.-]{0,63}$/
 
-/** The `X-Hub-Signature` of a body (what Bitbucket sends; the fakes use it). */
-export const hubSignature = (key: Uint8Array, body: Uint8Array): string => `sha256=${createHmac('sha256', key).update(body).digest('hex')}`
+const hubSignature = (key: Uint8Array, body: Uint8Array): string => `sha256=${createHmac('sha256', key).update(body).digest('hex')}`
 
 /** Whether `X-Hub-Signature` was made of this body with the key, compared in constant time. */
 export function checkHubSignature(header: string | null, key: Uint8Array, body: Uint8Array): Extract<WebhookCheck, 'valid' | 'missing' | 'mismatch'> {
