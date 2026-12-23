@@ -6,11 +6,6 @@
  * itself (1.1), tables with a column of numbers (REQ-101), paragraphs with a typed number (11.1), and bullets without a
  * number. Between them stands text that asks for nothing, and one sentence that tries to give the reader orders.
  */
-import { demandSections, type DemandSection } from '@nexgile/spec-model/demands'
-import { chunkMarkdown } from '../../../knowledge/chunker.ts'
-import { convertDocx } from '../../../knowledge/convert/docx.ts'
-import { convertXlsx } from '../../../knowledge/convert/xlsx.ts'
-import { piecesOf } from '../../../knowledge/text.ts'
 import { excelFile, type Value } from '../../../knowledge/__tests__/excel-file.ts'
 import { heading, inList, listLevel, listNamed, listOf, p, row, table, wordFile } from '../../../knowledge/__tests__/word-file.ts'
 
@@ -140,10 +135,4 @@ export function tenderExcel(version: 1 | 2 = 1): Uint8Array {
     rows.push([d.number ?? `${chapter}.${place}`, d.text, d.kind === 'must' ? 'Must' : 'Should', d.kind === 'must' ? 3 : 1, null, null])
   }
   return excelFile({ sheets: [{ name: 'Demands', rows }] })
-}
-
-/** The tender as an uploaded file is read: converted, cut into the pieces the knowledge module stores, then into sections. */
-export async function tenderSections(file: 'Word' | 'Excel', version: 1 | 2 = 1): Promise<DemandSection[]> {
-  const markdown = file === 'Word' ? (await convertDocx(tenderWord(version))).markdown : convertXlsx(tenderExcel(version), { maxChars: 2_000_000 }).markdown
-  return demandSections(piecesOf(chunkMarkdown(markdown)))
 }

@@ -2477,22 +2477,22 @@ describe('TST-2.1: the agent drafts test cases', () => {
     }
   })
 
-  test('SCP-1: a turn is told of the two demand tools, the one that writes only with its writes, and of neither with specs.demands off', async () => {
+  test('SCP-1: a turn is told of the four demand tools, those that write only with its writes, and of none with specs.demands off', async () => {
+    const [reading, writing] = [['- read_demand_section:', '- list_demands:'], ['- propose_demands:', '- propose_demand_links:']]
     try {
       flags.writes = true
       const { req } = await draftTurn(P.editor, [], 'What does the tender ask for?')
-      expect(req.prompt).toContain('- read_demand_section:')
-      expect(req.prompt).toContain('- propose_demands:')
+      for (const line of [...reading, ...writing]) expect(req.prompt).toContain(line)
       // (the question names the skill Demand list, whose text names the tools too)
-      for (const line of ['- read_demand_section:', '- propose_demands:']) expect(req.promptWithoutTools).not.toContain(line)
+      for (const line of [...reading, ...writing]) expect(req.promptWithoutTools).not.toContain(line)
       flags.writes = false
       const reads = await draftTurn(P.editor, [], 'What does the tender ask for?')
-      expect(reads.req.prompt).toContain('- read_demand_section:')
-      expect(reads.req.prompt).not.toContain('- propose_demands:')
+      for (const line of reading) expect(reads.req.prompt).toContain(line)
+      for (const line of writing) expect(reads.req.prompt).not.toContain(line)
       flags.writes = true
       flags.demands = false
       const off = await draftTurn(P.editor, [], 'What does the tender ask for?')
-      for (const line of ['- read_demand_section:', '- propose_demands:']) expect(off.req.prompt).not.toContain(line)
+      for (const line of [...reading, ...writing]) expect(off.req.prompt).not.toContain(line)
     } finally {
       flags.writes = true
       flags.demands = true

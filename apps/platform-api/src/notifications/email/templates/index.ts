@@ -340,6 +340,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
+  'specs.parity.asked': parityAskedEmail,
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
@@ -446,6 +447,19 @@ function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: Notifi
 /** A feedback theme's page, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`. */
 export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string; themeKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
+}
+
+/** RPL-1: the recipient is the second person for a drop in a parity plan. Never what is dropped, or why. */
+function parityAskedEmail(data: NotificationPayload<'specs.parity.asked'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.parity.asked.someone`)) }
+  const subject: Msg = { key: `${P}.specs.parity.asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.parity.asked.body`, params }],
+    action: { label: { key: `${P}.specs.parity.asked.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/parity?plan=${enc(data.planId)}${data.level === 'rule' ? '&level=rule' : ''}&show=waiting` },
+    reason: reason(ctx),
+  }
 }
 
 /** REG-1: an open point given to the recipient, due soon, decided or dismissed. Never its title or the decision. */

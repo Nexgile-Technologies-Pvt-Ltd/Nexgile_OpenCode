@@ -105,8 +105,8 @@ document needs the right to edit it.
 ## Demands
 
 Lists of demands of a tender, a contract or a regulation (SCP-1, [demands.md](demands.md#who-may-do-what)): every role of the
-project reads them, Editors and above make them, read their source, accept, decline and answer, and Admins and Owners delete
-them. The text of the source needs the right to open its file.
+project reads and exports them, Editors and above make them, read their source, accept, decline, answer and link the
+requirements that answer a demand, and Admins and Owners delete them. The text of the source needs the right to open its file.
 
 ## Standards
 

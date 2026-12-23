@@ -83,6 +83,9 @@
   "demand_lists": {
     "optional": true
   },
+  "demand_requirements": {
+    "optional": true
+  },
   "demand_sections": {
     "optional": true
   },

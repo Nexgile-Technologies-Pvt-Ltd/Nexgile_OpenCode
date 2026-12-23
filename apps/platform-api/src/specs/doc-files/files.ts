@@ -22,9 +22,10 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { SpecsCheck } from '../authz.ts'
-import { collectFile, hasRole, resolveScope, type CollectEnv, type DocumentFileRequest } from './collect.ts'
+import { collectFile, hasRole, isParity, resolveScope, type CollectEnv, type DocumentFileRequest } from './collect.ts'
 import type { DocFileJob, DocFileMade } from '../../doc-files/content.ts'
 import { inMakerFolder, MakerFailed, runMaker, type RunMakerOptions } from '../../doc-files/run-maker.ts'
+import { checkParityDownload, collectParityFile, parityScope } from './parity.ts'
 import { templateObject } from './template.ts'
 import { translator } from './words.ts'
 
@@ -119,7 +120,9 @@ export async function documentProject(tx: OrgTx, documentId: string): Promise<st
 export async function requestFile(tx: OrgTx, env: Pick<DocumentFilesEnv, 'check' | 'now'>, userId: string, projectId: string, request: DocumentFileRequest): Promise<SpecDocumentFile> {
   const include = [...new Set(request.include)].sort() as DocumentFilePart[]
   if (include.includes('approvals') && !(await hasRole(tx, userId, projectId))) throw new ApiError('forbidden', 'The approvals of a spec are for the people of its project.')
-  await resolveScope(tx, env.check, userId, projectId, request.of, translator())
+  const wanted: DocumentFileRequest = { ...request, include }
+  if (isParity(wanted)) wanted.oldRules = (await parityScope(tx, env, userId, projectId, wanted.of)).viewer.old
+  else await resolveScope(tx, env.check, userId, projectId, wanted.of, translator())
   const at = new Date(env.now())
   // one at a time for each person, so the count holds
   await tx.named('specs.document_files.person')`select pg_advisory_xact_lock(hashtextextended(${`specs.document_files:${tx.orgId}:${userId}`}, 0))`
@@ -133,7 +136,7 @@ export async function requestFile(tx: OrgTx, env: Pick<DocumentFilesEnv, 'check'
   const { of } = request
   const [row] = await tx.named('specs.document_files.insert')<FileRow>`
     insert into spec_document_files (id, org_id, project_id, document_id, spec_id, request, requested_by, created_at, expires_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${'documentId' in of ? of.documentId : null}, ${'specId' in of ? of.specId : null}, ${{ ...request, include } as unknown as Record<string, unknown>}::jsonb, ${userId}, ${at},
+    values (${id}, ${tx.orgId}, ${projectId}, ${'documentId' in of ? of.documentId : null}, ${'specId' in of ? of.specId : null}, ${wanted as unknown as Record<string, unknown>}::jsonb, ${userId}, ${at},
             ${new Date(at.getTime() + DOCUMENT_FILE_LIMITS.keptDays * DAY_MS)})
     returning ${COLUMNS(tx)}`
   await IN_TX.enqueue({ kind: MAKE_JOB, payload: { orgId: tx.orgId, fileId: id }, maxAttempts: MAKE_ATTEMPTS }, tx)
@@ -154,6 +157,7 @@ export const readFile = async (tx: OrgTx, userId: string, fileId: string, nowMs:
 export async function fileToDownload(tx: OrgTx, check: SpecsCheck, userId: string, fileId: string, nowMs: number): Promise<string> {
   const row = await ownFile(tx, userId, fileId, nowMs)
   if (!row.objectId) throw new ApiError('conflict', 'The file is not ready.', { details: { reason: 'object_not_ready' } })
+  if (isParity(row.request)) await checkParityDownload(tx, { check, now: () => nowMs }, userId, row.projectId, row.request)
   const { of } = row.request
   await check(tx, { userId, source: 'person' }, 'document.read', 'documentId' in of ? { projectId: row.projectId, documentId: of.documentId, shared: true } : { projectId: row.projectId })
   return row.objectId
@@ -209,7 +213,9 @@ export async function makeFile(env: DocumentFilesEnv, orgId: string, fileId: str
 async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: AbortSignal): Promise<void> {
   const collect: CollectEnv = { db: env.db, objects: env.objects, check: env.check, publicUrl: env.publicUrl, now: env.now }
   await inMakerFolder(async (folder) => {
-    const collected = await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
+    const collected = isParity(row.request)
+      ? await collectParityFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
+      : await collectFile(collect, orgId, row.requestedBy, row.projectId, row.request, folder, translator())
     await addTemplate(env, orgId, folder)
     const answer = await runMaker<DocFileMade>(folder, 'make', { ...env.maker, signal })
     if (!('ok' in answer)) throw new MakerFailed(answer.refused === 'no_font' ? 'no_font' : 'failed')
@@ -239,7 +245,7 @@ async function make(env: DocumentFilesEnv, orgId: string, row: FileRow, signal: 
           ...('documentId' in of ? { objectType: 'spec_document', objectId: of.documentId } : 'specId' in of ? { objectType: 'spec', objectId: of.specId, specId: of.specId } : { objectType: 'spec_project', objectId: row.projectId }),
           source: 'person',
           actorUserId: row.requestedBy,
-          data: { project_id: row.projectId, format: row.request.format, include: row.request.include, documents: collected.documents, bytes: file.size },
+          data: { project_id: row.projectId, format: row.request.format, include: row.request.include, documents: collected.documents, bytes: file.size, ...(isParity(row.request) ? { parity_plan_id: row.request.of.parityPlanId, old_rules: row.request.oldRules === true } : {}) },
         })
         await tell(env, tx, row, 'specs.document_file.ready')
       },
@@ -269,9 +275,9 @@ async function fail(env: DocumentFilesEnv, orgId: string, row: FileRow, failure:
   )
 }
 
-/** Tells the person about a page's set: they do not wait for one on the page, as for a document or a spec. */
+/** Tells the person about a page's set, or a parity plan's list: they do not wait for one on the page, as for a document or a spec. */
 async function tell(env: DocumentFilesEnv, tx: OrgTx, row: FileRow, type: 'specs.document_file.ready' | 'specs.document_file.failed'): Promise<void> {
-  if (!('module' in row.request.of)) return
+  if (!('module' in row.request.of) && !isParity(row.request)) return
   const [project] = await tx.named('specs.document_files.project_key')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${row.projectId}`
   if (!project) return
   await env.notifier.notify(tx, { type, orgId: tx.orgId, recipients: [row.requestedBy], payload: { projectKey: project.key, projectId: row.projectId, fileId: row.id }, dedupeKey: `document_file:${row.id}` })

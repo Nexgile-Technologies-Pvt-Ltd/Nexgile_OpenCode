@@ -15,14 +15,13 @@
  *   built-in look again once it is removed.
  */
 import { readFileSync } from 'node:fs'
-import type { Download, Page } from '@playwright/test'
-import { strFromU8, unzipSync } from 'fflate'
+import type { Page } from '@playwright/test'
 import { line, templateFile } from '../../../platform-api/src/doc-files/__tests__/template-fixtures.ts'
 import { WordEditor } from '../../../platform-api/src/doc-files/__tests__/word-editor.ts'
-import { pdfFile } from '../../../platform-api/src/doc-files/__tests__/pdf-files.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
+import { saved, savedPdf, savedWord } from './support/document-files.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, SPEC_NAME } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@wd.test'
@@ -37,35 +36,6 @@ const format = (page: Page, name: 'docx' | 'pdf') => page.locator(`[data-documen
 const start = (page: Page) => page.locator('[data-document-file-start]')
 const tick = (page: Page, part: string) => page.locator(`[data-document-file-include="${part}"]`)
 const makeRoute = /\/(documents\/[^/]+\/files|document-files)$/
-
-/** What a downloaded Word file says: every part, and the text of the document. */
-function wordFile(path: string) {
-  const parts = unzipSync(readFileSync(path))
-  const xml = (name: string) => (parts[name] ? strFromU8(parts[name]) : '')
-  const words = (markup: string) => markup.replace(/<w:(?:instrText|delText)\b[^>]*>[^<]*<\/w:(?:instrText|delText)>/g, '').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
-  const names = Object.keys(parts)
-  const edges = names.filter(name => /header|footer/.test(name)).map(name => words(xml(name))).join('')
-  return { names, xml, text: words(xml('word/document.xml')), comments: words(xml('word/comments.xml')), edges }
-}
-
-async function saved(page: Page, act: () => Promise<void>) {
-  const download = page.waitForEvent('download', { timeout: 60_000 })
-  await act()
-  const done: Download = await download
-  expect(await done.failure()).toBeNull()
-  return { name: done.suggestedFilename(), path: (await done.path())! }
-}
-
-async function savedWord(page: Page, act: () => Promise<void>) {
-  const { name, path } = await saved(page, act)
-  return { name, ...wordFile(path) }
-}
-
-async function savedPdf(page: Page, act: () => Promise<void>) {
-  const { name, path } = await saved(page, act)
-  const { pages, stored, bookmarks } = await pdfFile(readFileSync(path))
-  return { name, pages: pages.map(p => p.text.replace(/\s+/g, ' ')), bookmarks, stored }
-}
 
 test('a document as a Word file: the accepted text alone, then with comments, suggestions, approvals and sources; the same for a person it is shared with', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)

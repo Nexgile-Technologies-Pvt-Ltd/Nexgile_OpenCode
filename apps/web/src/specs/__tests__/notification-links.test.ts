@@ -131,6 +131,14 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test("RPL-1: a drop to agree to opens the plan at what waits, or the project's plans without a usable id; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', planId: '01a2273d-97a2-7000-9e62-918f72541cb0', level: 'feature' }
+    expect(link('specs.parity.asked', payload)).toBe('/o/acme-dev/specs/NEX/parity?plan=01a2273d-97a2-7000-9e62-918f72541cb0&show=waiting')
+    expect(link('specs.parity.asked', { ...payload, level: 'rule' })).toBe('/o/acme-dev/specs/NEX/parity?plan=01a2273d-97a2-7000-9e62-918f72541cb0&level=rule&show=waiting')
+    for (const planId of ['1', '../x', 'https://evil.test', 12, undefined]) expect(link('specs.parity.asked', { ...payload, planId })).toBe('/o/acme-dev/specs/NEX/parity')
+    expect(link('specs.parity.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
   test("REG-1: an open point's notice opens the point by its key, or the project's open points without a usable one; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', pointKey: 'OP-12' }
     for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due']) {

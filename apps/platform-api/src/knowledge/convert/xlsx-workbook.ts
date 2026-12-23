@@ -55,6 +55,8 @@ export interface WorkbookFacts {
 
 /** What a workbook's parts beside the sheets say. */
 export interface WorkbookParts extends WorkbookFacts {
+  /** The part that names the sheets. */
+  path: string
   sheets: Array<{ name: string; path: string; hidden: boolean; remarks: Remark[] }>
   formats: CellFormat[]
   stringsPath: string | null
@@ -80,6 +82,7 @@ export function openWorkbook(bytes: Uint8Array): WorkbookParts {
   })
   const styles = related.find((r) => r.kind === 'styles')
   return {
+    path: main,
     sheets,
     names: [...namesOf(workbook), ...tables],
     otherFiles: otherFilesOf(parts, workbook, related),

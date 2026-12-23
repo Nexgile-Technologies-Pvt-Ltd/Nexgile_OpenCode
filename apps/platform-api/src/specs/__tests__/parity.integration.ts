@@ -428,6 +428,11 @@ describe('a drop needs a second person', () => {
     // asked again with a name: that person agrees, although they only read the project
     stock = await decided(p, refused, 'dropped', { reason: 'Nobody uses it', secondId: P.viewer.userId })
     expect(stock.decision!.second).toMatchObject({ id: P.viewer.userId })
+    // the person named is told, once, and nobody was before; without the feature's name or the reason
+    const told = (await w.t.admin`select user_id::text as "userId", type, payload from notifications where type like 'specs.parity.%' and payload ->> 'planId' = ${p.planId!}`) as Array<{ userId: string; type: string; payload: unknown }>
+    expect(told).toEqual([
+      { userId: P.viewer.userId, type: 'specs.parity.asked', payload: { projectId: s.new, projectKey: expect.any(String), planId: p.planId, level: 'feature', actorName: expect.any(String) } },
+    ])
     expect(await planOf(p, P.viewer)).toMatchObject({ mayDecide: false, mayAgree: true })
     expect(reasonOf(await answer(P.second))).toEqual([403, 'not_the_second_person'])
     const agreed = good(await answer(P.viewer)).body.items[0] as ParityItem

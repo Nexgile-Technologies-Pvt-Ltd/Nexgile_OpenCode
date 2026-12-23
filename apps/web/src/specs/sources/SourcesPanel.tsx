@@ -13,7 +13,6 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TextSelection } from '@tiptap/pm/state'
 import type { RequirementSource } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
@@ -29,7 +28,7 @@ import { EvidenceFiles } from './EvidenceFiles'
 import { groupSources, groupsToCheck, placeName, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
 import { SourceGroups, nameOf, type SourceItemProps } from './SourceList'
 import { sourcesStoreFor, useSourcesSnapshot, type SourcesClient } from './store'
-import { placesIn, startAddingSource } from './useRequirementSources'
+import { goToPlace, startAddingSource } from './useRequirementSources'
 
 /**
  * RUL-1.2: whether this person may say that changed lines are still right: who may edit the document, also while it is
@@ -183,14 +182,6 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
     )
   }
 
-  const goTo = (anchor: string) => {
-    if (!editor || editor.isDestroyed) return
-    const place = placesIn(editor, kind).find((p) => p.anchor.id === anchor)
-    if (!place) return
-    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(Math.min(place.from, editor.state.doc.content.size)))).scrollIntoView())
-    editor.view.focus()
-  }
-
   if (snapshot.status === 'off') return <Notice tone="info">{t('specs.sources.errors.off')}</Notice>
   const shared = ctx.shared === true
   const anyComment = comments.list().some((thread) => thread.comments.some((c) => !c.deletedAt))
@@ -221,7 +212,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         onAdd={() => {
           if (editor) startAddingSource(editor, store, kind)
         }}
-        onPlace={version ? null : goTo}
+        onPlace={version ? null : (anchor) => goToPlace(editor, kind, anchor)}
         onRemove={mayEdit && !version ? setRemoving : null}
         onStillRight={evidence && !version && mayConfirmSources(ctx) ? stillRight : null}
         confirming={confirming}
