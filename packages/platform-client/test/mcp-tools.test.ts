@@ -127,6 +127,7 @@ const VALID: Record<string, Record<string, unknown>> = {
     note: 'Requirement 1 needs one limit.',
     concerns: [{ spec: 'sign-in' }, { documentId: DOC, place: '1.2' }],
   },
+  propose_test_links: { links: [{ case: 'TC-12', document: DOC, rule: 'REQ-PAY-003', reason: 'Step 2 pays the limit and one more.' }] },
   propose_terms: {
     terms: [{ term: 'customer', meaning: 'A person or company that buys from us.', allowed: ['buyer'], avoid: ['client'], exceptions: ['HTTP client'], codeName: 'Customer', language: 'en' }, { term: 'Vertrag', meaning: 'Was wir mit einem Kunden vereinbaren.' }],
   },
@@ -236,6 +237,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'record_topics',
       'propose_demands',
       'propose_demand_links',
+      'propose_test_links',
       'propose_parity',
       'propose_difference_reasons',
       'propose_cutover',
@@ -696,7 +698,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge', 'propose_open_point', 'propose_terms', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)

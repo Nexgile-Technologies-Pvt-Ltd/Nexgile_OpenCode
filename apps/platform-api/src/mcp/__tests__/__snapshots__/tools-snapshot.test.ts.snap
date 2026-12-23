@@ -13213,6 +13213,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "minimum": 1,
           "type": "integer",
         },
+        "noRule": {
+          "description": "Only cases no rule or criterion is named for",
+          "type": "boolean",
+        },
         "organisation": {
           "description": "Its slug (whoami); without it, all of yours",
           "type": "string",
@@ -13304,6 +13308,43 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "maxItems": 20,
                 "type": "array",
               },
+              "origin": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "folder": {
+                        "type": [
+                          "string",
+                          "null",
+                        ],
+                      },
+                      "key": {
+                        "type": "string",
+                      },
+                      "refs": {
+                        "type": [
+                          "string",
+                          "null",
+                        ],
+                      },
+                      "tool": {
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "tool",
+                      "key",
+                      "folder",
+                      "refs",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "type": "null",
+                  },
+                ],
+              },
               "status": {
                 "enum": [
                   "draft",
@@ -13334,6 +13375,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "defaultAssignee",
               "labels",
               "steps",
+              "origin",
               "url",
             ],
             "type": "object",
@@ -13552,9 +13594,82 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "maxItems": 20,
               "type": "array",
             },
+            "origin": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "folder": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "key": {
+                      "type": "string",
+                    },
+                    "refs": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "tool": {
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "tool",
+                    "key",
+                    "folder",
+                    "refs",
+                  ],
+                  "type": "object",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
             "preconditions": {
               "maxLength": 20000,
               "type": "string",
+            },
+            "rules": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "document": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "ref": {
+                    "type": [
+                      "string",
+                      "null",
+                    ],
+                  },
+                  "status": {
+                    "enum": [
+                      "proposed",
+                      "accepted",
+                    ],
+                    "type": "string",
+                  },
+                  "text": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "ref",
+                  "text",
+                  "document",
+                  "status",
+                ],
+                "type": "object",
+              },
+              "maxItems": 20,
+              "type": "array",
             },
             "status": {
               "enum": [
@@ -13653,6 +13768,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "workItems",
             "criteria",
             "bugs",
+            "rules",
+            "origin",
             "version",
             "createdAt",
             "updatedAt",
@@ -19637,7 +19754,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Propose test cases",
     },
-    "description": "Propose test cases for this chat's project, drafted from a spec's acceptance criteria (or from cases the person pasted or attached): each with a title, preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. Nothing is created until the person presses Create drafts under your answer; the cases are then Draft, for the team to review and activate. Or, with update, a change of one existing case. Answers the proposal id.",
+    "description": "Propose test cases for this chat's project, drafted from a spec's acceptance criteria (or from cases the person pasted or attached): each with preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. They are created, as Draft, when the person presses Create drafts under your answer. Or, with update, a change of one existing case.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -19780,6 +19897,129 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Propose test cases",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose rules for test cases",
+    },
+    "description": "Name the rule of a feature document that a test case checks, for cases of list_test_cases with noRule. Read the case (get_test_case) and the rule first; leave a case out when none fits. A person accepts each.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "links": {
+          "items": {
+            "properties": {
+              "case": {
+                "description": "TC-12",
+                "pattern": "^TC-[1-9][0-9]{0,8}$",
+                "type": "string",
+              },
+              "document": {
+                "description": "The feature document",
+                "format": "uuid",
+                "type": "string",
+              },
+              "reason": {
+                "description": "Which step checks it",
+                "maxLength": 500,
+                "type": "string",
+              },
+              "rule": {
+                "description": "REQ-PAY-003, or its words",
+                "maxLength": 4000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "case",
+              "document",
+              "rule",
+              "reason",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "required": [
+        "links",
+      ],
+      "type": "object",
+    },
+    "name": "propose_test_links",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "exists": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer",
+        },
+        "proposed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer",
+        },
+        "refused": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "link": {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer",
+              },
+              "why": {
+                "enum": [
+                  "case_not_found",
+                  "not_a_feature",
+                  "rule_not_found",
+                  "rule_repeated",
+                  "declined",
+                  "full",
+                ],
+                "type": "string",
+              },
+            },
+            "required": [
+              "link",
+              "why",
+            ],
+            "type": "object",
+          },
+          "maxItems": 50,
+          "type": "array",
+        },
+        "url": {
+          "maxLength": 2048,
+          "type": "string",
+        },
+        "waiting": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "proposed",
+        "exists",
+        "refused",
+        "waiting",
+        "url",
+      ],
+      "type": "object",
+    },
+    "title": "Propose rules for test cases",
   },
   {
     "annotations": {
@@ -22927,7 +23167,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "paths": {
-                                "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                                "description": "Its folders or files (owner/name//path when the project has several repositories)",
                                 "items": {
                                   "maxLength": 300,
                                   "type": "string",
@@ -23060,7 +23300,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "paths": {
-                                "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                                "description": "Its folders or files (owner/name//path when the project has several repositories)",
                                 "items": {
                                   "maxLength": 300,
                                   "type": "string",
@@ -23136,7 +23376,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "type": "string",
                         },
                         "report": {
-                          "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
+                          "description": "The name of the run's report, a knowledge note, once proposed",
                           "maxLength": 200,
                           "type": "string",
                         },
@@ -23161,7 +23401,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                                    "description": "Its folders or files (owner/name//path when the project has several repositories)",
                                     "items": {
                                       "maxLength": 300,
                                       "type": "string",
@@ -23170,7 +23410,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "array",
                                   },
                                   "repository": {
-                                    "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
+                                    "description": "With several repositories, the one it is in (owner/name); without paths, all of it",
                                     "maxLength": 200,
                                     "type": "string",
                                   },
@@ -23223,7 +23463,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                                    "description": "Its folders or files (owner/name//path when the project has several repositories)",
                                     "items": {
                                       "maxLength": 300,
                                       "type": "string",
@@ -23232,7 +23472,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "array",
                                   },
                                   "repository": {
-                                    "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
+                                    "description": "With several repositories, the one it is in (owner/name); without paths, all of it",
                                     "maxLength": 200,
                                     "type": "string",
                                   },
@@ -23408,7 +23648,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "type": "string",
                       },
                       "paths": {
-                        "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                        "description": "Its folders or files (owner/name//path when the project has several repositories)",
                         "items": {
                           "maxLength": 300,
                           "type": "string",
@@ -23610,7 +23850,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "type": "string",
                 },
                 "report": {
-                  "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
+                  "description": "The name of the run's report, a knowledge note, once proposed",
                   "maxLength": 200,
                   "type": "string",
                 },
@@ -23640,7 +23880,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                             "type": "array",
                           },
                           "repository": {
-                            "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
+                            "description": "With several repositories, the one it is in (owner/name); without paths, all of it",
                             "maxLength": 200,
                             "type": "string",
                           },
@@ -23954,7 +24194,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "paths": {
-                                "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                                "description": "Its folders or files (owner/name//path when the project has several repositories)",
                                 "items": {
                                   "maxLength": 300,
                                   "type": "string",
@@ -24087,7 +24327,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "type": "string",
                               },
                               "paths": {
-                                "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                                "description": "Its folders or files (owner/name//path when the project has several repositories)",
                                 "items": {
                                   "maxLength": 300,
                                   "type": "string",
@@ -24163,7 +24403,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                           "type": "string",
                         },
                         "report": {
-                          "description": "BRN-2.2: the name of the run's report, a knowledge note, once proposed",
+                          "description": "The name of the run's report, a knowledge note, once proposed",
                           "maxLength": 200,
                           "type": "string",
                         },
@@ -24188,7 +24428,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                                    "description": "Its folders or files (owner/name//path when the project has several repositories)",
                                     "items": {
                                       "maxLength": 300,
                                       "type": "string",
@@ -24197,7 +24437,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "array",
                                   },
                                   "repository": {
-                                    "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
+                                    "description": "With several repositories, the one it is in (owner/name); without paths, all of it",
                                     "maxLength": 200,
                                     "type": "string",
                                   },
@@ -24250,7 +24490,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "string",
                                   },
                                   "paths": {
-                                    "description": "Its folders or files, as paths in the connected repositories (owner/name//path when there are several)",
+                                    "description": "Its folders or files (owner/name//path when the project has several repositories)",
                                     "items": {
                                       "maxLength": 300,
                                       "type": "string",
@@ -24259,7 +24499,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                     "type": "array",
                                   },
                                   "repository": {
-                                    "description": "The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it",
+                                    "description": "With several repositories, the one it is in (owner/name); without paths, all of it",
                                     "maxLength": 200,
                                     "type": "string",
                                   },

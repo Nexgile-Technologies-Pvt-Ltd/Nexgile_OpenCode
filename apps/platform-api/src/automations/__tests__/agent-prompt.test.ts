@@ -61,7 +61,7 @@ describe('the tools of an agent_prompt action', () => {
   })
 
   test("the chat's proposal tools (AGT-2.2, TST-2, WI-2, UX-1) but propose_document are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
-    const proposals = ['propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge'] as const
+    const proposals = ['propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_test_links', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'propose_merge'] as const
     // GRN-1.1's workflow progress, TST-5's file_bug (the test agent's, in a person's chat) and JSY-3's file of a ticket
     // (a person asks for it) are not an automation's either
     expect<string[]>(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t)).toSorted()).toEqual([...proposals, 'read_ticket_file', 'set_workflow_state', 'file_bug'].toSorted())

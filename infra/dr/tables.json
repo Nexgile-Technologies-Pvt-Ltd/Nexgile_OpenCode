@@ -954,6 +954,9 @@
   "test_case_origins": {
     "optional": true
   },
+  "test_case_rules": {
+    "optional": true
+  },
   "test_case_work_items": {
     "optional": true
   },

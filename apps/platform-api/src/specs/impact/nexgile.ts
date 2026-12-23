@@ -7,6 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { IMPACT_LIMITS, type ImpactTarget, type ImpactWay } from '@nexgile/platform-client'
+import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
 import { linksCovering } from '../design-docs/linking.ts'
 import { openSpecs } from '../overlaps/store.ts'
 import { RULES, wordingKey } from '../rule-certainty.ts'
@@ -255,7 +256,7 @@ interface DocumentRow {
   specId: string | null
 }
 
-/** The live test cases that check a criterion which changes one of the rules, in any spec, also a finished one, and those that hold a rule by hand (IMP-2). */
+/** The live test cases that check a criterion which changes one of the rules, in any spec, also a finished one, those that hold a rule by hand (IMP-2), and those a person linked to it (DBR-7). */
 async function testCasesOf(tx: OrgTx, ruleIds: readonly string[]): Promise<Array<{ ruleId: string; id: string; number: number; title: string; version: number; projectId: string }>> {
   if (ruleIds.length === 0) return []
   return tx.named('specs.impact.test_cases')<{ ruleId: string; id: string; number: number; title: string; version: number; projectId: string }>`
@@ -271,5 +272,8 @@ async function testCasesOf(tx: OrgTx, ruleIds: readonly string[]): Promise<Array
     join work_items w on w.org_id = h.org_id and w.id = h.item_id and w.status <> 'canceled'
     join test_cases t on t.org_id = h.org_id and t.id = h.case_id and t.deleted_at is null
     where h.org_id = ${tx.orgId} and h.rule_id = any(${uuidArray([...ruleIds])}::uuid[])
+    union
+    select l.rule_id, c.id, c.number, c.title, c.version, c.project_id from ${ACCEPTED_LINKS(tx)}
+    where l.org_id = ${tx.orgId} and l.rule_id = any(${uuidArray([...ruleIds])}::uuid[])
     order by number, id, "ruleId"`
 }

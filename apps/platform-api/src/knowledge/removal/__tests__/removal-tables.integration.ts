@@ -273,6 +273,7 @@ describe('what the report reads', () => {
     work_item_context_links: 'kind heading',
     test_cases: 'status source source_ref',
     test_comments: 'target_type source source_ref mentions',
+    test_case_rules: 'status source',
     test_case_events: 'source source_ref field',
     test_executions: 'result recorded_source',
     test_execution_events: 'source source_ref field',

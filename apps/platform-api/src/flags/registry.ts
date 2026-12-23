@@ -868,6 +868,16 @@ export const FLAGS = [
     gates: { routes: ['specs.testCases.import', 'specs.testCases.importTools'] },
   },
   {
+    key: 'specs.test_case_rules',
+    description:
+      'The rules of features that test cases check (DBR-7): while off, no rule is linked to a case, no proposed link is shown or decided (403 feature_disabled), and the agent has no propose_test_links. Links that a person accepted stay and count on: in what a change can touch, for the test cases of a feature and for controls.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.testCaseRules.list', 'specs.testCaseRules.decide', 'specs.testCaseRules.find', 'specs.testCaseRules.ofCase', 'specs.testCaseRules.link', 'specs.testCaseRules.unlink'] },
+  },
+  {
     key: 'specs.publishing',
     description:
       'Approved specs published as pages in Confluence or files in SharePoint (SRC-17): while off, nothing is written there, no place to publish to is added or checked, no project chooses one and no spec is published by hand (403 feature_disabled). The pages that are there stay as they are, a place can still be removed and a project can still turn publishing off. What is approved meanwhile is published when it is on again.',
@@ -1779,6 +1789,12 @@ export const FLAGS = [
         'specs.testCases.criteria',
         'specs.testCases.import',
         'specs.testCases.importTools',
+        'specs.testCaseRules.list',
+        'specs.testCaseRules.decide',
+        'specs.testCaseRules.find',
+        'specs.testCaseRules.ofCase',
+        'specs.testCaseRules.link',
+        'specs.testCaseRules.unlink',
         'specs.testCases.get',
         'specs.testCases.update',
         'specs.testCases.delete',

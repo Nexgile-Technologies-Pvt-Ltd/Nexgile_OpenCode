@@ -11,7 +11,8 @@
  *   (`https://…/o/<org>/specs/<KEY>/features/<name>`, any of the organisation's slugs), stored as an external link.
  * - **Work items**: the work items of those specs with their status (the category and the project's own name).
  * - **Code links**: the feature's own `code` links with the status of their last check.
- * - **Test cases**: the live test cases linked to a criterion of those specs (`test_case_criteria`, TST-1), only for a
+ * - **Test cases**: the live test cases linked to a criterion of those specs (`test_case_criteria`, TST-1) or to a rule of the
+ *   feature (`test_case_rules`, DBR-7), only for a
  *   person with `tests.read` (a token's scopes count) while the Tests module is on (`specs.tests`); null otherwise.
  * - **Feedback themes**: the themes set to the feature (FB-2's `feedback_themes.feature_id`), that the feature's text
  *   mentions (`spec_document_mentions`, DOC-4) or that are linked to one of those specs or their work items
@@ -31,6 +32,7 @@ import { feedbackActionsOn } from '../feedback/authz.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { testsActionsOn } from '../testing/authz.ts'
+import { ACCEPTED_LINKS } from '../testing/rule-rows.ts'
 import { documentLinks } from './design-docs/store.ts'
 import { uuidArray } from './work-items/rules.ts'
 
@@ -198,20 +200,23 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
     .filter((l) => l.kind === 'code')
     .map((l) => ({ id: l.id, href: l.href, ...(l.repository ? { repository: l.repository } : {}), targetPath: l.targetPath, lineFrom: l.lineFrom, lineTo: l.lineTo, status: l.status }))
 
-  // the test cases of its specs' criteria
+  // the test cases of its specs' criteria, and those a person linked to its rules (DBR-7)
   let testCases: Connected['testCases'] = null
   if (await mayReadTests(tx, reader, projectId)) {
-    testCases = specIds.length
-      ? (
-          await tx.named('specs.features.connected.test_cases')<{ id: string; number: number; title: string; status: NonNullable<Connected['testCases']>[number]['status']; criteria: string[] }>`
-            select c.id, c.number, c.title, c.status, array_agg(distinct cc.criterion_id order by cc.criterion_id) as criteria
-            from test_case_criteria cc
-            join test_cases c on c.org_id = cc.org_id and c.id = cc.case_id and c.deleted_at is null and c.project_id = ${projectId}
-            where cc.org_id = ${tx.orgId} and cc.spec_id = any(${uuidArray(specIds)}::uuid[])
-            group by c.id, c.number, c.title, c.status
-            order by c.number`
-        ).map((c) => ({ ...c, criteria: c.criteria.slice(0, 50) }))
-      : []
+    const cases = await tx.named('specs.features.connected.test_cases')<NonNullable<Connected['testCases']>[number]>`
+      select c.id, c.number, c.title, c.status, coalesce(a.criteria, '{}') as criteria, coalesce(r.rules, '{}') as rules
+      from test_cases c
+      left join (
+        select cc.case_id, (array_agg(distinct cc.criterion_id order by cc.criterion_id))[1:50] as criteria
+        from test_case_criteria cc where cc.org_id = ${tx.orgId} and cc.spec_id = any(${uuidArray(specIds)}::uuid[]) group by cc.case_id
+      ) a on a.case_id = c.id
+      left join (
+        select l.case_id, (array_agg(coalesce(f.ref, left(f.text, 80)) order by f.position, f.id))[1:50] as rules
+        from ${ACCEPTED_LINKS(tx)} where l.org_id = ${tx.orgId} and f.document_id = ${documentId} group by l.case_id
+      ) r on r.case_id = c.id
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null and (a.case_id is not null or r.case_id is not null)
+      order by c.number`
+    testCases = [...cases]
   }
 
   // the feedback themes it mentions or that are linked to its specs or their work items

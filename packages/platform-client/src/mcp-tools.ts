@@ -97,6 +97,7 @@ import {
   TEST_RESULTS,
   TEST_RUN_LIMITS,
 } from './schemas/specs-tests.ts'
+import { TEST_RULE_LIMITS, TEST_RULE_LINK_STATUSES } from './schemas/specs-test-rules.ts'
 import {
   WORK_ITEM_CONTEXT_KINDS,
   WORK_ITEM_LIMITS,
@@ -292,6 +293,8 @@ export const SPECS_MCP_LIMITS = {
   workItemAcceptanceLines: WORK_ITEM_LIMITS.acceptanceLines,
   workItemLabels: WORK_ITEM_LIMITS.labelsPerItem,
   workItemDependencies: 20,
+  /** DBR-7 `propose_test_links`: the links of one call. */
+  proposedTestLinks: 50,
   /** DSI-4 `propose_terms`: the terms of one call. */
   proposedTerms: 30,
   /** DSI-4 `list_terms`: terms of one answer, and words the documents define. */
@@ -1959,6 +1962,7 @@ const ListTestCasesInput = z.strictObject({
   status: z.enum(TEST_CASE_STATUSES).optional().describe('Every status without it'),
   workItem: ItemRef.optional().describe('Only cases linked to this work item (NEX-12)'),
   criterion: z.string().max(100).regex(CRITERION_REF_PATTERN, { message: 'is not a criterion such as cart:2.3' }).optional().describe('Only cases checking this acceptance criterion, as <spec slug>:<criterion id> (cart:2.3)'),
+  noRule: z.boolean().optional().describe('Only cases no rule or criterion is named for'),
   limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.testCasesPageMax).optional().describe('At most this many cases (50 without it)'),
   cursor: z.string().min(1).max(512).optional().describe('nextCursor of the previous page'),
 })
@@ -4277,6 +4281,37 @@ const ListFeedbackThemesOutput = z.strictObject({
 })
 
 const TestCaseKeyOut = z.string().regex(TEST_CASE_KEY_PATTERN)
+/** DBR-7: where an imported case came from: its key and folder in the other tool, and what it was linked to there. */
+const TestCaseOriginOut = z.strictObject({ tool: z.string(), key: z.string(), folder: z.string().nullable(), refs: z.string().nullable() }).nullable()
+
+/** Why a link is not taken (`propose_test_links`). */
+export const SPECS_MCP_TEST_LINK_WHYS = ['case_not_found', 'not_a_feature', 'rule_not_found', 'rule_repeated', 'declined', 'full'] as const
+export type SpecsMcpTestLinkWhy = (typeof SPECS_MCP_TEST_LINK_WHYS)[number]
+
+const ProposeTestLinksInput = z.strictObject({
+  links: z
+    .array(
+      z.strictObject({
+        case: z.string().regex(TEST_CASE_KEY_PATTERN, { message: 'is not a key such as TC-12' }).describe('TC-12'),
+        document: Id.describe('The feature document'),
+        rule: z.string().trim().min(1).max(FEATURE_RULE_LIMITS.ruleChars).refine(oneLine, { message: 'must not contain control characters' }).describe('REQ-PAY-003, or its words'),
+        reason: z.string().trim().min(1).max(TEST_RULE_LIMITS.reasonChars).refine(oneLine, { message: 'must be one line without control characters' }).describe('Which step checks it'),
+      }),
+    )
+    .min(1)
+    .max(SPECS_MCP_LIMITS.proposedTestLinks),
+})
+
+const ProposeTestLinksOutput = z.strictObject({
+  proposed: z.number().int().min(0),
+  /** These are linked or proposed already. */
+  exists: z.number().int().min(0),
+  refused: z.array(z.strictObject({ link: z.number().int().min(1), why: z.enum(SPECS_MCP_TEST_LINK_WHYS) })).max(SPECS_MCP_LIMITS.proposedTestLinks),
+  /** Links of the project that wait for a person now. */
+  waiting: z.number().int().min(0),
+  url: Url,
+})
+
 const ListTestCasesOutput = z.strictObject({
   project: z.strictObject({ id: Id, key: z.string().max(6), name: Name }),
   cases: z
@@ -4289,6 +4324,7 @@ const ListTestCasesOutput = z.strictObject({
         defaultAssignee: Person.nullable(),
         labels: z.array(z.string().max(WORK_ITEM_LIMITS.labelChars)).max(TEST_LIMITS.labelsPerCase),
         steps: z.number().int().min(0),
+        origin: TestCaseOriginOut,
         url: Url,
       }),
     )
@@ -4315,6 +4351,9 @@ const GetTestCaseOutput = z.strictObject({
     criteria: z.array(z.strictObject({ ref: z.string().max(100), text: z.string().max(4000).nullable() })).max(TEST_LIMITS.criteriaPerCase),
     /** TST-7: the bugs this case guards against (a regression test), newest link first. */
     bugs: z.array(z.strictObject({ key: z.string().regex(TEST_BUG_KEY_PATTERN), title: z.string().max(TEST_BUG_LIMITS.titleChars * 2), status: z.enum(TEST_BUG_STATUSES) })).max(TEST_BUG_LIMITS.bugsListedPerCase),
+    /** DBR-7: the rules of feature documents it checks (`accepted`), or that wait for a person (`proposed`); empty while they are turned off. */
+    rules: z.array(z.strictObject({ ref: z.string().nullable(), text: z.string(), document: Id, status: z.enum(TEST_RULE_LINK_STATUSES) })).max(TEST_RULE_LIMITS.rulesPerCase),
+    origin: TestCaseOriginOut,
     version: z.number().int().min(1),
     createdAt: Timestamp,
     updatedAt: Timestamp,
@@ -4605,7 +4644,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * Figma that a document's places rest on, for every client), DBR-2 `read_config_tables` (the values that a system reads its
  * limits, rates and switches from, and which tables of the code look like such, for every client), SGN-4 the chat's own client's `read_programme_state` (where
  * the projects of a programme stand) and `write_programme_week` (the page about the week, which a person sends), CIX-8
- * `read_code_file_as_rules` (a process or a decision table of a repository in words, for every client).
+ * `read_code_file_as_rules` (a process or a decision table of a repository in words, for every client), DBR-7 the chat's
+ * `propose_test_links` (which rule a test case checks, for a person to accept).
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -5175,9 +5215,18 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose test cases',
     description:
-      "Propose test cases for this chat's project, drafted from a spec's acceptance criteria (or from cases the person pasted or attached): each with a title, preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. Nothing is created until the person presses Create drafts under your answer; the cases are then Draft, for the team to review and activate. Or, with update, a change of one existing case. Answers the proposal id.",
+      "Propose test cases for this chat's project, drafted from a spec's acceptance criteria (or from cases the person pasted or attached): each with preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. They are created, as Draft, when the person presses Create drafts under your answer. Or, with update, a change of one existing case.",
     input: ProposeTestCasesInput,
     output: ProposalOutput,
+  }),
+  propose_test_links: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose rules for test cases',
+    description:
+      'Name the rule of a feature document that a test case checks, for cases of list_test_cases with noRule. Read the case (get_test_case) and the rule first; leave a case out when none fits. A person accepts each.',
+    input: ProposeTestLinksInput,
+    output: ProposeTestLinksOutput,
   }),
   suggest_quality_targets: tool({
     access: 'write',

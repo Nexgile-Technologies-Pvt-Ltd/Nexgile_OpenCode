@@ -89,7 +89,7 @@ const Paths = z
   .array(OneLine(WORKFLOW_STATE_LIMITS.pathChars))
   .max(WORKFLOW_STATE_LIMITS.pathsPerEntry)
   .optional()
-  .describe("Its folders or files, as paths in the connected repositories (owner/name//path when there are several)")
+  .describe('Its folders or files (owner/name//path when the project has several repositories)')
 
 export const ProductArea = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The area's name, as people say it"),
@@ -152,7 +152,7 @@ export const REVERSE_ENGINEERING_FEATURE_STEPS = ['feature_document', 'design', 
 
 export const ReverseEngineeringArea = z.strictObject({
   name: OneLine(WORKFLOW_STATE_LIMITS.nameChars).describe("The area's name, as people say it"),
-  repository: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The repository the area is, or is a part of (owner/name), when the project has several; without paths, the whole of it'),
+  repository: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('With several repositories, the one it is in (owner/name); without paths, all of it'),
   paths: Paths,
   files: z.number().int().min(0).max(10_000_000).optional().describe('How many files it has, from the code index'),
 })
@@ -234,7 +234,7 @@ export const ReverseEngineeringState = z
       .describe('The product and steering documents proposed so far'),
     links: z.array(ReverseEngineeringLink).max(WORKFLOW_STATE_LIMITS.links).optional().describe("The links between the project's repositories found so far, for the run's Overview design"),
     overview: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe('The name of the Overview design that has the links, once proposed'),
-    report: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("BRN-2.2: the name of the run's report, a knowledge note, once proposed"),
+    report: OneLine(WORKFLOW_STATE_LIMITS.nameChars).optional().describe("The name of the run's report, a knowledge note, once proposed"),
     note: z
       .string()
       .trim()

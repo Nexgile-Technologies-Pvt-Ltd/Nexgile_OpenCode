@@ -259,6 +259,12 @@ describe('the registry', () => {
       // DBR-7: cases from a file of another tool
       'specs.testCases.import': ['specs.test_case_import', 'specs.tests'],
       'specs.testCases.importTools': ['specs.test_case_import', 'specs.tests'],
+      'specs.testCaseRules.list': ['specs.test_case_rules', 'specs.tests'],
+      'specs.testCaseRules.decide': ['specs.test_case_rules', 'specs.tests'],
+      'specs.testCaseRules.find': ['specs.test_case_rules', 'specs.tests'],
+      'specs.testCaseRules.ofCase': ['specs.test_case_rules', 'specs.tests'],
+      'specs.testCaseRules.link': ['specs.test_case_rules', 'specs.tests'],
+      'specs.testCaseRules.unlink': ['specs.test_case_rules', 'specs.tests'],
       'specs.testCases.get': 'specs.tests',
       'specs.testCases.update': 'specs.tests',
       'specs.testCases.delete': 'specs.tests',

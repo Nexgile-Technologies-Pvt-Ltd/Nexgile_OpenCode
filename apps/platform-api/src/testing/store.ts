@@ -39,6 +39,7 @@ import {
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../http/errors.ts'
 import { originsOf } from './imports/store.ts'
+import { WITHOUT_RULE } from './rule-rows.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -263,6 +264,8 @@ interface ListFilters {
   like: string | null
   /** `TC-12`: the case of that number, and an imported one with that key in its tool. */
   key: { number: number; there: string } | null
+  /** Only cases that nothing says the rule or the criterion of. */
+  noRule: boolean
 }
 
 /** The work item a list filter names (its key or id), in the project; null when there is none (the list is empty). */
@@ -316,6 +319,7 @@ async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, vie
     criterion,
     like: q.q && !keyed ? likePattern(q.q.trim()) : null,
     key: keyed ? { number: Number(keyed[1]), there: q.q!.trim().toLowerCase() } : null,
+    noRule: q.noRule === 'true',
   }
 }
 
@@ -333,7 +337,8 @@ function whereOf(tx: OrgTx, projectId: string, f: ListFilters) {
       and (${f.like}::text is null or c.title ilike ${f.like}::text or exists (
         select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and (o.external_key ilike ${f.like}::text or o.folder ilike ${f.like}::text)))
       and (${f.key?.number ?? null}::int is null or c.number = ${f.key?.number ?? null}::int or exists (
-        select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and lower(o.external_key) = ${f.key?.there ?? null}::text))`
+        select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and lower(o.external_key) = ${f.key?.there ?? null}::text))
+      ${f.noRule ? tx.fragment`and ${WITHOUT_RULE(tx)}` : tx.fragment``}`
 }
 
 function orderOf(tx: OrgTx, groupBy: TestCaseGroup) {

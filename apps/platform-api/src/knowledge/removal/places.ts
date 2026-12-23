@@ -121,11 +121,12 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'test_case',
-    tables: ['test_cases', 'test_comments', 'test_case_events'],
+    tables: ['test_cases', 'test_comments', 'test_case_rules', 'test_case_events'],
     rows: 100,
     read: (tx, after, limit) => tx.named('knowledge.places.test_cases')<ScanRow>`
       select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.title, c.description, c.preconditions, c.steps,
-        (select jsonb_agg(m.body) from test_comments m where m.org_id = c.org_id and m.target_type = 'test_case' and m.target_id = c.id)) as text,
+        (select jsonb_agg(m.body) from test_comments m where m.org_id = c.org_id and m.target_type = 'test_case' and m.target_id = c.id),
+        (select jsonb_agg(l.reason) from test_case_rules l where l.org_id = c.org_id and l.case_id = c.id)) as text,
         (select jsonb_agg(jsonb_build_array(e.old, e.new)) from test_case_events e where e.org_id = c.org_id and e.case_id = c.id) as old
       from test_cases c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },

@@ -52,7 +52,7 @@ describe('activity verbs', () => {
       'specs.test_run.completed': 'test_run_completed',
       'specs.test_bug.created': 'bug_reported',
     })
-    const others = ['specs.test_case.deleted', 'specs.test_cases.bulk_updated', 'specs.test_cases.imported', 'specs.test_case.commented', 'specs.test_run.started', 'specs.test_bug.updated', 'specs.test_bug.resolved']
+    const others = ['specs.test_case.deleted', 'specs.test_cases.bulk_updated', 'specs.test_cases.imported', 'specs.test_case.rule_linked', 'specs.test_case_rules.proposed', 'specs.test_case.commented', 'specs.test_run.started', 'specs.test_bug.updated', 'specs.test_bug.resolved']
     expect(others.filter((verb) => Object.hasOwn(AUTOMATION_ACTIVITY_EVENTS, verb))).toEqual([])
   })
 })

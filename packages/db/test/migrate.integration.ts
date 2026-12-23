@@ -356,6 +356,7 @@ describe('bun run db:migrate', () => {
       'test_case_import_tools',
       'test_case_labels',
       'test_case_origins',
+      'test_case_rules',
       'test_case_work_items',
       'test_cases',
       'test_comments',

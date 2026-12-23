@@ -3002,6 +3002,30 @@ export const AUDIT_ACTIONS = {
     description: 'A project admin deleted a test case (it leaves the list, search and the criteria counts; its history stays).',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', fields: ['deleted'] },
   },
+  'specs.test_case.rule_linked': {
+    targetType: 'test_case',
+    details: z.strictObject({ projectId: Uuid, caseId: Uuid, case: z.string().max(20), documentId: Uuid }),
+    description: 'Someone said that a test case checks a rule of a feature document (DBR-7; never the text of either).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', documentId: '01a2273d-97a2-7000-9e62-918f72541cc0' },
+  },
+  'specs.test_case.rule_unlinked': {
+    targetType: 'test_case',
+    details: z.strictObject({ projectId: Uuid, caseId: Uuid, case: z.string().max(20), documentId: Uuid }),
+    description: 'Someone took a rule of a feature document away from a test case, or declined the one that the agent proposed for it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', caseId: '01a2273d-97a2-7000-9e62-918f72541ca0', case: 'TC-12', documentId: '01a2273d-97a2-7000-9e62-918f72541cc0' },
+  },
+  'specs.test_case_rules.proposed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, links: Count }),
+    description: 'The agent proposed which rules of features test cases check (how many links wait for a person because of it).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', links: 12 },
+  },
+  'specs.test_case_rules.decided': {
+    targetType: 'spec_project',
+    details: z.strictObject({ projectId: Uuid, decision: z.enum(['accept', 'decline']), links: Count }),
+    description: 'A person accepted or declined proposed links between test cases and rules.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', decision: 'accept', links: 12 },
+  },
   'specs.test_case.commented': {
     targetType: 'test_case',
     details: z.strictObject({
