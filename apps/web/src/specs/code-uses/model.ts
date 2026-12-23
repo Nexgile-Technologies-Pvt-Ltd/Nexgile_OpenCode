@@ -29,7 +29,6 @@ export interface UsesSearch {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** One line of at most `max` characters: a pasted name often ends in a line break. */
-// eslint-disable-next-line no-control-regex
 export const oneLine = (text: string, max: number): string => text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max).trim()
 
 export function usesSearchOf(search: string): UsesSearch {
@@ -98,7 +97,7 @@ const INDIRECT_KEYS: Readonly<Record<CodeUseKind, string>> = {
   runs: 'specs.codeUses.indirect.runs',
   uses: 'specs.codeUses.indirect.uses',
 }
-export const useKey = (how: CodeUseKind, direct: boolean, what: string | undefined): string => (direct ? (USE_KEYS[how][usedThing(what)] ?? USE_KEYS[how].other) : INDIRECT_KEYS[how])
+export const howKey = (how: CodeUseKind, direct: boolean, what: string | undefined): string => (direct ? (USE_KEYS[how][usedThing(what)] ?? USE_KEYS[how].other) : INDIRECT_KEYS[how])
 
 /** A kind of use as a filter. */
 export const KIND_KEYS: Readonly<Record<CodeUseKind, string>> = {

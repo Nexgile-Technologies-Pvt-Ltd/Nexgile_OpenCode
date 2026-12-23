@@ -9602,7 +9602,7 @@
   "specs.codeUses.directUses_other": "{{uses}} direct uses",
   "specs.codeUses.errors.disconnected": "This repository is no longer connected to the project. Choose another one.",
   "specs.codeUses.errors.noMachines": "No agent can run here, so uses cannot be looked up.",
-  "specs.codeUses.errors.noOwner": "The project has no owner, so its agent cannot start. Ask an Admin to add an owner.",
+  "specs.codeUses.errors.noOwner": "The project has no owner, so its agent cannot start. An owner can be added in the project's settings, under Members.",
   "specs.codeUses.errors.noRepository": "No repository is connected to this project, so there is no code to look in.",
   "specs.codeUses.errors.notRead": "You can see the uses only of code that you can open on the Git host. Connect your own account there, or ask for access to this repository.",
   "specs.codeUses.errors.plan": "The organisation's plan does not allow starting the agent now.",

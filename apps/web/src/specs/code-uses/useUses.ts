@@ -7,8 +7,8 @@ export function useUses(client: UsesClient, orgId: string, projectId: string, qu
   const { repository, symbol, match, column, kind, tests } = query
   const current = useRef(query)
   current.current = query
-  // the filters are not in the list: another one asks the same store again
-  const store = useMemo(() => new UsesStore(client, { orgId, projectId }, current.current), [client, orgId, projectId, repository, symbol, match, column])
+  // the filters are not in it: another one asks the same store again
+  const store = useMemo(() => new UsesStore(client, { orgId, projectId }, { repository, symbol, ...(match ? { match } : {}), ...(column ? { column } : {}) }), [client, orgId, projectId, repository, symbol, match, column])
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => {
     void store.filter(current.current)

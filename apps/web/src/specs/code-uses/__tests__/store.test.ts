@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type CodeUsesAnswer, type CodeUsesQuery } from '@nexgile/platform-client'
 import { ASK_AGAIN_LATER_MS, ASK_AGAIN_MS, ASK_AGAIN_SOON, UsesStore, type UsesClient } from '../store'
-import { answered, REPOSITORY, use, USES } from './fixtures'
+import { answered, REPOSITORY, oneUse, USES } from './fixtures'
 
 type Reply = CodeUsesAnswer | Error | Promise<CodeUsesAnswer>
 const QUERY: CodeUsesQuery = { repository: REPOSITORY, symbol: 'employees' }
@@ -148,7 +148,7 @@ describe('a question', () => {
 })
 
 describe('pages and filters', () => {
-  const page = (from: number, count: number) => Array.from({ length: count }, (_, i) => use({ line: from + i + 1 }))
+  const page = (from: number, count: number) => Array.from({ length: count }, (_, i) => oneUse({ line: from + i + 1 }))
   test('Show more reads on where the list ends', async () => {
     const { store, asked } = setup([answered({ uses: page(0, 200), total: 450 }), answered({ uses: page(200, 200), total: 450 }), answered({ uses: page(400, 50), total: 450 })])
     await store.ask()

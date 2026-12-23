@@ -9,7 +9,7 @@ import { CODE_USE_KINDS, CODE_USES_LIMITS, type CodeUse, type CodeUsesAnswer, ty
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { ASKS_AGAIN, fileName, groupUses, NO_GRAPH_KEYS, STARTS_AGAIN, UNAVAILABLE_KEYS, useKey, whatWord } from './model'
+import { ASKS_AGAIN, fileName, groupUses, NO_GRAPH_KEYS, STARTS_AGAIN, UNAVAILABLE_KEYS, howKey, whatWord } from './model'
 import type { UsesSnapshot } from './store'
 
 export const USES_LINK = 'rounded-sm font-medium text-accent underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -94,7 +94,7 @@ export function UseGroups({ uses, what }: { uses: readonly CodeUse[]; what: stri
       {groupUses(uses).map((group) => (
         <section key={`${group.direct}/${group.how}`} className="flex min-w-0 flex-col gap-2" data-uses-group={`${group.direct ? 'direct' : 'indirect'}/${group.how}`}>
           <h3 className="text-label font-semibold">
-            {t(useKey(group.how, group.direct, what))} <span className="font-normal text-foreground/70 tabular-nums">({formatNumber(group.uses)})</span>
+            {t(howKey(group.how, group.direct, what))} <span className="font-normal text-foreground/70 tabular-nums">({formatNumber(group.uses)})</span>
           </h3>
           {group.folders.map(({ folder, uses: list }) => (
             <div key={folder} className="flex min-w-0 flex-col gap-1">
@@ -116,7 +116,7 @@ export function NearestUses({ uses, what }: { uses: readonly CodeUse[]; what: st
   if (uses.length === 0) return null
   return (
     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-uses-nearest={uses.length}>
-      {uses.map((use) => <UseRow key={`${use.file}:${use.line}:${use.name}:${use.how}`} use={use} how={t(useKey(use.how, use.steps <= 1, what))} />)}
+      {uses.map((use) => <UseRow key={`${use.file}:${use.line}:${use.name}:${use.how}`} use={use} how={t(howKey(use.how, use.steps <= 1, what))} />)}
     </ul>
   )
 }

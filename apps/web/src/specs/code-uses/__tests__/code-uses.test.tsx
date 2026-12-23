@@ -10,11 +10,11 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { codeUsesPath, matchSpecsRoute } from '../../paths'
 import { CODE } from '../../sources/__tests__/fixtures'
 import { UsesFilters, UsesForm, usesRepositories } from '../CodeUsesPage'
-import { folderOf, groupUses, KIND_KEYS, NO_GRAPH_KEYS, oneLine, UNAVAILABLE_KEYS, useKey, usesProblem, usesQuery, usesSearchOf, WHAT_KEYS, whatWord } from '../model'
+import { folderOf, groupUses, KIND_KEYS, NO_GRAPH_KEYS, oneLine, UNAVAILABLE_KEYS, howKey, usesProblem, usesQuery, usesSearchOf, WHAT_KEYS, whatWord } from '../model'
 import type { UsesSnapshot } from '../store'
 import { pathHere, UseGroups, NearestUses, UsesResult, type UsesPick } from '../UsesResult'
 import { usesOfCode } from '../UsesPanel'
-import { answered, REPOSITORY, thing, use, USES } from './fixtures'
+import { answered, REPOSITORY, thing, oneUse, USES } from './fixtures'
 
 const words = enWords as Record<string, string>
 const noop = () => undefined
@@ -53,7 +53,7 @@ describe('the address', () => {
 
 describe('the words', () => {
   test('each kind of use is said of the thing it uses', () => {
-    const say = (how: CodeUse['how'], what: string | undefined, direct = true) => en(useKey(how, direct, what))
+    const say = (how: CodeUse['how'], what: string | undefined, direct = true) => en(howKey(how, direct, what))
     expect(say('writes', 'table')).toBe('Changes this table')
     expect(say('reads', 'table')).toBe('Reads this table')
     expect(say('writes', 'data_set')).toBe('Writes this file')
@@ -70,7 +70,7 @@ describe('the words', () => {
   })
   test('there is a sentence for every kind, reason and state', () => {
     const keys = [
-      ...CODE_USE_KINDS.flatMap((how) => ['table', 'view', 'data_set', 'function', 'job', 'class', 'undeclared'].flatMap((what) => [useKey(how, true, what), useKey(how, false, what)])),
+      ...CODE_USE_KINDS.flatMap((how) => ['table', 'view', 'data_set', 'function', 'job', 'class', 'undeclared'].flatMap((what) => [howKey(how, true, what), howKey(how, false, what)])),
       ...Object.values(KIND_KEYS),
       ...Object.values(WHAT_KEYS),
       ...CODE_USES_NO_GRAPH.map((reason) => NO_GRAPH_KEYS[reason]),
@@ -111,7 +111,7 @@ describe('the uses', () => {
     expect(folderOf('main.sql')).toBe('')
     expect(folderOf('a/b/c.sql')).toBe('a/b')
     // the order in the answer is by distance: in a folder it is by file and line
-    const mixed = groupUses([use({ file: 'b/z.sql', line: 9 }), use({ file: 'b/a.sql', line: 20 }), use({ file: 'b/a.sql', line: 3 })])
+    const mixed = groupUses([oneUse({ file: 'b/z.sql', line: 9 }), oneUse({ file: 'b/a.sql', line: 20 }), oneUse({ file: 'b/a.sql', line: 3 })])
     expect(mixed[0]!.folders[0]!.uses.map((u) => `${u.file}:${u.line}`)).toEqual(['b/a.sql:3', 'b/a.sql:20', 'b/z.sql:9'])
   })
   test('of a table: its readers, its writers and the job step, each with its file on the host, and the commit', () => {
@@ -142,7 +142,7 @@ describe('the uses', () => {
     expect(textOf(result(answered({ uses: [], total: 0, counts: { writes: 0, reads: 0, calls: 2, runs: 0, uses: 0 } })))).toContain('No use is left with these filters.')
   })
   test('2,000 of them: 200 at first with the full number, and all of them in one list', () => {
-    const many = Array.from({ length: 2_000 }, (_, i) => use({ name: `routine_${i}`, file: `src/area${i % 40}/file${i % 400}.sql`, line: i + 1, how: i % 3 === 0 ? 'writes' : 'reads', steps: 1 + (i % 3 === 2 ? 1 : 0) }))
+    const many = Array.from({ length: 2_000 }, (_, i) => oneUse({ name: `routine_${i}`, file: `src/area${i % 40}/file${i % 400}.sql`, line: i + 1, how: i % 3 === 0 ? 'writes' : 'reads', steps: 1 + (i % 3 === 2 ? 1 : 0) }))
     const first = result(answered({ uses: many.slice(0, 200), total: 2_000 }))
     expect(textOf(first)).toContain('200 of 2,000 uses shown')
     expect(first.match(/data-uses-row/g)).toHaveLength(200)
@@ -151,7 +151,7 @@ describe('the uses', () => {
     expect(textOf(result(answered({ more: true, total: 5_000 })))).toContain('There are more than 5,000. Only the nearest ones are counted.')
   })
   test('names and files are text, also in the words for a screen reader', () => {
-    const markup = result(answered({ name: '<img src=x>', target: thing({ name: '<img src=x>', file: '<b>/a.sql' }), uses: [use({ name: '<script>', file: 'a"b/<i>.sql', through: '<u>', steps: 2 })], total: 1 }))
+    const markup = result(answered({ name: '<img src=x>', target: thing({ name: '<img src=x>', file: '<b>/a.sql' }), uses: [oneUse({ name: '<script>', file: 'a"b/<i>.sql', through: '<u>', steps: 2 })], total: 1 }))
     for (const tag of ['<img', '<script', '<i>', '<u>', '<b>']) expect(markup).not.toContain(tag)
     expect(textOf(markup)).toContain('Uses of <img src=x>')
   })
@@ -159,7 +159,7 @@ describe('the uses', () => {
     expect(pathHere('https://app.test/o/acme/specs/PAY/database/1?file=a.sql#L5', 'https://app.test')).toBe('/o/acme/specs/PAY/database/1?file=a.sql#L5')
     expect(pathHere('https://app.test.evil.example/o/acme', 'https://app.test')).toBeNull()
     expect(pathHere('https://github.com/a/b', 'https://app.test')).toBeNull()
-    const markup = result(answered({ uses: [use({ url: null })], total: 1 }))
+    const markup = result(answered({ uses: [oneUse({ url: null })], total: 1 }))
     expect(markup).toContain('data-uses-file="db/payroll_api.pkb"')
     expect(markup).not.toContain('payroll_api.pkb:5 (opens')
   })

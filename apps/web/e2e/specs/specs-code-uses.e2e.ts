@@ -40,16 +40,16 @@ const shown = (page: Page) => result(page).locator('[data-uses-shown]')
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 
 const thing = (over: Partial<CodeUsesThing> = {}): CodeUsesThing => ({ match: 'db/tables.sql:1', name: 'employees', what: 'table', file: 'db/tables.sql', line: 1, url: `https://github.com/acme/payroll/blob/${SHA}/db/tables.sql#L1`, in: null, places: 1, uses: null, ...over })
-const use = (over: Partial<CodeUse> = {}): CodeUse => {
+const oneUse = (over: Partial<CodeUse> = {}): CodeUse => {
   const made = { name: 'RAISE_SALARY', what: 'procedure', file: 'db/salary_api.pkb', line: 5, how: 'writes' as const, steps: 1, through: null, in: 'SALARY_API', test: false, ...over }
   return { url: `https://github.com/acme/payroll/blob/${SHA}/${made.file}#L${made.line}`, ...made }
 }
 const USES: CodeUse[] = [
-  use(),
-  use({ name: 'TAKE-OVER', what: 'function', file: 'interfaces/hr-feed/HRFEED.cbl', line: 26, in: 'HRFEED' }),
-  use({ name: 'SALARY_OF', what: 'function', line: 24, how: 'reads' }),
-  use({ name: 'CHECK_PAY', file: 'db/tests/check_pay.sql', line: 2, how: 'reads', in: null, test: true }),
-  use({ name: 'STEP010', what: 'step', file: 'interfaces/hr-feed/HRJOB.jcl', line: 3, how: 'runs', steps: 2, through: 'HRFEED', in: 'HRJOB' }),
+  oneUse(),
+  oneUse({ name: 'TAKE-OVER', what: 'function', file: 'interfaces/hr-feed/HRFEED.cbl', line: 26, in: 'HRFEED' }),
+  oneUse({ name: 'SALARY_OF', what: 'function', line: 24, how: 'reads' }),
+  oneUse({ name: 'CHECK_PAY', file: 'db/tests/check_pay.sql', line: 2, how: 'reads', in: null, test: true }),
+  oneUse({ name: 'STEP010', what: 'step', file: 'interfaces/hr-feed/HRJOB.jcl', line: 3, how: 'runs', steps: 2, through: 'HRFEED', in: 'HRJOB' }),
 ]
 
 function answered(uses: readonly CodeUse[], query: URLSearchParams, over: Partial<CodeUsesAnswered> = {}): CodeUsesAnswered {
@@ -79,7 +79,7 @@ const YEARLY = [
   thing({ match: 'PAY_API::YEARLY', name: 'YEARLY', what: 'procedure', file: 'db/pay_api.pkb', line: 4, in: 'PAY_API', uses: 3 }),
   thing({ match: 'REPORT_API::YEARLY', name: 'YEARLY', what: 'procedure', file: 'reports/report_api.pkb', line: 9, in: 'REPORT_API', uses: 1 }),
 ]
-const MANY = Array.from({ length: 2_000 }, (_, i) => use({ name: `PROC_${i}`, file: `db/part-${Math.floor(i / 50)}/pkg_${i}.pkb`, line: i + 1, how: i % 2 ? 'reads' : 'writes', in: null }))
+const MANY = Array.from({ length: 2_000 }, (_, i) => oneUse({ name: `PROC_${i}`, file: `db/part-${Math.floor(i / 50)}/pkg_${i}.pkb`, line: i + 1, how: i % 2 ? 'reads' : 'writes', in: null }))
 
 /** The answers a runner would give to these names. */
 function uses(query: URLSearchParams): CodeUsesAnswer {
@@ -87,7 +87,7 @@ function uses(query: URLSearchParams): CodeUsesAnswer {
   switch (symbol.toLowerCase()) {
     case 'yearly': {
       const target = YEARLY.find((one) => one.match === match) ?? null
-      return target ? answered([use({ name: 'NIGHTLY', how: 'calls' })], query, { target, matches: YEARLY, matchesTotal: 2 }) : answered([], query, { target: null, matches: YEARLY, matchesTotal: 2 })
+      return target ? answered([oneUse({ name: 'NIGHTLY', how: 'calls' })], query, { target, matches: YEARLY, matchesTotal: 2 }) : answered([], query, { target: null, matches: YEARLY, matchesTotal: 2 })
     }
     case 'many':
       return answered(MANY, query, { target: thing({ name: 'many' }) })
