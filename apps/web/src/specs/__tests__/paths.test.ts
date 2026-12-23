@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { askPath, automationPath, cutoverPath, demandsPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, workItemPath, workItemsPath } from '../paths'
+import { askPath, automationPath, cutoverPath, demandsPath, featurePath, featuresPath, automationRunPath, automationsPath, feedbackItemPath, feedbackPath, isDocumentId, knowledgeNotePath, knowledgePath, matchSpecsRoute, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, parityPath, placesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, skillPath, skillsPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -108,6 +108,9 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/standards', { page: 'settings', key: 'NEX', tab: 'standards' }],
     // SCP-5: the organisation's questions about quality targets
     ['quality-questions', { page: 'qualityQuestions' }],
+    // SCP-12: the topics projects are checked for, and those of one project
+    ['topics', { page: 'orgTopics' }],
+    ['NEX/topics', { page: 'topics', key: 'NEX' }],
     // RPL-1.2: the parity plans; the plan, the filters and the open feature are in the query
     ['NEX/parity', { page: 'parity', key: 'NEX' }],
     // RPL-5: the plans for a switch-over; the plan and the run are in the query
@@ -137,6 +140,7 @@ describe('matchSpecsRoute', () => {
     'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity', 'NEX/switch-over/', 'NEX/switch-over/x', 'nex/switch-over', 'NEX/places/', 'NEX/places/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/places',
     'NEX/checks/', 'NEX/checks/me', 'NEX/checks/progress/x', 'nex/checks',
+    'topics/x', 'topics/', 'NEX/topics/', 'NEX/topics/undo', 'nex/topics',
     'NEX/demands/', 'NEX/demands/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/demands',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
@@ -170,6 +174,8 @@ describe('matchSpecsRoute', () => {
 describe('paths', () => {
   test('REG-1: the open points and one of them; every part is encoded', () => {
     expect(demandsPath('acme dev', 'NEX', '?view=waiting')).toBe('/o/acme%20dev/specs/NEX/demands?view=waiting')
+    expect(orgTopicsPath('acme dev')).toBe('/o/acme%20dev/specs/topics')
+    expect(topicsPath('acme dev', 'NEX')).toBe('/o/acme%20dev/specs/NEX/topics')
     expect(openPointsPath('acme dev', 'NEX', '?state=all')).toBe('/o/acme%20dev/specs/NEX/open-points?state=all')
     expect(openPointPath('acme-dev', 'NEX', 12)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
   })

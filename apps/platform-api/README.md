@@ -2041,7 +2041,8 @@ the same as a chat that is not there, to project members, admins and other organ
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
-  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list` or `builtin/parity`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list`, `builtin/parity` or
+  `builtin/missing-topics`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
@@ -3673,6 +3674,28 @@ in the app's form and here.
 The targets of a document are only in its text (`@nexgile/spec-model/quality-targets` reads them), so there is no second
 copy to keep in step. The MCP tools are `src/mcp/tools/{list-quality-questions,suggest-quality-targets}.ts`; both write
 and read through `@nexgile/spec-editor/quality-section`, as the app does.
+
+## Missing topics
+
+`src/specs/topics/` (SCP-12, #1063; migration `0261_missing_topics.sql`): which topics a project's documents speak of
+([docs/specs/missing-topics.md](../../docs/specs/missing-topics.md)). The product's topics are
+`@nexgile/spec-model/topic-catalogue`; the tables hold what the agent found and people said of a project's
+(`project_topics`, `project_topic_checks`) and the topics an organisation added (`organization_topics`).
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/topics` | `specs.document.read` | Where the words of a covered topic stand is worked out at each read |
+| `PUT …/topics` | `specs.document.edit` | The kinds of system; the agent keeps to them |
+| `PUT` and `DELETE …/topics/:topic/excluded` | `specs.document.edit` | Not relevant and why (409 `stale_revision` when somebody gave another reason first); back again |
+| `PUT …/topics/:topic/point` | `specs.document.edit` | 400 `validation_failed` for a number that is no open point of the project |
+| `GET /api/v1/orgs/:orgId/spec-topics` | member | `enabled` is the kill switch `specs.missing_topics` |
+| `POST …/spec-topics`, `PUT` and `DELETE …/:topicId` | `org.update` | 422 `limit_reached` past 50; 409 `stale_revision` |
+
+- **The agent finds, the server checks** (`judge.ts`, without a database, so the skill harness runs the same code):
+  `list_topics` gives it each topic with the passages that have its words, and `record_topics` refuses a covered topic whose
+  words are not in the document, one that a person took out, and one that is none of the project's kind.
+- **Events**: `specs.topics.checked` (counts), `specs.topics.systems_set`, `specs.topic.{excluded,included,point_set}`, all sent
+  as `topics.changed`; an organisation's own topics are in the audit log only (`specs.own_topic.*`).
 
 ## Terms
 

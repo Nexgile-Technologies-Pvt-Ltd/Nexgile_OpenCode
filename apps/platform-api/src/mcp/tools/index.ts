@@ -48,6 +48,7 @@
  * client, not listed while `specs.repository_templates` is off.
  * SCP-1 added the turn's `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` (chat-only);
  * none is listed while `specs.demands` is off.
+ * SCP-12 added the turn's `list_topics` and `record_topics` (chat-only); neither is listed while `specs.missing_topics` is off.
  * IMP-1 added the read tool `get_spec_impact` (what a spec touches), for every client, not listed while `specs.impact` is
  * off.
  * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client, and the turn's
@@ -99,6 +100,7 @@ import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
 import { QUALITY_OFF, qualityToolsOn } from './quality-documents.ts'
 import { suggestQualityTargetsTool } from './suggest-quality-targets.ts'
+import { isTopicTool, listTopicsTool, recordTopicsTool, TOPICS_OFF, topicToolsOn } from './topics.ts'
 import { DEMANDS_OFF, demandToolsOn, isDemandTool, listDemandsTool, proposeDemandLinksTool, proposeDemandsTool, readDemandSectionTool } from './demands.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
@@ -162,6 +164,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listSkillsTool,
   listTermsTool,
   listQualityQuestionsTool,
+  listTopicsTool,
   listParityTool,
   listLiveFeaturesTool,
   listTrackerItemsTool,
@@ -207,6 +210,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeParityTool,
   proposeCutoverTool,
   suggestQualityTargetsTool,
+  recordTopicsTool,
   proposeDemandsTool,
   proposeDemandLinksTool,
   proposeTestCasesTool,
@@ -280,6 +284,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const framesOff = (name: string) => name === 'read_frames' && !framesToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-1: the demands of a tender only while their kill switch is on
   const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // SCP-12: the topics to check only while their kill switch is on
+  const topicsOff = (name: string) => isTopicTool(name) && !topicToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // IMP-1: what a spec touches only while its kill switch is on
   const impactOff = (name: string) => name === 'get_spec_impact' && !impactToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // REG-1: the project's open points only while their kill switch is on
@@ -290,7 +296,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const parityOff = (name: string) => (name === 'read_parity_folder' || name === 'propose_parity') && !parityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // RPL-5: what the agent proposes for a switch-over only while its kill switch is on
   const cutoverOff = (name: string) => name === 'propose_cutover' && !cutoverToolOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !impactOff(name) && !pointsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !framesOff(name) && !parityOff(name) && !cutoverOff(name) && !openOff(name) && !searchAllOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -323,6 +329,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                               ? REPOSITORY_TEMPLATES_OFF
                             : demandsOff(name)
                               ? DEMANDS_OFF
+                              : topicsOff(name)
+                                ? TOPICS_OFF
                               : impactOff(name)
                                 ? IMPACT_OFF
                               : pointsOff(name)

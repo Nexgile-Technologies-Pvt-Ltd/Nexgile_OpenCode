@@ -105,16 +105,18 @@ export interface AddPointDialogProps {
   /** The kind the list is filtered by. */
   kind?: OpenPointKind | null
   aboutRule?: AboutRule | null
+  /** SCP-12: what the form starts with, for a question that another page asks. */
+  start?: Partial<Pick<PointValues, 'title' | 'note'>>
   onClose(): void
   onAdded(point: OpenPoint): void
 }
 
 const NONE: PointFaults = { sides: {} }
 
-export function AddPointDialog({ client, at, projectId, members, specs, me, rights, specId = null, kind = null, aboutRule = null, onClose, onAdded }: AddPointDialogProps) {
+export function AddPointDialog({ client, at, projectId, members, specs, me, rights, specId = null, kind = null, aboutRule = null, start, onClose, onAdded }: AddPointDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<PointValues>(() => (aboutRule ? pointAboutRule(aboutRule.id, t('specs.openPoints.rule.addTitle', { rule: aboutRule.ref ?? aboutRule.text })) : emptyPoint(specId ?? '', kind === 'assumption' ? kind : 'contradiction')))
+  const [values, setValues] = useState<PointValues>(() => (aboutRule ? pointAboutRule(aboutRule.id, t('specs.openPoints.rule.addTitle', { rule: aboutRule.ref ?? aboutRule.text })) : { ...emptyPoint(specId ?? '', kind === 'assumption' ? kind : 'contradiction'), ...start }))
   const rulesOn = useFlag('specs.rule_decisions', at.orgId)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)

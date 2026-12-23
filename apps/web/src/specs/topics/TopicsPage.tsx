@@ -1,0 +1,328 @@
+/**
+ * The topics of a project, `/o/:orgSlug/specs/:projectKey/topics` (SCP-12, docs/specs/missing-topics.md): what a product
+ * of its kind needs an answer to, what the project's documents say about each, and what nobody spoke of yet. The agent
+ * looks (**Check with the agent**, its skill Missing topics); this page has what it found, what is missing first, with
+ * the words that cover a topic and the way to them.
+ *
+ * Somebody who may edit the project's documents goes on from here: an open point of a missing topic, a text the agent
+ * suggests after asking, or **Not relevant** with a reason, which no later check asks about again. The kinds of system
+ * decide which topics there are.
+ */
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { OpenPoint, ProjectTopic, ProjectTopicList, SpecProjectDetail } from '@nexgile/platform-client'
+import { formatDate } from '../../format'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { useSession } from '../../shell/session'
+import { ProjectFrame } from '../components/ProjectFrame'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useProjectEventsOf } from '../design-docs/links-store'
+import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { AddPointDialog } from '../open-points/AddPointDialog'
+import { pointRights } from '../open-points/model'
+import { PointStateBadge, useMembers } from '../open-points/parts'
+import { WithProject } from '../pages/ProjectHomePage'
+import { designPath, openPointPath, orgTopicsPath, productPath } from '../paths'
+import { SYSTEM_KEYS } from '../quality/labels'
+import { BADGE } from '../standards/parts'
+import { askAboutTopics, TOPICS_SKILL_SOURCE, useTopicsAgent } from './ask-agent'
+import { ExcludeDialog, SystemsDialog } from './dialogs'
+import { actionsOf, byState, placeOf, STATE_KEYS, topicsProblem, type TopicAction, type TopicRights, type TopicsProblem } from './model'
+
+const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+interface Place {
+  orgSlug: string
+  projectKey: string
+}
+
+const ACTION_KEYS: Readonly<Record<TopicAction, string>> = {
+  point: 'specs.topics.action.point',
+  ask: 'specs.topics.action.ask',
+  exclude: 'specs.topics.action.exclude',
+  include: 'specs.topics.action.include',
+}
+
+function TopicPlaces({ topic, at }: { topic: ProjectTopic; at: Place }) {
+  const { t } = useTranslation()
+  if (!topic.found || topic.found.places.length === 0) return null
+  return (
+    <ul className="flex min-w-0 flex-col gap-2">
+      {topic.found.places.map((place, i) => {
+        const where = placeOf(place, at, t)
+        return (
+          <li key={i} className="flex min-w-0 flex-col gap-0.5" data-topic-place={place.isGone ? 'gone' : (place.anchor ?? '')}>
+            {where === null ? (
+              <span className="text-foreground/70">{t('specs.topics.documentGone')}</span>
+            ) : where.href ? (
+              <ShellLink href={where.href} className={`${LINK} w-fit max-w-full wrap-anywhere`} data-topic-place-link=""><span dir="auto">{where.name}</span></ShellLink>
+            ) : (
+              <span className="wrap-anywhere" dir="auto">{where.name}</span>
+            )}
+            {place.isGone && where !== null && <span className="text-foreground/70">{t('specs.topics.wordsGone')}</span>}
+            <blockquote className="max-h-40 min-w-0 overflow-auto rounded-sm border-l-2 border-border bg-foreground/5 px-2 py-1 whitespace-pre-wrap wrap-anywhere" dir="auto">{place.quote}</blockquote>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export interface TopicRowProps {
+  topic: ProjectTopic
+  at: Place
+  rights: TopicRights
+  busy: boolean
+  /** Why the last action on this topic did not work. */
+  problem: TopicsProblem | null
+  onAction(action: TopicAction, topic: ProjectTopic, from: HTMLElement): void
+}
+
+export function TopicRow({ topic, at, rights, busy, problem, onAction }: TopicRowProps) {
+  const { t } = useTranslation()
+  const { state, found, excluded, point } = topic
+  const open = state !== 'covered' && state !== 'not_relevant'
+  const actions = actionsOf(topic, rights)
+  return (
+    <li tabIndex={-1} className="flex min-w-0 flex-col gap-2 px-4 py-4 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-5" data-topic={topic.id} data-topic-state={state}>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <h4 className="min-w-0 text-label font-semibold wrap-anywhere" dir="auto">{topic.name}</h4>
+        {topic.isOwn && <span className={`${BADGE} border-info/50 bg-info-tint`} data-topic-own="">{t('specs.topics.own.badge')}</span>}
+        {point && (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ShellLink href={openPointPath(at.orgSlug, at.projectKey, point.number)} className={`${LINK} font-mono`} data-topic-point={point.number}>{`OP-${point.number}`}</ShellLink>
+            <PointStateBadge state={point.state} />
+          </span>
+        )}
+      </div>
+      <p className="wrap-anywhere" dir="auto">{topic.question}</p>
+      {state === 'not_relevant' && excluded ? (
+        <p className="wrap-anywhere text-foreground/70" data-topic-reason-given="">
+          <span dir="auto">{excluded.reason}</span> {t(excluded.byName ? 'specs.topics.excludedBy' : 'specs.topics.excludedOn', { name: excluded.byName ?? '', date: formatDate(excluded.at) })}
+        </p>
+      ) : (
+        found?.note && <p className="wrap-anywhere text-foreground/70" data-topic-note="">{t('specs.topics.agentSays')} <span dir="auto">{found.note}</span></p>
+      )}
+      {state !== 'not_relevant' && <TopicPlaces topic={topic} at={at} />}
+      {open && topic.seeAlso === 'quality' && <p className="text-foreground/70">{t('specs.topics.seeQuality')} <ShellLink href={productPath(at.orgSlug, at.projectKey)} className={LINK} data-topic-see="quality">{t('specs.topics.seeQualityLink')}</ShellLink></p>}
+      {open && topic.seeAlso === 'integrations' && <p className="text-foreground/70">{t('specs.topics.seeIntegrations')} <ShellLink href={designPath(at.orgSlug, at.projectKey)} className={LINK} data-topic-see="integrations">{t('specs.topics.seeIntegrationsLink')}</ShellLink></p>}
+      {open && (
+        <details className="min-w-0" data-topic-examples="">
+          <summary className="w-fit cursor-pointer rounded-sm text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.topics.examples')}</summary>
+          <ul className="ms-4 list-disc">
+            {topic.examples.map((example, i) => <li key={i} className="wrap-anywhere" dir="auto">{example}</li>)}
+          </ul>
+        </details>
+      )}
+      <SpecsProblemNotice problem={problem} />
+      {actions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {actions.map((action) => (
+            <SecondaryButton key={action} disabled={busy} aria-disabled={busy} aria-label={t('specs.topics.action.of', { action: t(ACTION_KEYS[action]), topic: topic.name })} onClick={(event) => onAction(action, topic, event.currentTarget)} data-topic-action={action}>
+              {t(ACTION_KEYS[action])}
+            </SecondaryButton>
+          ))}
+        </div>
+      )}
+    </li>
+  )
+}
+
+export interface TopicsViewProps {
+  value: ProjectTopicList
+  at: Place
+  rights: TopicRights
+  busy: boolean
+  problem: { topic: string; problem: TopicsProblem } | null
+  onAction: TopicRowProps['onAction']
+  onSystems(): void
+}
+
+/** What the page has once it is read (unit tests render it with `react-dom/server`). */
+export function TopicsView({ value, at, rights: given, busy, problem, onAction, onSystems }: TopicsViewProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const rights = { ...given, edit: given.edit && value.enabled }
+  const groups = byState(value.items)
+  const systems = value.systems.map((s) => t(SYSTEM_KEYS[s])).join(', ')
+  return (
+    <>
+      {!value.enabled && <Notice tone="info">{t('specs.topics.off')}</Notice>}
+      <div className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 text-label-sm sm:px-5`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <p className="min-w-0 wrap-anywhere" data-topic-systems={value.systems.join(' ')}>
+            {value.systems.length === 0 ? t('specs.topics.systems.none') : t(value.isSystemsChosen ? 'specs.topics.systems.chosen' : 'specs.topics.systems.byAgent', { systems })}
+          </p>
+          {rights.edit && <SecondaryButton disabled={busy} onClick={onSystems} data-topic-systems-change="">{t(value.systems.length === 0 ? 'specs.topics.systems.choose' : 'specs.topics.systems.change')}</SecondaryButton>}
+        </div>
+        <p data-topics-checked={value.checkedAt ?? ''}>
+          {value.checkedAt === null ? t('specs.topics.neverChecked') : t(value.checkedByName ? 'specs.topics.checkedBy' : 'specs.topics.checkedOn', { date: formatDate(value.checkedAt), name: value.checkedByName ?? '' })}
+        </p>
+        <ul className="flex min-w-0 flex-wrap gap-2" aria-label={t('specs.topics.countLabel')} data-topic-counts={groups.map((g) => `${g.state}:${g.items.length}`).join(' ')}>
+          {groups.map((g) => <li key={g.state} className={`${BADGE} ${g.state === 'missing' ? 'border-destructive/40 bg-destructive/10' : 'border-border'}`}>{t(STATE_KEYS[g.state].count, { count: g.items.length })}</li>)}
+        </ul>
+      </div>
+      {groups.map((group) => (
+        <section key={group.state} aria-labelledby={`${id}-${group.state}`} className={`${SPECS_PANEL} flex min-w-0 flex-col`} data-topic-group={group.state}>
+          <div className="flex min-w-0 flex-col gap-0.5 border-b border-border px-4 py-3 sm:px-5">
+            <h3 id={`${id}-${group.state}`} className="text-lg font-semibold tracking-tight">{t(STATE_KEYS[group.state].title)}</h3>
+            <p className="text-label-sm text-foreground/70">{t(STATE_KEYS[group.state].text)}</p>
+          </div>
+          <ul className="flex min-w-0 flex-col divide-y divide-border">
+            {group.items.map((topic) => <TopicRow key={topic.id} topic={topic} at={at} rights={rights} busy={busy} problem={problem?.topic === topic.id ? problem.problem : null} onAction={onAction} />)}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
+
+type Dialog = { kind: 'systems' } | { kind: 'exclude' | 'point'; topic: ProjectTopic } | null
+
+/** The dialog of a new open point about a topic, with the project's people in it. */
+function PointDialog({ org, project, client, topic, onClose, onAdded }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; topic: ProjectTopic; onClose(): void; onAdded(point: OpenPoint): void }) {
+  const { t } = useTranslation()
+  const me = useSession().session?.user.id ?? ''
+  const members = useMembers(org, project.id, client)
+  const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
+  const note = [t('specs.topics.point.note', { topic: topic.name }), topic.found?.note].filter(Boolean).join('\n')
+  return (
+    <AddPointDialog
+      client={client}
+      at={{ orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }}
+      projectId={project.id}
+      members={members}
+      specs={specs}
+      me={me}
+      rights={pointRights(project.allowed)}
+      kind="assumption"
+      start={{ title: topic.question, note }}
+      onClose={onClose}
+      onAdded={onAdded}
+    />
+  )
+}
+
+function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { orgId } = org
+  const params = { orgId, projectId: project.id }
+  const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; value: ProjectTopicList } | { status: 'error'; error: unknown }>({ status: 'loading' })
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<{ topic: string; problem: TopicsProblem } | null>(null)
+  const [said, setSaid] = useState('')
+  const reads = useRef(0)
+  const running = useRef(false)
+  const area = useRef<HTMLElement>(null)
+  const rights: TopicRights = { edit: project.allowed.includes('document.edit'), points: useFlag('specs.open_points', orgId), agent: useTopicsAgent(orgId) }
+
+  const load = useCallback(async () => {
+    const mine = ++reads.current
+    try {
+      const value = await client.call('specs.topics.get', { params: { orgId, projectId: project.id } })
+      if (mine === reads.current) setState({ status: 'ready', value })
+    } catch (error) {
+      if (mine === reads.current) setState((now) => (now.status === 'ready' ? now : { status: 'error', error }))
+    }
+  }, [client, orgId, project.id])
+  useEffect(() => {
+    void load()
+    return () => {
+      reads.current += 1
+    }
+  }, [load])
+  useProjectEventsOf(orgId, project.id, (event) => event.type === 'topics.changed' || event.type === 'open_point.changed', () => void load())
+
+  const focusTopic = (topic: string) => requestAnimationFrame(() => area.current?.querySelector<HTMLElement>(`[data-topic="${CSS.escape(topic)}"]`)?.focus())
+  /** The server's answer to a change. The topic may stand in another group now: the focus goes along. */
+  const changed = (value: ProjectTopicList, words: string, topic: string | null = null) => {
+    reads.current += 1
+    setState({ status: 'ready', value })
+    setProblem(null)
+    setDialog(null)
+    setSaid(words)
+    if (topic !== null) focusTopic(topic)
+  }
+  /** The button that opened a dialog may be gone when somebody else changed its topic meanwhile. */
+  const close = () => {
+    const topic = dialog && dialog.kind !== 'systems' ? dialog.topic.id : null
+    setDialog(null)
+    if (topic !== null) requestAnimationFrame(() => document.activeElement === document.body && focusTopic(topic))
+  }
+
+  /** A change without a dialog: what stops it is said at the topic. */
+  async function run(topic: ProjectTopic, change: () => Promise<ProjectTopicList>, words: string) {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      changed(await change(), words, topic.id)
+    } catch (error) {
+      const what = topicsProblem(error)
+      setProblem({ topic: topic.id, problem: what })
+      if (what.stale) void load()
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  const act = (action: TopicAction, topic: ProjectTopic, from: HTMLElement) => {
+    if (action === 'ask') askAboutTopics(params, t('specs.topics.agent.text', { topic: topic.name, question: topic.question }), null, from)
+    else if (action === 'include') void run(topic, () => client.call('specs.topics.include', { params: { ...params, topic: topic.id } }), t('specs.topics.said.included', { topic: topic.name }))
+    else setDialog({ kind: action, topic })
+  }
+  const linkPoint = (topic: ProjectTopic, point: OpenPoint) => {
+    setDialog(null)
+    void run(topic, () => client.call('specs.topics.setPoint', { params: { ...params, topic: topic.id }, body: { point: point.number } }), t('specs.topics.said.point', { topic: topic.name, point: `OP-${point.number}` }))
+  }
+  const value = state.status === 'ready' ? state.value : null
+
+  return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="topics">
+      <section ref={area} className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-topics={state.status}>
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.topics.title')}</h2>
+            <p className="max-w-3xl text-label-sm text-foreground/70">
+              {t('specs.topics.intro')} <ShellLink href={orgTopicsPath(org.slug)} className={LINK} data-topics-own="">{t('specs.topics.ownLink')}</ShellLink>
+            </p>
+          </div>
+          {value?.enabled && rights.edit && rights.agent && <PrimaryButton onClick={(event) => askAboutTopics(params, t('specs.topics.agent.check'), TOPICS_SKILL_SOURCE, event.currentTarget)} data-topics-check="">{t('specs.topics.agent.checkButton')}</PrimaryButton>}
+        </div>
+        <p className="sr-only" aria-live="polite" data-topics-said="">{said}</p>
+        {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.topics.loading')} />}
+        {state.status === 'error' && <SpecsProblemNotice problem={topicsProblem(state.error)} onRetry={() => void load()} />}
+        {value && <TopicsView value={value} at={{ orgSlug: org.slug, projectKey: project.key }} rights={rights} busy={busy} problem={problem} onAction={act} onSystems={() => setDialog({ kind: 'systems' })} />}
+      </section>
+      {dialog?.kind === 'systems' && value && (
+        <SystemsDialog
+          systems={value.systems}
+          isChosen={value.isSystemsChosen}
+          onSave={async (systems) => changed(await client.call('specs.topics.setSystems', { params, body: { systems } }), t('specs.topics.said.systems'))}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'exclude' && (
+        <ExcludeDialog
+          topic={dialog.topic}
+          onSave={async (reason) => changed(await client.call('specs.topics.exclude', { params: { ...params, topic: dialog.topic.id }, body: { reason } }), t('specs.topics.said.excluded', { topic: dialog.topic.name }), dialog.topic.id)}
+          onStale={() => void load()}
+          onClose={close}
+        />
+      )}
+      {dialog?.kind === 'point' && <PointDialog org={org} project={project} client={client} topic={dialog.topic} onClose={close} onAdded={(point) => linkPoint(dialog.topic, point)} />}
+    </ProjectFrame>
+  )
+}
+
+export default function TopicsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Topics key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}
