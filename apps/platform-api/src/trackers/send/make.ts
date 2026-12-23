@@ -7,7 +7,7 @@
  * the person is told so, the item finds its ticket by itself, and a second one cannot be made meanwhile.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import type { MakeWorkItemTicketBody, TrackerTypeTarget, WorkItemTicketTargets, WorkItemType } from '@nexgile/platform-client'
+import { ticketKindOf, type MakeWorkItemTicketBody, type TrackerTypeTarget, type WorkItemTicketTargets, type WorkItemType } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
@@ -60,7 +60,7 @@ export async function ticketTargets(tx: OrgTx, item: WorkItemRow): Promise<WorkI
   const targets: WorkItemTicketTargets['targets'] = []
   for (const tracker of await targetsOf(tx, item)) {
     const type = typeOf((await mappingOf(tx, tracker)).mapping)
-    targets.push({ trackerId: tracker.id, key: tracker.key, name: tracker.name, types: typesOf(tracker).map(({ id, name }) => ({ id, name, suggested: type({ typeId: id, type: name }) === TYPE_OF[item.type] })) })
+    targets.push({ trackerId: tracker.id, kind: ticketKindOf(tracker.kind), key: tracker.key, name: tracker.name, types: typesOf(tracker).map(({ id, name }) => ({ id, name, suggested: type({ typeId: id, type: name }) === TYPE_OF[item.type] })) })
   }
   return { targets }
 }

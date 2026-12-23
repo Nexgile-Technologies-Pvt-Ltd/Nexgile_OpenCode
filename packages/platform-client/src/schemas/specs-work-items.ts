@@ -320,6 +320,8 @@ export const TICKET_KIND_NAMES: Readonly<Record<WorkItemTicketKind, string>> = {
 /** Of the kind of a connection (`TRACKER_CONNECTION_KINDS`). */
 export const ticketKindOf = (connection: string): WorkItemTicketKind => (connection === 'azure_devops' ? 'azure_devops' : 'jira')
 export const trackerName = (connection: string): string => TICKET_KIND_NAMES[ticketKindOf(connection)]
+/** Of a ticket's key: `#1234` is one of Azure DevOps. */
+export const ticketKindOfKey = (key: string): WorkItemTicketKind => (key.startsWith('#') ? 'azure_devops' : 'jira')
 
 /** JSY-2: the ticket an item is kept in step with. */
 export const WorkItemTicket = z.strictObject({

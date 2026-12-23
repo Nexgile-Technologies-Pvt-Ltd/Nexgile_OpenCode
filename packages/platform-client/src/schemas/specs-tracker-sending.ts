@@ -17,7 +17,7 @@ import { Id, Timestamp } from './common.ts'
 import { EntraClientId, EntraPem, EntraSecret, EntraTenant } from './entra.ts'
 import { ConfluenceCloudCredential } from './knowledge-connections.ts'
 import { TrackerSyncResult } from './specs-tracker-sync.ts'
-import { WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_TICKET_FIELDS, WORK_ITEM_TICKET_PROBLEMS, WorkItem, WorkItemKey } from './specs-work-items.ts'
+import { WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_TICKET_FIELDS, WORK_ITEM_TICKET_KINDS, WORK_ITEM_TICKET_PROBLEMS, WorkItem, WorkItemKey } from './specs-work-items.ts'
 
 export const TRACKER_SENDING_LIMITS = {
   /** Changes and problems that the page lists. */
@@ -86,6 +86,7 @@ export const WorkItemTicketTargets = z.strictObject({
     .array(
       z.strictObject({
         trackerId: Id,
+        kind: z.enum(WORK_ITEM_TICKET_KINDS),
         key: Name,
         name: Name,
         /** `suggested`: such a ticket would become an item of this type. */

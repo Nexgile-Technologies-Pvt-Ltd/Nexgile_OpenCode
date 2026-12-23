@@ -1,11 +1,11 @@
 /**
- * A person makes the ticket of a work item in Jira (JSY-2.2, docs/specs/jira.md): the Jira project where there are several,
+ * A person makes the ticket of a work item in the tracker (JSY-2.2, docs/specs/jira.md): the project there where there are several,
  * the type of the ticket, and one button. It stands among the item's links and only where a ticket can be made: the item
- * has none, and its project sends changes to Jira. The server decides, and says why when it does not (`ticketMakeProblem`).
+ * has none, and its project sends changes to its tickets. The server decides, and says why when it does not (`ticketMakeProblem`).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type WorkItem, type WorkItemTicketTargets } from '@nexgile/platform-client'
+import { createIdempotencyKey, trackerName, type WorkItem, type WorkItemTicketTargets } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -45,7 +45,7 @@ export function MakeTicket({ orgId, itemKey, client, onMade }: { orgId: string; 
     try {
       onMade(await client.call('specs.workItems.makeTicket', { params: { orgId, key: itemKey }, body: { trackerId: target.trackerId, typeId: type.id } }, { idempotencyKey: createIdempotencyKey() }))
     } catch (error) {
-      setProblem(ticketMakeProblem(error, i18n.language || 'en'))
+      setProblem(ticketMakeProblem(error, i18n.language || 'en', target.kind))
     } finally {
       running.current = false
       setBusy(false)
@@ -63,7 +63,7 @@ export function MakeTicket({ orgId, itemKey, client, onMade }: { orgId: string; 
   return (
     <form
       className="flex min-w-0 flex-col gap-2"
-      aria-label={t('specs.workItems.ticket.make.label')}
+      aria-label={t('specs.workItems.ticket.make.label', { tracker: trackerName(target.kind) })}
       data-item-make-ticket=""
       onSubmit={(event) => {
         event.preventDefault()
@@ -76,7 +76,7 @@ export function MakeTicket({ orgId, itemKey, client, onMade }: { orgId: string; 
           setTypeId(null)
         })}
         {select('type', t('specs.workItems.ticket.make.type', { project: target.key }), type.id, target.types, setTypeId)}
-        <SecondaryButton type="submit" disabled={busy} data-make-ticket="go">{t(busy ? 'specs.workItems.ticket.make.making' : 'specs.workItems.ticket.make.go')}</SecondaryButton>
+        <SecondaryButton type="submit" disabled={busy} data-make-ticket="go">{busy ? t('specs.workItems.ticket.make.making', { tracker: trackerName(target.kind) }) : t('specs.workItems.ticket.make.go')}</SecondaryButton>
       </div>
       <p className="text-label-sm text-foreground/70">{t('specs.workItems.ticket.make.hint')}</p>
       {problem && <RequestError problem={problem} />}

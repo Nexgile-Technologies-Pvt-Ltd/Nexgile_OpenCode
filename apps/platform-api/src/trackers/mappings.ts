@@ -111,7 +111,7 @@ export async function mappingView(tx: OrgTx, trackerId: string, viewer: MappingV
   const query = { trackerId, mapping: now, linked: await linkedTickets(tx, tracker.projectId, tracker.address) }
   const { numbers } = groupsOf(await ticketCounts(tx, query, now.groupBy), now)
   return {
-    tracker: { id: tracker.id, projectId: tracker.projectId, key: tracker.key, name: tracker.name, state: tracker.state as TrackerMappingView['tracker']['state'], tickets: numbers.read },
+    tracker: { id: tracker.id, projectId: tracker.projectId, kind: tracker.kind, key: tracker.key, name: tracker.name, state: tracker.state as TrackerMappingView['tracker']['state'], tickets: numbers.read },
     ready: found.ready ? { name: found.ready.name, version: found.ready.version } : null,
     savedAt: kept?.savedAt.toISOString() ?? null,
     types: shown.types.map((t) => ({ ...t, tickets: tickets.types.get(t.id) ?? 0 })),

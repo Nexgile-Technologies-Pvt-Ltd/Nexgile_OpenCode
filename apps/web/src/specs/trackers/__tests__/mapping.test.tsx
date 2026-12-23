@@ -13,11 +13,12 @@ import { MappingForm, type MappingFormProps } from '../MappingForm'
 
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 const nothing = () => {}
-const m = (key: string, values?: Record<string, unknown>) => en(`specs.trackers.mapping.${key}`, values)
+const m = (key: string, values?: Record<string, unknown>) => en(`specs.trackers.mapping.${key}`, { tracker: 'Jira', ...values })
 
 const view = (over: Partial<TrackerMappingView> = {}): TrackerMappingView =>
   TrackerMappingView.parse({
-    tracker: { id: id(1), projectId: PROJECT_ID, key: 'SHOP', name: 'Shop', state: 'active', tickets: 1240 },
+    tracker: { id: id(1), projectId: PROJECT_ID, kind: 'jira_cloud', key: 'SHOP', name: 'Shop', state: 'active', tickets: 1240 },
+    ready: null,
     savedAt: null,
     types: [
       { id: '1', name: 'Epic', level: 'epic', tickets: 40, to: 'feature', decided: false },
@@ -188,7 +189,7 @@ describe('the form', () => {
 })
 
 describe('Import with the agent', () => {
-  const button = (role: SpecsRole, tickets = 1) => render(<ImportButton orgId={ORG_ID} project={{ id: PROJECT_ID, allowed: ALLOWED[role] }} tracker={{ key: 'SHOP', name: 'Shop', tickets }} />)
+  const button = (role: SpecsRole, tickets = 1) => render(<ImportButton orgId={ORG_ID} project={{ id: PROJECT_ID, allowed: ALLOWED[role] }} tracker={{ kind: 'jira_cloud', key: 'SHOP', name: 'Shop', tickets }} />)
 
   test('for people who may create work items, once tickets are copied', () => {
     expect((Object.keys(ALLOWED) as SpecsRole[]).filter((role) => button(role) !== '').sort()).toEqual((Object.keys(ALLOWED) as SpecsRole[]).filter((role) => ALLOWED[role].includes('workItem.write')).sort())

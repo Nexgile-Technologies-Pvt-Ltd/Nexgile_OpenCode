@@ -10,7 +10,7 @@ import { projectSettingsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { trackerProblem } from './model'
 
-/** The page of one copied Jira project, on the tab **Jira tickets**. */
+/** The page of one copied project, on the tab **Tickets**. */
 export const mappingPath = (orgSlug: string, projectKey: string, trackerId: string): string => `${projectSettingsPath(orgSlug, projectKey, 'tickets')}?mapping=${encodeURIComponent(trackerId)}`
 export const mappingAsked = (search: string): string | null => new URLSearchParams(search).get('mapping')
 
@@ -48,7 +48,7 @@ export const MAPPED_FIELD_KEYS: Readonly<Record<(typeof FIELD_NAMES)[number], st
   requirement: 'specs.trackers.mapping.fields.requirement',
 }
 
-/** Those that tickets have, and those that none has: the second are put away, as a Jira often has very many. */
+/** Those that tickets have, and those that none has: the second are put away, as a tracker often has very many. */
 export function byUse<T extends { tickets: number }>(rows: readonly T[]): { used: T[]; unused: T[] } {
   return { used: rows.filter((row) => row.tickets > 0), unused: rows.filter((row) => row.tickets === 0) }
 }

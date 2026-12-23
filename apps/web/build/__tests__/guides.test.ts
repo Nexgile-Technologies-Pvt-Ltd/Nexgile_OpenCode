@@ -78,6 +78,6 @@ describe("the guides' plugin", () => {
     const { start, load, warnings } = run('serve')
     start()
     expect(warnings).toHaveLength(1)
-    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-google-drive', 'connect-jira', 'connect-figma', 'connect-azure-devops'])
+    expect(Object.keys(load())).toEqual(['connect-sharepoint', 'connect-google-drive', 'connect-jira', 'connect-azure-boards', 'connect-figma', 'connect-azure-devops'])
   })
 })

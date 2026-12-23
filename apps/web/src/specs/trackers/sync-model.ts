@@ -3,14 +3,14 @@
  * person changes before they save it, what is sent, how a webhook is doing, and the sentence of a failed call. Who may be
  * chosen, and what a ticket makes of its work item, is decided by the server.
  */
-import { TRACKER_SYNC_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type TrackerSending, type TrackerSync, type TrackerSyncBody, type TrackerWebhook, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
+import { TRACKER_SYNC_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type Tracker, type TrackerSending, type TrackerSync, type TrackerSyncBody, type TrackerWebhook, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, invalidFields } from '../../shell/errors'
 import { projectSettingsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { trackerProblem } from './model'
 
-/** The page of one copied Jira project, on the tab **Jira tickets**. */
+/** The page of one copied project, on the tab **Tickets**. */
 export const syncPath = (orgSlug: string, projectKey: string, trackerId: string): string => `${projectSettingsPath(orgSlug, projectKey, 'tickets')}?sync=${encodeURIComponent(trackerId)}`
 export const syncAsked = (search: string): string | null => new URLSearchParams(search).get('sync')
 
@@ -99,9 +99,13 @@ export const WEBHOOK_PROBLEM_KEYS: Readonly<Record<TrackerWebhookProblem, string
 export const webhookKey = (webhook: Pick<TrackerWebhook, 'problem' | 'heardAt'>): string => (webhook.problem ? WEBHOOK_PROBLEM_KEYS[webhook.problem] : webhook.heardAt ? 'specs.trackers.sync.webhook.heard' : 'specs.trackers.sync.webhook.silent')
 
 /** What a Jira administrator chooses in the form of a webhook. */
-export const WEBHOOK_EVENTS = ['created', 'updated', 'deleted'] as const
+export const WEBHOOK_EVENT_KEYS = ['specs.trackers.sync.webhook.event.created', 'specs.trackers.sync.webhook.event.updated', 'specs.trackers.sync.webhook.event.deleted'] as const
+/** In Azure DevOps there is a subscription for each; these are the names of its own form (`trackers/azure/webhooks.ts` makes the same ones). */
+export const AZURE_EVENT_KEYS = ['specs.trackers.sync.webhook.event.azureCreated', 'specs.trackers.sync.webhook.event.azureUpdated', 'specs.trackers.sync.webhook.event.azureDeleted', 'specs.trackers.sync.webhook.event.azureRestored', 'specs.trackers.sync.webhook.event.azureCommented'] as const
+/** The header that carries the secret, as the form there takes it. */
+export const azureHeader = (secret: string): string => `X-Nexgile-Secret:${secret}`
 
-// ── what is sent to Jira ─────────────────────────────────────────────────────
+// ── what is sent to the tracker ─────────────────────────────────────────────────────
 
 /** What nothing gets through for, in words; `when` and `rights` are for the sentences that take them. Null: all is well. */
 export function sendingProblem({ problem, waitsUntil }: Pick<TrackerSending, 'problem' | 'waitsUntil'>): { key: string; waits: boolean } | null {
@@ -117,11 +121,11 @@ const SENDING_CONFLICTS: Readonly<Record<string, string>> = {
   changed: 'specs.trackers.sync.sending.errors.changed',
 }
 
-/** The sentence of a failed read or change of this page. */
-export function syncProblem(error: unknown): SpecsProblem {
+/** The sentence of a failed read or change of this page; `kind` is the project's. */
+export function syncProblem(error: unknown, kind?: Tracker['kind']): SpecsProblem {
   const code = codeOf(error)
   const reason = code === 'conflict' ? detailString(error, 'reason') : null
-  if (reason === 'not_allowed') return { key: 'specs.trackers.sync.errors.notAllowed' }
+  if (reason === 'not_allowed') return { key: kind === 'azure_devops' ? 'specs.trackers.sync.errors.notAllowedAzure' : 'specs.trackers.sync.errors.notAllowed' }
   if (reason && Object.hasOwn(SENDING_CONFLICTS, reason)) return { key: SENDING_CONFLICTS[reason]! }
   if (reason === 'by_hand_only') return { key: 'specs.trackers.sync.errors.byHandOnly' }
   if (code === 'feature_disabled') return { key: 'specs.trackers.sync.off' }

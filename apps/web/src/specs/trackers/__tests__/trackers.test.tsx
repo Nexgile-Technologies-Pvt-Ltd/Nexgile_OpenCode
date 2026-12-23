@@ -1,13 +1,13 @@
 /**
- * JSY-1.1 (#1087): the words and rules of **Jira tickets** (`../model.ts`) and what a project's card shows
+ * JSY-1.1 (#1087), JSY-4 (#1093): the words and rules of **Tickets** (`../model.ts`) and what a project's card shows
  * (`../TrackerCard.tsx`), with the English strings: each state with what it means for the copy, why a reading waits or
  * failed, the progress, the numbers to compare with Jira, who gets which button, and the details. The dialogs need a page:
  * `e2e/specs/specs-jira-tickets.e2e.ts` walks through them in Chromium.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_CATEGORIES, TRACKER_COMMENT_LEFT_OUT, TRACKER_COMMENT_READING, TRACKER_FIELD_KINDS, TRACKER_LIMITS, TRACKER_PROBLEMS, TRACKER_RUN_STATES, Tracker, TrackerDetail, TrackerRun } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_CATEGORIES, TRACKER_COMMENT_LEFT_OUT, TRACKER_COMMENT_READING, TRACKER_CONNECTION_KINDS, TRACKER_FIELD_KINDS, TRACKER_LIMITS, TRACKER_PROBLEMS, TRACKER_RUN_STATES, Tracker, TrackerDetail, TrackerRun } from '@nexgile/platform-client'
 import { en, ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
-import { CATEGORY_KEYS, COMMENT_OUT_KEYS, COMMENT_READING_KEYS, didWords, failure, FIELD_KIND_KEYS, isWorking, namesIn, namesProblem, PHASE_WORDS, phaseOf, progressOf, projectHref, trackerProblem, waitKey } from '../model'
+import { CATEGORY_KEYS, COMMENT_OUT_KEYS, commentReadingKeys, commentReadings, didWords, failure, FIELD_KIND_KEYS, isWorking, namesIn, namesProblem, PHASE_WORDS, phaseOf, progressOf, projectHref, trackerProblem, waitKey } from '../model'
 import { TrackerCard, type TrackerCardProps } from '../TrackerCard'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
@@ -44,7 +44,7 @@ describe('what a project is doing', () => {
       [{ run: null, seen: null, lastReadAt: null, tickets: 0 }, 'first', 'The first reading starts in a moment.'],
       [{ run: open({}) }, 'reading', 'Reading'],
       [{ run: open({ state: 'waiting', waiting: { reason: 'too_many_requests', until: '2026-12-23T12:05:00.000Z' } }) }, 'waiting', 'Jira asked Nexgile to wait.'],
-      [{ run: run({ state: 'failed', errorCode: 'project_gone' }) }, 'failed', 'This project is not in Jira any more, or the account cannot see it. What was copied before stays, and it is tried again by itself.'],
+      [{ run: run({ state: 'failed', errorCode: 'project_gone' }) }, 'failed', 'This project is not there any more, or the account cannot see it. What was copied before stays, and it is tried again by itself.'],
       [{ run: run({ state: 'stopped' }) }, 'stopped', 'The next one goes on where it ended.'],
       [{}, 'ready', 'Up to date'],
       [{ state: 'paused' }, 'paused', 'Nothing is read until somebody resumes it.'],
@@ -75,7 +75,7 @@ describe('what a project is doing', () => {
 
   test('every reason to wait or to fail that the contract names has a sentence, and an unknown one a general one', () => {
     const when = { when: '14:05' }
-    for (const reason of ['too_many_requests', 'connection_waits', 'unreachable', 'turned_off']) expect([reason, waitKey(reason) === waitKey('something_new'), /^[A-Z].*\.$/.test(en(waitKey(reason), when))]).toEqual([reason, false, true])
+    for (const reason of ['too_many_requests', 'connection_waits', 'unreachable', 'turned_off']) expect([reason, waitKey(reason) === waitKey('something_new'), /^[A-Z].*\.$/.test(en(waitKey(reason), { tracker: 'Jira', ...when }))]).toEqual([reason, false, true])
     expect(en(waitKey('constructor'), when)).toBe('The reading waits. It goes on at 14:05.')
     for (const code of [...TRACKER_PROBLEMS, ...KNOWLEDGE_CONNECTION_PROBLEMS]) {
       const { key, values } = failure(code)
@@ -100,7 +100,7 @@ describe('the card', () => {
   test('the numbers: the copy, the ones that left Jira, what the account sees, and what the last reading did', () => {
     const html = card({ tickets: 38_412, seen: 38_412, gone: 3, run: run({ kind: 'changes', added: 2, changed: 1, gone: 1 }) })
     const text = textOf(html)
-    for (const part of ['38,412 tickets', 'and 3 that are not in this Jira project any more', 'The account sees 38,412 tickets. Compare with the number in Jira.', '2 new, 1 changed, and 1 gone']) expect(text).toContain(part)
+    for (const part of ['38,412 tickets', 'and 3 that are not in this project any more', 'The account sees 38,412 tickets. Compare with the number in Jira.', '2 new, 1 changed, and 1 gone']) expect(text).toContain(part)
     expect(textOf(card({ run: run({ added: 0 }) }))).toContain('Nothing had changed')
     expect(didWords(run({ added: 0 }))).toEqual([])
     const fresh = textOf(card({ run: null, seen: null, lastReadAt: null, nextReadAt: null, tickets: 0 }))
@@ -157,7 +157,7 @@ describe('the card', () => {
     const off = shown({ enabled: false, kept: 5, leftOut: { ...LEFT_OUT, bot: 2 } })
     expect([textOf(off).includes('Comments are not read at the moment.'), off.includes('data-tracker-comments-kept'), out(off)]).toEqual([true, false, []])
     // each way to read and each reason has words, for one and for many
-    for (const read of TRACKER_COMMENT_READING) for (const key of Object.values(COMMENT_READING_KEYS[read])) expect(en(key)).not.toBe(key)
+    for (const kind of TRACKER_CONNECTION_KINDS) for (const read of TRACKER_COMMENT_READING) for (const key of Object.values(commentReadingKeys(kind)[read])) expect(en(key)).not.toBe(key)
     for (const why of TRACKER_COMMENT_LEFT_OUT) for (const count of [1, 2]) expect(en(COMMENT_OUT_KEYS[why], { count, number: String(count) })).toMatch(new RegExp(`^${count} [a-z]`))
   })
 
@@ -192,6 +192,36 @@ describe('the card', () => {
   })
 })
 
+describe('JSY-4: a project of Azure DevOps', () => {
+  const azure = { kind: 'azure_devops' as const, key: 'Rückgaben & Zahlung', name: 'Rückgaben & Zahlung', address: 'https://dev.azure.com/fabrikam' }
+
+  test('the card names Azure DevOps wherever it names Jira for a project of Jira, and links to the project there', () => {
+    const cards: Array<[Partial<Tracker>, Partial<TrackerCardProps>?]> = [[{ gone: 1 }], [{ state: 'connection_paused' }], [{ state: 'disconnected', connectionId: null }], [{ run: run({ state: 'failed', errorCode: 'project_gone' }) }], ...['too_many_requests', 'connection_waits', 'unreachable'].map((reason): [Partial<Tracker>] => [{ run: open({ state: 'waiting', waiting: { reason, until: '2026-12-23T12:05:00.000Z' } }) }]), [{}, { detail: detail() }]]
+    for (const [over, props] of cards) {
+      const [ofJira, ofAzure] = [textOf(card(over, props)), textOf(card({ ...over, ...azure }, { ...props, ...(props?.detail ? { detail: detail(azure) } : {}) }))]
+      expect(ofJira).toContain('Jira')
+      expect(ofAzure).not.toContain('Jira')
+      expect(ofAzure).toContain('Azure DevOps')
+    }
+    expect(projectHref({ ...azure })).toBe('https://dev.azure.com/fabrikam/R%C3%BCckgaben%20%26%20Zahlung')
+    expect(projectHref(tracker())).toBe('https://fabrikam.atlassian.net/browse/SHOP')
+  })
+
+  test('a sign-in that Azure DevOps refused is said in its words', () => {
+    const refused = (over: Partial<Tracker>) => textOf(card({ run: run({ state: 'failed', errorCode: 'credential_refused' }), ...over }))
+    expect(refused(azure)).toContain('Azure DevOps refused the sign-in.')
+    expect(refused({})).toContain('The sign-in was refused.')
+  })
+
+  test('its comments have no groups that alone can read them: none or all, and a choice that was made stays', () => {
+    expect(commentReadings('azure_devops', 'open')).toEqual(['none', 'open'])
+    expect(commentReadings('azure_devops', 'all')).toEqual(['none', 'open', 'all'])
+    expect(commentReadings('jira_cloud', 'open')).toEqual([...TRACKER_COMMENT_READING])
+    expect(en(commentReadingKeys('azure_devops').open.name)).toBe('All comments')
+    expect(en(commentReadingKeys('jira_datacenter').open.name)).toBe('Comments that everybody can read')
+  })
+})
+
 describe('a call that failed', () => {
   const said = (code: string, details?: Record<string, unknown>, status = 409, retryAfterSeconds?: number) => {
     const found = trackerProblem(new PlatformApiError({ status, code: code as never, message: 'no', details, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) } as never))
@@ -200,14 +230,14 @@ describe('a call that failed', () => {
   test('each reason of the server in the words of this page', () => {
     expect(said('conflict', { reason: 'already_there' })).toBe('This project is copied here already.')
     expect(said('conflict', { reason: 'paused' })).toBe('This project is paused. Resume it first.')
-    expect(said('conflict', { reason: 'connection_paused' })).toContain('The connection to Jira is paused.')
+    expect(said('conflict', { reason: 'connection_paused' })).toBe('The connection of this project is paused. Resume it in the settings, under Connections.')
     expect(said('conflict', { reason: 'disconnected' })).toBe('This project is not connected any more.')
-    expect(said('conflict', { reason: 'project_gone' })).toBe('This project is not in Jira any more, or the account cannot see it.')
+    expect(said('conflict', { reason: 'project_gone' })).toBe('This project is not there any more, or the account cannot see it.')
     expect(said('conflict', { reason: 'too_many_requests' })).toBe('It asked Nexgile to wait. Try again in a few minutes.')
     expect(said('conflict', { reason: 'a_newer_word' })).toBe('It did not work. Try again in a few minutes.')
     expect(said('conflict')).toBe('The reading did not work.')
-    expect(said('limit_reached', { limit: 'trackers_per_project' }, 422)).toBe('20 Jira projects are the most for one project. Remove one first.')
-    expect(said('feature_disabled', undefined, 403)).toBe('Reading from Jira is turned off for now. What was copied stays.')
+    expect(said('limit_reached', { limit: 'trackers_per_project' }, 422)).toBe('One project can have the tickets of 20 projects at most. Remove one first.')
+    expect(said('feature_disabled', undefined, 403)).toBe('Reading tickets is turned off for now. What was copied stays.')
     expect(said('not_found', undefined, 404)).toBe('This is not there any more. Somebody else may have removed it.')
     expect(said('rate_limited', { limit: 'tracker_ask', retryAfterSeconds: 130 }, 429)).toMatch(/^It was read a moment ago\. Try again in \d minutes?\.$/)
     expect(trackerProblem(new PlatformApiError({ status: 403, code: 'forbidden', message: 'no' } as never)).notAllowed).toBe(true)

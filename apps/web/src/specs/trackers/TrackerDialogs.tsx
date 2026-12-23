@@ -1,9 +1,9 @@
 /**
- * The dialogs of **Jira tickets** (JSY-1.1):
+ * The dialogs of **Tickets** (JSY-1.1):
  *
- * - **Add Jira projects**: a connection, a search, and the projects its account sees, each with a button that starts its
+ * - **Add projects**: a connection, a search, and the projects its account sees, each with a button that starts its
  *   copy at once; the dialog stays open, so that several can be added one after the other.
- * - **Own fields**: which of the Jira project's own fields are copied too, at most `TRACKER_LIMITS.fields`. Every ticket
+ * - **Own fields**: which of the project's own fields are copied too, at most `TRACKER_LIMITS.fields`. Every ticket
  *   is read again for them.
  * - **Comments** (JSY-3): none, the ones that everybody who sees the ticket can read, or also the limited ones; and the names
  *   of programs whose comments are left out. Every ticket is read again here too.
@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, isTrackerKind, TRACKER_COMMENT_READING, TRACKER_LIMITS, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerCommentReading, type TrackerDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, isTrackerKind, TRACKER_LIMITS, trackerName, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerCommentReading, type TrackerDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -20,7 +20,8 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { connectionsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { COMMENT_READING_KEYS, FIELD_KIND_KEYS, namesIn, namesProblem, trackerProblem } from './model'
+import { commentReadingKeys, commentReadings, FIELD_KIND_KEYS, namesIn, namesProblem, trackerProblem } from './model'
+import { useTrackerWords } from './words'
 
 /** After the last key, before the projects are searched. */
 const SEARCH_MS = 300
@@ -146,7 +147,7 @@ export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client,
           {choices.status === 'ready' && choices.projects.length === 0 && <p className="text-label-sm" data-tracker-choices-none="">{t(wanted ? 'specs.trackers.add.noMatch' : 'specs.trackers.add.none')}</p>}
           {choices.status === 'ready' && choices.projects.length > 0 && (
             <>
-              <ul aria-label={t('specs.trackers.add.list')} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-tracker-choices="">
+              <ul aria-label={t('specs.trackers.add.list', { tracker: trackerName(connection?.kind ?? '') })} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-tracker-choices="">
                 {choices.projects.map((project) => {
                   const there = isThere(project.externalId)
                   return (
@@ -184,7 +185,7 @@ export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client,
 const FILTER_FROM = 10
 
 export function FieldsDialog({ orgId, tracker, client, onSaved, onClose }: { orgId: string; tracker: Tracker; client: SpecsClient; onSaved(tracker: TrackerDetail): void; onClose(): void }) {
-  const { t } = useTranslation()
+  const { t } = useTrackerWords(tracker.kind)
   const id = useId()
   const [detail, setDetail] = useState<TrackerDetail | SpecsProblem | null>(null)
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
@@ -278,7 +279,7 @@ export function FieldsDialog({ orgId, tracker, client, onSaved, onClose }: { org
 
 /** JSY-3: which comments are read with the tickets of a project, and whose are left out. */
 export function CommentsDialog({ orgId, tracker, client, onSaved, onClose }: { orgId: string; tracker: Tracker; client: SpecsClient; onSaved(tracker: TrackerDetail): void; onClose(): void }) {
-  const { t } = useTranslation()
+  const { t } = useTrackerWords(tracker.kind)
   const id = useId()
   const [detail, setDetail] = useState<TrackerDetail | SpecsProblem | null>(null)
   const [reading, setReading] = useState<TrackerCommentReading>('open')
@@ -302,6 +303,7 @@ export function CommentsDialog({ orgId, tracker, client, onSaved, onClose }: { o
 
   const now = detail !== null && 'comments' in detail ? detail.comments : null
   const names = namesIn(bots)
+  const words = commentReadingKeys(tracker.kind)
   const wrong = namesProblem(names)
   const body = now && {
     ...(reading === now.read ? {} : { readComments: reading }),
@@ -347,12 +349,12 @@ export function CommentsDialog({ orgId, tracker, client, onSaved, onClose }: { o
         <>
           <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy}>
             <legend className="mb-1.5 text-label-sm font-medium">{t('specs.trackers.comments.which')}</legend>
-            {TRACKER_COMMENT_READING.map((choice) => (
+            {commentReadings(tracker.kind, now.read).map((choice) => (
               <label key={choice} className="flex min-w-0 items-start gap-2 text-label-sm">
                 <input type="radio" name={`${id}-read`} checked={reading === choice} onChange={() => setReading(choice)} aria-describedby={`${id}-${choice}`} className="mt-0.5 size-4 shrink-0 accent-accent-solid" data-tracker-comments-read={choice} />
                 <span className="flex min-w-0 flex-col wrap-anywhere">
-                  {t(COMMENT_READING_KEYS[choice].name)}
-                  <span id={`${id}-${choice}`} className="text-foreground/70">{t(COMMENT_READING_KEYS[choice].help)}</span>
+                  {t(words[choice].name)}
+                  <span id={`${id}-${choice}`} className="text-foreground/70">{t(words[choice].help)}</span>
                 </span>
               </label>
             ))}
@@ -373,7 +375,7 @@ export function CommentsDialog({ orgId, tracker, client, onSaved, onClose }: { o
 
 /** A project that is disconnected already has only its copy to delete. */
 export function RemoveTrackerDialog({ orgId, tracker, client, onRemoved, onClose }: { orgId: string; tracker: Tracker; client: SpecsClient; onRemoved(copy: 'keep' | 'delete'): void; onClose(): void }) {
-  const { t, i18n } = useTranslation()
+  const { t, i18n } = useTrackerWords(tracker.kind)
   const id = useId()
   const tickets = tracker.tickets + tracker.gone
   const asksCopy = tickets > 0 && tracker.state !== 'disconnected'

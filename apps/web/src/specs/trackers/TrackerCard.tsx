@@ -1,8 +1,8 @@
 /**
- * One Jira project whose tickets are copied here (JSY-1.1), in words: what it is doing now with its progress, until when
+ * One project of a tracker whose tickets are copied here (JSY-1.1), in words: what it is doing now with its progress, until when
  * and why it waits, why the last reading failed, how many tickets the copy has and how many the account sees, and on
  * request the types, statuses and last readings. Owners and Admins of the organisation get the buttons; everyone else
- * reads the same words. Names come from Jira: they are shown as text, never as HTML.
+ * reads the same words. Names come from the tracker: they are shown as text, never as HTML.
  *
  * Presentation only: `TrackersSettings.tsx` reads and changes.
  */
@@ -16,7 +16,8 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
 import type { SpecsProblem } from '../specs-errors'
-import { CATEGORY_KEYS, COMMENT_OUT_KEYS, COMMENT_READING_KEYS, didWords, failure, PHASE_HINTS, PHASE_WORDS, phaseOf, progressOf, projectHref, waitKey } from './model'
+import { CATEGORY_KEYS, COMMENT_OUT_KEYS, commentReadingKeys, didWords, failure, PHASE_HINTS, PHASE_WORDS, phaseOf, progressOf, projectHref, waitKey } from './model'
+import { useTrackerWords } from './words'
 
 export type TrackerAction = 'read' | 'fields' | 'comments' | 'pause' | 'resume' | 'remove'
 
@@ -43,7 +44,7 @@ export interface TrackerCardProps {
 }
 
 export function TrackerCard(p: TrackerCardProps) {
-  const { t } = useTranslation()
+  const { t } = useTrackerWords(p.tracker.kind)
   const id = useId()
   const { tracker, locale, now } = p
   const { run } = tracker
@@ -96,7 +97,7 @@ export function TrackerCard(p: TrackerCardProps) {
       )}
       {phase === 'failed' && run && (
         <p className="text-label-sm text-destructive wrap-anywhere" data-tracker-failed={run.errorCode ?? ''}>
-          {t(failure(run.errorCode).key, formatted(failure(run.errorCode).values, locale))} {t(failure(run.errorCode).connection ? 'specs.trackers.failed.connectionStays' : 'specs.trackers.failed.stays')}
+          {t(failure(run.errorCode, tracker.kind).key, formatted(failure(run.errorCode, tracker.kind).values, locale))} {t(failure(run.errorCode, tracker.kind).connection ? 'specs.trackers.failed.connectionStays' : 'specs.trackers.failed.stays')}
         </p>
       )}
       {hint && <p className="text-label-sm wrap-anywhere" data-tracker-hint="">{t(hint)}</p>}
@@ -196,7 +197,7 @@ function Detail({ detail, locale, now }: { detail: TrackerDetail; locale: string
         <h4 className="font-medium">{t('specs.trackers.detail.fields')}</h4>
         <p className="wrap-anywhere" data-tracker-fields={detail.fields.length}>{detail.fields.length > 0 ? formatList(detail.fields.map((field) => field.name), { locale }) : t('specs.trackers.detail.noFields')}</p>
       </div>
-      <Comments comments={detail.comments} locale={locale} />
+      <Comments kind={detail.kind} comments={detail.comments} locale={locale} />
       <div className="flex min-w-0 flex-col gap-1.5 text-label-sm">
         <h4 className="font-medium">{t('specs.trackers.detail.runs')}</h4>
         {detail.runs.length === 0 ? <p>{t('specs.trackers.detail.notYet')}</p> : (
@@ -205,7 +206,7 @@ function Detail({ detail, locale, now }: { detail: TrackerDetail; locale: string
               <li key={run.id} className="flex min-w-0 flex-col gap-0.5 px-3 py-2 wrap-anywhere" data-tracker-run={run.state}>
                 <span>{t(run.kind === 'full' ? 'specs.trackers.detail.runFull' : 'specs.trackers.detail.runChanges', { when: whenWords(run.startedAt, now, locale) })} {t(RUN_KEYS[run.state])}</span>
                 <span className="text-foreground/70">{t('specs.trackers.detail.runCounts', { read: number(run.read), added: number(run.added), changed: number(run.changed), unchanged: number(run.unchanged), gone: number(run.gone) })}</span>
-                {run.errorCode && run.state === 'failed' && <span className="text-destructive">{t(failure(run.errorCode).key, formatted(failure(run.errorCode).values, locale))}</span>}
+                {run.errorCode && run.state === 'failed' && <span className="text-destructive">{t(failure(run.errorCode, detail.kind).key, formatted(failure(run.errorCode, detail.kind).values, locale))}</span>}
               </li>
             ))}
           </ul>
@@ -216,7 +217,7 @@ function Detail({ detail, locale, now }: { detail: TrackerDetail; locale: string
 }
 
 /** JSY-3: how many comments and attached files the copy has, and how many comments are not read, with the reason. */
-function Comments({ comments, locale }: { comments: TrackerDetail['comments']; locale: string }) {
+function Comments({ kind, comments, locale }: { kind: TrackerDetail['kind']; comments: TrackerDetail['comments']; locale: string }) {
   const { t } = useTranslation()
   const count = (n: number) => ({ count: n, number: formatNumber(n, { locale }) })
   const out = TRACKER_COMMENT_LEFT_OUT.filter((why) => comments.leftOut[why] > 0)
@@ -225,7 +226,7 @@ function Comments({ comments, locale }: { comments: TrackerDetail['comments']; l
       <h4 className="font-medium">{t('specs.trackers.comments.title')}</h4>
       {!comments.enabled ? <p>{t('specs.trackers.comments.off')}</p> : (
         <>
-          <p>{t(COMMENT_READING_KEYS[comments.read].name)}</p>
+          <p>{t(commentReadingKeys(kind)[comments.read].name)}</p>
           {comments.read !== 'none' && <p data-tracker-comments-kept={comments.kept}>{t('specs.trackers.comments.kept', count(comments.kept))} {t('specs.trackers.comments.files', count(comments.files))}</p>}
           {comments.read !== 'none' && out.length > 0 && (
             <>

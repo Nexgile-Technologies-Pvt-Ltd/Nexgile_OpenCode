@@ -314,7 +314,7 @@ export type TrackerMappingSet = z.infer<typeof TrackerMappingSet>
 /** `decided`: a person said so; false: Nexgile proposes it, also for what Jira got after the mapping was kept. */
 const decided = z.boolean()
 export const TrackerMappingView = z.strictObject({
-  tracker: z.strictObject({ id: Id, projectId: Id, key: Name, name: Name, state: z.enum(TRACKER_STATES), tickets: Count }),
+  tracker: z.strictObject({ id: Id, projectId: Id, kind: z.enum(TRACKER_CONNECTION_KINDS), key: Name, name: Name, state: z.enum(TRACKER_STATES), tickets: Count }),
   /**
    * JSY-4: the ready mapping that the first proposal came from, such as "Azure DevOps Scrum", version 1, so that support can
    * see what was used; null for a tracker without one, whose proposal goes by categories and words.

@@ -1,6 +1,6 @@
 /**
  * The guides for a customer's administrators (SRC-2, #896): `docs/specs/connect-sharepoint.md`,
- * `connect-google-drive.md` (SRC-12), `connect-confluence.md`, `connect-jira.md` (JSY-1.1), `connect-figma.md` (DSI-5) and
+ * `connect-google-drive.md` (SRC-12), `connect-confluence.md`, `connect-jira.md` (JSY-1.1), `connect-azure-boards.md` (JSY-4), `connect-figma.md` (DSI-5) and
  * `docs/cloud/azure-devops.md` (RPO-3.1), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
  * One text for the documentation and the app: the build reads the files (build/guides.ts).
  *
@@ -15,6 +15,7 @@ export const GUIDE_FILES = {
   'connect-google-drive': 'docs/specs/connect-google-drive.md',
   'connect-confluence': 'docs/specs/connect-confluence.md',
   'connect-jira': 'docs/specs/connect-jira.md',
+  'connect-azure-boards': 'docs/specs/connect-azure-boards.md',
   'connect-figma': 'docs/specs/connect-figma.md',
   'connect-azure-devops': 'docs/cloud/azure-devops.md',
 } as const
@@ -29,6 +30,7 @@ export const CONNECTION_GUIDES: Readonly<Record<KnowledgeConnectionKind, GuideId
   confluence_datacenter: 'connect-confluence',
   jira_cloud: 'connect-jira',
   jira_datacenter: 'connect-jira',
+  azure_devops: 'connect-azure-boards',
   figma: 'connect-figma',
 }
 
