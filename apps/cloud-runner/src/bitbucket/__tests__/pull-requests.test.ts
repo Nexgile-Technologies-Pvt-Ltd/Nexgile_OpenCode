@@ -16,6 +16,7 @@ import { setLogWriters } from '../../log.ts'
 import { BITBUCKET_DESCRIPTION_CUT, BITBUCKET_DESCRIPTION_MAX, BitbucketRest } from '../client.ts'
 import { BitbucketCloudClient } from '../cloud-client.ts'
 import { BITBUCKET_FRESH_MS, BITBUCKET_WRITE_MISSING, BitbucketPullRequests } from '../pull-requests.ts'
+import { BitbucketServerClient } from '../server-client.ts'
 
 const FULL_NAME = 'contoso/shop'
 const PAGE = `https://bitbucket.org/${FULL_NAME}`
@@ -70,7 +71,7 @@ function host(o: { origin?: string | null } = {}) {
     throw new Error(`unexpected ${command} ${args.join(' ')}`)
   }
   const rest = new BitbucketRest(async () => token, { fetch: ((url: string, init?: RequestInit) => server.ask(url, init)) as typeof fetch, sleep: async ms => { now += ms }, now: () => now })
-  return new ThreadPullRequests({ host: new BitbucketPullRequests({ cloud: new BitbucketCloudClient(rest) }, () => now), repositoryOf: url => bitbucketRepositoryOf(url, entries), run, branchOnRemote: async () => true, now: () => new Date(now) })
+  return new ThreadPullRequests({ host: new BitbucketPullRequests({ cloud: new BitbucketCloudClient(rest), data_center: new BitbucketServerClient(rest) }, () => now), repositoryOf: url => bitbucketRepositoryOf(url, entries), run, branchOnRemote: async () => true, now: () => new Date(now) })
 }
 
 let branches = 0

@@ -9,6 +9,7 @@ import type { Db } from '@nexgile/db'
 import type { AgentChatProposal } from '@nexgile/platform-client'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { ApiError } from '../../http/errors.ts'
+import { databaseCopySql } from '../code-imports/kinds.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
 import { contractRun, type ContractsEnv } from './compare.ts'
 import { repositoryContract, type RepositoryHost } from './repository.ts'
@@ -36,7 +37,7 @@ export async function repositoriesOf(query: Query, projectId: string): Promise<A
   return query(
     (tx) => tx.named('specs.contracts.repositories')<{ id: string; fullName: string }>`
       select c.id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and r.provider <> 'import' order by c.id`,
+      where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and not ${databaseCopySql(tx)} order by c.id`,
   )
 }
 

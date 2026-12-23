@@ -39,6 +39,7 @@ import { useDriftOffer } from '../automations/drift-offer'
 import { DriftOfferLine } from '../automations/DriftOffer'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { specsProblem } from '../specs-errors'
+import { UploadedCodePanel } from '../uploads/UploadedCode'
 import { CodeCoveragePanel } from './CodeCoveragePanel'
 import { INTEGRATION_LABEL_KEYS } from './integration-model'
 import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
@@ -381,6 +382,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           <ShellLink href={configTablesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.configTables.link.open')}</ShellLink>
         </section>
       )}
+      <UploadedCodePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
       <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
       <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} releasesOn={releasesOn} client={client} />
       {creating && (

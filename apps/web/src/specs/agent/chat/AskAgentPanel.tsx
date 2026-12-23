@@ -423,7 +423,10 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
   )
 }
 
-/** TST-2: the Draft test cases a proposal holds: each title, the criteria it checks, and its preconditions and steps. */
+/** RUL-8: a rule of a feature that a drafted case tests, and where the case is by the rule's limit. */
+const SIDE_KEYS = { below: 'specs.tests.rules.side.below', at: 'specs.tests.rules.side.at', above: 'specs.tests.rules.side.above' } as const
+
+/** TST-2: the Draft test cases a proposal holds: each title, the criteria or the rules it checks, and its preconditions and steps. */
 function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'test_cases' }> }) {
   const { t } = useTranslation()
   return (
@@ -434,9 +437,25 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
             <summary className="cursor-pointer break-words">
               <span className="font-medium">{c.title}</span>{' '}
               <span className="text-foreground/70" data-proposal-case-criteria="">
-                {c.criteria.length > 0 ? t('specs.agent.chat.proposal.testCaseCriteria', { ids: c.criteria.join(', ') }) : t('specs.agent.chat.proposal.testCaseNoCriteria')}
+                {c.criteria.length > 0
+                  ? t('specs.agent.chat.proposal.testCaseCriteria', { ids: c.criteria.join(', ') })
+                  : c.rules?.length
+                    ? t('specs.agent.chat.proposal.testCaseCriteria', {
+                        ids: c.rules.map((r) => `${r.ref ?? t('specs.agent.chat.proposal.testCaseRule')}${r.limit && r.side ? ` (${t(SIDE_KEYS[r.side], { limit: r.limit })})` : ''}`).join(', '),
+                      })
+                    : t('specs.agent.chat.proposal.testCaseNoCriteria')}
               </span>
             </summary>
+            {c.rules && c.rules.length > 0 && (
+              <ul className="mt-1 flex flex-col gap-0.5" aria-label={t('specs.agent.chat.proposal.testCaseRules')} data-proposal-case-rules={c.rules.length}>
+                {c.rules.map((r) => (
+                  <li key={r.ruleId} className="break-words border-l-2 border-border pl-2" dir="auto">
+                    {r.ref && <span className="font-medium">{r.ref} </span>}
+                    {r.text}
+                  </li>
+                ))}
+              </ul>
+            )}
             {c.description && <p className="mt-1 whitespace-pre-wrap break-words">{c.description}</p>}
             {c.preconditions && (
               <div className="mt-1">

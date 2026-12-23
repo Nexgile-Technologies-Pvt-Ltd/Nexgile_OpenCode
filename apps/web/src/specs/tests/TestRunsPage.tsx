@@ -11,11 +11,12 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_RUN_STATUSES, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction } from '@nexgile/platform-client'
+import { TEST_RUN_STATUSES, TEST_SYSTEMS, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction, type TestSystem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
@@ -28,6 +29,7 @@ import { testsProblem, type TestsProblem } from './errors'
 import { testsRights, type TestsRights } from './model'
 import { NewTestRunDialog } from './NewTestRunDialog'
 import { FIELD, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
+import { SYSTEM_KEYS, SystemTag } from './run-system'
 import { CREATED_PERIODS, hasRunFilters, NO_RUN_FILTERS, RUN_STATUS_KEYS, runFiltersOf, runFiltersSearch, runListQuery, type CreatedPeriod, type RunFilters } from './runs-model'
 import { WRITER_ROLES } from './TestCasesPage'
 
@@ -74,6 +76,8 @@ export interface TestRunsViewProps {
   list: RunsList
   rights: TestsRights
   people: readonly Person[]
+  /** RUL-8 is on: the filter by the system a run tests. */
+  systems?: boolean
   now: number
   onFilters(next: RunFilters): void
   onMore(): void
@@ -81,7 +85,7 @@ export interface TestRunsViewProps {
   onNewRun(): void
 }
 
-function Filters({ filters, people, onFilters }: Pick<TestRunsViewProps, 'filters' | 'people' | 'onFilters'>) {
+function Filters({ filters, people, systems, onFilters }: Pick<TestRunsViewProps, 'filters' | 'people' | 'systems' | 'onFilters'>) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -106,6 +110,16 @@ function Filters({ filters, people, onFilters }: Pick<TestRunsViewProps, 'filter
           {filters.owner && filters.owner !== 'me' && !people.some((p) => p.userId === filters.owner) && <option value={filters.owner}>{t('specs.tests.assignee.former')}</option>}
         </select>
       </div>
+      {/* a filter in the address shows while the switch is off, so it can be taken away */}
+      {(systems || filters.system !== null) && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-system`} className="text-label-sm font-medium">{t('specs.tests.system.label')}</label>
+          <select id={`${id}-system`} className={SELECT} value={filters.system ?? ''} onChange={(event) => onFilters({ ...filters, system: (event.target.value || null) as TestSystem | null })} data-runs-filter="system">
+            <option value="">{t('specs.tests.filters.any')}</option>
+            {TEST_SYSTEMS.map((s) => <option key={s} value={s}>{t(SYSTEM_KEYS[s])}</option>)}
+          </select>
+        </div>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-created`} className="text-label-sm font-medium">{t('specs.tests.runs.created')}</label>
         <select id={`${id}-created`} className={SELECT} value={filters.created} onChange={(event) => onFilters({ ...filters, created: event.target.value as CreatedPeriod })} data-runs-filter="created">
@@ -126,7 +140,7 @@ export function TestRunsView(props: TestRunsViewProps) {
         <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="runs" />
         {rights.write && <PrimaryButton onClick={props.onNewRun} data-new-run-open="">{t('specs.tests.runs.new.open')}</PrimaryButton>}
       </div>
-      <Filters filters={filters} people={props.people} onFilters={props.onFilters} />
+      <Filters filters={filters} people={props.people} systems={props.systems} onFilters={props.onFilters} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={3} label={t('specs.tests.runs.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
@@ -160,6 +174,7 @@ export function TestRunsView(props: TestRunsViewProps) {
                       <ShellLink href={testRunPath(orgSlug, projectKey, run.id)} className="break-words font-medium underline-offset-2 hover:underline" data-run-link="">
                         <span {...nameProps(run.name, 200)} />
                       </ShellLink>
+                      {run.system && <p><SystemTag system={run.system} name={run.systemName} /></p>}
                       {run.environment && <p className="break-words text-foreground/70" data-run-row-environment=""><span {...nameProps(run.environment, 200)} /></p>}
                     </td>
                     <td className="py-2 pr-3"><RunStatusBadge status={run.status} /></td>
@@ -195,6 +210,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const [creating, setCreating] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const read = useRef(0)
+  const systemsOn = useFlag('specs.rule_tests', org.orgId)
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
@@ -259,6 +275,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
         list={list}
         rights={rights}
         people={people}
+        systems={systemsOn}
         now={now}
         onFilters={setFilters}
         onMore={() => void more()}

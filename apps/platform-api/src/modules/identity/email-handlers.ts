@@ -41,15 +41,12 @@ import { suppressionOf } from '../../notifications/email/suppressions.ts'
 import { clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
 import { signInCodeMessage } from './email-code-message.ts'
 import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from './handlers.ts'
-import type { VerifiedIdentity } from './provider.ts'
+import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { safeReturnTo } from './return-to.ts'
 import { cut, EMAIL_CODE_TTL_MS, emailDomain, IdentityStore } from './store.ts'
 import { isTokenShape, randomToken, sha256 } from './tokens.ts'
 
 type Routes = typeof ROUTES
-
-/** The `provider` of an identity made by a code sent to its address; the subject is the address, lower case. */
-export const EMAIL_PROVIDER_ID = 'email'
 
 /** Codes one email address may be sent: 5 in 15 minutes and 20 a day, whoever asks. */
 export const EMAIL_CODES_PER_ADDRESS = 5
@@ -246,6 +243,7 @@ export function emailSignInHandlers(deps: AppDeps, storeOverride?: IdentityStore
           name: null,
           organizationHint: null,
           authenticatedAt: null,
+          provedAgoMs: 0,
         }
         const previous = readCookie(cookies, names.session)
         const result = await store.finishSignIn({

@@ -29,11 +29,12 @@ import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } f
 import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
+import { loadSignatureFiles } from '../signatures/print.ts'
 import { usableTerms, type TermsEnv } from '../terms.ts'
 import { loadFeatureSources, loadSourcesFiles, type SourcesFileEnv } from './sources-file.ts'
 import { gitBlobSha } from './git-host.ts'
 import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
-import { projectDocumentText, type LayoutDocument, type LayoutSpec } from './layout.ts'
+import { CONTRACTS_FOLDER, projectDocumentText, type LayoutDocument, type LayoutSpec } from './layout.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
 
@@ -43,7 +44,7 @@ export interface ConnectedRepository {
   projectId: string
   gitRepositoryId: string
   installationId: string
-  /** `import`: an imported database export (DBR-1.2), read from the platform's own rows. */
+  /** `import`: an imported database (DBR-1.2) or uploaded code (RPO-17), read from what the platform keeps. */
   provider: SpecsRepositoryProvider
   fullName: string
   owner: string
@@ -59,7 +60,7 @@ export interface ConnectedRepository {
 /** Whether Nexgile reads the files of a repository of this host: not of a generic server, which has no API for it. */
 export const readsFilesOf = (provider: string): boolean => provider !== 'generic'
 
-/** Whether a repository of this host takes exports and gives imports: on a Git host whose API is known, not an imported database. */
+/** Whether a repository of this host takes exports and gives imports: on a Git host whose API is known, not an import. */
 export const syncsWith = (provider: string): provider is Exclude<SpecsRepositoryProvider, 'generic' | 'import'> => readsFilesOf(provider) && provider !== 'import'
 
 /** What a repository that is gone was taken from. */
@@ -104,7 +105,7 @@ const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
  * features (DOC-1.3): with `repositoryId`, only the system design documents of that repository and of none (SPC-09).
  * With `projectDocuments` and `terms` (the kill switch `specs.terms`), its agreed terms as `glossary.md` too (DSI-4).
  * With `sources` (the kill switch `specs.requirement_sources`), each spec with its `sources.json` (TRC-1), and with
- * `projectDocuments` the features' (RUL-1).
+ * `projectDocuments` the features' (RUL-1). A spec with signed approvals has its `signatures.md` (SGN-11).
  */
 export async function loadSelection(tx: OrgTx, projectId: string, opts: { specIds?: readonly string[] | null; projectDocuments: boolean; repositoryId?: string | null; terms?: TermsEnv; sources?: SourcesFileEnv}): Promise<Selection> {
   const projects = await tx.named('specs.repo_sync.project')<{ id: string; key: string; name: string; orgSlug: string }>`
@@ -138,9 +139,11 @@ export async function loadSelection(tx: OrgTx, projectId: string, opts: { specId
     order by kind, name, id`
   const withSources = opts.sources?.flagEnabled({ orgId: tx.orgId }) === true
   const sources = withSources ? await loadSourcesFiles(tx, projectId, specs.map((s) => s.id)) : null
+  const inFolder = new Map(docs.flatMap((d) => (d.specId === null ? [] : [[d.id, d.kind === 'contract' ? `${CONTRACTS_FOLDER}/${d.name}` : `${d.kind}.md`]])))
+  const signatures = await loadSignatureFiles(tx, specs.map((s) => s.id), docs, inFolder)
   return {
     project,
-    specs: specs.map((s) => ({ ...s, sources: sources?.get(s.id) ?? null, documents: docs.filter((d) => d.specId === s.id).map(({ specId: _s, ...d }) => d) })),
+    specs: specs.map((s) => ({ ...s, sources: sources?.get(s.id) ?? null, signatures: signatures.get(s.id) ?? null, documents: docs.filter((d) => d.specId === s.id).map(({ specId: _s, ...d }) => d) })),
     projectDocs: docs.filter((d) => d.specId === null).map(({ specId: _s, ...d }) => d),
     featureSources: withSources && opts.projectDocuments ? await loadFeatureSources(tx, projectId, opts.sources?.confirmations?.keys[0] ?? null) : null,
     glossary: opts.projectDocuments && opts.terms ? glossaryMarkdown(await usableTerms(tx, opts.terms, projectId)) : null,

@@ -221,7 +221,7 @@ Claude Code web session.
 | --- | --- |
 | `DATABASE_URL`, `DATABASE_SYSTEM_URL` | The URLs of `nexgile_app` and `nexgile_system`, with `sslmode=require` |
 | `PLATFORM_MASTER_KEY` | The local key provider's master key. It wraps every organisation's key: losing it loses every stored secret |
-| `PLATFORM_UNSUBSCRIBE_KEY` | Signs unsubscribe links, and seals the confirmed rules in exported `sources.json` files ([rule-evidence.md](../specs/rule-evidence.md#in-a-repository)) |
+| `PLATFORM_UNSUBSCRIBE_KEY` | Signs unsubscribe links, and seals the confirmed rules in exported `sources.json` files ([rule-evidence.md](../specs/rule-evidence.md#in-a-repository)) and [signatures](../specs/signatures.md) |
 | `PLATFORM_EDGE_SECRET` | What Cloudflare sends in `X-Nexgile-Edge-Secret` (below) |
 | `PLATFORM_METRICS_TOKEN`, `PLATFORM_OPERATOR_TOKEN` | The internal listener's metrics and the operator routes |
 | `PLATFORM_SMTP_URL` | The mail server ([Email](#email) below) |

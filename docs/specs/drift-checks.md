@@ -110,11 +110,11 @@ pull request from a fork is never checked, and neither is a draft.
 
 ### On Bitbucket pull requests
 
-A repository of a Bitbucket connection ([docs/cloud/bitbucket.md](../cloud/bitbucket.md)) that is connected to the project gets the
-same check (RPO-4). The connection's [webhook](../cloud/bitbucket.md#let-bitbucket-tell-nexgile-what-happens) starts it when a pull
+A repository of a Bitbucket connection ([docs/cloud/bitbucket.md](../cloud/bitbucket.md), for a server of your own
+[bitbucket-server.md](../cloud/bitbucket-server.md)) that is connected to the project gets the same check (RPO-4). The connection's [webhook](../cloud/bitbucket.md#let-bitbucket-tell-nexgile-what-happens) starts it when a pull
 request is created, gets new commits or stops being a draft, once for each commit; without the webhook no pull request there is
 checked by itself. The token needs **Pull requests: Read**, with which Bitbucket lets it write its status and its comment too;
-without it nothing is checked. A pull request from a fork is never checked, and neither is a draft.
+without it nothing is checked. On a Data Center server it needs **Repository write**. A pull request from a fork is never checked, and neither is a draft.
 
 - **The build status** "Nexgile drift check" on the pull request's newest commit links to the check in Nexgile:
 
@@ -124,7 +124,7 @@ without it nothing is checked. A pull request from a fork is never checked, and 
   | everything matches (success) | **Successful** |
   | differences, with **When the code and the spec differ** on Neutral | **Successful**, its description ending "(information only)" |
   | differences, with Failure | **Failed** |
-  | compared nothing (the hourly limit, nobody to attribute it to, could not run) | **Stopped**, with the reason |
+  | compared nothing (the hourly limit, nobody to attribute it to, could not run) | **Stopped** (on a server **Cancelled**), with the reason |
 
 - **The comment**: after every check that compared something, the pull request gets one comment with the table of items, verdicts and
   evidence, which later checks update in place. In a public repository it has the counts and the link only. When a person deletes
@@ -132,7 +132,8 @@ without it nothing is checked. A pull request from a fork is never checked, and 
 - **As a condition for merging**: in the repository's **Settings**, **Branch restrictions**, the merge check **Minimum number of
   successful builds for the last commit with no failed builds and no in progress builds** counts this status like any build. A
   drift check that failed or still runs then holds the merge. A pull request that names no work item gets no status, so do not
-  raise the number for it. Without the plan Premium, Bitbucket only warns.
+  raise the number for it. Without the plan Premium, Bitbucket only warns. A Data Center server has **Required builds** for this in
+  the settings of a repository: they name the build by its key, `nexgile-drift`.
 
 ## What is read, and where it goes
 

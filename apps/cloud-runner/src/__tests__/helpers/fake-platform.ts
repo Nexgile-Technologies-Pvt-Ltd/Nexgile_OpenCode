@@ -201,15 +201,15 @@ export interface FakePlatformOptions {
   gitHosts?: FakePlatformGitHost[]
 }
 
-/** A GitLab, generic or Azure DevOps connection as PLT-15's `git-credentials` hands it out (PLT-06's part, faked). */
+/** A GitLab, generic, Azure DevOps or Bitbucket connection as PLT-15's `git-credentials` hands it out (PLT-06's part, faked). */
 export interface FakePlatformGitHost {
-  provider: 'gitlab' | 'generic' | 'azure_devops'
-  /** The connection's URL, with the server's sub-path when it has one (`http://127.0.0.1:<port>/gitlab`), or Azure DevOps' organisation. */
+  provider: 'gitlab' | 'generic' | 'azure_devops' | 'bitbucket'
+  /** The connection's URL, with the server's sub-path when it has one (`http://127.0.0.1:<port>/gitlab`), or Azure DevOps' organisation; of Bitbucket a Data Center server's. */
   baseUrl: string
-  /** Its connected repositories (`group/sub/project`; `organisation/project/repository` at Azure DevOps). */
+  /** Its connected repositories (`group/sub/project`; `organisation/project/repository` at Azure DevOps, `PROJECT/repository` at Bitbucket). */
   repositories: string[]
   token: string
-  /** RPO-3.3: how the REST API takes the token, for Azure DevOps. */
+  /** RPO-3.3: how the REST API takes the token, for Azure DevOps and Bitbucket. */
   authScheme?: 'basic' | 'bearer'
   /** Default `nexgile` (GitLab takes any non-blank user name with a token). */
   username?: string
@@ -267,14 +267,15 @@ export function repositoryEntry(fullName: string, github: Pick<FakePlatformGitHu
   }
 }
 
-/** The entry of a repository that is not GitHub's as PLT-15's `register` lists it (RUN-19, RPO-3.3). */
+/** The entry of a repository that is not GitHub's as PLT-15's `register` lists it (RUN-19, RPO-3.3, RPO-4). */
 export function gitHostRepositoryEntry(fullName: string, host: Pick<FakePlatformGitHost, 'provider' | 'baseUrl' | 'mountRoot'>, id = `${host.provider}-${fullName}`): RunnerRepository {
   const web = host.baseUrl.replace(/\/+$/, '')
-  const [, project = '', name = ''] = fullName.split('/')
+  const [first = '', project = '', name = ''] = fullName.split('/')
+  const address = { azure_devops: `${encodeURIComponent(project)}/_git/${encodeURIComponent(name)}`, bitbucket: `scm/${first.toLowerCase()}/${project}.git`, gitlab: `${fullName}.git`, generic: `${fullName}.git` }
   return {
     id: `repo-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`.slice(0, 100),
     fullName,
-    cloneUrl: host.provider === 'azure_devops' ? `${web}/${encodeURIComponent(project)}/_git/${encodeURIComponent(name)}` : `${web}/${fullName}.git`,
+    cloneUrl: `${web}/${address[host.provider]}`,
     defaultBranch: 'main',
     mountPath: `${(host.mountRoot ?? '/data/workspace').replace(/\/+$/, '')}/${fullName}`,
     provider: host.provider,

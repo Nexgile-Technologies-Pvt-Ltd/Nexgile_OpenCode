@@ -35,10 +35,10 @@ import { AZURE_HOSTS, azureApi, azureProblem, azureRepo, createAzureShared, requ
 import { checkCredential, credentialOfInput, credentialOfStored, type AzureCredential, type StoredSignIn } from './azure-devops/entra.ts'
 import { organisationOf } from './azure-devops/names.ts'
 import { inspectOrganisation, listAzureBranches, readRepositories, type AzureOrganisationInfo } from './azure-devops/organisation.ts'
-import { BITBUCKET_GIT_USERNAME, BitbucketBusyError, createBitbucketShared, type BitbucketShared } from './bitbucket/api.ts'
+import { BitbucketBusyError, createBitbucketShared, gitUsernameOf, type BitbucketShared } from './bitbucket/api.ts'
 import { BITBUCKET_REPOSITORIES_MAX, type BitbucketPlaceInfo } from './bitbucket/cloud.ts'
-import { BITBUCKET_CLOUD_HOSTS, bitbucketApi, bitbucketProblem, bitbucketRepo, inspectPlace, placeGiven, requireBitbucket } from './bitbucket/connection.ts'
-import { placeOfConnection, storedPlace, type BitbucketPlace } from './bitbucket/place.ts'
+import { BITBUCKET_CLOUD_HOSTS, BITBUCKET_DEVELOPMENT_SERVER, bitbucketApi, bitbucketProblem, bitbucketRepo, inspectPlace, NOTHING_KNOWN, requireBitbucket, type BitbucketKnown } from './bitbucket/connection.ts'
+import { bitbucketPlaceOf, placeOfConnection, storedPlace, type BitbucketPlace } from './bitbucket/place.ts'
 import type { GitHubRepoInput, InstallationRow } from './github/store.ts'
 import { getInstallation, removeMissingRepositories, removeRepositories, repositoriesByIds, upsertRepositories } from './github/store.ts'
 import {
@@ -123,7 +123,7 @@ export function createGitTokenDeps(base: {
   const { validations, issued, webhooks } = counters
   const { azureDevOpsFakeUrl, bitbucketFakeUrl } = base.config.gitHosts
   // a developer's machine: Microsoft's and Atlassian's hosts answer from the made-up ones
-  const fakes = [...(azureDevOpsFakeUrl ? [{ url: azureDevOpsFakeUrl, hosts: AZURE_HOSTS }] : []), ...(bitbucketFakeUrl ? [{ url: bitbucketFakeUrl, hosts: BITBUCKET_CLOUD_HOSTS }] : [])]
+  const fakes = [...(azureDevOpsFakeUrl ? [{ url: azureDevOpsFakeUrl, hosts: AZURE_HOSTS }] : []), ...(bitbucketFakeUrl ? [{ url: bitbucketFakeUrl, hosts: [...BITBUCKET_CLOUD_HOSTS, BITBUCKET_DEVELOPMENT_SERVER] }] : [])]
   return {
     db: base.db,
     config: base.config,
@@ -159,6 +159,8 @@ export interface ConnectionResult {
   installationId: string
   repositoryIds: string[]
   warnings: ConnectionWarning[]
+  /** The host has more to say about these repositories than a request waits for: its sync goes on with it. */
+  unfinished?: boolean
 }
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -250,17 +252,19 @@ interface Checked {
   signIn?: StoredSignIn
 }
 
-/** The ids at Azure DevOps of the repositories the connection has. */
+/** The ids that the connection's repositories have at their host. */
 async function knownIds(tx: OrgTx, installationId: string): Promise<Set<string>> {
   const rows = await tx.named('git_tokens.known_ids')<{ external_id: string }>`select external_id from repositories where installation_id = ${installationId} and removed_at is null`
   return new Set(rows.map((r) => r.external_id.split('@')[0]!))
 }
 
-/** The id of the repository that a Bitbucket connection is for, by which it is found under another name too; null for a connection of more. */
-export async function onlyRepositoryId(tx: OrgTx, i: Pick<InstallationRow, 'id' | 'provider' | 'accountType'>): Promise<string | null> {
-  if (i.provider !== 'bitbucket' || i.accountType !== 'repository') return null
-  const [id] = await knownIds(tx, i.id)
-  return id?.split('@')[0] ?? null
+/** RPO-4: what is kept of a Bitbucket connection's repositories, for its next check. */
+export async function knownAtBitbucket(tx: OrgTx, i: Pick<InstallationRow, 'id' | 'provider' | 'accountType'>): Promise<BitbucketKnown> {
+  if (i.provider !== 'bitbucket') return NOTHING_KNOWN
+  const rows = await tx.named('git_tokens.known_branches')<{ external_id: string; default_branch: string | null }>`
+    select external_id, default_branch from repositories where installation_id = ${i.id} and removed_at is null`
+  const known = rows.map((r) => ({ id: r.external_id.split('@')[0]!, branch: r.default_branch }))
+  return { repositoryId: i.accountType === 'repository' ? (known[0]?.id ?? null) : null, branches: new Map(known.flatMap((r) => (r.branch === null ? [] : [[r.id, r.branch] as const]))) }
 }
 
 /** RPO-3.1: an Azure DevOps organisation with what signs in to it; the errors name what is missing. */
@@ -281,14 +285,14 @@ async function checkAzure(deps: GitTokenDeps, base: NormalisedBase, input: Azure
 }
 
 /** RPO-4: a place of Bitbucket with a token for it, which ends on the day a person gave: Bitbucket tells no end. */
-async function checkBitbucket(deps: GitTokenDeps, place: BitbucketPlace, token: string, ends: string | null | undefined, repositoryId: string | null = null): Promise<Checked> {
+async function checkBitbucket(deps: GitTokenDeps, place: BitbucketPlace, token: string, ends: string | null | undefined, known: BitbucketKnown = NOTHING_KNOWN): Promise<Checked> {
   try {
     const expiresAt = ends ? new Date(ends) : null
     if (expiresAt && expiresAt.getTime() <= deps.now()) throw new ConnectionInputError('expiresAt', 'this day has passed', 'credential_expired')
-    const bitbucket = await inspectPlace(bitbucketApi(deps, rulesOf(deps), place, token), place, repositoryId)
+    const bitbucket = await inspectPlace(bitbucketApi(deps, rulesOf(deps), place, token), place, known, deps.now(), 'request')
     deps.onValidation?.('bitbucket', 'valid')
     const { accountLogin, accountType } = storedPlace(place)
-    return { base: place, username: BITBUCKET_GIT_USERNAME, scopes: bitbucket.scopes, canPush: bitbucket.canPush, tokenExpiresAt: expiresAt, kind: accountType, namespace: accountLogin, targetId: null, validationPath: 'place', bitbucket, secretText: token }
+    return { base: place, username: gitUsernameOf(bitbucket.account), scopes: bitbucket.scopes, canPush: bitbucket.canPush, tokenExpiresAt: expiresAt, kind: accountType, namespace: accountLogin, targetId: null, validationPath: 'place', bitbucket, secretText: token }
   } catch (err) {
     const problem = err instanceof ConnectionInputError ? { refused: true, error: err } : bitbucketProblem(err)
     deps.onValidation?.('bitbucket', problem?.refused === false ? 'unreachable' : 'invalid')
@@ -350,7 +354,7 @@ export async function createConnection(
   if (body.provider === 'azure_devops') requireAzure(deps, caller.orgId)
   if (body.provider === 'bitbucket') requireBitbucket(deps, caller.orgId)
   const named = body.provider === 'azure_devops' ? organisationOf(body.baseUrl) : null
-  const place = body.provider === 'bitbucket' ? placeGiven(body.baseUrl) : null
+  const place = body.provider === 'bitbucket' ? bitbucketPlaceOf(body.baseUrl) : null
   const base = place ?? (named === null ? normaliseBaseUrl(body.baseUrl) : 'problem' in named ? named : normaliseBaseUrl(named.baseUrl))
   if ('problem' in base) {
     const reason = place ? 'address_invalid' : named === null ? 'base_url_invalid' : 'organisation_invalid'
@@ -425,7 +429,7 @@ export async function createConnection(
     { name: 'git_tokens.create', userId: caller.userId },
   )
   deps.logger.info('Git connection validated', { event: 'git_connection_validated', result: 'valid', provider: body.provider, host: base.host, installation_id: installationId, validation_path: checked.validationPath, repositories: repositoryIds.length })
-  return { installationId, repositoryIds, warnings: [...warnings] }
+  return { installationId, repositoryIds, warnings: [...warnings], unfinished: Boolean(checked.bitbucket?.branchesLeft) }
 }
 
 /** Upserts the checked repositories of a connection; a host that lists them itself also marks the ones no longer listed removed. */
@@ -465,7 +469,7 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
     // the list ends at the limit, so one that is not in it may still be there: those that are kept stay, and new ones fill up
     const known = limitReached ? await knownIds(tx, installationId) : null
     let free = known ? BITBUCKET_REPOSITORIES_MAX - known.size : 0
-    const repos = known ? listed.filter((r) => known.has(r.externalId) || free-- > 0) : listed
+    const repos = known ? listed.filter((r) => known.has(r.externalId.split('@')[0]!) || free-- > 0) : listed
     const { ids } = await upsertRepositories(tx, installationId, 'bitbucket', repos, at)
     if (opts.removeMissing && !limitReached) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
     return ids
@@ -489,14 +493,14 @@ export async function connectionOf(tx: OrgTx, installationId: string, opts: { lo
 
 /** A new token in place of the old one, validated first: a refused one answers 400 and the old token stays. */
 export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token?: string | undefined; username?: string | undefined; expiresAt?: string | null | undefined; signIn?: AzureDevOpsSignIn | undefined }): Promise<ConnectionResult> {
-  const { installation, credential, cloneUrls, known, repositoryId } = await deps.db.withOrg(
+  const { installation, credential, cloneUrls, known, atBitbucket } = await deps.db.withOrg(
     caller.orgId,
     async (tx) => {
       const c = await connectionOf(tx, installationId)
       // only a generic connection's repositories are checked one by one
       const repos = c.installation.provider !== 'generic' ? [] : await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`
         select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
-      return { ...c, cloneUrls: repos.map((r) => r.clone_url), known: c.installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined, repositoryId: await onlyRepositoryId(tx, c.installation) }
+      return { ...c, cloneUrls: repos.map((r) => r.clone_url), known: c.installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined, atBitbucket: await knownAtBitbucket(tx, c.installation) }
     },
     { name: 'git_tokens.rotate_read' },
   )
@@ -514,7 +518,7 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
     } else {
       if (body.token === undefined) throw new ConnectionInputError('token', 'this connection needs a token', 'token_missing')
       checked =
-        provider === 'bitbucket' ? await checkBitbucket(deps, placeOfConnection({ ...base, ...installation }), body.token, body.expiresAt, repositoryId)
+        provider === 'bitbucket' ? await checkBitbucket(deps, placeOfConnection({ ...base, ...installation }), body.token, body.expiresAt, atBitbucket)
         : await check(deps, provider, base, body.token, provider === 'generic' ? (body.username ?? credential.username) : undefined, cloneUrls)
     }
     if (provider === 'gitlab' && (checked.targetId !== credential.targetId || checked.kind !== installation.accountType)) {
@@ -553,7 +557,7 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
     },
     { name: 'git_tokens.rotate' },
   )
-  return { installationId, repositoryIds, warnings: [...warnings] }
+  return { installationId, repositoryIds, warnings: [...warnings], unfinished: Boolean(checked.bitbucket?.branchesLeft) }
 }
 
 const notGeneric = (provider: string) =>
@@ -629,14 +633,15 @@ export async function removeRepository(tx: OrgTx, deps: GitTokenDeps, caller: Ca
 /**
  * The 6-hourly (and on demand) sync of a connection: GitLab lists its projects again, Azure DevOps and Bitbucket their repositories,
  * generic re-reads each repository's default branch and push right. A host that is down leaves the list as it is (`synced_at` stays).
- * Returns the ids of repositories marked removed (for PLT-05's hook), or null when nothing could be synced.
+ * Returns the ids of repositories marked removed (for PLT-05's hook), or null when nothing could be synced. `unfinished`: how
+ * many repositories of a Bitbucket server another sync has to ask about.
  */
 export async function syncConnection(
   deps: GitTokenDeps,
   orgId: string,
   installationId: string,
   opts: { onRemoved?(tx: OrgTx, removedAt: Date): Promise<void> } = {},
-): Promise<{ removed: string[]; total: number } | null> {
+): Promise<{ removed: string[]; total: number; unfinished?: number } | null> {
   const read = await deps.db.withOrg(
     orgId,
     async (tx) => {
@@ -645,7 +650,7 @@ export async function syncConnection(
       const credential = await credentialOf(tx, installationId)
       if (!credential || credential.state !== 'valid') return null
       const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
-      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), known: installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined, repositoryId: await onlyRepositoryId(tx, installation) }
+      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), known: installation.provider === 'azure_devops' ? await knownIds(tx, installationId) : undefined, atBitbucket: await knownAtBitbucket(tx, installation) }
     },
     { name: 'git_tokens.sync_read' },
   )
@@ -664,7 +669,7 @@ export async function syncConnection(
       checked = { base, azure } as Checked
     } else if (provider === 'bitbucket') {
       const place = placeOfConnection({ ...base, ...read.installation })
-      checked = { base, bitbucket: await inspectPlace(bitbucketApi(deps, rules, base, read.token, 'job'), place, read.repositoryId) } as Checked
+      checked = { base, bitbucket: await inspectPlace(bitbucketApi(deps, rules, base, read.token, 'job'), place, read.atBitbucket, deps.now(), 'job') } as Checked
     } else {
       if (read.cloneUrls.length === 0) return { removed: [], total: 0 }
       checked = { generic: await probeAll(read.cloneUrls, base, { username: read.credential.username, token: read.token }, rules) } as Checked
@@ -683,7 +688,7 @@ export async function syncConnection(
       const removed = [...before].filter((id) => !after.has(id))
       // in the same transaction, with the time the rows were marked removed at (PLT-05's job finds them by it)
       if (removed.length > 0) await opts.onRemoved?.(tx, at)
-      return { removed, total: ids.length }
+      return { removed, total: ids.length, ...(checked.bitbucket?.branchesLeft ? { unfinished: checked.bitbucket.branchesLeft } : {}) }
     },
     { name: 'git_tokens.sync' },
   )

@@ -4,7 +4,8 @@
  *
  * Bitbucket signs each request with the secret that the webhook was made with: `X-Hub-Signature: sha256=<hex>`, the
  * HMAC-SHA256 of the raw body ("Manage webhooks", read on 2026-12-23). So the body is read first, up to the route's limit,
- * and the secret itself is stored, encrypted. The request is named by `X-Request-UUID`, the event by `X-Event-Key`.
+ * and the secret itself is stored, encrypted. The request is named by `X-Request-UUID` (Cloud) or `X-Request-Id` (Data Center),
+ * the event by `X-Event-Key`.
  *
  * Bitbucket sends a request that is not answered within 10 seconds, or with a 5xx, twice more.
  *
@@ -44,7 +45,7 @@ export const BITBUCKET_WEBHOOKS: WebhookHost = {
   check: async (headers, secret, body) => ('signingKey' in secret ? checkHubSignature(headers.get('x-hub-signature'), secret.signingKey, await body()) : 'not_set_up'),
   read(headers, body) {
     const id = REQUEST_ID.exec(headers.get('x-request-uuid') ?? headers.get('x-request-id') ?? '')?.[1]
-    if (!id) return { problem: 'X-Request-UUID is missing or not the id of a request.' }
+    if (!id) return { problem: 'X-Request-UUID or X-Request-Id is missing or not the id of a request.' }
     const event = headers.get('x-event-key')
     if (!event || !EVENT_KEY.test(event)) return { problem: 'X-Event-Key is missing or not the name of an event.' }
     return { id, event, content: bitbucketEventOf(event, body) }

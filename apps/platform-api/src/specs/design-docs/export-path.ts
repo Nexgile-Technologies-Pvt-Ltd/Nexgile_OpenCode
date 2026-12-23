@@ -72,8 +72,8 @@ export function assertDesignExportPath(path: string, roots: Pick<DesignRoots, 's
 export async function designRoots(tx: OrgTx, projectId: string, repositoryId?: string | null): Promise<DesignRoots> {
   const rows = await tx.named('specs.design_docs.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
     select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
-    where org_id = ${tx.orgId} and project_id = ${projectId} and (${repositoryId ?? null}::uuid is null or (id = ${repositoryId ?? null}::uuid and not ${importsLastSql(tx, 'spec_project_repositories')}))
-    order by ${importsLastSql(tx, 'spec_project_repositories')}, created_at, id limit 1`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and (${repositoryId ?? null}::uuid is null or (id = ${repositoryId ?? null}::uuid and not ${importsLastSql(tx)}))
+    order by ${importsLastSql(tx)}, created_at, id limit 1`
   const row = rows[0]
   if (!row) {
     if (repositoryId) throw new ApiError('not_found', 'The repository is not connected to this project.')

@@ -379,7 +379,7 @@ export interface GitHostsConfig {
    * (`infra/dev/fake-azure-devops.ts`). Absent: the real one is called. Refused outside development and test.
    */
   azureDevOpsFakeUrl?: string
-  /** BITBUCKET_FAKE_URL (RPO-4): the same for Bitbucket Cloud (`infra/dev/fake-bitbucket.ts`). */
+  /** BITBUCKET_FAKE_URL (RPO-4): the same for Bitbucket Cloud and one Data Center server (`infra/dev/fake-bitbucket.ts`). */
   bitbucketFakeUrl?: string
 }
 
@@ -430,13 +430,13 @@ export interface UsageConfig {
 export interface NotificationsConfig {
   /**
    * PLATFORM_UNSUBSCRIBE_KEY (or `_FILE`): base64 of 32 bytes that sign unsubscribe links, and seal the confirmed rules
-   * of an export (RUL-2, specs/rule-confirmations.ts). Required outside development and test; there, when unset, a
-   * random key is made at each start (links stop working on restart).
+   * of an export (RUL-2, specs/rule-confirmations.ts) and signatures (SGN-11, specs/signatures/record.ts). Required outside
+   * development and test; there, when unset, a random key is made at each start (links stop working on restart).
    */
   unsubscribeKey: Uint8Array
   /** True when `unsubscribeKey` was made at start (development and test only). */
   unsubscribeKeyGenerated: boolean
-  /** PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS (or `_FILE`): comma-separated earlier keys, still accepted for 90 days after a rotation. */
+  /** PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS (or `_FILE`): comma-separated earlier keys, still accepted for 90 days after a rotation, or for as long as there are signatures sealed with them. */
   previousUnsubscribeKeys: readonly Uint8Array[]
   /** PLATFORM_SSE_MAX: open notification streams one instance holds at most (default 10000). */
   sseMax: number
@@ -845,7 +845,7 @@ export interface SpecsAgentConfig {
   /**
    * SPECS_AGENT_MCP_URL: the Specs MCP address an Ask the agent turn's runner session calls (SAG-09 step 4). Default
    * `${PLATFORM_PUBLIC_URL}/mcp`; in the local stack in provider mode `http://host.docker.internal:4100/mcp`. Its host is
-   * added to the egress allow-list of `specs_agent` workspaces only.
+   * added to the egress allow-list of `specs_agent` workspaces, and of those that have uploaded code (RPO-17).
    */
   mcpUrl: string
   /** SPECS_AGENT_CHAT_MAX_COST_USD: the cap of one Ask the agent turn (and what a streaming turn reserves). Default 0.50. */

@@ -18,6 +18,8 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
+import { KNOWLEDGE_RECORDING_CONTENT_TYPES, KNOWLEDGE_RECORDING_REASONS } from '@nexgile/platform-client/schemas/knowledge-recordings'
+import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
   CodePageSchema,
@@ -648,6 +650,12 @@ export const AUDIT_ACTIONS = {
     targetType: ORG,
     details: z.strictObject({ enabled: z.boolean() }),
     description: 'A file with a line that looks like a secret is refused as a whole, or read without that line again (DRD-9).',
+    sample: { enabled: true },
+  },
+  'org.keep_recordings_changed': {
+    targetType: ORG,
+    details: z.strictObject({ enabled: z.boolean() }),
+    description: "The recordings of meetings are kept beside their transcripts from now on, or deleted once the transcript is there (DRD-14).",
     sample: { enabled: true },
   },
   'org.personal_data_policy_changed': {
@@ -3069,12 +3077,13 @@ export const AUDIT_ACTIONS = {
       stepId: ApprovalStepKey.optional(),
       forUserId: Uuid.optional(),
       guestId: Uuid.optional(),
+      signatureId: Uuid.optional(),
       contracts: Count.optional(),
       breaking_changes: Count.optional(),
       reasons: Count.optional(),
     }),
     description:
-      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps, `forUserId` when a deputy gave it for this person (SGN-8), `guestId` when a guest of the organisation gave it (SGN-2). For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
+      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps, `forUserId` when a deputy gave it for this person (SGN-8), `guestId` when a guest of the organisation gave it (SGN-2), `signatureId` when they signed it after signing in again (SGN-11). For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
   },
   'specs.phase.approved': {
@@ -3123,7 +3132,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'requireBreakingChangeReasons', 'requireBreakingChangePlans', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(16),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'signature', 'requireBreakingChangeReasons', 'requireBreakingChangePlans', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(18),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,
@@ -3144,6 +3153,19 @@ export const AUDIT_ACTIONS = {
     targetType: 'spec_code_import',
     details: z.strictObject({ project_id: Uuid, versions: Count }),
     description: 'An imported database was deleted from a project, with its files, its repository and every version.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
+  },
+  // RPO-17: code uploaded as an archive. Never what a person called it, nor the name of a file.
+  'specs.code_upload.version_added': {
+    targetType: 'spec_code_import',
+    details: z.strictObject({ project_id: Uuid, version: z.number().int().min(1), files: Count, left_out: Count, bytes: Bytes, unpacked_bytes: Bytes }),
+    description: 'An uploaded folder of code became a version of its repository in a project: which version it is, how many files it has, how many were left out, the size of the upload and of its files.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, files: 18_204, left_out: 3, bytes: 214_812_331, unpacked_bytes: 901_244_018 },
+  },
+  'specs.code_upload.deleted': {
+    targetType: 'spec_code_import',
+    details: z.strictObject({ project_id: Uuid, versions: Count }),
+    description: 'Uploaded code was deleted from a project, with its files, its repository and every version.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
   },
   // SGN-3: Word files and PDFs of documents. Never a title, a text or a file's name.
@@ -3393,7 +3415,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.test_run.updated': {
     targetType: 'test_run',
-    details: z.strictObject({ projectId: Uuid, runId: Uuid, fields: z.array(z.enum(['name', 'environment', 'owner', 'cases'])).max(4), added: Count.optional() }),
+    details: z.strictObject({ projectId: Uuid, runId: Uuid, fields: z.array(z.enum(['name', 'environment', 'system', 'owner', 'cases'])).max(5), added: Count.optional() }),
     description: "A test run's details changed (`fields`), or cases were added to it (`added`).",
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', runId: '01a2273d-97a2-7000-9e62-918f72541cb0', fields: ['cases'], added: 3 },
   },
@@ -4478,7 +4500,7 @@ export const AUDIT_ACTIONS = {
   // file name, a note's text or a chunk's text, which can hold personal data).
   'specs.knowledge.file_added': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_CONTENT_TYPES), attached_to: Uuid.optional() }),
+    details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), size_bytes: Bytes, content_type: z.enum(KNOWLEDGE_FILE_CONTENT_TYPES), attached_to: Uuid.optional() }),
     description: 'A knowledge file or note was added to a project (or to the organisation when `project_id` is null), or a new version of one: its version, size and type. `attached_to` is the saved email it was attached to.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 1, kind: 'file', size_bytes: 3_145_728, content_type: 'application/pdf' },
   },
@@ -4487,6 +4509,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), version: Count, kind: z.enum(['file', 'note']), content_type: z.enum(KNOWLEDGE_CONTENT_TYPES) }),
     description: "The text of a new version of a project's knowledge file was read and takes the place of the one before (TRC-2): once for each version, uploaded, pushed or copied from a source. Automations that wait for a changed file start with it.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, kind: 'file', content_type: 'application/pdf' },
+  },
+  // DRD-14: recorded meetings
+  'specs.knowledge.recording_agreed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, content_type: z.enum(KNOWLEDGE_RECORDING_CONTENT_TYPES), size_bytes: Bytes }),
+    description: 'A person who uploads a recorded meeting said that everyone in it agreed to be recorded and that it is written down (DRD-14). The upload is refused without it.',
+    sample: { version: 1, content_type: 'video/mp4', size_bytes: 104_857_600 },
+  },
+  'specs.knowledge.recording_transcribed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, seconds: Count, speakers: Count, kept: z.boolean() }),
+    description: "A recorded meeting was written down and its transcript took its place: its length, how many speakers were heard, and whether the recording is kept (`kept`) or was deleted right then. No name and no word is recorded.",
+    sample: { version: 1, seconds: 3_120, speakers: 4, kept: false },
+  },
+  'specs.knowledge.recording_deleted': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, waited: z.boolean() }),
+    description: 'A person deleted a recording that was kept beside its transcript, or (`waited`) one that was not written down within 7 days was deleted. A recording that goes with its file, or because values of its text are hidden, has no row of its own.',
+    sample: { version: 1, waited: false },
+  },
+  'specs.knowledge.speakers_named': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, named: Count }),
+    description: 'A person named speakers of a transcript, which made this version of it: how many. The names are not recorded.',
+    sample: { version: 2, named: 3 },
   },
   'specs.knowledge.file_renamed': {
     targetType: 'knowledge_file',
@@ -4597,6 +4644,12 @@ export const AUDIT_ACTIONS = {
     description: 'A download link of one version of a knowledge file was handed out (5 minutes, as an attachment).',
     sample: { version: 1, size_bytes: 3_145_728 },
   },
+  'specs.knowledge.recording_downloaded': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ version: Count, size_bytes: Bytes }),
+    description: 'A download link of the recording that is kept beside its transcript was handed out (5 minutes, as an attachment; DRD-14).',
+    sample: { version: 1, size_bytes: 104_857_600 },
+  },
   'specs.knowledge.file_refused': {
     targetType: 'knowledge_file',
     details: z.strictObject({ version: Count, rule: Code, line: Count, page: Count.optional() }),
@@ -4644,8 +4697,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.file_failed': {
     targetType: 'knowledge_file',
-    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', 'source_unavailable', ...KNOWLEDGE_LOCKED_REASONS]) }),
-    description: 'A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable.',
+    details: z.strictObject({ version: Count, reason: z.enum(['timeout', 'too_large', 'convert_error', 'source_unavailable', ...KNOWLEDGE_LOCKED_REASONS, ...KNOWLEDGE_RECORDING_REASONS]) }),
+    description: 'A version could not be converted: it took too long, its text or memory was over the limit, the converter could not read it, or it is locked (it needs a password, the one entered is wrong, or it is under rights management). The file stays downloadable. A recorded meeting (DRD-14) also has no transcript when nobody speaks in it, when it is too long, or when it was deleted before it was written down.',
     sample: { version: 1, reason: 'timeout' },
   },
   'specs.knowledge.note_document_created': {

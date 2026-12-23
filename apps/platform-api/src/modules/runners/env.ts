@@ -87,6 +87,17 @@ export function registerWorkspaceEgressHosts(source: (orgId: string, workspaceId
   return () => workspaceSources.delete(source)
 }
 
+/** The host of `address` as the allow-list has it: `host`, or `host:port` for a port other than 443. Empty when it is no URL. */
+export function egressHostsOf(address: string): string[] {
+  try {
+    const u = new URL(address)
+    const port = u.port || (u.protocol === 'http:' ? '80' : '443')
+    return [port === '443' ? u.hostname : `${u.hostname}:${port}`]
+  } catch {
+    return []
+  }
+}
+
 /**
  * A fresh single-use bootstrap token (`nrb_…`, credentials.ts). Never logged; only its hash is stored, by the
  * reconciler's `issueBootstrapCredential` just before the provider gets the spec.

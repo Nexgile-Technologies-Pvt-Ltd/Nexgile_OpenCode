@@ -20,6 +20,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ApiError } from '../../../http/errors.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../../modules/runners/control.ts'
 import { authorizeSpecs } from '../../authz.ts'
+import { databaseCopySql } from '../../code-imports/kinds.ts'
 import { findItem, keyOf, readItemsByIds, type WorkItemRow } from '../../work-items/records.ts'
 import { OPEN_STATUSES } from '../../work-items/rules.ts'
 import { AgentJobTargetGone, invalidTarget, promptDocuments, readSpec } from '../document-kinds.ts'
@@ -49,7 +50,7 @@ export async function checkRepository(tx: OrgTx, projectId: string, specReposito
     select c.id as "linkId", r.full_name as "fullName", r.default_branch as "defaultBranch", c.agent_reads as "agentReads"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
-    order by (r.provider = 'import'), c.created_at, c.id limit ${PROJECT_REPOSITORIES_MAX}`
+    order by ${databaseCopySql(tx)}, c.created_at, c.id limit ${PROJECT_REPOSITORIES_MAX}`
   const { main } = readingSplit(connected)
   const pick = (onDemand ? connected : main).find((r) => r.linkId === specRepositoryId) ?? main[0] ?? connected[0]
   return pick ? { fullName: pick.fullName, defaultBranch: pick.defaultBranch || 'main' } : null

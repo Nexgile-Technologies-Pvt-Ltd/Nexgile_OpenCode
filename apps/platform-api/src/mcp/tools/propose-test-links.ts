@@ -8,7 +8,8 @@
  * up in the project. The reason goes into the row, never into a log line or an audit entry. Kill switch
  * `specs.test_case_rules`, and `specs.tests` with it.
  */
-import { TEST_CASE_RULES_FLAG, proposeRuleLinks, waitingRuleLinks, type RuleLinkResult } from '../../testing/rules.ts'
+import { TEST_CASE_RULES_FLAG } from '../../testing/rule-tests.ts'
+import { proposeRuleLinks, waitingRuleLinks, type RuleLinkResult } from '../../testing/rules.ts'
 import type { SpecsMcpTestLinkWhy } from '@nexgile/platform-client/mcp-tools'
 import { mayOnTests } from '../../testing/authz.ts'
 import { testRulesOn } from '../../testing/rule-routes.ts'

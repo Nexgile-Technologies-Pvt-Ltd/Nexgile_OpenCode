@@ -389,11 +389,13 @@ export function ProofDialog({ orgId, projectId, client, planId, item, onClose, o
   const passed = (runs.value ?? []).filter((x) => x.result === 'pass')
   const known = item.proof.testCase
   const listed = (cases.value ?? []).filter((c) => c.id !== known?.id)
+  // RUL-8: a run that says which system it tests is offered on that side; one that does not say, on both
+  const of = (which: 'old' | 'new') => passed.filter((x) => x.runSystem === null || (x.runSystem === 'new') === (which === 'new'))
   const side = (which: 'old' | 'new', value: string, set: (id: string) => void) => (
     <Field id={`${id}-${which}`} label={t(which === 'old' ? 'specs.parity.proof.old' : 'specs.parity.proof.new')}>
       <select id={`${id}-${which}`} className={SPECS_FIELD} value={value} disabled={busy} aria-busy={runs.value === null} onChange={(event) => set(event.target.value)} data-parity-proof={which}>
-        <option value="">{runs.value === null ? t('specs.parity.form.reading') : passed.length === 0 ? t('specs.parity.proof.noneYet') : t('specs.parity.proof.notNamed')}</option>
-        {passed.map((x) => <option key={x.id} value={x.id}>{x.finishedAt ? t('specs.parity.proof.run', { name: x.runName, time: dateTime(x.finishedAt) }) : x.runName}</option>)}
+        <option value="">{runs.value === null ? t('specs.parity.form.reading') : of(which).length === 0 ? t('specs.parity.proof.noneYet') : t('specs.parity.proof.notNamed')}</option>
+        {of(which).map((x) => <option key={x.id} value={x.id}>{x.finishedAt ? t('specs.parity.proof.run', { name: x.runName, time: dateTime(x.finishedAt) }) : x.runName}</option>)}
       </select>
     </Field>
   )

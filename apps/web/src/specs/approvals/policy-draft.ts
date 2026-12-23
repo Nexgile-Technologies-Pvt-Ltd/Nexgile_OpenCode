@@ -18,6 +18,7 @@ import {
   type UpdateApprovalPolicyBody,
 } from '@nexgile/platform-client'
 import { shortSteps, stepsOfPhase, type ApprovalStepRule } from '@nexgile/spec-model/approval-steps'
+import { meaningsFault, meaningsOf, sameRule as sameSignature } from '../signatures/model'
 
 export interface StepDraft {
   id: string
@@ -55,6 +56,8 @@ export interface PolicyDraft {
   requireBreakingChangeReasons: boolean
   /** IMP-1: nobody approves the design while an entry of the spec's impact report is open. */
   requireImpactLookedAt: boolean
+  /** SGN-11: the meanings a signature can have, one in each line; null: approvals are not signed. */
+  signature: string | null
   /** IMP-4: nobody approves the design while a contract breaks those who call its API and has no plan for it. */
   requireBreakingChangePlans: boolean
   allowSamePerson: boolean
@@ -101,6 +104,7 @@ export function draftOf(policy: ApprovalPolicy): PolicyDraft {
     requireRehearsal: policy.requireRehearsal,
     requireBreakingChangeReasons: policy.requireBreakingChangeReasons ?? false,
     requireImpactLookedAt: policy.requireImpactLookedAt ?? false,
+    signature: policy.signature?.meanings.join('\n') ?? null,
     requireBreakingChangePlans: policy.requireBreakingChangePlans ?? false,
     allowSamePerson: policy.allowSamePerson ?? false,
     earlierApprovals: policy.earlierApprovals ?? 'again_if_changed',
@@ -141,6 +145,7 @@ export function policyOfDraft(draft: PolicyDraft): ApprovalPolicy {
     ...(draft.blockOnChangedSources ? { blockOnChangedSources: true } : {}),
     ...(draft.requireBreakingChangeReasons ? { requireBreakingChangeReasons: true } : {}),
     ...(draft.requireImpactLookedAt ? { requireImpactLookedAt: true } : {}),
+    ...(draft.signature !== null ? { signature: { meanings: meaningsOf(draft.signature) } } : {}),
     ...(draft.requireBreakingChangePlans ? { requireBreakingChangePlans: true } : {}),
     ...(Object.keys(phases).length > 0 ? { phases } : {}),
     ...(draft.allowSamePerson ? { allowSamePerson: true } : {}),
@@ -172,6 +177,7 @@ export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Pa
   if (before.requireRehearsal !== after.requireRehearsal) out.requireRehearsal = after.requireRehearsal
   if ((before.requireBreakingChangeReasons ?? false) !== (after.requireBreakingChangeReasons ?? false)) out.requireBreakingChangeReasons = after.requireBreakingChangeReasons ?? false
   if ((before.requireImpactLookedAt ?? false) !== (after.requireImpactLookedAt ?? false)) out.requireImpactLookedAt = after.requireImpactLookedAt ?? false
+  if (!sameSignature(before.signature, after.signature)) out.signature = after.signature ?? null
   if ((before.requireBreakingChangePlans ?? false) !== (after.requireBreakingChangePlans ?? false)) out.requireBreakingChangePlans = after.requireBreakingChangePlans ?? false
   if (!sameSteps(before.steps, after.steps)) out.steps = after.steps ?? null
   const phases = new Set([...Object.keys(before.phases ?? {}), ...Object.keys(after.phases ?? {})]) as Set<SpecPhase>
@@ -241,7 +247,7 @@ export function ruleComplete(rule: RuleDraft): boolean {
 export const remindersOk = (draft: PolicyDraft) => draft.remindAfterDays === null || (Number.isInteger(draft.remindAfterDays) && draft.remindAfterDays >= 1 && draft.remindAfterDays <= APPROVAL_LIMITS.reminderDaysMax)
 
 export function draftComplete(draft: PolicyDraft): boolean {
-  return remindersOk(draft) && [draft.rule, ...Object.values(draft.phases)].every((rule) => !rule || ruleComplete(rule))
+  return remindersOk(draft) && (draft.signature === null || meaningsFault(draft.signature) === null) && [draft.rule, ...Object.values(draft.phases)].every((rule) => !rule || ruleComplete(rule))
 }
 
 export interface ShortRule {

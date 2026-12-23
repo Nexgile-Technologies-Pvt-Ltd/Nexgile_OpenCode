@@ -55,7 +55,7 @@ import { addToChat, addToChatShown } from './chat/add-to-chat'
 import { agentDrawerSnapshot, openAgentDrawer, resetAgentDrawer } from './chat/drawer-state'
 import { refOfPassage } from './chat/references'
 import { resetChatStores } from './chat/store'
-import { draftActionShown, draftTestCasesWithAgent, openChatWithSkill, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
+import { draftActionShown, draftFeatureActionShown, draftTestCasesWithAgent, FEATURE_REQUEST_KEY, openChatWithSkill, requestTitle, watchDrawerClose } from '../tests/draft-with-agent'
 import { askMeQuestionsShown, qaKindOf, QA_SKILLS } from './chat/ask-me-questions'
 import { REVIEW_ACTION_KEY, REVIEW_REQUEST_KEY, REVIEW_SKILLS, reviewKindOf, reviewWithAgentShown } from './chat/review-with-agent'
 import { LINK_CODE_ACTION_KEY, LINK_CODE_REQUEST_KEY, LINK_DESIGN_TO_CODE_SOURCE, linkToCodeShown } from './chat/link-to-code'
@@ -137,14 +137,17 @@ function analyze(ctx: SpecDocumentContext): void {
  * the request names this document instead.
  */
 function draftTestCases(ctx: SpecDocumentContext): void {
-  if (!ctx.specId) return
+  const { specId } = ctx
+  if (!specId && ctx.kind !== 'feature') return
   const from = typeof document === 'undefined' ? null : document.activeElement
   // Escape pressed while the spec is read keeps the drawer closed
   const watch = watchDrawerClose()
   const open = (request: string) => void draftTestCasesWithAgent({ orgId: ctx.orgId, projectId: ctx.projectId, request, from, watch }).finally(() => watch.stop())
   // Outside the page's SpaceWording, so the request is worded for the document's space here
   const wording = () => wordingOfSpace(sessionStore.snapshot().session?.memberships, ctx.orgId)
-  platform.call('specs.specs.get', { params: { orgId: ctx.orgId, specId: ctx.specId } }).then(
+  // RUL-8: a feature document has no spec, and the drawer's chip names it
+  if (!specId) return open(i18n.t(FEATURE_REQUEST_KEY, wording()))
+  platform.call('specs.specs.get', { params: { orgId: ctx.orgId, specId } }).then(
     (spec) => open(i18n.t('specs.tests.draft.request', { spec: requestTitle(spec.title), slug: spec.slug, ...wording() })),
     () => open(i18n.t('specs.tests.draft.requestHere', wording())),
   )
@@ -272,8 +275,8 @@ if (typeof window !== 'undefined') {
     registerSpecDocumentAction({ id: 'agent.left-to-build', labelKey: LEFT_TO_BUILD_ACTION_KEY, placement: 'toolbar', visible: (ctx) => leftToBuildShown(ctx), run: leftToBuild }),
     // BRN-7: after What is left to build, on a feature document, for those who may comment
     registerSpecDocumentAction({ id: 'agent.compare-old-specs', labelKey: COMPARE_OLD_SPECS_ACTION_KEY, placement: 'toolbar', visible: (ctx) => compareOldSpecsShown(ctx), run: compareOldSpecs }),
-    // TST-2.2: on a spec's requirements or bugfix document, for those who may write test cases
-    registerSpecDocumentAction({ id: 'tests.draft', labelKey: 'specs.tests.draft.action', placement: 'toolbar', visible: (ctx) => draftActionShown(ctx), run: draftTestCases }),
+    // TST-2.2: on a spec's requirements or bugfix document, and RUL-8 on a feature document, for those who may write test cases
+    registerSpecDocumentAction({ id: 'tests.draft', labelKey: 'specs.tests.draft.action', placement: 'toolbar', visible: (ctx) => draftActionShown(ctx) || draftFeatureActionShown(ctx), run: draftTestCases }),
   ]
   if (import.meta.hot)
     import.meta.hot.dispose(() => {

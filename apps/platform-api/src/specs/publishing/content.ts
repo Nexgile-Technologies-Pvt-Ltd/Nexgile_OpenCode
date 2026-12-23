@@ -13,7 +13,8 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAttachment } from '../attachments.ts'
 import { documentsLinkedIn } from '../design-docs/store.ts'
 import { documentAddress, PictureFolder } from '../doc-files/collect.ts'
-import type { Translate } from '../doc-files/words.ts'
+import { translator, type Translate } from '../doc-files/words.ts'
+import { withSignatures } from '../signatures/print.ts'
 import { documentPages, type ApprovedPhase } from './store.ts'
 
 export interface Subject {
@@ -96,7 +97,7 @@ export class ContentFolder {
       const address = (page && to(id, page)) ?? (d ? documentAddress(publicUrl, this.s.project, d) : null)
       return address === null ? [] : [[href, address] as const]
     })
-    const content: DocFileDocument = { text: { markdown: p.markdown }, changes: null, comments: [], ...attached, links: Object.fromEntries(leads) }
+    const content: DocFileDocument = { text: { markdown: withSignatures(p.markdown, p.signatures, translator()) }, changes: null, comments: [], ...attached, links: Object.fromEntries(leads) }
     const file = `document-${p.phase}.json`
     await Bun.write(join(this.folder, file), JSON.stringify(content))
     return file

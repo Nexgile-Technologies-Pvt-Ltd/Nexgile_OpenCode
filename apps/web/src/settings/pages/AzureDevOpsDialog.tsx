@@ -34,7 +34,7 @@ export function AzureDevOpsDialog({ connected = [], ...props }: HostDialogProps)
         return (
           <>
             {!replacing && <Organisation {...fields} />}
-            {!replacing && name && connected.some(other => other.toLowerCase() === name.toLowerCase()) && <ConnectedAlready>{t('web.settings.git.azure.again', { name })}</ConnectedAlready>}
+            {!replacing && name && connected.some(other => other.accountLogin.toLowerCase() === name.toLowerCase()) && <ConnectedAlready>{t('web.settings.git.azure.again', { name })}</ConnectedAlready>}
             <Choice
               legend={t('web.settings.git.azure.method.legend')}
               name="method"

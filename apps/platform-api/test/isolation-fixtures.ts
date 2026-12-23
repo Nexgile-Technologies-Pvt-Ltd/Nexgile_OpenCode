@@ -87,7 +87,7 @@ import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
-import { importExport } from './helpers/code-imports.ts'
+import { importExport, sendCode } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
@@ -808,6 +808,20 @@ function codeImportFixture(make: (i: { importId: string; projectId: string }, ct
   }
 }
 
+/** RPO-17: code that A is uploading, by a name only A knows. */
+function codeUploadFixture(make: (i: { importId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const secret = `ledger_of_a_${crypto.randomUUID().slice(0, 8)}`
+      const { importId, versionId } = await sendCode(ctx.world.deps, { orgId: ctx.orgA.id, projectId: p.projectId, userId: ctx.members.A.owner.userId, name: secret, bytes: new TextEncoder().encode('PK') })
+      const input = make({ importId, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, importId, versionId, secret], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+const A_VERSION_OF_CODE = { named: 'By B', dated: '2026-03-01', fileName: 'b.zip', sizeBytes: 5 }
+
 /** IMP-1: the impact report of a spec of A, which starts from a table only A knows. */
 function impactFixture(body?: unknown): IsolationFixture {
   return {
@@ -1042,6 +1056,37 @@ function guestFixture(
     },
   }
 }
+
+/**
+ * SGN-11: a fixture of a route of signatures. A's owner signed the requirements of a spec of A, and is about to sign them once
+ * more. Written as rows: a signature through the routes needs a second sign-in, which the walks do not make.
+ */
+function signatureFixture(
+  make: (s: { specId: string; documentId: string; requestId: string; signatureId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const { admin } = ctx.world.t
+      const [orgId, owner, documentId] = [ctx.orgA.id, ctx.members.A.owner.userId, p.documentIds[0] as string]
+      const [requestId, signatureId, approvalId, versionId] = Array.from({ length: 4 }, () => Bun.randomUUIDv7()) as [string, string, string, string]
+      const at = new Date(ctx.world.clock.now)
+      const printed = `Signed by A ${signatureId.slice(-8)}`
+      await admin`insert into spec_document_versions (id, org_id, project_id, document_id, kind, revision, markdown, markdown_sha256)
+        select ${versionId}, org_id, project_id, id, 'approval', revision, markdown, markdown_sha256 from spec_documents where id = ${documentId}`
+      await admin`insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, signed_name, created_at)
+        select ${approvalId}, ${orgId}, ${p.projectId}, ${p.specId}, 'requirements', ${owner}, 'person', id, revision, ${printed}, ${at} from spec_document_versions where id = ${versionId}`
+      await admin`insert into approval_signatures (id, org_id, project_id, spec_id, phase, approval_id, user_id, printed_name, meaning, signed_at, signed_local, time_zone, method, proved_at, session_id, document_id, version_id, revision, text_sha256, contracts, seal, seal_key)
+        select ${signatureId}, ${orgId}, ${p.projectId}, ${p.specId}, 'requirements', ${approvalId}, ${owner}, ${printed}, 'Approver of A', ${at}, '2026-12-23T10:00:00+01:00', 'Europe/Berlin', 'account', ${at}, ${Bun.randomUUIDv7()}, ${documentId}, id, revision, markdown_sha256, '[]'::jsonb, ${Buffer.alloc(32)}, ${'0'.repeat(16)}
+        from spec_document_versions where id = ${versionId}`
+      await admin`insert into approval_signing_requests (id, org_id, project_id, spec_id, phase, user_id, as_guest, meaning, input, time_zone, return_to, created_at, expires_at)
+        values (${requestId}, ${orgId}, ${p.projectId}, ${p.specId}, 'requirements', ${owner}, false, 'Approver of A', ${{ revision: 1 }}::jsonb, 'Europe/Berlin', '/', ${at}, ${new Date(at.getTime() + 900_000)})`
+      const input = make({ specId: p.specId, documentId, requestId, signatureId }, ctx)
+      return { input, ids: [...p.ids, requestId, signatureId, approvalId, versionId, printed], mixed: underB(ctx, input) }
+    },
+  }
+}
+const SIGNING_BY_B = { revision: 1, meaning: 'Approver of A', timeZone: 'Europe/Berlin', returnTo: '/' }
 
 function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -3212,6 +3257,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.describePictures.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.describePictures.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.refuseSecretFiles.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.keepRecordings.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.keepRecordings.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.refuseSecretFiles.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.personalData.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.personalData.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { policy: Object.fromEntries(PERSONAL_DATA_KINDS.map((kind) => [kind, 'allow'])) } }, ids: [] }) },
@@ -4259,6 +4306,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'guest.documents.approve': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { revision: 1 } })),
   'guest.documents.withdrawApproval': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
   'guest.documents.sendBack': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { reason: 'Sent back by B' } })),
+  // SGN-11: B's owner starts no signature of A's spec, reads, signs and cancels nobody's, and sees none of A's
+  'specs.signing.start': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), specId: s.specId, phase: 'requirements' }, body: SIGNING_BY_B })),
+  'guest.documents.startSigning': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: SIGNING_BY_B })),
+  'specs.signing.get': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), signingId: s.requestId } })),
+  'specs.signing.sign': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), signingId: s.requestId } })),
+  'specs.signing.cancel': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), signingId: s.requestId } })),
+  'specs.signatures.list': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
+  'specs.signatures.check': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, signatureId: s.signatureId } })),
   // RPO-8: another organisation's new code answers not_found, on every route
   'specs.newCode.list': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.newCode.leaveOut': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId }, body: { reason: 'Left out by B' } })),
@@ -4564,6 +4619,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.pictures.confirm': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, key: 'a'.repeat(32) }, body: { text: 'Written by B' } })),
   'specs.knowledge.pictures.forget': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, key: 'a'.repeat(32) } })),
   // DRD-5: the scanned pages of A's file, and a correction of one
+  // DRD-14: B's file is no transcript; A's rows are looked for in every answer
+  'specs.knowledge.speakers.list': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.speakers.name': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { version: 1, names: [{ label: 'Speaker 1', name: 'Written by B' }] } })),
+  'specs.knowledge.recording.download': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.recording.delete': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.pages.list': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.pages.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, page: '1' } })),
   'specs.knowledge.pages.correct': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, page: '1' }, body: { version: 1, revision: 0, text: 'Written by B' } })),
@@ -4699,6 +4759,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.codeImports.file': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, query: { path: 'README.md' } })),
   'specs.codeImports.comparison': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
   'specs.codeImports.compare': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.changes': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, query: { from: '1', to: '1' } })),
+  // it names the organisation only: under B it is B's own list, which is empty
+  'specs.codeUploads.list': codeUploadFixture((_i, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'specs.codeUploads.create': codeUploadFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: { ...A_VERSION_OF_CODE, name: 'By B' } })),
+  'specs.codeUploads.addVersion': codeUploadFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, body: A_VERSION_OF_CODE })),
+  'specs.codeUploads.part': codeUploadFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId, number: '1', part: '1' }, query: { sha256: '0'.repeat(64) } })),
+  'specs.codeUploads.complete': codeUploadFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId, number: '1' } })),
   'specs.codeImports.git.refs': { exempt: "a runner's import token names its workspace and organisation; another workspace's import is 404 (code-imports.integration.ts)" },
   'specs.codeImports.git.fetch': { exempt: "a runner's import token names its workspace and organisation; another workspace's import is 404 (code-imports.integration.ts)" },
   'specs.wordTemplate.get': wordTemplateFixture(),
@@ -4764,6 +4831,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.testRuns.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, query: { q: 'secret', groupBy: 'tester' } })),
   'specs.testRuns.assign': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { ids: [r.executionId], testerId: null } })),
   'specs.testRuns.export': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  // RUL-8: the file of results is text/csv, which the caller here does not send; the 404 comes before the file is read
+  'specs.testRuns.importResults': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testRuns.exportCases': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
+  'specs.testAccounts.environments': testAccountsFixture((projectId, ctx) => ({ params: { orgId: A(ctx), projectId } })),
   // TST-4: Run with agent (org A's run seen from org B is a 404 before any check of the body or the allow-list)
   'specs.testRuns.agentRunGet': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId } })),
   'specs.testRuns.agentRun': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), runId: r.runId }, body: { environmentUrl: 'https://app.example.test/' } })),

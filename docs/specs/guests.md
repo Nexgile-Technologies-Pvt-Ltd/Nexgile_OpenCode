@@ -102,6 +102,8 @@ back: in the approvals of a spec, in a release and its comparison, and in the te
 counts, when the guest's access ends, when they become a member and when they delete their account. Taking somebody's
 access away never takes back what they agreed to; to ask again, reopen the phase.
 
+Where the spec asks for [signatures](signatures.md), a guest signs like everybody else: they choose a meaning, sign in again and sign.
+
 A guest cannot be asked for reasons for a contract's breaking changes; a member has to write them first.
 
 ## Ending an access

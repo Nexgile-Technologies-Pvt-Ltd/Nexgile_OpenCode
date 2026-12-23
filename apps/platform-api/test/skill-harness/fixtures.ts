@@ -272,6 +272,8 @@ export interface SkillFixture {
    * serves its folder of `infra/dev/fixtures/` (a `.fixture` suffix dropped); empty without a repository.
    */
   repositoryFiles: string[]
+  /** RUL-8: where the code that says each rule of a feature stands, by the rule's id; none in a fixture as loaded. */
+  ruleCode?: Record<string, Array<{ repository: string; path: string; from: number; to: number }>>
   /** The repository's id (`repositories.id`, as a push's run names it), else null. */
   repositoryId: string | null
   projectId: string

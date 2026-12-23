@@ -66,7 +66,7 @@ const NOT_COUNTED: Record<ReleaseCoverageError, string> = {
 }
 
 /** The words for a repository's Git host. */
-export const hostWords = (provider: SpecsRepositoryProvider | undefined): string => (provider === 'import' ? 'The imported database' : provider === 'generic' ? 'The Git host' : HOST_NAMES[provider ?? 'github'])
+export const hostWords = (provider: SpecsRepositoryProvider | undefined): string => (provider === 'import' ? 'The imported repository' : provider === 'generic' ? 'The Git host' : HOST_NAMES[provider ?? 'github'])
 
 /** BRN-4: the repositories a tool did not read for the caller, by name. */
 export function notReadLine(notRead: ReadonlyArray<{ fullName: string }>): string {

@@ -4,18 +4,28 @@
  * host; `git push` is told why it cannot.
  *
  * A fetch gives everything that came after the newest version the runner says it has. The history of an import is one
- * line, so what version 3 lacks of version 5 is what came with 4 and 5 (`code_import_objects.version`).
+ * line, so what version 3 lacks of version 5 is what came with 4 and 5 (`code_import_objects.version`). The files of an
+ * archive (RPO-17) are kept as they stand in a pack, so their segments are passed on as they are.
+ *
+ * Each version of a folder of code has a tag (`upload-3`), so a release can name it (RPO-10).
  */
 import { gunzipSync } from 'node:zlib'
 import type { Db, OrgTx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
+import { CODE_IMPORT_FOLDERS, codeVersionTag, type CodeImportKind } from '@nexgile/platform-client'
+import type { SegmentReader } from './blobs.ts'
 import { packEntryHead, packHead, type GitObjectType } from './git-objects.ts'
-import { IMPORT_BRANCH, IMPORT_FOLDER } from './store.ts'
+import { IMPORT_BRANCH } from './store.ts'
+import { inWorkspace } from './workspaces.ts'
 
 const ZERO = '0'.repeat(40)
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
-export const PUSH_REFUSED = 'This repository is a read-only copy of a database export: nothing can be pushed to it. Change the scripts in the repository of the project, or import a newer export.'
+/** What Git prints when something is pushed to an import. */
+export const PUSH_REFUSED: Readonly<Record<CodeImportKind, string>> = {
+  database: 'This repository is a read-only copy of a database export: nothing can be pushed to it. Change the scripts in the repository of the project, or import a newer export.',
+  archive: 'This repository is a read-only copy of code that was uploaded: nothing can be pushed to it. Change the code where it is kept, then upload it again as the next version.',
+}
 
 /** A line of the protocol: four hex digits of its length, itself counted, and its text. */
 export function pktLine(text: string | Uint8Array): Uint8Array {
@@ -49,35 +59,38 @@ export function pktLines(bytes: Uint8Array): Array<string | null> {
 
 const joined = (parts: Uint8Array[]): Uint8Array => new Uint8Array(Buffer.concat(parts))
 
-/** `GET …/info/refs`: the branch and what this side can do. */
-export function advertisement(service: 'git-upload-pack' | 'git-receive-pack', head: string | null): Uint8Array {
+/** `GET …/info/refs`: the branch, the tags, and what this side can do. */
+export function advertisement(service: 'git-upload-pack' | 'git-receive-pack', kept: Pick<KeptImport, 'kind' | 'versions'>): Uint8Array {
   const intro = [pktLine(`# service=${service}\n`), FLUSH]
-  if (service === 'git-receive-pack') return joined([...intro, pktLine(`ERR ${PUSH_REFUSED}`), FLUSH])
+  if (service === 'git-receive-pack') return joined([...intro, pktLine(`ERR ${PUSH_REFUSED[kept.kind]}`), FLUSH])
+  const head = kept.versions[0]?.commitSha
   const can = `side-band-64k ofs-delta no-progress symref=HEAD:refs/heads/${IMPORT_BRANCH} object-format=sha1 agent=nexgile`
   if (!head) return joined([...intro, pktLine(`${ZERO} capabilities^{}\0${can}\n`), FLUSH])
-  return joined([...intro, pktLine(`${head} HEAD\0${can}\n`), pktLine(`${head} refs/heads/${IMPORT_BRANCH}\n`), FLUSH])
+  const tags = kept.kind === 'archive' ? kept.versions.map((v) => ({ name: codeVersionTag(v.number), sha: v.commitSha })).sort((a, b) => (a.name < b.name ? -1 : 1)) : []
+  return joined([...intro, pktLine(`${head} HEAD\0${can}\n`), pktLine(`${head} refs/heads/${IMPORT_BRANCH}\n`), ...tags.map((t) => pktLine(`${t.sha} refs/tags/${t.name}\n`)), FLUSH])
 }
 
 export interface KeptImport {
   orgId: string
   importId: string
+  kind: CodeImportKind
   /** Newest first. */
   versions: Array<{ number: number; commitSha: string }>
 }
 
 /** The import of this name in the runner's workspace, or null. */
-export async function importForWorkspace(tx: OrgTx, workspaceId: string, repository: string): Promise<KeptImport | null> {
-  const fullName = `${IMPORT_FOLDER}/${repository.replace(/\.git$/, '')}`
-  const [row] = await tx.named('specs.code_imports.for_workspace')<{ id: string }>`
-    select i.id from repositories r
+export async function importForWorkspace(tx: OrgTx, workspaceId: string, folder: (typeof CODE_IMPORT_FOLDERS)[CodeImportKind], repository: string): Promise<KeptImport | null> {
+  const fullName = `${folder}/${repository.replace(/\.git$/, '')}`
+  const [row] = await tx.named('specs.code_imports.for_workspace')<{ id: string; kind: CodeImportKind }>`
+    select i.id, i.kind from repositories r
     join code_imports i on i.org_id = r.org_id and i.repository_id = r.id
     join workspace_repositories wr on wr.org_id = r.org_id and wr.repository_id = r.id and wr.workspace_id = ${workspaceId}
     join workspaces w on w.id = wr.workspace_id and w.state not in ('deleting', 'deleted')
-    where r.org_id = ${tx.orgId} and r.provider = 'import' and r.full_name = ${fullName} and r.removed_at is null`
+    where r.org_id = ${tx.orgId} and r.provider = 'import' and r.full_name = ${fullName} and r.removed_at is null and ${inWorkspace(tx)}`
   if (!row) return null
   const versions = await tx.named('specs.code_imports.fetched_versions')<{ number: number; commitSha: string }>`
     select number, commit_sha as "commitSha" from code_import_versions where org_id = ${tx.orgId} and import_id = ${row.id} and state = 'ready' order by number desc`
-  return { orgId: tx.orgId, importId: row.id, versions: [...versions] }
+  return { orgId: tx.orgId, importId: row.id, kind: row.kind, versions: [...versions] }
 }
 
 export interface FetchRequest {
@@ -129,7 +142,7 @@ const PAGE = 500
 const BAND = 65_515
 
 /** `POST …/git-upload-pack`: which version both have, and the pack of what came after it. */
-export function fetchAnswer(db: Db, kept: KeptImport, request: FetchRequest): ReadableStream<Uint8Array> {
+export function fetchAnswer(db: Db, objects: SegmentReader, kept: KeptImport, request: FetchRequest): ReadableStream<Uint8Array> {
   const newest = kept.versions[0]
   const text = (parts: Uint8Array[]) => new Response(joined(parts) as Uint8Array<ArrayBuffer>).body!
   const byCommit = new Map(kept.versions.map((v) => [v.commitSha, v.number]))
@@ -171,7 +184,7 @@ export function fetchAnswer(db: Db, kept: KeptImport, request: FetchRequest): Re
     for (;;) {
       const rows = await read('specs.code_imports.pack', (tx) => tx.named('specs.code_imports.pack')<{ sha: string; type: GitObjectType; size: number; data: Uint8Array }>`
         select sha, type, size_bytes as size, data from code_import_objects
-        where org_id = ${kept.orgId} and import_id = ${kept.importId} and version > ${has} and version <= ${wanted} and sha > ${after} order by sha limit ${PAGE}`)
+        where org_id = ${kept.orgId} and import_id = ${kept.importId} and version > ${has} and version <= ${wanted} and data is not null and sha > ${after} order by sha limit ${PAGE}`)
       for (const o of rows) {
         for (const piece of [packEntryHead(o.type, o.size), new Uint8Array(o.data)]) {
           sum.update(piece)
@@ -181,6 +194,16 @@ export function fetchAnswer(db: Db, kept: KeptImport, request: FetchRequest): Re
       }
       if (rows.length < PAGE) break
       after = rows[rows.length - 1]!.sha
+    }
+    const segments = await read('specs.code_imports.pack_segments', (tx) => tx.named('specs.code_imports.pack_segments')<{ objectId: string; objects: number }>`
+      select object_id as "objectId", objects from code_import_segments
+      where org_id = ${kept.orgId} and import_id = ${kept.importId} and version > ${has} and version <= ${wanted} order by version, id`)
+    for (const s of segments) {
+      for await (const piece of await objects.read(kept.orgId, s.objectId)) {
+        sum.update(piece)
+        yield* give(piece)
+      }
+      given += s.objects
     }
     // deleted while it was sent: half a pack must not look like a whole one
     if (given !== count) throw new Error('the import changed while it was read')

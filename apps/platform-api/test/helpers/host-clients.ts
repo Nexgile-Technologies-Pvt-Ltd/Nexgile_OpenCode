@@ -1,6 +1,6 @@
 /**
  * The Git hosts as SPC-13's `GitHostClient`, each over its fake with a real repository, for tests that run the same cases on
- * all of them (RPO-3.2): GitHub (OPS-01's fake), GitLab (PLT-06's), Azure DevOps (RPO-3.1's) and Bitbucket (RPO-4's). `git` is
+ * all of them (RPO-3.2): GitHub (OPS-01's fake), GitLab (PLT-06's), Azure DevOps (RPO-3.1's) and both of Bitbucket (RPO-4's). `git` is
  * the repository itself, so a case writes and looks the same way whatever the host.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -15,10 +15,12 @@ import { GitHubClient } from '../../src/modules/git/github/client.ts'
 import { AzureDevOpsHostClient } from '../../src/specs/repo-sync/azure-host-client.ts'
 import { BitbucketCloudHostClient } from '../../src/specs/repo-sync/bitbucket-cloud-client.ts'
 import type { BitbucketClientOptions } from '../../src/specs/repo-sync/bitbucket-host-client.ts'
+import { BitbucketServerHostClient } from '../../src/specs/repo-sync/bitbucket-server-client.ts'
 import { GitHubHostClient, type GitHostClient, type RepoRef } from '../../src/specs/repo-sync/git-host.ts'
 import { GitLabHostClient } from '../../src/specs/repo-sync/gitlab-host-client.ts'
 import { createFakeAzureDevOps, DEVOPS_HOST, ENTITLEMENTS_HOST, LOGIN_HOST, type FakeAzureDevOps, type FakeAzureOrganisation, type FakeAzureRepository } from '../fakes/fake-azure-devops.ts'
 import { API_HOST, createFakeBitbucketCloud, WEB_HOST, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeBitbucketToken } from '../fakes/fake-bitbucket-cloud.ts'
+import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerRepository, type FakeServerToken } from '../fakes/fake-bitbucket-server.ts'
 import { createFakeGitLab } from '../fakes/fake-gitlab.ts'
 import { createFakeNetwork, type FakeNetwork } from '../fakes/fake-network.ts'
 import { FakeGitRepository } from '../fakes/git-repository.ts'
@@ -208,6 +210,63 @@ export async function bitbucketUnderTest(options: { now?: () => number } = {}): 
       const part = server.seen.slice(read)
       read = server.seen.length
       return part.map((r) => `${r.method} ${r.host === WEB_HOST ? r.path.split('/').at(-1) : r.path}`)
+    },
+    slept,
+  }
+}
+
+export interface BitbucketServerUnderTest extends HostUnderTest {
+  host: BitbucketServerHostClient
+  fake: FakeBitbucketServer
+  repository: FakeServerRepository
+  server: SourceServer
+  net: FakeNetwork
+  /** Another client for the repository: with a token of another kind or permission, or with less patience. */
+  client(options?: BitbucketClientOptions & { token?: string; kind?: FakeServerToken['kind']; permission?: FakeServerToken['permission']; patience?: BitbucketApiOptions['patience'] }): BitbucketServerHostClient
+  /** The requests since the last call, `GET /…` below the REST API with the query, and those of Git by their last part. */
+  asked(): string[]
+  readonly slept: number[]
+}
+
+/** A server below a path of its host, with a person's own project beside the others. */
+export async function bitbucketServerUnderTest(options: { now?: () => number } = {}): Promise<BitbucketServerUnderTest> {
+  const now = options.now ?? Date.now
+  const fake = createFakeBitbucketServer({ basePath: '/git', now })
+  const server = await serveSources([fake], { now })
+  const net = createFakeNetwork()
+  const { host } = new URL(fake.baseUrl)
+  net.route(host, { addresses: PUBLIC, port: server.port })
+  const repository = fake.repository('SHOP/order-service')
+  repository.write('main', { 'README.md': '# A fake repository\n' })
+  const slept: number[] = []
+  const shared = { ...createBitbucketShared(), sleep: async (ms: number) => void slept.push(ms) }
+  const client = ({ token, kind = 'repository', permission = 'write', patience, ...o }: Parameters<BitbucketServerUnderTest['client']>[0] = {}) => {
+    const value = token ?? `made-up-${randomBytes(18).toString('base64url')}`
+    if (token === undefined) fake.token(value, { kind, target: kind === 'repository' ? repository.fullName : 'SHOP', permission })
+    const api = new BitbucketApi({ product: 'data_center', baseUrl: fake.baseUrl, token: value, shared, rules: { resolve: net.resolve, fetch: net.fetch }, now, ...(patience ? { patience } : {}) })
+    return new BitbucketServerHostClient(async () => ({ api, address: repository.fullName, cloneUrl: `${fake.baseUrl}/scm/shop/order-service.git`, webUrl: `${fake.baseUrl}/projects/SHOP/repos/order-service` }), o)
+  }
+  let read = 0
+  return {
+    name: 'Bitbucket Data Center',
+    host: client(),
+    ref: { orgId: 'org', repositoryId: 'repository', owner: 'SHOP', name: 'order-service' },
+    git: repository.git,
+    async pullRequest(number) {
+      const pr = repository.pullRequests.find((p) => p.id === number)!
+      return { title: pr.title, body: pr.description, head: pr.source, base: pr.target }
+    },
+    pullRequestUrl: /^https:\/\/bitbucket\.contoso\.test\/git\/projects\/SHOP\/repos\/order-service\/pull-requests\/\d+$/,
+    stop: () => server.stop(),
+    fake,
+    repository,
+    server,
+    net,
+    client,
+    asked() {
+      const part = server.seen.slice(read)
+      read = server.seen.length
+      return part.map((r) => `${r.method} ${r.path.includes('/scm/') ? r.path.split('/').at(-1) : r.path.replace('/git/rest', '')}`)
     },
     slept,
   }

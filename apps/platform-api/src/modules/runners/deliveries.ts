@@ -26,6 +26,7 @@
  * A value handed out here never reaches a log line, an audit row, a job payload or an error message.
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import { CODE_IMPORT_FOLDERS, CODE_IMPORT_KINDS, type CodeImportKind } from '@nexgile/platform-client'
 import type { GitCredential, GitCredentialsRequest, GitCredentialsResponse, GitCredentialUnavailable, ProtectorKeyResponse, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
@@ -36,6 +37,7 @@ import { githubUnavailable } from '../git/handlers.ts'
 import type { GitServices } from '../git/index.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { IMPORT_TOKEN_USER, importsBaseUrl, signImportToken } from '../../specs/code-imports/token.ts'
+import { inWorkspace } from '../../specs/code-imports/workspaces.ts'
 import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
 import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
@@ -57,8 +59,8 @@ export interface RunnerDeliveriesOptions {
   /** PLT-06's GitLab and generic connections; null: none (their repositories get no entry). */
   gitTokens?: () => GitTokenDeps | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
-  /** DBR-1.2: whether runners may read the organisation's imported databases (`specs.code_imports`; default yes). */
-  importsEnabled?: (orgId: string) => boolean
+  /** DBR-1.2, RPO-17: whether runners may read the organisation's imports of this kind (`specs.code_imports`, `specs.code_uploads`; default yes). */
+  importsEnabled?: (orgId: string, kind: CodeImportKind) => boolean
   provider: () => RunnerProvider | null
   now: () => number
 }
@@ -87,7 +89,8 @@ async function workspaceRepositories(tx: OrgTx, workspaceId: string): Promise<Wo
   const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null; provider: string; clone_url: string; reading: boolean }>`
     select r.id, r.full_name, r.installation_id, r.provider, r.clone_url, wr.reading
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
+    join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and ${inWorkspace(tx)}
     order by wr.position, r.id`
   return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id, provider: r.provider, cloneUrl: r.clone_url, reading: r.reading }))
 }
@@ -137,14 +140,18 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     }
     const credentials: GitCredential[] = []
     const unavailable: GitCredentialUnavailable[] = []
-    // DBR-1.2: the imported databases of the workspace, read from this service with a token of its own (git-http.ts)
+    // DBR-1.2, RPO-17: the imports of the workspace, read from this service with a token of its own (git-http.ts)
     if (imports.length > 0) {
-      const names = imports.map((r) => r.fullName).sort()
       const baseUrl = reachable(importsBaseUrl(o.config))
       const host = gitHostOf(baseUrl)
-      if (o.importsEnabled && !o.importsEnabled(p.orgId)) {
-        unavailable.push({ provider: 'generic', host, repositories: names, reason: 'credential_invalid', message: 'Imported databases are turned off for now.' })
-      } else {
+      const names: string[] = []
+      for (const kind of CODE_IMPORT_KINDS) {
+        const mine = imports.map((r) => r.fullName).filter((name) => name.startsWith(`${CODE_IMPORT_FOLDERS[kind]}/`)).sort()
+        if (mine.length === 0) continue
+        if (o.importsEnabled?.(p.orgId, kind) ?? true) names.push(...mine)
+        else unavailable.push({ provider: 'generic', host, repositories: mine, reason: 'credential_invalid', message: `${kind === 'database' ? 'Imported databases are' : 'Uploaded code is'} turned off for now.` })
+      }
+      if (names.length > 0) {
         const { token, expiresAt } = await signImportToken(o.keys, o.config.publicUrl, { orgId: p.orgId, workspaceId: p.workspaceId }, o.now())
         credentials.push({ provider: 'generic', host, username: IMPORT_TOKEN_USER, token, expiresAt, repositories: names, baseUrl, scopes: [] })
       }

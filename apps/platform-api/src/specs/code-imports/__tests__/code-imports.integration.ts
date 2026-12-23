@@ -26,7 +26,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { CODE_IMPORT_LIMITS, CodeComparison, CodeImportDetail, CodeImportFile, CodeImportList, CodeImportUpload, CodeImportVersionDetail } from '@nexgile/platform-client'
 import { signAppJwt } from '../../../../../../infra/dev/fake-github/keys.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
-import { importExport, ONE_PROCEDURE } from '../../../../test/helpers/code-imports.ts'
+import { importExport, ONE_PROCEDURE, runnersGit as git, workspaceWith } from '../../../../test/helpers/code-imports.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -542,24 +542,10 @@ describe('20,000 objects', () => {
 
 // ── a runner's Git ──────────────────────────────────────────────────────────
 
-async function aWorkspace(repositoryIds: string[], orgId = A, owner = P.owner): Promise<string> {
-  const id = Bun.randomUUIDv7()
-  const now = new Date()
-  await w.t.admin`
-    insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
-    values (${id}, ${orgId}, 'agent', ${owner.userId}, 'interactive', 'running', 'running', ${now}, 'fake', ${now})`
-  for (const [position, repositoryId] of repositoryIds.entries()) await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${id}, ${orgId}, ${repositoryId}, ${position})`
-  return id
-}
+/** The one of a project's agents: no other has a database (`workspaces.ts`). */
+const aWorkspace = (repositoryIds: string[], orgId = A, owner = P.owner) => workspaceWith(w, repositoryIds, orgId, owner.userId, Bun.randomUUIDv7())
 const repositoryOf = async (importId: string) => ((await w.t.admin`select repository_id as id from code_imports where id = ${importId}`) as Array<{ id: string }>)[0]!.id
 
-async function git(args: string[], o: { cwd?: string; token?: string } = {}): Promise<{ code: number; out: string; err: string }> {
-  const auth = o.token ? ['-c', `http.extraHeader=Authorization: Basic ${Buffer.from(`x:${o.token}`).toString('base64')}`] : []
-  const p = Bun.spawn(['git', '-c', 'credential.helper=', '-c', 'protocol.version=0', ...auth, ...args], { cwd: o.cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', NO_PROXY: '*', HTTPS_PROXY: '', HTTP_PROXY: '', https_proxy: '', http_proxy: '' }, stdout: 'pipe', stderr: 'pipe' })
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
-  // `--filter`, which a runner always asks for, is a wish this server does not know
-  return { code, out: out.trim(), err: err.replaceAll('warning: filtering not recognized by server, ignoring\n', '') }
-}
 const tokenFor = async (workspaceId: string, orgId = A, now = w.clock.now) => (await signImportToken(w.deps.keys, w.deps.config.publicUrl, { orgId, workspaceId }, now)).token
 const folder = () => {
   const dir = mkdtempSync(join(tmpdir(), 'nexgile-import-'))
@@ -602,7 +588,7 @@ describe("a runner's Git", () => {
 
     const push = await git(['push', 'origin', 'HEAD:main'], { cwd: copy, token })
     expect(push.code).not.toBe(0)
-    expect(push.err).toContain(PUSH_REFUSED)
+    expect(push.err).toContain(PUSH_REFUSED.database)
 
     // protocol 2 asks first whether the server knows it
     const v2 = await git(['-c', 'protocol.version=2', 'clone', '--quiet', '--', remote, 'copy2'], { cwd: dir, token })

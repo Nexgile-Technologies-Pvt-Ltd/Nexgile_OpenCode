@@ -11,12 +11,14 @@ import type { GitHubRepoInput } from '../github/store.ts'
 import { ConnectionInputError, HostUnavailableError, hostProblem, type FetchRules } from '../gitlab.ts'
 import { BITBUCKET_API_HOST, BitbucketApi, BitbucketBusyError, BitbucketRefusedError, type BitbucketPatience, type BitbucketShared } from './api.ts'
 import { BitbucketPlaceError, inspectCloud, type BitbucketPlaceInfo, type BitbucketRepository } from './cloud.ts'
-import type { UrlProblem } from '../url-normalise.ts'
-import { BITBUCKET_CLOUD_HOST, bitbucketPlaceOf, productOf, type BitbucketPlace } from './place.ts'
+import { BITBUCKET_CLOUD_HOST, productOf, type BitbucketPlace } from './place.ts'
+import { BRANCHES_ASKED, inspectServer } from './server.ts'
 
 export const BITBUCKET_FLAG = 'cloud.bitbucket'
 /** The hosts of Bitbucket Cloud, for which a fake answers in development (`BITBUCKET_FAKE_URL`). */
 export const BITBUCKET_CLOUD_HOSTS = [BITBUCKET_CLOUD_HOST, BITBUCKET_API_HOST] as const
+/** The Data Center server that the same fake answers for: a name that no network knows. */
+export const BITBUCKET_DEVELOPMENT_SERVER = 'bitbucket.contoso.test'
 
 export interface BitbucketDeps {
   /** What the connections of this process share. */
@@ -34,14 +36,24 @@ export function requireBitbucket(deps: BitbucketDeps, orgId: string): void {
 export const bitbucketApi = (deps: BitbucketDeps, rules: FetchRules, at: { baseUrl: string; host: string }, token: string, patience?: BitbucketPatience): BitbucketApi =>
   new BitbucketApi({ product: productOf(at.host), baseUrl: at.baseUrl, token, shared: deps.bitbucket, rules, now: deps.now, ...(patience ? { patience } : {}) })
 
-/** The place that a person named, or what is wrong with the address. */
-export function placeGiven(text: string): BitbucketPlace | UrlProblem {
-  const place = bitbucketPlaceOf(text)
-  return 'product' in place && place.product !== 'cloud' ? { problem: 'is not at bitbucket.org: a server of your own cannot be connected yet' } : place
+/** What the last check of a connection found, which the next one starts from. */
+export interface BitbucketKnown {
+  /** Of a connection of one repository: its id, by which it is found under another name too. */
+  repositoryId: string | null
+  /** The default branches of its repositories, by their ids. */
+  branches: ReadonlyMap<string, string>
 }
+export const NOTHING_KNOWN: BitbucketKnown = { repositoryId: null, branches: new Map() }
 
-/** The whole check of a token against its place, and the repositories there. `repositoryId`: of a connection of one repository, once it is known. */
-export const inspectPlace = (api: BitbucketApi, place: BitbucketPlace, repositoryId: string | null = null): Promise<BitbucketPlaceInfo> => inspectCloud(api, place, { repositoryId })
+/** Data Center: how often a sync comes, which reads other default branches than the one before it. */
+const TURN_MS = 6 * 3_600_000
+
+/**
+ * The whole check of a token against its place, and the repositories there. `ask`: who waits for the default branches, which
+ * a server has one by one; null when the caller does not keep them. Whose token it is is told to all but the sync.
+ */
+export const inspectPlace = (api: BitbucketApi, place: BitbucketPlace, { repositoryId, branches }: BitbucketKnown, now: number, ask: keyof typeof BRANCHES_ASKED | null): Promise<BitbucketPlaceInfo> =>
+  place.product === 'cloud' ? inspectCloud(api, place, { repositoryId }) : inspectServer(api, place, { repositoryId, branches: ask && branches, account: ask !== 'job', ...(ask ? { asked: BRANCHES_ASKED[ask], turn: Math.floor(now / TURN_MS) } : {}) })
 
 export const bitbucketRepo = (repo: BitbucketRepository, installationId: string): GitHubRepoInput => ({
   externalId: `${repo.id}@${installationId}`,

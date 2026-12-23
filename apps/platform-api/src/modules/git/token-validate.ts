@@ -25,9 +25,10 @@ import { PATIENCE_JOB_MS } from './azure-devops/api.ts'
 import { azureApi, azureProblem } from './azure-devops/connection.ts'
 import { checkCredential, credentialOfStored } from './azure-devops/entra.ts'
 import { inspectOrganisation } from './azure-devops/organisation.ts'
+import { gitUsernameOf } from './bitbucket/api.ts'
 import { bitbucketApi, bitbucketProblem, inspectPlace } from './bitbucket/connection.ts'
 import { placeOfConnection } from './bitbucket/place.ts'
-import { isTokenProvider, isTurnedOff, onlyRepositoryId, probeAll, rulesOf, TOKEN_PROVIDERS, type GitTokenDeps, type TokenProvider } from './connections.ts'
+import { isTokenProvider, isTurnedOff, knownAtBitbucket, probeAll, rulesOf, TOKEN_PROVIDERS, type GitTokenDeps, type TokenProvider } from './connections.ts'
 import { allAttachedInstallations, getInstallation } from './github/store.ts'
 import { ConnectionInputError, HostUnavailableError, validateGitLabToken } from './gitlab.ts'
 import { credentialOf, recordValidation, tokenOf, type CredentialState } from './token-store.ts'
@@ -68,7 +69,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
       const credential = await credentialOf(tx, installationId)
       if (!credential) return null
       const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
-      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), repositoryId: await onlyRepositoryId(tx, installation) }
+      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url), atBitbucket: await knownAtBitbucket(tx, installation) }
     },
     { name: 'git_tokens.validate_read' },
   )
@@ -78,7 +79,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
   const { credential } = read
   const now = new Date(deps.now())
 
-  let verdict: { state: CredentialState; result: ValidationResult; lastError: string | null; scopes?: string[]; canPush?: boolean; tokenExpiresAt?: Date | null; reason?: string }
+  let verdict: { state: CredentialState; result: ValidationResult; lastError: string | null; scopes?: string[]; canPush?: boolean; tokenExpiresAt?: Date | null; username?: string; reason?: string }
   if (credential.tokenExpiresAt && credential.tokenExpiresAt.getTime() <= now.getTime()) {
     verdict = { state: 'expired', result: 'expired', lastError: `the token expired on ${credential.tokenExpiresAt.toISOString()}`, reason: 'token_expired' }
   } else {
@@ -93,8 +94,8 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
         verdict = { state: 'valid', result: 'valid', lastError: null, canPush: info.canPush }
       } else if (provider === 'bitbucket') {
         const at = { baseUrl: credential.baseUrl, host: credential.host }
-        const info = await inspectPlace(bitbucketApi(deps, rulesOf(deps), at, read.token, 'job'), placeOfConnection({ ...at, ...read.installation }), read.repositoryId)
-        verdict = { state: 'valid', result: 'valid', lastError: null, scopes: info.scopes, canPush: info.canPush }
+        const info = await inspectPlace(bitbucketApi(deps, rulesOf(deps), at, read.token, 'job'), placeOfConnection({ ...at, ...read.installation }), read.atBitbucket, now.getTime(), null)
+        verdict = { state: 'valid', result: 'valid', lastError: null, scopes: info.scopes, canPush: info.canPush, username: gitUsernameOf(info.account) }
       } else {
         const probes = read.cloneUrls.length > 0 ? await probeAll(read.cloneUrls, { baseUrl: credential.baseUrl, host: credential.host }, { username: credential.username, token: read.token }, rulesOf(deps)) : []
         verdict = { state: 'valid', result: 'valid', lastError: null, ...(probes.length > 0 ? { canPush: probes.every((p) => p.probe.canPush) } : {}) }
@@ -133,6 +134,7 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
           ...(verdict.scopes ? { scopes: verdict.scopes } : {}),
           ...(verdict.canPush !== undefined ? { canPush: verdict.canPush } : {}),
           ...(verdict.tokenExpiresAt !== undefined ? { tokenExpiresAt: verdict.tokenExpiresAt } : {}),
+          ...(verdict.username !== undefined ? { username: verdict.username } : {}),
         })
       }
       // a host that does not say when the credential ends (Azure DevOps, Bitbucket): the day that was given, or the certificate's

@@ -149,9 +149,11 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       // TST-7: a change of a case that covers it already, and the bug the cases guard against
       const what = p.update
         ? t('specs.agent.chat.proposal.testCaseUpdate', { key: testCaseKey(p.update.number), title: p.update.title })
-        : p.specTitle
-          ? t('specs.agent.chat.proposal.testCases', { count: p.cases.length, spec: p.specTitle })
-          : t('specs.agent.chat.proposal.testCasesNoSpec', { count: p.cases.length })
+        : p.feature
+          ? t('specs.agent.chat.proposal.testCasesFeature', { count: p.cases.length, feature: p.feature.title })
+          : p.specTitle
+            ? t('specs.agent.chat.proposal.testCases', { count: p.cases.length, spec: p.specTitle })
+            : t('specs.agent.chat.proposal.testCasesNoSpec', { count: p.cases.length })
       return p.bug ? `${what} · ${t('specs.agent.chat.proposal.forBug', { bug: testBugKey(p.bug.number) })}` : what
     }
     case 'work_item_changes':

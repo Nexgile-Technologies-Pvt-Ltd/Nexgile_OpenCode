@@ -62,6 +62,8 @@ import {
   KNOWLEDGE_TEXT_PARTS,
   KNOWLEDGE_PICTURES_MAX,
   KNOWLEDGE_SEEN_MAX_IDS,
+  KNOWLEDGE_RECORDING_WAIT_DAYS,
+  KNOWLEDGE_RECORDINGS_WAITING_MAX,
   KNOWLEDGE_SOURCE_NAME_MAX_CHARS,
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
@@ -71,6 +73,8 @@ import {
   KNOWLEDGE_SOURCE_PROJECTS_MAX,
   KNOWLEDGE_PLACE_LIMITS,
   KNOWLEDGE_SOURCES_PER_PLACE,
+  KNOWLEDGE_SPEAKER_NAME_MAX_CHARS,
+  KNOWLEDGE_SPEAKERS_MAX,
   KNOWLEDGE_SYNC_ASK_MINUTES,
   KNOWLEDGE_SYNC_MINUTES,
   NEW_CODE_LIMITS,
@@ -80,6 +84,7 @@ import {
   CHANGE_REQUEST_LIMITS,
   OPEN_POINT_LIMITS,
   RULE_CHECK_LIMITS,
+  RULE_TEST_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
   SOURCE_QUESTION_LIMITS,
   SUGGESTION_LIMITS,
@@ -118,6 +123,8 @@ import {
   MEASUREMENT_LIMITS,
   SHARED_REQUIREMENT_LIMITS,
   PLATFORM_LIMITS,
+  SIGNATURE_LIMITS,
+  SIGNATURE_RULE_LIMITS,
   PLACE_LIMITS,
   TRANSITION_LIMITS,
   REPOSITORY_TEMPLATE_LIMITS,
@@ -158,6 +165,8 @@ import {
   URGENT_FIX_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
   CODE_IMPORT_LIMITS,
+  CODE_UPLOAD_LIMITS,
+  WORKSPACE_UPLOADS_MAX,
 } from '@nexgile/platform-client'
 import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { CODE_RELEASE_LIMITS } from '../../packages/protocol/src/code-releases.ts'
@@ -216,6 +225,7 @@ import { WAKE_DEFER_MS } from '../../apps/platform-api/src/modules/runners/recon
 import { PLACE_REQUESTS_PER_ORG_HOUR, PREVIEWS_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/choose.ts'
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
+import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
 import { NOTION_CALLS_AT_ONCE } from '../../apps/platform-api/src/knowledge/connectors/notion.ts'
 import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
 import { LIST_ROWS_MAX, OWN_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
@@ -234,6 +244,7 @@ import { PAGE_EDITS_TOLD } from '../../apps/platform-api/src/specs/publishing/ed
 import { PUBLISH_TARGET_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/publishing/routes.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
+import { ARCHIVE_TIMEOUT_MS } from '../../apps/platform-api/src/specs/code-imports/archives/thread.ts'
 import { COMPARED_FILE_BYTES } from '../../apps/platform-api/src/specs/code-imports/comparison.ts'
 import { READING_TIMEOUT_MS } from '../../apps/platform-api/src/specs/code-imports/thread.ts'
 import { CONTRACT_MAX_QUEUED, CONTRACT_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/contracts/runner.ts'
@@ -305,6 +316,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
   ['orgs.refuseSecretFiles.*', 'DRD-9'],
+  ['orgs.keepRecordings.*', 'DRD-14'],
   ['orgs.apiTokens.*', 'PLT-14'],
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
@@ -457,6 +469,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.feedbackLinks.*', 'SAG-05'],
   ['specs.themeProposals.*', 'SAG-05'],
   ['specs.codeImports.*', 'DBR-1.2'],
+  ['specs.codeUploads.*', 'RPO-17'],
   ['specs.themeCases.*', 'SCP-8'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
@@ -492,6 +505,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['guest.questionSets.*', 'SCP-6'],
   ['specs.shared.*', 'SGN-6'],
   ['specs.lostPrograms.*', 'DBR-10'],
+  ['specs.signing.*', 'SGN-11'],
+  ['specs.signatures.*', 'SGN-11'],
   ['specs.demandLists.*', 'SCP-1'],
   ['specs.demandSections.*', 'SCP-1'],
   ['specs.demands.*', 'SCP-1'],
@@ -525,10 +540,13 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.testCaseRules.*', 'DBR-7'],
   ['specs.testCases.executions', 'TST-3'],
   ['specs.testRuns.*', 'TST-3'],
+  ['specs.testRuns.exportCases', 'RUL-8'],
+  ['specs.testRuns.importResults', 'RUL-8'],
   ['specs.testRuns.agentRunGet', 'TST-4'],
   ['specs.testRuns.agentRun', 'TST-4'],
   ['specs.testRuns.agentRunStop', 'TST-4'],
   ['specs.testAccounts.*', 'TST-4'],
+  ['specs.testAccounts.environments', 'RUL-8'],
   ['specs.testExecutions.*', 'TST-3'],
   ['specs.testBugs.*', 'TST-5'],
   ['skills.library.*', 'SAG-03'],
@@ -1146,6 +1164,10 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Vendor upgrades', key: 'project', limit: num(PLATFORM_LIMITS.upgrades), window: '—', over: reached('platform_upgrades'), owner: 'IMP-9' },
       { what: "Files with the vendor's notes", key: 'upgrade', limit: num(PLATFORM_LIMITS.notes), window: '—', over: '400 `validation_failed`', owner: 'IMP-9' },
       { what: 'Cases, rules, features and components that a test plan lists', key: 'upgrade', limit: `${num(PLATFORM_LIMITS.planned)} each`, window: '—', over: 'the rest is counted', owner: 'IMP-9' },
+      { what: 'Meanings a signature can have, and characters of one', key: 'approval policy', limit: `${num(SIGNATURE_RULE_LIMITS.meanings)} and ${num(SIGNATURE_RULE_LIMITS.meaningChars)}`, window: '—', over: '400 `validation_failed`', owner: 'SGN-11' },
+      { what: 'From choosing the meaning of a signature until signing', key: 'signature', limit: `${num(SIGNATURE_LIMITS.requestMinutes)} minutes`, window: '—', over: '409 `conflict` (`details.reason`: `ended`)', owner: 'SGN-11' },
+      { what: 'From signing in again until signing', key: 'signature', limit: `${num(SIGNATURE_LIMITS.confirmMinutes)} minutes, and one signature`, window: '—', over: '409 `conflict` (`details.reason`: `sign_in`)', owner: 'SGN-11' },
+      { what: 'Signatures the page of a document lists', key: 'document', limit: num(SIGNATURE_LIMITS.listed), window: '—', over: 'the newest are there; the page says so', owner: 'SGN-11' },
       { what: 'Requirements a Scope board shows', key: 'spec or planned release', limit: num(SCOPE_LIMITS.requirements), window: '—', over: reached('requirements_per_scope'), owner: 'SCP-11' },
       { what: 'Requirements that one requirement needs', key: 'requirement', limit: num(SCOPE_LIMITS.needs), window: '—', over: reached('needs_per_requirement'), owner: 'SCP-11' },
       { what: 'Question sets', key: 'project', limit: num(QUESTION_SET_LIMITS.perProject), window: '—', over: reached('question_sets'), owner: 'SCP-6' },
@@ -1479,6 +1501,7 @@ function documentFileRows(): Limit[] {
 function knowledgeRows(c: PlatformConfig): Limit[] {
   const k = c.knowledge
   const failed = (reason: string) => `the file ends \`failed\` / ${code(reason)} (it stays downloadable)`
+  const unheard = (reason: string) => `the file ends \`failed\` / ${code(reason)}; nobody can open the recording`
   const reachedAt = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const row = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'SAG-02', variables: [variable] })
   return [
@@ -1493,6 +1516,14 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     row('Memory of one conversion', 'file', `${num(k.extractMaxRssMb)} MB`, 'KNOWLEDGE_EXTRACT_MAX_RSS_MB', '—', failed('too_large')),
     { ...row('Reading one page of a scan', 'page', `${num(k.ocrPageTimeoutMs / 1000)} s`, 'KNOWLEDGE_OCR_PAGE_TIMEOUT_MS', '—', 'the page is not read; the others are'), owner: 'DRD-5' },
     { ...row('Scanned pages that are read', 'file', num(k.ocrMaxPages), 'KNOWLEDGE_OCR_MAX_PAGES', '—', 'the pages after them are not read, and the file says so'), owner: 'DRD-5' },
+    { ...row('One recording of a meeting', 'file', bytes(k.recordingMaxBytes), 'KNOWLEDGE_RECORDING_MAX_BYTES', '—', '413 `payload_too_large`'), owner: 'DRD-14' },
+    { ...row('Length of one recording', 'file', `${num(k.recordingMaxMinutes)} minutes`, 'KNOWLEDGE_RECORDING_MAX_MINUTES', '—', unheard('too_long')), owner: 'DRD-14' },
+    { ...row('Writing five minutes of a recording down', 'file', `${num(k.speechStretchTimeoutMs / 60_000)} minutes`, 'KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS', '—', unheard('timeout')), owner: 'DRD-14' },
+    { ...row('Memory of the process that writes a recording down', 'file', `${num(k.speechMaxRssMb)} MB`, 'KNOWLEDGE_SPEECH_MAX_RSS_MB', '—', unheard('too_large')), owner: 'DRD-14' },
+    { what: 'Recordings that wait to be written down', key: 'organisation', limit: num(KNOWLEDGE_RECORDINGS_WAITING_MAX), window: 'at once', over: reachedAt('knowledge_recordings_waiting'), owner: 'DRD-14' },
+    { what: 'Recordings that are written down (`knowledge.transcribe`)', key: 'platform-api instance', limit: '1', window: 'at once', over: `the next one waits; after ${duration(TRANSCRIBE_RUN_MS / 1000)} a recording lets the others go first`, owner: 'DRD-14' },
+    { what: 'A recording that nobody wrote down, or that failed', key: 'file', limit: `${num(KNOWLEDGE_RECORDING_WAIT_DAYS)} days`, window: '—', over: 'it is deleted, and the file says so', owner: 'DRD-14' },
+    { what: 'Names of speakers given at once', key: 'request', limit: `${num(KNOWLEDGE_SPEAKERS_MAX)}, each ${num(KNOWLEDGE_SPEAKER_NAME_MAX_CHARS)} characters`, window: '—', over: '400 `validation_failed`', owner: 'DRD-14' },
     { what: 'Files whose scanned pages are read (`knowledge.recognise`)', key: 'platform-api instance', limit: '1', window: 'at once', over: `the next one waits; after ${duration(RECOGNISE_RUN_MS / 1000)} a file lets the others go first`, owner: 'DRD-5' },
     row('Conversions running', 'platform-api instance', num(k.ingestConcurrency), 'KNOWLEDGE_INGEST_CONCURRENCY', 'at once', 'the next waits for a place'),
     row('Memory of a process that computes vectors', 'process, two an instance', `${num(k.embedMaxRssMb)} MB`, 'KNOWLEDGE_EMBED_MAX_RSS_MB', '—', 'stopped and started again; the passage waits, a question is searched by words'),
@@ -1708,9 +1739,10 @@ function testCaseRows(): Limit[] {
   ]
 }
 
-/** DBR-1.2's imported databases: how many a project has, what one file may be, how long it is read, and what a comparison reads. */
+/** DBR-1.2's imported databases and RPO-17's uploaded code: how many a project has, what one file may be, how long it is read, and what a comparison reads. */
 function codeImportRows(): Limit[] {
   const c = CODE_IMPORT_LIMITS
+  const u = CODE_UPLOAD_LIMITS
   const failed = (reason: string) => `the version is marked \`failed\` (${code(reason)}); the version before stays`
   return [
     { what: 'Imported databases', key: 'spec project', limit: num(c.perProject), window: '—', over: '422 `limit_reached` (`details.limit`: `code_imports_per_project`)', owner: 'DBR-1.2' },
@@ -1719,7 +1751,15 @@ function codeImportRows(): Limit[] {
     { what: 'Reading an export', key: 'upload', limit: duration(READING_TIMEOUT_MS / 1000), window: '—', over: failed('too_slow'), owner: 'DBR-1.2' },
     { what: 'SQL files read of each other repository of the project for a comparison, and the size of one', key: 'comparison', limit: `${num(c.comparedFiles)}, ${bytes(COMPARED_FILE_BYTES)}`, window: '—', over: 'the rest are left out; the comparison says so', owner: 'DBR-1.2' },
     { what: 'Entries of each list of an import or a comparison (changed files, hidden places, routines)', key: 'answer', limit: num(c.listed), window: '—', over: 'the rest are counted', owner: 'DBR-1.2' },
-    { what: 'A file of an imported database shown in the web app', key: 'file', limit: bytes(c.shownBytes), window: '—', over: 'cut there; the page says so', owner: 'DBR-1.2' },
+    { what: 'A file of an imported database or of uploaded code shown in the web app', key: 'file', limit: bytes(c.shownBytes), window: '—', over: 'cut there; the page says so', owner: 'DBR-1.2, RPO-17' },
+    { what: 'Folders of code uploaded as an archive', key: 'spec project', limit: num(c.perProject), window: '—', over: '422 `limit_reached` (`details.limit`: `code_imports_per_project`)', owner: 'RPO-17' },
+    { what: 'Versions of uploaded code', key: 'upload', limit: num(c.versions), window: '—', over: '422 `limit_reached` (`details.limit`: `code_import_versions`)', owner: 'RPO-17' },
+    { what: 'One archive of code (zip, tar, tar.gz), and each part it is sent in', key: 'version', limit: `${bytes(u.fileBytes)}, ${bytes(u.partBytes)}`, window: '—', over: '400 `validation_failed` (the archive), 400 `bad_request` with `details.reason` `part_size` (a part that is not as long as it has to be)', owner: 'RPO-17' },
+    { what: 'Files and links in an archive of code, and their bytes unpacked', key: 'version', limit: `${num(u.files)}, ${bytes(u.unpackedBytes)}`, window: '—', over: `${failed('too_many_files')} or ${code('too_large')}`, owner: 'RPO-17' },
+    { what: 'One file in an archive of code', key: 'file', limit: bytes(u.oneFileBytes), window: '—', over: 'left out of the repository; the version says so', owner: 'RPO-17' },
+    { what: 'Times a file over 1 MiB in an archive of code is larger than it is packed', key: 'file', limit: num(u.growth), window: '—', over: failed('too_compressed'), owner: 'RPO-17' },
+    { what: 'Reading an archive of code', key: 'version', limit: duration(ARCHIVE_TIMEOUT_MS / 1000), window: '—', over: failed('too_slow'), owner: 'RPO-17' },
+    { what: 'Uploaded code offered for a new workspace', key: 'person', limit: num(WORKSPACE_UPLOADS_MAX), window: '—', over: 'the ones changed longest ago are left out', owner: 'RPO-17' },
   ]
 }
 
@@ -1796,6 +1836,9 @@ function testRunRows(): Limit[] {
       owner: 'TST-3',
     },
     { what: 'Test cases a run create or add names, executions an assignment names', key: 'request', limit: num(r.idsPerRequest), window: '—', over: '400 `validation_failed`', owner: 'TST-3' },
+    { what: 'The name of the other system that a run tests', key: 'test run', limit: `${num(RULE_TEST_LIMITS.systemNameChars)} characters`, window: '—', over: '422 `invalid_test_run` (`body.systemName`)', owner: 'RUL-8' },
+    { what: "A file of a script's results", key: 'request', limit: `${bytes(RULE_TEST_LIMITS.importBytes)}; ${num(RULE_TEST_LIMITS.importRows)} rows`, window: '—', over: '413 `payload_too_large`; 400 `validation_failed` (`details.reason`: `too_many_rows`); nothing is recorded', owner: 'RUL-8' },
+    { what: "Refused rows of a script's results that the answer names", key: 'request', limit: num(RULE_TEST_LIMITS.refusedListed), window: '—', over: 'the rest is counted only', owner: 'RUL-8' },
   ]
 }
 

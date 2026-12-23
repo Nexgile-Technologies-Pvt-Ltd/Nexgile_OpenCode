@@ -8,6 +8,8 @@
  *   its versions, co-editing rows and suggestions; its name is free again from then on.
  *   SCP-4: the versions a frozen release holds stay, with the files they show, in a kept document (releases/hold.ts),
  *   which goes with the first purge after no release holds it any more. An archived project takes its releases with it.
+ *   SGN-11: a spec with a signature, an API contract that was signed with one, and the project of either stay as they are,
+ *   deleted: what was signed is kept with its signature (signatures/keep.ts). Requests to sign go a day after they ended.
  *   OPS-07 owns the retention policy and may change the period (`SPECS_RETENTION_DAYS`).
  *
  * The purge finds due rows across organisations with the system role (`retention.sweep`, read only) and deletes
@@ -20,6 +22,7 @@ import { registerSpecsActivityJobs } from './activity.ts'
 import { forgetApis } from './api-callers/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
+import { forgetRequests, signedContract, signedProject, signedSpec } from './signatures/keep.ts'
 import { SPECS_RETENTION_DAYS } from './store.ts'
 
 export const SPECS_PURGE_JOB = 'specs.purge'
@@ -47,13 +50,13 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number }
     const due = await db.system(
       'retention.sweep',
       (tx) => tx.named('specs.purge.due')<{ org_id: string; kind: 'project' | 'spec' | 'document'; id: string }>`
-        (select org_id, 'project' as kind, id from spec_projects where archived_at <= ${cutoff} order by archived_at limit ${batch})
+        (select p.org_id, 'project' as kind, p.id from spec_projects p where p.archived_at <= ${cutoff} and not ${signedProject(tx)} order by p.archived_at limit ${batch})
         union all
         (select s.org_id, 'spec' as kind, s.id from specs s join spec_projects p on p.id = s.project_id
-         where s.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) order by s.deleted_at limit ${batch})
+         where s.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) and not ${signedSpec(tx)} order by s.deleted_at limit ${batch})
         union all
         (select d.org_id, 'document' as kind, d.id from spec_documents d join spec_projects p on p.id = d.project_id
-         where (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) and not ${stillKept(tx)} order by d.deleted_at limit ${batch})`,
+         where (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) and not ${stillKept(tx)} and not ${signedContract(tx)} order by d.deleted_at limit ${batch})`,
       { name: 'specs.purge.due' },
     )
     if (due.length === 0) return out
@@ -69,16 +72,16 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number }
         orgId,
         async (tx) => {
           const projects = ids.projects.length
-            ? await tx.named('specs.purge.projects')`delete from spec_projects where org_id = ${orgId} and id = any(${uuidArray(ids.projects)}::uuid[]) and archived_at <= ${cutoff} returning id`
+            ? await tx.named('specs.purge.projects')`delete from spec_projects p where p.org_id = ${orgId} and p.id = any(${uuidArray(ids.projects)}::uuid[]) and p.archived_at <= ${cutoff} and not ${signedProject(tx)} returning p.id`
             : []
           // RPO-2.1: the kept lists of files of the repositories no other project is connected to
           if (projects.length > 0) await forgetTrees(tx)
           const kept = ids.specs.length + ids.documents.length > 0 ? await keepHeldVersions(tx, ids, cutoff) : 0
           const specs = ids.specs.length
-            ? await tx.named('specs.purge.specs')`delete from specs where org_id = ${orgId} and id = any(${uuidArray(ids.specs)}::uuid[]) and deleted_at <= ${cutoff} returning id`
+            ? await tx.named('specs.purge.specs')`delete from specs s where s.org_id = ${orgId} and s.id = any(${uuidArray(ids.specs)}::uuid[]) and s.deleted_at <= ${cutoff} and not ${signedSpec(tx)} returning s.id`
             : []
           const documents = ids.documents.length
-            ? await tx.named('specs.purge.documents')`delete from spec_documents where org_id = ${orgId} and id = any(${uuidArray(ids.documents)}::uuid[]) and (spec_id is null or kind = 'contract') and deleted_at <= ${cutoff} returning id`
+            ? await tx.named('specs.purge.documents')`delete from spec_documents d where d.org_id = ${orgId} and d.id = any(${uuidArray(ids.documents)}::uuid[]) and (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and not ${signedContract(tx)} returning d.id`
             : []
           // IMP-4: who calls an API, once no contract describes it any more
           if (specs.length + documents.length > 0) await forgetApis(tx)
@@ -107,6 +110,7 @@ export function registerSpecsJobs(registry: JobRegistry): void {
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const purged = await purgeSpecs(ctx.db, ctx.now().getTime())
+        await forgetRequests(ctx.db, ctx.now().getTime())
         ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept })
       },
     })

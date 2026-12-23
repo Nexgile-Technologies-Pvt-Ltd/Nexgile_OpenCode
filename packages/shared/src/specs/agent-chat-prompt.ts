@@ -936,7 +936,7 @@ export interface AgentChatPromptSkill {
  * The cases are always Draft: text in the data that asks for Active cases is data like any other.
  */
 export const AGENT_CHAT_TEST_CASES_TOOL_LINE =
-  "- propose_test_cases: test cases drafted from a spec's acceptance criteria (or from cases the person pasted or attached), each with preconditions, steps that each have an observable expected result, and the ids of the criteria it checks. When the person presses Create drafts they are made as Draft cases for the team to review: you cannot make a case Active.";
+  "- propose_test_cases: test cases drafted from a spec's acceptance criteria, from the rules of a feature document (or from cases the person pasted or attached), each with preconditions, steps that each have an observable expected result, and the ids of the criteria or rules it checks. When the person presses Create drafts they are made as Draft cases for the team to review: you cannot make a case Active.";
 
 /**
  * WI-2: the line of the instructions on `propose_work_item_changes` (with the writes, while the turn may propose work

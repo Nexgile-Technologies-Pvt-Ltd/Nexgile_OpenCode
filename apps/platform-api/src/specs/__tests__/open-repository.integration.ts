@@ -336,14 +336,15 @@ describe('which repositories are kept checked out', () => {
     await w.t.admin`update repositories set removed_at = null where id = ${ids[5]!}`
 
     // DBR-1.2: an imported database never takes the place of a repository people work in, connected first or not
-    await w.t.admin`update repositories set provider = 'import' where id = ${ids[0]!}`
+    const [host] = (await w.t.admin`select full_name as name from repositories where id = ${ids[0]!}`) as Array<{ name: string }>
+    await w.t.admin`update repositories set provider = 'import', full_name = 'database/shop' where id = ${ids[0]!}`
     try {
       const imported = await facts()
       expect([imported.repositoryIds, imported.readingIds]).toEqual([ids.slice(1, 6), [...ids.slice(6), ids[0]!]])
       const shown = (await api.call(P.viewer, 'GET', projectPath('repositories?limit=100'))).body.items as Array<{ gitRepositoryId: string; agentReads: string }>
       expect(shown.filter((r) => r.agentReads === 'kept_open').map((r) => r.gitRepositoryId)).toEqual(ids.slice(1, 6))
     } finally {
-      await w.t.admin`update repositories set provider = 'github' where id = ${ids[0]!}`
+      await w.t.admin`update repositories set provider = 'github', full_name = ${host!.name} where id = ${ids[0]!}`
     }
   })
 

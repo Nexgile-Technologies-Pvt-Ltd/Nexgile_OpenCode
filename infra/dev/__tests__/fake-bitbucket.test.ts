@@ -6,12 +6,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { join } from 'node:path'
-import { DEV_BITBUCKET, FAKE_BITBUCKET_PORT, parseArgs, startFakeBitbucket, type FakeBitbucketServer } from '../fake-bitbucket.ts'
+import { DEV_BITBUCKET, FAKE_BITBUCKET_PORT, parseArgs, startFakeBitbucket, type DevBitbucket } from '../fake-bitbucket.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 const { tokens } = DEV_BITBUCKET
 
-let made: FakeBitbucketServer
+let made: DevBitbucket
 beforeAll(async () => { made = await startFakeBitbucket({ port: 0 }) })
 afterAll(() => made.server.stop())
 
@@ -29,7 +29,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each token sees what it is for', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ workspace: 'https://bitbucket.org/fabrikam', tokens })
-    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'webhook', 'near_limit', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['repository', 'token', 'commit', 'pull_request', 'webhook', 'near_limit', 'fail', 'server_repository', 'server_token', 'server_commit', 'server_pull_request', 'server_webhook'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toEqual(['fabrikam/empty', 'fabrikam/infrastructure', 'fabrikam/order-service', 'fabrikam/web'])
     expect(await names('fabrikam', tokens.workspace)).toEqual(all)
@@ -129,6 +129,52 @@ describe('commands', () => {
     const { status, body } = await own('/_dev/repository', { name: 'a' })
     expect([status, body.error]).toEqual([400, 'workspace is missing'])
     expect((await own('/_dev/token', { token: 'x', kind: 'robot', target: 'a' })).body.error).toBe('kind is workspace, project, repository or person')
+  })
+})
+
+describe('the Data Center server', () => {
+  const at = async (path: string, token: string) => {
+    const answer = await made.server.ask(`https://bitbucket.contoso.test/git/rest/api/latest${path}`, { headers: { authorization: `Bearer ${token}` } })
+    return { status: answer.status, body: (await answer.json()) as any }
+  }
+
+  it('has a project with a token of its own, of a person, and one that only reads', async () => {
+    const { body } = await own('/_dev')
+    expect(body.dataCenter).toEqual({ project: 'https://bitbucket.contoso.test/git/projects/SHOP', tokens: DEV_BITBUCKET.server.tokens })
+    for (const token of Object.values(DEV_BITBUCKET.server.tokens)) expect((await at('/projects/SHOP/repos', token)).body.values.map((r: { slug: string }) => r.slug).sort()).toEqual(['order-service', 'web'])
+    expect((await at('/repos?permission=REPO_WRITE', DEV_BITBUCKET.server.tokens.readOnly)).body.values).toEqual([])
+    expect((await at('/projects/SHOP/repos', 'made-up-by-nobody')).status).toBe(401)
+  })
+
+  it('takes the commands, and tells the webhook of a project what happened, signed as the server signs', async () => {
+    const heard: Array<{ event: string | null; signed: boolean; body: any }> = []
+    const listener = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      async fetch(request) {
+        const text = await request.text()
+        heard.push({ event: request.headers.get('x-event-key'), signed: request.headers.get('x-hub-signature') === `sha256=${createHmac('sha256', 'made-up-secret').update(text).digest('hex')}`, body: JSON.parse(text) })
+        return new Response(null, { status: 202 })
+      },
+    })
+    try {
+      const where = { project: 'OPS', name: 'tools' }
+      expect((await own('/_dev/server_repository', where)).body).toMatchObject({ fullName: 'OPS/tools' })
+      expect((await own('/_dev/server_token', { token: 'made-up-ops', target: 'OPS' })).status).toBe(200)
+      expect((await own('/_dev/server_webhook', { project: 'OPS', url: `http://127.0.0.1:${listener.port}/hook`, secret: 'made-up-secret' })).body.webhooks).toHaveLength(1)
+      const { commit } = (await own('/_dev/server_commit', { ...where, branch: 'work', files: { 'a.md': 'a\n' } })).body
+      const { opened } = (await own('/_dev/server_pull_request', { ...where, source: 'work', title: 'Work' })).body
+      const { pullRequests } = (await own('/_dev/server_pull_request', { ...where, merge: opened })).body
+      expect(pullRequests).toMatchObject([{ id: opened, state: 'MERGED', head: commit, builds: [] }])
+      for (let i = 0; i < 100 && heard.length < 4; i++) await Bun.sleep(20)
+      expect(heard.map(h => [h.event, h.signed]).sort()).toEqual([['pr:merged', true], ['pr:opened', true], ['repo:refs_changed', true], ['repo:refs_changed', true]])
+      expect((await at('/projects/OPS/repos/tools/pull-requests/1', 'made-up-ops')).body).toMatchObject({ state: 'MERGED', title: 'Work' })
+      expect((await own('/_dev/server_token', { token: 'x', kind: 'robot', target: 'A' })).body.error).toBe('kind is project, repository or person')
+      await own('/_dev/server_token', { token: 'made-up-ops', revoke: true })
+      expect((await at('/projects/OPS/repos', 'made-up-ops')).status).toBe(401)
+    } finally {
+      await listener.stop(true)
+    }
   })
 })
 

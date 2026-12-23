@@ -44,8 +44,8 @@ export const APP_BOUNDARIES: readonly string[] = [
   '/packages/app-ui/src/renderer/artifact-web-mount.tsx',
 ]
 
-/** The Specs area, which the shell's route table loads with its strings. */
-export const SPECS_BOUNDARIES: readonly string[] = ['/apps/web/src/specs/routes.tsx']
+/** The Specs area, and the pages of a guest, who sees documents with its parts: the shell's route table loads them with their strings. */
+export const SPECS_BOUNDARIES: readonly string[] = ['/apps/web/src/specs/routes.tsx', '/apps/web/src/guest/GuestPages.tsx']
 /** The keys only the Specs area has: the app's chunk leaves them out unless a module of the app names them. */
 const SPECS_PREFIX = 'specs.'
 

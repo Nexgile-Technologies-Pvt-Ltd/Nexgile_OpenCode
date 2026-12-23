@@ -98,6 +98,8 @@ const ROUTES = [
   'specs.workItems.removeLink',
   'specs.workItemStatuses.list',
   'specs.phases.list',
+  'specs.signatures.list',
+  'specs.signatures.check',
   'specs.views.list',
   'specs.views.create',
   'specs.views.update',

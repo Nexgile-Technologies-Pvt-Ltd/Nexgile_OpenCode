@@ -67,6 +67,7 @@ import type {
   SPECS_MEASUREMENT_ROUTES,
   SPECS_SHARED_REQUIREMENT_ROUTES,
   SPECS_PLATFORM_ROUTES,
+  SPECS_SIGNATURE_ROUTES,
   SPECS_CLOSING_ROUTES,
   SPECS_RECHECK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
@@ -163,6 +164,7 @@ import { lostProgramHandlers } from './lost-programs/routes.ts'
 import { measurementHandlers } from './measurements/routes.ts'
 import { sharedRequirementHandlers } from './shared-requirements/routes.ts'
 import { platformUpgradeHandlers } from './platform-upgrades/routes.ts'
+import { signatureHandlers } from './signatures/routes.ts'
 import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
@@ -232,6 +234,7 @@ export function specsHandlers(
     typeof SPECS_SHARED_REQUIREMENT_ROUTES &
     typeof SPECS_LOST_PROGRAM_ROUTES &
     typeof SPECS_PLATFORM_ROUTES &
+    typeof SPECS_SIGNATURE_ROUTES &
     typeof SPECS_CLOSING_ROUTES &
     typeof SPECS_RECHECK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -322,6 +325,7 @@ export function specsHandlers(
     ...sharedRequirementHandlers(deps),
     ...lostProgramHandlers(deps),
     ...platformUpgradeHandlers(deps),
+    ...signatureHandlers(deps),
     ...closingHandlers(deps),
     ...recheckHandlers(deps),
     ...productMergeHandlers(deps),

@@ -11,7 +11,7 @@
  * - The dialog, opened by keyboard: it lists the run's Untested executions ticked (one already recorded is not
  *   listed), checks the address before anything is sent (empty, another scheme, a user name and password), names a
  *   host off the organisation's Network access list and links there, then with the host allowed and no AI connection
- *   links to the AI settings. Escape closes it and gives the keyboard back to the button. At 320 px nothing scrolls
+ *   links to the AI settings. RUL-8: nothing is sent before the box "a test system" is ticked for this address. Escape closes it and gives the keyboard back to the button. At 320 px nothing scrolls
  *   sideways; axe on the dialog.
  *
  * With runner containers (`NEXGILE_DEV_RUNNERS=provider`; skipped without them), a scripted model as the
@@ -32,7 +32,7 @@
  *
  * Only Chromium runs this file in CI. Prints one `[tst-4]` line with what it measured.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { AttachmentSummary, SpecProjectDetail, TestExecution, TestExecutionSummary } from '@nexgile/platform-client'
 import { RUBRIC_CHECKS, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
 import { RUN_TESTS_SCENARIO, RUN_TESTS_SOURCE, testResultCommentProblems } from '@nexgile/spec-model/skills/run-tests'
@@ -58,6 +58,8 @@ const runUrl = (team: SpecsTeam, key: string, runId: string, search = '') => `${
 const agentButton = (page: Page) => page.locator('[data-run-agent]')
 const DIALOG = 'dialog[data-settings-dialog="run-with-agent"]'
 const dialog = (page: Page) => page.locator(DIALOG)
+/** RUL-8: "This is a test system". */
+const testSystem = (d: Locator) => d.locator('[data-agent-test-system]')
 const panel = (page: Page) => page.locator('[data-agent-run]')
 const row = (page: Page, key: string) => page.locator(`[data-execution-row="${key}"]`)
 
@@ -113,7 +115,7 @@ async function openRun(page: Page, team: SpecsTeam, s: Seeded): Promise<void> {
 /** `POST …/agent-run` as the editor: its status and error code (201 and none when it started). */
 async function startRaw(team: SpecsTeam, runId: string, body: { environmentUrl: string }): Promise<{ status: number; code: string | undefined }> {
   try {
-    await clientOf(team, team.people[EDITOR]!).call('specs.testRuns.agentRun', { params: { orgId: team.orgId, runId }, body })
+    await clientOf(team, team.people[EDITOR]!).call('specs.testRuns.agentRun', { params: { orgId: team.orgId, runId }, body: { ...body, testSystem: true } })
     return { status: 201, code: undefined }
   } catch (error) {
     const e = error as { status?: number; code?: string }
@@ -223,8 +225,19 @@ test('Run with agent without a runner: hidden for a Viewer and with the kill swi
   await d.locator('[data-agent-tick-all]').click()
   expect(starts).toBe(0)
 
-  // a host off Network access: named, with the link there
+  // RUL-8: nothing starts before the person says that it is a test system; another address asks again
   await d.locator('[data-agent-url]').fill('https://shop.example.com/')
+  await d.locator('[data-agent-start]').click()
+  await expect(d.getByText(en('specs.tests.agent.errors.notConfirmed'))).toBeVisible()
+  await testSystem(d).check()
+  await expect(d.getByText(en('specs.tests.agent.errors.notConfirmed'))).toHaveCount(0)
+  await d.locator('[data-agent-url]').fill('https://www.example.com/')
+  await expect(testSystem(d)).not.toBeChecked()
+  await d.locator('[data-agent-url]').fill('https://shop.example.com/')
+  await testSystem(d).check()
+  expect(starts).toBe(0)
+
+  // a host off Network access: named, with the link there
   await d.locator('[data-agent-start]').click()
   await expect(d.getByText(en('specs.tests.agent.errors.hostNotAllowedNamed', { host: 'shop.example.com' }))).toBeVisible()
   await expect(d.locator('[data-agent-network-link]').first()).toHaveAttribute('href', `/o/${team.orgSlug}/settings/network`)
@@ -346,6 +359,7 @@ test.describe('Run with agent with runner containers', () => {
     const d = dialog(editor)
     await expect(d.locator('[data-agent-execution]')).toHaveCount(4)
     await d.locator('[data-agent-url]').fill(shop.url)
+    await testSystem(d).check()
     let starts = 0
     editor.on('request', (r) => {
       if (r.method() === 'POST' && /\/agent-run$/.test(new URL(r.url()).pathname)) starts++
@@ -455,6 +469,7 @@ test.describe('Run with agent with runner containers', () => {
       await openRun(editor, team, s)
       await agentButton(editor).click()
       await dialog(editor).locator('[data-agent-url]').fill(shop.url)
+      await testSystem(dialog(editor)).check()
       await dialog(editor).locator('[data-agent-start]').click()
       await expect(editor.locator('[data-agent-run-status]')).toHaveText(en('specs.tests.agent.status.running', { key: 'TC-1', n: 1, total: 2 }), { timeout: 420_000 })
       await expect.poll(() => turns, { timeout: 120_000 }).toBeGreaterThanOrEqual(1)
@@ -495,6 +510,7 @@ test.describe('Run with agent with runner containers', () => {
     await openRun(editor, team, s)
     await agentButton(editor).click()
     await dialog(editor).locator('[data-agent-url]').fill(shop.url)
+    await testSystem(dialog(editor)).check()
     await dialog(editor).locator('[data-agent-start]').click()
     await expect(panel(editor)).toHaveAttribute('data-agent-run', /finished|stopped|failed/, { timeout: 1_700_000 })
     const executions = new Map<string, TestExecution>()

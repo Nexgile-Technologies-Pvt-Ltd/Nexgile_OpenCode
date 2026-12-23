@@ -134,7 +134,7 @@ describe('the texts', () => {
   test('say what is kept and for how long, who can read the copies, what the check does and how to take it back', () => {
     for (const id of ACCOUNTS) {
       const { title, blocks } = guide(id)
-      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma) to Nexgile Specs|(?:Azure DevOps|Bitbucket) to Nexgile)$/)
+      expect(title).toMatch(/^Connect (?:(?:SharePoint|Google Drive|Confluence|Notion|Jira|Azure DevOps Boards|Figma) to Nexgile Specs|(?:Azure DevOps|Bitbucket|a Bitbucket Data Center server) to Nexgile)$/)
       const headings = blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
       for (const wanted of ['What the check does', 'What Nexgile keeps, and for how long', 'How to stop it', 'For your firewall and your logs']) expect(headings).toContain(wanted)
       const text = source(id)

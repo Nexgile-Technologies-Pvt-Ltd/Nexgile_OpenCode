@@ -88,6 +88,37 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     bun scripts/fetch-embedding-model.ts /models/embedding
 
+# DRD-14: `--build-arg SPEECH=parakeet` brings what writes recorded meetings down (docs/adr/0029-recorded-meetings.md), for
+# the image `knowledge-extract` alone: the models by revision and checksum, 733 MB, in this stage, and in the next one the
+# native package of sherpa-onnx, which the install above leaves out with every optional one. Without it both are empty.
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS speech-model
+ARG SPEECH=none
+WORKDIR /src/apps/platform-api
+COPY apps/platform-api/src/knowledge/embed/model.ts src/knowledge/embed/
+COPY apps/platform-api/src/knowledge/recordings/model.ts src/knowledge/recordings/
+COPY apps/platform-api/scripts/fetch-embedding-model.ts apps/platform-api/scripts/fetch-speech-model.ts scripts/
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    mkdir -p /models; \
+    case "$SPEECH" in \
+      none) ;; \
+      parakeet) bun scripts/fetch-speech-model.ts /models/speech ;; \
+      *) echo "SPEECH is none or parakeet, not $SPEECH" >&2; exit 1 ;; \
+    esac
+
+FROM deps AS speech-package
+ARG SPEECH=none
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    mkdir -p /speech/node_modules; \
+    if [ "$SPEECH" != none ]; then \
+      bun install --frozen-lockfile --production --ignore-scripts --filter '@nexgile/platform-api'; \
+      cp -r node_modules/sherpa-onnx-linux-* /speech/node_modules/; \
+      test -f /speech/node_modules/sherpa-onnx-linux-*/sherpa-onnx.node; \
+    fi
+
 # OPS-14: the notices (infra/tests/image-notices.test.ts): LICENSE, NOTICE, TRADEMARK.md and THIRD_PARTY_LICENSES.txt,
 # every npm package of the install above with its licence texts, checked against scripts/licenses/policy.json (a
 # denied or unreviewed licence fails the build). The collector needs only its own files and the installed tree.
@@ -95,6 +126,7 @@ FROM deps AS notices
 COPY LICENSE NOTICE TRADEMARK.md /app/
 COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
 COPY scripts/licenses/texts/ /app/scripts/licenses/texts/
+COPY --from=speech-package /speech/node_modules/ /app/node_modules/
 # Run from /: the root bunfig.toml's preload (the network interceptor, whose source this stage does not have) applies
 # to a run from /app only
 WORKDIR /
@@ -106,7 +138,8 @@ FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3
 # fail the images job of cloud-ci.yml). Before the sources, so a code change does not repeat it.
 # DRD-11: `--build-arg OFFICE=libreoffice` adds LibreOffice, without its screen, for the extract service
 # (apps/platform-api/src/knowledge/extract-service.ts, docs/adr/0024-old-office-files.md). That image is
-# called `knowledge-extract` and differs from `platform-api` in this alone; infra/api/extract-smoke-test.sh tests it.
+# called `knowledge-extract` and differs from `platform-api` in this and in SPEECH (above) alone;
+# infra/api/extract-smoke-test.sh tests both.
 ARG OFFICE=none
 RUN set -eu; \
     case "$OFFICE" in \
@@ -126,8 +159,11 @@ ENV NODE_ENV=production \
 
 # LNG-1.2: before the sources, so that a code change does not copy it again
 COPY --from=model /models /app/models
+# DRD-14: nothing at all, or the speech models; KNOWLEDGE_SPEECH_MODEL_DIR=/app/models/speech names them to the service
+COPY --from=speech-model /models /app/models
 
 COPY --from=deps /app /app
+COPY --from=speech-package /speech/node_modules/ /app/node_modules/
 # Sources only (the package.json files came with the install); .dockerignore drops tests. Every workspace package
 # platform-api loads, followed through its `workspace:` dependencies, and those the root package.json's `overrides`
 # install in place of an npm package (packages/curry, for bash-parser) (infra/tests/image-rules.test.ts checks it).

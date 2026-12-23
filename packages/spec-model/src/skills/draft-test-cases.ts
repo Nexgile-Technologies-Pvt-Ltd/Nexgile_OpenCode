@@ -5,11 +5,13 @@
  *
  * The skill is text for a model, so this module holds what the harness test (platform-api's
  * `src/specs/__tests__/draft-test-cases.test.ts`) and the rubric (`skills/rubrics/draft-test-cases.rubric.md`) check a
- * proposal against: which criteria the cases name (`criteriaCoverage`), and what makes a drafted case one the skill
+ * proposal against: which criteria the cases name (`criteriaCoverage`), which rules of a feature and sides of their limits
+ * (`ruleCoverage`, RUL-8), and what makes a drafted case one the skill
  * would not write (`draftedCaseProblems`). Nothing in the product runs them: the tool checks a proposal with the
  * platform's own rules (TST-1's case fields, the spec's criteria now).
  */
 import { parseBugfix, parseRequirements } from '../grammar/spec/requirements.ts';
+import { casesMissing, type CasesMissing, type LimitSide } from '../rule-limits.ts';
 import { builtinSkillOf, type BuiltinSkill } from './builtin.ts';
 
 /** The built-in skill's source (`spec_documents.skill_source` of a project's copy). */
@@ -32,6 +34,8 @@ export interface DraftedTestCase {
   preconditions?: string;
   steps: ReadonlyArray<{ action: string; expected: string }>;
   criteria?: readonly string[];
+  /** RUL-8: the rules of a feature it tests, by id or words. */
+  rules?: ReadonlyArray<{ rule: string; limit?: string; side?: LimitSide }>;
 }
 
 /** The criterion ids of a spec's requirements (or bugfix) document, in the document's order, each once. */
@@ -69,6 +73,11 @@ export function criteriaCoverage(criterionIds: readonly string[], cases: readonl
     }
   }
   return { covered: criterionIds.filter((id) => named.has(id)), missing: criterionIds.filter((id) => !named.has(id)), unknown };
+}
+
+/** RUL-8: the rules of a feature that no case names, and the limits without a case below, at and above them. */
+export function ruleCoverage(rules: ReadonlyArray<{ id: string; text: string }>, cases: readonly Pick<DraftedTestCase, 'rules'>[]): CasesMissing {
+  return casesMissing(rules, cases.flatMap((c) => (c.rules ?? []).map((r) => ({ ruleId: r.rule, limit: r.limit, side: r.side }))));
 }
 
 /**

@@ -1,5 +1,5 @@
 /**
- * One file of an imported database, read only (DBR-1.2): the definition as it was imported, at the version of the address
+ * One file of an imported database (DBR-1.2) or of uploaded code (RPO-17), read only: as it was imported, at the version of the address
  * (`?file=…&commit=…`), the lines of its fragment (`#L5-L9`) marked and in view. A link of a document, of an answer or of
  * a rule's evidence opens here.
  *
@@ -17,7 +17,7 @@ import { useShellHash } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
-import { databaseFilePath, databaseImportPath } from '../paths'
+import type { ImportedFilePlace } from '../paths'
 import { changedLines, importProblem, linesOfHash } from './model'
 import type { ImportsClient } from './parts'
 
@@ -89,7 +89,15 @@ export function ImportedChanges({ before, after }: { before: string; after: stri
   )
 }
 
-export function ImportedFile({ orgId, orgSlug, projectId, projectKey, item, path, commit, before, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; item: CodeImport; path: string; commit: string | null; before: string | null; client: ImportsClient }) {
+/** Where the import's own page is, and a file of it. */
+export interface ImportLinks {
+  page: string
+  /** What the way back is called; an imported database's without it. */
+  back?: string
+  file(path: string, at?: ImportedFilePlace): string
+}
+
+export function ImportedFile({ orgId, projectId, item, links, path, commit, before, client }: { orgId: string; projectId: string; item: CodeImport; links: ImportLinks; path: string; commit: string | null; before: string | null; client: ImportsClient }) {
   const { t } = useTranslation()
   const marked = linesOfHash(useShellHash())
   const read = useCallback(async () => {
@@ -102,9 +110,9 @@ export function ImportedFile({ orgId, orgSlug, projectId, projectKey, item, path
   const newest = item.current?.number ?? null
   return (
     <section aria-labelledby="database-file-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`} data-database-file={path}>
-      <ShellLink href={databaseImportPath(orgSlug, projectKey, item.id)} className="inline-flex w-fit items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent">
+      <ShellLink href={links.page} className="inline-flex w-fit items-center gap-1.5 text-label-sm font-medium text-muted-foreground hover:text-accent">
         <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-        {t('specs.database.file.back')}
+        {links.back ?? t('specs.database.file.back')}
       </ShellLink>
       <h2 id="database-file-title" className="font-mono text-label-lg font-semibold wrap-anywhere"><bdi>{path}</bdi></h2>
       {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.database.file.loading')} />}
@@ -112,22 +120,24 @@ export function ImportedFile({ orgId, orgSlug, projectId, projectKey, item, path
         ? <p className="text-label-sm" data-database-file-gone="">{t('specs.database.file.gone')}</p>
         : <SpecsProblemNotice problem={problem} onRetry={() => void reload(false)} />)}
       {/* a version that is not kept, or a file that is only in the newest one */}
-      {problem?.gone && commit && <ShellLink href={databaseFilePath(orgSlug, projectKey, item.id, path)} className={`w-fit text-label-sm ${LINK}`}>{t('specs.database.file.newest')}</ShellLink>}
+      {problem?.gone && commit && <ShellLink href={links.file(path)} className={`w-fit text-label-sm ${LINK}`}>{t('specs.database.file.newest')}</ShellLink>}
       {state.status === 'ready' && (
         <>
           <p className="text-label-sm text-foreground/70" data-database-file-version={state.value.version}>
             {t('specs.database.file.facts', { version: formatNumber(state.value.version), size: formatBytes(state.value.sizeBytes) })}
             {newest !== null && state.value.version < newest && (
-              <> {t('specs.database.file.older', { version: formatNumber(newest) })} <ShellLink href={databaseFilePath(orgSlug, projectKey, item.id, path)} className={LINK} data-database-newest="">{t('specs.database.file.newest')}</ShellLink></>
+              <> {t('specs.database.file.older', { version: formatNumber(newest) })} <ShellLink href={links.file(path)} className={LINK} data-database-newest="">{t('specs.database.file.newest')}</ShellLink></>
             )}
           </p>
           {state.value.truncated && <p className="text-label-sm" data-database-truncated="">{t('specs.database.file.truncated', { size: formatBytes(state.value.sizeBytes) })}</p>}
-          {state.value.earlier
+          {state.value.binary || state.value.earlier?.binary
+            ? <p className="text-label-sm" data-database-binary="">{t('specs.database.file.binary')}</p>
+            : state.value.earlier
             ? (
                 <>
                   <p className="text-label-sm">
                     {t('specs.database.file.changedSince', { version: formatNumber(state.value.earlier.version) })}{' '}
-                    <ShellLink href={databaseFilePath(orgSlug, projectKey, item.id, path, { commit })} className={LINK} data-database-whole="">{t('specs.database.file.whole')}</ShellLink>
+                    <ShellLink href={links.file(path, { commit })} className={LINK} data-database-whole="">{t('specs.database.file.whole')}</ShellLink>
                   </p>
                   <ImportedChanges before={state.value.earlier.text} after={state.value.text} />
                 </>

@@ -1785,6 +1785,8 @@
                               "application/vnd.oasis.opendocument.presentation",
                               "application/vnd.ms-outlook",
                               "message/rfc822",
+                              "text/vtt",
+                              "application/x-subrip",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -1792,7 +1794,11 @@
                               "image/png",
                               "image/jpeg",
                               "image/gif",
-                              "image/webp"
+                              "image/webp",
+                              "audio/mpeg",
+                              "audio/mp4",
+                              "audio/wav",
+                              "video/mp4"
                             ]
                           },
                           "sizeBytes": {
@@ -1854,7 +1860,10 @@
                                   "source_unavailable",
                                   "needs_password",
                                   "wrong_password",
-                                  "rights_protected"
+                                  "rights_protected",
+                                  "no_speech",
+                                  "too_long",
+                                  "recording_deleted"
                                 ]
                               },
                               {
@@ -1924,7 +1933,8 @@
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden",
-                                    "addresses_ai"
+                                    "addresses_ai",
+                                    "transcribed"
                                   ]
                                 },
                                 "count": {
@@ -2804,6 +2814,62 @@
                               "level",
                               "sourceLevel",
                               "set"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "recording": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "waiting",
+                                  "written"
+                                ]
+                              },
+                              "seconds": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "doneSeconds": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "isKept": {
+                                "type": "boolean"
+                              },
+                              "agreedBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "agreedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "seconds",
+                              "doneSeconds",
+                              "isKept",
+                              "agreedBy",
+                              "agreedAt"
                             ],
                             "additionalProperties": false
                           }
@@ -2985,6 +3051,8 @@
                               "application/vnd.oasis.opendocument.presentation",
                               "application/vnd.ms-outlook",
                               "message/rfc822",
+                              "text/vtt",
+                              "application/x-subrip",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -2992,7 +3060,11 @@
                               "image/png",
                               "image/jpeg",
                               "image/gif",
-                              "image/webp"
+                              "image/webp",
+                              "audio/mpeg",
+                              "audio/mp4",
+                              "audio/wav",
+                              "video/mp4"
                             ]
                           },
                           "sizeBytes": {
@@ -3054,7 +3126,10 @@
                                   "source_unavailable",
                                   "needs_password",
                                   "wrong_password",
-                                  "rights_protected"
+                                  "rights_protected",
+                                  "no_speech",
+                                  "too_long",
+                                  "recording_deleted"
                                 ]
                               },
                               {
@@ -3124,7 +3199,8 @@
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden",
-                                    "addresses_ai"
+                                    "addresses_ai",
+                                    "transcribed"
                                   ]
                                 },
                                 "count": {
@@ -4004,6 +4080,62 @@
                               "level",
                               "sourceLevel",
                               "set"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "recording": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "waiting",
+                                  "written"
+                                ]
+                              },
+                              "seconds": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "doneSeconds": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "isKept": {
+                                "type": "boolean"
+                              },
+                              "agreedBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "agreedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "seconds",
+                              "doneSeconds",
+                              "isKept",
+                              "agreedBy",
+                              "agreedAt"
                             ],
                             "additionalProperties": false
                           },
@@ -4233,6 +4365,10 @@
                             "type": "string",
                             "maxLength": 100
                           }
+                        },
+                        "recordingAgreed": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
@@ -9253,6 +9389,8 @@
                             "application/vnd.oasis.opendocument.presentation",
                             "application/vnd.ms-outlook",
                             "message/rfc822",
+                            "text/vtt",
+                            "application/x-subrip",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -9260,7 +9398,11 @@
                             "image/png",
                             "image/jpeg",
                             "image/gif",
-                            "image/webp"
+                            "image/webp",
+                            "audio/mpeg",
+                            "audio/mp4",
+                            "audio/wav",
+                            "video/mp4"
                           ]
                         },
                         "sizeBytes": {
@@ -9322,7 +9464,10 @@
                                 "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
-                                "rights_protected"
+                                "rights_protected",
+                                "no_speech",
+                                "too_long",
+                                "recording_deleted"
                               ]
                             },
                             {
@@ -9392,7 +9537,8 @@
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden",
-                                  "addresses_ai"
+                                  "addresses_ai",
+                                  "transcribed"
                                 ]
                               },
                               "count": {
@@ -10274,6 +10420,62 @@
                             "set"
                           ],
                           "additionalProperties": false
+                        },
+                        "recording": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "waiting",
+                                "written"
+                              ]
+                            },
+                            "seconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "doneSeconds": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "isKept": {
+                              "type": "boolean"
+                            },
+                            "agreedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "agreedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "seconds",
+                            "doneSeconds",
+                            "isKept",
+                            "agreedBy",
+                            "agreedAt"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -10401,6 +10603,8 @@
                               "application/vnd.oasis.opendocument.presentation",
                               "application/vnd.ms-outlook",
                               "message/rfc822",
+                              "text/vtt",
+                              "application/x-subrip",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -10408,7 +10612,11 @@
                               "image/png",
                               "image/jpeg",
                               "image/gif",
-                              "image/webp"
+                              "image/webp",
+                              "audio/mpeg",
+                              "audio/mp4",
+                              "audio/wav",
+                              "video/mp4"
                             ]
                           },
                           "sizeBytes": {
@@ -10676,6 +10884,8 @@
                             "application/vnd.oasis.opendocument.presentation",
                             "application/vnd.ms-outlook",
                             "message/rfc822",
+                            "text/vtt",
+                            "application/x-subrip",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -10683,7 +10893,11 @@
                             "image/png",
                             "image/jpeg",
                             "image/gif",
-                            "image/webp"
+                            "image/webp",
+                            "audio/mpeg",
+                            "audio/mp4",
+                            "audio/wav",
+                            "video/mp4"
                           ]
                         },
                         "sizeBytes": {
@@ -10745,7 +10959,10 @@
                                 "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
-                                "rights_protected"
+                                "rights_protected",
+                                "no_speech",
+                                "too_long",
+                                "recording_deleted"
                               ]
                             },
                             {
@@ -10815,7 +11032,8 @@
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden",
-                                  "addresses_ai"
+                                  "addresses_ai",
+                                  "transcribed"
                                 ]
                               },
                               "count": {
@@ -11695,6 +11913,62 @@
                             "level",
                             "sourceLevel",
                             "set"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "recording": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "waiting",
+                                "written"
+                              ]
+                            },
+                            "seconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "doneSeconds": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "isKept": {
+                              "type": "boolean"
+                            },
+                            "agreedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "agreedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "seconds",
+                            "doneSeconds",
+                            "isKept",
+                            "agreedBy",
+                            "agreedAt"
                           ],
                           "additionalProperties": false
                         }
@@ -12072,6 +12346,8 @@
                             "application/vnd.oasis.opendocument.presentation",
                             "application/vnd.ms-outlook",
                             "message/rfc822",
+                            "text/vtt",
+                            "application/x-subrip",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -12079,7 +12355,11 @@
                             "image/png",
                             "image/jpeg",
                             "image/gif",
-                            "image/webp"
+                            "image/webp",
+                            "audio/mpeg",
+                            "audio/mp4",
+                            "audio/wav",
+                            "video/mp4"
                           ]
                         },
                         "sizeBytes": {
@@ -12141,7 +12421,10 @@
                                 "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
-                                "rights_protected"
+                                "rights_protected",
+                                "no_speech",
+                                "too_long",
+                                "recording_deleted"
                               ]
                             },
                             {
@@ -12211,7 +12494,8 @@
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden",
-                                  "addresses_ai"
+                                  "addresses_ai",
+                                  "transcribed"
                                 ]
                               },
                               "count": {
@@ -13091,6 +13375,62 @@
                             "level",
                             "sourceLevel",
                             "set"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "recording": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "waiting",
+                                "written"
+                              ]
+                            },
+                            "seconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "doneSeconds": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "isKept": {
+                              "type": "boolean"
+                            },
+                            "agreedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "agreedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "seconds",
+                            "doneSeconds",
+                            "isKept",
+                            "agreedBy",
+                            "agreedAt"
                           ],
                           "additionalProperties": false
                         }
@@ -13448,6 +13788,8 @@
                             "application/vnd.oasis.opendocument.presentation",
                             "application/vnd.ms-outlook",
                             "message/rfc822",
+                            "text/vtt",
+                            "application/x-subrip",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -13455,7 +13797,11 @@
                             "image/png",
                             "image/jpeg",
                             "image/gif",
-                            "image/webp"
+                            "image/webp",
+                            "audio/mpeg",
+                            "audio/mp4",
+                            "audio/wav",
+                            "video/mp4"
                           ]
                         },
                         "sizeBytes": {
@@ -13517,7 +13863,10 @@
                                 "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
-                                "rights_protected"
+                                "rights_protected",
+                                "no_speech",
+                                "too_long",
+                                "recording_deleted"
                               ]
                             },
                             {
@@ -13587,7 +13936,8 @@
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden",
-                                  "addresses_ai"
+                                  "addresses_ai",
+                                  "transcribed"
                                 ]
                               },
                               "count": {
@@ -14467,6 +14817,62 @@
                             "level",
                             "sourceLevel",
                             "set"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "recording": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "waiting",
+                                "written"
+                              ]
+                            },
+                            "seconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "doneSeconds": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "isKept": {
+                              "type": "boolean"
+                            },
+                            "agreedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "agreedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "seconds",
+                            "doneSeconds",
+                            "isKept",
+                            "agreedBy",
+                            "agreedAt"
                           ],
                           "additionalProperties": false
                         }
@@ -17145,6 +17551,8 @@
                               "application/vnd.oasis.opendocument.presentation",
                               "application/vnd.ms-outlook",
                               "message/rfc822",
+                              "text/vtt",
+                              "application/x-subrip",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -17152,7 +17560,11 @@
                               "image/png",
                               "image/jpeg",
                               "image/gif",
-                              "image/webp"
+                              "image/webp",
+                              "audio/mpeg",
+                              "audio/mp4",
+                              "audio/wav",
+                              "video/mp4"
                             ]
                           },
                           "sizeBytes": {
@@ -17214,7 +17626,10 @@
                                   "source_unavailable",
                                   "needs_password",
                                   "wrong_password",
-                                  "rights_protected"
+                                  "rights_protected",
+                                  "no_speech",
+                                  "too_long",
+                                  "recording_deleted"
                                 ]
                               },
                               {
@@ -17284,7 +17699,8 @@
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden",
-                                    "addresses_ai"
+                                    "addresses_ai",
+                                    "transcribed"
                                   ]
                                 },
                                 "count": {
@@ -18164,6 +18580,62 @@
                               "level",
                               "sourceLevel",
                               "set"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "recording": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "waiting",
+                                  "written"
+                                ]
+                              },
+                              "seconds": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "doneSeconds": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "isKept": {
+                                "type": "boolean"
+                              },
+                              "agreedBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "agreedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "seconds",
+                              "doneSeconds",
+                              "isKept",
+                              "agreedBy",
+                              "agreedAt"
                             ],
                             "additionalProperties": false
                           }
@@ -18355,6 +18827,8 @@
                               "application/vnd.oasis.opendocument.presentation",
                               "application/vnd.ms-outlook",
                               "message/rfc822",
+                              "text/vtt",
+                              "application/x-subrip",
                               "text/csv",
                               "text/markdown",
                               "text/plain",
@@ -18362,7 +18836,11 @@
                               "image/png",
                               "image/jpeg",
                               "image/gif",
-                              "image/webp"
+                              "image/webp",
+                              "audio/mpeg",
+                              "audio/mp4",
+                              "audio/wav",
+                              "video/mp4"
                             ]
                           },
                           "sizeBytes": {
@@ -18424,7 +18902,10 @@
                                   "source_unavailable",
                                   "needs_password",
                                   "wrong_password",
-                                  "rights_protected"
+                                  "rights_protected",
+                                  "no_speech",
+                                  "too_long",
+                                  "recording_deleted"
                                 ]
                               },
                               {
@@ -18494,7 +18975,8 @@
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden",
-                                    "addresses_ai"
+                                    "addresses_ai",
+                                    "transcribed"
                                   ]
                                 },
                                 "count": {
@@ -19374,6 +19856,62 @@
                               "level",
                               "sourceLevel",
                               "set"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "recording": {
+                            "type": "object",
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "waiting",
+                                  "written"
+                                ]
+                              },
+                              "seconds": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "doneSeconds": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "isKept": {
+                                "type": "boolean"
+                              },
+                              "agreedBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "agreedAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "state",
+                              "seconds",
+                              "doneSeconds",
+                              "isKept",
+                              "agreedBy",
+                              "agreedAt"
                             ],
                             "additionalProperties": false
                           },
@@ -19603,6 +20141,10 @@
                             "type": "string",
                             "maxLength": 100
                           }
+                        },
+                        "recordingAgreed": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
@@ -21478,6 +22020,8 @@
                             "application/vnd.oasis.opendocument.presentation",
                             "application/vnd.ms-outlook",
                             "message/rfc822",
+                            "text/vtt",
+                            "application/x-subrip",
                             "text/csv",
                             "text/markdown",
                             "text/plain",
@@ -21485,7 +22029,11 @@
                             "image/png",
                             "image/jpeg",
                             "image/gif",
-                            "image/webp"
+                            "image/webp",
+                            "audio/mpeg",
+                            "audio/mp4",
+                            "audio/wav",
+                            "video/mp4"
                           ]
                         },
                         "sizeBytes": {
@@ -21547,7 +22095,10 @@
                                 "source_unavailable",
                                 "needs_password",
                                 "wrong_password",
-                                "rights_protected"
+                                "rights_protected",
+                                "no_speech",
+                                "too_long",
+                                "recording_deleted"
                               ]
                             },
                             {
@@ -21617,7 +22168,8 @@
                                   "reconvert_failed",
                                   "personal_data",
                                   "personal_data_hidden",
-                                  "addresses_ai"
+                                  "addresses_ai",
+                                  "transcribed"
                                 ]
                               },
                               "count": {
@@ -22499,6 +23051,62 @@
                             "set"
                           ],
                           "additionalProperties": false
+                        },
+                        "recording": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "waiting",
+                                "written"
+                              ]
+                            },
+                            "seconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "doneSeconds": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "isKept": {
+                              "type": "boolean"
+                            },
+                            "agreedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "agreedAt": {
+                              "type": "string",
+                              "format": "date-time",
+                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "seconds",
+                            "doneSeconds",
+                            "isKept",
+                            "agreedBy",
+                            "agreedAt"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -22777,7 +23385,8 @@
                                     "reconvert_failed",
                                     "personal_data",
                                     "personal_data_hidden",
-                                    "addresses_ai"
+                                    "addresses_ai",
+                                    "transcribed"
                                   ]
                                 },
                                 "count": {
@@ -26502,6 +27111,26 @@
             }
           },
           {
+            "name": "rule",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "feature",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
             "name": "groupBy",
             "in": "query",
             "required": false,
@@ -28749,6 +29378,35 @@
                               }
                             ]
                           },
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "below",
+                                  "at",
+                                  "above"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -28797,6 +29455,9 @@
                           "status",
                           "rule",
                           "reason",
+                          "limit",
+                          "side",
+                          "changed",
                           "createdAt",
                           "case"
                         ],
@@ -29396,6 +30057,19 @@
             }
           },
           {
+            "name": "system",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new",
+                "old",
+                "other"
+              ]
+            }
+          },
+          {
             "name": "createdAfter",
             "in": "query",
             "required": false,
@@ -29468,6 +30142,32 @@
                           "environment": {
                             "type": "string",
                             "maxLength": 800
+                          },
+                          "system": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "old",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "systemName": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 400
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "status": {
                             "type": "string",
@@ -29671,6 +30371,8 @@
                           "projectId",
                           "name",
                           "environment",
+                          "system",
+                          "systemName",
                           "status",
                           "owner",
                           "counts",
@@ -29811,6 +30513,32 @@
                         "environment": {
                           "type": "string",
                           "maxLength": 800
+                        },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "type": "string",
@@ -30014,6 +30742,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -30130,6 +30860,18 @@
                   "environment": {
                     "type": "string",
                     "maxLength": 800
+                  },
+                  "system": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "old",
+                      "other"
+                    ]
+                  },
+                  "systemName": {
+                    "type": "string",
+                    "maxLength": 400
                   },
                   "caseIds": {
                     "default": [],
@@ -32656,6 +33398,55 @@
                             "type": "string",
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "signature": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "meaning": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[^\\p{Cc}]*$"
+                              },
+                              "signedLocal": {
+                                "type": "string",
+                                "maxLength": 25,
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{2}:\\d{2}$"
+                              },
+                              "timeZone": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[A-Za-z0-9_+\\-/]+$"
+                              },
+                              "method": {
+                                "type": "string",
+                                "enum": [
+                                  "account",
+                                  "email_code",
+                                  "single_sign_on"
+                                ]
+                              },
+                              "sha256": {
+                                "type": "string",
+                                "maxLength": 64,
+                                "pattern": "^[0-9a-f]{64}$"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "meaning",
+                              "signedLocal",
+                              "timeZone",
+                              "method",
+                              "sha256"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -39797,6 +40588,32 @@
                               "completed"
                             ]
                           },
+                          "runSystem": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "new",
+                                  "old",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "runSystemName": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 400
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "result": {
                             "type": "string",
                             "enum": [
@@ -39864,6 +40681,8 @@
                           "runId",
                           "runName",
                           "runStatus",
+                          "runSystem",
+                          "runSystemName",
                           "result",
                           "tester",
                           "finishedAt",
@@ -40231,6 +41050,35 @@
                               }
                             ]
                           },
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "below",
+                                  "at",
+                                  "above"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -40242,6 +41090,9 @@
                           "status",
                           "rule",
                           "reason",
+                          "limit",
+                          "side",
+                          "changed",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -40412,6 +41263,35 @@
                               }
                             ]
                           },
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "below",
+                                  "at",
+                                  "above"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -40423,6 +41303,9 @@
                           "status",
                           "rule",
                           "reason",
+                          "limit",
+                          "side",
+                          "changed",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -40591,6 +41474,35 @@
                               }
                             ]
                           },
+                          "limit": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 60
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "side": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "below",
+                                  "at",
+                                  "above"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "changed": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -40602,6 +41514,9 @@
                           "status",
                           "rule",
                           "reason",
+                          "limit",
+                          "side",
+                          "changed",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -40633,6 +41548,43 @@
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "side": {
+                    "type": "string",
+                    "enum": [
+                      "below",
+                      "at",
+                      "above"
+                    ]
+                  },
+                  "fits": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -40818,6 +41770,32 @@
                             "completed"
                           ]
                         },
+                        "runSystem": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "runSystemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "casePreconditions": {
                           "type": "string",
                           "maxLength": 80000
@@ -40899,6 +41877,8 @@
                         "version",
                         "runName",
                         "runStatus",
+                        "runSystem",
+                        "runSystemName",
                         "casePreconditions",
                         "caseSteps",
                         "comment",
@@ -41169,6 +42149,32 @@
                             "completed"
                           ]
                         },
+                        "runSystem": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "runSystemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "casePreconditions": {
                           "type": "string",
                           "maxLength": 80000
@@ -41250,6 +42256,8 @@
                         "version",
                         "runName",
                         "runStatus",
+                        "runSystem",
+                        "runSystemName",
                         "casePreconditions",
                         "caseSteps",
                         "comment",
@@ -41711,6 +42719,32 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -41913,6 +42947,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -42038,6 +43074,32 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -42240,6 +43302,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -42320,6 +43384,25 @@
                   "environment": {
                     "type": "string",
                     "maxLength": 800
+                  },
+                  "system": {
+                    "type": "string",
+                    "enum": [
+                      "new",
+                      "old",
+                      "other"
+                    ]
+                  },
+                  "systemName": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 400
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "ownerId": {
                     "type": "string",
@@ -42505,7 +43588,8 @@
                                     "not_allowed",
                                     "runner_unavailable",
                                     "lost",
-                                    "turn_failed"
+                                    "turn_failed",
+                                    "production_environment"
                                   ]
                                 },
                                 {
@@ -42808,7 +43892,8 @@
                                     "not_allowed",
                                     "runner_unavailable",
                                     "lost",
-                                    "turn_failed"
+                                    "turn_failed",
+                                    "production_environment"
                                   ]
                                 },
                                 {
@@ -42970,6 +44055,9 @@
                   "notes": {
                     "type": "string",
                     "maxLength": 16000
+                  },
+                  "testSystem": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -43151,7 +44239,8 @@
                                     "not_allowed",
                                     "runner_unavailable",
                                     "lost",
-                                    "turn_failed"
+                                    "turn_failed",
+                                    "production_environment"
                                   ]
                                 },
                                 {
@@ -43352,6 +44441,32 @@
                           "type": "string",
                           "maxLength": 800
                         },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "status": {
                           "type": "string",
                           "enum": [
@@ -43554,6 +44669,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -43710,6 +44827,75 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/test-runs/{runId}/cases.csv": {
+      "get": {
+        "operationId": "specs.testRuns.exportCases",
+        "security": [
+          {
+            "bearerAuth": [
+              "specs:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "specs:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A stream answer.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/test-runs/{runId}/end": {
       "post": {
         "operationId": "specs.testRuns.end",
@@ -43773,6 +44959,32 @@
                         "environment": {
                           "type": "string",
                           "maxLength": 800
+                        },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "type": "string",
@@ -43976,6 +45188,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",
@@ -44600,6 +45814,138 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/test-runs/{runId}/results": {
+      "post": {
+        "operationId": "specs.testRuns.importResults",
+        "security": [
+          {
+            "bearerAuth": [
+              "specs:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "specs:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "recorded": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "unchanged": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "refusedRows": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "refused": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "case": {
+                            "type": "string",
+                            "maxLength": 40
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "cells",
+                              "case_missing",
+                              "case_unknown",
+                              "case_twice",
+                              "result_unknown",
+                              "comment_missing",
+                              "comment_too_long",
+                              "characters",
+                              "not_yours"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "case",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "recorded",
+                    "unchanged",
+                    "refusedRows",
+                    "refused"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-idempotency": "refused"
+      }
+    },
     "/api/v1/orgs/{orgId}/test-runs/{runId}/start": {
       "post": {
         "operationId": "specs.testRuns.start",
@@ -44663,6 +46009,32 @@
                         "environment": {
                           "type": "string",
                           "maxLength": 800
+                        },
+                        "system": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "old",
+                                "other"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "systemName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 400
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "status": {
                           "type": "string",
@@ -44866,6 +46238,8 @@
                         "projectId",
                         "name",
                         "environment",
+                        "system",
+                        "systemName",
                         "status",
                         "owner",
                         "counts",

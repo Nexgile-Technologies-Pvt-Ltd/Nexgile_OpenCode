@@ -959,6 +959,25 @@
  * DBR-5 (2026-12-23): the states of feature flags (two routes for the flags of a list and where the code reads them, the
  * facts of a file of flags, six refusals): 3,567 bytes minified and 897 gzip (916,631 and 214,507 on Linux before them; 920,198 and 215,404
  * with them). The budget is now 900 KB minified and 211 KB gzip (896 and 210 before).
+ *
+ * RUL-8 (2026-12-23): test cases for the rules of features, and runs on the system that runs today (schemas/specs-rule-tests.ts:
+ * three routes, what a link of a case to a rule says of a limit, what was seen of a rule, a script's results with the reasons
+ * why a row is refused, and the check that an address is no production environment, which the web app and the agent's job share)
+ * add 5,271 bytes minified and 1,431 bytes gzip to the client's own code: 920,198 / 215,404 bytes on main before, 925,469 /
+ * 216,835 with it. The budget is now 905 KB minified and 213 KB gzip (900 and 211 before).
+ *
+ * DRD-14 (2026-12-23): transcripts and recordings as types of knowledge files, the speakers of a meeting and the
+ * setting to keep recordings add 3,011 bytes minified and 757 gzip (925,469 and 216,835 on Linux before them, with
+ * RUL-8; 928,480 and 217,592 with them). The budget is now 909 KB minified and 213 KB gzip (905 and 213 before).
+ *
+ * SGN-11 (2026-12-23): signatures of approvals (seven routes, the rule of a policy, the states of a request and what a
+ * check says) adds 4,177 bytes minified and 1,224 gzip (928,480 and 217,592 on Linux before it; 932,657 and 218,816
+ * with it). The budget is now 912 KB minified and 214 KB gzip (909 and 213 before).
+ *
+ * RPO-17 (code uploaded as an archive: the routes of uploads, versions, changed files and a workspace's choice, their
+ * schemas and limits) add 3,824 bytes minified and 923 gzip (932,705 and 218,826 on Linux before them; 936,529 and
+ * 219,749 with them), past 912 KB by 2,641 bytes and past 214 KB gzip by 613 bytes. The budget is now 915 KB minified
+ * and 215 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -974,7 +993,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 900 * 1024, gzipBytes: 211 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 915 * 1024, gzipBytes: 215 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

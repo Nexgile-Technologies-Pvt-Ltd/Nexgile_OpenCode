@@ -1,19 +1,21 @@
 #!/usr/bin/env bun
 /**
- * The Bitbucket of the local stack (RPO-4, service `fake-bitbucket`, port 4142): a made-up Bitbucket Cloud. Development and
- * tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing.
+ * The Bitbucket of the local stack (RPO-4, service `fake-bitbucket`, port 4142): a made-up Bitbucket Cloud, and a made-up
+ * server of Bitbucket Data Center below a path of its host. Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1 and calls nothing.
  *
- * The fake is the one the platform's tests use (`apps/platform-api/test/fakes/fake-bitbucket-cloud.ts`). A request names the
- * real host in `x-fake-host` (`api.bitbucket.org`, or `bitbucket.org` for Git); under its own name the server answers the
+ * The fakes are the ones the platform's tests use (`fake-bitbucket-cloud.ts` and `fake-bitbucket-server.ts` in
+ * `apps/platform-api/test/fakes/`). A request names the real host in `x-fake-host` (`api.bitbucket.org`, `bitbucket.org` for
+ * Git, or `bitbucket.contoso.test` for the server); under its own name the server answers the
  * pages of `made-up-server.ts`: `GET /_dev` says what to enter in Nexgile and lists the commands, such as
  * `curl -d '{"workspace":"fabrikam","repositories":2000}' http://127.0.0.1:4142/_dev/repository`.
  *
- * A test makes its own workspace and token, so that tests which use the same server do not meet.
+ * A test makes its own workspace, or project of the server, and token, so that tests which use the same server do not meet.
  *
  * Usage: bun infra/dev/fake-bitbucket.ts [--port 4142]
  */
-import { bitbucketDelivery } from '../../apps/platform-api/test/fakes/bitbucket-webhook.ts'
+import { bitbucketDelivery, bitbucketServerDelivery } from '../../apps/platform-api/test/fakes/bitbucket-webhook.ts'
 import { createFakeBitbucketCloud, type FakeBitbucketCloud, type FakeBitbucketRepository, type FakeTokenKind } from '../../apps/platform-api/test/fakes/fake-bitbucket-cloud.ts'
+import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerRepository, type FakeServerToken } from '../../apps/platform-api/test/fakes/fake-bitbucket-server.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
 import { deliverHere } from './webhooks.ts'
@@ -35,6 +37,17 @@ export const DEV_BITBUCKET = {
     /** Not enough for an export: it may only read. */
     readOnly: 'made-up-bitbucket-read-only-token',
   },
+  /** The Data Center server, with the project SHOP. */
+  server: {
+    project: 'SHOP',
+    tokens: {
+      /** Of the project. */
+      project: 'made-up-bitbucket-server-project-token',
+      /** Of a person, who sees the whole server; the author of what it commits. */
+      person: 'made-up-bitbucket-server-person-token',
+      readOnly: 'made-up-bitbucket-server-read-only-token',
+    },
+  },
 } as const
 
 const REPOSITORIES: ReadonlyArray<{ slug: string; project: string; mainBranch?: string | null }> = [
@@ -44,9 +57,10 @@ const REPOSITORIES: ReadonlyArray<{ slug: string; project: string; mainBranch?: 
   { slug: 'empty', project: 'OPS', mainBranch: null },
 ]
 
-export interface FakeBitbucketServer {
+export interface DevBitbucket {
   server: SourceServer
   bitbucket: FakeBitbucketCloud
+  dataCenter: FakeBitbucketServer
 }
 
 function fill(bitbucket: FakeBitbucketCloud): void {
@@ -60,6 +74,89 @@ function fill(bitbucket: FakeBitbucketCloud): void {
   bitbucket.token(tokens.project, { kind: 'project', target: `${name}/SHOP`, scopes: WRITES })
   bitbucket.token(tokens.repository, { kind: 'repository', target: `${name}/web`, scopes: WRITES })
   bitbucket.token(tokens.readOnly, { kind: 'workspace', target: name, scopes: ['repository', 'pullrequest'] })
+}
+
+function fillServer(dataCenter: FakeBitbucketServer): void {
+  const { project, tokens } = DEV_BITBUCKET.server
+  for (const name of ['web', 'order-service']) dataCenter.repository(`${project}/${name}`).write('main', { 'README.md': `# ${name}\n` })
+  dataCenter.token(tokens.project, { kind: 'project', target: project, permission: 'write' })
+  dataCenter.token(tokens.person, { kind: 'person', target: '*', permission: 'write', user: dataCenter.user('ada', 'Ada Example') })
+  dataCenter.token(tokens.readOnly, { kind: 'project', target: project, permission: 'read' })
+}
+
+/** The same commands for the server, by the key of a project. */
+function serverCommandsOf(dataCenter: FakeBitbucketServer): Commands {
+  const repositoryOf = (i: Input) => dataCenter.repository(`${need(i.project, 'project')}/${need(i.name, 'name')}`)
+  const webhooks: Array<{ project: string; url: string; secret: string | null }> = []
+  const tell = (repository: FakeServerRepository, event: string, about: Parameters<FakeServerRepository['event']>[0]) =>
+    deliverHere(webhooks.filter(h => h.project === repository.project).map(h => ({ url: h.url, ...bitbucketServerDelivery(h.secret, event, repository.event(about)) })))
+  const say = (repository: FakeServerRepository, key: string, pullRequest: number) => tell(repository, key, { pullRequest, key })
+  return {
+    server_repository: {
+      takes: '{ project: <key>, name?, repositories?, mainBranch?, public?, rename?, remove? }: a repository of the Data Center server, or `repositories` made-up ones',
+      run(i) {
+        if (i.repositories) return dataCenter.fill(need(i.project, 'project'), i.repositories)
+        if (i.remove) return dataCenter.removeRepository(`${need(i.project, 'project')}/${need(i.name, 'name')}`)
+        const repository = dataCenter.repository(`${need(i.project, 'project')}/${need(i.name, 'name')}`, { mainBranch: i.mainBranch, public: i.public })
+        if (repository.git.head(repository.mainBranch) === null) repository.write(repository.mainBranch, { 'README.md': `# ${i.name}\n` })
+        if (i.rename) repository.slug = i.rename
+        return { id: repository.id, fullName: repository.fullName }
+      },
+    },
+    server_token: {
+      takes: '{ token, kind?: "project" | "repository" | "person", target?: <KEY>, <KEY>/<repository> or "*", permission?: "read" | "write", person?: <name>, expiresAt?, revoke? }: an HTTP access token of the server',
+      run(i) {
+        const value = need(i.token, 'token') as string
+        if (i.revoke) return dataCenter.revoke(value)
+        const kind = (i.kind ?? 'project') as FakeServerToken['kind']
+        if (!['project', 'repository', 'person'].includes(kind)) throw new BadCommand('kind is project, repository or person')
+        dataCenter.token(value, { kind, target: need(i.target, 'target'), permission: i.permission === 'read' ? 'read' : 'write', ...(kind === 'person' ? { user: dataCenter.user(i.person ?? 'ada') } : {}), ...(i.expiresAt === undefined ? {} : { expiresAt: Number(new Date(i.expiresAt)) }) })
+      },
+    },
+    server_commit: {
+      takes: '{ project, name, files: { <path>: <text> | null }, branch?, from?, message? }: one commit on a branch of the server\'s repository, as `commit` makes one',
+      run(i) {
+        const repository = repositoryOf(i)
+        const branch = (i.branch ?? repository.mainBranch) as string
+        const before = repository.git.head(branch)
+        const commit = repository.write(branch, need(i.files, 'files'), { message: i.message, from: i.from })
+        tell(repository, 'repo:refs_changed', { changes: [{ name: branch, before, after: commit }] })
+        for (const pr of repository.pullRequests) if (pr.source === branch && pr.state === 'OPEN') say(repository, 'pr:from_ref_updated', pr.id)
+        return { commit }
+      },
+    },
+    server_pull_request: {
+      takes: '{ project, name, source?, target?, title?, description?, merge?: <number>, decline?: <number> }: as `pull_request`; the answer lists them all with their comments and the builds of their commits',
+      run(i) {
+        const repository = repositoryOf(i)
+        const known = (id: number) => need(repository.pullRequests.find(pr => pr.id === id), `the pull request ${id}`)
+        const opened = i.source ? repository.pullRequest({ source: i.source, target: i.target, title: i.title, description: i.description }).id : null
+        if (opened !== null) say(repository, 'pr:opened', opened)
+        if (i.merge) {
+          const { target } = known(i.merge)
+          const before = repository.git.head(target)
+          if (!repository.merge(i.merge)) throw new BadCommand(`the pull request ${i.merge} has conflicts`)
+          say(repository, 'pr:merged', i.merge)
+          tell(repository, 'repo:refs_changed', { changes: [{ name: target, before, after: repository.git.head(target) }] })
+        }
+        if (i.decline) {
+          repository.decline(known(i.decline).id)
+          say(repository, 'pr:declined', i.decline)
+        }
+        return { opened, pullRequests: repository.pullRequests.map(pr => ({ ...pr, builds: repository.builds(pr.state === 'OPEN' ? (repository.git.head(pr.source) ?? pr.head) : pr.head) })) }
+      },
+    },
+    server_webhook: {
+      takes: '{ project, url, secret?, remove? }: a webhook of a project of the server, as `webhook` is one of a workspace',
+      run(i) {
+        const hook = { project: need(i.project, 'project') as string, url: need(i.url, 'url') as string, secret: (i.secret ?? null) as string | null }
+        const at = webhooks.findIndex(h => h.project === hook.project && h.url === hook.url)
+        if (at !== -1) webhooks.splice(at, 1)
+        if (!i.remove) webhooks.push(hook)
+        return { webhooks: webhooks.filter(h => h.project === hook.project).map(h => ({ url: h.url, secret: h.secret !== null })) }
+      },
+    },
+  }
 }
 
 function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): Commands {
@@ -142,18 +239,21 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
   }
 }
 
-export async function startFakeBitbucket(options: { port?: number; hostname?: string } = {}): Promise<FakeBitbucketServer> {
+export async function startFakeBitbucket(options: { port?: number; hostname?: string } = {}): Promise<DevBitbucket> {
   const bitbucket = createFakeBitbucketCloud()
   fill(bitbucket)
+  const dataCenter = createFakeBitbucketServer({ basePath: '/git' })
+  fillServer(dataCenter)
   let made: SourceServer | null = null
   const server = () => made!
   const holds = () => ({
     workspace: `https://bitbucket.org/${DEV_BITBUCKET.workspace}`,
     tokens: DEV_BITBUCKET.tokens,
     repositories: REPOSITORIES.map(r => `${DEV_BITBUCKET.workspace}/${r.slug}`),
+    dataCenter: { project: `${dataCenter.baseUrl}/projects/${DEV_BITBUCKET.server.project}`, tokens: DEV_BITBUCKET.server.tokens },
   })
-  made = await serveSources([bitbucket, ownPages({ server, holds, commands: commandsOf(bitbucket, server) })], { port: options.port ?? FAKE_BITBUCKET_PORT, hostname: options.hostname })
-  return { server: made, bitbucket }
+  made = await serveSources([bitbucket, dataCenter, ownPages({ server, holds, commands: { ...commandsOf(bitbucket, server), ...serverCommandsOf(dataCenter) } })], { port: options.port ?? FAKE_BITBUCKET_PORT, hostname: options.hostname })
+  return { server: made, bitbucket, dataCenter }
 }
 
 export const parseArgs = (argv: readonly string[], env: Record<string, string | undefined> = process.env) => portOf(argv, env.NEXGILE_DEV_BITBUCKET_PORT, FAKE_BITBUCKET_PORT)

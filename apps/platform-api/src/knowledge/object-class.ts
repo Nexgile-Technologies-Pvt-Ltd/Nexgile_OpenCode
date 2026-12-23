@@ -31,13 +31,19 @@ export { fileIdOfOwnerRef, ownerRefOf } from './object-ref.ts'
 
 const FILE_RESOLVER = knowledgeResolvers().find((r) => r.type === KNOWLEDGE_FILE_RESOURCE)!
 
-/** The class's read rule: `knowledge.read` on the file, for the caller of the route (API token scopes narrow it). */
-export async function canReadKnowledgeObject(ctx: Pick<RequestContext, 'principal' | 'org'>, object: ObjectRow): Promise<boolean> {
+/** The file of an object, when the caller of the route has `knowledge.read` on it (API token scopes narrow it). */
+export async function mayReadFileOf(ctx: Pick<RequestContext, 'principal' | 'org'>, object: ObjectRow): Promise<{ tx: OrgTx; fileId: string } | null> {
   const fileId = fileIdOfOwnerRef(object.ownerRef)
   const tx = ctx.org?.tx
-  if (!fileId || !tx || !object.orgId || object.orgId !== tx.orgId) return false
+  if (!fileId || !tx || !object.orgId || object.orgId !== tx.orgId) return null
   const actions = await FILE_RESOLVER.resolve(tx, ctx.principal, { type: KNOWLEDGE_FILE_RESOURCE, id: fileId, orgId: tx.orgId })
-  if (!actions?.has('knowledge.read')) return false
+  return actions?.has('knowledge.read') ? { tx, fileId } : null
+}
+
+/** The class's read rule: `knowledge.read` on the file, and a version that may be read. */
+export async function canReadKnowledgeObject(ctx: Pick<RequestContext, 'principal' | 'org'>, object: ObjectRow): Promise<boolean> {
+  const tx = (await mayReadFileOf(ctx, object))?.tx
+  if (!tx) return false
   const [v] = await tx.named('knowledge.object_open')<{ state: string | null; version: number; currentVersion: number; fileStatus: string; contentType: string }>`
     select v.personal_data as state, v.version, v.content_type as "contentType", f.current_version as "currentVersion", f.status as "fileStatus"
     from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
@@ -112,12 +118,18 @@ export function olderFilesOff(deps: { enabled(orgId: string): boolean; extractor
   }
 }
 
-/** `classes` with the `knowledge` class's size limits (`limitOf`: those of some types), and the types refused that nobody can read now, there and for a chat's files. */
-export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(classes: T, fileMaxBytes: number, refuses?: ObjectClassSpec['refuses'], limitOf?: ObjectClassSpec['limitOf']): T {
-  const { knowledge, agent_chat_attachment: chat } = classes
+/** `classes` with the size limits of knowledge files (`limitOf`: those of some types) and recordings, and the types refused that nobody can read now, there and for a chat's files. */
+export function withKnowledgeLimits<T extends Readonly<Record<string, ObjectClassSpec>>>(
+  classes: T,
+  limits: { fileMaxBytes: number; recordingMaxBytes: number },
+  refuses?: ObjectClassSpec['refuses'],
+  limitOf?: ObjectClassSpec['limitOf'],
+): T {
+  const { knowledge, knowledge_recording: recording, agent_chat_attachment: chat } = classes
   return {
     ...classes,
-    ...(knowledge ? { knowledge: { ...knowledge, maxBytes: fileMaxBytes, ...(refuses ? { refuses } : {}), ...(limitOf ? { limitOf } : {}) } } : {}),
+    ...(knowledge ? { knowledge: { ...knowledge, maxBytes: limits.fileMaxBytes, ...(refuses ? { refuses } : {}), ...(limitOf ? { limitOf } : {}) } } : {}),
+    ...(recording ? { knowledge_recording: { ...recording, maxBytes: limits.recordingMaxBytes } } : {}),
     ...(chat && refuses ? { agent_chat_attachment: { ...chat, refuses } } : {}),
   }
 }

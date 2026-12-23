@@ -54,6 +54,7 @@ import { createRegressionCase } from './regression.ts'
 import { addTestBugComment, createTestBug, deleteTestBug, linkBugWorkItem, mayWriteWorkItems, recordResult, unlinkBugWorkItem, updateTestBug, type TestBugsEnv } from './bugs.ts'
 import { testImportHandlers } from './imports/routes.ts'
 import { testRuleHandlers } from './rule-routes.ts'
+import { RULE_TESTS_FLAG, TEST_CASE_RULES_FLAG, type RuleTestsEnv } from './rule-tests.ts'
 import { runExportFileName, testRunCsv } from './run-csv.ts'
 import { allExecutions, caseExecutions, executionJson, listExecutions, listRuns, nextUntestedId, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
 import { addTestRunCases, assignTestExecutions, createTestRun, deleteTestRun, endTestRun, mayManageRun, startTestRun, updateTestRun, type RunRights } from './runs.ts'
@@ -61,6 +62,12 @@ import { addTestCaseComment, bulkTestCases, createTestCase, deleteTestCase, upda
 import { caseJson, commentJson, criteriaTextOf, criterionCounts, eventJson, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
 
 type R = typeof SPECS_TESTS_ROUTES
+
+/** The switches of RUL-8 and of the links between cases and rules, for the changes of cases, runs and results. */
+const ruleTestsOf = (deps: Pick<AppDeps, 'flags'>): Required<RuleTestsEnv> => ({
+  ruleTests: (who) => deps.flags.isEnabled('specs.tests', who) && deps.flags.isEnabled(RULE_TESTS_FLAG, who),
+  caseRules: (who) => deps.flags.isEnabled(TEST_CASE_RULES_FLAG, who),
+})
 
 /** Where a change writes besides its rows, for one request. */
 export function testsEnv(deps: AppDeps, ctx: RequestContext): TestsEnv {
@@ -71,6 +78,7 @@ export function testsEnv(deps: AppDeps, ctx: RequestContext): TestsEnv {
     rateLimits: deps.rateLimitStore,
     logger: ctx.log,
     onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+    ...ruleTestsOf(deps),
   }
 }
 
@@ -83,6 +91,7 @@ export function testsJobEnv(deps: AppDeps): TestsEnv {
     rateLimits: deps.rateLimitStore,
     logger: deps.logger,
     onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+    ...ruleTestsOf(deps),
   }
 }
 
@@ -130,7 +139,7 @@ async function answer(ctx: RequestContext, tx: OrgTx, row: CaseRow) {
 const readProject = { action: 'tests.read', orgFrom: 'params.orgId', resource: testsProjectResource } as const
 const manageProject = { action: 'tests.manage', orgFrom: 'params.orgId', resource: testsProjectResource } as const
 /** #793: reading the agent workspace's file may start it: 20 a minute per person. */
-const FILE_READS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
+export const FILE_READS: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 60 }
 const readCaseAuthz = { action: 'tests.read', orgFrom: 'params.orgId', resource: testCaseResource } as const
 const readRunAuthz = { action: 'tests.read', orgFrom: 'params.orgId', resource: testRunResource } as const
 const writeRunAuthz = { action: 'tests.write', orgFrom: 'params.orgId', resource: testRunResource } as const

@@ -60,6 +60,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `guest.documents.get` (GET /api/v1/orgs/:orgId/guest/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.list` (GET /api/v1/orgs/:orgId/guest/documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.sendBack` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/send-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.documents.startSigning` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/signing-requests) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.withdrawApproval` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/withdraw-approval) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.accept` (POST /api/v1/guest-invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.accept` (POST /api/v1/guest-invitations/accept) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -157,6 +158,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.invitations.list` (GET /api/v1/orgs/:orgId/invitations) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.resend` (POST /api/v1/orgs/:orgId/invitations/:invitationId/resend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.revoke` (DELETE /api/v1/orgs/:orgId/invitations/:invitationId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.keepRecordings.get` (GET /api/v1/orgs/:orgId/settings/keep-recordings) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
+| `orgs.keepRecordings.set` (PUT /api/v1/orgs/:orgId/settings/keep-recordings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
 | `orgs.list` (GET /api/v1/orgs) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.list` (GET /api/v1/orgs/:orgId/members) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.remove` (DELETE /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -350,6 +353,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeAreas.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-areas) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-6 |
 | `specs.codeImports.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.changes` (GET /api/v1/orgs/:orgId/code-imports/:importId/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.compare` (POST /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.compare` (POST /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.comparison` (GET /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
@@ -358,8 +362,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeImports.delete` (DELETE /api/v1/orgs/:orgId/code-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.file` (GET /api/v1/orgs/:orgId/code-imports/:importId/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.get` (GET /api/v1/orgs/:orgId/code-imports/:importId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
-| `specs.codeImports.git.fetch` (POST /api/v1/git/database/:repository/git-upload-pack) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
-| `specs.codeImports.git.refs` (GET /api/v1/git/database/:repository/info/refs) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.git.fetch` (POST /api/v1/git/:folder/:repository/git-upload-pack) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.git.refs` (GET /api/v1/git/:folder/:repository/info/refs) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-imports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeImports.version` (GET /api/v1/orgs/:orgId/code-imports/:importId/versions/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeOwners.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-owners) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-12 |
@@ -372,6 +376,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.codeRules.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.noteSeen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
+| `specs.codeUploads.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/uploads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/uploads) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.complete` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions/:number/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-uploads) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-uploads) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.list` (GET /api/v1/orgs/:orgId/code-uploads) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
+| `specs.codeUploads.part` (PUT /api/v1/orgs/:orgId/code-imports/:importId/versions/:number/parts/:part) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-17 |
 | `specs.codeUses.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-uses) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-4 |
 | `specs.codeUses.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-uses/start) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-4 |
 | `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
@@ -611,6 +622,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.quotes` (GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
+| `specs.knowledge.recording.delete` (DELETE /api/v1/orgs/:orgId/knowledge/:fileId/recording) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.recording.download` (GET /api/v1/orgs/:orgId/knowledge/:fileId/recording) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.retry` (POST /api/v1/orgs/:orgId/knowledge/:fileId/retry) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.sources.delete` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
@@ -621,6 +634,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.sources.sync` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/sync) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-5 |
 | `specs.knowledge.sources.update` (PATCH /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.sources.withdrawal` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/withdrawal) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.speakers.list` (GET /api/v1/orgs/:orgId/knowledge/:fileId/speakers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.speakers.name` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/speakers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.state.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.text` (GET /api/v1/orgs/:orgId/knowledge/:fileId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-6 |
 | `specs.knowledge.trust.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/trust) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -988,6 +1003,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.shares.mineGet` (GET /api/v1/orgs/:orgId/shared-documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.put` (PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
+| `specs.signatures.check` (GET /api/v1/orgs/:orgId/documents/:documentId/signatures/:signatureId/check) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signatures.list` (GET /api/v1/orgs/:orgId/documents/:documentId/signatures) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signing.cancel` (DELETE /api/v1/orgs/:orgId/signing-requests/:signingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signing.get` (GET /api/v1/orgs/:orgId/signing-requests/:signingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signing.sign` (POST /api/v1/orgs/:orgId/signing-requests/:signingId/sign) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signing.start` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/signing-requests) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
 | `specs.skills.addBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.addFromLibrary` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/library) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-4 |
 | `specs.skills.builtinList` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
@@ -1061,6 +1082,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.terms.update` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/terms/:termId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-4 |
 | `specs.testAccounts.approve` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testAccounts.deleteSecret` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/secrets/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
+| `specs.testAccounts.environments` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-environments) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-8 |
 | `specs.testAccounts.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testAccounts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
 | `specs.testAccounts.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/test-accounts/approval) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-4 |
@@ -1110,7 +1132,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.testRuns.end` (POST /api/v1/orgs/:orgId/test-runs/:runId/end) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.executions` (GET /api/v1/orgs/:orgId/test-runs/:runId/executions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.export` (GET /api/v1/orgs/:orgId/test-runs/:runId/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.exportCases` (GET /api/v1/orgs/:orgId/test-runs/:runId/cases.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-8 |
 | `specs.testRuns.get` (GET /api/v1/orgs/:orgId/test-runs/:runId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
+| `specs.testRuns.importResults` (POST /api/v1/orgs/:orgId/test-runs/:runId/results) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-8 |
+| `specs.testRuns.importResults` (POST /api/v1/orgs/:orgId/test-runs/:runId/results) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | RUL-8 |
 | `specs.testRuns.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/test-runs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.start` (POST /api/v1/orgs/:orgId/test-runs/:runId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
 | `specs.testRuns.update` (PATCH /api/v1/orgs/:orgId/test-runs/:runId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TST-3 |
@@ -1361,6 +1386,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `auth.email.start` | request | 16 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
+| A request body of `guest.documents.startSigning` | request | 1 MiB | — | 413 `payload_too_large` | SGN-2 |
 | A request body of `legal.subprocessors.confirm` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.subscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
@@ -1398,6 +1424,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.codeAreas.set` | request | 512 KiB | — | 413 `payload_too_large` | RPO-6 |
 | A request body of `specs.codeImports.git.fetch` | request | 1 MiB | — | 413 `payload_too_large` | DBR-1.2 |
+| A request body of `specs.codeUploads.part` | request | 8 MiB | — | 413 `payload_too_large` | RPO-17 |
 | A request body of `specs.configTables.check` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
 | A request body of `specs.configTables.create` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
 | A request body of `specs.configTables.import` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
@@ -1421,6 +1448,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.rehearsals.create` | request | 1 MiB | — | 413 `payload_too_large` | RPL-2 |
 | A request body of `specs.returnedFiles.add` | request | 8 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
+| A request body of `specs.signing.start` | request | 1 MiB | — | 413 `payload_too_large` | SGN-11 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.terms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
@@ -1428,6 +1456,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.testCases.create` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testCases.import` | request | 10 MiB | — | 413 `payload_too_large` | DBR-7 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
+| A request body of `specs.testRuns.importResults` | request | 2 MiB | — | 413 `payload_too_large` | RUL-8 |
 | A request body of `specs.wordTemplate.put` | request | 10 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -1525,6 +1554,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `workspace_upload` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `workspace_download` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `knowledge` | object | 50 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-02 |
+| One object of class `knowledge_recording` | object | 480 MiB, kept until deleted | — | 413 `payload_too_large` | DRD-14 |
 | One object of class `spec_attachment` | object | 100 MiB, kept until deleted | — | 413 `payload_too_large` | SPC-17 |
 | One object of class `feedback_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-05 |
 | One object of class `skill_bundle` | object | 10,641 KiB, kept until deleted | — | 413 `payload_too_large` | SAG-03 |
@@ -1532,6 +1562,8 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `code_import_upload` | object | 128 MiB, kept 1 day | — | 413 `payload_too_large` | DBR-1.2 |
+| One object of class `code_upload` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | RPO-17 |
+| One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
 
 ## Notifications and email
@@ -1697,6 +1729,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Vendor upgrades | project | 50 | — | 422 `limit_reached` (`details.limit`: `platform_upgrades`) | IMP-9 |
 | Files with the vendor's notes | upgrade | 20 | — | 400 `validation_failed` | IMP-9 |
 | Cases, rules, features and components that a test plan lists | upgrade | 500 each | — | the rest is counted | IMP-9 |
+| Meanings a signature can have, and characters of one | approval policy | 10 and 80 | — | 400 `validation_failed` | SGN-11 |
+| From choosing the meaning of a signature until signing | signature | 15 minutes | — | 409 `conflict` (`details.reason`: `ended`) | SGN-11 |
+| From signing in again until signing | signature | 5 minutes, and one signature | — | 409 `conflict` (`details.reason`: `sign_in`) | SGN-11 |
+| Signatures the page of a document lists | document | 200 | — | the newest are there; the page says so | SGN-11 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |
@@ -1867,6 +1903,14 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | the page is not read; the others are | DRD-5 |
 | Scanned pages that are read | file | 300 (`KNOWLEDGE_OCR_MAX_PAGES`) | — | the pages after them are not read, and the file says so | DRD-5 |
+| One recording of a meeting | file | 480 MiB (`KNOWLEDGE_RECORDING_MAX_BYTES`) | — | 413 `payload_too_large` | DRD-14 |
+| Length of one recording | file | 180 minutes (`KNOWLEDGE_RECORDING_MAX_MINUTES`) | — | the file ends `failed` / `too_long`; nobody can open the recording | DRD-14 |
+| Writing five minutes of a recording down | file | 20 minutes (`KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS`) | — | the file ends `failed` / `timeout`; nobody can open the recording | DRD-14 |
+| Memory of the process that writes a recording down | file | 2,560 MB (`KNOWLEDGE_SPEECH_MAX_RSS_MB`) | — | the file ends `failed` / `too_large`; nobody can open the recording | DRD-14 |
+| Recordings that wait to be written down | organisation | 20 | at once | 422 `limit_reached` (`details.limit`: `knowledge_recordings_waiting`) | DRD-14 |
+| Recordings that are written down (`knowledge.transcribe`) | platform-api instance | 1 | at once | the next one waits; after 10 min a recording lets the others go first | DRD-14 |
+| A recording that nobody wrote down, or that failed | file | 7 days | — | it is deleted, and the file says so | DRD-14 |
+| Names of speakers given at once | request | 100, each 80 characters | — | 400 `validation_failed` | DRD-14 |
 | Files whose scanned pages are read (`knowledge.recognise`) | platform-api instance | 1 | at once | the next one waits; after 1 min a file lets the others go first | DRD-5 |
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
 | Memory of a process that computes vectors | process, two an instance | 1,536 MB (`KNOWLEDGE_EMBED_MAX_RSS_MB`) | — | stopped and started again; the passage waits, a question is searched by words | SAG-02 |
@@ -2016,7 +2060,15 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reading an export | upload | 5 min | — | the version is marked `failed` (`too_slow`); the version before stays | DBR-1.2 |
 | SQL files read of each other repository of the project for a comparison, and the size of one | comparison | 2,000, 2 MiB | — | the rest are left out; the comparison says so | DBR-1.2 |
 | Entries of each list of an import or a comparison (changed files, hidden places, routines) | answer | 1,000 | — | the rest are counted | DBR-1.2 |
-| A file of an imported database shown in the web app | file | 4 MiB | — | cut there; the page says so | DBR-1.2 |
+| A file of an imported database or of uploaded code shown in the web app | file | 4 MiB | — | cut there; the page says so | DBR-1.2, RPO-17 |
+| Folders of code uploaded as an archive | spec project | 10 | — | 422 `limit_reached` (`details.limit`: `code_imports_per_project`) | RPO-17 |
+| Versions of uploaded code | upload | 200 | — | 422 `limit_reached` (`details.limit`: `code_import_versions`) | RPO-17 |
+| One archive of code (zip, tar, tar.gz), and each part it is sent in | version | 2 GiB, 8 MiB | — | 400 `validation_failed` (the archive), 400 `bad_request` with `details.reason` `part_size` (a part that is not as long as it has to be) | RPO-17 |
+| Files and links in an archive of code, and their bytes unpacked | version | 200,000, 8 GiB | — | the version is marked `failed` (`too_many_files`); the version before stays or `too_large` | RPO-17 |
+| One file in an archive of code | file | 50 MiB | — | left out of the repository; the version says so | RPO-17 |
+| Times a file over 1 MiB in an archive of code is larger than it is packed | file | 500 | — | the version is marked `failed` (`too_compressed`); the version before stays | RPO-17 |
+| Reading an archive of code | version | 30 min | — | the version is marked `failed` (`too_slow`); the version before stays | RPO-17 |
+| Uploaded code offered for a new workspace | person | 200 | — | the ones changed longest ago are left out | RPO-17 |
 | Frozen releases (not deleted) | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `frozen_releases_per_project`) | SCP-4 |
 | Planned releases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `planned_releases_per_project`) | SCP-4 |
 | A release's name, note and the reason it is deleted for | release | 100, 2,000 and 1,000 characters | — | 400 `validation_failed` | SCP-4 |
@@ -2039,6 +2091,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A result's comment | execution | 10,000 characters | — | 422 `invalid_test_run` (`body.comment`) | TST-3 |
 | Evidence files of an execution (screenshots, logs, MP4 or WebM recordings) | execution | 10 files; a video 100 MiB, another file 10 MiB | — | 422 `limit_reached` (`details.limit`: `attachments_per_test_execution`); 413 `payload_too_large` (`details.maxBytes`) | TST-3 |
 | Test cases a run create or add names, executions an assignment names | request | 500 | — | 400 `validation_failed` | TST-3 |
+| The name of the other system that a run tests | test run | 100 characters | — | 422 `invalid_test_run` (`body.systemName`) | RUL-8 |
+| A file of a script's results | request | 2 MiB; 1,000 rows | — | 413 `payload_too_large`; 400 `validation_failed` (`details.reason`: `too_many_rows`); nothing is recorded | RUL-8 |
+| Refused rows of a script's results that the answer names | request | 200 | — | the rest is counted only | RUL-8 |
 | One execution's turn of Run with agent | execution | 10 min (`SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("stopped at the time limit") and the agent run goes on | TST-4 |
 | One execution's model cost in Run with agent (at most what the agent run has left) | execution | 1.00 USD (`SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("cost limit") and the agent run goes on | TST-4 |
 | Executions one agent run takes | agent run | 100 (`SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS`) | — | 422 `invalid_agent_run` (`details.rule`: `max_items`) | TST-4 |

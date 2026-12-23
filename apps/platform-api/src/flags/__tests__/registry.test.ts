@@ -25,11 +25,12 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and specs.knowledge_recordings (DRD-14, off until an operator has the speech models)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
+      ['specs.knowledge_recordings', false, '2027-06-20'],
     ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
   })
@@ -396,6 +397,9 @@ describe('the registry', () => {
       'specs.platform.upgrades.delete': 'specs.platform_upgrades',
       'specs.platform.upgrades.compare': 'specs.platform_upgrades',
       'specs.platform.upgrades.say': 'specs.platform_upgrades',
+      'specs.signing.start': 'specs.signatures',
+      'specs.signing.sign': 'specs.signatures',
+      'guest.documents.startSigning': 'specs.signatures',
       'specs.parityRuns.import': 'specs.parity_runs',
       'specs.parityRuns.delete': 'specs.parity_runs',
       'specs.parityRuns.decide': 'specs.parity_runs',
@@ -578,6 +582,9 @@ describe('the registry', () => {
       'specs.comparisons.delete': 'specs.compare_systems',
       'specs.comparisons.removeFeature': 'specs.compare_systems',
       'specs.comparisons.compare': 'specs.compare_systems',
+      'specs.testRuns.importResults': 'specs.rule_tests',
+      'specs.testRuns.exportCases': 'specs.rule_tests',
+      'specs.testAccounts.environments': 'specs.rule_tests',
       'specs.expertInterviews.list': 'specs.expert_interviews',
       'specs.expertInterviews.start': 'specs.expert_interviews',
       'specs.expertInterviews.get': 'specs.expert_interviews',
@@ -597,6 +604,11 @@ describe('the registry', () => {
       'specs.codeImports.create': 'specs.code_imports',
       'specs.codeImports.addVersion': 'specs.code_imports',
       'specs.codeImports.compare': 'specs.code_imports',
+      // RPO-17: new uploads of code (what is there can be read, compared and deleted without it)
+      'specs.codeUploads.create': 'specs.code_uploads',
+      'specs.codeUploads.addVersion': 'specs.code_uploads',
+      'specs.codeUploads.part': 'specs.code_uploads',
+      'specs.codeUploads.complete': 'specs.code_uploads',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)
@@ -634,6 +646,7 @@ describe('the registry', () => {
       'guest.documents.get',
       'guest.documents.list',
       'guest.documents.sendBack',
+      'guest.documents.startSigning',
       'guest.documents.withdrawApproval',
       'guest.questionSets.answer',
       'guest.questionSets.get',

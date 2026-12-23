@@ -18,6 +18,7 @@ import type { SsoAttributeMap } from '@nexgile/platform-client'
 import { checkTarget, SafeFetchError } from '../../http/safe-fetch.ts'
 import {
   IdentityRejectedError,
+  provedAgo,
   ProviderUnavailableError,
   WEB_SCOPES,
   type BeginSignInInput,
@@ -115,6 +116,7 @@ export class OrgOidcProvider implements IdentityProvider {
         codeChallenge: input.codeChallenge,
         scopes: WEB_SCOPES,
         ...(input.prompt ? { prompt: input.prompt } : {}),
+        ...(input.maxAge !== undefined ? { maxAge: input.maxAge } : {}),
         ...(input.loginHint ? { loginHint: input.loginHint } : {}),
       }),
     }
@@ -190,6 +192,7 @@ export class OrgOidcProvider implements IdentityProvider {
       name: person.name,
       organizationHint: null,
       authenticatedAt: authTime,
+      provedAgoMs: provedAgo(claims),
       claims: merged,
     }
   }

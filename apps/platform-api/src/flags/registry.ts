@@ -169,7 +169,7 @@ export const FLAGS = [
   {
     key: 'cloud.bitbucket',
     description:
-      'Bitbucket as a Git connection (RPO-4): Owners and Admins connect a workspace, a project or a repository of Bitbucket Cloud with an access token, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them, a push and a pull request there start what they start on GitHub, and workspaces clone them, push and open pull requests. While off, nothing is asked of Bitbucket: 403 feature_disabled for connecting, for a new token, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync, the daily check and the look for pushes skip these connections; the events of its webhooks end ignored; and a workspace gets no credential for its repositories. Connections stay in the list and can be removed.',
+      'Bitbucket as a Git connection (RPO-4): Owners and Admins connect a workspace, a project or a repository of Bitbucket Cloud, or a Bitbucket Data Center server, with an access token, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them, a push and a pull request there start what they start on GitHub, and workspaces clone them, push and open pull requests. While off, nothing is asked of Bitbucket: 403 feature_disabled for connecting, for a new token, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync, the daily check and the look for pushes skip these connections; the events of its webhooks end ignored; and a workspace gets no credential for its repositories. Connections stay in the list and can be removed.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -956,7 +956,7 @@ export const FLAGS = [
   {
     key: 'specs.test_case_rules',
     description:
-      'The rules of features that test cases check (DBR-7): while off, no rule is linked to a case, no proposed link is shown or decided (403 feature_disabled), and the agent has no propose_test_links. Links that a person accepted stay and count on: in what a change can touch, for the test cases of a feature and for controls.',
+      'The rules of features that test cases check (DBR-7): while off, no rule is linked to a case, no proposed link is shown or decided (403 feature_disabled), the agent has no propose_test_links and drafts no cases for the rules of a feature, and nothing about tests stands beside a rule. Links that a person accepted stay and count on: in what a change can touch, for the test cases of a feature and for controls.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -1495,6 +1495,17 @@ export const FLAGS = [
     enforcedIn: 'specs/code-imports/service.ts (readVersion: the job), comparison.ts (compareImport), routes.ts (what a runner’s Git asks)',
   },
   {
+    key: 'specs.code_uploads',
+    description:
+      'Folders of code uploaded as an archive (RPO-17): while off, no file is taken (403 feature_disabled), one that waits fails, and no runner fetches uploaded code. What was uploaded can still be read, compared and deleted.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.codeUploads.create', 'specs.codeUploads.addVersion', 'specs.codeUploads.part', 'specs.codeUploads.complete'] },
+    enforcedIn: 'specs/code-imports/uploads.ts (readArchiveVersion: the job), routes.ts (what a runner’s Git asks)',
+  },
+  {
     key: 'specs.contracts',
     description:
       "API contracts of a spec (DSI-1): while off, no OpenAPI or AsyncAPI file is added to a spec, renamed or replaced (feature_disabled), and the agent neither drafts nor takes one over. Contracts that exist can still be read and edited as text, compared, checked, exported, imported, approved with the Design phase and deleted.",
@@ -1613,6 +1624,17 @@ export const FLAGS = [
       routes: ['specs.platform.read', 'specs.platform.risk', 'specs.platform.upgrades.create', 'specs.platform.upgrades.update', 'specs.platform.upgrades.delete', 'specs.platform.upgrades.compare', 'specs.platform.upgrades.say'],
     },
     enforcedIn: 'the route gates above, specs/platform-upgrades/routes.ts (the answers say that nothing may be changed), specs/platform-upgrades/read.ts (the job) and mcp/tools/index.ts',
+  },
+  {
+    key: 'specs.signatures',
+    description:
+      'Signatures (SGN-11): approvals that a person signs with a meaning after signing in again. While off, no approval policy can start to ask for signatures and nobody signs. A policy that asks for them goes on asking, so nothing is approved there until this is on again; an owner or admin can take the setting away. Signatures that were given are shown, checked and printed as before.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.signing.start', 'specs.signing.sign', 'guest.documents.startSigning'] },
+    enforcedIn: 'the route gates above, and specs/approvals.ts and specs/approval-templates.ts (a policy that starts to ask for signatures)',
   },
   {
     key: 'specs.closing',
@@ -2166,6 +2188,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/expert-interviews/service.ts (requireInterviews, startExpertInterviews) and its two agent job kinds (questions-kind.ts, answers-kind.ts)',
   },
   {
+    key: 'specs.rule_tests',
+    description:
+      'Test cases for the rules of feature documents, and test runs on the system that runs today (RUL-8). While off, no case says which limit of a rule it tests, no run says which system it tests, a result says nothing of a rule and makes no open point, nothing about tests stands beside a rule, cases cannot be proposed for a feature, no results are read from a file, and Run with agent asks for no confirmation and reads no environments. What was linked, seen and asked stays. Also off while specs.tests is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.testRuns.importResults', 'specs.testRuns.exportCases', 'specs.testAccounts.environments'] },
+    enforcedIn: 'the route gates above, testing/rule-tests.ts (requireRuleTests, for rules.ts and runs.ts), testing/rule-sightings.ts (results and points), testing/agent-run.ts (the confirmation and the environments), specs/feature-rules.ts (beside the rules) and the Specs MCP tool propose_test_cases',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',
@@ -2217,6 +2250,17 @@ export const FLAGS = [
     created: '2026-12-23',
     expires: '2027-06-20',
     gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.findPlace', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.start'] },
+  },
+  {
+    key: 'specs.knowledge_recordings',
+    description:
+      "Recorded meetings as knowledge (DRD-14): while on for an organisation, its people may upload a recording (.mp3, .m4a, .wav, .mp4) after they said that everyone in it agreed; speech models on our own servers write it down, and the recording is deleted once its transcript is there. Off by default, because a recording is personal data and the instance that writes it down needs the speech models (docs/adr/0029-recorded-meetings.md): an operator turns it on. Off again: recordings are refused as any unknown type is (415), and those that wait are written down once it is on again, or deleted after 7 days; transcripts, and recordings that are kept, stay.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    enforcedIn: 'knowledge/recordings/uploads.ts (checkRecordings, for each upload) and knowledge/recordings/job.ts (a queued run ends, and nothing new is queued)',
   },
   {
     key: 'cloud.uploads',

@@ -35,10 +35,13 @@
  * SGN-1: a policy may have `steps`, for every phase or for one (`phases`): ordered groups with a number of approvals
  * each (the rules are @nexgile/spec-model's `approval-steps`). Every field of it is optional, in the policy and in the
  * answers, so a spec without steps reads as it did before; `required` and `count` are then the totals of all steps.
+ *
+ * SGN-11: with `signature` every approval is signed (`specs-signatures.ts`): `approve` then answers 409 `signature_required`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { ApprovalSignature, SignatureRule } from './specs-signature-parts.ts'
 import { ApiChangePlan } from './specs-api-callers.ts'
 import { SpecWorkflow } from './specs.ts'
 
@@ -132,6 +135,9 @@ const STEP_RULES = {
   remindAfterDays: z.number().int().min(1).max(APPROVAL_LIMITS.reminderDaysMax).optional(),
 } as const
 
+/** SGN-11: every approval is signed, with one of these meanings; absent: an approval is what it was before. */
+const signature = SignatureRule.optional()
+
 /**
  * REG-1.3: nobody approves while an open point concerns the spec (409 `open_points`). On for every new spec; absent in a
  * spec from before it, which is false.
@@ -164,13 +170,14 @@ export const ApprovalPolicy = z.strictObject({
   blockOnOpenPoints,
   blockOnAssumptions,
   requireImpactLookedAt,
+  signature,
   requireBreakingChangePlans,
   ...STEP_RULES,
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
 /** The fields of a policy that are stored beside it, those of its steps above all (unknown fields of a later release are left out). */
-export const ApprovalStepRules = z.object({ blockOnOpenPoints, blockOnAssumptions, requireImpactLookedAt, requireBreakingChangePlans, ...STEP_RULES })
+export const ApprovalStepRules = z.object({ blockOnOpenPoints, blockOnAssumptions, requireImpactLookedAt, signature, requireBreakingChangePlans, ...STEP_RULES })
 export type ApprovalStepRules = z.infer<typeof ApprovalStepRules>
 
 /** Standard: the policy of a new spec whose project chose no template. */
@@ -185,11 +192,11 @@ export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
 }) as ApprovalPolicy
 
 /**
- * PATCH: the fields to change (at least one). `null` takes the steps, the rules by phase or the reminder away.
+ * PATCH: the fields to change (at least one). `null` takes the steps, the rules by phase, the reminder or the signature away.
  * `requireRehearsal` without its default: a field that is not sent stays as it is.
  */
 export const UpdateApprovalPolicyBody = ApprovalPolicy.partial()
-  .extend({ requireRehearsal: z.boolean().optional(), steps: Steps.nullable().optional(), phases: PhaseRules.nullable().optional(), remindAfterDays: STEP_RULES.remindAfterDays.nullable() })
+  .extend({ requireRehearsal: z.boolean().optional(), steps: Steps.nullable().optional(), phases: PhaseRules.nullable().optional(), remindAfterDays: STEP_RULES.remindAfterDays.nullable(), signature: SignatureRule.nullable().optional() })
   .refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
 export type UpdateApprovalPolicyBody = z.infer<typeof UpdateApprovalPolicyBody>
 
@@ -258,6 +265,8 @@ export const SpecPhaseApproval = z.strictObject({
   standingInFor: StandingInFor.optional(),
   /** IMP-1: what the spec touched as it was known then is kept with it (`specs.impact.get` with `approval`); `open`: entries nobody had marked, `isOld`: the report was old. */
   impact: z.strictObject({ open: z.number().int().min(0), isOld: z.boolean() }).optional(),
+  /** SGN-11: it was signed; `displayName` is then the printed name. */
+  signature: ApprovalSignature.optional(),
 })
 export type SpecPhaseApproval = z.infer<typeof SpecPhaseApproval>
 

@@ -9,12 +9,14 @@
  * DELETE /api/v1/orgs/:orgId/test-cases/:caseId/rules/:ruleId                           specs.testCaseRules.unlink   tests.write
  *
  * The agent proposes links (`propose_test_links`), each with a reason; they wait until a person accepts or declines them, many at
- * once. A declined one is kept, so that it is not proposed again. A person links a rule at once. Kill switch
- * `specs.test_case_rules`.
+ * once. A declined one is kept, so that it is not proposed again. A person links a rule at once. For a rule with a limit a
+ * link may say which side of it the case tests, and a link whose rule says something else since says so (RUL-8). Kill switch
+ * `specs.test_case_rules`; a limit needs `specs.rule_tests` too.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 
 export const TEST_RULE_LIMITS = {
   /** Links of a case that are accepted or wait. */
@@ -58,6 +60,11 @@ export const TestRuleLink = z.strictObject({
   rule: TestRule,
   /** Why the agent thinks so; null for a link a person made. */
   reason: z.string().max(L.reasonChars * 2).nullable(),
+  /** RUL-8: the limit of the rule that the case tests, as the rule writes it, and its side of it; both null for the rule as a whole. */
+  limit: z.string().max(RULE_TEST_LIMITS.limitChars).nullable(),
+  side: z.enum(TEST_LIMIT_SIDES).nullable(),
+  /** RUL-8: the rule says something else than when the link was made or last looked at. */
+  changed: z.boolean(),
   createdAt: Timestamp,
 })
 export type TestRuleLink = z.infer<typeof TestRuleLink>
@@ -107,6 +114,18 @@ export type DecideTestRuleLinksBody = z.infer<typeof DecideTestRuleLinksBody>
 /** `skipped`: somebody else decided them meanwhile, or the case or the rule is gone. */
 export const DecideTestRuleLinksResult = z.strictObject({ decided: Count, skipped: Count })
 export type DecideTestRuleLinksResult = z.infer<typeof DecideTestRuleLinksResult>
+
+/** RUL-8: what the link says besides; without it a new link is to the rule as a whole, and one that is there stays as it is. */
+export const LinkTestRuleBody = z
+  .strictObject({
+    /** A limit of the rule as the rule writes it, with the side of it that the case tests; null for the rule as a whole. */
+    limit: z.string().trim().min(1).max(RULE_TEST_LIMITS.limitChars).nullable().optional(),
+    side: z.enum(TEST_LIMIT_SIDES).optional(),
+    /** The rule says something else since, and the person looked: the case tests what it says now. */
+    fits: z.literal(true).optional(),
+  })
+  .refine((b) => (typeof b.limit === 'string') === (b.side !== undefined), { message: 'must give a limit with its side' })
+export type LinkTestRuleBody = z.infer<typeof LinkTestRuleBody>
 
 export const FindTestRulesQuery = z.strictObject({ q: z.string().trim().min(1).max(L.queryChars) })
 export const FoundTestRules = z.strictObject({ items: z.array(TestRule).max(L.found), isMore: z.boolean() })
@@ -167,6 +186,7 @@ export const SPECS_TEST_RULE_ROUTES = {
     method: 'PUT',
     path: `${OF_CASE}/:ruleId`,
     params: RuleParams,
+    body: LinkTestRuleBody.optional(),
     response: CaseRules,
     auth: 'session_or_token',
     scopes: ['specs:write'],

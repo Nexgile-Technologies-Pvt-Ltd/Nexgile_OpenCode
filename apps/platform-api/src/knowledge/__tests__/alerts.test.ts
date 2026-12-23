@@ -47,7 +47,7 @@ describe('knowledge alert rules (SAG-02, SRC-5)', () => {
   })
 
   test('dead jobs: every kind of knowledge job', () => {
-    expect(rule('SpecsKnowledgeJobsDead').expr).toContain('kind=~"knowledge\\\\.(ingest|purge|document_index|reconvert|recognise)"')
+    expect(rule('SpecsKnowledgeJobsDead').expr).toContain('kind=~"knowledge\\\\.(ingest|purge|document_index|reconvert|recognise|transcribe)"')
   })
 
   test('SRC-5: a source more than 24 hours late fires; one that is less late, on time or paused does not', () => {

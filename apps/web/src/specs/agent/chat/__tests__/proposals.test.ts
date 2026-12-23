@@ -112,6 +112,8 @@ describe('TST-2.1: a set of Draft test cases', () => {
   test('it names how many cases and for which spec, with Create drafts; it is pressed without a confirmation', () => {
     expect(proposalLine(cases(), en)).toBe('2 test cases for Sign-in')
     expect(proposalLine(cases({ cases: [{ title: 'One', steps: [step], criteria: [] }] }), en)).toBe('1 test case for Sign-in')
+    // RUL-8: cases for the rules of a feature name the feature
+    expect(proposalLine(cases({ specId: null, specTitle: null, feature: { id: ID, title: 'Shipping' } }), en)).toBe('2 test cases for the rules of “Shipping”')
     // pasted cases name no spec
     expect(proposalLine(cases({ specId: null, specTitle: null }), en)).toBe('2 test cases')
     expect(applyLabel(cases(), en)).toBe('Create drafts')

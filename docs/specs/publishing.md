@@ -41,7 +41,8 @@ At the top of each stands the version, the day of the approval, a link back to N
 document that is published too leads to its page there; any other link of the project leads to Nexgile, which asks people to sign in. A link to a
 document that is published later leads to its page after the next publication.
 
-Comments, suggestions, open questions and people's names are not published. [API contracts](api-contracts.md) are not, either.
+Comments, suggestions, open questions and people's names are not published. The one exception are [signatures](signatures.md): a page
+and a PDF show the names of the people who signed the version, because a signature belongs to every form of the text that people read. [API contracts](api-contracts.md) are not, either.
 
 ## When it is published
 

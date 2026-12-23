@@ -67,6 +67,7 @@ import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapsh
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
+import { openPointsEnv } from './specs/open-points/routes.ts'
 import { openPointRemindersEnv, registerOpenPointsJob } from './specs/open-points/reminders.ts'
 import { closingRemindersEnv, registerClosingJob } from './specs/parity/closing/reminders.ts'
 import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
@@ -82,6 +83,7 @@ import { registerLinkCheckJobs } from './specs/design-docs/jobs.ts'
 import { codeImportsEnv, comparisonEnv, registerCodeImportJobs, registerComparisonPushes } from './specs/code-imports/routes.ts'
 import { platformEnv, registerPlatformUpgradeJobs } from './specs/platform-upgrades/routes.ts'
 import { registerCodeImportResolver } from './specs/code-imports/store.ts'
+import { registerImportHosts } from './specs/code-imports/workspaces.ts'
 import { CODE_RELEASES_FLAG } from './specs/releases/code.ts'
 import { registerLinkRecheckJobs, registerLinkRecheckPushes } from './specs/design-docs/push-rechecks.ts'
 import { linkCheckEnv, treeReadDeps } from './specs/design-docs/routes.ts'
@@ -98,6 +100,7 @@ import { startTestBugs } from './testing/bugs.ts'
 import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
+import { registerRulePointsJob } from './testing/rule-sightings.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
@@ -128,7 +131,7 @@ import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.t
 import { registerHandoffEventSink } from './handoff/sync.ts'
 import { registerAgentChatResolver } from './specs/agent-chat/handlers.ts'
 import { configureAgentChat, agentChatEnvOf } from './specs/agent-chat/env.ts'
-import { agentChatEgressHosts, registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
+import { registerAgentChatTurnJobs, stopAgentChatTurns, withAgentChatTurns } from './specs/agent-chat/turns.ts'
 import { registerAgentChatDeletionStep, registerAgentChatExportPart, registerAgentChatJobs } from './specs/agent-chat/privacy.ts'
 import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs/agent-chat/attachments.ts'
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
@@ -195,6 +198,7 @@ import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeChaptersKind } from './knowledge/outline/describe-kind.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
+import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
@@ -252,7 +256,7 @@ import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
-import { registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
+import { egressHostsOf, registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
 import { AZURE_DEVOPS_FLAG } from './modules/git/azure-devops/connection.ts'
 import { registerAzureWebhookJob } from './modules/git/azure-devops/webhooks.ts'
 import { BITBUCKET_FLAG } from './modules/git/bitbucket/connection.ts'
@@ -426,7 +430,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerReleasesResolvers()
   // SPC-13: an export resolves to its project (idempotent)
   registerExportResolver()
-  // DBR-1.2: an imported database export resolves to its project (idempotent)
+  // DBR-1.2, RPO-17: an import resolves to its project (idempotent)
   registerCodeImportResolver()
   registerImportResolver()
   // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
@@ -446,6 +450,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
   const removeGitTokenHosts = registerWorkspaceEgressHosts((orgId, workspaceId) => deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' }))
   deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
+  // RPO-17: and this service, when its workspace has code that was uploaded, which it fetches from here
+  const removeImportHosts = registerImportHosts(deps.db, config)
+  deps.lifecycle.onShutdown('code_imports.egress_hosts', async () => removeImportHosts())
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
   // SGN-9: what a person who leaves looked after is written down before anything forgets them
@@ -581,7 +588,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       }),
     )
     deps.lifecycle.onShutdown('specs.agent_chat.turns', () => stopAgentChatTurns())
-    const removeChatEgress = registerRunnerEgressHosts('specs_agent', () => agentChatEgressHosts(config.specsAgent.mcpUrl))
+    const removeChatEgress = registerRunnerEgressHosts('specs_agent', () => egressHostsOf(config.specsAgent.mcpUrl))
     deps.lifecycle.onShutdown('specs.agent_chat.egress_hosts', async () => removeChatEgress())
     // TST-4.2: Run with agent (started by the API; each execution's turn is run and waited for by the worker)
     configureTestAgent(testAgentEnvOf({ ...deps, config, tests: () => testsJobEnv(deps) }))
@@ -755,6 +762,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerTestAgentJobs(registry)
     // DBR-10: specs.lost_programs.session (the agent goes through a program whose source is lost) and its watchdog
     registerLostProgramJobs(registry)
+    // RUL-8: tests.rule_points (the open points of rules that the running system does not follow)
+    registerRulePointsJob(registry, () => ({ db: deps.db, logger: deps.logger, points: openPointsEnv(deps), ruleTests: testsJobEnv(deps).ruleTests }))
     // DOC-1.2: specs.feature_update (one feature's update of one finish of a spec)
     registerFeatureUpdateJobs(registry)
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
@@ -801,6 +810,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
     registerRecogniseJobs(registry, { ...knowledgeDeps, metrics: { pages: metrics.knowledgeRecognisedPages, seconds: metrics.knowledgeRecogniseSeconds } })
+    // DRD-14: recorded meetings are written down, one at a time, and their transcripts take their place
+    registerTranscribeJobs(registry, {
+      objects: deps.objects,
+      transcriber: deps.knowledgeTranscriber,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }) && deps.flags.isEnabled('specs.knowledge_recordings', { orgId }),
+      auditSink: deps.auditSink,
+      metrics: { recordings: metrics.knowledgeRecordings, pace: metrics.knowledgeRecordingPace },
+    })
     // DRD-5: a file's text with what a person corrected on its scanned pages
     registerPageTextsJob(registry, knowledgeDeps)
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once

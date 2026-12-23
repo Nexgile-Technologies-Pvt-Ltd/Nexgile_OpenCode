@@ -403,9 +403,9 @@ describe('what a release holds', () => {
       const testCase = await createTestCase(tx, testsEnv, actor, p, { title: 'Adds an item', steps: [{ action: 'a private action', expected: 'It shows' }], status: 'active', criteria: [`${s.slug}:1.1`] })
       const gone = await createTestCase(tx, testsEnv, actor, p, { title: 'Deleted case', steps: [{ action: 'x', expected: 'y' }] })
       await tx.named('test.delete_case')`update test_cases set deleted_at = now() where id = ${gone.id}`
-      // failed in June, passed in July: the last result counts
-      for (const [result, at] of [['fail', 60_000], ['pass', 120_000]] as const) {
-        const { run } = await createTestRun(tx, { ...testsEnv, now: () => w.clock.now + at }, actor, p, { name: `Run ${result}`, environment: 'staging', caseIds: [testCase.id], testerId: actor.userId })
+      // failed in June, passed in July: the last result counts; what the old system did later says nothing of this one (RUL-8)
+      for (const [result, at, system] of [['fail', 60_000, 'new'], ['pass', 120_000, null], ['fail', 180_000, 'old']] as const) {
+        const { run } = await createTestRun(tx, { ...testsEnv, now: () => w.clock.now + at }, actor, p, { name: `Run ${result}`, environment: 'staging', ...(system ? { system } : {}), caseIds: [testCase.id], testerId: actor.userId })
         const [e] = await tx.named('test.execution')<{ id: string }>`select id from test_executions where run_id = ${run.id}`
         await updateTestExecution(tx, { ...testsEnv, now: () => w.clock.now + at }, actor, e!.id, { version: 1, result, comment: 'a private comment' }, { manage: true })
       }

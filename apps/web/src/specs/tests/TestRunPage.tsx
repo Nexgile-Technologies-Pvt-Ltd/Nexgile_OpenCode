@@ -17,6 +17,8 @@
  *   tests (turned off with its reason while the run is not In progress, has no name, or the agent runs cases of the
  *   project), its dialog (`RunWithAgent.tsx`), and the agent's progress in the header with **Stop**, read again every
  *   few seconds while it runs. Its results are marked **Agent** in the table and the execution panel.
+ * - RUL-8 (kill switch `specs.rule_tests`): the system the run tests in the header, and **Run with a script** for people
+ *   who may write tests while the run is not Completed (`ScriptRunDialog.tsx`).
  *
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
@@ -63,6 +65,8 @@ import {
   type ExecutionFilters,
 } from './runs-model'
 import { AgentRunPanel, RunWithAgentDialog } from './RunWithAgent'
+import { SystemTag } from './run-system'
+import { ScriptRunDialog } from './ScriptRunDialog'
 import { WRITER_ROLES } from './TestCasesPage'
 import { takeJustCreated } from './TestRunsPage'
 
@@ -212,6 +216,8 @@ export interface TestRunViewProps {
   /** **Run with agent** (TST-4.3): whether it shows, and why it is turned off. */
   agentButton?: AgentButtonState
   onAgent?(): void
+  /** **Run with a script** (RUL-8), for people who may write tests while the run is open. */
+  onScript?(): void
   /** The agent's progress in the header, with **Stop** (TST-4.3). */
   agentPanel?: ReactNode
   onAction(action: RunAction): void
@@ -394,6 +400,12 @@ export function TestRunView(props: TestRunViewProps) {
           <dl className="grid min-w-0 grid-cols-[7rem_1fr] gap-x-3 gap-y-1 text-label-sm max-sm:grid-cols-1">
             <dt className="font-medium text-foreground/70">{t('specs.tests.field.status')}</dt>
             <dd><RunStatusBadge status={run.status} /></dd>
+            {run.system && (
+              <>
+                <dt className="font-medium text-foreground/70">{t('specs.tests.system.label')}</dt>
+                <dd><SystemTag system={run.system} name={run.systemName} /></dd>
+              </>
+            )}
             {run.environment && (
               <>
                 <dt className="font-medium text-foreground/70">{t('specs.tests.run.environment')}</dt>
@@ -413,6 +425,7 @@ export function TestRunView(props: TestRunViewProps) {
           </dl>
           <div className="flex flex-wrap items-start gap-2">
             {props.agentButton && props.onAgent && <RunWithAgentButton state={props.agentButton} onOpen={props.onAgent} />}
+            {props.onScript && rights.write && run.status !== 'completed' && <SecondaryButton onClick={props.onScript} data-run-script="">{t('specs.tests.script.open')}</SecondaryButton>}
             {props.onNewBug && rights.write && <SecondaryButton onClick={props.onNewBug} data-run-new-bug="">{t('specs.tests.bugs.new.open')}</SecondaryButton>}
             <RunActionsBar actions={runActions(answer, rights)} busy={props.busy} onAction={props.onAction} />
           </div>
@@ -593,6 +606,9 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const agentOn = useFlag('specs.tests_agent', org.orgId)
   const [agent, setAgent] = useState<AgentRead>('loading')
   const [agentDialog, setAgentDialog] = useState(false)
+  // Run with a script (RUL-8)
+  const scriptOn = useFlag('specs.rule_tests', org.orgId)
+  const [scriptDialog, setScriptDialog] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [agentProblem, setAgentProblem] = useState<AgentRunProblem | null>(null)
   const agentReads = useRef(0)
@@ -911,6 +927,15 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
             setAgentProblem(null)
             setAgentDialog(true)
           }}
+          {...(scriptOn
+            ? {
+                onScript: () => {
+                  setFlash(null)
+                  setProblem(null)
+                  setScriptDialog(true)
+                },
+              }
+            : {})}
           agentPanel={
             agentOn && typeof agent === 'object' && agent.agentRun ? (
               <AgentRunPanel
@@ -1000,6 +1025,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       {answer && agentDialog && (
         <RunWithAgentDialog
           orgId={org.orgId}
+          projectId={project.id}
           orgSlug={org.slug}
           runId={runId}
           client={client}
@@ -1013,6 +1039,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           }}
         />
       )}
+      {answer && scriptDialog && <ScriptRunDialog orgId={org.orgId} runId={runId} client={client} onClose={() => setScriptDialog(false)} onImported={refreshResults} />}
       {answer && dialog === 'edit' && (
         <EditTestRunDialog
           orgId={org.orgId}

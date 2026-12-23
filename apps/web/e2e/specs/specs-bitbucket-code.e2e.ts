@@ -1,6 +1,6 @@
 /**
- * RPO-4 (#973) on the local stack and its made-up Bitbucket Cloud (`infra/dev/fake-bitbucket.ts`): a project whose only
- * repository is on Bitbucket.
+ * RPO-4 (#973) on the local stack and its made-up Bitbucket Cloud and Data Center server (`infra/dev/fake-bitbucket.ts`): a
+ * project whose only repository is on Bitbucket.
  *
  * - The path search finds a file; the picked link is found on its branch and one to a file that is not there is not; the Links
  *   tab and the code coverage name the repository and never another host. A commit that moves the file: Check again finds it
@@ -12,9 +12,11 @@
  *   Bitbucket does, and the merge of an urgent fix is known at once. The automations' form says what a push needs.
  * - The switch `cloud.bitbucket` off: coverage, path search and export say so; on again, all is as before. A Viewer reads the
  *   same and has no Export.
+ * - The same on a Data Center server, in one go: a link to code, the coverage, an export that a token may not make and one
+ *   that it may, its merge and an import, and a drift check whose build is cancelled because it compared nothing.
  * axe on each page, and 320 px.
  *
- * Each run makes its own workspace and tokens on the shared fake.
+ * Each run makes its own workspace, or project of the server, and tokens on the shared fake.
  */
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
@@ -51,7 +53,8 @@ interface PullRequest {
   statuses: Array<{ name: string; state: string; description: string; url: string }>
 }
 
-async function order<T = Record<string, unknown>>(command: 'token' | 'repository' | 'commit' | 'pull_request' | 'webhook', body: Record<string, unknown>): Promise<T> {
+type Command = 'token' | 'repository' | 'commit' | 'pull_request' | 'webhook'
+async function order<T = Record<string, unknown>>(command: Command | `server_${Command}`, body: Record<string, unknown>): Promise<T> {
   const answer = await fetch(`${stack.fakeBitbucket}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
   if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
   return (await answer.json()) as T
@@ -319,4 +322,97 @@ test('the webhook: a pull request that names a work item gets its drift check as
   await page.locator('[data-automation-field="triggerType"]').selectOption('code_push')
   await page.locator('[data-automation-field="repositoryId"]').selectOption({ label: repo.fullName })
   await expect(page.getByText(en('specs.automations.editor.branchesHintBitbucket'))).toBeVisible()
+})
+
+test('a repository of a Bitbucket Data Center server: a link to code, the coverage, an export as the token\'s person, its merge, an import, and a drift check', async ({ page, browser, specsTeam, consoleGuard }) => {
+  test.setTimeout(240_000)
+  // the export that is refused on purpose
+  consoleGuard.allow(/\/spec-projects\/[^/]+\/exports$/)
+  const team = await specsTeam(browser, [])
+  const client = clientOf(team)
+  const server = 'https://bitbucket.contoso.test/git'
+  const key = `C${randomUUID().slice(0, 8).toUpperCase()}`
+  const at = { project: key, name: 'web.shop' }
+  await order('server_repository', at)
+  await order('server_commit', { ...at, files: { 'src/limit.ts': 'export const LIMIT = 100\n', 'src/orders.ts': 'export const orders = 1\n' } })
+  const newToken = async (permission: 'read' | 'write') => {
+    const token = `made-up-${randomUUID()}`
+    await order('server_token', { token, kind: 'person', target: key, person: 'jose.müller', permission })
+    return token
+  }
+  const made = await client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'bitbucket', baseUrl: `${server}/projects/${key}`, label: key, token: await newToken('read') } }, { idempotencyKey: randomUUID() })
+  const repository = made.repositories[0]!
+  expect(repository.fullName).toBe(`${key}/web.shop`)
+  const project = await createProject(team, { name: 'Bitbucket server', key: 'BBS', visibility: 'organisation' })
+  const params = { orgId: team.orgId, projectId: project.id }
+  await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repository.id } })
+  const installationId = made.installation.id
+  const pullRequests = async (body: Record<string, unknown> = {}) => (await order<{ pullRequests: Array<{ id: number; state: string; source: string; builds: Array<{ name: string; state: string; url: string }> }> }>('server_pull_request', { ...at, ...body })).pullRequests
+
+  // a link to code is found on the default branch, and its address is the server's
+  const doc = await client.call('specs.projectDocs.create', { params, body: { kind: 'system_design', name: 'limits', title: 'Limits', scope: 'service' } })
+  await seedDocument(team, doc.id, '# Limits\n\nThe limit is in #[[file:src/limit.ts]], the fees in #[[file:src/fees.ts]].\n')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBS')}/design/limits`, ready(page))
+  await caretAtEndOf(page, 'The limit is in')
+  await page.keyboard.type(' Both are in euros.')
+  await untilStored(team, doc.id, (md) => md.includes('Both are in euros.'), 'the edited text')
+  await sideTab(page, 'design-docs.links').click()
+  const links = linksPanel(page)
+  await expect(links.locator('[data-link-row="ok"]')).toHaveCount(1, { timeout: 120_000 })
+  await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)
+  await expect(links).not.toContainText(OTHER_HOSTS)
+  const own = card(page, repository.fullName)
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BBS')}/design`, own.locator('[data-coverage-summary]'))
+  await expect(own.locator('[data-coverage-summary]')).toHaveAttribute('data-coverage-summary', '1/3/1') // README.md, src/limit.ts and src/orders.ts
+  await expect(own).not.toContainText(OTHER_HOSTS)
+
+  // a token that only reads: which permission is missing, by the server's name for it; with a new token the export goes on
+  const spec = await createSpec(team, project.id, { name: 'Demo', type: 'feature' })
+  const tasks = spec.documents.find((d) => d.kind === 'tasks')!.id
+  await seedDocument(team, tasks, TASKS)
+  const row = page.locator(`[data-repo-row="${repository.fullName}"]`)
+  const exporting = dialog(page, 'spec-export')
+  const problem = exporting.locator('[data-repo-problem="export"]')
+  const done = exporting.locator('[data-export-done]')
+  await openShown(page, team, `${specsPaths.spec(team.orgSlug, 'BBS', 'demo')}/tasks`, row)
+  await row.locator(`[data-repo-export="${repository.fullName}"]`).click()
+  await exporting.locator('[data-export-start]').click()
+  await expect(problem).toHaveAttribute('data-problem-key', 'specs.repo.errors.bitbucketScopeMissing', { timeout: 60_000 })
+  await expect(problem).toContainText('Repository write')
+  await page.screenshot({ path: test.info().outputPath('bitbucket-server-export-refused.png') })
+  expect(await pullRequests()).toEqual([])
+  await client.call('git.connections.rotate', { params: { orgId: team.orgId, installationId }, body: { token: await newToken('write') } })
+  await exporting.locator('[data-export-start]').click()
+  await expect(done).toBeVisible({ timeout: 60_000 })
+  const number = Number(await done.getAttribute('data-export-done'))
+  await expect(done.locator('[data-export-pr-link]')).toHaveAttribute('href', `${server}/projects/${key}/repos/web.shop/pull-requests/${number}`)
+  await expectNoSeriousViolations(page)
+  await exporting.locator('[data-export-close]').click()
+  expect((await pullRequests()).map((pr) => [pr.id, pr.state])).toEqual([[number, 'OPEN']])
+
+  // its merge, and a tick on main that comes back
+  await pullRequests({ merge: number })
+  await order('server_commit', { ...at, files: { '.nexgile/specs/demo/tasks.md': (await storedMarkdown(team, tasks)).replace('- [ ] 1. Build', '- [x] 1. Build') } })
+  await reloadShown(page, team, row)
+  await row.locator(`[data-repo-import="${repository.fullName}"]`).click()
+  const importing = dialog(page, 'spec-import')
+  await importing.locator('[data-import-preview]').click()
+  await expect(importing.locator('[data-import-file=".nexgile/specs/demo/tasks.md"]')).toHaveAttribute('data-import-status', 'tasks_status_only')
+  await importing.locator('[data-import-apply]').click()
+  await expect(importing.locator('[data-import-applied]')).toBeVisible()
+  expect(await storedMarkdown(team, tasks)).toContain('- [x] 1. Build the sign-in link')
+
+  // the webhook of the project: a pull request that names a work item is checked. There is no AI connection here
+  const { url, secretToken } = await client.call('git.connections.webhook', { params: { orgId: team.orgId, installationId }, body: {} })
+  await order('server_webhook', { project: key, url: `${stack.api}${new URL(url).pathname}`, secret: secretToken })
+  const item = await client.call('specs.workItems.create', { params, body: { title: 'Payments up to 500 euros', status: 'ready', description: { purpose: 'A customer can pay 500 euros by card.' } } })
+  await order('server_commit', { ...at, branch: 'limit', files: { 'src/limit.ts': 'export const LIMIT = 500\n' } })
+  await pullRequests({ source: 'limit', title: `${item.key}: payments up to 500 euros` })
+  const build = async () => (await pullRequests()).find((pr) => pr.source === 'limit')!.builds.find((b) => b.name === 'Nexgile drift check')
+  await expect.poll(async () => (await build())?.state, { timeout: 60_000 }).toBe('CANCELLED')
+  const details = new URL((await build())!.url)
+  const check = page.locator('[data-drift-check]')
+  await openShown(page, team, `${details.pathname}${details.search}`, check)
+  await expect(check).toContainText(`${repository.fullName}#${number + 1}`)
+  await expectNoSeriousViolations(page)
 })

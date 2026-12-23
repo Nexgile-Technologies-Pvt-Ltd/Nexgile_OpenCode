@@ -463,9 +463,10 @@ export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notifica
 /**
  * Tables where the app may only insert and read (spec_activity: SPC-01, its rows go only with their project or spec;
  * email_outbox: PLT-12, the email.send job updates it through the system role; usage_events: PLT-11, a measured
- * fact is never changed, usage.reconcile corrects the rollups instead).
+ * fact is never changed, usage.reconcile corrects the rollups instead; approval_signatures: SGN-11, nobody changes a
+ * signature).
  */
-export const INSERT_ONLY_TABLES = ['audit_events', 'spec_activity', 'email_outbox', 'usage_events']
+export const INSERT_ONLY_TABLES = ['audit_events', 'spec_activity', 'email_outbox', 'usage_events', 'approval_signatures']
 const APP_ROLE = 'nexgile_app'
 const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const
 /**

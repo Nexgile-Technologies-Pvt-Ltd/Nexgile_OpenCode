@@ -25,6 +25,7 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 | Project skills | `.nexgile/skills/<name>/SKILL.md`, whatever the two folders are: where the desktop app reads a repository's skills; the front matter's `name` line is set to the skill's name ([skills](skills.md)) |
 | Feature documents | `.nexgile/features/<name>.md`, whatever the two folders are ([features](features.md)) |
 | Where the spec's requirements come from | `<specs folder>/<slug>/sources.json`, only for a spec with [sources](sources.md) ([below](#sources)) |
+| Who signed the spec's approvals | `<specs folder>/<slug>/signatures.md`, only for a spec with [signatures](signatures.md), with the SHA-256 of each text that was signed. An import leaves it alone: a signature is given in Nexgile and nowhere else |
 | The images of a spec's documents | `<specs folder>/<slug>/assets/<attachment id>-<name>` ([attachments.md](attachments.md)) |
 
 Each Markdown file is the document's text byte for byte, without pending suggestions: a suggestion becomes part of the
@@ -266,7 +267,8 @@ An import reads the repository with read-only access (contents and metadata); it
 
 Anyone who can read a spec can download it, also while exports are turned off:
 
-- **Download** on a document: its Markdown as `<kind>.md` (`<name>.md` for a product or steering document).
+- **Download** on a document: its Markdown as `<kind>.md` (`<name>.md` for a product or steering document). When approvals of it are
+  signed, a section with the [signatures](signatures.md) follows the text, here and in one file of many documents.
 - **Download spec**: a zip of the spec's files at their repository paths, `workflow.json` included (`<slug>.zip`).
 - **Download project**: a zip of every spec and the product, steering and system design documents
   (`<project key>.zip`).
@@ -399,7 +401,7 @@ one of nineteen pages, such as IBM-1141 for Germany and Austria with the euro si
 - A file that is in UTF-8 or that has a byte order mark is read as before, so a repository may have both. A file that makes no
   text with the page stays left out as binary.
 - The page belongs to the project, and disconnecting the repository deletes it. An imported database has none: its files
-  are in UTF-8.
+  are in UTF-8. Uploaded code can have one, like a connected repository.
 
 The API: `PUT …/spec-projects/:projectId/repositories/:repositoryId/code-page` with `{ codePage }`, null for none; the list of
 the project's repositories has it as `codePage`. A change is in the audit log as `specs.repository.code_page_changed`, with
@@ -409,6 +411,12 @@ the page. The switch `specs.code_files` turns it off ([kill switches](../runbook
 
 The definitions of a database can be imported as a repository of the project that nobody pushes to: **Database definitions**
 on the same tab. It has its own guide, [Exporting the definitions of a database](../cloud/database-export.md#import-it).
+
+### Code that is on no Git host
+
+Code from Subversion, Team Foundation Server or Perforce, or a delivery of another company, can be uploaded as an archive:
+**Upload code** on the same tab. The platform makes a repository of it that nobody pushes to, one commit for each upload. The
+guide has the export commands: [Uploading code that is in no Git repository](../cloud/code-upload.md).
 
 **The export dialog** picks the repository, this spec or all the project's specs, whether to include the product and
 steering documents, the base branch and the pull request's title, and follows the export until it opens or updates

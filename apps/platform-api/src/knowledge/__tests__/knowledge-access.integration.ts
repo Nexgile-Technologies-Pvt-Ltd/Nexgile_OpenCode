@@ -184,6 +184,12 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledge.links.document.create': { about: 'text', ask: (t) => ['POST', `${org()}/documents/${place.requirements}/knowledge-links`, { fileId: t.id }], reader: 201, names: true },
   'specs.knowledge.links.delete': { about: 'link', ask: (t) => ['DELETE', `${org()}/knowledge-links/${t.id}`], reader: 204 },
 
+  // DRD-14: the plan has a recording beside it, and nobody who speaks in it, so that there is nobody to name
+  'specs.knowledge.speakers.list': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/speakers')], reader: 200 },
+  'specs.knowledge.speakers.name': { about: 'plan', ask: (t) => ['PUT', ofFile(t, '/speakers'), { version: 1, names: [{ label: 'Speaker 1', name: 'Mia' }] }], reader: 400 },
+  'specs.knowledge.recording.download': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/recording')], reader: 302 },
+  'specs.knowledge.recording.delete': { about: 'plan', ask: (t) => ['DELETE', ofFile(t, '/recording')], reader: 204 },
+
   // SRC-19: for Owners and Admins, who are not among this file's readers; its reader is an Editor
   'specs.knowledgeRemovals.preview': { about: 'plan', ask: (t) => ['GET', ofFile(t, '/legal-deletion')], reader: 403 },
   'specs.knowledgeRemovals.create': { about: 'plan', ask: (t) => ['POST', ofFile(t, '/legal-deletion')], reader: 403 },
@@ -488,6 +494,13 @@ beforeAll(async () => {
     const [first, second] = a < b ? [a, b] : [b, a]
     await w.t.admin`insert into knowledge_similar_files (org_id, file_id, other_id, agreement) values (${A}, ${first}, ${second}, 95)`
   }
+
+  // the plan was written down from a recording that is kept beside it (../recordings)
+  const recording = Bun.randomUUIDv7()
+  await w.t.admin`
+    insert into objects (id, org_id, class, bucket, key, owner_ref, file_name, content_type, size_bytes, state, created_by, ready_at)
+    values (${recording}, ${A}, 'knowledge_recording', 'objects', ${`${A}/knowledge_recording/${recording}`}, ${`knowledge_file:${planId}`}, 'Falkensee meeting.mp3', 'audio/mpeg', 5, 'ready', ${P.owner.userId}, now())`
+  await w.t.admin`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes, agreed_by, seconds, finished_at, object_id) values (${A}, ${planId}, 1, 'audio/mpeg', 5, ${P.owner.userId}, 60, now(), ${recording})`
 
   // what rests on the restricted file: a requirement, a work item, an open point. The Owner made them before the file had readers
   const actor = { userId: P.owner.userId, source: 'person' as const }

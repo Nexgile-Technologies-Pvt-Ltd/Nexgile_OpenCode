@@ -36,7 +36,7 @@ import { RunnerCallError } from '../../modules/runners/call-runner.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import { TESTS_AGENT_OFF } from '../../mcp/test-turn.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { BLOCKED_COMMENTS, configureTestAgent, EXECUTION_JOB, registerTestAgentJobs, testAgentWaitsIdle, WATCHDOG_JOB, type TestAgentEnv } from '../agent-run.ts'
 import { testsJobEnv } from '../routes.ts'
 
@@ -218,7 +218,7 @@ async function aRun(n: number, o: { who?: Person; start?: boolean; p?: Project; 
 }
 
 const start = (who: Person, runId: string, body: Record<string, unknown> = {}, headers?: Record<string, string>, orgId = A) =>
-  call(who, 'POST', agentPath(runId, orgId), { environmentUrl: ENV_URL, ...body }, headers)
+  call(who, 'POST', agentPath(runId, orgId), { environmentUrl: ENV_URL, testSystem: true, ...body }, headers)
 
 async function started(who: Person, runId: string, body: Record<string, unknown> = {}): Promise<Record<string, any>> {
   const res = await start(who, runId, body)
@@ -562,10 +562,10 @@ describe('starting an agent run', () => {
   test('at most SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS executions: max_items', async () => {
     const small = w.app({ config: { specsTestAgent: { ...w.config.specsTestAgent, runMaxExecutions: 2 } } })
     const { run } = await aRun(3)
-    const res = await small.call(P.editor, 'POST', agentPath(run.id), { environmentUrl: ENV_URL })
+    const res = await small.call(P.editor, 'POST', agentPath(run.id), { environmentUrl: ENV_URL, testSystem: true })
     expect([res.status, res.body.error?.code, res.body.error?.details?.rule, res.body.error?.details?.max]).toEqual([422, 'invalid_agent_run', 'max_items', 2])
     // two of them are accepted
-    const two = await small.call(P.editor, 'POST', agentPath(run.id), { environmentUrl: ENV_URL, executionIds: (await call(P.editor, 'GET', `${runPath(run.id)}/executions`)).body.items.slice(0, 2).map((e: { id: string }) => e.id) })
+    const two = await small.call(P.editor, 'POST', agentPath(run.id), { environmentUrl: ENV_URL, testSystem: true, executionIds: (await call(P.editor, 'GET', `${runPath(run.id)}/executions`)).body.items.slice(0, 2).map((e: { id: string }) => e.id) })
     expect(two.status).toBe(201)
     await call(P.editor, 'POST', `${agentPath(run.id)}/stop`)
   })
@@ -692,6 +692,94 @@ describe('a run of three executions, one turn each', () => {
 })
 
 // ── the turn's own refusals ─────────────────────────────────────────────────
+
+describe('a production environment (RUL-8)', () => {
+  type Site = { name: string; kind: string; url?: string; sites: string[] }
+  const file = (environments: Site[]) => ({
+    repository: 'acme/shop', path: '.nexgile/browser.json', exists: true, digest: 'a'.repeat(64), errors: [], warnings: [], sites: [], block: [], commands: [],
+    environments: environments.map((e) => ({ ...e, accounts: [], siteSignIn: false })),
+  })
+  let answer: () => unknown = () => file([])
+  let p: Project
+
+  beforeAll(async () => {
+    runner.onCall('specs:testAccountsFile', () => answer())
+    p = await project()
+    // the file is in the checkout: a project with a repository has one
+    const [installation, repository, now, tag] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now), `prod${Date.now().toString(36)}`]
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+      values (${installation}, ${A}, 'github', ${tag}, ${`acme-${tag}`}, 'organization', 'selected', ${now}, ${now})`
+    await w.t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${repository}, ${A}, ${installation}, 'github', ${`r${tag}`}, ${`acme-${tag}/shop`}, 'main', true, ${`https://github.com/acme-${tag}/shop`}, ${`https://github.com/acme-${tag}/shop.git`}, ${now})`
+    await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { gitRepositoryId: repository }), { userId: P.owner.userId })
+  })
+
+  test('the person says that the address is a test system, or the agent does not start', async () => {
+    const { run } = await aRun(1)
+    for (const testSystem of [undefined, false]) {
+      const res = await start(P.editor, run.id, { testSystem })
+      expect([...errorOf(res), res.body.error.details]).toEqual([422, 'invalid_agent_run', { field: 'testSystem', rule: 'not_confirmed' }])
+    }
+    expect((await call(P.editor, 'GET', agentPath(run.id))).body.agentRun).toBeNull()
+  })
+
+  test('an environment that the project calls production is not tested, by its name or its address, whatever the person said', async () => {
+    const host = new URL(ENV_URL).hostname
+    const cases: Array<[string, Site[], Record<string, unknown>, boolean]> = [
+      ['by its address', [{ name: 'live', kind: 'production', url: `https://${host}/shop`, sites: [] }], {}, true],
+      ['by a site with a pattern', [{ name: 'live', kind: 'production', sites: [`*.${host.split('.').slice(1).join('.')}`] }], {}, true],
+      ['by its name', [{ name: 'live', kind: 'production', url: 'https://other.example', sites: [] }], { browserEnvironment: 'live' }, true],
+      ['a test system named more closely than production', [{ name: 'live', kind: 'production', sites: [`*.${host.split('.').slice(1).join('.')}`] }, { name: 'qa', kind: 'staging', url: ENV_URL, sites: [] }], {}, false],
+      ['production is elsewhere', [{ name: 'live', kind: 'production', url: 'https://shop.example', sites: [] }], {}, false],
+    ]
+    for (const [what, environments, body, refused] of cases) {
+      w.clock.now += 61_000
+      const { run, executions } = await aRun(1, { p })
+      answer = () => file(environments)
+      plan = () => ({ files: [recording()], record: { result: 'pass' } })
+      const before = callsOf('specs:runTestExecution').length
+      const agent = await started(P.editor, run.id, body)
+      await drive()
+      const row = await agentRow(agent.id)
+      expect([what, row.status, row.errorCode]).toEqual([what, ...(refused ? ['failed', 'production_environment'] : ['finished', null])] as never)
+      expect(callsOf('specs:runTestExecution').length - before).toBe(refused ? 0 : 1)
+      expect((await getExec(executions[0]!.id)).result).toBe(refused ? 'untested' : 'pass')
+    }
+  })
+
+  test('the file is read again before each turn; a runner that cannot read it goes on, one that does not answer is tried again', async () => {
+    const { run, executions } = await aRun(2, { p })
+    let asked = 0
+    answer = () => file(++asked === 1 ? [] : [{ name: 'live', kind: 'production', url: ENV_URL, sites: [] }])
+    plan = () => ({ files: [recording()], record: { result: 'pass' } })
+    const agent = await started(P.editor, run.id)
+    await drive()
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode: 'production_environment', position: 1 })
+    expect(await Promise.all(executions.map(async (e) => (await getExec(e.id)).result))).toEqual(['pass', 'untested'])
+
+    // a runner of an earlier release does not offer the channel
+    w.clock.now += 61_000
+    const second = await aRun(1, { p })
+    answer = () => {
+      throw new RunnerCallError('refused', 'no such channel', 'channel_not_allowed')
+    }
+    const older = await started(P.editor, second.run.id)
+    await drive()
+    expect(await agentRow(older.id)).toMatchObject({ status: 'finished' })
+
+    const third = await aRun(1, { p })
+    answer = () => {
+      throw new RunnerCallError('timeout', 'no answer', null)
+    }
+    const before = callsOf('specs:runTestExecution').length
+    const silent = await started(P.editor, third.run.id)
+    const [err] = await runQueued()
+    expect(err).toBeInstanceOf(RunnerCallError)
+    expect(await agentRow(silent.id)).toMatchObject({ status: 'running' })
+    expect(callsOf('specs:runTestExecution').length).toBe(before)
+    await call(P.editor, 'POST', `${agentPath(third.run.id)}/stop`)
+  })
+})
 
 describe('test accounts (#793)', () => {
   test('each turn carries the approved digest and the values a project admin set; none when the project set nothing up', async () => {

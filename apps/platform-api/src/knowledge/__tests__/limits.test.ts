@@ -23,7 +23,7 @@ describe('names', () => {
 })
 
 describe('content types', () => {
-  test('PDF, DOCX, PPTX, XLSX, VSDX, draw.io, CSV, Markdown, plain text, HTML, old Office, OpenDocument, RTF, saved emails and (KB-1) PNG, JPEG, GIF and WebP images', () => {
+  test('PDF, DOCX, PPTX, XLSX, VSDX, draw.io, CSV, Markdown, plain text, HTML, old Office, OpenDocument, RTF, saved emails, transcripts and (KB-1) PNG, JPEG, GIF and WebP images', () => {
     expect(([...KNOWLEDGE_CONTENT_TYPES] as string[]).sort()).toEqual(
       [
         'application/pdf',
@@ -36,8 +36,10 @@ describe('content types', () => {
         'text/html',
         'text/markdown',
         'text/plain',
+        'text/vtt',
         'image/png',
         'image/jpeg',
+        'application/x-subrip',
         'image/gif',
         'image/webp',
         // DRD-11

@@ -104,7 +104,7 @@ export class AlreadyAttachedError extends Error {
 
 // ─── installations ─────────────────────────────────────────────────────────────
 
-/** The row that holds the organisation's imported databases (DBR-1.2) is no connection to a host: it is not found here. */
+/** The row that holds the organisation's imports (DBR-1.2, RPO-17) is no connection to a host: it is not found here. */
 export async function getInstallation(tx: OrgTx, id: string): Promise<InstallationRow | null> {
   const rows = await tx.named('git.installation.get')`select * from git_installations where id = ${id} and provider <> 'import'`
   return rows[0] ? installationOf(rows[0]) : null
@@ -273,7 +273,7 @@ export interface RepositoryListOptions {
   after?: { pushedAt: string | null; id: string }
 }
 
-/** Repositories of Git hosts, not removed (an imported database is listed by its project only, DBR-1.2), newest push first (never-pushed ones last), then by id. One more than `limit` is read. */
+/** Repositories of Git hosts, not removed (an import is listed by its project only, DBR-1.2, RPO-17), newest push first (never-pushed ones last), then by id. One more than `limit` is read. */
 export async function listRepositories(tx: OrgTx, opts: RepositoryListOptions): Promise<RepositoryRow[]> {
   const pattern = opts.query ? `%${opts.query.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null
   const afterTime = opts.after ? (opts.after.pushedAt ?? '-infinity') : null

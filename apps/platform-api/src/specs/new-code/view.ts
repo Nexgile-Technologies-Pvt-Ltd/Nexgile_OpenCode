@@ -3,15 +3,16 @@
  * `uncovered_code` without what the documents link by now, with the names people know them by.
  */
 import type { OrgTx } from '@nexgile/db'
-import { NEW_CODE_LIMITS, type GitProvider, type NewCode, type NewCodeFolder } from '@nexgile/platform-client'
+import { NEW_CODE_LIMITS, type NewCode, type NewCodeFolder, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { isDatabaseCopy } from '../code-imports/kinds.ts'
 import { readProject, type ProjectLinks } from '../design-docs/coverage.ts'
 import { commitPage } from '../repo-sync/host-pages.ts'
 import { readsFilesOf } from '../repo-sync/store.ts'
 import { foldersOfProject, noticesOf, uncoveredNow, type StoredFolder } from './store.ts'
 
 interface Page {
-  provider: GitProvider
+  provider: SpecsRepositoryProvider
   fullName: string
   htmlUrl: string | null
 }
@@ -64,8 +65,8 @@ export async function newCodeView(tx: OrgTx, projectId: string, enabled: boolean
   const nothing = (state: NewCode['state']): NewCode => ({ state, folders: [], more: 0, leftOut: [], settings })
   if (!enabled) return nothing('off')
   const project = await readProject(tx, projectId)
-  // the definitions of a database that were uploaded, and a repository on another host, have no pushes to look at
-  if (!project.repositories.some((r) => r.provider !== 'import' && readsFilesOf(r.provider))) return nothing('no_repository')
+  // the definitions of a database are no code of the project, and a repository on another host has no pushes to look at
+  if (!project.repositories.some((r) => !isDatabaseCopy(r) && readsFilesOf(r.provider))) return nothing('no_repository')
   const links = [...project.links, ...also]
   if (links.length === 0) return nothing('no_links')
   const pages = await pagesOf(tx, projectId)

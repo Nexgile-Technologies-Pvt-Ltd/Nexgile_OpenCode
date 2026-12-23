@@ -17,10 +17,11 @@ import { APPROVAL_TEMPLATE_LIMITS, DEFAULT_APPROVAL_POLICY, type ApprovalPolicy,
 import { requiredInAll, shortSteps } from '@nexgile/spec-model/approval-steps'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
+import type { FlagKey } from '../flags/registry.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
-import { basePolicyOf, everyRuleOf, namedInPolicy, patchedPolicy, policyOf, requireOrgMembers, requireStepsFlag, stepRulesOf, withoutPerson } from './approval-policy.ts'
+import { basePolicyOf, everyRuleOf, namedInPolicy, patchedPolicy, policyOf, requireOrgMembers, requireSignatureFlag, requireStepsFlag, stepRulesOf, withoutPerson } from './approval-policy.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
 
@@ -217,7 +218,10 @@ type R = typeof SPECS_APPROVAL_TEMPLATE_ROUTES
 
 export function approvalTemplateHandlers(deps: AppDeps): Handlers<R> {
   const checkFlag = (orgId: string, actor: SpecsChangeActor, policy: ApprovalPolicy | undefined) => {
-    if (policy) requireStepsFlag((key, ctx) => deps.flags.isEnabled(key, ctx), orgId, actor.userId, policy)
+    if (!policy) return
+    const enabled = (key: FlagKey, ctx: { orgId: string }) => deps.flags.isEnabled(key, ctx)
+    requireSignatureFlag(enabled, orgId, actor.userId, policy)
+    requireStepsFlag(enabled, orgId, actor.userId, policy)
   }
   return {
     'specs.approvalTemplates.list': {

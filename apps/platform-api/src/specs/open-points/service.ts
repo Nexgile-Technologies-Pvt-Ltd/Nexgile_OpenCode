@@ -57,6 +57,8 @@ import { decidedDocMarkdown, isDecisionHeading } from '@nexgile/spec-model/decid
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import { testsOfPoint } from '../../testing/rule-sightings.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -388,7 +390,7 @@ export async function record(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeAc
 
 /** A point with its history, as this reader may see it. */
 export async function pointDetail(tx: OrgTx, reader: SourceReader, row: OpenPointRow): Promise<OpenPointDetail> {
-  return { point: (await pointsFor(tx, reader, row.projectId, [row]))[0]!, history: await historyOf(tx, row.id), log: await decisionDocumentOf(tx, row) }
+  return { point: (await pointsFor(tx, reader, row.projectId, [row]))[0]!, history: await historyOf(tx, row.id), log: await decisionDocumentOf(tx, row), tests: (await mayOnTests(tx, reader.userId, row.projectId, 'tests.read')) ? await testsOfPoint(tx, row.id) : [] }
 }
 
 const detailOf = async (tx: OrgTx, reader: SourceReader, projectId: string, number: number) => pointDetail(tx, reader, (await readPoint(tx, projectId, number))!)

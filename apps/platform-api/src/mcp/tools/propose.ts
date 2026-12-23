@@ -17,7 +17,8 @@
  *
  * TST-2 adds `propose_test_cases`: Draft test cases a person creates with **Create drafts**. Unlike the others it is
  * not refused for a role that may not apply it (a Commenter's or Viewer's chat drafts them too, for someone who may);
- * its answer then tells the agent to say so.
+ * its answer then tells the agent to say so. RUL-8: with `feature` the cases test rules of a feature document, and the
+ * answer names the rules and limits that still have no case (testing/rule-drafts.ts).
  * SSK-2.2: a proposal that writes a kind of item with skill rules answers `rules_not_read` (after the other checks)
  * until the turn read the current version of every skill tied to that kind (turn-rules.ts): a new spec is its
  * requirements (or bug report), a system design document is a design, a note is knowledge, work items are work items,
@@ -124,6 +125,7 @@ import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/wor
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import { readBug } from '../../testing/bug-store.ts'
+import { draftableFeature, linksOfFeature, neededBy, neededText, rulesOfDrafts } from '../../testing/rule-drafts.ts'
 import { criteriaTextOf, readCase } from '../../testing/store.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
 import { requireRulesRead } from '../turn-rules.ts'
@@ -131,6 +133,7 @@ import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
 import { authorizeAction, documentPlaceOf, documentUrl, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
 import { changeActorOf, specsContextOf, suggestionsEnvOf, workItemsContextOf } from './services.ts'
@@ -855,7 +858,7 @@ export const TEST_CASES_OFF = 'Drafting test cases is turned off for now in this
  * the unknown ids and the spec's, so the agent corrects them; nothing is proposed). Anyone of the project may have the
  * agent draft them (a proposal changes nothing): **Create drafts** needs `tests.write`, so for a person without it the
  * answer says that they cannot create them themselves. `feature_disabled` while `specs.agent_test_cases` or TST-1's
- * `specs.tests` is off.
+ * `specs.tests` is off, and with a feature while `specs.rule_tests` is.
  */
 export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_test_cases')
@@ -877,6 +880,10 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
   if (total > SPECS_MCP_LIMITS.proposalTestCasesChars) {
     throw new McpToolFailure('invalid_input', `The cases have ${total} characters of text in all; one proposal holds at most ${SPECS_MCP_LIMITS.proposalTestCasesChars}. Propose them in two or more proposals.`)
   }
+  if (input.feature !== undefined) {
+    if (input.spec !== undefined) throw new McpToolFailure('invalid_input', 'feature: give spec for acceptance criteria or feature for the rules of a feature document, not both; propose the others in another proposal.')
+    requireFeatureTests(deps, ctx, place.org)
+  } else if (input.cases.some((c) => c.rules?.length)) throw new McpToolFailure('invalid_input', 'feature: name the feature document whose rules the cases test.')
   if (input.spec === undefined && cases.some((c) => c.criteria.length > 0)) throw new McpToolFailure('invalid_input', 'spec: name the spec whose acceptance criteria the cases check.')
   if (input.update !== undefined && cases.length !== 1) throw new McpToolFailure('invalid_input', `update: give exactly one case, the new title, steps and fields of ${input.update.toUpperCase()}; propose new cases in another proposal.`)
   return propose(
@@ -890,6 +897,14 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
       const target = input.update !== undefined ? await proposedCase(tx, place.projectId, input.update) : null
       const bug = input.bug !== undefined ? await proposedBug(tx, place.projectId, input.bug) : null
       const extra = { ...(target ? { update: target } : {}), ...(bug ? { bug } : {}) }
+      if (input.feature !== undefined) {
+        const feature = await draftableFeature(tx, place.projectId, input.feature, new Date())
+        if (!feature) throw notInProject(`The feature document ${input.feature}`)
+        const named = rulesOfDrafts(feature.rules, feature.title, input.cases)
+        if ('problem' in named) throw new McpToolFailure('invalid_input', named.problem)
+        await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
+        return { kind: 'test_cases', summary: input.summary, specId: null, specTitle: null, feature: { id: feature.id, title: feature.title }, cases: cases.map((c, i) => ({ ...c, rules: named.rules[i]! })), ...extra }
+      }
       // SSK-2.2: test cases are drafted once the team's rules for test cases are read in this answer
       if (input.spec === undefined) {
         await requireRulesRead(deps, ctx, tx, place.projectId, 'tests.write')
@@ -912,14 +927,16 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
     },
     async (tx) => {
       const may = await mayOnTests(tx, ctx.principal.userId, place.projectId, 'tests.write')
+      const feature = input.feature === undefined ? null : await draftableFeature(tx, place.projectId, input.feature, new Date())
+      const left = feature ? neededText(neededBy(feature.rules, await linksOfFeature(tx, feature.id, place.turn.chatId))) : ''
       if (input.update !== undefined) {
         return may
-          ? ' When they press Update case, the case is changed (its history keeps the old version) and no case is created.'
-          : " Their role in this project does not let them change test cases, so they cannot press Update case: tell them so, and that a project Editor, Admin or Owner can.";
+          ? ` When they press Update case, the case is changed (its history keeps the old version) and no case is created.${left}`
+          : ` Their role in this project does not let them change test cases, so they cannot press Update case: tell them so, and that a project Editor, Admin or Owner can.${left}`
       }
       return may
-        ? ' When they press Create drafts, the cases are made as Draft.'
-        : " Their role in this project does not let them create test cases, so they cannot press Create drafts: tell them so, and that a project Editor, Admin or Owner can create such cases."
+        ? ` When they press Create drafts, the cases are made as Draft.${left}`
+        : ` Their role in this project does not let them create test cases, so they cannot press Create drafts: tell them so, and that a project Editor, Admin or Owner can create such cases.${left}`
     },
   )
 })

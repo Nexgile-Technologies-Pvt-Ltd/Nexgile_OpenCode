@@ -20,7 +20,8 @@
  * - Ask the agent: a person's chats with the project's agent, with cited answers and proposals (`SPECS_AGENT_CHAT_ROUTES`, SAG-09);
  * - the checks of a spec or a product document (`SPECS_CHECKS_ROUTES`, SPC-08);
  * - threaded comments on spec documents (`SPECS_COMMENTS_ROUTES`, `COMMENT_LIMITS`, `commentMentions`, SPC-05);
- * - approvals of a spec's phases (`SPECS_APPROVAL_ROUTES`, `ApprovalPolicy`, `APPROVAL_LIMITS`, SPC-07);
+ * - approvals of a spec's phases (`SPECS_APPROVAL_ROUTES`, `ApprovalPolicy`, `APPROVAL_LIMITS`, SPC-07), and their signatures
+ *   (`SPECS_SIGNATURE_ROUTES`, `SIGNATURE_LIMITS`, SGN-11);
  * - work items (`SPECS_WORK_ITEM_ROUTES`, `WorkItem`, `WORK_ITEM_LIMITS`, `WORK_ITEM_KEY_PATTERN`, SPC-10);
  * - Run in cloud: a work item's cloud run as a thread in a workspace (`HANDOFF_ROUTES`, `CloudRun`, `CLOUD_RUN_ERRORS`, HND-02);
  * - versions of spec documents: history, timeline and names (`SPECS_VERSIONS_ROUTES`, `VERSION_LIMITS`, SPC-06);
@@ -95,6 +96,7 @@ export * from './schemas/knowledge-trust.ts'
 export * from './schemas/knowledge-outline.ts'
 export * from './schemas/knowledge-validity.ts'
 export * from './schemas/knowledge-owners.ts'
+export * from './schemas/knowledge-recordings.ts'
 export * from './schemas/knowledge-withdrawals.ts'
 export * from './schemas/git-identities.ts'
 export * from './schemas/handoff.ts'
@@ -174,6 +176,7 @@ export * from './schemas/specs-code-repositories.ts'
 export * from './schemas/specs-status-proposals.ts'
 export * from './schemas/specs-drift.ts'
 export * from './schemas/specs-feedback.ts'
+export * from './schemas/specs-rule-tests.ts'
 export * from './schemas/specs-tests.ts'
 export * from './schemas/specs-release-fixes.ts'
 export * from './schemas/specs-test-imports.ts'
@@ -191,6 +194,8 @@ export * from './schemas/specs-code-owners.ts'
 export * from './schemas/specs-document-files.ts'
 export * from './schemas/specs-returned-files.ts'
 export * from './schemas/specs-approvals.ts'
+export * from './schemas/specs-signature-parts.ts'
+export * from './schemas/specs-signatures.ts'
 export * from './schemas/specs-work-items.ts'
 export * from './schemas/specs-versions.ts'
 export * from './schemas/specs-past-versions.ts'

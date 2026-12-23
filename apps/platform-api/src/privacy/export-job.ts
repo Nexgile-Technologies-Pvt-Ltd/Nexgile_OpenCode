@@ -466,9 +466,11 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
         current_org_id: string | null
         identity_provider_id: string | null
         authenticated_at: Date
+        proved_at: Date | null
+        sign_in_method: string | null
       }>`
         select id, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revoked_reason, host(created_ip) as created_ip,
-          user_agent, current_org_id, identity_provider_id, authenticated_at
+          user_agent, current_org_id, identity_provider_id, authenticated_at, proved_at, sign_in_method
         from user_sessions where user_id = ${ctx.userId} order by created_at, id`,
     }),
     { name: 'privacy.export_profile' },
@@ -498,6 +500,8 @@ async function profilePart(ctx: ExportPartContext): Promise<void> {
       currentOrgId: s.current_org_id,
       identityProviderId: s.identity_provider_id,
       authenticatedAt: iso(s.authenticated_at),
+      provedAt: iso(s.proved_at),
+      signInMethod: s.sign_in_method,
     })),
   )
   if (gitIdentities.length > 0) {

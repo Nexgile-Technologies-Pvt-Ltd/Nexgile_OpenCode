@@ -105,6 +105,11 @@ them to sign in again, and they come back with a new session. Used by account de
 organisation deletion and ownership transfer (PLT-04, 5 minutes), API token creation (PLT-14, 15 minutes) and single
 sign-on settings (PLT-18, 5 minutes).
 
+A signature on an approval asks for more ([signatures](../specs/signatures.md), SGN-11): a sign-in made after the person chose what the
+signature means, and one for each signature. `maxAge=0` beside `prompt=login` sends `max_age=0`, and the session keeps how the person
+signed in (`user_sessions.sign_in_method`) and when the provider says it asked them (`proved_at`). `authenticated_at` is as it was: it takes
+the time of the sign-in here where a provider does not say one, and `proved_at` is empty then.
+
 ## Routes
 
 | Route | Method and path | Notes |
@@ -251,8 +256,8 @@ To be confirmed with its owner (decision D4):
 
 - an OIDC client for the web app per environment, with the redirect URI `<PLATFORM_PUBLIC_URL>/api/v1/auth/callback`;
 - the Authorization Code flow with PKCE S256, and the scopes `openid profile email` (no `offline_access`);
-- the `email` and `email_verified` claims, and `auth_time` in the ID token (for `requireRecentAuth`);
-- `prompt=login` (sign in again) and, optionally, `login_hint`;
+- the `email` and `email_verified` claims, and `auth_time` in the ID token (for `requireRecentAuth`; no signature is possible without it);
+- `prompt=login` (sign in again), `max_age` (signatures send `max_age=0`) and, optionally, `login_hint`;
 - HTTPS discovery (`<issuer>/.well-known/openid-configuration`) and, optionally, a client secret and an
   `end_session_endpoint`.
 

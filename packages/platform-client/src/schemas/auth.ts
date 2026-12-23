@@ -44,6 +44,8 @@ export const SignInQuery = z.strictObject({
   prompt: z.enum(['login', 'select_account']).optional(),
   /** Passed to the provider as `login_hint` (an email address, or a verified domain for PLT-18). */
   loginHint: z.string().min(1).max(320).optional(),
+  /** SGN-11, with `prompt=login`: the provider is asked to say when the person signed in (`max_age=0`), as a signature needs. */
+  maxAge: z.literal('0').optional(),
 })
 
 /**

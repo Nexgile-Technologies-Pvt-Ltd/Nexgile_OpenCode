@@ -45,6 +45,11 @@
  *   `stale_revision`. The approved phase locks them (`approved_version_id` is what the next approval compares with),
  *   reopening it unlocks them. With steps, a contract that changed, came or went since an approval is a changed text.
  *
+ * - SGN-11, signatures (`signatures/`): a policy with `signature` takes an approval only with one, given by a person who
+ *   signed in again for it; everything else about approving stays. `rehearse` runs every check and writes nothing. What the
+ *   policy does not ask a signature of (Finish, withdraw, reopen, send back) stays without one. An import approves nothing
+ *   there, and a policy that starts to ask keeps only signed approvals.
+ *
  * Activity and audit: `specs.phase.approval_added|approved|approval_withdrawn|reopened|review_requested|sent_back` and
  * `specs.approval_policy.changed`, with ids, phases, codes and counts; never a note or a reason.
  */
@@ -69,6 +74,7 @@ import {
   type SPECS_APPROVAL_ROUTES,
   type SpecApprovals,
   type SpecPhase,
+  type SignatureRule,
   type SpecPhaseApproval,
   type SpecPhaseApprovalResult,
   type SpecPhaseReopen,
@@ -121,6 +127,7 @@ import {
   POLICY_FIELDS,
   policyOf,
   requireOrgMembers,
+  requireSignatureFlag,
   requireStepsFlag,
   stepRulesOf,
   withoutPerson,
@@ -149,6 +156,10 @@ import { ODDITIES_FLAG } from './open-points/oddities.ts'
 import { OPEN_POINTS_FLAG } from './open-points/service.ts'
 import { openPointsOfSpec } from './open-points/store.ts'
 import { rehearsalState } from './rehearsals.ts'
+import { registerReleaseGuard } from './releases/store.ts'
+import { keepSignedRelease } from './signatures/keep.ts'
+import { claimRequest, requireMeaning, type SigningNow } from './signatures/requests.ts'
+import { printedNameOf, writeSignature } from './signatures/store.ts'
 import { repoSyncHost } from './repo-sync/hosts.ts'
 import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
 import { changedSourcesOf } from './source-changes/rows.ts'
@@ -430,6 +441,8 @@ interface ApprovalRow {
   asDeputy: boolean
   /** IMP-1: the impact report it was given with, for a phase approved while the spec had one. */
   impact: NonNullable<SpecPhaseApproval['impact']> | null
+  /** SGN-11: with the names it prints. */
+  signature: (NonNullable<SpecPhaseApproval['signature']> & { printedName: string; signedFor: string | null }) | null
   /** The phase's document, or an API contract of its Design phase, is not the text the approval was given for (by hash). */
   textChanged: boolean
 }
@@ -457,7 +470,9 @@ const APPROVAL_COLUMNS = (tx: OrgTx) => tx.fragment`
   a.note, a.created_at as "createdAt", a.withdrawn_at as "withdrawnAt", a.withdrawn_by::text as "withdrawnBy", a.withdraw_reason as "withdrawReason", a.contracts,
   a.guest_domain as "guestDomain", a.signed_name as "signedName",
   a.for_user_id::text as "forUserId", (select f.display_name from users f where f.id = a.for_user_id) as "forName", a.as_deputy as "asDeputy",
-  (select jsonb_build_object('open', k.open_entries, 'isOld', k.old is not null) from spec_impact_approvals k where k.org_id = a.org_id and k.approval_id = a.id) as impact`
+  (select jsonb_build_object('open', k.open_entries, 'isOld', k.old is not null) from spec_impact_approvals k where k.org_id = a.org_id and k.approval_id = a.id) as impact,
+  (select jsonb_build_object('id', g.id, 'meaning', g.meaning, 'signedLocal', g.signed_local, 'timeZone', g.time_zone, 'method', g.method, 'sha256', g.text_sha256, 'printedName', g.printed_name, 'signedFor', g.signed_for)
+    from approval_signatures g where g.org_id = a.org_id and g.approval_id = a.id) as signature`
 
 async function openApprovals(tx: OrgTx, specId: string, phase?: SpecPhase): Promise<ApprovalRow[]> {
   return tx.named('specs.approvals.open')<ApprovalRow>`
@@ -476,8 +491,8 @@ export function approvalJson(a: ApprovalRow, opts: { outdated?: boolean } = {}):
     id: a.id,
     phase: a.phase,
     userId: a.userId,
-    // a guest's approval keeps the name it was signed with, whatever becomes of the account
-    displayName: (a.signedName ?? a.displayName)?.slice(0, 200) ?? null,
+    // a guest's approval and a signature keep the name they were signed with, whatever becomes of the account
+    displayName: (a.signature?.printedName ?? a.signedName ?? a.displayName)?.slice(0, 200) ?? null,
     source: a.source,
     versionId: a.versionId,
     revision: Number(a.revision),
@@ -491,10 +506,13 @@ export function approvalJson(a: ApprovalRow, opts: { outdated?: boolean } = {}):
     ...(a.stepId !== DEFAULT_STEP_ID && a.stepName ? { step: { id: a.stepId, name: a.stepName } } : {}),
     ...(opts.outdated ? { outdated: true as const } : {}),
     ...(a.guestDomain ? { guest: { domain: a.guestDomain } } : {}),
-    ...(a.asDeputy ? { standingInFor: { userId: a.forUserId, displayName: a.forName?.slice(0, 200) ?? null } } : {}),
+    ...(a.asDeputy ? { standingInFor: { userId: a.forUserId, displayName: (a.signature?.signedFor ?? a.forName)?.slice(0, 200) ?? null } } : {}),
     ...(a.impact ? { impact: a.impact } : {}),
+    ...(a.signature ? { signature: signatureJson(a.signature) } : {}),
   }
 }
+
+const signatureJson = ({ printedName: _name, signedFor: _for, ...signature }: NonNullable<ApprovalRow['signature']>): SpecPhaseApproval['signature'] => signature
 
 // ---- where a phase stands ----
 
@@ -621,6 +639,8 @@ export interface ApproveInput {
   contracts?: readonly ApproveContract[] | undefined
   /** SGN-2: the person acts as a guest of the organisation. */
   asGuest?: boolean | undefined
+  /** SGN-11: the request the person signs, in the session of the sign-in they made for it. */
+  signing?: SigningNow | undefined
 }
 
 /** 404 for a spec the person cannot read, by their role on the project or, `asGuest`, by the document of `phase` being given to them. */
@@ -832,12 +852,13 @@ async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeAct
  * the phase approved as `completeIfReady` does it (workflow, the document's lock, live editors told, open review
  * requests closed, `specs.phase.approved`, which SPC-10 subscribes to). The policy, its `required` count and the
  * revision, suggestion and comment checks of a person's approval are not applied: the repository's team approved it.
- * Null when the phase is approved here already, or the spec has no document of it; 409 `not_current_phase` while an
+ * Null when the phase is approved here already, the spec has no document of it, or its policy asks for a signature,
+ * which nobody gives by importing a file (SGN-11); 409 `not_current_phase` while an
  * earlier phase is not approved here.
  */
 export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specId: string, phase: SpecPhase, actor: SpecsChangeActor): Promise<{ versionId: string; materialized: DocumentMaterialized[] } | null> {
   const spec = await lockSpec(tx, specId)
-  if (isPhaseApproved(spec.workflow, phase)) return null
+  if (isPhaseApproved(spec.workflow, phase) || spec.approvalPolicy.signature) return null
   requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
   const doc = await phaseDocument(tx, specId, phase, true)
   if (!doc) return null
@@ -868,13 +889,14 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
 }
 
 /**
- * Approve: 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `open_points`, `already_approved`,
+ * Approve (`approvePhaseOf`, `rehearseApproval`): 409 `not_current_phase`, `stale_revision`, `pending_suggestions`, `open_comments`, `open_points`, `already_approved`,
  * `rehearsal_missing` (the last phase of a spec that moves data, when the policy asks for a rehearsal),
+ * `signature_required` (SGN-11: without the request that a person signs),
  * `impact_not_looked_at` (the Design phase, when the policy has the spec's impact looked at first), and `conflict`
  * for a breaking change of an API contract without the reason the policy asks for; 403
  * for someone the policy (or the source) does not allow; 404 for a spec or document the person cannot read.
  */
-export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<SpecPhaseApprovalResult> {
+async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput, mode: 'approve' | 'rehearse'): Promise<SpecPhaseApprovalResult> {
   const started = performance.now()
   let ran: SpecPhaseApprovalResult
   const after: DocumentMaterialized[] = []
@@ -893,6 +915,8 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
         const free = stepped ? null : requireFreeTurn(await standingOf(tx, spec, phase), acting)
         if (!stepped && input.stepId !== undefined) throw new ApiError('validation_failed', 'This phase has no approval steps.', { details: [{ path: 'stepId', message: 'names a step of a phase without steps' }] })
         requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
+        const asked = spec.approvalPolicy.signature
+        if (asked && mode === 'approve' && !(input.signing && actor.source === 'person')) throw new ApiError('signature_required', undefined, { details: { meanings: asked.meanings } })
         const doc = await phaseDocument(tx, specId, phase, true)
         if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
         const approving = [doc.id, ...(phase === 'design' ? (await lockContracts(tx, specId)).map((c) => c.id) : [])]
@@ -929,8 +953,12 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
           return plan ? { ...c, plan: approvedPlan(plan) } : c
         })
         const signer = input.asGuest ? await guestSigner(tx, actor.userId) : null
+        const printedName = asked ? (signer?.name ?? (await printedNameOf(tx, actor.userId))) : null
+        if (mode === 'rehearse') throw new Rehearsed()
         const approvalId = Bun.randomUUIDv7()
         const at = new Date(env.now())
+        const signing = input.signing ? await claimRequest(tx, actor.userId, input.signing, at) : null
+        if (signing) requireMeaning(asked, signing.meaning)
         // SGN-1: their approval of an earlier text is given again (in every step, when they count in one only), and with it
         // that of the person it is for
         const again = (before?.given ?? []).filter((a) => a.outdated && (isApprovalOf(a, actor.userId) || (forUserId !== null && isApprovalOf(a, forUserId))) && (a.stepId === step?.id || !spec.approvalPolicy.allowSamePerson))
@@ -941,6 +969,9 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
           on conflict do nothing
           returning id`
         if (inserted.length === 0) throw new ApiError('already_approved')
+        if (signing && printedName) {
+          await writeSignature(tx, signing, { approvalId, projectId: spec.projectId, specId, phase, userId: actor.userId, printedName, guestDomain: signer?.domain ?? null, forUserId, documentId: doc.id, versionId: version.versionId, contracts: versions, at })
+        }
         if (touches) await keepWith(tx, approvalId, touches, impact!.unread)
         const now = await standingOf(tx, spec, phase)
         await recordSpecsEvent(tx, env.events, {
@@ -962,6 +993,7 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
             ...(step ? { stepId: step.id } : {}),
             ...(forUserId ? { forUserId } : {}),
             ...(signer ? { guestId: signer.guestId } : {}),
+            ...(signing ? { signatureId: signing.requestId } : {}),
             ...(contracts.length > 0 ? { contracts: contracts.length, breaking_changes: contracts.reduce((n, c) => n + c.breaking, 0), reasons: contracts.reduce((n, c) => n + c.reasons.length, 0) } : {}),
           },
           meta: actor.meta,
@@ -982,6 +1014,21 @@ export async function approvePhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor,
   env.metrics.approvals.inc({ result: ran.approved ? 'approved' : 'partial' })
   env.metrics.duration.observe(undefined, (performance.now() - started) / 1000)
   return ran
+}
+
+/** Thrown at the end of a rehearsal, so its transaction is rolled back. */
+class Rehearsed extends Error {}
+
+export const approvePhaseOf = (env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<SpecPhaseApprovalResult> => runApproval(env, actor, orgId, specId, phase, input, 'approve')
+
+/** SGN-11: every check of an approval, as `approvePhaseOf` throws them, before the person signs in again for its signature. Nothing is written. */
+export async function rehearseApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<void> {
+  const { versionsWritten: _none, ...metrics } = env.metrics
+  try {
+    await runApproval({ ...env, metrics }, actor, orgId, specId, phase, input, 'rehearse')
+  } catch (err) {
+    if (!(err instanceof Rehearsed)) throw err
+  }
 }
 
 /**
@@ -1300,6 +1347,7 @@ export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsC
   const role = await roleOn(tx, actor, spec.projectId)
   if (actor.source !== 'person' || (role !== 'owner' && role !== 'admin')) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
   requireStepsFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
+  if (!spec.approvalPolicy.signature) requireSignatureFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
   const policy = patchedPolicy(spec.approvalPolicy, patch)
   if (patch.requireRehearsal && !spec.approvalPolicy.requireRehearsal && (await rehearsalState(tx, specId)) === null) throw new ApiError('rehearsal_no_checks')
   const people = await approversOf(tx, spec)
@@ -1383,8 +1431,10 @@ async function refitPhase(env: ApprovalsEnv, tx: OrgTx, spec: SpecLocked, phase:
     const away = forUserId ? (roles.get(forUserId) ?? null) : null
     return forUserId ? deputyMayApprove(step, { userId: forUserId, role: away === 'guest' ? null : away }, role) : roleMayApprove(step, userId, role)
   }
-  const { kept, dropped } = refitApprovals(steps, before.given, mayStay, { allowSamePerson: spec.approvalPolicy.allowSamePerson })
-  const gone = before.rows.filter((r) => dropped.includes(r.id))
+  // SGN-11: a policy that asks for signatures counts no approval without one
+  const unsigned = new Set(spec.approvalPolicy.signature ? before.rows.filter((r) => !r.signature).map((r) => r.id) : [])
+  const { kept, dropped } = refitApprovals(steps, before.given.filter((a) => !unsigned.has(a.id)), mayStay, { allowSamePerson: spec.approvalPolicy.allowSamePerson })
+  const gone = before.rows.filter((r) => unsigned.has(r.id) || dropped.includes(r.id))
   for (const r of gone) {
     const stillApprover = r.userId !== null && steps.some((step) => mayStay(r.userId!, step, r.forUserId))
     const reason: WithdrawReason = stillApprover || r.userId === null ? 'policy_changed' : 'approver_removed'
@@ -1959,6 +2009,8 @@ export interface GuestSigning {
   count: number
   required: number
   blockedBy: { comments: number; suggestions: number; openPoints: number; sources?: number; impact?: true }
+  /** SGN-11: every approval of the spec is signed, with one of these meanings. */
+  signature?: SignatureRule
 }
 
 /**
@@ -2022,6 +2074,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
       approvals: now.rows.map((r) => approvalJson(r, { outdated: outdated.has(r.id) })),
       count: now.count,
       required: now.required,
+      ...(spec.approvalPolicy.signature ? { signature: spec.approvalPolicy.signature } : {}),
       blockedBy: {
         comments: spec.approvalPolicy.blockOnOpenComments ? total('comments') : 0,
         suggestions: spec.approvalPolicy.blockOnPendingSuggestions ? total('suggestions') : 0,
@@ -2038,7 +2091,8 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
 
 /**
  * main.ts: registers SPC-04's check for decisions on an approved document and the organisation removal hook (an
- * approver who leaves the organisation loses their open approvals). Returns a function that removes both (tests).
+ * approver who leaves the organisation loses their open approvals), and SGN-11's guard of releases with a signed approval.
+ * Returns a function that removes them (tests).
  */
 export function startApprovals(env: ApprovalsEnv): () => void {
   const offCheck = registerLockedDecisionCheck(lockedDecisionCheck(env))
@@ -2069,6 +2123,8 @@ export function startApprovals(env: ApprovalsEnv): () => void {
   const offRoleChanged = registerOnMemberRoleChanged('specs.approvals', async (tx, e) => {
     await withdrawStaleApprovals(tx, eventsOf(e.audit), { userId: e.userId }, e.at)
   })
+  // SGN-11: what a signed approval stands on is not deleted
+  const offReleases = registerReleaseGuard('specs.signatures', keepSignedRelease)
   onDocumentMaterialized('specs.approvals.outdated', async (e) => {
     await tellOutdatedApprovers(env, e)
   })
@@ -2076,6 +2132,7 @@ export function startApprovals(env: ApprovalsEnv): () => void {
     offCheck()
     offRemoved()
     offRoleChanged()
+    offReleases()
     offDocumentMaterialized('specs.approvals.outdated')
   }
 }

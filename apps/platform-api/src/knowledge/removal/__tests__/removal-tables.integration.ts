@@ -37,6 +37,8 @@ const GOES = [
   'knowledge_chunk_vectors',
   'knowledge_parts',
   'knowledge_pages',
+  'knowledge_recordings',
+  'knowledge_recording_parts',
   'knowledge_picture_descriptions',
   // what answers of the agent cite of it
   'knowledge_passages',
@@ -74,7 +76,7 @@ const FROM_REPORTED = [
 ]
 
 /** Names and answers that go by themselves within days (removed-files.md names them). */
-const SHORT_LIVED = ['idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs']
+const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'notifications', 'email_outbox', 'webhook_deliveries', 'runner_events', 'automation_runs']
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
@@ -82,7 +84,7 @@ const HOLDS_NONE: Record<string, string> = {
     oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
     user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists`,
-  'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
+  'settings and names that people choose': `approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
     project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications spec_code_owner_people`,
@@ -94,8 +96,8 @@ const HOLDS_NONE: Record<string, string> = {
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
-  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks source_questions
-    recovery_documents recovery_jobs product_merge_sides feature_comparison_cells`,
+  'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
+    recovery_documents recovery_jobs product_merge_sides feature_comparison_cells published_page_edits`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
@@ -177,6 +179,8 @@ describe('a file whose words stand everywhere', () => {
     await sql`insert into knowledge_passages (id, org_id, file_id, version, heading_path, quote, key) values (gen_random_uuid(), ${org}, ${file}, 2, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY})`
     await sql`insert into knowledge_chapters (org_id, file_id, reading, part_from, part_to, about) values (${org}, ${file}, 1, 0, 1, ${`About the ${MARK} deal.`})`
     await sql`insert into knowledge_parts (org_id, file_id, version, part, total, markdown, facts) values (${org}, ${file}, 2, 9, 9, ${SENTENCE}, '{}') on conflict do nothing`
+    await sql`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes) values (${org}, ${file}, 2, 'audio/mpeg', 10)`
+    await sql`insert into knowledge_recording_parts (org_id, file_id, version, part, from_seconds, to_seconds, lines) values (${org}, ${file}, 2, 1, 0, 300, ${{ lines: [{ start: 1, end: 9, voice: 0, text: SENTENCE }] }}::jsonb -> 'lines')`
     await sql`insert into knowledge_picture_descriptions (org_id, file_id, picture_key, state, by_agent, description) values (${org}, ${file}, ${'b'.repeat(32)}, 'confirmed', true, ${SENTENCE})`
     await sql`insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding) select id, org_id, 'made-up', '{0.5}' from knowledge_chunks where file_id = ${file} limit 1`
     await sql`insert into knowledge_fingerprints (file_id, org_id, version, hashes, bands) values (${file}, ${org}, 2, array_fill(1, array[128]), array_fill(1, array[64])) on conflict do nothing`
@@ -218,7 +222,7 @@ describe('a file whose words stand everywhere', () => {
 
     const before = await tablesWith(MARK)
     // each table of the lists has the words now (or a row of the file, where it keeps no words)
-    const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes']
+    const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes']
     expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
     for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
     const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
@@ -292,11 +296,11 @@ describe('what the report reads', () => {
     work_item_context_links: 'kind heading',
     test_cases: 'status source source_ref',
     test_comments: 'target_type source source_ref mentions',
-    test_case_rules: 'status source',
+    test_case_rules: 'status source rule_key limit_value side',
     test_case_events: 'source source_ref field',
     test_executions: 'result recorded_source',
     test_execution_events: 'source source_ref field',
-    test_runs: 'environment status',
+    test_runs: 'environment status system',
     test_agent_runs: 'status environment_url browser_environment execution_ids turn_evidence error_code',
     test_bugs: 'status evidence_ids source source_ref',
     test_bug_events: 'source source_ref field',

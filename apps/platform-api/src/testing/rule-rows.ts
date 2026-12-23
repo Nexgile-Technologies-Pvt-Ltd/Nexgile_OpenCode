@@ -1,5 +1,6 @@
 /**
- * DBR-7: `test_case_rules` in the SQL of others: when a link of a test case to a rule counts (testing/rules.ts).
+ * DBR-7: `test_case_rules` in the SQL of others: when a link of a test case to a rule counts (testing/rules.ts), and whether
+ * the rule still says what the case was linked to (RUL-8).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 
@@ -10,6 +11,9 @@ export const RULE_OF = (tx: OrgTx): SqlFragment => tx.fragment`
 
 /** Whether the rule `f` is in the text of a live feature `d` of the project of the link `l`. */
 export const IS_THERE = (tx: OrgTx): SqlFragment => tx.fragment`f.gone_at is null and f.project_id = l.project_id and d.deleted_at is null and d.kind = 'feature'`
+
+/** Whether the rule `f` of the link `l` says what it did when a person last looked; a link from before that was kept fits. */
+export const FITS = (tx: OrgTx): SqlFragment => tx.fragment`coalesce(l.rule_key, f.text_key) = f.text_key`
 
 /** That the case `c` checks nothing that is known: no criterion, and no rule linked or proposed for it. */
 export const WITHOUT_RULE = (tx: OrgTx): SqlFragment => tx.fragment`

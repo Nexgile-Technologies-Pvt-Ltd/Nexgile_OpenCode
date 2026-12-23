@@ -57,7 +57,7 @@ export function ssoAuthHandlers(deps: AppDeps): {
         const org = await loadOrgProvider(deps, ref.orgId, ref.providerId)
         if (!org || org.row.state !== 'active') return unavailable
         try {
-          return await startOrgSignIn(deps, store, ctx, { orgId: ref.orgId, row: org.row, client: org.client, returnTo })
+          return await startOrgSignIn(deps, store, ctx, { orgId: ref.orgId, row: org.row, client: org.client, returnTo, ...(query.prompt ? { prompt: query.prompt } : {}), ...(query.maxAge !== undefined ? { maxAge: Number(query.maxAge) } : {}) })
         } catch (err) {
           if (!(err instanceof ProviderUnavailableError)) throw err
           metrics.authSignIns.inc({ outcome: 'provider_unavailable' })

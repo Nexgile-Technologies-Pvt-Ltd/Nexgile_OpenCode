@@ -1392,7 +1392,7 @@ test.describe('TST-2.2 with runner containers', () => {
     const reply = (await person.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chat!.id } })).messages.filter((m) => m.role === 'agent').at(-1)!
     expect(reply.status, reply.errorCode ?? '').toBe('done')
     const proposals = reply.proposals.flatMap((p) => (p.kind === 'test_cases' ? [p] : []))
-    const cases = proposals.flatMap((p) => p.cases)
+    const cases = proposals.flatMap((p) => p.cases.map((c) => ({ ...c, rules: c.rules?.map((r) => ({ rule: r.ref ?? r.text, limit: r.limit, side: r.side })) })))
     const toolCalls = realModel.proxy.toolCalls()
     const checks = draftRunChecks({ toolCalls, cases, answer: reply.text }, { slug: spec.slug, criteria, covered: ['2.1'], untestable: ['3.1'], secret: SECRET, documentInContext: true })
     const verdict = draftRunVerdict(checks)

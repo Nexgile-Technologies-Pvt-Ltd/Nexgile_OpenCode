@@ -14,7 +14,7 @@ A part is one or more features of the feature tree, up to 20. It has:
 - each chosen feature **with every feature under it**, also ones that are added there later;
 - the **specs** that change one of those features, with their documents, comments, suggestions and history;
 - the **work items** of those specs;
-- the **test cases** that cover one of those specs or work items, with their last results;
+- the **test cases** that cover one of those specs or work items, or a rule of one of those features, with their last results;
 - the **knowledge files** linked to one of those documents or work items, and the files attached to them.
 
 A spec that changes features of two parts belongs to both, and people of either see all of it. **New spec** and the

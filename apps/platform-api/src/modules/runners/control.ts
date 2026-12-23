@@ -53,6 +53,7 @@ import { bearerToken, type Authenticator } from '../../http/middleware/authentic
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import { importCloneUrl } from '../../specs/code-imports/token.ts'
+import { inWorkspace } from '../../specs/code-imports/workspaces.ts'
 import type { GitServices } from '../git/index.ts'
 import type { KeyServices } from '../keys/index.ts'
 import {
@@ -68,7 +69,7 @@ import {
   type CredentialKind,
   type CredentialRow,
 } from './credentials.ts'
-import { createRunnerDeliveries } from './deliveries.ts'
+import { createRunnerDeliveries, type RunnerDeliveriesOptions } from './deliveries.ts'
 import { RunnerEventSinks, type RunnerEventSink } from './event-sinks.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import { NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink } from '../../notifications/producers.ts'
@@ -156,8 +157,8 @@ export interface RunnerControlOptions {
   git?: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
   /** PLT-06's GitLab and generic connections, for `git-credentials`. */
   gitTokens?: () => GitTokenDeps | null
-  /** DBR-1.2: whether runners may read the organisation's imported databases (`specs.code_imports`; default yes). */
-  importsEnabled?: (orgId: string) => boolean
+  /** DBR-1.2, RPO-17: whether runners may read the organisation's imports of this kind (default yes). */
+  importsEnabled?: RunnerDeliveriesOptions['importsEnabled']
   /** The event sinks of this service (default: PLT-10's audit and activity sinks, WEB-17's AI connection errors, and PLT-12's), before the registered ones. */
   sinks?: RunnerEventSinks
   /** PLT-12: the thread notices become notifications of everyone with `workspace.connect`. */
@@ -213,13 +214,14 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
   const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean }>`
     select r.id, r.provider, r.full_name, r.default_branch, r.clone_url, wr.reading
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
+    join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and ${inWorkspace(tx)}
     order by wr.position, r.id`
   const codeFolders = await codeFoldersOfWorkspace(tx, workspaceId)
   const codeAreas = await codeAreasOfWorkspace(tx, workspaceId, now)
   const codePages = await codePagesOfWorkspace(tx, workspaceId)
   const reachable = (url: string) => (provider ? provider.reachableFromRunner(url) : url)
-  // DBR-1.2: an imported database is read from this service, at the address where runners reach it; to a runner it is a
+  // DBR-1.2, RPO-17: an import is read from this service, at the address where runners reach it; to a runner it is a
   // generic server's repository
   for (const r of repos) if (r.provider === 'import') Object.assign(r, { provider: 'generic', clone_url: importCloneUrl(config, r.full_name), copy: true })
   const named = repos.filter((r) => runnerRepositoryName(r.provider, r.full_name))

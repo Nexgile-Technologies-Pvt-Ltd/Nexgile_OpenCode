@@ -209,6 +209,21 @@ describe('the agent workspace\'s file', () => {
     expect(fileCalls().length).toBe(before)
   })
 
+  test('RUL-8: who may start the agent reads its environments, without an account of them', async () => {
+    const p = await aProject()
+    const path = `${org()}/spec-projects/${p}/test-environments`
+    fileAnswer = aFile('v1', { environments: [...aFile().environments, { name: 'live', kind: 'production', sites: ['*.acme.test'], accounts: [], siteSignIn: false }] })
+    const res = await call(P.editor, 'GET', path)
+    expect([res.status, res.body]).toEqual([
+      200,
+      { read: true, environments: [{ name: 'staging', kind: 'staging', url: 'https://qa.acme.test', sites: [] }, { name: 'live', kind: 'production', url: null, sites: ['*.acme.test'] }] },
+    ])
+    expect(errorOf(await call(P.viewer, 'GET', path))).toEqual([403, 'forbidden'])
+    expect(errorOf(await call(P.outsider, 'GET', path))).toEqual([404, 'not_found'])
+    const bare = await aProject({ repository: false, workspace: false })
+    expect((await call(P.editor, 'GET', `${org()}/spec-projects/${bare}/test-environments`)).body).toEqual({ read: false, environments: [] })
+  })
+
   test('an Editor or a Viewer may not read it (403); another organisation gets 404', async () => {
     const p = await aProject()
     for (const who of [P.editor, P.viewer] as const) expect(errorOf(await call(who, 'GET', `${accountsPath(p)}/file`))).toEqual([403, 'forbidden'])

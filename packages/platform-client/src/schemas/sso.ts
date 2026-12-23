@@ -300,7 +300,8 @@ export const SsoProviderList = z.strictObject({ items: z.array(SsoProvider).max(
 export const SsoProviderTestAnswer = z.strictObject({ url: z.string().max(4096) })
 
 export const SsoStartParams = z.strictObject({ orgSlug: z.string().min(1).max(64) })
-export const SsoStartQuery = z.strictObject({ returnTo: z.string().max(8192).optional() })
+/** `prompt` and `maxAge` as in `SignInQuery`: the organisation's provider asks the person to sign in again (SGN-11). */
+export const SsoStartQuery = z.strictObject({ returnTo: z.string().max(8192).optional(), prompt: z.literal('login').optional(), maxAge: z.literal('0').optional() })
 export const SsoDiscoverBody = z.strictObject({ email: Email })
 /** `sso`: the email's domain is verified by an organisation with an active provider. Never names the organisation. */
 export const SsoDiscoverAnswer = z.strictObject({ method: z.enum(['sso', 'default']) })

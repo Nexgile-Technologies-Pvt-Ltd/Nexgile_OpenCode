@@ -1,7 +1,7 @@
 /**
  * Object classes (PLT-17 step 4): what each consumer stores, in which bucket, with which limits and lifetime, and who
  * may read it. One registry; each consumer adds its class in its own change with the values its issue gives (SAG-02
- * `knowledge`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`, DSI-5 `figma_picture`, WEB-14
+ * `knowledge`, DRD-14 `knowledge_recording`, SPC-17 `spec_attachment`, SAG-05 `feedback_attachment`, SAG-03 `skill_bundle`, AGT-4.2 `agent_chat_attachment`, SGN-3 `spec_document_file` and `word_template`, DBR-1.2 `code_import_upload`, RPO-17 `code_upload` and `code_import_pack`, DSI-5 `figma_picture`, WEB-14
  * `workspace_upload` and `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
  * entry (a `canRead`, the size limit of browser uploads, the bucket, the content types).
  *
@@ -21,10 +21,11 @@ import type { RequestContext } from '../../http/context.ts'
 import type { BucketName } from './object-store.ts'
 import { markUploadRejected, markUploadStored } from '../file-transfers/store.ts'
 import { KNOWLEDGE_OBJECT_CLASS } from '../../knowledge/object-class.ts'
+import { KNOWLEDGE_RECORDING_OBJECT_CLASS } from '../../knowledge/recordings/object-class.ts'
 import { FEEDBACK_ATTACHMENT_OBJECT_CLASS } from '../../feedback/object-class.ts'
 import { SKILL_BUNDLE_OBJECT_CLASS } from '../../skills-library/object-class.ts'
 import { AGENT_CHAT_ATTACHMENT_OBJECT_CLASS } from '../../specs/agent-chat/attachment-class.ts'
-import { CODE_IMPORT_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
+import { CODE_IMPORT_PACK_OBJECT_CLASS, CODE_IMPORT_UPLOAD_OBJECT_CLASS, CODE_UPLOAD_OBJECT_CLASS } from '../../specs/code-imports/object-class.ts'
 import { FIGMA_PICTURE_OBJECT_CLASS } from '../../specs/frames/object-class.ts'
 import { SPEC_DOCUMENT_FILE_OBJECT_CLASS, WORD_TEMPLATE_OBJECT_CLASS } from '../../specs/doc-files/object-classes.ts'
 
@@ -50,6 +51,7 @@ export const OBJECT_CLASS_NAMES = [
   'workspace_upload',
   'workspace_download',
   'knowledge',
+  'knowledge_recording',
   'spec_attachment',
   'feedback_attachment',
   'skill_bundle',
@@ -57,6 +59,8 @@ export const OBJECT_CLASS_NAMES = [
   'spec_document_file',
   'word_template',
   'code_import_upload',
+  'code_upload',
+  'code_import_pack',
   'figma_picture',
 ] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
@@ -107,6 +111,8 @@ export interface ObjectClassSpec {
   /** Days from creation until `storage.sweep` deletes it; null: until deleted. */
   retentionDays: number | null
   countsTowardQuota: boolean
+  /** One of the many pieces of something that the consumer audits as a whole: they have no audit entries of their own. */
+  partOfAnother?: true
   /** How long a download link lives (default 5 minutes). */
   downloadLinkSeconds?: number
   /** Only in `development` and `test`. */
@@ -227,6 +233,9 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // SAG-02: the versions of knowledge files (from the browser) and notes (from the server), read by whoever may read
   // the file (src/knowledge/object-class.ts); kept until the file is deleted.
   knowledge: KNOWLEDGE_OBJECT_CLASS,
+  // DRD-14: a recorded meeting until its transcript takes its place, and after that where the organisation keeps it
+  // (src/knowledge/recordings/object-class.ts).
+  knowledge_recording: KNOWLEDGE_RECORDING_OBJECT_CLASS,
   // SPC-17: an image or a file of a spec document, a comment or a work item, read by whoever may read its target;
   // uploaded by a browser, or by the server for an image an import brings from the repository.
   spec_attachment: {
@@ -258,6 +267,9 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
   // DBR-1.2: the export of a database, read once by the import's job and deleted then; nobody downloads it
   // (src/specs/code-imports/object-class.ts).
   code_import_upload: CODE_IMPORT_UPLOAD_OBJECT_CLASS,
+  // RPO-17: the same for a folder of code, and the files that came out of one, which only the server reads.
+  code_upload: CODE_UPLOAD_OBJECT_CLASS,
+  code_import_pack: CODE_IMPORT_PACK_OBJECT_CLASS,
   // DSI-5: the picture of a frame in Figma that a requirement shows, stored by the job that reads it and shown to who has
   // a role on the project (src/specs/frames/object-class.ts); kept as long as the version of the frame.
   figma_picture: FIGMA_PICTURE_OBJECT_CLASS,

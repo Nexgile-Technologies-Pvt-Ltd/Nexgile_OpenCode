@@ -3,23 +3,26 @@
  *
  * An accepted one with **Unlink**; one that the agent proposed with its reason, **Accept** and **Decline**; one that the feature
  * does not have any more says so. A person finds a rule by its words, its id or the name of its feature and links it at once.
+ * RUL-8: for a rule with a number a person says which side of it the case tests, and a rule that says something else since says
+ * so until somebody pressed **It still fits** or chose another limit; both while `specs.rule_tests` is on.
  * People who may not write test cases see the rules alone. The page shows nothing of this while `specs.test_case_rules` is off,
  * and nothing to somebody with a part of the project.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TEST_RULE_LIMITS, type CaseRules as CaseRulesAnswer, type FoundTestRules, type TestRule, type TestRuleLink } from '@nexgile/platform-client'
+import { TEST_LIMIT_SIDES, TEST_RULE_LIMITS, type CaseRules as CaseRulesAnswer, type FoundTestRules, type LinkTestRuleBody, type TestLimitSide, type TestRule, type TestRuleLink } from '@nexgile/platform-client'
 import { Scale } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
+import { useFlag } from '../../shell/flags'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { featurePath } from '../paths'
 import type { TestsProblem } from './errors'
 import { FIELD, TestsProblemNotice } from './parts'
-import { ruleName, rulesProblem } from './rules-model'
+import { numbersOf, ruleName, rulesProblem, SIDE_KEYS } from './rules-model'
 
 const L = TEST_RULE_LIMITS
 const SMALL = 'h-6 px-1.5 text-label-sm'
@@ -42,6 +45,50 @@ function RuleWords({ rule, at }: { rule: TestRule; at: Place }) {
   )
 }
 
+/** What a link says besides: which side of a limit of the rule the case tests, and that the rule has other words since. */
+function LinkSays({ link, canEdit, isBusy, onSay }: { link: TestRuleLink; canEdit: boolean; isBusy: boolean; onSay(says: LinkTestRuleBody): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { rule, limit, side } = link
+  const numbers = numbersOf(rule.text)
+  const isStale = limit !== null && !numbers.includes(limit)
+  const valueOf = (of: string, on: TestLimitSide) => `${on} ${of}`
+  const chosen = limit !== null && side !== null ? valueOf(limit, side) : ''
+  const isChangeable = canEdit && !rule.gone
+  return (
+    <>
+      {!isChangeable && chosen !== '' && <p className="text-foreground/70" data-case-rule-limit={chosen}>{t('specs.tests.rules.testsSide', { side: t(SIDE_KEYS[side!], { limit }) })}</p>}
+      {isChangeable && (numbers.length > 0 || chosen !== '') && (
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <label htmlFor={`${id}-limit`} className="text-foreground/70">{t('specs.tests.rules.tests')}</label>
+          <select
+            id={`${id}-limit`}
+            className="h-8 min-w-0 max-w-full rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60"
+            value={chosen}
+            disabled={isBusy}
+            aria-label={t('specs.tests.rules.testsOf', { rule: ruleName(rule) })}
+            onChange={(event) => {
+              const on = TEST_LIMIT_SIDES.find((s) => event.target.value.startsWith(`${s} `))
+              onSay(on ? { limit: event.target.value.slice(on.length + 1), side: on } : { limit: null })
+            }}
+            data-case-rule-limit={chosen}
+          >
+            <option value="">{t('specs.tests.rules.whole')}</option>
+            {isStale && side !== null && <option value={chosen}>{t(SIDE_KEYS[side], { limit })}</option>}
+            {numbers.flatMap((number) => TEST_LIMIT_SIDES.map((s) => <option key={valueOf(number, s)} value={valueOf(number, s)}>{t(SIDE_KEYS[s], { limit: number })}</option>))}
+          </select>
+        </div>
+      )}
+      {link.changed && !rule.gone && (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-sunken px-3 py-2" data-case-rule-changed="">
+          <p className="min-w-0 flex-1 basis-48 wrap-anywhere">{t(isStale ? 'specs.tests.rules.changedLimit' : 'specs.tests.rules.changed')}</p>
+          {canEdit && !isStale && <SecondaryButton className={SMALL} disabled={isBusy} aria-label={t('specs.tests.rules.fitsOf', { rule: ruleName(rule) })} onClick={() => onSay({ fits: true })} data-case-rule-fits="">{t('specs.tests.rules.fits')}</SecondaryButton>}
+        </div>
+      )}
+    </>
+  )
+}
+
 export interface CaseRulesViewProps {
   at: Place
   items: readonly TestRuleLink[] | null
@@ -56,10 +103,12 @@ export interface CaseRulesViewProps {
   onLink(rule: TestRule): void
   /** Takes an accepted link away, or declines a proposed one. */
   onUnlink(rule: TestRule): void
+  /** RUL-8: changes what an accepted link says; null while `specs.rule_tests` is off, and nothing of it shows. */
+  onSay: ((rule: TestRule, says: LinkTestRuleBody) => void) | null
 }
 
 /** The section, apart from the requests (unit tests render it with `react-dom/server`). */
-export function CaseRulesView({ at, items, canEdit, isBusy, problem, found, isSearching, onRetry, onSearch, onLink, onUnlink }: CaseRulesViewProps) {
+export function CaseRulesView({ at, items, canEdit, isBusy, problem, found, isSearching, onRetry, onSearch, onLink, onUnlink, onSay }: CaseRulesViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const [words, setWords] = useState('')
@@ -71,21 +120,22 @@ export function CaseRulesView({ at, items, canEdit, isBusy, problem, found, isSe
       {items?.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.tests.rules.noneOfCase')}</p>}
       {items && items.length > 0 && (
         <ul className="flex flex-col gap-3">
-          {items.map(({ id: linkId, rule, status, reason }) => (
-            <li key={linkId} className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-case-rule={rule.ref ?? rule.id} data-case-rule-status={status}>
+          {items.map((link) => (
+            <li key={link.id} className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-case-rule={link.rule.ref ?? link.rule.id} data-case-rule-status={link.status}>
               <div className="flex flex-wrap items-start gap-2">
-                <RuleWords rule={rule} at={at} />
-                {canEdit && status === 'accepted' && <SecondaryButton className={SMALL} disabled={isBusy} aria-label={t('specs.tests.rules.unlink', { rule: ruleName(rule) })} onClick={() => onUnlink(rule)} data-case-rule-unlink="">{t('specs.tests.page.unlink')}</SecondaryButton>}
+                <RuleWords rule={link.rule} at={at} />
+                {canEdit && link.status === 'accepted' && <SecondaryButton className={SMALL} disabled={isBusy} aria-label={t('specs.tests.rules.unlink', { rule: ruleName(link.rule) })} onClick={() => onUnlink(link.rule)} data-case-rule-unlink="">{t('specs.tests.page.unlink')}</SecondaryButton>}
               </div>
-              {status === 'proposed' && (
+              {link.status === 'accepted' && onSay && <LinkSays link={link} canEdit={canEdit} isBusy={isBusy} onSay={(says) => onSay(link.rule, says)} />}
+              {link.status === 'proposed' && (
                 <div className="flex min-w-0 flex-wrap items-center gap-2 rounded-md bg-sunken px-3 py-2">
                   <p className="min-w-0 flex-1 basis-48 wrap-anywhere">
-                    <span className="font-medium">{t('specs.tests.rules.proposed')}</span>{reason && <> <bdi data-case-rule-reason="">{reason}</bdi></>}
+                    <span className="font-medium">{t('specs.tests.rules.proposed')}</span>{link.reason && <> <bdi data-case-rule-reason="">{link.reason}</bdi></>}
                   </p>
                   {canEdit && (
                     <span className="flex gap-2">
-                      <SecondaryButton className={SMALL} disabled={isBusy} aria-label={t('specs.tests.rules.acceptOne', { rule: ruleName(rule) })} onClick={() => onLink(rule)} data-case-rule-accept="">{t('specs.tests.rules.accept')}</SecondaryButton>
-                      <SecondaryButton className={SMALL} disabled={isBusy} aria-label={t('specs.tests.rules.declineOne', { rule: ruleName(rule) })} onClick={() => onUnlink(rule)} data-case-rule-decline="">{t('specs.tests.rules.decline')}</SecondaryButton>
+                      <SecondaryButton className={SMALL} disabled={isBusy} aria-label={t('specs.tests.rules.acceptOne', { rule: ruleName(link.rule) })} onClick={() => onLink(link.rule)} data-case-rule-accept="">{t('specs.tests.rules.accept')}</SecondaryButton>
+                      <SecondaryButton className={SMALL} disabled={isBusy} aria-label={t('specs.tests.rules.declineOne', { rule: ruleName(link.rule) })} onClick={() => onUnlink(link.rule)} data-case-rule-decline="">{t('specs.tests.rules.decline')}</SecondaryButton>
                     </span>
                   )}
                 </div>
@@ -144,6 +194,7 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
   const [isBusy, setIsBusy] = useState(false)
   const reads = useRef(0)
   const sending = useRef(false)
+  const isSaying = useFlag('specs.rule_tests', orgId)
   const failed = (error: unknown, isOfList: boolean) => setProblem({ words: rulesProblem(error), isOfList })
 
   const read = useCallback(async () => {
@@ -214,6 +265,7 @@ export function CaseRules({ orgId, projectId, caseId, at, canEdit, client, onCha
       onSearch={(words) => void search(words)}
       onLink={(rule) => void change(() => client.call('specs.testCaseRules.link', { params: { orgId, caseId, ruleId: rule.id } }))}
       onUnlink={(rule) => void change(() => client.call('specs.testCaseRules.unlink', { params: { orgId, caseId, ruleId: rule.id } }))}
+      onSay={isSaying ? (rule, says) => void change(() => client.call('specs.testCaseRules.link', { params: { orgId, caseId, ruleId: rule.id }, body: says })) : null}
     />
   )
 }

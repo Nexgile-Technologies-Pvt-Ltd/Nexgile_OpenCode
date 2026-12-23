@@ -108,6 +108,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
       async handle(ctx, { query }) {
         const returnTo = safeReturnTo(query.returnTo)
         const provider = deps.identityProvider
+        const again = { ...(query.prompt ? { prompt: query.prompt } : {}), ...(query.maxAge !== undefined ? { maxAge: Number(query.maxAge) } : {}) }
         const unavailable = async (why: string, err?: unknown) => {
           metrics.authSignIns.inc({ outcome: 'provider_unavailable' })
           ctx.log.warn('Sign-in could not start: the identity provider is unavailable', { event: 'auth_sign_in', outcome: 'provider_unavailable', reason: why, err })
@@ -122,7 +123,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           const org = await loadOrgProvider(deps, routed.orgId, routed.providerId)
           if (org && org.row.state === 'active') {
             try {
-              return await startOrgSignIn(deps, store, ctx, { orgId: routed.orgId, row: org.row, client: org.client, returnTo, loginHint: query.loginHint, ...(query.prompt ? { prompt: query.prompt } : {}) })
+              return await startOrgSignIn(deps, store, ctx, { orgId: routed.orgId, row: org.row, client: org.client, returnTo, loginHint: query.loginHint, ...again })
             } catch (err) {
               if (!(err instanceof ProviderUnavailableError)) throw err
               deps.sso.metrics.signIns.inc({ kind: org.row.kind, outcome: 'provider_unavailable' })
@@ -151,7 +152,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
             state,
             nonce,
             codeChallenge: pkceChallenge(codeVerifier),
-            ...(query.prompt ? { prompt: query.prompt } : {}),
+            ...again,
             ...(query.loginHint ? { loginHint: query.loginHint } : {}),
           }))
         } catch (err) {

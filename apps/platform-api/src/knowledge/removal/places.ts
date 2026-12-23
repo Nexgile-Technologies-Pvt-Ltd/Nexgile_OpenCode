@@ -145,7 +145,7 @@ export const SCANS: readonly Scan[] = [
     tables: ['test_runs', 'test_agent_runs'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.test_run_notes')<ScanRow>`
-      select r.id::text as id, r.id::text as object, r.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(r.name,
+      select r.id::text as id, r.id::text as object, r.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(r.name, r.system_name,
         (select jsonb_agg(a.notes) from test_agent_runs a where a.org_id = r.org_id and a.run_id = r.id)) as text
       from test_runs r where r.org_id = ${tx.orgId} and r.id > ${after}::uuid order by r.id limit ${limit}`,
   },

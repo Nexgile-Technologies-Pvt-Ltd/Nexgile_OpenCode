@@ -195,7 +195,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### cloud.bitbucket
 
-- **When**: Bitbucket connections (RPO-4) go wrong: Bitbucket slows us down or blocks us
+- **When**: connections to Bitbucket Cloud or to a Bitbucket Data Center server (RPO-4) go wrong: Bitbucket slows us down or blocks us
   (`specs_link_check_bitbucket_calls_total{result}`, the runners' `bitbucket.request` lines), its events start work that nobody
   expects (`git_webhooks_total{provider="bitbucket"}`), or an access token may have leaked. The other hosts are not concerned.
 - **Command**: `bun run admin flags kill cloud.bitbucket …`, or `--deny-org <slug>` for one organisation.
@@ -715,6 +715,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   were. Questions that were being written have to be asked for again; answers that nobody read are read with **Read the
   answers now**, or with the next answer. Guide: [../specs/expert-interviews.md](../specs/expert-interviews.md).
 
+### specs.rule_tests
+
+- **When**: test cases for the rules of features (RUL-8) misbehave: a result on the old system marks the wrong rule or adds open
+  points nobody can use, a script's file is read wrongly, or the agent cannot be started on a test system.
+- **What stops**: no case says which limit of a rule it tests and no run gets a system (403 `feature_disabled`), a result says nothing of a rule
+  and adds no open point, the Rules tab says nothing of tests, the routes for a script's files answer 403, and the agent proposes
+  cases for specs only. **Run with agent** asks for no confirmation and does not look for a production environment: turn off
+  `specs.tests_agent` too when the agent must not test. Turning off `specs.tests` stops all this too.
+- **What stays**: every link, result, mark and open point. A result on the old system still does not count as passed for the new
+  one, and a proof of parity still needs the right system on each side.
+- **Command and back on**: `kill specs.rule_tests`, then `set specs.rule_tests --enabled true`. Results recorded meanwhile mark
+  no rule: change the system of their run to another one and back, or run the cases again. Guide:
+  [../specs/tests.md](../specs/tests.md#test-the-system-that-runs-today).
+
 ### specs.submodules
 
 - **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
@@ -917,6 +931,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.code_imports` (or `set specs.code_imports --deny-org <slug>` for one organisation),
   then `set specs.code_imports --enabled true`. Docs: [database-export.md](../cloud/database-export.md).
 
+### specs.code_uploads
+
+- **When**: uploading code as an archive (RPO-17) harms the service: the parts of large files take its bandwidth, reading an
+  archive takes the worker's memory or time, an archive gets past the checks, or runners fetch what they should not.
+- **What people see**: **Upload code** and **Upload the next version** answer "This feature is turned off for now."; an upload
+  that goes on stops at its next part, one that was waiting to be read is shown as failed, no upload is offered for a new
+  workspace, and a workspace that starts gets no copy of uploaded code (it says so at the repository). **Keeps working**:
+  reading, comparing and deleting the uploads that exist, their index, links and evidence, and the copies that running
+  workspaces already have.
+- **Command and back on**: `kill specs.code_uploads` (or `set specs.code_uploads --deny-org <slug>` for one organisation),
+  then `set specs.code_uploads --enabled true`. Docs: [code-upload.md](../cloud/code-upload.md).
+
 ### specs.document_files
 
 - **When**: Word files and PDFs (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or
@@ -1027,6 +1053,28 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_old_files`, then `set specs.knowledge_old_files --enabled true`; people
   upload again what was refused, and a sync looks at those originals when they change or with the next full listing.
   Runbook: [specs-knowledge.md](specs-knowledge.md#the-extract-service).
+
+### specs.knowledge_recordings
+
+Not a kill switch: recorded meetings as knowledge (DRD-14, [ADR 0029](../adr/0029-recorded-meetings.md)), off by default. While
+it is on for an organisation, its people can upload a recording after they said that everyone in it agreed; it is written
+down on our own servers and then deleted.
+
+- **Before it is on for anybody**: the extract service runs the image `knowledge-extract`, built with `SPEECH=parakeet`, with
+  3 GB of memory for it (`GET <KNOWLEDGE_EXTRACT_URL>/healthz` says `"recordings":true`); whoever runs the service has looked at
+  what recording people means under the law of its customers; and the steps of DRD-14 in
+  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real recording.
+- **To offer it**: to one organisation, `set specs.knowledge_recordings --allow-org <slug>`; to everyone,
+  `set specs.knowledge_recordings --enabled true --percent 100`.
+- **When to take it away**: recordings take too much of the service, their text is nonsense, or people upload recordings that
+  they should not. `kill specs.knowledge_recordings`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: an `.mp3`, `.m4a`, `.wav` or `.mp4` file is refused like any type that is not read (415
+  `unsupported_media_type`), and the setting **Keep recordings** is gone from the page after a reload. A recording that waits
+  goes on waiting, and is deleted after 7 days. **Keeps working**: the texts that were written down, with the names of their
+  speakers; recordings that are kept, which can be downloaded and deleted; and transcripts (`.vtt`, `.srt`), which need no
+  switch.
+- **Back on**: the same command as to offer it. What waits is written down within 10 minutes. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#recorded-meetings).
 
 ### specs.knowledge_passwords
 
@@ -2098,7 +2146,8 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **When**: the links between test cases and rules (DBR-7) misbehave: the agent proposes nonsense in great numbers, or the page or the
   search for rules loads the database.
 - **What stops**: no link is proposed, decided, made, taken away or listed (every `specs.testCaseRules` route answers 403
-  `feature_disabled`). The tool `propose_test_links` is not listed, and `get_test_case` names no rules.
+  `feature_disabled`). The tool `propose_test_links` is not listed, and `get_test_case` names no rules. The agent drafts no cases for the
+  rules of a feature, and the **Rules** tab of a feature says nothing of tests (RUL-8).
 - **What people see**: the tab **Rules** and the section on a case's page are gone. An open page says that it is turned off.
 - **What stays**: the links. Accepted ones still count in what a change touches, in features and in controls, so that no
   control loses its proof. Proposals wait.
@@ -2290,6 +2339,20 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command and back on**: `kill specs.shared_requirements`, then `set specs.shared_requirements --enabled true`. Places with an
   older version are shown as ones to check again; suggestions for them come with the next version, or when a person asks for one.
   Guide: [../specs/shared-requirements.md](../specs/shared-requirements.md).
+
+### specs.signatures
+
+- **When**: signatures (SGN-11) misbehave: people can sign without signing in again, a signature shows a wrong name, time or
+  meaning, or the sign-in that a signature asks for goes in circles.
+- **What stops**: nobody signs, and no approval policy or template can start to ask for signatures (403 `feature_disabled`).
+  **A policy that asks for them goes on asking**: until this is on again nothing is approved there, rather than approved
+  without the signature. An Owner or Admin of the project can take the setting out of the policy of a spec that cannot wait.
+- **What people see**: **Approve** on such a spec answers "This feature is turned off for now."; the setting **Signature** cannot
+  be turned on. **Keeps working**: the signatures that were given are on the page, in Word files, PDFs, downloads and
+  releases, and can be checked. Withdrawing an approval, sending back and Finish approval go on.
+- **Command and back on**: `kill specs.signatures` (or `set specs.signatures --deny-org <slug>` for one organisation), then
+  `set specs.signatures --enabled true`. A signature that was begun can be finished until its 15 minutes are over.
+  Guide: [../specs/signatures.md](../specs/signatures.md).
 
 ### specs.hosted_model
 

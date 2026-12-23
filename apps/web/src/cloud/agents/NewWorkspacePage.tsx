@@ -7,7 +7,8 @@
  *    With installations: one installation at a time (account login and initials, no image), its repositories
  *    searchable (server `query`, 300 ms after typing), paged ("Load more"), archived ones hidden, 1 to 5 chosen as
  *    checkboxes (the first chosen is the main repository). "Add or change repositories on GitHub" (`git.install`) and
- *    "Refresh list" (`repositories.sync`). A suspended installation says so, with the way to fix it.
+ *    "Refresh list" (`repositories.sync`). A suspended installation says so, with the way to fix it. Uploaded code the
+ *    person may take (RPO-17) is chosen beside them, also without an installation (`UploadedCodeChoice.tsx`).
  * 2. Name (defaults to the first repository's name) and time zone (preset to the browser's), then Create: one
  *    `workspaces.create` per click with the page's `Idempotency-Key`, then the workspace's page.
  *
@@ -34,6 +35,7 @@ import { ProblemNotice } from './AgentsHomePage'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
 import { InstallButton } from './InstallButton'
+import { UploadedCodeChoice, uploadAsRepository, useWorkspaceUploads } from './UploadedCodeChoice'
 import {
   accountInitials,
   checkWorkspaceName,
@@ -49,6 +51,7 @@ import {
   timeZoneChoices,
   type CreateProblem,
   type NameState,
+  type WorkspaceRepository,
 } from './new-workspace'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
@@ -191,7 +194,7 @@ function RepositoryList({
   )
 }
 
-function ChosenList({ selection, onRemove }: { selection: RepositorySelection; onRemove(repo: Repository): void }) {
+function ChosenList({ selection, onRemove }: { selection: RepositorySelection; onRemove(repo: WorkspaceRepository): void }) {
   const { t } = useTranslation()
   const heading = useId()
   return (
@@ -260,6 +263,8 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const [browser] = useState(() => new RepositoryBrowser({ client, orgId: org.orgId }))
   const [request] = useState(() => newWorkspaceRequest(typeof window === 'undefined' ? '' : window.location.search))
   const backPath = request.returnTo ?? agentsPath(org.slug)
+  const uploads = useWorkspaceUploads(client, org.orgId, mayCreate)
+  const hasUploads = (uploads.items?.length ?? 0) > 0
 
   useEffect(() => () => browser.dispose(), [browser])
 
@@ -286,6 +291,17 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     )
     return () => { live = false }
   }, [client, org.orgId, mayCreate, request.repository, loaded, browser])
+
+  // the same for uploaded code, which is in no installation
+  useEffect(() => {
+    const wanted = request.repository?.toLowerCase()
+    const upload = uploads.items?.find(u => u.fullName.toLowerCase() === wanted)
+    if (!upload || preselected.current || chosenRef.current.size > 0) return
+    preselected.current = true
+    const next = chosenRef.current.toggle(uploadAsRepository(upload))
+    setSelection(next)
+    setName(name => nameAfterSelection(name, next))
+  }, [request.repository, uploads.items])
 
   // A 429 holds Create for its Retry-After: show the page again when the wait is over
   const [, setTick] = useState(0)
@@ -317,7 +333,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     return () => { live = false }
   }, [client, org.orgId, attempt, mayCreate, browser])
 
-  const toggle = (repo: Repository) => {
+  const toggle = (repo: WorkspaceRepository) => {
     const next = selection.toggle(repo)
     setSelection(next)
     setName(nameAfterSelection(name, next))
@@ -442,13 +458,18 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     </Notice>
                   )}
                   {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key)}</Notice> : <RequestError problem={syncNote} />)}
-                  <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-6">
-                    <RepositoryList browser={browser} selection={selection} onToggle={toggle} />
-                    <ChosenList selection={selection} onRemove={toggle} />
-                  </div>
-                  {problem?.field === 'repositories' && <Notice>{t(problem.key)}</Notice>}
                 </>
               )}
+              {installations && installations.length > 0 || hasUploads ? (
+                <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-6">
+                  <div className="flex min-w-0 flex-col gap-5">
+                    {installations && installations.length > 0 && <RepositoryList browser={browser} selection={selection} onToggle={toggle} />}
+                    <UploadedCodeChoice uploads={uploads} selection={selection} onToggle={toggle} />
+                  </div>
+                  <ChosenList selection={selection} onRemove={toggle} />
+                </div>
+              ) : <UploadedCodeChoice uploads={uploads} selection={selection} onToggle={toggle} />}
+              {problem?.field === 'repositories' && <Notice>{t(problem.key)}</Notice>}
             </section>
 
             <form

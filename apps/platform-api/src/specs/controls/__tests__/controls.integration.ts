@@ -183,8 +183,8 @@ async function aCase(projectId: string, spec: SpecAt, criteria: readonly string[
   return res.body.testCase.id
 }
 /** A run of cases, with a result for each. */
-async function aRun(projectId: string, results: Record<string, string>): Promise<string> {
-  const res = await w.call(P.editor, 'POST', `${base(projectId)}/test-runs`, { name: 'Release', caseIds: Object.keys(results) })
+async function aRun(projectId: string, results: Record<string, string>, more: Record<string, unknown> = {}): Promise<string> {
+  const res = await w.call(P.editor, 'POST', `${base(projectId)}/test-runs`, { name: 'Release', caseIds: Object.keys(results), ...more })
   expect({ status: res.status, error: res.body.error }).toEqual({ status: 201, error: undefined })
   const runId: string = res.body.run.id
   w.clock.now += 1_000
@@ -225,7 +225,13 @@ describe('the state of a control', () => {
     const caseId = await aCase(projectId, spec, ['1.1'])
     expect(await control(at, ids[0]!)).toMatchObject({ state: 'covered_no_proof', reasons: ['not_tested'], requirements: [{ linkId, tested: 'open', testCases: 1, tests: [{ caseId, result: null, resultAt: null, runId: null }] }] })
 
+    // RUL-8: what the system that runs today does proves nothing of the new one
+    const today = await aRun(projectId, { [caseId]: 'pass' }, { system: 'old' })
+    expect(await standing(at, ids[0]!)).toEqual(['covered_no_proof', 'not_tested'])
+
     const first = await aRun(projectId, { [caseId]: 'pass' })
+    w.clock.now += 1_000
+    await record(today, caseId, 'fail')
     expect(await control(at, ids[0]!)).toMatchObject({ state: 'covered_proved', reasons: [], requirements: [{ tested: 'passed', tests: [{ caseId, key: expect.stringMatching(/^TC-\d+$/), title: 'Checks 1.1', result: 'pass', runId: first }] }] })
     // a later run without a result, or with one that says nothing, changes nothing
     const second = await aRun(projectId, { [caseId]: 'skipped' })

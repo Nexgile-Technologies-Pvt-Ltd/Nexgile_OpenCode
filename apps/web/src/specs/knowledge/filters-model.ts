@@ -7,13 +7,14 @@ import {
   KNOWLEDGE_IMAGE_CONTENT_TYPES,
   KNOWLEDGE_MESSAGE_CONTENT_TYPES,
   KNOWLEDGE_PLACE_LIMITS,
+  KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES,
   type KnowledgeContentType,
   type KnowledgeSourceFilters,
   type KnowledgeStoredFilters,
 } from '@nexgile/platform-client'
 import { startOfLocalDay, type FieldProblem } from '../../settings/pages/secret-rules'
 
-export type TypeGroup = 'pdf' | 'documents' | 'sheets' | 'slides' | 'text' | 'emails' | 'drawings' | 'pictures'
+export type TypeGroup = 'pdf' | 'documents' | 'sheets' | 'slides' | 'text' | 'transcripts' | 'emails' | 'drawings' | 'pictures'
 /** Every type that Knowledge reads, in the groups a person knows; each type is in one. */
 export const TYPE_GROUPS: ReadonlyArray<{ id: TypeGroup; types: readonly KnowledgeContentType[] }> = [
   { id: 'pdf', types: ['application/pdf'] },
@@ -21,6 +22,7 @@ export const TYPE_GROUPS: ReadonlyArray<{ id: TypeGroup; types: readonly Knowled
   { id: 'sheets', types: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'application/vnd.oasis.opendocument.spreadsheet', 'text/csv'] },
   { id: 'slides', types: ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/vnd.ms-powerpoint', 'application/vnd.oasis.opendocument.presentation'] },
   { id: 'text', types: ['text/plain', 'text/markdown', 'text/html'] },
+  { id: 'transcripts', types: KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES },
   { id: 'emails', types: KNOWLEDGE_MESSAGE_CONTENT_TYPES },
   { id: 'drawings', types: ['application/vnd.ms-visio.drawing.main+xml', 'application/vnd.jgraph.mxfile'] },
   { id: 'pictures', types: KNOWLEDGE_IMAGE_CONTENT_TYPES },

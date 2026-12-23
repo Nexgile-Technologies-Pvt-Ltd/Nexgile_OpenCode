@@ -38,7 +38,7 @@ const HOSTS: Readonly<Record<FunctionsProvider, { title: string; words: Words; o
 
 export interface ConnectionFunctionsProps {
   provider: FunctionsProvider
-  connection: Pick<GitConnection, 'scopes' | 'canPush' | 'webhook' | 'credentialState'>
+  connection: Pick<GitConnection, 'host' | 'scopes' | 'canPush' | 'webhook' | 'credentialState'>
 }
 
 export function ConnectionFunctions({ provider, connection }: ConnectionFunctionsProps) {

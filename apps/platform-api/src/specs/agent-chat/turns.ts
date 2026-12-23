@@ -219,20 +219,6 @@ export function resetAgentChatTurnsForTests(): void {
   shuttingDown = false
 }
 
-/**
- * The egress host of the Specs MCP address for `specs_agent` runners (PLT-06's form: `host`, or `host:port` for a port
- * other than 443). Empty when the address is not a URL.
- */
-export function agentChatEgressHosts(mcpUrl: string): string[] {
-  try {
-    const u = new URL(mcpUrl)
-    const port = u.port || (u.protocol === 'http:' ? '80' : '443')
-    return [port === '443' ? u.hostname : `${u.hostname}:${port}`]
-  } catch {
-    return []
-  }
-}
-
 function track(p: Promise<void>): void {
   tracked.add(p)
   void p.finally(() => tracked.delete(p))

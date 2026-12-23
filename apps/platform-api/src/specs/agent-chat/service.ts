@@ -1160,6 +1160,7 @@ function auditTargetOf(proposal: AgentChatProposal, applied: AgentChatApplied | 
   if (proposal.kind === 'document' && applied?.created) return { target_type: applied.created.type, target_id: applied.created.id }
   if (proposal.kind === 'contract') return { target_type: 'spec', target_id: proposal.spec.id }
   if (proposal.kind === 'test_cases' && proposal.specId) return { target_type: 'spec', target_id: proposal.specId }
+  if (proposal.kind === 'test_cases' && proposal.feature) return { target_type: 'feature', target_id: proposal.feature.id }
   return {}
 }
 

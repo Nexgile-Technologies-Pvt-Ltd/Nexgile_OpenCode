@@ -10,6 +10,7 @@ import {
   prBaseBranch,
   projectLanding,
   prRepoOf,
+  READ_ONLY_COPY_REASON,
   THREAD_PR_BUTTON_KEYS,
   THREAD_PR_BUTTONS,
   threadLandingReminder,
@@ -49,6 +50,25 @@ describe('projectLanding', () => {
   it('reads My own landing prompt with no words as the default', () => {
     expect(projectLanding({ threadSettings: { landing: 'custom', landingPrompt: '   ' } })).toEqual({ landing: 'pr' })
     expect(projectLanding({ threadSettings: { landing: 'custom' } })).toEqual({ landing: 'pr' })
+  })
+})
+
+describe('RPO-17: a read-only copy of uploaded code', () => {
+  const where = { branch: 'nexgile/thread-abcd1234/fix-login', base: 'origin/main', requests: 'none' } as const
+
+  it('says that nothing can be pushed and why, whatever the project\'s landing is, and how the work is handed over', () => {
+    for (const landing of ['pr', 'pr_when_asked', 'push_branch', 'custom'] as const) {
+      const rules = threadPullRequestRules({ ...where, landing, landingPrompt: 'Push to main.', titlePrefix: 'NEX-12: ' })
+      expect(rules.split('\n')[0]).toBe('## Pull requests')
+      expect(rules).toContain(READ_ONLY_COPY_REASON)
+      expect(rules).toContain('git format-patch --stdout <the commit you started from>..nexgile/thread-abcd1234/fix-login')
+      expect(rules).not.toMatch(/gh pr|git push -u|Push to main|NEX-12/)
+      expect(threadLandingReminder({ landing, landingPrompt: 'Push to main.', requests: 'none' })).toBe(`How your work lands: ${READ_ONLY_COPY_REASON} Commit it on your own branch, never push, and give it to the person as a patch, as the rules under Pull requests say.`)
+    }
+  })
+
+  it('has no request that a button could ask about', () => {
+    expect(THREAD_PR_BUTTONS.map(action => threadPrInstruction(action, { number: 7 }, 'main', 'none'))).toEqual(THREAD_PR_BUTTONS.map(() => undefined))
   })
 })
 

@@ -5,7 +5,8 @@
  *
  * Screens:
  * - `none`: nothing over the app (the shared app's own banner shows a drop);
- * - `waking`: "Waking the workspace" (`workspace_starting`, or a stopped workspace this tab asked to start);
+ * - `waking`: "Waking the workspace" (`workspace_starting`, a stopped workspace this tab asked to start, or a runner that
+ *   has taken no connection of this page yet: it still gets the repositories);
  *   `wakingSlow` once it has lasted `WAKING_RETRY_AFTER_MS`, with Retry;
  * - `limited`: "The connection is limited" with Retry (`rate_limited` or `too_slow` `LIMITED_AFTER_CLOSES` times in a row);
  * - `error`: `ErrorScreen` with Retry (`runner_disconnected` or unknown closes `ERROR_AFTER_CLOSES` times in a row);
@@ -215,7 +216,9 @@ export class ConnectionWatch {
         if (this.count('limited') >= LIMITED_AFTER_CLOSES) this.holdOn('limited')
         return
       case 'reconnect_now':
-        if (this.count('error') >= ERROR_AFTER_CLOSES) this.holdOn('error')
+        // A runner takes its first connection once it has the workspace's repositories: a large one takes a while
+        if (!this.connectedOnce) this.startWaking()
+        else if (this.count('error') >= ERROR_AFTER_CLOSES) this.holdOn('error')
         else this.deps.client.reconnectNow()
         return
       case 'reconnect':

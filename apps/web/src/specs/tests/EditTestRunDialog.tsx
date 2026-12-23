@@ -1,6 +1,6 @@
 /**
- * **Edit run** (TST-3.3), while the run is Draft or In progress: its name, environment and owner (the owner or a project
- * admin gives the run to someone else), and more cases (`CasePicker`, the run's own cases shown as "In the run"; a
+ * **Edit run** (TST-3.3), while the run is Draft or In progress: its name, environment, the system it tests (RUL-8) and
+ * its owner (the owner or a project admin gives the run to someone else), and more cases (`CasePicker`, the run's own cases shown as "In the run"; a
  * recorded execution is never removed), with a tester for the new ones.
  *
  * The details are saved with the `version` the page read (a change made meanwhile answers 409: the page reads the run
@@ -9,19 +9,24 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type AddTestRunCasesAnswer, type TestExecutionPage, type TestRun, type TestRunAnswer } from '@nexgile/platform-client'
+import { type AddTestRunCasesAnswer, type TestExecutionPage, type TestRun, type TestRunAnswer, type UpdateTestRunBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useFlag } from '../../shell/flags'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CasePicker } from './CasePicker'
 import { testsProblem, type TestsProblem } from './errors'
 import { FIELD, LABEL, TestsProblemNotice } from './parts'
+import { systemBody, systemChanged, SystemFields, systemOf, type SystemValues } from './run-system'
 import { runFaults } from './runs-model'
 import { RunFields } from './NewTestRunDialog'
 
 type People = readonly { userId: string; displayName: string | null }[]
 
-export interface EditRunValues {
+/** What the dialog reads of a run. */
+type EditedRun = Pick<TestRun, 'name' | 'environment' | 'system' | 'systemName' | 'owner'>
+
+export interface EditRunValues extends SystemValues {
   name: string
   environment: string
   ownerId: string
@@ -30,21 +35,23 @@ export interface EditRunValues {
 }
 
 /** The update route's body: the fields that changed (none: no request). */
-export function runChanges(run: Pick<TestRun, 'name' | 'environment' | 'owner'>, v: EditRunValues): { name?: string; environment?: string; ownerId?: string } {
+export function runChanges(run: EditedRun, v: EditRunValues): Omit<UpdateTestRunBody, 'version'> {
   return {
     ...(v.name.trim() !== run.name ? { name: v.name.trim() } : {}),
     ...(v.environment.trim() !== run.environment ? { environment: v.environment.trim() } : {}),
+    ...(systemChanged(run, v) ? systemBody(v) : {}),
     ...(v.ownerId && v.ownerId !== (run.owner?.id ?? '') ? { ownerId: v.ownerId } : {}),
   }
 }
 
 /** The dialog's values on a run read again: each field the person did not edit follows the run. */
-export function rebaseRunValues(old: Pick<TestRun, 'name' | 'environment' | 'owner'>, run: Pick<TestRun, 'name' | 'environment' | 'owner'>, v: EditRunValues): EditRunValues {
+export function rebaseRunValues(old: EditedRun, run: EditedRun, v: EditRunValues): EditRunValues {
   const oldOwner = old.owner?.id ?? ''
   return {
     ...v,
     name: v.name === old.name ? run.name : v.name,
     environment: v.environment === old.environment ? run.environment : v.environment,
+    ...(systemChanged(old, v) ? {} : systemOf(run)),
     ownerId: v.ownerId === oldOwner ? (run.owner?.id ?? '') : v.ownerId,
   }
 }
@@ -67,7 +74,8 @@ export interface EditTestRunDialogProps {
 export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, people, onClose, onSaved, onReload }: EditTestRunDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<EditRunValues>(() => ({ name: run.name, environment: run.environment, ownerId: run.owner?.id ?? '', cases: new Map(), tester: '' }))
+  const [values, setValues] = useState<EditRunValues>(() => ({ name: run.name, environment: run.environment, ...systemOf(run), ownerId: run.owner?.id ?? '', cases: new Map(), tester: '' }))
+  const systemOn = useFlag('specs.rule_tests', orgId)
   const [inRun, setInRun] = useState<ReadonlySet<string> | null>(null)
   const [busy, setBusy] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -106,14 +114,14 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
     }
   }, [client, orgId, run.id])
 
-  const faults = [...(touched ? runFaults({ name: values.name, environment: values.environment }) : []), ...(problem?.faults ?? [])]
+  const faults = [...(touched ? runFaults(values) : []), ...(problem?.faults ?? [])]
   const ownerKnown = !values.ownerId || people.some((p) => p.userId === values.ownerId)
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
     if (running.current) return
     setTouched(true)
-    if (runFaults({ name: values.name, environment: values.environment }).length > 0) return
+    if (runFaults(values).length > 0) return
     const changes = runChanges(run, values)
     if (Object.keys(changes).length === 0 && values.cases.size === 0) {
       onClose()
@@ -176,6 +184,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
         </Notice>
       )}
       <RunFields values={values} faults={faults} busy={busy} onChange={(next) => setValues((v) => ({ ...v, ...next }))} />
+      {systemOn && <SystemFields values={values} saved={run.system} faults={faults} busy={busy} onChange={(next) => setValues((v) => ({ ...v, ...next }))} />}
       {mayManage && (
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-owner`} className={LABEL}>{t('specs.tests.run.owner')}</label>
@@ -201,7 +210,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
           </select>
         </div>
       )}
-      {(problem?.faults ?? []).filter((f) => f.field !== 'name' && f.field !== 'environment').map((f) => (
+      {(problem?.faults ?? []).filter((f) => !['name', 'environment', 'systemName'].includes(f.field)).map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-run-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
       <TestsProblemNotice problem={problem && !problem.faults ? problem : null} onRetry={() => void submit()} retrying={busy} />

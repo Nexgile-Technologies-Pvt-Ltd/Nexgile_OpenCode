@@ -137,6 +137,8 @@ export function buildAuthorizationUrl(input: {
   prompt?: string
   /** OIDC `login_hint`: the email address (or other hint) the sign-in page starts with. */
   loginHint?: string
+  /** OIDC `max_age` in seconds: with it the ID token has to say when the person signed in (`auth_time`). */
+  maxAge?: number
 }): string {
   const url = new URL(input.discovery.authorization_endpoint)
   url.searchParams.set('response_type', 'code')
@@ -149,6 +151,7 @@ export function buildAuthorizationUrl(input: {
   url.searchParams.set('code_challenge_method', 'S256')
   if (input.prompt) url.searchParams.set('prompt', input.prompt)
   if (input.loginHint) url.searchParams.set('login_hint', input.loginHint)
+  if (input.maxAge !== undefined) url.searchParams.set('max_age', String(input.maxAge))
   return url.toString()
 }
 

@@ -31,6 +31,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
+import { FeatureRuleTests } from './specs-rule-tests.ts'
 import { REQUIREMENT_SOURCE_LIMITS } from './specs-sources.ts'
 
 /** The two sections whose lines are rules, what a criterion does to one, and where a spec stands (`@nexgile/spec-model/feature-rules`; a test keeps them equal). */
@@ -159,6 +160,8 @@ export const FeatureRuleView = z.strictObject({
   certainty: FeatureRuleCertainty.nullable(),
   /** RUL-4: what a person decided about it, or that it is in question; null without either, and while `specs.rule_decisions` is off. */
   decision: FeatureRuleDecision.nullable(),
+  /** RUL-8: the cases that test it, and what the system that runs today showed; null while `specs.rule_tests` is off. */
+  tests: FeatureRuleTests.nullable(),
   /** When the finished spec that gave it these words was finished; null for a rule no spec changed. */
   liveSince: Timestamp.nullable(),
   /** That spec; null as well once it was deleted. */

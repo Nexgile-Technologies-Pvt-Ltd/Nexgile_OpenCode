@@ -30,6 +30,9 @@ function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerP
   const asked: InstallationTokenRequest[] = []
   const tx = {
     orgId: ORG,
+    // RPO-17: the condition on uploaded code is put together from fragments
+    fragment: () => null,
+    sql: () => null,
     named: (name: string) => async () => {
       if (name === 'runners.delivery_workspace') return [{ id: WS }]
       if (name === 'runners.delivery_repositories') return options.repositories ?? REPOS

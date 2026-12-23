@@ -1,0 +1,113 @@
+/**
+ * Signatures as files show them (SGN-11; 21 CFR 11.50: the printed name, the date and time and the meaning on every form of
+ * the text that people read): a table at the end of a Word file or a PDF (`doc-files/collect.ts`), a section at the end of
+ * downloaded or published Markdown, and `signatures.md` beside the documents of a zip or a repository export, whose own
+ * files stay byte for byte what was signed.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { DocFileAppendix } from '../../doc-files/content.ts'
+import { translator, type Translate } from '../doc-files/words.ts'
+import { file, table, words } from '../markdown-table.ts'
+import { printedMoment } from './record.ts'
+import { signaturesWhere, textIn, type SignatureRow } from './store.ts'
+
+const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
+
+export interface PrintedSignature extends Pick<SignatureRow, 'printedName' | 'guestDomain' | 'signedFor' | 'meaning' | 'signedLocal' | 'timeZone' | 'withdrawnAt'> {
+  revision: number
+  sha256: string
+  /** The API contracts that were signed with this text, a design (DSI-1). */
+  contracts: { name: string; revision: number; sha256: string }[]
+}
+
+/** The signature of `row` on `documentId`; null when it has none on it. */
+function printed(row: SignatureRow, documentId: string): PrintedSignature | null {
+  const text = textIn(row, documentId)
+  if (!text) return null
+  const { printedName, guestDomain, signedFor, meaning, signedLocal, timeZone, withdrawnAt } = row
+  return { printedName, guestDomain, signedFor, meaning, signedLocal, timeZone, withdrawnAt, revision: text.revision, sha256: text.sha256, contracts: row.documentId === documentId ? row.contracts : [] }
+}
+
+const byTime = (rows: SignatureRow[]) => rows.toSorted((a, b) => a.signedAt.getTime() - b.signedAt.getTime())
+
+/** The signatures of the approvals that stand, by document: of what a file of these documents shows. */
+export async function standingSignatures(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, PrintedSignature[]>> {
+  if (documentIds.length === 0) return new Map()
+  const rows = byTime(await signaturesWhere(tx, tx.fragment`a.withdrawn_at is null and g.document_id = any(${uuidArray(documentIds)}::uuid[])`))
+  return new Map([...Map.groupBy(rows, (r) => r.documentId)].map(([id, list]) => [id, list.map((r) => printed(r, id)!)]))
+}
+
+/** The signatures given on these versions, by version, those of withdrawn approvals too. */
+export async function versionSignatures(tx: OrgTx, versionIds: readonly string[]): Promise<Map<string, PrintedSignature[]>> {
+  if (versionIds.length === 0) return new Map()
+  const rows = byTime(await signaturesWhere(tx, tx.fragment`g.version_id = any(${uuidArray(versionIds)}::uuid[])`))
+  return new Map([...Map.groupBy(rows, (r) => r.versionId)].map(([id, list]) => [id, list.map((r) => printed(r, r.documentId)!)]))
+}
+
+/** Who signed, as it is printed: a guest with their mail domain, a deputy with whom they signed for. */
+export function signerWords(s: Pick<PrintedSignature, 'printedName' | 'guestDomain' | 'signedFor'>, t: Translate): string {
+  const name = s.guestDomain ? t('specs.guests.nameWithMark', { name: s.printedName, domain: s.guestDomain }) : s.printedName
+  return s.signedFor ? t('specs.deputies.nameFor', { name, person: s.signedFor }) : name
+}
+
+const columns = (t: Translate) => [t('specs.signatures.file.name'), t('specs.signatures.file.meaning'), t('specs.signatures.file.when')]
+const cells = (s: PrintedSignature, t: Translate) => [signerWords(s, t), s.meaning, printedMoment(s)]
+const withdrawnWords = (s: Pick<PrintedSignature, 'withdrawnAt'>, t: Translate) => (s.withdrawnAt ? [t('specs.signatures.file.withdrawn', { date: s.withdrawnAt.toISOString().slice(0, 10) })] : [])
+const textWords = (s: PrintedSignature, sha256: string | null, t: Translate) => [
+  t('specs.signatures.file.text', { revision: s.revision, sha256: s.sha256 }),
+  ...(sha256 !== null && sha256 !== s.sha256 ? [t('specs.signatures.file.changed')] : []),
+  ...s.contracts.map((c) => t('specs.signatures.file.with', { name: c.name, revision: c.revision, sha256: c.sha256 })),
+  ...withdrawnWords(s, t),
+]
+
+/** A table of an appendix; `sha256`: of the text in the file, null where it is not to be compared. */
+export const signatureGroup = (title: string | null, signatures: readonly PrintedSignature[], sha256: string | null, t: Translate): DocFileAppendix['groups'][number] => ({
+  title,
+  columns: [...columns(t), t('specs.signatures.file.signed')],
+  rows: signatures.map((s) => [...cells(s, t), textWords(s, sha256, t).join('\n')]),
+  empty: '',
+})
+
+const sumOf = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+
+/** `markdown` with its signatures in a section at the end; as it is without any. */
+export function withSignatures(markdown: string, signatures: readonly PrintedSignature[] | undefined, t: Translate): string {
+  if (!signatures?.length) return markdown
+  const sha256 = sumOf(markdown)
+  return [
+    markdown.replace(/\n*$/, ''),
+    '---',
+    `## ${t('specs.signatures.file.title')}`,
+    t('specs.signatures.file.intro'),
+    `${table([...columns(t), t('specs.signatures.file.signed')], signatures.map((s) => [...cells(s, t).map(words), textWords(s, sha256, t).map(words).join('<br>')]))}\n`,
+  ].join('\n\n')
+}
+
+/** A document of a folder: its file there, and the SHA-256 of its text now. */
+export type SignedFiles = ReadonlyMap<string, { path: string; sha256: string }>
+
+/**
+ * `signatures.md` of each spec that has a signature, by spec: those of withdrawn approvals too, so the file that is once in
+ * a repository stays right. `paths`: the file of each document in the spec's folder.
+ */
+export async function loadSignatureFiles(tx: OrgTx, specIds: readonly string[], documents: ReadonlyArray<{ id: string; markdown: string }>, paths: ReadonlyMap<string, string>, t: Translate = translator()): Promise<Map<string, string>> {
+  if (specIds.length === 0) return new Map()
+  const rows = byTime(await signaturesWhere(tx, tx.fragment`g.spec_id = any(${uuidArray(specIds)}::uuid[])`))
+  if (rows.length === 0) return new Map()
+  const files: SignedFiles = new Map(documents.flatMap((d) => (paths.has(d.id) ? [[d.id, { path: paths.get(d.id)!, sha256: sumOf(d.markdown) }] as const] : [])))
+  return new Map([...Map.groupBy(rows, (r) => r.specId)].map(([specId, list]) => [specId, signaturesFile(list, files, t)]))
+}
+
+/** Pure. A text that has no file here any more, such as that of a deleted contract, is named by what it was. */
+export function signaturesFile(rows: readonly SignatureRow[], files: SignedFiles, t: Translate): string {
+  const lines = rows.flatMap((r) =>
+    [{ documentId: r.documentId, name: null as string | null }, ...r.contracts].map(({ documentId, name }) => {
+      const s = printed(r, documentId)!
+      const now = files.get(documentId)
+      const state = [...(now?.sha256 === s.sha256 ? [] : [t('specs.signatures.file.changed')]), ...withdrawnWords(s, t)]
+      return [now ? file(now.path) : words(name ?? r.phase), ...cells(s, t).map(words), String(s.revision), `\`${s.sha256}\``, state.map(words).join('<br>')]
+    }),
+  )
+  const head = [t('specs.signatures.file.file'), ...columns(t), t('specs.signatures.file.revision'), t('specs.signatures.file.sum'), t('specs.signatures.file.note')]
+  return `${[`# ${t('specs.signatures.file.title')}`, t('specs.signatures.file.folderIntro'), table(head, lines)].join('\n\n')}\n`
+}

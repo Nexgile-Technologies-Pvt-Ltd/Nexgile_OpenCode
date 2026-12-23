@@ -13,6 +13,7 @@
  * - Labels are the project's work item labels, by name; a name the project does not have yet is added to it
  *   (SPC-10's `labelIds`). Work items must be of the same project, criteria of a live spec of the project (422
  *   `invalid_test_case`, rule `not_in_project`).
+ * - RUL-8: a case that the agent drafted for rules of a feature is made with the links to them (`rules.ts`).
  * - Comments: SPC-05's limits (4,000 characters, no credential: 422 `secret_in_comment`; 10 mentions: 422
  *   `too_many_mentions`; mentioned people must be able to read the project's tests: 422 `mention_not_member`), 30 a
  *   minute per person, and each person mentioned is told (`specs.test_case.mentioned`).
@@ -49,11 +50,12 @@ import type { SpecsActor } from '../specs/authz.ts'
 import { findItem } from '../specs/work-items/records.ts'
 import { COMMENT_RATE, labelIds } from '../specs/work-items/service.ts'
 import { mayOnTests } from './authz.ts'
+import type { RuleTestsEnv } from './rule-tests.ts'
 import { releaseUntestedExecutions } from './runs.ts'
 import { caseJson, labelsOf, liveCaseCount, readCase, specOfSlug, takeNumber, textArray, uuidArray, type CaseRow, type CommentRow } from './store.ts'
 
 /** Where a test change writes besides its rows: the audit sink, the clock, the notifier, the comment rate limit. */
-export interface TestsEnv extends SpecsEventContext {
+export interface TestsEnv extends SpecsEventContext, RuleTestsEnv {
   now: () => number
   notifier?: SpecsNotifier
   rateLimits?: Pick<RateLimitStore, 'hit'>

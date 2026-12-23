@@ -27,6 +27,13 @@ export const BITBUCKET_API_HOST = 'api.bitbucket.org'
 /** The user name of a token in Git, whoever the token belongs to. */
 export const BITBUCKET_GIT_USERNAME = 'x-token-auth'
 
+/**
+ * The user name for Git with a token. Data Center takes a person's token with the name of that person only
+ * (https://confluence.atlassian.com/bitbucketserver/http-access-tokens-939515499.html); a name that Git cannot send in
+ * `<name>:<password>`, or that is longer than the column, is not kept.
+ */
+export const gitUsernameOf = (account: string | null | undefined): string => (account && account.length <= 100 && !/[:\p{Cc}]/u.test(account) ? account : BITBUCKET_GIT_USERNAME)
+
 /** What a person's request waits for in all, and a job of the queue. */
 const PATIENCE_MS = { request: 15_000, job: 120_000 } as const
 export type BitbucketPatience = keyof typeof PATIENCE_MS

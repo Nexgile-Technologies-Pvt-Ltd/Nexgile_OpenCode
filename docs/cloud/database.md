@@ -1373,7 +1373,33 @@ The base tables:
   feature flags, which are configuration tables. `config_tables.kind`: `settings` or `flags`; `config_tables.live_environments`: the
   environments that customers use, at most 50; `config_table_rows.same_since`: the day of the first export in a row with the
   state of now, null of any other table. Expand only.
-- `0326_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
+- `0326_rule_tests.sql` (RUL-8, [../specs/tests.md](../specs/tests.md#test-the-system-that-runs-today)) adds `system` (`new`, `old`,
+  `other`, or null for a run that does not say) and `system_name` to `test_runs`, and to `test_case_rules` the words the rule had
+  when the case was linked to it (`rule_key`) and the limit and side of the case. The new table `rule_sightings` is on the tenant
+  convention: what a result on the old system showed of a rule, and the open point about it. The cases of a part of a project
+  (`area_cases_of`) are now also those of its rules. Expand only.
+- `0327_knowledge_recordings.sql` (DRD-14, [../adr/0029-recorded-meetings.md](../adr/0029-recorded-meetings.md)) adds two tables on the
+  tenant convention for recorded meetings. `knowledge_recordings`: a row for each version of a knowledge file that was made from a
+  recording, with who said that everyone in it agreed, how much of it is written down, and where the recording is after its
+  transcript took its place. `knowledge_recording_parts`: what is written down so far, gone when the transcript is stored.
+  Both have the restrictive policy `source_readers`: who may not read the file has no row of them. `knowledge_files.failed_reason`
+  may also be `no_speech`, `too_long` or `recording_deleted`. Expand only.
+- `0328_approval_signatures.sql` (SGN-11, [../specs/signatures.md](../specs/signatures.md)) adds signatures of approvals.
+  `user_sessions.proved_at` and `sign_in_method` say when and how the person of a session signed in. `approval_signing_requests` has what
+  somebody is about to sign while they sign in again. `approval_signatures` has the signatures: name, meaning, time, version and the
+  sum of its text. `nexgile_app` and `nexgile_system` may insert and read them, not change or delete them, and the trigger
+  `approval_signatures_keep` refuses it to everybody else. Two things pass it: `user_id` becomes null with the account, and the
+  rows go with a deleted organisation. Expand only.
+- `0329_knowledge_recordings_area_limit.sql` (SGN-7, DRD-14) gives `knowledge_recordings` and `knowledge_recording_parts` the
+  restrictive policy `area_limit`, as the other tables of a file have it: somebody with a role on a part of a project, or a guest
+  of a project, has the rows of the files they are shown. Expand only.
+- `0330_code_uploads.sql` (RPO-17, [code-upload.md](code-upload.md)) lets a code import be a folder of code: `code_imports.kind`
+  accepts `archive`, and a version has the name and the day that the person gave it (`named`, `dated`), its upload in parts while it
+  goes on (`upload_id`) and the file of the archive that a failure is about (`failed_path`). The files are not rows, because there can
+  be 200,000 of them: `code_import_segments`, on the tenant convention, names the stored objects of some 16 MB that hold them as a Git
+  pack does, and a row of `code_import_objects` has either its content in `data` or its place in a segment. The constraints are added
+  `not valid`, then validated. Expand only.
+- `0331_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
   `spec_apis`, an API of a project, known by the file name that its contracts have; `spec_api_looks` and
   `spec_api_look_repositories`, the newest look for its callers in the code and what each repository answered (at most 500
   calls and 400 files with names of fields, as JSON without source); `spec_api_logs` and `spec_api_log_callers`, imported

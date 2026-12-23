@@ -344,7 +344,9 @@ The routes are public (no cookie, no session), 30 requests a minute per address:
 
 **Rotating the key.** Put the old key in `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (comma-separated) and set a new
 `PLATFORM_UNSUBSCRIBE_KEY`. Links signed with the old key keep working; remove it after 90 days, when every link it
-signed has expired. In development and test an unset key is made at each start, so links stop working after a restart
+signed has expired. The key also seals [signatures](../specs/signatures.md#check-a-signature) (SGN-11): once people sign in an
+installation, keep every old key, or a check of the signatures from its time cannot say any more whether their record was
+changed. In development and test an unset key is made at each start, so links stop working after a restart
 (a warning says so).
 
 ## The live stream

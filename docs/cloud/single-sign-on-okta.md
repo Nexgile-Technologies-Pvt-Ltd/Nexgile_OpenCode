@@ -107,6 +107,19 @@ the new. The settings page cannot change a provider's certificates yet: use
 `PATCH /api/v1/orgs/<org id>/sso/providers/<provider id>` with both certificates in `samlCertificates`
 ([SAML providers](single-sign-on.md#saml-providers)). Sign-in keeps working throughout.
 
+## Signatures
+
+Only if your specs ask for [signatures](../specs/signatures.md): Okta then has to ask the person to sign in again, and say when it did
+([a new sign-in for a signature](single-sign-on.md#a-new-sign-in-for-a-signature)).
+
+- **OpenID Connect**: nothing to set. Okta's ID tokens have `auth_time`.
+- **SAML**: open the app's **General** tab, edit **SAML Settings**, select **Show Advanced Settings** and set **Honor Force Authentication**
+  to **Yes**. With **No**, Okta uses the sign-in the person has already, and every signature is refused.
+
+This follows Okta's pages on [its ID tokens](https://developer.okta.com/docs/api/openapi/okta-oauth/guides/overview) and on
+[Honor Force Authentication](https://support.okta.com/help/s/article/when-does-saml-honor-force-authentication-apply) (read on 2026-12-23) and
+was not tried with a real Okta organisation yet. Sign one approval in a test project first.
+
 ## Test, turn on and enforce
 
 1. On the provider select **Test sign-in**, and sign in at Okta as yourself. You come back to the settings page with

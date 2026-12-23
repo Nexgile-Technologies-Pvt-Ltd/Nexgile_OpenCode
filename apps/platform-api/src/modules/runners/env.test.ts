@@ -11,6 +11,7 @@ import { loadConfig, TEST_MASTER_KEY, type PlatformConfig } from '../../config.t
 import type { Logger } from '../../observability/logger.ts'
 import {
   egressAllowList,
+  egressHostsOf,
   mayReachPrivateTestHosts,
   newBootstrapToken,
   reachableHost,
@@ -242,6 +243,11 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     const list = (p: DockerRunnerProvider | FakeRunnerProvider) => runnerEnv(config, p, c).NEXGILE_EGRESS_ALLOWED_DOMAINS.split(',').slice(STARTING_EGRESS_HOSTS.length)
     expect(list(docker)).toEqual(['host.docker.internal:4111', 'gitlab.acme.example'])
     expect(list(fake)).toEqual(['localhost:4111', 'gitlab.acme.example'])
+  })
+
+  test('the host of an address, as the list has it: with its port when that is not 443', () => {
+    const cases = { 'https://app.example.com/mcp': ['app.example.com'], 'https://app.example.com:8443/mcp': ['app.example.com:8443'], 'http://app.example.com/': ['app.example.com:80'], 'http://127.0.0.1:4100/mcp': ['127.0.0.1:4100'], 'not an address': [] }
+    for (const [address, hosts] of Object.entries(cases)) expect(egressHostsOf(address)).toEqual(hosts)
   })
 
   test("hosts registered for specs_agent reach only agent workspaces, are read at each start, and go when unregistered", () => {

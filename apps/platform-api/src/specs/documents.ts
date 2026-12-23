@@ -11,9 +11,11 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { translator } from './doc-files/words.ts'
 import { actorOf, documentJson, READS, sharedDocumentResource, traceProject } from './http.ts'
 import { getDocument } from './reads.ts'
 import { projectDocumentPath } from './repo-sync/layout.ts'
+import { standingSignatures, withSignatures } from './signatures/print.ts'
 
 type R = typeof SPECS_ROUTES
 type DocumentRoutes = 'specs.document.get' | 'specs.document.markdown'
@@ -38,16 +40,27 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params, query }) {
-        const doc = await deps.db.withOrg(params.orgId, (tx) => getDocument(tx, params.documentId), { userId: actorOf(ctx).userId, name: 'specs.document.markdown' })
-        if (!doc) throw new ApiError('not_found')
+        const download = query.download === '1'
+        const read = await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const doc = await getDocument(tx, params.documentId)
+            // SGN-11: a file that people read shows who signed it; the text itself, and a contract for other tools, stay as they are
+            return doc && { doc, signatures: download && doc.kind !== 'contract' ? (await standingSignatures(tx, [doc.id])).get(doc.id) : undefined }
+          },
+          { userId: actorOf(ctx).userId, name: 'specs.document.markdown' },
+        )
+        if (!read) throw new ApiError('not_found')
+        const { doc, signatures } = read
+        const text = withSignatures(doc.markdown, signatures, translator())
         traceProject(ctx, doc.projectId)
-        ctx.responseHeaders.set('ETag', `"${doc.markdownSha256}"`)
+        ctx.responseHeaders.set('ETag', `"${signatures ? new Bun.CryptoHasher('sha256').update(text).digest('hex') : doc.markdownSha256}"`)
         ctx.responseHeaders.set('Cache-Control', 'private, no-cache')
-        if (query.download === '1') {
+        if (download) {
           ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${markdownFileName(doc)}"`)
           ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         }
-        return { body: doc.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
+        return { body: text, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
       },
     },
   }

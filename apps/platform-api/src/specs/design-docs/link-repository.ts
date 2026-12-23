@@ -7,7 +7,7 @@
  *   this project";
  * - any other link: the document's own repository. A system design document's is the one it was given
  *   (`spec_documents.repository_id`), every other document's is the project's first connected one. An imported database
- *   (DBR-1.2) comes after every repository of a Git host: it is the default only while the project has nothing else.
+ *   (DBR-1.2) comes after every repository with code: it is the default only while the project has nothing else.
  *
  * RPO-11: a path can lead into a submodule of that repository, and its file is then in another one that the project is
  * connected to. The link check found it there (submodules.ts) and noted where: `linkFileRepositorySql` and
@@ -18,6 +18,7 @@
  * aliases are fixed: `l` for `spec_document_links`, `d` for the link's `spec_documents`).
  */
 import type { OrgTx } from '@nexgile/db'
+import { databaseCopySql } from '../code-imports/kinds.ts'
 
 /** The part of a stored link that says where its path is. */
 export interface LinkRepository {
@@ -33,18 +34,17 @@ export function linkRepositoryOf(document: { repositoryId: string | null }, link
 }
 
 /**
- * For an `order by` over the connections `c` or `r` (`spec_project_repositories`): the imported databases after the repositories
- * of a Git host. Specs are never exported to an import and no work runs in one, so it is never "the first" by its age.
+ * For an `order by` over the connections (`spec_project_repositories`), where a document is exported to: what was
+ * imported or uploaded after the repositories of a Git host, since nothing can be written to it.
  */
-export const importsLastSql = (tx: OrgTx, alias: 'c' | 'r' | 'spec_project_repositories') => {
-  const id = alias === 'c' ? tx.fragment`c.git_repository_id` : alias === 'r' ? tx.fragment`r.git_repository_id` : tx.fragment`spec_project_repositories.git_repository_id`
-  return tx.fragment`(exists (select 1 from repositories imported where imported.id = ${id} and imported.provider = 'import'))`
-}
+export const importsLastSql = (tx: OrgTx) =>
+  tx.fragment`(exists (select 1 from repositories imported where imported.id = spec_project_repositories.git_repository_id and imported.provider = 'import'))`
 
 /** The connection a document's links without a repository point into, for the document `d`. */
 export const documentRepositorySql = (tx: OrgTx) => tx.fragment`
   coalesce(case when d.kind = 'system_design' then d.repository_id end,
-           (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id order by ${importsLastSql(tx, 'r')}, r.created_at, r.id limit 1))`
+           (select r.id from spec_project_repositories r where r.org_id = d.org_id and r.project_id = d.project_id
+             order by exists (select 1 from repositories g where g.id = r.git_repository_id and ${databaseCopySql(tx, tx.fragment`g`)}), r.created_at, r.id limit 1))`
 
 /** The connection the path of the link `l` of the document `d` is in; null when it is in none. */
 export const linkRepositorySql = (tx: OrgTx) => tx.fragment`

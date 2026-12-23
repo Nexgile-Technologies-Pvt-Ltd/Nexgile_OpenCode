@@ -279,6 +279,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   shared: 'specs',
   // What a project has on SAP and Salesforce, and the upgrades of the vendors (#1032, IMP-9).
   upgrades: 'specs',
+  // Specs product: SGN-11 (signatures of approvals).
+  signatures: 'specs',
   // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
   measurements: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).
@@ -321,6 +323,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   submodules: 'specs',
   // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
   codeUses: 'specs',
+  // RPO-17: code uploaded as an archive.
+  uploads: 'specs',
   configTables: 'specs',
   // CIX-9: the code page of a repository's mainframe files, in the project's settings
   codePage: 'specs',

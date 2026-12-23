@@ -40,20 +40,41 @@ export class GitObjects {
   }
 }
 
+/** A file, one that may be started, and a link (its content is where it leads). */
+export type FileMode = '100644' | '100755' | '120000'
+
 interface Folder {
-  files: Map<string, string>
+  files: Map<string, { sha: string; mode: FileMode }>
   folders: Map<string, Folder>
 }
 
 const folder = (): Folder => ({ files: new Map(), folders: new Map() })
 
+/** An entry of a tree with the bytes of its name, a character each: Git does not say what letters they stand for. */
+export interface RawTreeEntry {
+  mode: string
+  name: string
+  sha: string
+}
+
+const rawName = (name: string) => Buffer.from(name).toString('latin1')
+
+/** The content of a tree with these entries, in Git's order. */
+export function treeObject(entries: readonly RawTreeEntry[]): Uint8Array {
+  const sorted = entries.map((e) => ({ ...e, key: Buffer.from(e.mode === '40000' ? `${e.name}/` : e.name, 'latin1') })).sort((a, b) => Buffer.compare(a.key, b.key))
+  return Buffer.concat(sorted.map((e) => Buffer.concat([Buffer.from(`${e.mode} ${e.name}\0`, 'latin1'), Buffer.from(e.sha, 'hex')])))
+}
+
+/** The most folders a file may be in. */
+const DEPTH = 100
+
 /** Makes the trees of `files` (path to blob) and answers the root's name. */
-export function addTree(objects: GitObjects, files: ReadonlyMap<string, string>): string {
+export function addTree(objects: GitObjects, files: ReadonlyMap<string, string | { sha: string; mode: FileMode }>): string {
   const root = folder()
-  for (const [path, sha] of files) {
+  for (const [path, file] of files) {
     const parts = path.split('/')
     const name = parts.pop()!
-    if (parts.length > 20 || [...parts, name].some((p) => p === '' || p === '.' || p === '..' || p.toLowerCase() === '.git' || p.includes('\0'))) throw new TypeError('not a path of a repository')
+    if (parts.length > DEPTH || [...parts, name].some((p) => p === '' || p === '.' || p === '..' || p.toLowerCase() === '.git' || p.includes('\0'))) throw new TypeError('not a path of a repository')
     let at = root
     for (const part of parts) {
       let next = at.folders.get(part)
@@ -61,15 +82,14 @@ export function addTree(objects: GitObjects, files: ReadonlyMap<string, string>)
       at = next
     }
     if (at.folders.has(name)) throw new TypeError('a file and a folder have one name')
-    at.files.set(name, sha)
+    at.files.set(name, typeof file === 'string' ? { sha: file, mode: '100644' } : file)
   }
   const write = (f: Folder): string => {
     const entries = [
-      ...[...f.files].map(([name, sha]) => ({ mode: '100644', name, key: name, sha })),
-      ...[...f.folders].map(([name, sub]) => ({ mode: '40000', name, key: `${name}/`, sha: write(sub) })),
-    ].map((e) => ({ ...e, bytes: utf8.encode(e.key) }))
-    entries.sort((a, b) => Buffer.compare(a.bytes, b.bytes))
-    return objects.add('tree', Buffer.concat(entries.map((e) => Buffer.concat([utf8.encode(`${e.mode} ${e.name}\0`), Buffer.from(e.sha, 'hex')]))))
+      ...[...f.files].map(([name, { sha, mode }]) => ({ mode, name: rawName(name), sha })),
+      ...[...f.folders].map(([name, sub]) => ({ mode: '40000', name: rawName(name), sha: write(sub) })),
+    ]
+    return objects.add('tree', treeObject(entries))
   }
   return write(root)
 }
@@ -79,14 +99,16 @@ export interface CommitInput {
   parent: string | null
   message: string
   at: Date
+  /** When what it holds was made, if that is another time than the commit's own. */
+  dated?: Date
 }
 
 /** Who makes the commits of an import. The address is no mailbox (RFC 2606). */
 const AUTHOR = 'Nexgile <import@nexgile.invalid>'
 
 export function addCommit(objects: GitObjects, c: CommitInput): string {
-  const who = `${AUTHOR} ${Math.floor(c.at.getTime() / 1000)} +0000`
-  return objects.add('commit', utf8.encode(`tree ${c.tree}\n${c.parent ? `parent ${c.parent}\n` : ''}author ${who}\ncommitter ${who}\n\n${c.message.trim()}\n`))
+  const who = (at: Date) => `${AUTHOR} ${Math.floor(at.getTime() / 1000)} +0000`
+  return objects.add('commit', utf8.encode(`tree ${c.tree}\n${c.parent ? `parent ${c.parent}\n` : ''}author ${who(c.dated ?? c.at)}\ncommitter ${who(c.at)}\n\n${c.message.trim()}\n`))
 }
 
 /** The content of a kept object. */
@@ -99,14 +121,16 @@ export interface TreeEntry {
 }
 
 /** The entries of a tree's content. */
-export function readTreeObject(content: Uint8Array): TreeEntry[] {
-  const out: TreeEntry[] = []
+export const readTreeObject = (content: Uint8Array): TreeEntry[] => rawTreeEntries(content).map((e) => ({ ...e, name: Buffer.from(e.name, 'latin1').toString('utf8') }))
+
+export function rawTreeEntries(content: Uint8Array): RawTreeEntry[] {
+  const out: RawTreeEntry[] = []
   const bytes = Buffer.from(content.buffer, content.byteOffset, content.byteLength)
   for (let at = 0; at < bytes.length; ) {
     const space = bytes.indexOf(0x20, at)
     const end = bytes.indexOf(0, space)
     if (space < 0 || end < 0 || end + 21 > bytes.length) throw new TypeError('not a tree')
-    out.push({ mode: bytes.toString('latin1', at, space), name: bytes.toString('utf8', space + 1, end), sha: bytes.toString('hex', end + 1, end + 21) })
+    out.push({ mode: bytes.toString('latin1', at, space), name: bytes.toString('latin1', space + 1, end), sha: bytes.toString('hex', end + 1, end + 21) })
     at = end + 21
   }
   return out

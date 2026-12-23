@@ -11,7 +11,8 @@ import { ApiError } from '../http/errors.ts'
 import { OWN_AUDIT, READS, traceProject, WRITES } from '../specs/http.ts'
 import { allowedTestsActions, testCaseResource, testsProjectResource } from './authz.ts'
 import { testsActorOf, testsEnv } from './routes.ts'
-import { decideRuleLinks, findRules, linkRule, ruleLinks, rulesOfCase, TEST_CASE_RULES_FLAG, unlinkRule } from './rules.ts'
+import { TEST_CASE_RULES_FLAG } from './rule-tests.ts'
+import { decideRuleLinks, findRules, linkRule, ruleLinks, rulesOfCase, unlinkRule } from './rules.ts'
 
 /** Whether the person may use the links now; the agent's tool asks the same. */
 export const testRulesOn = (flags: AppDeps['flags'], orgId: string | undefined, userId: string): boolean => flags.isEnabled(TEST_CASE_RULES_FLAG, { ...(orgId ? { orgId } : {}), userId })
@@ -68,9 +69,9 @@ export function testRuleHandlers(deps: AppDeps): Handlers<typeof SPECS_TEST_RULE
       authz: { action: 'tests.write', orgFrom: 'params.orgId', resource: testCaseResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, body }) {
         const { tx, actor } = begin(ctx, params.orgId)
-        return linkRule(tx, testsEnv(deps, ctx), actor, params.caseId, params.ruleId)
+        return linkRule(tx, testsEnv(deps, ctx), actor, params.caseId, params.ruleId, body)
       },
     },
     'specs.testCaseRules.unlink': {

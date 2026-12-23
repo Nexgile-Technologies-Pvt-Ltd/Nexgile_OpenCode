@@ -39,7 +39,7 @@ export function zipFiles(files: readonly { path: LayoutFile['path']; content: st
 export async function rootsOf(tx: OrgTx, projectId: string): Promise<{ id: string | null; specsRoot: string; steeringRoot: string }> {
   const rows = await tx.named('specs.repo_sync.roots')<{ id: string; specsRoot: string; steeringRoot: string }>`
     select id, specs_root as "specsRoot", steering_root as "steeringRoot" from spec_project_repositories
-    where org_id = ${tx.orgId} and project_id = ${projectId} order by ${importsLastSql(tx, 'spec_project_repositories')}, created_at, id limit 1`
+    where org_id = ${tx.orgId} and project_id = ${projectId} order by ${importsLastSql(tx)}, created_at, id limit 1`
   return rows[0] ?? { id: null, specsRoot: DEFAULT_SPECS_ROOT, steeringRoot: DEFAULT_STEERING_ROOT }
 }
 

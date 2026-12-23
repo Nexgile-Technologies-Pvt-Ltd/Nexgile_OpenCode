@@ -1,6 +1,6 @@
 /**
- * RPO-4 (#973): what the platform reads of the webhooks of Bitbucket. Bitbucket Cloud ("Event payloads", read on
- * 2026-12-23) names the event in `X-Event-Key`:
+ * RPO-4 (#973): what the platform reads of the webhooks of Bitbucket, which name the event in `X-Event-Key`. Bitbucket Cloud
+ * ("Event payloads", read on 2026-12-23):
  *
  * - `repo:push`: `push.changes`, one for each branch and tag that moved, each with what it was (`old`) and is (`new`), and
  *   whether the push rewrote it (`forced`). It lists the newest commits and never their files, so the changed files always
@@ -10,18 +10,35 @@
  * - What people say about a pull request (`pullrequest:approved`, `changes_request_created`, `comment_created` and their
  *   opposites) only wakes the workspace that waits for it.
  *
+ * Bitbucket Data Center ("Event payload", https://confluence.atlassian.com/bitbucketserver/event-payload-938025882.html, read
+ * on 2026-12-23) has events of its own for the same:
+ *
+ * - `repo:refs_changed`: `changes`, one for each branch and tag, with the ids before and after, whole and with zeros for none;
+ *   not whether the push rewrote it, and no default branch.
+ * - `pr:opened`, `pr:from_ref_updated` (new commits), `pr:modified`, `pr:merged`, `pr:declined`, `pr:deleted`: `pullRequest` with
+ *   whole ids. The repository is the one that its target branch is in.
+ * - `pr:reviewer:…` and `pr:comment:added`. Its page writes the key of "Changes requested" in two ways, so both are taken.
+ *
  * `bitbucketEventOf` keeps the fields named here and nothing else: no message of a commit, no person, no title. Pure.
  */
 import type { GitEvent } from '../event-bus.ts'
-import { objectOf, refUpdates, textOf, type HostEvent, type Obj } from '../ref-updates.ts'
+import { branchOfRef, commitIdOf, objectOf, refUpdates, textOf, type HostEvent, type Obj } from '../ref-updates.ts'
 
 export const BITBUCKET_PUSH_EVENT = 'repo:push'
+export const BITBUCKET_SERVER_PUSH_EVENT = 'repo:refs_changed'
+const SERVER_DELETED_EVENT = 'pr:deleted'
 /** A pull request that is new, has new commits or another state. */
-export const BITBUCKET_PULL_REQUEST_EVENTS = ['pullrequest:created', 'pullrequest:updated', 'pullrequest:push', 'pullrequest:fulfilled', 'pullrequest:rejected'] as const
+const CLOUD_PULL_REQUEST_EVENTS = ['pullrequest:created', 'pullrequest:updated', 'pullrequest:push', 'pullrequest:fulfilled', 'pullrequest:rejected'] as const
+const SERVER_PULL_REQUEST_EVENTS = ['pr:opened', 'pr:from_ref_updated', 'pr:modified', 'pr:merged', 'pr:declined', SERVER_DELETED_EVENT] as const
+export const BITBUCKET_PULL_REQUEST_EVENTS = [...CLOUD_PULL_REQUEST_EVENTS, ...SERVER_PULL_REQUEST_EVENTS] as const
 /** What people say about one. */
-export const BITBUCKET_REVIEW_EVENTS = ['pullrequest:approved', 'pullrequest:unapproved', 'pullrequest:changes_request_created', 'pullrequest:changes_request_removed', 'pullrequest:comment_created'] as const
-/** The events the platform asks for. */
-export const BITBUCKET_EVENTS = [BITBUCKET_PUSH_EVENT, ...BITBUCKET_PULL_REQUEST_EVENTS, ...BITBUCKET_REVIEW_EVENTS] as const
+const CLOUD_REVIEW_EVENTS = ['pullrequest:approved', 'pullrequest:unapproved', 'pullrequest:changes_request_created', 'pullrequest:changes_request_removed', 'pullrequest:comment_created'] as const
+const SERVER_REVIEW_EVENTS = ['pr:reviewer:approved', 'pr:reviewer:unapproved', 'pr:reviewer:changes_requested', 'pr:reviewer:needs_work', 'pr:comment:added'] as const
+/** The events the platform asks for, of each product. */
+export const BITBUCKET_CLOUD_EVENTS = [BITBUCKET_PUSH_EVENT, ...CLOUD_PULL_REQUEST_EVENTS, ...CLOUD_REVIEW_EVENTS] as const
+export const BITBUCKET_SERVER_EVENTS = [BITBUCKET_SERVER_PUSH_EVENT, ...SERVER_PULL_REQUEST_EVENTS, ...SERVER_REVIEW_EVENTS] as const
+/** The events of a push, of either product. */
+export const BITBUCKET_PUSH_EVENTS = [BITBUCKET_PUSH_EVENT, BITBUCKET_SERVER_PUSH_EVENT] as const
 
 const UUID = /^\{([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}$/i
 /** The beginning of a commit's id, or the whole. */
@@ -34,7 +51,7 @@ export interface BitbucketPullRequestEvent {
   state: 'open' | 'merged' | 'closed'
   /** The source branch. */
   branch: string
-  /** The newest commit of the source branch: what Bitbucket gives of its id. */
+  /** The newest commit of the source branch: what Bitbucket gives of its id, the beginning (Cloud) or the whole. */
   headSha: string | null
   /** The commit that the target branch holds it as, once it is merged. */
   mergeCommitSha: string | null
@@ -68,9 +85,12 @@ function changeOf(v: unknown) {
   return { name: name && folder && folder + name, before: objectOf(before?.target)?.hash, after: objectOf(after?.target)?.hash, forced: typeof change?.forced === 'boolean' ? change.forced : undefined }
 }
 
+const isOneOf = (events: readonly string[], event: string) => events.includes(event)
+
 /** The fields the platform reads of an event's body; null for another event, or one without them. */
 export function bitbucketEventOf(event: string, body: Obj): BitbucketEvent | null {
-  if (!(BITBUCKET_EVENTS as readonly string[]).includes(event)) return null
+  if (isOneOf(BITBUCKET_SERVER_EVENTS, event)) return serverEventOf(event, body)
+  if (!isOneOf(BITBUCKET_CLOUD_EVENTS, event)) return null
   const repository = objectOf(body.repository)
   const repositoryId = UUID.exec(textOf(repository?.uuid, 64) ?? '')?.[1]?.toLowerCase()
   if (!repositoryId) return null
@@ -84,8 +104,37 @@ export function bitbucketEventOf(event: string, body: Obj): BitbucketEvent | nul
   return pullRequest ? { repositoryId, defaultBranch, pullRequest } : null
 }
 
+// ── Data Center ──────────────────────────────────────────────────────────────
+
+const serverRepositoryId = (v: unknown): string | null => {
+  const id = objectOf(v)?.id
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? String(id) : null
+}
+
+function serverPullRequestOf(v: unknown, deleted: boolean): BitbucketPullRequestEvent | null {
+  const pr = objectOf(v)
+  const source = objectOf(pr?.fromRef)
+  const branch = branchOfRef(source?.id)
+  const state = STATES[pr?.state as keyof typeof STATES]
+  if (!pr || !branch || !state || typeof pr.id !== 'number' || !Number.isSafeInteger(pr.id) || pr.id < 1) return null
+  // one that is deleted says the state that it had
+  return { number: pr.id, state: deleted && state === 'open' ? 'closed' : state, branch, headSha: commitIdOf(source?.latestCommit), mergeCommitSha: state === 'merged' ? commitIdOf(objectOf(objectOf(pr.properties)?.mergeCommit)?.id) : null }
+}
+
+function serverEventOf(event: string, body: Obj): BitbucketEvent | null {
+  if (event === BITBUCKET_SERVER_PUSH_EVENT) {
+    const repositoryId = serverRepositoryId(body.repository)
+    const changes = Array.isArray(body.changes) ? body.changes.map(objectOf) : []
+    const refs = refUpdates(changes.map((c) => ({ name: c?.refId ?? objectOf(c?.ref)?.id, before: c?.fromHash, after: c?.toHash })), null)
+    return repositoryId && refs.length > 0 ? { repositoryId, defaultBranch: null, refs } : null
+  }
+  const repositoryId = serverRepositoryId(objectOf(objectOf(body.pullRequest)?.toRef)?.repository)
+  const pullRequest = serverPullRequestOf(body.pullRequest, event === SERVER_DELETED_EVENT)
+  return repositoryId && pullRequest ? { repositoryId, defaultBranch: null, pullRequest } : null
+}
+
 /** The pull request of an event of the bus; null for any other event. */
 export function bitbucketPullRequestOf(e: Pick<GitEvent, 'provider' | 'event' | 'payload'>): BitbucketPullRequestEvent | null {
-  if (e.provider !== 'bitbucket' || e.event === BITBUCKET_PUSH_EVENT) return null
+  if (e.provider !== 'bitbucket' || isOneOf(BITBUCKET_PUSH_EVENTS, e.event)) return null
   return (e.payload as BitbucketEvent | null)?.pullRequest ?? null
 }

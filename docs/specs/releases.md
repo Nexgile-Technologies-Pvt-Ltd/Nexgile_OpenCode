@@ -116,7 +116,7 @@ project say so: a document outside one of them reads as added or removed.
 |---|---|
 | `.nexgile/specs/<spec>/requirements.md`, … | Each document as a file, at the path a [repository sync](repository.md) writes it to; the images its text shows are in `assets/` beside it |
 | `.nexgile/specs/<spec>/api/orders.yaml`, … | Each [API contract](api-contracts.md) as the file it is, byte for byte |
-| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals, what was [decided about the requirements](scope.md), what was [taken over from before Nexgile](past-versions.md) and the counts, to read |
+| `CONTENTS.md` | What the release is, each document with its sum, the phases, the approvals, their [signatures](signatures.md), what was [decided about the requirements](scope.md), what was [taken over from before Nexgile](past-versions.md) and the counts, to read |
 | `release.json` | The same for a program, with the ids, and the recorded work items, test cases and open comment threads |
 | `SHA256SUMS` | The SHA-256 sum of every other file |
 
@@ -138,7 +138,8 @@ Get-Content SHA256SUMS -Encoding utf8 | ForEach-Object {
 
 Every line must say `OK`. The files of the documents are the same bytes in every download of a release, so their sums can
 be written down once and compared years later. `CONTENTS.md` and `release.json` name people as they are called today:
-those two can differ in a later download after somebody was renamed or deleted their account.
+those two can differ in a later download after somebody was renamed or deleted their account. The names of
+[signatures](signatures.md) never change: they are printed as they were on the day.
 
 A text that holds what looks like a password or a key stops the download and names the file (422 `secret_in_export`), as
 for every download of a project. A download is at most 2,000 files and 50 MB, and each one is in the audit log

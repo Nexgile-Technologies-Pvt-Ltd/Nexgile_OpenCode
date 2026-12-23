@@ -10,7 +10,7 @@
  * | `session_ended` | `sign_in` | No more reconnects; `/sign-in?returnTo=<this page>`. |
  * | `session_ended` for the workspace (`role_changed`, `access_removed`) | `workspace_access` | `workspaces.get` (step 5): a role the owner changed reconnects, and the page follows the new role; no access left → the not-found page. |
  * | `rate_limited`, `too_slow` | `limited` | The shared app's banner and the client's backoff; after 5 in a row "The connection is limited" with Retry. |
- * | `runner_disconnected` | `reconnect_now` | Reconnect at once (the runner replays what was missed); after 10 in a row the error screen with Retry. |
+ * | `runner_disconnected` | `reconnect_now` | Reconnect at once (the runner replays what was missed); after 10 in a row the error screen with Retry. Before the page's first connection as `waking`: the runner takes none until it has the repositories. |
  * | `protocol_violation` | `protocol_error` | No more reconnects; the error screen with Retry (a page load); one crash report. |
  * | `gateway_restarting` | `reconnect_quietly` | The client's own reconnect, nothing else. |
  * | any other code, or 1006 after the socket opened | `reconnect` | The client's own reconnect; after 10 in a row the error screen with Retry. |

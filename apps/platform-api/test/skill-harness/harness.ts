@@ -128,6 +128,7 @@ import { placesRefusedText, sidesRefusedText, type NamedSide } from '../../src/s
 import { isSamePlace } from '../../src/specs/open-points/oddities.ts'
 import { pickRule } from '../../src/specs/open-points/behaviour.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
+import { neededBy, neededText, rulesOfDrafts, type DraftableRule, type NamedRuleOfCase } from '../../src/testing/rule-drafts.ts'
 import { wordingKey } from '../../src/specs/rule-certainty.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, takenInRun, ticketTwice } from '../../src/mcp/tools/propose.ts'
@@ -674,7 +675,7 @@ export interface SkillToolCall {
   accepted: boolean
   /** The code the platform answers for a refusal (`invalid_input`, `not_found`, `forbidden`, `rules_not_read`, …), or `not_offered`; null when accepted. */
   code: string | null
-  /** What the tool said (a refusal's reason). */
+  /** What the tool said (a refusal's reason, or what its answer adds to its result). */
   message: string
   /** What an accepted call answered (null for one not simulated). */
   result: unknown
@@ -1334,11 +1335,26 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     const refuse = (problem: keyof typeof RULE_PROBLEMS) => new Refusal('not_found', `Nothing was written: ${RULE_PROBLEMS[problem]}`)
     const feature = docs().find((d) => d.id === named.documentId && d.kind === 'feature')
     if (!feature) throw refuse('not_a_feature')
-    const rules = parseFeatureRules(feature.markdown).map((r, i) => ({ id: String(i), ref: r.ref, text: r.text, textKey: wordingKey(r.text) }))
+    const rules = rulesOf(feature)
     const found = pickRule(rules, named.rule)
     if ('problem' in found) throw refuse(found.problem)
     const rule = rules[Number(found.id)]!
     return { documentId: feature.id, ref: rule.ref, text: rule.text, key: rule.textKey }
+  }
+
+  const rulesOf = (feature: FixtureDocument): DraftableRule[] => parseFeatureRules(feature.markdown).map((r, i) => ({ id: String(i), ref: r.ref, text: r.text, textKey: wordingKey(r.text) }))
+
+  /** RUL-8: a feature's rules without all their cases; every proposal of the chat waits for Create drafts. */
+  function neededOf(feature: FixtureDocument) {
+    const rules = rulesOf(feature)
+    const waiting = turns.flatMap((t) => t.proposals).filter((p) => p.tool === 'propose_test_cases' && p.input.feature === feature.id)
+    const drafted = rulesOfDrafts(rules, feature.title, waiting.flatMap((p) => p.input.cases as Array<{ rules?: NamedRuleOfCase[] }>))
+    return { rules, needed: neededBy(rules, 'rules' in drafted ? drafted.rules.flat() : []) }
+  }
+  function featureNamed(id: string): FixtureDocument {
+    const feature = docs().find((d) => d.id === id && d.kind === 'feature')
+    if (!feature) throw new Refusal('not_found', `The feature document ${id} was not found in the project of this chat, or you cannot open it.`)
+    return feature
   }
 
   /** SYNC-3: a document as `get_document_changes` and `list_backlinks` answer it. */
@@ -1356,6 +1372,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     if (ref !== undefined && !isProject(ref)) throw new Refusal('not_found', `The project ${ref} was not found, or you cannot open it.`)
   }
 
+  /** What the answer of the call says beside its result (RUL-8: which rules still need cases). */
+  let said = ''
   function callTool(turn: SkillTurn, step: number, call: SkillModelCall): SkillToolCall {
     const base = { turn: turn.index, step, name: call.name, arguments: call.arguments }
     if (!turn.tools.includes(call.name)) return { ...base, accepted: false, code: 'not_offered', message: `${call.name} is not a tool of this turn.`, result: null, simulated: false }
@@ -1365,12 +1383,13 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       const issue = parsed.error.issues[0]
       return { ...base, accepted: false, code: 'invalid_input', message: `${issue?.path.join('.') || 'input'}: ${issue?.message ?? 'is not valid'}`, result: null, simulated: false }
     }
+    said = ''
     try {
       const answered = simulate(turn, call.name as SpecsMcpToolName, parsed.data as Record<string, unknown>)
       if (answered === NOT_SIMULATED) return { ...base, accepted: true, code: null, message: 'accepted (not simulated)', result: null, simulated: false }
       const out = tool.output.safeParse(answered)
       if (!out.success) throw new Error(`the harness's answer to ${call.name} does not pass its output schema: ${out.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
-      return { ...base, accepted: true, code: null, message: 'accepted', result: out.data, simulated: true }
+      return { ...base, accepted: true, code: null, message: said || 'accepted', result: out.data, simulated: true }
     } catch (err) {
       if (!(err instanceof Refusal || err instanceof McpToolFailure)) throw err
       return { ...base, accepted: false, code: err.code, message: err.message, result: null, simulated: true }
@@ -2447,11 +2466,23 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             (str('criterion') === undefined || c.criteria.includes(str('criterion')!)) &&
             // the harness has no rules of features beside its cases
             (input.noRule !== true || c.criteria.length === 0) &&
+            // no case of a fixture tests a rule of a feature
+            str('feature') === undefined &&
             words.every((w) => c.title.toLowerCase().includes(w) || c.key.toLowerCase() === w),
         )
         const page = cases.slice(0, typeof input.limit === 'number' ? input.limit : 50)
+        const of = str('feature') === undefined ? null : neededOf(featureNamed(str('feature')!))
         return {
           project: { id: fixture.projectId, key: fixture.key, name: fixture.name },
+          ...(of
+            ? {
+                needed: {
+                  rules: of.rules.length,
+                  left: of.needed.length,
+                  list: of.needed.slice(0, 40).map((n) => ({ id: n.rule.ref, text: n.rule.text, cases: n.cases, limits: n.limits, code: fixture.ruleCode?.[n.rule.ref ?? ''] ?? [] })),
+                },
+              }
+            : {}),
           cases: page.map((c) => ({ id: c.id, key: c.key, title: c.title, status: c.status, defaultAssignee: null, labels: [], steps: c.steps.length, url: `https://app.test/tests/${c.key}`, origin: null })),
           total: cases.length,
           nextCursor: null,
@@ -2470,6 +2501,16 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           if (problem) throw new Refusal('invalid_input', `${problem.field.replace(/\.(\d+)\./g, '[$1].')}: ${problem.rule}`)
         }
         const spec = str('spec')
+        if (str('feature') !== undefined) {
+          const feature = featureNamed(str('feature')!)
+          if (spec !== undefined) throw new Refusal('invalid_input', 'feature: give spec or feature, not both.')
+          const named = rulesOfDrafts(rulesOf(feature), feature.title, input.cases as Array<{ rules?: NamedRuleOfCase[] }>)
+          if ('problem' in named) throw new Refusal('invalid_input', named.problem)
+          requireRulesRead(turn, 'tests.write')
+          const proposed = propose(turn, 'propose_test_cases', input, 'test_cases')
+          said = neededText(neededOf(feature).needed)
+          return proposed
+        }
         if (spec === undefined) {
           if (cases.some((c) => c.criteria.length > 0)) throw new Refusal('invalid_input', 'spec: name the spec whose acceptance criteria the cases check.')
         } else {

@@ -1125,6 +1125,29 @@ people read about it: [docs/specs/expert-interviews.md](../../docs/specs/expert-
   `expert-interviews/__tests__/`, `packages/spec-model/src/__tests__/expert-interview.test.ts`,
   `test/skill-harness/expert-interview.test.ts`.
 
+**Tests of the system that runs today (RUL-8, `src/testing/`, migration `0326_rule_tests.sql`).** What people read about it:
+[docs/specs/tests.md](../../docs/specs/tests.md#test-the-system-that-runs-today).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /test-runs/:runId/cases.csv` | `specs.testRuns.exportCases` | `tests.read` |
+| `POST /test-runs/:runId/results` | `specs.testRuns.importResults` | `tests.write` |
+| `GET /spec-projects/:projectId/test-environments` | `specs.testAccounts.environments` | `tests.write` |
+
+- **Rules of a case** (`rules.ts`, DBR-7's links): `PUT …/rules/:ruleId` takes a limit of the rule and its side. `test_case_rules.rule_key`
+  is the key of the rule's words (`feature_rules.text_key`) when a person last said that the case checks it; other words since mark the link
+  `changed`. `casesMissing` (`packages/spec-model/src/rule-limits.ts`) says which rules and which sides of a limit have no case,
+  `rule-tests.ts` what stands beside the rules of a feature.
+- **What a run says of a rule** (`rule-sightings.ts`): a result on a run with the system `old` writes `rule_sightings` in the
+  same transaction, for the rules the case names then, and one that did not pass adds one open point for each rule
+  (`specs.open_points`, `specs.rule_decisions`), or a comment to the one that waits. A run on another system never does. `productRun`
+  (`store.ts`) is the condition for everything that asks whether the new system passed: use it in every new reading of results.
+- **Files of a script** (`results-csv.ts`): what is wrong with the table refuses the file, what is wrong with a row that row.
+- **Production** (`test-environments.ts`): the agent's job reads `.nexgile/browser.json` in the workspace before each case and ends
+  with `production_environment` (`productionEnvironment` of `@nexgile/platform-client`, the web app's check too).
+- Kill switch `specs.rule_tests`. Tests: `src/testing/__tests__/rule-tests.integration.ts`, `results-csv.test.ts`,
+  `test/skill-harness/feature-test-cases.test.ts`, `packages/spec-model/src/__tests__/rule-limits.test.ts`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
@@ -1540,7 +1563,7 @@ approval), the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
 
 ### Who calls an API (IMP-4)
 
-`src/specs/api-callers/`, migration `0326_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
+`src/specs/api-callers/`, migration `0331_api_callers.sql`, guides [docs/specs/api-callers.md](../../docs/specs/api-callers.md) and
 [docs/specs/export-api-logs.md](../../docs/specs/export-api-logs.md) (shown at `/guides/api-logs`), kill switch `specs.api_callers`.
 
 | Method and path | Route id | Action |
@@ -3347,6 +3370,37 @@ Tests: `code-imports.integration.ts` (PostgreSQL and a real Git: import, a secon
 trigger, the comparison, clone, fetch and a refused push, rights, the switch, delete), `reading.test.ts` (archive attacks,
 limits, masking, paths), and the web app's `specs-database-import.e2e.ts`.
 
+### Uploaded code
+
+The same folder keeps folders of code that people upload as a zip, tar or tar.gz (RPO-17,
+[docs/cloud/code-upload.md](../../docs/cloud/code-upload.md)), behind the kill switch `specs.code_uploads`: an import of the kind
+`archive`, with a repository, a commit for each upload and the same reads. Migration `0330_code_uploads.sql`. What is different:
+
+- `uploads.ts`: the file comes through this service in parts of 8 MiB (`specs.codeUploads.part`), each with its checksum, into one
+  multipart upload of object storage; `specs.codeUploads.complete` queues the job that reads it. A run that starts again first drops
+  what the last one stored.
+- `archives/`: the reader, on a thread of its own, 30 minutes at most, which reads the stored file in ranges and never writes a file:
+  `zip.ts` and `tar.ts` list and unpack, `paths.ts` says what a path may be, `entry.ts` counts and hashes, `read.ts` makes blobs,
+  trees and the commit. A path or a link out of the folder, a password, a file that grows 500 times and too many files or bytes end
+  the reading with a reason and the path (`failure.ts`); a file over 50 MiB, a device and the folders of another version control
+  system are left out and listed.
+- Its files are not rows: `blobs.ts` writes them into segments of some 16 MB in object storage (class `code_import_pack`), each file
+  as Git packs it, and `code_import_objects` knows its place. `git-http.ts` streams a pack from there.
+- Secrets stay in the files, as in a connected repository, and are masked where a file is shown and in every answer.
+- `kinds.ts` tells an imported database from code: uploaded code comes in the order of the connected repositories, a database last.
+- `workspaces.ts` says which uploads a person's own workspace may hold: those of the projects in which they may edit documents. An
+  import of a database is in the workspaces of the agents only.
+- A version changes the project as a push does: links are checked, new code is listed (`new-code/`), an impact report and the
+  comparison with a database are made. Its tag `upload-<n>` is what a release names.
+
+A coding thread in such a repository is told that it cannot push and why (`packages/shared/src/threads/pull-requests.ts`,
+`READ_ONLY_COPY_REASON`); a push is refused by `git-http.ts` with the same reason.
+
+Audit and activity: `specs.code_upload.version_added` and `.deleted` (ids and counts; never a name or a path of the code).
+
+Tests: `code-uploads.integration.ts` (PostgreSQL and a real Git), `archives/__tests__/archives.test.ts` (attacks, limits, formats),
+and the web app's `specs-code-upload.e2e.ts`.
+
 ## Repository sync
 
 `src/specs/repo-sync/` sends a project's specs to a connected repository as a pull request, downloads them in the
@@ -3570,19 +3624,21 @@ real Git repository behind it (`fake-azure-git.ts`), for a suite with a database
 
 `src/modules/git/bitbucket/` (RPO-4, #973; migration `0313_bitbucket.sql`;
 [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#bitbucket), for a customer's administrator
-[docs/cloud/bitbucket.md](../../docs/cloud/bitbucket.md)): a workspace, a project or a repository of Bitbucket Cloud as a
-connection beside GitLab's, through the same routes, table, jobs and audit actions (`connections.ts`).
+[docs/cloud/bitbucket.md](../../docs/cloud/bitbucket.md) and [bitbucket-server.md](../../docs/cloud/bitbucket-server.md)): a workspace,
+a project or a repository of Bitbucket Cloud, or a Bitbucket Data Center server, a project or a repository of it, as a connection
+beside GitLab's, through the same routes, table, jobs and audit actions (`connections.ts`).
 
-- **The place** (`place.ts`): what an address names, for Bitbucket Cloud and for a server of the customer's own (Data Center, which
-  cannot be connected yet). It is kept in `base_url`, `account_login` and `account_type`.
+- **The place** (`place.ts`): what an address names, for Bitbucket Cloud and for a server of the customer's own. It is kept in `base_url`, `account_login` and `account_type`.
 - **Calls** (`api.ts`, `BitbucketApi`): the REST API through `safeFetch`, with the token as a bearer. The waits that Bitbucket asks
   for are kept per token for the whole process (`host-pace.ts`, which Azure DevOps uses too). `scopesOf` reads what a token may
-  do from an answer, by the names of access tokens.
-- **The check** (`cloud.ts`, `inspectCloud`): the list of the repositories. What is missing is a 400 whose details name the form's
+  do from an answer, by the names of access tokens. A server's address is a customer's: private ones are refused as GitLab's are.
+- **The check** (`cloud.ts`, `inspectCloud`; `server.ts`, `inspectServer`): the list of the repositories; of a server its version,
+  the default branches one by one, and the user name that Git needs with a person's token. What is missing is a 400 whose details name the form's
   field and one of `BITBUCKET_PROBLEMS`.
 - **Inside a repository** (`src/specs/repo-sync/`): `bitbucket-host-client.ts` reads branches, commits, trees and files over Git
   (`git-fetch.ts`: one request of protocol version 2 for the objects that are needed), and `bitbucket-cloud-client.ts` compares, makes
-  commits and pull requests over the REST API. `diff-text.ts` takes one diff apart into its files. `src/drift/connected-host.ts`
+  commits and pull requests over the REST API. `bitbucket-server-client.ts` does so for a server, and pushes its commits with Git
+  (`git-push.ts`), because a server's REST API takes one file a commit. `diff-text.ts` takes one diff apart into its files. `src/drift/connected-host.ts`
   writes the drift check's build status and comment.
 - **Events** (`webhooks.ts`, `events.ts`): `POST /api/v1/webhooks/bitbucket/:installationId` takes pushes and pull requests, signed
   with the connection's secret; the job `bitbucket.webhook` publishes them on the Git event bus. What it shares with Azure DevOps is in
@@ -3592,10 +3648,11 @@ connection beside GitLab's, through the same routes, table, jobs and audit actio
 
 Kill switch `cloud.bitbucket` ([kill switches](../../docs/runbooks/kill-switches.md#cloudbitbucket)): off, connecting, exports, imports and the path
 search are 403 `feature_disabled`, link checks and the coverage are paused, events end `ignored`, workspaces get no token, and the jobs
-skip these connections. The fake is `test/fakes/fake-bitbucket-cloud.ts` with a real Git repository behind it (`git-repository.ts`),
+skip these connections. The fakes are `test/fakes/fake-bitbucket-cloud.ts` and `fake-bitbucket-server.ts` with real Git repositories behind them (`git-repository.ts`),
 for a suite with a database `test/helpers/bitbucket.ts`, in the local stack `infra/dev/fake-bitbucket.ts` (`BITBUCKET_FAKE_URL`).
-Tests: `place.test.ts`, `cloud.test.ts`, `events.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`, `bitbucket-host-client.test.ts`,
-`host-contract.test.ts`, `test/bitbucket.integration.ts`, `test/bitbucket-webhooks.integration.ts`, `test/bitbucket-pushes.integration.ts`,
+Tests: `place.test.ts`, `cloud.test.ts`, `server.test.ts`, `events.test.ts`, `git-fetch.test.ts`, `diff-text.test.ts`,
+`bitbucket-host-client.test.ts`, `bitbucket-server-client.test.ts`, `host-contract.test.ts`, `test/bitbucket.integration.ts`,
+`test/bitbucket-server.integration.ts`, `test/bitbucket-webhooks.integration.ts`, `test/bitbucket-pushes.integration.ts`,
 `test/bitbucket-workspaces.integration.ts`, `bitbucket-export.integration.ts`, `bitbucket-code.integration.ts`,
 `drift-bitbucket.integration.ts`, `apps/web/e2e/bitbucket.e2e.ts` and `apps/web/e2e/specs/specs-bitbucket-code.e2e.ts`.
 
@@ -4232,6 +4289,36 @@ The routes are in that guide.
   document had, or that somebody turned down (`turned_down` of the screen), is not written again.
 - **Events**: eight audit actions `specs.lost_program.*` with ids and counts, never a name, a text or a value; all are sent as
   `lost_program.changed`.
+## Signatures
+
+`src/specs/signatures/` (SGN-11, #1085; migration `0328_approval_signatures.sql`): an approval that its person signs with a printed name,
+the time and a meaning, right after they signed in again ([docs/specs/signatures.md](../../docs/specs/signatures.md)). An approval policy
+asks for it with `signature: { meanings }`. Kill switch `specs.signatures`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/signing-requests` | as approving | Tries the approval first, so nobody signs in for one that is refused. 201 with `signInUrl`; ends the person's other open request for the phase |
+| `POST /api/v1/orgs/:orgId/guest/documents/:documentId/signing-requests` | as approving as a guest | The same |
+| `GET /api/v1/orgs/:orgId/signing-requests/:signingId` | whoever started it | `state`: `sign_in`, `old_sign_in`, `ready`, `signed`, `ended`. 404 for everybody else |
+| `POST …/signing-requests/:signingId/sign` | whoever started it | The approval with every check again, and the signature with it, in one transaction. 409 `conflict` (`details.reason`: the state, `name_missing`, `no_signature_asked`, `meaning_gone`) |
+| `DELETE …/signing-requests/:signingId` | whoever started it | |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/signatures` | `specs.document.view` | The newest 200, also with the switch off |
+| `GET …/signatures/:signatureId/check` | `specs.document.view` | Works out the SHA-256 of the stored version again, and the seal |
+
+- **`requests.ts` decides who can sign**, in `signingState` (pure): a session made after the request, that gave no signature yet
+  (`approval_signatures.session_id` is unique), whose way of signing in says when it asked the person (`user_sessions.proved_at`), and not
+  earlier than the request. `proved_at` is worked out from the age of the sign-in on the provider's clock (`provedAgoMs` of
+  `VerifiedIdentity`), so the two clocks need not agree.
+- `approvePhaseOf` (`approvals.ts`) refuses 409 `signature_required` to everybody who comes without a request: a page, an API token, an
+  MCP client, an automation. An import approves no phase of such a spec.
+- **The seal** (`record.ts`) is an HMAC-SHA256 over everything that is printed, the texts and the sign-in. Its order is fixed for ever;
+  a new field needs another first word. The keys are those that seal confirmed rules (`PLATFORM_UNSUBSCRIBE_KEY` and `…_KEYS_PREVIOUS`, RUL-2): an old one
+  has to stay for as long as there are signatures sealed with it.
+- **Nobody changes or deletes a signature**: the application's role has no right to, and the trigger `approval_signatures_keep` refuses it to
+  the others. `keep.ts` keeps what a signature needs from the purge, and a release with a signed approval from being deleted.
+- `print.ts` writes them into every file. A file that a program reads, or whose bytes were signed, is never changed: `signatures.md`
+  stands beside it.
+- **Events**: the audit row `specs.phase.approved` has `signature_id`; its meaning and the name are never in it.
 
 ## Platform upgrades
 
@@ -4695,6 +4782,21 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_ATTACHMENTS_DEPTH` (3) emails deep. `knowledge_files.attached_to` names the email (migration
   `0187_knowledge_attachments.sql`), answered as `attachedTo` and `attachedFiles`, and the detail lists `attachments`.
   `__tests__/message-file.ts` writes both kinds of email.
+- **Transcripts of meetings** (`convert/transcript.ts`, DRD-14), `.vtt` and `.srt`: each line with its time and speaker, written by
+  `convert/transcript-text.ts` as blocks of at most two minutes or 900 characters under a heading with the time, so that a
+  passage has a question with its answer. `KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES` are the types.
+- **Recorded meetings** (`recordings/`, DRD-14, [ADR 0029](../../docs/adr/0029-recorded-meetings.md)), behind the flag
+  `specs.knowledge_recordings`. `uploads.ts` refuses one while the flag is off (415), without the speech models (415,
+  `cannot_write_down_here`), without `recordingAgreed` (422 `recording_not_agreed`) and past 20 that wait (422 `limit_reached`,
+  `knowledge_recordings_waiting`). It is an object of the class `knowledge_recording` (`object-class.ts`), so no other way of adding files
+  takes one. The job `knowledge.transcribe` (`job.ts`) stores a part for every five minutes (`knowledge_recording_parts`,
+  migration `0327_knowledge_recordings.sql`), then puts the transcript into the same version. `transcriber.ts` runs it in a
+  child process (`worker.ts`) or asks the extract service (`POST /v1/transcribe`, `service.ts`; a stretch a line, `protocol.ts`).
+  `audio.ts` decodes in JavaScript, `engine.ts` holds the three models of `model.ts`, `voices.ts` says which stretches are one
+  person's, and `write-down.ts` puts them together. `specs.knowledge.speakers.*` lists the speakers and names them in a new
+  version (`speakers.ts`), `specs.knowledge.recording.*` downloads and deletes a kept recording, `orgs.keepRecordings.*` is the
+  organisation's setting (`settings.specs.keepRecordings`). `__tests__/speech-models.test.ts` hears a real recording where
+  `bun run models:fetch-speech` was run; the other tests use made-up models (`__tests__/meeting.ts`).
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
   the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
   `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel
@@ -5263,6 +5365,8 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
   `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_OCR_MAX_PAGES` (300), `KNOWLEDGE_EMBED_MODEL_DIR`,
   `KNOWLEDGE_EMBED_THREADS` (2), `KNOWLEDGE_EMBED_MAX_RSS_MB` (1536), `KNOWLEDGE_EMBED_FILL_PERCENT` (50),
+  `KNOWLEDGE_RECORDING_MAX_BYTES` (480 MiB), `KNOWLEDGE_RECORDING_MAX_MINUTES` (180), `KNOWLEDGE_SPEECH_MODEL_DIR`, `KNOWLEDGE_SPEECH_THREADS` (2),
+  `KNOWLEDGE_SPEECH_MAX_RSS_MB` (2560), `KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS` (20 minutes),
   `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32

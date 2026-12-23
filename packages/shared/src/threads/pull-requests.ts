@@ -53,11 +53,12 @@ export interface ThreadLandingContext {
   /**
    * RUN-19: who opens and merges the request: the thread with `gh` (`agent`, the default), or the app, where the thread
    * has no CLI for it and only pushes its branch: the repository's host then, whose requests the cloud runner opens.
+   * RPO-17: `none`, where nothing can be pushed: the repository is a read-only copy of code that was uploaded.
    */
   requests?: RequestsBy
 }
 
-export type RequestsBy = 'agent' | RequestHost
+export type RequestsBy = 'agent' | RequestHost | 'none'
 
 /** A base as `gh pr create --base` takes it: `origin/main` → `main`. */
 export function prBaseBranch(base: string): string {
@@ -68,6 +69,7 @@ const NEVER = (base: string) => `never merge a pull request on your own, never f
 
 /** The rules under "## Pull requests" in a thread's first message. */
 export function threadPullRequestRules({ branch, base, landing, landingPrompt, titlePrefix, requests }: ThreadLandingContext): string {
+  if (requests === 'none') return readOnlyCopyRules(branch)
   if (requests && requests !== 'agent') return hostRequestRules({ branch, base, landing, ...(landingPrompt ? { landingPrompt } : {}) }, requests)
   const target = prBaseBranch(base)
   const when = (() => {
@@ -134,12 +136,26 @@ function hostRequestRules({ branch, base, landing, landingPrompt }: Pick<ThreadL
   ].join('\n')
 }
 
+/** RPO-17: why nothing leaves a workspace for a repository that is a copy of uploaded code. */
+export const READ_ONLY_COPY_REASON = 'This repository is a read-only copy of code that was uploaded: nothing can be pushed to it, and it has no pull requests.'
+
+/** RPO-17: the rules for a read-only copy, whatever the project's landing is: there is nowhere for the work to land. */
+function readOnlyCopyRules(branch: string): string {
+  return [
+    '## Pull requests',
+    `- There are none here. ${READ_ONLY_COPY_REASON} Its code is kept somewhere else, and the next upload replaces it.`,
+    `- Commit your work on \`${branch}\`, in this workspace. Do not run \`git push\`, add another remote or open a pull request, also when this project's "How threads land their work" or your task asks for it: say then that it cannot be done here, and why.`,
+    `- When your work is ready, write it as a patch that the person can apply where the code is kept: \`git format-patch --stdout <the commit you started from>..${branch}\` into a file outside of the repository's folder. Give the file's path in your report, and say that the change is in this workspace only.`,
+  ].join('\n')
+}
+
 /**
  * The project's landing once more, as the last line of a thread's first message, where a reviewer
  * that reads the message's start and end sees it. Undefined for **only when I ask**: a thread then
  * opens one only when asked, which the ask says.
  */
 export function threadLandingReminder({ landing, landingPrompt, requests }: Pick<ThreadLandingContext, 'landing' | 'landingPrompt' | 'requests'>): string | undefined {
+  if (requests === 'none') return `How your work lands: ${READ_ONLY_COPY_REASON} Commit it on your own branch, never push, and give it to the person as a patch, as the rules under Pull requests say.`
   const never = 'Never merge a pull request on your own, never force-push, and never push to the base branch or the repository\'s default branch.'
   if (requests && requests !== 'agent' && landing === 'pr') {
     return `How your work lands, as this project's "How threads land their work" says: "Open a pull request". When your work is ready, push your branch as a command of its own: the ${HOST_WORDS[requests].request} is opened from it when your turn ends. ${never}`
@@ -203,8 +219,10 @@ export function threadPrButtons({ state, pr, branch, pushed }: ThreadPrButtonsIn
 /**
  * The instruction a button sends the thread, as the person's message. RUN-19: for a request the app opens (`requests`
  * is not `agent`) the words name it as its host does and no `gh`; Merge it sends nothing (the app merges).
+ * RPO-17: a read-only copy (`none`) has no request to work on.
  */
 export function threadPrInstruction(action: ThreadPrButton, pr: Pick<ThreadPr, 'number'>, base: string | undefined, requests: RequestsBy = 'agent'): string | undefined {
+  if (requests === 'none') return undefined
   const into = base ? `\`${prBaseBranch(base)}\`` : 'its base branch'
   if (requests !== 'agent') {
     const { request: kind, sign } = HOST_WORDS[requests]

@@ -259,7 +259,7 @@ async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string):
   return rows[0]?.name ?? null
 }
 
-/** The repositories connected to the project (not removed), by `owner/name` in lower case. A file of an imported database (DBR-1.2) opens in the web app. */
+/** The repositories connected to the project (not removed), by `owner/name` in lower case. A file of an import (DBR-1.2, RPO-17) opens in the web app. */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<Map<string, RepoInfo>> {
   const rows = await tx.named('specs.agent_chat.citation_repositories')<RepoInfo>`
     select r.full_name as "fullName", r.default_branch as "defaultBranch", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"

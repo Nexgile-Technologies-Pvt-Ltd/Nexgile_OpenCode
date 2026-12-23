@@ -1,9 +1,9 @@
 /**
- * RPO-4 (#973): Bitbucket on the Git settings page, on the local stack and its made-up Bitbucket Cloud
+ * RPO-4 (#973): Bitbucket on the Git settings page, on the local stack and its made-up Bitbucket Cloud and Data Center server
  * (`infra/dev/fake-bitbucket.ts`), in Chromium, Firefox and WebKit:
  *
- * - An Admin opens the guide, and connects a workspace. Each thing that is wrong (a server of their own, a refused token, one
- *   that may not read, one for a single repository, a workspace that is not there) is named under the field it is about,
+ * - An Admin opens the guide, and connects a workspace. Each thing that is wrong (no address, a refused token, one that may
+ *   not read, one for a single repository, a workspace that is not there) is named under the field it is about,
  *   until the repositories are there. The token is nowhere afterwards: not in the page, its storage, a request address or an
  *   answer.
  * - By keyboard alone at 320 px: connect one repository with a token that may only read, see it renamed after Refresh list,
@@ -11,6 +11,9 @@
  * - Replace sign-in: a wrong token changes nothing; the new one may write, and ends soon.
  * - Webhook makes a secret, shown once with the address, by mouse and by keyboard at 320 px: an event that is signed with it is
  *   taken, one with another signature, without one or for another connection is not, and a new secret stops the old one.
+ * - A project of a Data Center server: the form's hint and guide are the server's as soon as its address is there; an address
+ *   without a server, a project that is not there, a refused token and an older version are named; the card, the webhook's steps
+ *   and an event with the server's headers; at 320 px, one repository by its clone address with a token that only reads.
  * - Editors and Viewers see the repositories and no controls; another organisation's member does not find it; with the switch
  *   off the connection stays and can only be removed.
  * axe on the page, the dialogs and the guide.
@@ -27,6 +30,8 @@ import { browserStorageText, en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 
 const FLAG = 'cloud.bitbucket'
+/** The made-up server of the local stack, below a path of its host. */
+const SERVER = 'https://bitbucket.contoso.test/git'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.git.bitbucket.${key}`, values)
 const gitPage = (org: TestOrg) => `/o/${org.slug}/settings/git`
 const installation = (page: Page, name: string) => page.locator(`[data-installation="${name}"]`)
@@ -45,7 +50,7 @@ const dayIn = (days: number) => {
   return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-')
 }
 
-async function order<T = Record<string, unknown>>(command: 'repository' | 'token', body: Record<string, unknown>): Promise<T> {
+async function order<T = Record<string, unknown>>(command: 'repository' | 'token' | 'server_repository' | 'server_token', body: Record<string, unknown>): Promise<T> {
   const answer = await fetch(`${stack.fakeBitbucket}/_dev/${command}`, { method: 'POST', body: JSON.stringify(body) })
   if (!answer.ok) throw new Error(`the fake refused ${command}: ${answer.status} ${await answer.text()}`)
   return (await answer.json()) as T
@@ -63,6 +68,18 @@ async function ownWorkspace() {
   return { workspace, address: `https://bitbucket.org/${workspace}`, token }
 }
 type Own = Awaited<ReturnType<typeof ownWorkspace>>
+
+/** A project of the Data Center server with two repositories. */
+async function ownProject() {
+  const project = `S${randomUUID().slice(0, 8).toUpperCase()}`
+  for (const name of ['web', 'order.service']) await order('server_repository', { project, name })
+  const token = async (body: Record<string, unknown> = {}) => {
+    const value = `made-up-${randomUUID()}`
+    await order('server_token', { token: value, target: project, ...body })
+    return value
+  }
+  return { project, address: `${SERVER}/projects/${project}`, token }
+}
 
 const connectByApi = (page: Page, org: TestOrg, own: Own, token: string, expiresAt: string | null = null) =>
   platformClient(page.request).call('git.connections.create', { params: { orgId: org.id }, body: { provider: 'bitbucket', baseUrl: own.address, label: own.workspace, token, expiresAt } }, { idempotencyKey: randomUUID() })
@@ -111,8 +128,8 @@ test('an Admin connects a workspace; each thing that is wrong is named under its
   await expectNoSeriousViolations(page)
   await page.screenshot({ path: test.info().outputPath('bitbucket-connect.png') })
 
-  // found here: an address elsewhere, and a day that has passed
-  await field(page, 'address').fill('https://git.example.com/projects/SHOP')
+  // found here: a name instead of an address, and a day that has passed
+  await field(page, 'address').fill(`${own.workspace}/web`)
   await field(page, 'token').fill(token)
   await field(page, 'ends').fill(dayIn(0))
   await save(page).click()
@@ -370,6 +387,107 @@ test('Webhook: what works says that it is missing; a secret is made and shown on
   expect(await send(first)).toBe(401)
   await page.keyboard.press('Escape')
   await expect(hooks).toHaveCount(0)
+})
+
+test('a project of a Bitbucket Data Center server: its own hints and guide, what is wrong, the card, and its webhook', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 400/)
+  const own = await ownProject()
+  const token = await own.token()
+  await openPage(page, org)
+  await connectButton(page).click()
+  const form = dialog(page, 'bitbucket-connect')
+  const guide = page.locator('[data-host-guide]')
+  await expect(guide).toHaveAttribute('href', '/guides/connect-bitbucket')
+  await expect(form).toContainText(words('tokenHint'))
+  await field(page, 'address').fill(own.address)
+  await expect(guide).toHaveAttribute('href', '/guides/connect-bitbucket-server')
+  await expect(form).toContainText(words('tokenHintServer'))
+  await expect(form).not.toContainText(words('tokenHint'))
+
+  const refusedAt = async (name: 'address' | 'token', key: string, change: { address?: string; token?: string }) => {
+    for (const [at, value] of Object.entries(change)) await field(page, at as 'address' | 'token').fill(value)
+    await save(page).click()
+    await expect(field(page, name)).toBeFocused()
+    await expect(field(page, name)).toHaveAttribute('aria-invalid', 'true')
+    await expect(problemOf(page, name)).toContainText(words(`problem.${key}`))
+  }
+  await refusedAt('token', 'tokenRefused', { token: 'made-up-unknown-token' })
+  await refusedAt('address', 'notBitbucket', { address: `https://bitbucket.contoso.test/projects/${own.project}`, token })
+  await refusedAt('address', 'projectUnknown', { address: `${own.address}X` })
+  await refusedAt('address', 'repositoryUnknown', { address: `${own.address}/repos/not-there` })
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('bitbucket-server-connect.png') })
+
+  // as the browser shows it on the project's page
+  await field(page, 'address').fill(`${own.address}/repos?visibility=private`)
+  await save(page).click()
+  await expect(form).toHaveCount(0)
+  await expect(saved(page)).toHaveText(words('connected_other', { account: own.project, number: 2 }))
+  const mine = installation(page, own.project)
+  await expect(mine).toContainText(en('web.settings.git.type.bitbucketProject'))
+  await expect(mine).toContainText('bitbucket.contoso.test')
+  await expect(mine).toContainText(en('web.settings.git.credential.canPush'))
+  await expect(repositoriesOf(page, own.project)).toHaveCount(2)
+  await expect(repositoriesOf(page, own.project).getByText(`${own.project}/order.service`)).toBeVisible()
+  expect(await states(page, own.project)).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'export works', 'drift webhook'])
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('bitbucket-server-connected.png'), fullPage: true })
+
+  const hooks = dialog(page, 'host-hooks')
+  await mine.getByRole('button', { name: words('hooks.title', { name: own.project }) }).click()
+  await expect(hooks).toContainText(words('hooks.whoServer'))
+  await hooks.locator('[data-hooks-make]').click()
+  await expect(hooks.locator('[data-hooks-made]')).toBeFocused()
+  await expect(hooks.getByRole('listitem')).toHaveText(['stepOpenServer', 'stepFields', 'stepEventsServer', 'stepSaveServer'].map(step => words(`hooks.${step}`)))
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('bitbucket-server-webhook.png') })
+  const told = (name: string) => hooks.locator(`[data-told="${name}"] dd`).first().innerText()
+  const [url, secret] = [await told('url'), await told('secret')]
+  const send = async (key: string) => {
+    const body = JSON.stringify({ eventKey: 'repo:refs_changed', date: '2026-12-23T10:00:00+0000', repository: { id: 999_999, slug: 'web', project: { key: own.project } }, changes: [{ ref: { id: 'refs/heads/main', displayId: 'main', type: 'BRANCH' }, refId: 'refs/heads/main', fromHash: '1'.repeat(40), toHash: '2'.repeat(40), type: 'UPDATE' }] })
+    const headers = { 'content-type': 'application/json; charset=utf-8', 'x-event-key': 'repo:refs_changed', 'x-request-id': randomUUID(), 'x-hub-signature': `sha256=${createHmac('sha256', key).update(body).digest('hex')}` }
+    return (await fetch(`${stack.api}${new URL(url).pathname}`, { method: 'POST', headers, body })).status
+  }
+  expect(await send(secret)).toBe(202)
+  expect(await send(`${secret}x`)).toBe(401)
+  await hooks.locator('[data-hooks-done]').click()
+  expect(await states(page, own.project)).toEqual(['clone works', 'push works', 'code works', 'pushes works', 'export works', 'drift works'])
+
+  // the same project once more is said before it is sent, in whatever way its address is written
+  await connectButton(page).click()
+  await field(page, 'address').fill(own.address.replace('bitbucket.contoso', 'Bitbucket.Contoso').replace(own.project, own.project.toLowerCase()))
+  await expect(page.locator('[data-host-again]')).toHaveText(words('again', { name: own.project }))
+})
+
+test('one repository of a Bitbucket Data Center server at 320 px: by its clone address, with a person’s token that only reads; the guide', async ({ page, org }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  const own = await ownProject()
+  const token = await own.token({ kind: 'person', target: '*', person: 'jose.müller', permission: 'read' })
+  const name = `${own.project}/web`
+  await openPage(page, org)
+  await connectButton(page).click()
+  await field(page, 'address').fill(`${SERVER}/scm/${own.project.toLowerCase()}/web.git`)
+  await field(page, 'token').fill(token)
+  await fits()
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('bitbucket-server-connect-320.png') })
+  await page.keyboard.press('Enter')
+  await expect(saved(page)).toContainText(words('cannotPush'))
+  const mine = installation(page, name)
+  await expect(mine).toContainText(en('web.settings.git.type.bitbucketRepository'))
+  await expect(mine).toContainText(en('web.settings.git.credential.readsOnly'))
+  expect(await states(page, name)).toEqual(['clone works', 'push scope', 'code works', 'pushes later', 'export scope', 'drift both'])
+  await expect(mine).toContainText(words('functions.needsServerWriteAndWebhook'))
+  await expect(repositoriesOf(page, name)).toHaveText([name])
+  await fits()
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('bitbucket-server-connected-320.png'), fullPage: true })
+
+  await page.goto('/guides/connect-bitbucket-server')
+  await expect(page.getByRole('heading', { level: 1, name: 'Connect a Bitbucket Data Center server to Nexgile' })).toBeVisible()
+  await fits()
+  await expectNoSeriousViolations(page)
 })
 
 test('Editors and Viewers see the repositories and no controls; with the switch off nobody is offered it; another organisation’s member does not find it', async ({ page, org, addMember, signInAs }) => {

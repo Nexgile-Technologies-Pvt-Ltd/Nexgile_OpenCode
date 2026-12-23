@@ -25,16 +25,14 @@ export class BitbucketPullRequests implements PullRequestHost<BitbucketRepoRef, 
   private readonly viewers: Kept<BitbucketPerson | null>
   private readonly comments: Kept<BitbucketComment[]>
 
-  constructor(private readonly clients: Readonly<Partial<Record<BitbucketRepoRef['product'], BitbucketClient>>>, now: () => number = Date.now) {
+  constructor(private readonly clients: Readonly<Record<BitbucketRepoRef['product'], BitbucketClient>>, now: () => number = Date.now) {
     this.visibility = new Kept(BITBUCKET_FRESH_MS, now)
     this.viewers = new Kept(BITBUCKET_FRESH_MS, now)
     this.comments = new Kept(BITBUCKET_FRESH_MS, now)
   }
 
   private of(r: BitbucketRepoRef): BitbucketClient {
-    const client = this.clients[r.product]
-    if (!client) throw new BitbucketApiError('pr', null, 'Pull requests of this Bitbucket are not available.')
-    return client
+    return this.clients[r.product]
   }
 
   private async facts(r: BitbucketRepoRef, pr: BitbucketPr): Promise<BitbucketPrFacts> {

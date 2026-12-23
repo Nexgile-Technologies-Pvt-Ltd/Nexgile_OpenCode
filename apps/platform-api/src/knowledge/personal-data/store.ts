@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_HELD_DAYS, REQUIREMENT_SOURCE_LIMITS, type KnowledgeFile, type KnowledgePersonalData, type KnowledgePersonalDataDecision, type KnowledgePersonalDataState, type KnowledgePersonalDataSummary } from '@nexgile/platform-client'
+import { isKnowledgeRecordingType } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { findInText, maskPersonalData, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -22,6 +23,7 @@ import { PASSAGE_MAX_CHARS } from '../../specs/source-changes/passages.ts'
 import { forgetText, keepText } from '../version-texts.ts'
 import { forgetPages } from '../page-store.ts'
 import { enqueueIngest } from '../queue.ts'
+import { releaseRecordings } from '../recordings/store.ts'
 import { HIDEABLE_TYPES } from './file.ts'
 import { countsOf, judgePersonalData, keptKinds, lookedFor, parseDecision, parseFindings, personalDataOn, personalDataPolicy, type PersonalDataDecision } from './policy.ts'
 
@@ -55,11 +57,12 @@ export function summaryOf(row: PersonalDataColumns): KnowledgePersonalDataSummar
 }
 
 /**
- * Whether a version's bytes may be read: not one that waits for a decision, and not the current one before it was looked
- * at. An image has no text to look at, and nothing is looked at while the kill switch is off.
+ * Whether a version's bytes may be read: not one that waits for a decision, not the current one before it was looked at, and
+ * no recording (DRD-14): nobody looked for personal data in it before it is written down. An image has no text to look at, and nothing is looked at while the kill switch is off.
  */
 export function versionIsOpen(orgId: string, v: { state: string | null; version: number; currentVersion: number; fileStatus: string; contentType: string }): boolean {
   if (v.state !== null) return !(CLOSED_STATES as readonly string[]).includes(v.state)
+  if (isKnowledgeRecordingType(v.contentType)) return false
   if (isKnowledgeImageType(v.contentType) || !personalDataOn(orgId)) return true
   return !(v.version === v.currentVersion && (v.fileStatus === 'uploading' || v.fileStatus === 'processing'))
 }
@@ -84,9 +87,9 @@ export async function setPersonalData(tx: OrgTx, at: { fileId: string; version: 
 
 /**
  * The policy refuses the version: the file is `refused`, its text is not searchable, and its bytes go (the row stays,
- * so that people see what was refused). Answers the object to purge after the commit.
+ * so that people see what was refused). Answers the objects to purge after the commit.
  */
-export async function refuseVersion(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, at: { fileId: string; version: number }, found: readonly PersonalDataFinding[]): Promise<string | null> {
+export async function refuseVersion(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, at: { fileId: string; version: number }, found: readonly PersonalDataFinding[]): Promise<string[]> {
   await keepText(tx, at)
   await forgetText(tx, at)
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
@@ -99,18 +102,20 @@ export async function refuseVersion(tx: OrgTx, objects: Pick<ObjectsService, 'de
   await setPersonalData(tx, at, { state: 'refused', found, decision: null, by: null })
   const rows = await tx.named('knowledge.personal_data.object')<{ objectId: string | null }>`
     select object_id as "objectId" from knowledge_versions where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
+  // DRD-14: the recording says aloud what the refused transcript says
+  const gone = await releaseRecordings(tx, objects, at.fileId, at.version)
   const objectId = rows[0]?.objectId ?? null
   if (!objectId) {
     // SRC-11: nobody here looks at the original at its source any more either
     await tx.named('knowledge.personal_data.forget_original')`
       update knowledge_versions set original_ref = null where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId} and original_ref is not null`
-    return null
+    return gone
   }
   // the version's row would go with its object
   await tx.named('knowledge.personal_data.forget_object')`
     update knowledge_versions set object_id = null where file_id = ${at.fileId} and version = ${at.version} and org_id = ${tx.orgId}`
   await objects.delete(tx, tx.orgId, objectId)
-  return objectId
+  return [...gone, objectId]
 }
 
 interface OtherVersion {
@@ -123,10 +128,11 @@ const versionsOf = (tx: OrgTx, fileId: string) => tx.named('knowledge.personal_d
   select version, object_id as "objectId", personal_data as state from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId} order by version desc`
 
 async function removeVersion(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, fileId: string, v: OtherVersion): Promise<string[]> {
+  const gone = await releaseRecordings(tx, objects, fileId, v.version)
   await tx.named('knowledge.versions.delete')`delete from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId} and version = ${v.version}`
-  if (!v.objectId) return []
+  if (!v.objectId) return gone
   await objects.delete(tx, tx.orgId, v.objectId)
-  return [v.objectId]
+  return [...gone, v.objectId]
 }
 
 /** Earlier versions that may hold the same values: nobody looked at them, or nobody decided. */

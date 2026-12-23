@@ -18,11 +18,13 @@
  * whom the changes touch and the plan for them (`ApisApproveNotice`), which the policy can ask for too.
  * SGN-1: for a phase with steps the dialog says for which step the approval counts, and asks someone who belongs to more
  * than one open step (SGN-8: and for whom, when they stand in for somebody); someone who approved an earlier text sees what changed since (`ChangesSinceApproval`).
+ * SGN-11: where the policy asks for a signature, the person chooses what it means, and the button leads to a new sign-in; back on the
+ * page `SignReturn` asks for the signature itself.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecApprovals, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
-import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -37,6 +39,9 @@ import { ApisApproveNotice } from '../api-callers/SpecApis'
 import { ImpactApproveNotice } from '../impact/ImpactApproveNotice'
 import { OverlapsApproveNotice } from '../overlaps/OverlapsApproveNotice'
 import { TopicsApproveNotice } from '../topics/TopicsApproveNotice'
+import { useFlag } from '../../shell/flags'
+import { leaveToSignIn, signingBody } from '../signatures/model'
+import { MeaningField, meaningFor } from '../signatures/SignatureFields'
 import { APPROVAL_CODE_KEYS, approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
@@ -136,13 +141,15 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
   contractHref(documentId: string): string
   onClose(): void
   onDone(result: SpecPhaseApprovalResult): void
-  /** An API contract changed, came or went since, or an open point came: the page reads the approvals again. */
+  /** An API contract changed, came or went since, an open point came, or the policy asks for other signatures: the page reads the approvals again. */
   onStale?(): void
 }) {
   const { t } = useTranslation()
   const id = useId()
   const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [calling, setBusy] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const busy = calling || leaving
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
   const running = useRef(false)
   const open = useOpen()
@@ -158,17 +165,33 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
   const choices = stepsToApprove(step)
   const [chosen, setChosen] = useState<string | null>(null)
   const stepId = choices.find((s) => s.id === chosen)?.id ?? choices[0]?.id
+  // SGN-11: what the signature means, where the policy asks for one
+  const signing = policy.signature
+  const signingOn = useFlag('specs.signatures', target.orgId)
+  const [picked, setPicked] = useState<string | null>(null)
+  const meaning = meaningFor(signing, picked)
+  const signingOff = signing !== undefined && !signingOn
 
   async function approve() {
-    if (running.current || revision === null || tooLong || comparing) return
+    if (running.current || revision === null || tooLong || comparing || signingOff) return
     setTouched(true)
-    if (reasonsMissing) return
+    if (reasonsMissing || (signing && meaning === null)) return
     running.current = true
     setBusy(true)
     setProblem(null)
     try {
       const trimmed = note.trim()
-      const result = await target.client.call('specs.phases.approve', { params: { orgId: target.orgId, specId: target.specId, phase: step.phase }, body: { revision, ...(trimmed ? { note: trimmed } : {}), ...(choices.length > 1 && stepId ? { stepId } : {}), ...(step.contracts.length > 0 ? { contracts: approveContracts(step.contracts, comparisons, reasons, policy.requireBreakingChangeReasons === true) } : {}) } })
+      const params = { orgId: target.orgId, specId: target.specId, phase: step.phase }
+      const body = { revision, ...(trimmed ? { note: trimmed } : {}), ...(choices.length > 1 && stepId ? { stepId } : {}), ...(step.contracts.length > 0 ? { contracts: approveContracts(step.contracts, comparisons, reasons, policy.requireBreakingChangeReasons === true) } : {}) }
+      if (signing && meaning !== null) {
+        const request = await target.client.call('specs.signing.start', { params, body: { ...body, ...signingBody(meaning, window.location) } })
+        if (!open.current) return
+        // the button says so until the browser is gone
+        setLeaving(true)
+        leaveToSignIn(request, () => setLeaving(false))
+        return
+      }
+      const result = await target.client.call('specs.phases.approve', { params, body })
       if (open.current) onDone(result)
     } catch (error) {
       if (!open.current) return
@@ -180,7 +203,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
         setRound((n) => n + 1)
         onStale?.()
       }
-      if (next.key === APPROVAL_CODE_KEYS.open_points) onStale?.()
+      if (next.signature || next.key === APPROVAL_CODE_KEYS.open_points) onStale?.()
     } finally {
       running.current = false
       if (open.current) setBusy(false)
@@ -199,8 +222,8 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || revision === null || tooLong || comparing} aria-disabled={busy || comparing} data-approve-confirm="">
-            {busy ? t('specs.approvals.approve.approving') : problem?.revision !== undefined ? t('specs.approvals.approve.approveRevision', { revision: problem.revision }) : t('specs.approvals.actions.approve')}
+          <PrimaryButton type="submit" disabled={busy || revision === null || tooLong || comparing || signingOff} aria-disabled={busy || comparing || signingOff} data-approve-confirm="">
+            {signing ? t(busy ? 'specs.signatures.approve.leaving' : 'specs.signatures.approve.action') : busy ? t('specs.approvals.approve.approving') : problem?.revision !== undefined ? t('specs.approvals.approve.approveRevision', { revision: problem.revision }) : t('specs.approvals.actions.approve')}
           </PrimaryButton>
         </>
       }
@@ -245,6 +268,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
           {t('specs.approvals.approve.noteHint', { used: note.length, max: APPROVAL_LIMITS.noteChars })}
         </p>
       </div>
+      {signing && (signingOff ? <Notice tone="info">{t('specs.signatures.approve.off')}</Notice> : <MeaningField rule={signing} value={meaning} onChange={setPicked} touched={touched} busy={busy} />)}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

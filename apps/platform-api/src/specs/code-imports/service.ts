@@ -1,7 +1,8 @@
 /**
  * What happens to code imports (DBR-1.2): a person uploads the export of a database, a job reads it on a thread of its own
  * (`reading.ts`) and keeps it as a repository of the project with one commit for each upload (`store.ts`), and deleting an
- * import takes everything that was made of it.
+ * import takes everything that was made of it. How a folder of code arrives and is read (RPO-17) is in `uploads.ts`; what
+ * is the same for both is here.
  *
  * The first version that is ready makes the repository and connects it to the project; each further one is its next
  * commit, after which the code index of the running workspaces, the links that point into it and the comparison with the
@@ -9,27 +10,30 @@
  * not: it holds the values that `reading.ts` hides.
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
-import { CODE_IMPORT_FAILURES, CODE_IMPORT_LIMITS, type CodeImportFailure, type CodeImportUpload, type CodeImportUploadBody } from '@nexgile/platform-client'
+import { CODE_IMPORT_FAILURES, CODE_IMPORT_LIMITS, type CodeImportFailure, type CodeImportKind, type CodeImportUpload, type CodeImportUploadBody } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { REFRESH_JOB, REFRESH_MAX_ATTEMPTS, refreshDedupeKey } from '../../code-index/push-events.ts'
 import { workspacesOfRepository } from '../../code-index/store.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext } from '../../jobs/registry.ts'
-import type { ObjectsService } from '../../modules/storage/objects-service.ts'
-import { recordSpecsEvent } from '../activity.ts'
+import type { ObjectsService, ServerUploadRef } from '../../modules/storage/objects-service.ts'
+import { recordSpecsEvent, type SpecsEvent } from '../activity.ts'
 import { enqueueLinkCheck } from '../design-docs/jobs.ts'
 import { LINK_RECHECK_JOB, LINK_RECHECK_MAX_ATTEMPTS, recheckDedupeKey } from '../design-docs/push-rechecks.ts'
 import { EVIDENCE_PUSH_JOB, EVIDENCE_PUSH_MAX_ATTEMPTS, evidencePushDedupeKey } from '../rule-evidence/pushes.ts'
 import { repositoryConnected, repositoryLeft } from '../design-docs/store.ts'
+import { queueImpactComparison } from '../impact/pushes.ts'
+import { NEW_CODE_JOB, NEW_CODE_MAX_ATTEMPTS, newCodeDedupeKey } from '../new-code/pushes.ts'
 import { connectRepository, type SpecsChangeActor, type SpecsContext } from '../store.ts'
-import { askForComparison } from './comparison.ts'
-import { CODE_IMPORT_UPLOAD_CLASS } from './object-class.ts'
+import { askForComparison, comparedSideChanged } from './comparison.ts'
+import { CODE_IMPORT_PACK_CLASS, CODE_IMPORT_UPLOAD_CLASS, CODE_UPLOAD_CLASS } from './object-class.ts'
 import { ReadingError, type ReadingInput, type ReadingResult } from './reading.ts'
 import {
-  changesBetween,
+  changedPaths,
+  changesOf,
   deleteImport,
   deleteRepository,
-  filesOf,
+  dropObjectsOf,
   getImport,
   getVersion,
   importJson,
@@ -48,10 +52,12 @@ import {
   versionReady,
   versionsOf,
   type ImportRow,
+  type VersionRow,
 } from './store.ts'
 import { readUploadInThread } from './thread.ts'
 
 export const CODE_IMPORTS_FLAG = 'specs.code_imports'
+export const CODE_UPLOADS_FLAG = 'specs.code_uploads'
 /** An upload that has not arrived after this will not: its signed URL is long over. */
 const UPLOAD_LOST_MS = 24 * 3_600_000
 
@@ -67,7 +73,7 @@ export interface CodeImportsEnv {
 
 type UploadBody = z.output<typeof CodeImportUploadBody>
 
-const queueOf = (db: Db): JobQueue => createJobQueue(db)
+export const queueOf = (db: Db): JobQueue => createJobQueue(db)
 
 // ── an upload ───────────────────────────────────────────────────────────────
 
@@ -91,40 +97,64 @@ async function startUpload(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeAct
   return { import: importJson(row, versions), version: versionJson(versions.find((v) => v.id === id)!), upload: { objectId: object.id, ...upload } }
 }
 
-export async function createImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeActor, projectId: string, body: UploadBody): Promise<CodeImportUpload> {
+/** Makes sure that the project has room for another import of this kind. */
+export async function placeForImport(tx: OrgTx, env: CodeImportsEnv, projectId: string, kind: CodeImportKind): Promise<void> {
   // one at a time for each project, so that the count holds
   await tx.named('specs.code_imports.project')`select pg_advisory_xact_lock(hashtextextended(${`specs.code_imports:${projectId}`}, 0))`
-  const rows = await importsOfProject(tx, projectId)
-  // one that never had a version gives its place to the next try
+  const rows = (await importsOfProject(tx, projectId)).filter((r) => r.kind === kind)
+  // one that never had a version gives its place to the next try, but an archive that is still on its way comes for hours
   const versions = await versionsOf(tx, rows.map((r) => r.id))
-  const kept = rows.filter((r) => versions.some((v) => v.importId === r.id && (v.state === 'ready' || v.state === 'processing')))
+  const kept = rows.filter((r) => versions.some((v) => v.importId === r.id && (v.state === 'ready' || v.state === 'processing' || v.uploadId !== null)))
   if (kept.length >= CODE_IMPORT_LIMITS.perProject) {
     env.specs.onLimit?.('code_imports_per_project')
-    throw new ApiError('limit_reached', `A project has at most ${CODE_IMPORT_LIMITS.perProject} imported databases.`, { details: { limit: 'code_imports_per_project', max: CODE_IMPORT_LIMITS.perProject } })
+    throw new ApiError('limit_reached', `A project has at most ${CODE_IMPORT_LIMITS.perProject} ${kind === 'database' ? 'imported databases' : 'uploaded folders of code'}.`, { details: { limit: 'code_imports_per_project', max: CODE_IMPORT_LIMITS.perProject } })
   }
   for (const r of rows) {
     const failed = versions.some((v) => v.importId === r.id && v.state === 'failed')
     if (failed && !kept.includes(r)) await dropImport(tx, env, r)
   }
+}
+
+export async function createImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeActor, projectId: string, body: UploadBody): Promise<CodeImportUpload> {
+  await placeForImport(tx, env, projectId, 'database')
   const id = Bun.randomUUIDv7()
-  await insertImport(tx, { id, projectId, name: firstName(body.fileName), createdBy: actor.userId!, at: new Date(env.specs.now()) })
+  await insertImport(tx, { id, projectId, kind: 'database', name: firstName(body.fileName), createdBy: actor.userId!, at: new Date(env.specs.now()) })
   return startUpload(tx, env, actor, await requireImport(tx, id), body)
 }
 
-export async function addVersion(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeActor, importId: string, body: UploadBody): Promise<CodeImportUpload> {
+/** What the import's upload in parts is called in storage; null when none is going on. */
+export const uploadRefOf = (orgId: string, v: Pick<VersionRow, 'state' | 'objectId' | 'uploadId'>): ServerUploadRef | null =>
+  v.state === 'uploading' && v.objectId && v.uploadId ? { orgId, class: CODE_UPLOAD_CLASS, objectId: v.objectId, uploadId: v.uploadId } : null
+
+/** Deletes what is stored of a version that never became one: its file, whole or in parts, and what was read of it. */
+async function dropStored(tx: OrgTx, env: Pick<CodeImportsEnv, 'objects'>, v: VersionRow): Promise<void> {
+  const upload = uploadRefOf(tx.orgId, v)
+  // storage drops the parts of an upload that nobody finished after a day by itself
+  if (upload) await env.objects.abortServerUpload(upload).catch(() => undefined)
+  else if (v.objectId) await env.objects.delete(tx, tx.orgId, v.objectId)
+  for (const id of await dropObjectsOf(tx, v.importId, v.number)) await env.objects.delete(tx, tx.orgId, id)
+}
+
+/** The import that gets its next version, locked. */
+export async function nextVersion(tx: OrgTx, env: CodeImportsEnv, importId: string, kind: CodeImportKind): Promise<ImportRow> {
   const row = await requireImport(tx, importId, { lock: true })
+  if (row.kind !== kind) throw new ApiError('conflict', kind === 'database' ? 'This is uploaded code, not a database.' : 'This is an imported database, not uploaded code.', { details: { reason: 'other_kind' } })
   const versions = await versionsOf(tx, [importId])
   if (versions.some((v) => v.state === 'processing')) throw new ApiError('conflict', 'A file of this import is still being read. Wait for it first.', { details: { reason: 'import_running' } })
   if (versions.filter((v) => v.state === 'ready').length >= CODE_IMPORT_LIMITS.versions) {
     env.specs.onLimit?.('code_import_versions')
-    throw new ApiError('limit_reached', `An import has at most ${CODE_IMPORT_LIMITS.versions} versions. Delete it and import the database again.`, { details: { limit: 'code_import_versions', max: CODE_IMPORT_LIMITS.versions } })
+    throw new ApiError('limit_reached', `An import has at most ${CODE_IMPORT_LIMITS.versions} versions. Delete it and ${kind === 'database' ? 'import the database' : 'upload the code'} again.`, { details: { limit: 'code_import_versions', max: CODE_IMPORT_LIMITS.versions } })
   }
   // what failed or never arrived gives its number to this one
   for (const v of versions.filter((v) => v.state !== 'ready')) {
     await tx.named('specs.code_imports.drop_version')`delete from code_import_versions where org_id = ${tx.orgId} and id = ${v.id}`
-    if (v.objectId) await env.objects.delete(tx, tx.orgId, v.objectId)
+    await dropStored(tx, env, v)
   }
-  return startUpload(tx, env, actor, row, body)
+  return row
+}
+
+export async function addVersion(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeActor, importId: string, body: UploadBody): Promise<CodeImportUpload> {
+  return startUpload(tx, env, actor, await nextVersion(tx, env, importId, 'database'), body)
 }
 
 // ── reading it ──────────────────────────────────────────────────────────────
@@ -166,7 +196,7 @@ export async function readVersion(env: CodeImportsEnv, orgId: string, versionId:
       version: version.number,
       parent: before?.commitSha ?? null,
       at: new Date(env.specs.now()),
-      database: before?.facts?.database ?? null,
+      database: (before?.facts && 'database' in before.facts && before.facts.database) || null,
       known,
     })
   } catch (error) {
@@ -185,13 +215,28 @@ async function keep(tx: OrgTx, env: CodeImportsEnv, importId: string, versionId:
   if (!row || version?.state !== 'processing') return false
   await env.objects.delete(tx, tx.orgId, objectId)
   const before = await readyVersion(tx, importId)
-  const files = new Map(result.files)
-  const changes = changesBetween(before?.treeSha ? await filesOf(tx, importId, before.treeSha) : new Map(), files)
   await insertObjects(tx, importId, version.number, result.objects)
+  const changes = changesOf(await changedPaths(tx, importId, before?.treeSha ?? null, result.treeSha), 'database')
   await versionReady(tx, versionId, result, changes, at)
   const name = result.facts.name.trim().slice(0, 200) || row.name
   if (name !== row.name) await renameImport(tx, importId, name, at)
+  await published(tx, env, row, version, { name, commitSha: result.commitSha, before: before?.commitSha ?? null, at }, {
+    verb: 'specs.code_import.version_added',
+    data: { project_id: row.projectId, version: version.number, database: result.facts.database, objects: result.facts.objects, unreadable: result.facts.unreadable.total, masked: result.masked.total, bytes: version.sizeBytes },
+  })
+  return true
+}
 
+interface NewCommit {
+  name: string
+  commitSha: string
+  before: string | null
+  at: Date
+}
+type VersionEvent<V extends 'specs.code_import.version_added' | 'specs.code_upload.version_added'> = Pick<SpecsEvent<V>, 'verb' | 'data'>
+
+/** A version is ready: the first one makes the repository and connects it, and each is told to who reads the repository. */
+export async function published(tx: OrgTx, env: CodeImportsEnv, row: ImportRow, version: VersionRow, { name, commitSha, before, at }: NewCommit, event: VersionEvent<'specs.code_import.version_added'> | VersionEvent<'specs.code_upload.version_added'>): Promise<void> {
   const actor: SpecsChangeActor = { userId: version.createdBy, source: version.createdBy ? 'person' : 'system' } as SpecsChangeActor
   const gitRepositoryId = row.gitRepositoryId ?? (await makeRepository(tx, row, name, env.publicUrl, version.createdBy, at))
   await repositoryPushed(tx, gitRepositoryId, at)
@@ -202,20 +247,19 @@ async function keep(tx: OrgTx, env: CodeImportsEnv, importId: string, versionId:
   }
   await recordSpecsEvent(tx, env.specs, {
     projectId: row.projectId,
-    verb: 'specs.code_import.version_added',
+    ...event,
     objectType: 'spec_code_import',
-    objectId: importId,
+    objectId: row.id,
     source: actor.source,
     actorUserId: version.createdBy,
-    data: { project_id: row.projectId, version: version.number, database: result.facts.database, objects: result.facts.objects, unreadable: result.facts.unreadable.total, masked: result.masked.total, bytes: version.sizeBytes },
-  })
-  await tellReaders(tx, env, row.projectId, gitRepositoryId, connectionId, result.commitSha, before?.commitSha ?? null)
-  await askForComparison(tx, env.db, importId, at)
-  return true
+  } as SpecsEvent)
+  await tellReaders(tx, env, row.kind, row.projectId, gitRepositoryId, connectionId, commitSha, before)
+  if (row.kind === 'database') await askForComparison(tx, env.db, row.id, at)
+  else await comparedSideChanged(tx, env.db, { gitRepositoryId }, at)
 }
 
-/** What a push does for a repository of a Git host (`code-index/push-events.ts`, `design-docs/push-rechecks.ts`, `rule-evidence/pushes.ts`). */
-async function tellReaders(tx: OrgTx, env: CodeImportsEnv, projectId: string, gitRepositoryId: string, connectionId: string, commit: string, before: string | null): Promise<void> {
+/** What a push does for a repository of a Git host (`code-index/push-events.ts`, `design-docs/push-rechecks.ts`, `rule-evidence/pushes.ts`, `new-code/pushes.ts`, `impact/pushes.ts`). */
+async function tellReaders(tx: OrgTx, env: CodeImportsEnv, kind: CodeImportKind, projectId: string, gitRepositoryId: string, connectionId: string, commit: string, before: string | null): Promise<void> {
   const queue = queueOf(env.db)
   for (const { workspaceId } of await workspacesOfRepository(tx, gitRepositoryId)) {
     await queue.enqueue(
@@ -227,6 +271,11 @@ async function tellReaders(tx: OrgTx, env: CodeImportsEnv, projectId: string, gi
     { kind: LINK_RECHECK_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit }, dedupeKey: recheckDedupeKey(projectId, connectionId, commit), maxAttempts: LINK_RECHECK_MAX_ATTEMPTS },
     tx,
   )
+  // the code of a team, not a database: folders that no document covers yet, and impact reports that got old
+  if (kind === 'archive') {
+    await queue.enqueue({ kind: NEW_CODE_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit, before }, dedupeKey: newCodeDedupeKey(projectId, connectionId, before, commit), maxAttempts: NEW_CODE_MAX_ATTEMPTS }, tx)
+    await queueImpactComparison(tx, queue, gitRepositoryId, commit)
+  }
   await queue.enqueue(
     { kind: EVIDENCE_PUSH_JOB, orgId: tx.orgId, payload: { projectId, repositoryId: connectionId, commit, before }, dedupeKey: evidencePushDedupeKey(connectionId, commit), maxAttempts: EVIDENCE_PUSH_MAX_ATTEMPTS },
     tx,
@@ -237,6 +286,7 @@ async function tellReaders(tx: OrgTx, env: CodeImportsEnv, projectId: string, gi
 
 async function dropImport(tx: OrgTx, env: Pick<CodeImportsEnv, 'objects'>, row: ImportRow): Promise<void> {
   if (row.connectionId) await repositoryLeft(tx, row.projectId, row.connectionId)
+  for (const v of await versionsOf(tx, [row.id])) if (v.uploadId !== null) await dropStored(tx, env, v)
   const { objectIds } = await deleteImport(tx, row)
   for (const id of objectIds) await env.objects.delete(tx, tx.orgId, id)
 }
@@ -250,7 +300,7 @@ export async function removeImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsC
   if (ready === 0) return
   await recordSpecsEvent(tx, env.specs, {
     projectId: row.projectId,
-    verb: 'specs.code_import.deleted',
+    verb: row.kind === 'database' ? 'specs.code_import.deleted' : 'specs.code_upload.deleted',
     objectType: 'spec_code_import',
     objectId: importId,
     source: actor.source,
@@ -264,7 +314,7 @@ export async function removeImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsC
 
 /**
  * Uploads that never arrived or that a stopped service left behind, imports that never got a version, and repositories
- * whose import went with its project.
+ * and stored files whose import went with its project.
  */
 export async function sweepImports(env: Pick<CodeImportsEnv, 'db' | 'objects'>, nowMs: number, log: JobContext['log']): Promise<void> {
   const before = new Date(nowMs - UPLOAD_LOST_MS)
@@ -275,18 +325,22 @@ export async function sweepImports(env: Pick<CodeImportsEnv, 'db' | 'objects'>, 
       union
       select org_id from code_imports i where created_at < ${before} and not exists (select 1 from code_import_versions v where v.org_id = i.org_id and v.import_id = i.id and v.state <> 'failed')
       union
-      select org_id from repositories r where provider = 'import' and not exists (select 1 from code_imports i where i.org_id = r.org_id and i.repository_id = r.id)`,
+      select org_id from repositories r where provider = 'import' and not exists (select 1 from code_imports i where i.org_id = r.org_id and i.repository_id = r.id)
+      union
+      select g.id from organizations g where exists (select 1 from objects o where o.org_id = g.id and o.class = ${CODE_IMPORT_PACK_CLASS} and o.state = 'ready'
+        and not exists (select 1 from code_import_segments s where s.org_id = o.org_id and s.object_id = o.id))`,
     { name: 'specs.code_imports.due' },
   )
   for (const { orgId } of orgs) {
     const swept = await env.db.withOrg(
       orgId,
       async (tx) => {
-        const lost = await tx.named('specs.code_imports.lost')<{ id: string; objectId: string | null }>`
-          select id, object_id as "objectId" from code_import_versions where org_id = ${orgId} and state in ('uploading', 'processing') and created_at < ${before} for update skip locked`
-        for (const v of lost) {
-          await versionFailed(tx, v.id, 'upload_stopped')
-          if (v.objectId) await env.objects.delete(tx, orgId, v.objectId)
+        const lost = await tx.named('specs.code_imports.lost')<{ id: string }>`
+          select id from code_import_versions where org_id = ${orgId} and state in ('uploading', 'processing') and created_at < ${before} for update skip locked`
+        for (const { id } of lost) {
+          const v = await getVersion(tx, id)
+          await versionFailed(tx, id, 'upload_stopped')
+          if (v) await dropStored(tx, env, v)
         }
         const empty = await tx.named('specs.code_imports.empty')<{ id: string }>`
           select i.id from code_imports i where i.org_id = ${orgId} and i.created_at < ${before}
@@ -298,7 +352,11 @@ export async function sweepImports(env: Pick<CodeImportsEnv, 'db' | 'objects'>, 
         const left = await tx.named('specs.code_imports.left')<{ id: string }>`
           select id from repositories r where org_id = ${orgId} and provider = 'import' and not exists (select 1 from code_imports i where i.org_id = r.org_id and i.repository_id = r.id)`
         for (const { id } of left) await deleteRepository(tx, id)
-        return { lost: lost.length, empty: empty.length, repositories: left.length }
+        const files = await tx.named('specs.code_imports.left_files')<{ id: string }>`
+          select id from objects o where org_id = ${orgId} and class = ${CODE_IMPORT_PACK_CLASS} and state = 'ready'
+            and not exists (select 1 from code_import_segments s where s.org_id = o.org_id and s.object_id = o.id)`
+        for (const { id } of files) await env.objects.delete(tx, orgId, id)
+        return { lost: lost.length, empty: empty.length, repositories: left.length, files: files.length }
       },
       { name: 'specs.code_imports.sweep' },
     )

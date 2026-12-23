@@ -100,7 +100,7 @@ export interface CodeRepositoryAddress {
 }
 
 /**
- * The lines on the repository's host (of an imported database in the web app) at a commit; null without a commit, or for a
+ * The lines on the repository's host (of an import in the web app) at a commit; null without a commit, or for a
  * host whose addresses are not known. Of a platform's export the file alone: its evidence is a line of its words (DBR-9).
  */
 export function codeLinesUrl(repo: CodeRepositoryAddress, code: { path: string; lineFrom: number; lineTo: number; commit: string | null; routine?: string | null }): string | null {

@@ -22,7 +22,7 @@
  * Commit ids are 40 or 64 lower-case hexadecimal characters; anything else is null. Pure.
  */
 import { AZURE_PUSH_EVENT } from './azure-devops/events.ts'
-import { BITBUCKET_PUSH_EVENT } from './bitbucket/events.ts'
+import { BITBUCKET_PUSH_EVENTS } from './bitbucket/events.ts'
 import type { GitEvent } from './event-bus.ts'
 
 export interface GitPush {
@@ -44,8 +44,8 @@ export interface GitPush {
   defaultBranch: string | null
 }
 
-/** The events of the bus that are pushes. GitLab sends tags as `Tag Push Hook`, Azure DevOps everything as `git.push`, Bitbucket as `repo:push`. */
-export const PUSH_EVENTS = ['push', 'Push Hook', 'Tag Push Hook', AZURE_PUSH_EVENT, BITBUCKET_PUSH_EVENT] as const
+/** The events of the bus that are pushes. GitLab sends tags as `Tag Push Hook`, Azure DevOps everything as `git.push`, Bitbucket as `repo:push` (Cloud) and `repo:refs_changed` (Data Center). */
+export const PUSH_EVENTS = ['push', 'Push Hook', 'Tag Push Hook', AZURE_PUSH_EVENT, ...BITBUCKET_PUSH_EVENTS] as const
 
 /** A message with this many commits or more may not list them all: both hosts cut a large push's list. */
 export const PUSH_COMMITS_MAX = 20

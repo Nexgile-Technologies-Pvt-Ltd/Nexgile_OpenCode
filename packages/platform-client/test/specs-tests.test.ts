@@ -319,7 +319,7 @@ describe('TST-7: regression tests from bugs', () => {
 describe('SPECS_TESTS_ROUTES', () => {
   const ids = Object.keys(ROUTES).filter((id) => id.startsWith('specs.testCases.') || id.startsWith('specs.testCaseRules.') || id.startsWith('specs.testRuns.') || id.startsWith('specs.testExecutions.'))
 
-  test('thirty-seven routes, in ROUTES', () => {
+  test('thirty-nine routes, in ROUTES', () => {
     expect(ids.sort()).toEqual([
       'specs.testCaseRules.decide',
       'specs.testCaseRules.find',
@@ -354,7 +354,9 @@ describe('SPECS_TESTS_ROUTES', () => {
       'specs.testRuns.end',
       'specs.testRuns.executions',
       'specs.testRuns.export',
+      'specs.testRuns.exportCases',
       'specs.testRuns.get',
+      'specs.testRuns.importResults',
       'specs.testRuns.list',
       'specs.testRuns.start',
       'specs.testRuns.update',

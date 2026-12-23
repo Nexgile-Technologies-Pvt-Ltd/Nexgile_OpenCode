@@ -406,6 +406,8 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
       'created_ip',
       'user_agent',
       'identity_provider_id',
+      'proved_at',
+      'sign_in_method',
     ],
     // memberships.json
     memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at'],

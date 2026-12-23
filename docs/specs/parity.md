@@ -96,7 +96,9 @@ there.
 ## Proof
 
 A kept rule is **proved** when its test case passed on both systems: name the case ([tests.md](tests.md)) and, for each
-system, the run in which it passed. One run cannot count for both. A proof ends when a result is changed, or its run or
+system, the run in which it passed. One run cannot count for both. A run that says which system it tests
+([tests.md](tests.md#test-the-system-that-runs-today)) counts for that side only; one that says nothing, for either. When
+somebody changes the system of a run later, the proof ends. A proof ends when a result is changed, or its run or
 case is deleted. Otherwise the entry is "decided, not proved". A kept feature is proved by its own test, or when all of its
 rules are proved.
 

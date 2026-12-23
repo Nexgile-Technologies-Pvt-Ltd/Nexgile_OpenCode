@@ -131,6 +131,20 @@ the new. The settings page cannot change a provider's certificates yet: use
 `PATCH /api/v1/orgs/<org id>/sso/providers/<provider id>` with both certificates in `samlCertificates`
 ([SAML providers](single-sign-on.md#saml-providers)). Sign-in keeps working throughout.
 
+## Signatures
+
+Only if your specs ask for [signatures](../specs/signatures.md): Entra ID then has to ask the person to sign in again, and say when it did
+([a new sign-in for a signature](single-sign-on.md#a-new-sign-in-for-a-signature)).
+
+- **OpenID Connect**: under **Token configuration** select **Add optional claim**, token type **ID**, and add `auth_time`. Without it Entra
+  does not say when the person signed in, and every signature is refused. Entra asks for the credentials again when Nexgile sends
+  `prompt=login`.
+- **SAML**: nothing to set. Entra asks again when Nexgile sends `ForceAuthn`, and its answers have an `AuthnInstant`.
+
+This follows Microsoft's [optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference) and
+[SAML protocol](https://learn.microsoft.com/en-us/entra/identity-platform/single-sign-on-saml-protocol) (read on 2026-12-23) and was not tried
+with a real tenant yet. Sign one approval in a test project first.
+
 ## Test, turn on and enforce
 
 1. On the provider select **Test sign-in**, and sign in at Microsoft as yourself. You come back to the settings page

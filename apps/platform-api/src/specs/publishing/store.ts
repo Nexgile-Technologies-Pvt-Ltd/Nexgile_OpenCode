@@ -6,6 +6,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ProjectPublishing, PublicationProblem, PublishedSpecs, PublishTargetProblem, SpecPublication } from '@nexgile/platform-client'
 import { isOpenTo, NOBODY } from '../../knowledge/authz.ts'
 import { isShared } from '../../knowledge/shared/rule.ts'
+import { versionSignatures, type PrintedSignature } from '../signatures/print.ts'
 
 type Phase = SpecPublication['documents'][number]['kind']
 
@@ -108,6 +109,8 @@ export interface ApprovedPhase {
   approvals: number
   /** It is approved now; else it was reopened since. */
   current: boolean
+  /** SGN-11: who signed this version. */
+  signatures?: PrintedSignature[]
 }
 
 /**
@@ -130,7 +133,8 @@ export async function approvedPhases(tx: OrgTx, specId: string): Promise<Approve
       left join lateral (select b.revision from spec_phase_approvals b where b.org_id = s.org_id and b.spec_id = s.id and b.version_id = v.id order by b.revision desc limit 1) a on true
     where s.org_id = ${tx.orgId} and s.id = ${specId} and s.deleted_at is null
     order by array_position(array['requirements', 'bugfix', 'design', 'tasks'], x.phase)`
-  return rows.map((r) => ({ ...r, revision: Number(r.revision ?? 0), approvals: Number(r.approvals) }))
+  const signatures = await versionSignatures(tx, rows.map((r) => r.versionId))
+  return rows.map((r) => ({ ...r, revision: Number(r.revision ?? 0), approvals: Number(r.approvals), signatures: signatures.get(r.versionId) }))
 }
 
 /** Whether something of the spec was ever approved. */

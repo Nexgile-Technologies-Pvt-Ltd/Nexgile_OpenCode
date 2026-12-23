@@ -76,16 +76,17 @@ const utf8 = new TextDecoder()
 
 // ── the lines of the protocol ───────────────────────────────────────────────
 
-const line = (text: string): string => `${(Buffer.byteLength(text) + 5).toString(16).padStart(4, '0')}${text}\n`
+/** One line of the protocol, with its length before it. */
+export const pktLine = (text: string): string => `${(Buffer.byteLength(text) + 5).toString(16).padStart(4, '0')}${text}\n`
 const FLUSH = '0000'
 const DELIMITER = '0001'
 
 /** The body of a command of version 2: its name and capabilities, a delimiter, its arguments. */
-const command = (name: string, args: readonly string[]): string => `${line(`command=${name}`)}${line('agent=nexgile')}${line('object-format=sha1')}${DELIMITER}${args.map(line).join('')}${FLUSH}`
+const command = (name: string, args: readonly string[]): string => `${pktLine(`command=${name}`)}${pktLine('agent=nexgile')}${pktLine('object-format=sha1')}${DELIMITER}${args.map(pktLine).join('')}${FLUSH}`
 
 type Packet = Uint8Array | 'flush' | 'delimiter' | 'end'
 
-function* packets(body: Uint8Array): Generator<Packet> {
+export function* packets(body: Uint8Array): Generator<Packet> {
   for (let at = 0; at < body.byteLength; ) {
     const head = utf8.decode(body.subarray(at, at + 4))
     if (!/^[0-9a-f]{4}$/i.test(head)) throw new GitFetchError('bad_answer', 'The answer is not of the Git protocol.')
@@ -108,20 +109,21 @@ function refused(text: string): GitFetchError {
   return new GitFetchError('bad_answer', 'The Git server did not take the request.')
 }
 
-const textOf = (p: Uint8Array): string => utf8.decode(p).replace(/\n$/, '')
+export const textOf = (p: Uint8Array): string => utf8.decode(p).replace(/\n$/, '')
 
-async function ask(remote: GitRemote, body: string, opts: { maxBytes: number; timeoutMs?: number }): Promise<Uint8Array> {
+/** One request to the server's `git-upload-pack` (reading) or `git-receive-pack` (a push). */
+export async function askGit(remote: GitRemote, service: 'git-upload-pack' | 'git-receive-pack', body: string | Uint8Array, opts: { maxBytes: number; timeoutMs?: number }): Promise<Uint8Array> {
   let res: SafeResponse
   try {
-    res = await safeFetch(`${remote.cloneUrl.replace(/\/+$/, '')}/git-upload-pack`, {
+    res = await safeFetch(`${remote.cloneUrl.replace(/\/+$/, '')}/${service}`, {
       ...remote.rules,
       method: 'POST',
       headers: {
         authorization: remote.authorization,
         'user-agent': 'nexgile-platform',
-        'content-type': 'application/x-git-upload-pack-request',
-        accept: 'application/x-git-upload-pack-result',
-        'git-protocol': 'version=2',
+        'content-type': `application/x-${service}-request`,
+        accept: `application/x-${service}-result`,
+        ...(service === 'git-upload-pack' ? { 'git-protocol': 'version=2' } : {}),
       },
       body,
       timeoutMs: opts.timeoutMs ?? TIMEOUT_MS,
@@ -137,7 +139,7 @@ async function ask(remote: GitRemote, body: string, opts: { maxBytes: number; ti
   if (res.status === 404) throw new GitFetchError('not_found', 'There is no repository at this address.', 404)
   if (res.status === 429) throw new GitFetchError('busy', 'The Git server asks to wait.', 429, res.headers)
   if (res.status >= 500) throw new GitFetchError('unavailable', `The Git server answered ${res.status}.`, res.status, res.headers)
-  if (res.status !== 200 || !(res.headers.get('content-type') ?? '').startsWith('application/x-git-upload-pack-result')) throw new GitFetchError('bad_answer', `The server does not speak Git here (${res.status}).`, res.status)
+  if (res.status !== 200 || !(res.headers.get('content-type') ?? '').startsWith(`application/x-${service}-result`)) throw new GitFetchError('bad_answer', `The server does not speak Git here (${res.status}).`, res.status)
   return res.body
 }
 
@@ -154,7 +156,7 @@ export interface GitRef {
 
 /** The refs whose names begin with one of `prefixes`, in the order of their names. */
 export async function lsRefs(remote: GitRemote, prefixes: readonly string[]): Promise<GitRef[]> {
-  const body = await ask(remote, command('ls-refs', ['peel', 'symrefs', ...prefixes.map((p) => `ref-prefix ${p}`)]), { maxBytes: REFS_MAX_BYTES, timeoutMs: 20_000 })
+  const body = await askGit(remote, 'git-upload-pack', command('ls-refs', ['peel', 'symrefs', ...prefixes.map((p) => `ref-prefix ${p}`)]), { maxBytes: REFS_MAX_BYTES, timeoutMs: 20_000 })
   const out: GitRef[] = []
   for (const p of packets(body)) {
     if (p === 'flush') break
@@ -187,7 +189,7 @@ export async function fetchObjects(
   if (wants.length === 0) return new Map()
   if (![...wants, ...(opts.since ? [opts.since] : [])].every((w) => SHA.test(w))) throw new TypeError('Git objects are asked for by their whole ids')
   const args = ['ofs-delta', 'no-progress', ...(opts.since ? [] : ['deepen 1']), ...(opts.filter ? [`filter ${opts.filter}`] : []), ...[...new Set(wants)].map((w) => `want ${w}`), ...(opts.since ? [`have ${opts.since}`] : []), 'done']
-  const body = await ask(remote, command('fetch', args), { maxBytes: opts.maxBytes ?? PACK_MAX_BYTES })
+  const body = await askGit(remote, 'git-upload-pack', command('fetch', args), { maxBytes: opts.maxBytes ?? PACK_MAX_BYTES })
   let inPack = false
   const parts: Uint8Array[] = []
   for (const p of packets(body)) {

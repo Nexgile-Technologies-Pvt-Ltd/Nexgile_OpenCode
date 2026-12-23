@@ -52,7 +52,7 @@ moved or renumbered, waits with a suggestion until a person accepts it, and is k
 ### Checked before it is kept
 
 The server reads the file at the commit from GitHub, GitLab, Azure DevOps or Bitbucket, or from an
-[imported database](../cloud/database-export.md#import-it), and compares: spaces, tabs and line ends do not count,
+[imported database](../cloud/database-export.md#import-it) or [uploaded code](../cloud/code-upload.md), and compares: spaces, tabs and line ends do not count,
 every other sign does. What it keeps are the file's own lines, with credentials masked. Each file is read once a call,
 whatever number of pieces name it.
 
@@ -317,11 +317,20 @@ nobody knows yet ([open-points.md](open-points.md#a-rule-that-looks-wrong)). A m
 "In question: OP-4", "Stays so: customers rely on it", "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
 its state stay what they are: the document says what the product does today.
 
+## Seen in the running system
+
+What the code says and what the system does can differ: a setting, an old release on the server, a job at night. So the rules
+of a recovered feature can be tried on the system that runs today, with [test cases for the
+rules](tests.md#test-the-system-that-runs-today) (RUL-8). The **Rules** tab then says beside the state of each rule how many
+test cases it has, which limits have none, and **Seen in the running system on** a date, or that the system did something
+else, with the open point about it. This changes no state: a rule that was seen is still read, concluded or confirmed as
+before, and only a person confirms it.
+
 ## API
 
 | Route | |
 | --- | --- |
-| `GET /api/v1/orgs/:orgId/documents/:documentId/rules` | the rules, each with its `certainty` (`state`, `reason`, `confirmation`, `evidence`), and the numbers of the document |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/rules` | the rules, each with its `certainty` (`state`, `reason`, `confirmation`, `evidence`) and its `tests` (`cases`, `active`, `limits` without a case, `seen`), and the numbers of the document |
 | `PUT /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Confirm**: `{ text }`, the words the person saw. 409 `conflict` with `details.reason` `reworded` when the rule has others by now, `not_in_text` when its line is gone |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/confirmation` | **Take back** |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids` | **Number the rules**: a suggestion with the ids |

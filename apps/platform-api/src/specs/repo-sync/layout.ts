@@ -8,6 +8,7 @@
  * | the spec's API contracts (DSI-1) | `<specsRoot>/<slug>/api/<file name>`, the text byte for byte (no link in it is rewritten) |
  * | the spec's workflow | `<specsRoot>/<slug>/workflow.json`: the stored state without `sessionId`, as the desktop writes it |
  * | the sources of the spec's requirements (TRC-1) | `<specsRoot>/<slug>/sources.json`, only when the spec has, or once had, a source (sources-file.ts) |
+ * | the signatures of the spec's approvals (SGN-11) | `<specsRoot>/<slug>/signatures.md`, only when somebody signed one (signatures/print.ts) |
  * | product and steering documents (SPC-08) | `<steeringRoot>/<name>.md`, the text as stored (front matter included) |
  * | system design documents (SPC-09) | the document's `export_path` (stored when it is made: by default `<steeringRoot>/design-<name>.md`) |
  * | skills (SSK-1) | `.nexgile/skills/<name>/SKILL.md` (the folder the desktop app reads, whatever the roots), the text with its front matter's `name` set to the skill's name (`skillExportText`) |
@@ -27,7 +28,7 @@ import { featureFilePath, FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
 import { skillExportText, skillFilePath } from '@nexgile/spec-model/skills'
 import { GLOSSARY_DOC_NAME } from '@nexgile/spec-model/terms'
-import { assertExportPath, SOURCES_FILE, type ExportRoots } from './paths.ts'
+import { assertExportPath, SIGNATURES_FILE, SOURCES_FILE, type ExportRoots } from './paths.ts'
 
 export type SpecType = 'feature' | 'bugfix'
 export type SpecDocumentKind = z.infer<typeof SpecDocumentKindSchema>
@@ -66,18 +67,20 @@ export interface LayoutSpec {
   documents: LayoutDocument[]
   /** The text of its `sources.json` (TRC-1); null or absent without one. */
   sources?: string | null
+  /** The text of its `signatures.md` (SGN-11); null or absent without one. */
+  signatures?: string | null
 }
 
 export interface LayoutFile {
   path: string
   content: string
-  /** The document it comes from; null for `workflow.json`, `sources.json` and `glossary.md`. */
+  /** The document it comes from; null for `workflow.json`, `sources.json`, `signatures.md` and `glossary.md`. */
   documentId: string | null
   /** The spec it belongs to; null for a product, steering or system design document, and for `glossary.md`. */
   specId: string | null
   /** An API contract (DSI-1): its text is never changed on the way, not even a link in it. */
   contract?: true
-  /** The document's revision; null for `workflow.json`, `sources.json` and `glossary.md`. */
+  /** The document's revision; null for `workflow.json`, `sources.json`, `signatures.md` and `glossary.md`. */
   revision: number | null
   /** DSI-4: `glossary.md`, made from the project's terms: only a file that an export wrote is written over. */
   glossary?: true
@@ -123,7 +126,7 @@ export function exportedDocuments<D extends Pick<LayoutDocument, 'kind' | 'name'
   return [...markdown, ...contracts]
 }
 
-/** The files of one spec: its Markdown documents of its type's kinds, its API contracts, then `workflow.json`, then `sources.json` if it has one. */
+/** The files of one spec: its Markdown documents of its type's kinds, its API contracts, then `workflow.json`, then `sources.json` and `signatures.md` if it has them. */
 export function specFiles(roots: ExportRoots, spec: LayoutSpec): LayoutFile[] {
   const out: LayoutFile[] = []
   for (const doc of exportedDocuments(spec)) {
@@ -133,6 +136,7 @@ export function specFiles(roots: ExportRoots, spec: LayoutSpec): LayoutFile[] {
   }
   out.push({ path: specFilePath(roots, spec.slug, WORKFLOW_FILE), content: workflowJson(spec.workflow), documentId: null, specId: spec.id, revision: null })
   if (spec.sources) out.push({ path: specFilePath(roots, spec.slug, SOURCES_FILE), content: spec.sources, documentId: null, specId: spec.id, revision: null })
+  if (spec.signatures) out.push({ path: specFilePath(roots, spec.slug, SIGNATURES_FILE), content: spec.signatures, documentId: null, specId: spec.id, revision: null })
   return out
 }
 

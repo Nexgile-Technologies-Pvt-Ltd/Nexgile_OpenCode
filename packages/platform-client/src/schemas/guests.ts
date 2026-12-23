@@ -43,6 +43,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { TokenBody } from './invitations.ts'
 import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, SpecPhaseSchema } from './specs-approvals.ts'
+import { SignatureRule } from './specs-signature-parts.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 
 /** What a guest may do on a document, highest first. An Approver also comments; everyone reads. */
@@ -328,6 +329,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
       state: z.enum(GUEST_APPROVAL_STATES),
       /** The revision an approval names (409 `stale_revision` when the text changed meanwhile). */
       revision: z.number().int().min(1),
+      /** SGN-11: an approval is signed, with one of these meanings (`guest.documents.startSigning`). */
+      signature: SignatureRule.optional(),
       /** The API contracts approved with the design; the guest sees each of them. */
       contracts: z.array(z.strictObject({ documentId: Id, name: z.string().max(SPEC_DOCUMENT_NAME_CHARS), revision: z.number().int().min(1) })).max(10),
       steps: z.array(z.strictObject({ id: ApprovalStepId, name: z.string().max(APPROVAL_LIMITS.stepNameChars) })).max(APPROVAL_LIMITS.steps),

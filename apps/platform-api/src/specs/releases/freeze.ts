@@ -40,6 +40,7 @@ import { decisionEntries } from '../scope/decisions.ts'
 import { activeSourcesOf } from '../source-rows.ts'
 import { rootsOf } from '../repo-sync/archive.ts'
 import { waitForFreeze, type SpecsChangeActor } from '../store.ts'
+import { productRun } from '../../testing/store.ts'
 import { phasesOf, readReleasePolicy, refuseBlocked, requireKnownScope, scopeTables, type WarningCounts } from './scope.ts'
 import { createRelease, lockReleases, readRelease, requirePlanned, requireRoom, type ReleaseRow, type ReleasesEnv } from './store.ts'
 
@@ -189,7 +190,7 @@ async function record(tx: OrgTx, release: ReleaseRow, written: readonly string[]
       from test_cases c
       left join lateral (
         select e.result, e.finished_at, e.run_id from test_executions e join test_runs t on t.org_id = e.org_id and t.id = e.run_id
-        where e.org_id = c.org_id and e.case_id = c.id and e.result <> 'untested' and t.deleted_at is null
+        where e.org_id = c.org_id and e.case_id = c.id and e.result <> 'untested' and t.deleted_at is null and ${productRun(tx)}
         order by e.finished_at desc nulls last, e.id desc limit 1
       ) r on true
       where c.org_id = ${tx.orgId} and c.project_id = ${release.projectId} and c.deleted_at is null

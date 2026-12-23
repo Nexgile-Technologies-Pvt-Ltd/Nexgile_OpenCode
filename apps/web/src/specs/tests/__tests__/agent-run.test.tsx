@@ -22,7 +22,7 @@ const VIEWER: TestsAction[] = ['tests.read']
 const EDDIE = { id: ID(7), name: 'Eddie Editor' }
 const OLIVIA = { id: ID(8), name: 'Olivia Owner' }
 const counts = { untested: 2, pass: 1, fail: 0, blocked: 0, skipped: 0, invalid: 0, total: 3 }
-const values = (extra: Partial<AgentRunValues> = {}): AgentRunValues => ({ executionIds: [ID(101)], environmentUrl: 'https://staging.example.com', browserEnvironment: '', notes: '', ...extra })
+const values = (extra: Partial<AgentRunValues> = {}): AgentRunValues => ({ executionIds: [ID(101)], environmentUrl: 'https://staging.example.com', browserEnvironment: '', notes: '', testSystem: false, ...extra })
 const apiError = (code: string, details: Record<string, unknown> = {}, status = 422) => ({ code, status, details, message: 'refused' })
 
 function run(extra: Partial<TestRun> = {}): TestRun {
@@ -31,6 +31,8 @@ function run(extra: Partial<TestRun> = {}): TestRun {
     projectId: ID(900),
     name: 'Release 2.4 smoke',
     environment: 'staging',
+    system: null,
+    systemName: null,
     status: 'in_progress',
     owner: EDDIE,
     counts,
@@ -164,7 +166,7 @@ describe("the dialog's checks", () => {
   })
 
   test('every fault is reported at once', () => {
-    expect(checkAgentRun({ executionIds: [], environmentUrl: 'nope', browserEnvironment: '1', notes: '\u0000' }).map((f) => f.field)).toEqual(['executionIds', 'environmentUrl', 'browserEnvironment', 'notes'])
+    expect(checkAgentRun({ executionIds: [], environmentUrl: 'nope', browserEnvironment: '1', notes: '\u0000', testSystem: true }).map((f) => f.field)).toEqual(['executionIds', 'environmentUrl', 'browserEnvironment', 'notes'])
   })
 })
 
@@ -340,6 +342,8 @@ describe('the Agent mark and the recording', () => {
       ...summary(1, { result: 'fail', recordedSource: 'agent', finishedAt: '2026-12-19T11:55:00.000Z', hasComment: true }),
       runName: 'Release 2.4 smoke',
       runStatus: 'in_progress',
+      runSystem: null,
+      runSystemName: null,
       casePreconditions: '',
       caseSteps: [{ action: 'Press Place order', expected: 'Order placed' }],
       comment: '**Expected:** Order placed\n**Actual:** nothing happened',

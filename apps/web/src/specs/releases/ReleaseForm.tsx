@@ -4,7 +4,7 @@
  *
  * - The name (unique in the project), the word the team uses (a baseline everybody agreed on, a release that ships), a
  *   day, a note, what it holds (the whole project, some features with everything under them, or some specs) and the
- *   code it stands for: a branch, tag or commit of each connected repository.
+ *   code it stands for: a branch, tag or commit of each connected repository, or a version of uploaded code (RPO-17).
  * - What a freeze would take and warn about now is read each time the choice changes (`specs.releases.check`). Where
  *   the project says so, a warning stops the freeze; planning is never stopped.
  * - A spec or feature deleted since a planned release named it is no longer chosen, and the dialog says so.
@@ -12,13 +12,13 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, type CreateReleaseBody, type Release, type ReleaseAnswer, type ReleaseCheck, type SpecProjectRepository } from '@nexgile/platform-client'
+import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, codeVersionTag, type CodeImport, type CreateReleaseBody, type Release, type ReleaseAnswer, type ReleaseCheck, type SpecProjectRepository } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
-import { hostedRepositories } from '../database/model'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
+import { VersionChoice } from '../uploads/VersionChoice'
 import { emptyRelease, releaseBody, releaseFaults, releaseProblem, releaseValues, scopeOf, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
 
 const LABEL = 'text-label-sm font-medium'
@@ -110,7 +110,19 @@ function Choices({ label, choices, chosen, busy, fault, none, onChange }: { labe
   )
 }
 
-function Repositories({ repositories, values, busy, faults, onChange }: { repositories: readonly SpecProjectRepository[]; values: ReleaseValues; busy: boolean; faults: readonly ReleaseFault[]; onChange(next: ReleaseValues['repositories']): void }) {
+/** A repository a release can name, and the upload it is made of when it is on no Git host. */
+type CodeChoice = SpecProjectRepository & { upload?: CodeImport }
+
+/** The project's repositories of a Git host, and the uploads that have a version. An imported database is in no release. */
+function codeChoices(repositories: readonly SpecProjectRepository[], imports: readonly CodeImport[]): CodeChoice[] {
+  return repositories.flatMap((r) => {
+    if (r.provider !== 'import') return [r]
+    const upload = imports.find((i) => i.kind === 'archive' && i.repositoryId === r.id && i.current !== null)
+    return upload ? [{ ...r, upload }] : []
+  })
+}
+
+function Repositories({ orgId, projectId, client, repositories, values, busy, faults, onChange }: { orgId: string; projectId: string; client: SpecsClient; repositories: readonly CodeChoice[]; values: ReleaseValues; busy: boolean; faults: readonly ReleaseFault[]; onChange(next: ReleaseValues['repositories']): void }) {
   const { t } = useTranslation()
   const id = useId()
   const set = (repositoryId: string, value: { refType: (typeof RELEASE_REF_TYPES)[number]; ref: string } | null) => {
@@ -129,10 +141,11 @@ function Repositories({ repositories, values, busy, faults, onChange }: { reposi
         return (
           <div key={r.id} className="flex min-w-0 flex-col gap-1.5" data-release-repository={r.id}>
             <label className="flex min-w-0 items-start gap-2 text-label-sm">
-              <input type="checkbox" className="mt-1 size-4 shrink-0" checked={value !== undefined} disabled={busy} onChange={(event) => set(r.id, event.target.checked ? { refType: 'branch', ref: r.defaultBranch ?? '' } : null)} />
-              <span className="min-w-0 wrap-anywhere">{r.fullName}</span>
+              <input type="checkbox" className="mt-1 size-4 shrink-0" checked={value !== undefined} disabled={busy} onChange={(event) => set(r.id, !event.target.checked ? null : r.upload ? { refType: 'tag', ref: codeVersionTag(r.upload.current!.number) } : { refType: 'branch', ref: r.defaultBranch ?? '' })} />
+              <span className="min-w-0 wrap-anywhere">{r.upload ? r.upload.name : r.fullName}</span>
             </label>
-            {value && (
+            {value && r.upload && <VersionChoice orgId={orgId} projectId={projectId} item={r.upload} value={value.ref} disabled={busy} className={`${FIELD} h-9 min-w-0 max-w-full`} client={client} onPick={(ref) => set(r.id, { refType: 'tag', ref })} />}
+            {value && !r.upload && (
               <div className="flex min-w-0 flex-wrap gap-2 pl-6">
                 <select className={`${FIELD} h-9`} value={value.refType} disabled={busy} aria-label={t('specs.releases.form.refType', { repository: r.fullName })} onChange={(event) => set(r.id, { refType: event.target.value as (typeof RELEASE_REF_TYPES)[number], ref: '' })} data-release-ref-type="">
                   {RELEASE_REF_TYPES.map((type) => <option key={type} value={type}>{t(REF_KEYS[type])}</option>)}
@@ -181,7 +194,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
   const [busy, setBusy] = useState<'plan' | 'freeze' | null>(null)
   const [problem, setProblem] = useState<ReleaseProblem | null>(null)
   const [features, setFeatures] = useState<Loaded<Choice>>(null)
-  const [repositories, setRepositories] = useState<Loaded<SpecProjectRepository>>(null)
+  const [repositories, setRepositories] = useState<Loaded<CodeChoice>>(null)
   const [dropped, setDropped] = useState(0)
   const [check, setCheck] = useState<{ value: ReleaseCheck | null; problem: ReleaseProblem | null; checking: boolean }>({ value: null, problem: null, checking: true })
   const specs = useProjectSpecs(orgId, projectId, client).snapshot
@@ -194,7 +207,11 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
       () => open.current && setFeatures([]),
     )
     client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      (page) => open.current && setRepositories(hostedRepositories(page.items)),
+      async ({ items }) => {
+        // without the list of uploads the rest can still be chosen
+        const imports = items.some((r) => r.provider === 'import') ? await client.call('specs.codeImports.list', { params: { orgId, projectId } }).then((list) => list.items, () => []) : []
+        if (open.current) setRepositories(codeChoices(items, imports))
+      },
       () => open.current && setRepositories([]),
     )
     return () => {
@@ -346,7 +363,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
         <textarea id={`${id}-note`} rows={3} className={`${FIELD} py-1.5 ${fault('note') ? 'border-destructive' : ''}`} value={values.note} disabled={running} aria-invalid={fault('note') ? true : undefined} aria-describedby={fault('note') ? `${id}-note-fault` : undefined} onChange={(event) => setValues((v) => ({ ...v, note: event.target.value }))} data-release-note-input="" />
         {fault('note') && <p id={`${id}-note-fault`} className="text-label-sm text-destructive">{t(fault('note')!.key, fault('note')!.values)}</p>}
       </div>
-      {repositories !== null && repositories.length > 0 && <Repositories repositories={repositories} values={values} busy={running} faults={faults} onChange={(next) => setValues((v) => ({ ...v, repositories: next }))} />}
+      {repositories !== null && repositories.length > 0 && <Repositories orgId={orgId} projectId={projectId} client={client} repositories={repositories} values={values} busy={running} faults={faults} onChange={(next) => setValues((v) => ({ ...v, repositories: next }))} />}
       {fault('repositories') && <p role="alert" className="text-label-sm text-destructive">{t(fault('repositories')!.key, fault('repositories')!.values)}</p>}
       {problem && problem.field !== 'name' && <SpecsProblemNotice problem={problem} />}
     </SettingsDialog>

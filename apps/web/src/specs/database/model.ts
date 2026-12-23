@@ -38,6 +38,9 @@ export const databaseWithVersion = (database: CodeImportDatabase, server: string
   return server.toLowerCase().includes(name.toLowerCase()) ? server : `${name} ${server}`.trim()
 }
 
+/** Of a project's imports, without the uploaded code (RPO-17, `uploads/`). */
+export const databasesOf = (items: readonly CodeImport[]): CodeImport[] => items.filter((i) => i.kind === 'database')
+
 /** Without the imports: the repositories of a Git host, which can be exported to, watched and disconnected. */
 export type HostedRepository<T extends Pick<SpecProjectRepository, 'provider'>> = T & { provider?: Exclude<T['provider'], 'import'> }
 export const hostedRepositories = <T extends Pick<SpecProjectRepository, 'provider'>>(items: readonly T[]): Array<HostedRepository<T>> => items.filter((r): r is HostedRepository<T> => r.provider !== 'import')
@@ -71,7 +74,7 @@ export const IMPORT_PICK_KEYS: Readonly<Record<ImportPickReason, string>> = {
 
 // ── what became of it ───────────────────────────────────────────────────────
 
-export const IMPORT_FAILURE_KEYS: Readonly<Record<CodeImportFailure, string>> = {
+const FAILURE_KEYS: Readonly<Partial<Record<CodeImportFailure, string>>> = {
   not_an_export: 'specs.database.failure.notAnExport',
   newer_version: 'specs.database.failure.newerVersion',
   cut_off: 'specs.database.failure.cutOff',
@@ -84,8 +87,9 @@ export const IMPORT_FAILURE_KEYS: Readonly<Record<CodeImportFailure, string>> = 
   too_slow: 'specs.database.failure.tooSlow',
   upload_rejected: 'specs.database.failure.uploadRejected',
   upload_stopped: 'specs.database.failure.uploadStopped',
-  failed: 'specs.database.failure.failed',
 }
+/** Why the newest file is no version; the reasons of an uploaded archive (`uploads/model.ts`) are none of an export. */
+export const importFailureKey = (failure: CodeImportFailure | null): string => (failure && FAILURE_KEYS[failure]) ?? 'specs.database.failure.failed'
 
 /** The newest upload when it is not (yet) a version, or null. */
 export const pendingVersion = (i: Pick<CodeImport, 'latest'>): CodeImportVersion | null => (i.latest && i.latest.state !== 'ready' ? i.latest : null)

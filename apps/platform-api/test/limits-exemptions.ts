@@ -185,7 +185,7 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
     route: 'specs.codeImports.git.refs',
     bound: 'public',
     reason:
-      'What a runner\'s Git asks of an imported database (DBR-1.2): public only because no person calls it. Without a token the ' +
+      'What a runner\'s Git asks of an imported database (DBR-1.2) or of uploaded code (RPO-17): public only because no person calls it. Without a token the ' +
       'platform signed for one workspace (an hour long) it answers 401 after a check of the signature, before it reads anything. ' +
       'The runners of a deployment share a few addresses, and a workspace asks for each import of its project when it starts and ' +
       'when there is a newer version: 60 a minute would stop the clones of a busy morning. 600 a minute per address.',
@@ -194,10 +194,19 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
     route: 'specs.codeImports.git.fetch',
     bound: 'public',
     reason:
-      'What a runner\'s Git asks of an imported database (DBR-1.2): public only because no person calls it. Without a token the ' +
+      'What a runner\'s Git asks of an imported database (DBR-1.2) or of uploaded code (RPO-17): public only because no person calls it. Without a token the ' +
       'platform signed for one workspace (an hour long) it answers 401 after a check of the signature, before it reads anything. ' +
       'The runners of a deployment share a few addresses, and a workspace asks for each import of its project when it starts and ' +
       'when there is a newer version: 60 a minute would stop the clones of a busy morning. 600 a minute per address.',
+  },
+  {
+    route: 'specs.codeUploads.part',
+    bound: 'state_changing',
+    reason:
+      'One part of 8 MB of an archive that a person uploads (RPO-17): 2 GB are 256 parts, and 120 a minute would hold back an ' +
+      'upload from some 130 Mbit/s on. A part counts only for an upload that specs.codeUploads.create or addVersion started (30 an ' +
+      'hour each per person), has to be of exactly the size that was announced, and a part that is sent again replaces itself, ' +
+      'so what a person can store stays bounded by those. 600 a minute per person.',
   },
   {
     route: 'workspaces.rpc',

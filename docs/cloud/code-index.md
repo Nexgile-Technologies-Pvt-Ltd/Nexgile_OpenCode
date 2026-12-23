@@ -530,7 +530,7 @@ chat needs one. The agent then opens it, with the tool `open_repository`
 ([mcp.md](../specs/mcp.md#open_repository)): the workspace's runner clones it, indexes it, and the agent reads it in its working folder like
 the main ones.
 
-- **Which five.** The first five connected; an imported database only when there are fewer others. A project admin may choose otherwise in the project's settings under
+- **Which five.** The first five connected or uploaded ([code-upload.md](code-upload.md)); an imported database only when there are fewer others. A project admin may choose otherwise in the project's settings under
   **Repositories**, once the project has more than five: **Keep open** puts a repository before the ones nobody chose for,
   and **Open when needed** gives its place to the next one. Five others chosen to be kept open already refuse a sixth
   (`409`, `five_kept_open`). `PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId`
@@ -676,7 +676,9 @@ Search hits leave the runner only for the same organisation's features:
   starts with the same chosen folders, a run's first, and what it does not hold is searched in the repository's index
   too (`packages/server-core/src/services/chat-context/hosted-code.ts`): a hit is shown when the session's file is the
   same, a file that differs is only named, and one that is not there is left out. The text then says "42,000 of 90,000
-  files, chosen by area: systems/claims". It also holds in a thread's worktree and in a folder of the repository.
+  files, chosen by area: systems/claims". It also holds in a thread's worktree and in a folder of the repository. The
+  folder's own index is built at the first question. When that takes longer than 5 seconds (20,000 files take about half a
+  minute), the repository's index answers the question alone. Keys and passwords are masked in the hits of both.
 
 Every hit's text passes `redactSecretsInText` (with `redactSecretsInMarkup`,
 [above](#net-pages-their-code-and-settings)) on the runner and again in platform-api, so key-shaped values (cloud

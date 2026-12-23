@@ -267,6 +267,8 @@ export const ERROR_CODES = {
   secret_in_description: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
   /** DRD-5: the corrected text of a scanned page holds what looks like a credential (`details.rule`, never the value): nothing was stored. */
   secret_in_page: { status: 422, i18nKey: 'specs.knowledge.pictures.errors.secret' },
+  /** DRD-14: a recording was uploaded without the word that everyone in it agreed (`recordingAgreed`): nothing was stored. */
+  recording_not_agreed: { status: 422, i18nKey: 'specs.knowledge.recordings.errors.notAgreed' },
   // DSI-6: personal data in what is stored.
   /** The text holds personal data the policy asks about (`details.found`: kinds and counts, never a value). */
   personal_data_found: { status: 422, i18nKey: 'specs.personalData.errors.found' },
@@ -291,6 +293,8 @@ export const ERROR_CODES = {
   impact_not_looked_at: { status: 409, i18nKey: 'specs.approvals.errors.impactNone' },
   /** The person already has an open approval of this phase: nothing changed. */
   already_approved: { status: 409, i18nKey: 'specs.approvals.errors.alreadyApproved' },
+  /** SGN-11: the policy asks for a signature, which only a person who signs in again gives. */
+  signature_required: { status: 409, i18nKey: 'specs.approvals.errors.signatureRequired' },
   /** The phase is neither approved nor has open approvals, so there is nothing to reopen. */
   phase_not_approved: { status: 409, i18nKey: 'specs.approvals.errors.phaseNotApproved' },
   /** Finish approval while the open approvals are fewer than `required` (`details.count`, `details.required`). */

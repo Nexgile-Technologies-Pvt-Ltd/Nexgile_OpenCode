@@ -141,7 +141,7 @@ export type SpecsLimitName =
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)
   | 'features_per_project'
   | 'features_per_spec'
-  // DBR-1.2: a project's database exports, and the versions of one (`CODE_IMPORT_LIMITS`)
+  // DBR-1.2, RPO-17: a project's imports of one kind, and the versions of one (`CODE_IMPORT_LIMITS`)
   | 'code_imports_per_project'
   | 'code_import_versions'
   // DSI-1: a spec's API contracts (`MAX_CONTRACTS_PER_SPEC`)
@@ -892,7 +892,7 @@ export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: 
   const imported = await tx.named('specs.repository.imported')`
     select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider = 'import'
     where c.id = ${connectionId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`
-  if (imported.length > 0) throw new ApiError('conflict', 'This repository is an imported database: delete the import instead.', { details: { reason: 'imported' } })
+  if (imported.length > 0) throw new ApiError('conflict', 'This repository was imported or uploaded: delete the import instead.', { details: { reason: 'imported' } })
   const rows = await tx.named('specs.repository.delete')<{ gitRepositoryId: string }>`
     delete from spec_project_repositories where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId}
     returning git_repository_id as "gitRepositoryId"`

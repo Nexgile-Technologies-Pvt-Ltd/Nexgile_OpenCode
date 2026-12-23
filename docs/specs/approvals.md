@@ -47,6 +47,8 @@ leads to the spec's work items.
   dialog in the same way. They block nothing, because a team may go on with an assumption, unless the spec's policy
   says so.
 - **Withdraw** takes back your approval while the phase still waits for more.
+- Where the policy asks for **signatures**, you choose in the dialog what yours means and sign in again; then you see what will be
+  printed, and sign ([signatures.md](signatures.md)). The history and every file of the document show it.
 - **Reopen** an approved phase (with a reason) to change it again. Reopening a phase also reopens every later phase
   that was approved; their approvals are withdrawn and their documents become editable. The people who had approved
   are told.
@@ -74,6 +76,7 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | Impact must be looked at before the Design approval | off | The design cannot be approved while the spec has no [impact report](impact.md), or while an entry of it that the approver may open is marked by nobody. The refusal says how many are left. An old report warns and does not block. It stops nobody while the Impact tab is switched off. |
 | Changed sources block | off | A phase cannot be approved while a file or lines of code that its document quotes changed, or such a file was withdrawn, and nobody looked at it since ([sources.md](sources.md#sources-to-check)); for the design, those of its API contracts count too. |
 | A reason for each breaking change | off | Only on a spec with [API contracts](api-contracts.md) and in templates: whoever approves the design writes a reason for each breaking change against the last approved version. The reasons are in the history. |
+| Approvals are signed | off | Every approval has a [signature](signatures.md): a meaning from the list of the policy, given by a person who signed in again right before. No approval without one counts, and no program can approve. |
 | Breaking changes of an API need a plan before the Design approval | off | Only on a spec with [API contracts](api-contracts.md) and in templates: the design cannot be approved while a contract breaks a client that works today and has no [plan](api-callers.md#a-change-that-breaks-somebody) for it, or a breaking change came after the plan, or the change could not be worked out. The refusal names the contracts. It stops nobody while the view of the callers is switched off. |
 | The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 
@@ -82,7 +85,7 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
   steps and in open reviews can be given to somebody else in one step ([handover.md](handover.md)).
 - Lowering the number of approvals needed approves nothing by itself: an approver chooses **Finish approval**.
 - The spec agent and automations never approve. A program using an API token or an MCP client approves only with the
-  scope `specs:approve`, for a person who may approve; the approval shows its source.
+  scope `specs:approve`, for a person who may approve; the approval shows its source. Where approvals are signed, it does not at all.
 
 **Somebody who is away** can have a deputy from one day to another, who then approves for them; the approval says "Dana for
 Kim" and counts once ([deputies.md](deputies.md)).
@@ -160,6 +163,7 @@ checked for them, with the day of that check. That keeps nobody from approving e
 
 ## History
 
-Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. The spec's
+Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. A signed one keeps the
+name that was printed, also after the account is gone ([signatures.md](signatures.md#how-long-they-are-kept)). The spec's
 activity and the organisation's audit log record them with ids only; the reasons people give for a reopen are shown
 in the spec's approval history only.

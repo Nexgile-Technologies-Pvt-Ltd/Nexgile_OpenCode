@@ -41,6 +41,8 @@ once you may no longer read what is in it.
 - The title, the project, and the version with whether it is approved. "Approved" and "Not approved yet" stand only on
   documents of a spec whose approvals are on. The first page has the contents with page numbers; Word asks nothing and
   updates them when you press F9.
+- The [signatures](signatures.md) of approvals that stand, in a table at the end: name, meaning, date and time, and the text that was
+  signed.
 - Headings, paragraphs, lists, quotes, code, tables, task lists and pictures as Word's own. A component, a data model
   and an integration become tables.
 - Mermaid diagrams are drawn as pictures, with their source as the text a screen reader reads: flowcharts, sequence, class, state, entity-relationship and XY charts. Any

@@ -53,8 +53,8 @@ function Loader({ org, project, importId, client }: PageProps) {
   const { state, reload } = useQuietRead(read, org.orgId, project.id)
   const problem = state.status === 'error' ? importProblem(state.error) : null
   if (problem?.gone) return <NotFoundPage />
-  // an import of another project has its own address
-  if (state.status === 'ready' && state.value.projectId !== project.id) return <NotFoundPage />
+  // an import of another project, and uploaded code (RPO-17), has its own address
+  if (state.status === 'ready' && (state.value.projectId !== project.id || state.value.kind !== 'database')) return <NotFoundPage />
   const file = search.get('file')
   const sha = (name: string) => {
     const value = search.get(name)
@@ -68,7 +68,7 @@ function Loader({ org, project, importId, client }: PageProps) {
       {problem && <SpecsProblemNotice problem={problem} onRetry={() => void reload(false)} />}
       {state.status === 'ready' && importIsWorking(state.value) && <Again run={() => void reload(true)} />}
       {state.status === 'ready' && (file
-        ? <ImportedFile key={`${file}@${before}..${commit}`} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} item={state.value} path={file} commit={commit} before={before} client={client} />
+        ? <ImportedFile key={`${file}@${before}..${commit}`} orgId={org.orgId} projectId={project.id} item={state.value} links={{ page: databaseImportPath(org.slug, project.key, importId), file: (path, at) => databaseFilePath(org.slug, project.key, importId, path, at) }} path={file} commit={commit} before={before} client={client} />
         : <ImportView org={org} project={project} item={state.value} asked={Number.isInteger(asked) && asked > 0 ? asked : null} client={client} onChanged={() => void reload(true)} />)}
     </ProjectFrame>
   )
