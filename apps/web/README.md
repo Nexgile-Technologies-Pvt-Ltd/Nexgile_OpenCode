@@ -438,6 +438,13 @@ address):
   it once more with what was chosen. A cell as a source is `sources/ConfigCellView.tsx`. While `specs.config_tables` is off the pages say so
   and the Design page has no link to them.
   Tests: `config-tables/__tests__/`, `sources/__tests__/config-cell.test.tsx`, `e2e/specs/specs-config-tables.e2e.ts`.
+- **Code that is probably never used** (DBR-8): `src/specs/unused-code/`. `UnusedCodePage.tsx` at `/:KEY/unused-code` shows what the last look
+  found, so it opens without the agent's machine; the repository and the view are in the query. **Look** asks the code graph through
+  `look-store.ts`, which waits for the machine as the page about uses does. `UsageLists.tsx` has the lists of what production called,
+  `ImportListDialog.tsx` imports one (it warns of a period under 13 months, counted as the platform does), and `CodeList.tsx` shows the code by
+  what is known of it, 50 at a time, with **Put back**. A run's page names the files that it left out (`recovery/RunView.tsx`). While
+  `specs.unused_code` is off the page says so, and neither the Design page nor a run speaks of it.
+  Tests: `unused-code/__tests__/`, `e2e/specs/specs-unused-code.e2e.ts`.
 - **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
   its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
   the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by

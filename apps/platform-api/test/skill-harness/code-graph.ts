@@ -32,6 +32,8 @@ export interface SkillCodeGraph {
   settingTables(): Promise<unknown>
   /** DBR-5: where it reads these flags, in the same way. */
   flagReads(names: readonly string[]): Promise<unknown>
+  /** DBR-8: its code that nothing uses, in the same way. */
+  unused(): Promise<unknown>
 }
 
 /** The engine needs Node; a machine without it skips the tests that ask a graph. */
@@ -52,6 +54,7 @@ export function codeGraphOf(fixture: SkillFixture): SkillCodeGraph & { close(): 
     ask: async (tool, args) => (await ask(store, root, [[tool, args]]))[0]!,
     settingTables: async () => ({ state: 'answered', graph: { commit: null }, ...(JSON.parse((await ask(store, root, [['settings', { hidden: [] }]]))[0]!) as object) }),
     flagReads: async (names) => ({ state: 'answered', graph: { commit: null }, ...(JSON.parse((await ask(store, root, [['flags', { hidden: [], names }]]))[0]!) as object) }),
+    unused: async () => ({ state: 'answered', graph: { commit: null }, ...(JSON.parse((await ask(store, root, [['unused', { hidden: [] }]]))[0]!) as object) }),
     close: () => rmSync(dir, { recursive: true, force: true }),
   }
 }

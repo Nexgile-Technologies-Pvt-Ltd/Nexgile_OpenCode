@@ -32,7 +32,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { codeUsesPath, configTablesPath, designComponentPath, designDocPath } from '../paths'
+import { codeUsesPath, configTablesPath, designComponentPath, designDocPath, unusedCodePath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
@@ -278,6 +278,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const hasDocuments = state.status === 'ready' && state.items.length > 0
   const usesOn = useFlag('cloud.code_graph', org.orgId)
   const configTablesOn = useFlag('specs.config_tables', org.orgId)
+  const unusedCodeOn = useFlag('specs.unused_code', org.orgId)
   const recoveryOn = useFlag('specs.recovery_runs', org.orgId)
   const releasesOn = useFlag('specs.code_releases', org.orgId)
   const registry = useDesignRegistry(org.orgId, project.id, client)
@@ -383,6 +384,15 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
             <p className="text-label-sm text-foreground/70">{t('specs.configTables.link.intro')}</p>
           </div>
           <ShellLink href={configTablesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.configTables.link.open')}</ShellLink>
+        </section>
+      )}
+      {unusedCodeOn && (
+        <section aria-labelledby="design-unused-code" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5`} data-design-unused-code="">
+          <div className="min-w-0">
+            <h2 id="design-unused-code" className="text-label-lg font-semibold">{t('specs.unusedCode.link.title')}</h2>
+            <p className="text-label-sm text-foreground/70">{t('specs.unusedCode.link.intro')}</p>
+          </div>
+          <ShellLink href={unusedCodePath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.unusedCode.link.open')}</ShellLink>
         </section>
       )}
       <UploadedCodePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />

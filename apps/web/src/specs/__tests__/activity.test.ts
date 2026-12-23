@@ -135,6 +135,12 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.config_table.removed', objectType: 'config_table' }))).toBe('Alice removed a configuration table')
   })
 
+  test('unused code (DBR-8): neither a list nor the code is named', () => {
+    expect(say(entry({ verb: 'specs.usage_list.imported', objectType: 'usage_list', data: { kind: 'programs', names: 12, called: 9 } }))).toBe('Alice imported a list of what production called')
+    expect(say(entry({ verb: 'specs.usage_list.removed', objectType: 'usage_list' }))).toBe('Alice removed a list of what production called')
+    expect(say(entry({ verb: 'specs.unused_code.marked', objectType: 'spec_project', data: { kept: true } }))).toBe('Alice changed which unused code a run leaves out')
+  })
+
   test('test cases of another tool (DBR-7): neither a case nor the tool is named', () => {
     expect(say(entry({ verb: 'specs.test_cases.imported', objectType: 'spec_project', data: { tool: 'other', created: 12, updated: 3, leftOut: 1 } }))).toBe('Alice imported test cases from another tool')
   })

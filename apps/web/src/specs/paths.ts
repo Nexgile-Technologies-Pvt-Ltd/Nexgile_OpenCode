@@ -191,6 +191,8 @@ export type SpecsRoute =
   /** DBR-2: the project's configuration tables, and one of them by its id (a UUID). */
   | { page: 'configTables'; key: string }
   | { page: 'configTable'; key: string; tableId: string }
+  /** DBR-8: code that is probably never used; the repository and the view are in the query. */
+  | { page: 'unusedCode'; key: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -428,6 +430,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'configTables', key }
     return fourth === undefined && UUID.test(third) ? { page: 'configTable', key, tableId: third.toLowerCase() } : NOT_FOUND
   }
+  if (second === 'unused-code') return third === undefined ? { page: 'unusedCode', key } : NOT_FOUND
   if (second === 'skills') {
     if (third === undefined) return { page: 'skills', key }
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
@@ -721,6 +724,13 @@ export function uploadedFilePath(orgSlug: string, key: string, importId: string,
 /** DBR-2: the project's configuration tables, or one of them. */
 export function configTablesPath(orgSlug: string, key: string, tableId?: string): string {
   return `${projectPath(orgSlug, key)}/config-tables${tableId ? `/${enc(tableId)}` : ''}`
+}
+
+/** DBR-8: code that is probably never used, of one of the project's connections (the first one without it). */
+export function unusedCodePath(orgSlug: string, key: string, show: { repository?: string | null; view?: string | null } = {}): string {
+  const query = new URLSearchParams()
+  for (const name of ['repository', 'view'] as const) if (show[name]) query.set(name, show[name])
+  return `${projectPath(orgSlug, key)}/unused-code${query.size > 0 ? `?${query}` : ''}`
 }
 
 /** DBR-4: what the Uses page is asked. Without a name it shows the form alone. */

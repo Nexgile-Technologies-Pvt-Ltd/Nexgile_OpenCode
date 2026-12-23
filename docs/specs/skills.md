@@ -1427,6 +1427,8 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    open point where a test contradicts the code (DBR-7, version 24);
    of two ways behind a feature flag it writes the live one as a rule, with the flag and its state as a second source, the dead
    one under `## Not live`, and asks when nobody knows the state ([feature-flags.md](feature-flags.md), DBR-5, version 25);
+   what is probably never used it leaves out of the scope, with a count and the list, and names it in the report; a rule from code that
+   nothing uses and no list confirms says so ([unused-code.md](unused-code.md), DBR-8, version 27);
 5. in autonomous mode shows no card and makes each question a comment on its document; where a knowledge file that
    reads like an old spec says the opposite of a feature's rule, it proposes an open point about the rule with the file's words
    ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17); on a product with 500 files or more that

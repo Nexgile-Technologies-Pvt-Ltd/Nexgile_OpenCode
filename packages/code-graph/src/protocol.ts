@@ -91,9 +91,10 @@ export interface AskRequest {
    * `reach`: what a change reaches from all its starts (`ReachArguments` → `ReachOfChange` as JSON, `../host/reach.cjs`).
    * `settings`: the tables that look like settings (`{ hidden }` → `SettingTables` as JSON, `../host/settings.cjs`).
    * `flags`: where the code reads feature flags (`{ names, hidden }` → `FlagReads` as JSON, `../host/flags.cjs`).
+   * `unused`: code that is probably never used (`{ hidden }` → `UnusedCode` as JSON, `../host/unused.cjs`).
    * `comments`: the reasons in the comments of one file (`{ file }` → `GraphComment[]` as JSON).
    */
-  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'settings' | 'flags' | 'comments'
+  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'settings' | 'flags' | 'unused' | 'comments'
   args: Record<string, unknown>
 }
 
@@ -232,6 +233,40 @@ export interface FlagReads {
   /** The functions that are asked for the flags. */
   readers: string[]
   /** Not every file, or not every name, was looked for. */
+  cut: boolean
+}
+
+/** A piece of code of the answer about unused code; `in`: the package or class around it. */
+export interface UnusedThing {
+  name: string
+  what: string
+  /** What a list of calls would have it under; null: in none. */
+  sort: 'route' | 'program' | 'routine' | null
+  file: string
+  line: number
+  in: string | null
+}
+
+/** Code that nothing in the repository uses, as far as its code says (DBR-8). */
+export interface UnusedCode {
+  /**
+   * By folder, at most 2,000. `why`: nothing names it; it is open to other code and none here takes it; only code of this list
+   * uses it (`by`: the first of them); only tests do; nothing reaches its file; it handles a message that nothing sends.
+   * `whole`: everything in its file is on this list.
+   */
+  found: Array<UnusedThing & { lines: number; why: 'nothing_uses' | 'open_unused' | 'only_unused' | 'only_tests' | 'file_alone' | 'never_sent'; by: string | null; whole: boolean }>
+  foundTotal: number
+  /** What no code calls, but whose name stands somewhere: not claimed. At most 100; `at` has nulls for a file that is not named. */
+  named: Array<UnusedThing & { at: { file: string | null; line: number | null } }>
+  namedTotal: number
+  /**
+   * Routes, jobs, programs and routines that are not claimed, which a list of calls can name; at most 3,000. `used`: something in the
+   * code uses it, or its name stands somewhere; `runs`: the handler of a route.
+   */
+  startable: Array<UnusedThing & { used: boolean; runs: { name: string; file: string; line: number } | null }>
+  startableTotal: number
+  files: number
+  /** Not everything was looked at, or the lists have more. */
   cut: boolean
 }
 

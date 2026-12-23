@@ -76,9 +76,9 @@ export const PLATFORM_SERVICES = {
    * agent jobs. DBR-4 adds `codeGraph:uses`: what uses a table or a routine, for people; IMP-1
    * `codeGraph:reach`: what a change reaches, for impact reports; DBR-2 `codeGraph:settingTables`: tables that look like
    * settings; DBR-5 `codeGraph:flagReads`: where the code reads feature flags; IMP-4 `codebaseIndex:apiCalls`: who calls the
-   * routes of an API. Nothing is pushed back.
+   * routes of an API; DBR-8 `codeGraph:unused`: code that is probably never used. Nothing is pushed back.
    */
-  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads'], pushes: [] },
+  'code-index': { channels: ['workspaces:get', 'codebaseIndex:status', 'codebaseIndex:refresh', 'codebaseIndex:search', 'codebaseIndex:apiCalls', 'codeGraph:uses', 'codeGraph:reach', 'codeGraph:settingTables', 'codeGraph:flagReads', 'codeGraph:unused'], pushes: [] },
   /**
    * Run in cloud (HND-02): platform-api reads the runner's one local workspace id (`workspaces:get`), starts a work
    * item's thread acting for the person who asked, stops it (Stop on the run), and reads its project again when an

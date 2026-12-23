@@ -3210,6 +3210,27 @@ function configFlagsFixture(query: (p: ASpecProject) => Record<string, string>):
   }
 }
 
+const USAGE_FILE = { name: 'calls.csv', content: Buffer.from('PROGRAM;RUNS\nA;1').toString('base64') }
+
+/** DBR-8: a repository of A's private Specs project that was looked at, with a program that nothing uses and a list that has not seen it. */
+function unusedCodeFixture(make: (p: { connectionId: string; listId: string; file: string; name: string }) => { params?: Record<string, string>; body?: unknown; query?: Record<string, string> } = () => ({})): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, k, listId] = [await aSpecProject(ctx, { repository: true }), ++n, Bun.randomUUIDv7()]
+      const connectionId = p.connectionId as string
+      const made = { list: `A secret scheduler ${k}`, name: `ASECRETPROGRAM${k}`, file: `cobol/a-secret-program-${k}.cbl` }
+      const found = [{ name: made.name, what: 'program', sort: 'program', in: null, file: made.file, line: 1, lines: 9, why: 'nothing_uses', by: null, whole: true }]
+      await ctx.world.t.db.withOrg(A(ctx), async (tx) => {
+        await tx.named('test.usage_list')`insert into usage_lists (id, org_id, project_id, name, kind, format, first_day, last_day, entries, entry_count, seen_count, imported_at) values (${listId}, ${tx.orgId}, ${p.projectId}, ${made.list}, 'programs', 'table', '2025-01-01', '2026-02-28', ${JSON.stringify([[made.name, null, 0]])}::text::jsonb, 1, 0, now())`
+        await tx.named('test.unused_code')`insert into unused_code_looks (connection_id, org_id, project_id, files, cut, found, found_total, startable, startable_total, named, named_total, said, looked_at) values (${connectionId}, ${tx.orgId}, ${p.projectId}, 1, false, ${JSON.stringify(found)}::text::jsonb, 1, '[]', 0, '[]', 0, ${JSON.stringify({ [listId]: { matched: 1, calls: [0] } })}::text::jsonb, now())`
+      })
+      const { params, ...rest } = make({ connectionId, listId, file: made.file, name: made.name })
+      const input = { params: { orgId: A(ctx), projectId: p.projectId, ...params }, ...rest }
+      return { input, ids: [...p.ids, listId, ...Object.values(made)], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DBR-10: a program without source of A's private Specs project, with a screen, a value that was tried and a note. */
 function lostProgramFixture(make: (t: { programId: string; screenId: string; tryId: string; noteId: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
   return {
@@ -5292,6 +5313,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.configTables.flagReads': configFlagsFixture((p) => ({ repository: p.connectionId as string })),
   'specs.configTables.import': configTableFixture((t) => ({ params: { tableId: t.tableId }, body: { file: CONFIG_FILE, takenOn: '2026-01-02', version: 1 } })),
   'specs.configTables.remove': configTableFixture((t) => ({ params: { tableId: t.tableId } })),
+  'specs.unusedCode.get': unusedCodeFixture((p) => ({ query: { repository: p.connectionId } })),
+  'specs.unusedCode.look': unusedCodeFixture((p) => ({ body: { repository: p.connectionId } })),
+  'specs.unusedCode.keep': unusedCodeFixture((p) => ({ body: { repository: p.connectionId, file: p.file, name: p.name, in: null, kept: true } })),
+  'specs.unusedCode.checkList': unusedCodeFixture(() => ({ body: { file: USAGE_FILE } })),
+  'specs.unusedCode.importList': unusedCodeFixture(() => ({ body: { file: USAGE_FILE, name: 'Scheduler', kind: 'programs', from: '2025-01-01', to: '2025-12-31' } })),
+  'specs.unusedCode.removeList': unusedCodeFixture((p) => ({ params: { listId: p.listId } })),
   'specs.configTables.candidates': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repository: p.connectionId as string } }), { repository: true }),
   'specs.publishTargets.list': { setup: async (ctx) => { const { input, ids } = await publishingFixture().setup!(ctx); return { input, ids } } },
   'specs.publishTargets.create': {

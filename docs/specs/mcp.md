@@ -1184,6 +1184,15 @@ one that has not ended, null without one, so that a chat can offer one for a lar
 project's documents gets it, while a run goes on or no document covers 500 files or more, and while the kill switch
 `specs.recovery_runs` is on.
 
+`unused` (DBR-8, `true`) adds what is known of [code that is probably never used](unused-code.md): the page's `url` and, for each repository
+that the person may read, its `state`. `known` comes with the `commit` and the time of the last look (`lookedAt`), the number of `lists` of what
+production called, and the shortest `period` that the answer rests on, with `short` when it is less than 13 months. `files` are the files
+that a run leaves out (`path`, `lines`, the first 10 `names`), `parts` are unused pieces of code in files that stay in a run, and
+`unconfirmed` is code that nothing uses but that no list says anything about, each with `name`, `path` and `line`; at most 100 of each, with
+`filesTotal`, `linesTotal`, `partsTotal` and `unconfirmedTotal`. `kept` counts what people put back. When the last look is more than a day old,
+the project's agent machine looks again for a person who may edit the project's documents, unless it sleeps: any other `state` says why nothing is
+known. Absent while the kill switch `specs.unused_code` is off.
+
 ### `get_code_index_status`
 
 Read (BRN-1.1). Whether the code of a `project`'s connected repositories (key or id, with `organisation` optional) can
@@ -2350,7 +2359,7 @@ retries; pass `organisation` when asked.
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
-| Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each |
+| Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each; 100 unused files, parts and unconfirmed pieces of code a repository, 10 names a file |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
 | Processes, decision tables, loads, reports and exports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets, steps and objects listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
@@ -2390,6 +2399,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SCP-13):** the `mode` of a `reverse_engineering` state may be `prototype`: a run about code that nobody works with yet.
   `set_workflow_state` refuses such a state with documents of what is live, `get_workflow_state` says where its specs are, and
   `propose_document` refuses a feature document, a system design and a credential in a chat that follows it.
+- **2026-12 (DBR-8):** `get_code_coverage` takes `unused` and then answers `unused`: the files that a run of reverse engineering leaves out since they are
+  probably never used, with the period in which production did not see them, and the code that is not confirmed.
 - **2026-12 (SCP-14):** `propose_goal_links`, a write tool of the Ask the agent chat only: the requirements that serve no goal of the
   project yet, and the goals the agent proposes for them. `tools/list` leaves out `"minItems": 1`, and the descriptions of
   `propose_demands`, `propose_demand_links`, `list_quality_questions` and `suggest_quality_targets` say the same in fewer words.

@@ -92,6 +92,7 @@ const api = (who: Person | null, method: string, path: string, body?: unknown, h
 const org = (orgId = A) => `/api/v1/orgs/${orgId}`
 /** A small table, as DBR-2's routes take it. */
 const EXPORT = { name: 'limits.csv', content: Buffer.from('CODE;MAX\nA;1').toString('base64') }
+const CALLS = { name: 'calls.csv', content: Buffer.from('PROGRAM;RUNS\nA;1').toString('base64') }
 
 let keys = 0
 const nextKey = () => `T${(++keys).toString(36).toUpperCase().padStart(4, '0')}`
@@ -819,6 +820,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.configTables.flagReads': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/reads?repository=${crypto.randomUUID()}`) },
   'specs.configTables.import': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/imports`, { file: EXPORT, takenOn: '2026-01-02', version: 1 }) },
   'specs.configTables.remove': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
+  // DBR-8 code that is probably never used: this project has no repository (the rest: src/specs/unused-code/__tests__/unused-code.integration.ts)
+  'specs.unusedCode.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/unused-code`) },
+  'specs.unusedCode.look': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/unused-code/look`, { repository: crypto.randomUUID() }) },
+  'specs.unusedCode.keep': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/unused-code/kept`, { repository: crypto.randomUUID(), file: 'a.ts', name: 'a', in: null, kept: true }) },
+  'specs.unusedCode.checkList': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/unused-code/lists/check`, { file: CALLS }) },
+  'specs.unusedCode.importList': { action: 'document.edit', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/unused-code/lists`, { file: CALLS, name: 'Scheduler', kind: 'programs', from: '2025-01-01', to: '2025-12-31' }) },
+  'specs.unusedCode.removeList': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/unused-code/lists/${crypto.randomUUID()}`) },
   // DBR-10 programs without source: none of these ids is there (the rest: src/specs/lost-programs/__tests__/lost-programs.integration.ts)
   'specs.lostPrograms.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/lost-programs`) },
   'specs.lostPrograms.create': { action: 'document.edit', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/lost-programs`, { name: `Invoices ${crypto.randomUUID()}`, testAddress: null, isTest: false }) },

@@ -1,4 +1,4 @@
-/** The checks that the requests of platform-api's `code-index` service share (code-index.ts, code-uses.ts, code-reach.ts, code-settings.ts, code-flags.ts). */
+/** The checks that the requests of platform-api's `code-index` service share (code-index.ts, code-uses.ts, code-reach.ts, code-settings.ts, code-flags.ts, code-unused.ts). */
 
 /** An input check's refusal. `code` is one of the first three `CodeIndexErrorCode`s. */
 export class CodeIndexRequestError extends Error {

@@ -750,6 +750,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
       const writes = tools && deps.toolFlag('specs.agent_writes', who)
       const prompt = await recoveryPrompt(env, tx, {
         work,
+        userId: turn.userId,
         base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: new Date(env.now()).toISOString().slice(0, 10) },
         messages,
         repositoryNames: facts.repositoryNames,

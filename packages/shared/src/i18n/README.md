@@ -35,6 +35,7 @@ The Specs product uses these groups:
 | DSI-5 (#1099) | `specs.figma.*` (the files in Figma of a project) |
 | SRC-17 (#920) | `specs.publishing.*` (approved specs as pages in Confluence or files in SharePoint) |
 | DBR-2 (#1009) | `specs.configTables.*` (configuration tables as evidence) |
+| DBR-8 (#1019) | `specs.unusedCode.*` (code that is probably never used, and the lists of production that confirm it) |
 | JSY-5 (#1094) | `specs.pastVersions.*` (the history a document had before Nexgile) |
 | JSY epic (#855) | `specs.trackers.*` (tickets copied from the organisation's Jira, JSY-1) |
 | SCP epic (#862) | `specs.cases.*` (the business case of a feedback theme, SCP-8), `specs.newRepository.*` (a new repository from a template, SCP-9) |

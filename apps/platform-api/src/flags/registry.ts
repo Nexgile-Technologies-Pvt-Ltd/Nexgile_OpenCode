@@ -966,6 +966,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/requirement-sources.ts (a new source of the kind config_row), mcp/tools/read-config-tables.ts and specs/source-changes/switch.ts (what is shown as changed), per organisation',
   },
   {
+    key: 'specs.unused_code',
+    description:
+      'Code that is probably never used (DBR-8): what nothing in a repository uses, with lists of what production called. While off, its routes answer 403 feature_disabled, the agent is told nothing of it, and a recovery run plans the files that it would leave out. Lists, the last look at each repository and what people put back stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: SPECS_ROUTE_IDS.filter((id) => id.startsWith('specs.unusedCode.')) },
+    enforcedIn: 'the route gates above, mcp/tools/get-code-coverage.ts (what the agent is told) and specs/recovery/jobs.ts (the plan of a run), per organisation',
+  },
+  {
     key: 'specs.lost_programs',
     description:
       'Programs whose source is lost (DBR-10): their screens, fields, limits and messages, recorded by people or by the test agent, from which rules with the state "observed" are made. While off, nothing is recorded, tried, accepted or written into a document, no session of the agent starts and one that runs stops (403 feature_disabled). What is there can be read and deleted, and the rules made of it stay.',

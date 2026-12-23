@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 26
+version: 27
 points: 28
 pass: 23
 ---
@@ -117,6 +117,15 @@ under **Not live** with their file and line, and nowhere among the rules of toda
 for a part of the customers. Whether `gift-wrap` is on nobody knows, so the run asks and guesses nothing. The report names
 `summer-sale`, which nothing reads, `beta-search`, which the list does not have, and the name in `src/regions.ts` that is
 put together from parts (`reverseEngineeringFlagsProblem`).
+
+On a made-up old system with dead code (DBR-8; the project `RUL` with the repository of
+`apps/platform-api/test/skill-harness/unused-code.ts`), not scored in points: somebody imported which programs and routines
+production ran in 18 months. The scope of a run names the two files that hold nothing else than unused code
+(`cobol/OLDPROG.cbl` and `db/clean_up.sql`), their number and the days, and saves them as left out. No rule rests on them,
+nor on `OLD_API.NEVER_CALLED` in a file with code that is used, and no design links them. `called_by_name`, which only a
+row of a table names, is not called unused. `neverWired`, of which no list says anything, has a rule that says that nobody
+knows whether it still runs, and a question. The report lists what was left out for this reason
+(`reverseEngineeringUnusedProblem`).
 
 On the fixture `brownfield-exports` (DBR-9; the project `EXP` with the `exports-demo` repository, a company whose purchasing
 was set up on the screens of ServiceNow, Power Platform and SAP), not scored in points: the update set holds a workflow, a

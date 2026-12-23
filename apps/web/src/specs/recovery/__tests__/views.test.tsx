@@ -146,6 +146,18 @@ describe('the rest of the page', () => {
     expect(render(createElement(LeftOut, { repositories: [] }))).toBe('')
   })
 
+  test('files that are probably never used are named, with the page on which a person puts them back (DBR-8)', () => {
+    const left = (files: number, named: string[]) => [repository({ leftOut: [{ reason: 'unused', files, folders: ['cobol/old'], named }] })]
+    const at = (id: string) => `/o/acme-dev/specs/SHO/unused-code?repository=${id}`
+    const html = render(createElement(LeftOut, { repositories: left(3, ['cobol/old/YEAREND.cbl', EVIL]), unusedHref: at }))
+    expect(textOf(html)).toContain(`3 in which everything is probably never used: cobol/old/YEAREND.cbl, ${EVIL} and 1 more See why, and put code back`)
+    expect(html).toContain(`href="${at(repository().id)}"`)
+    expect(html).not.toContain('<img')
+    const off = render(createElement(LeftOut, { repositories: left(1, ['cobol/old/YEAREND.cbl']) }))
+    expect(off).not.toContain('href=')
+    expect(textOf(off)).not.toContain('more')
+  })
+
   test('features that are the same under two names, with what to do now', () => {
     const merge = (keep: boolean, drop: boolean) => ({ keep: { name: 'invoices', title: EVIL, created: keep }, drop: { name: 'bills', title: 'Bills', created: drop }, reason: 'Both write the invoice table.' })
     const text = (keep: boolean, drop: boolean) => textOf(render(createElement(Merges, { merges: [merge(keep, drop)], featuresHref: '/features' })))

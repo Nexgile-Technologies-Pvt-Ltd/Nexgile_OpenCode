@@ -1469,6 +1469,11 @@ The base tables:
   stands for a target of a spec, so that a missed target is a failed result of its criterion. They go with their project or test
   set; people are set to null. Expand only.
   workspace that a message of Slack names, and to the tenant that one of Microsoft Teams names. Expand only.
+- `0344_unused_code.sql` (DBR-8, [../specs/unused-code.md](../specs/unused-code.md)) adds three tables on the tenant convention, for code
+  that is probably never used. `usage_lists`: what production called in a period, as names with their calls. `unused_code_looks`: what
+  the last look at a repository's code graph found, one row for each connection; `said` has, for each list, the calls of each
+  piece of code, so that a page does not read the lists. `unused_code_kept`: what a person put back into the runs. A look and what was
+  put back go with the connection, a list with the project. `recovery_runs.with_unused`: whether a run takes such files. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

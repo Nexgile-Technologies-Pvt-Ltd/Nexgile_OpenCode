@@ -1250,6 +1250,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.transition.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId/cells) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
 | `specs.transition.updateRecord` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/records/:recordId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
 | `specs.transition.updateStep` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.unusedCode.checkList` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/lists/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.importList` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/lists) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.keep` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/kept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.look` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.removeList` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
 | `specs.urgentFixes.close` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.draft` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/draft) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1531,6 +1537,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.testCases.import` | request | 10 MiB | — | 413 `payload_too_large` | DBR-7 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testRuns.importResults` | request | 2 MiB | — | 413 `payload_too_large` | RUL-8 |
+| A request body of `specs.unusedCode.checkList` | request | 14,046,552 bytes | — | 413 `payload_too_large` | DBR-8 |
+| A request body of `specs.unusedCode.importList` | request | 14,046,552 bytes | — | 413 `payload_too_large` | DBR-8 |
 | A request body of `specs.variants.put` | request | 128 KiB | — | 413 `payload_too_large` | SCP-10 |
 | A request body of `specs.wordTemplate.put` | request | 10 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -2114,6 +2122,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rows, columns and size of the file of a configuration table | file | 5,000 rows, 100 columns and 5 MiB | — | 422 `config_table_refused` with the reason and the counts (a larger body is 413) | DBR-2 |
 | Characters of one cell, and of all cells of a configuration table | file | 1,000 and 4,000,000 | — | 422 `config_table_refused` with the reason | DBR-2 |
 | Imports of a configuration table that are kept, and of them the ones that name their changed rows | table | 100 and 10 | — | the oldest are deleted; an import names at most 200 changed rows and counts all | DBR-2 |
+| Lists of what production called | project | 100 | — | 422 `limit_reached` (`details.limit`: `usage_lists_per_project`) | DBR-8 |
+| Size and names of the file of such a list | file | 10 MiB and 50,000 | — | 422 `usage_list_refused` with the reason and the counts (a larger body is 413) | DBR-8 |
+| Pieces of code that a look at a repository keeps: those that nothing uses, and those that a list can name | repository | 2,000 and 3,000 | — | the rest is counted, and the page says that there is more | DBR-8 |
+| Pieces of code that people put back into the runs | repository | 2,000 | — | 422 `limit_reached` (`details.limit`: `unused_code_kept`) | DBR-8 |
 | Files in Figma that a project reads frames of | project | 20 | — | 422 `limit_reached` (`details.limit`: `figma_files_per_project`) | DSI-5 |
 | Frames of one file in Figma that sources name | file in Figma | 200 | — | 422 `limit_reached` (`details.limit`: `figma_frames_per_file`) | DSI-5 |
 | How often a file in Figma is asked for that no webhook tells of | file in Figma | 1 | 1 day | the next is due a day later; **Ask now** does not wait | DSI-5 |

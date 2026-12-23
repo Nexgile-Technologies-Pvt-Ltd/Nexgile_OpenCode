@@ -3,7 +3,8 @@
  *
  * `specs.recovery.plan` lists the areas of a run that is `planning`: every connected repository (or those a person chose)
  * at the head of its default branch, its files sorted as the code coverage sorts them, and what documents describe already
- * (design-docs/coverage.ts), then plan.ts. A repository whose list of files is still being read, and a host that asks for
+ * (design-docs/coverage.ts) and what is probably never used as the last look at the repository found it (DBR-8,
+ * unused-code/service.ts), then plan.ts. A repository whose list of files is still being read, and a host that asks for
  * a later try, make the whole plan wait; one that cannot be read is in the plan with its reason and without areas. Only when
  * none can be read the run fails, and with `paused` when recovery runs were switched off meanwhile. The plan is written only while
  * the run still waits for it.
@@ -24,6 +25,7 @@ import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { failureOf } from '../design-docs/link-check.ts'
 import type { RepositoryTree } from '../design-docs/tree-cache.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
+import { unusedFiles } from '../unused-code/service.ts'
 import { areaFinder, LeftOutFiles, planRepository, type PlanFile } from './plan.ts'
 import { RECOVERY_COMPARE_ATTEMPTS, RECOVERY_COMPARE_JOB, RECOVERY_PLAN_ATTEMPTS, RECOVERY_PLAN_JOB, said } from './service.ts'
 import { insertAreas, readAreas, readRun, writeChangedFiles, writePlanned, writeRun, type AreaRow, type NewArea } from './store.ts'
@@ -32,6 +34,8 @@ export interface RecoveryPlanEnv extends CoverageEnv, OwnersFileEnv {
   audit: AuditSink
   /** The kill switch `specs.recovery_runs` for an organisation. */
   recoveryEnabled: (orgId: string) => boolean
+  /** The kill switch `specs.unused_code`: while it is off, nothing is left out for being unused. */
+  unusedEnabled: (orgId: string) => boolean
 }
 
 /** Between two looks at a list of files that is still being read. */
@@ -85,6 +89,7 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
   )
   if (!read) return
   const { run, project } = read
+  const leavesUnused = !run.withUnused && env.unusedEnabled(orgId)
   const chosen = run.repositoryIds ? project.repositories.filter((r) => run.repositoryIds!.includes(r.id)) : project.repositories.filter((r) => !r.forkOf)
   const repositories: RecoveryRepository[] = []
   const areas: NewArea[] = []
@@ -109,7 +114,8 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
     const out = new LeftOutFiles()
     const targets = new Set(project.links.filter((l) => l.repositoryId === repo.id).map((l) => l.targetPath))
     const files = planFiles(tree, targets, { ...exclusionsOf(project, repo), code: code.code.of }, out)
-    const { areas: own, planned } = planRepository(files, out, { filesPerArea: run.filesPerArea, withCovered: run.withCovered, withTests: run.withTests, repository: repo.fullName, room: RECOVERY_LIMITS.areas - areas.length, ...(owners ? { ownersOf: (path) => owners.of(path) } : {}) })
+    const unused = leavesUnused ? await env.db.withOrg(orgId, (tx) => unusedFiles(tx, run.projectId, repo.id), { name: 'specs.recovery.unused' }) : []
+    const { areas: own, planned } = planRepository(files, out, { filesPerArea: run.filesPerArea, withCovered: run.withCovered, withTests: run.withTests, repository: repo.fullName, room: RECOVERY_LIMITS.areas - areas.length, unused: new Set(unused), ...(owners ? { ownersOf: (path) => owners.of(path) } : {}) })
     for (const a of own) areas.push({ ...a, id: Bun.randomUUIDv7(), position: areas.length + 1, repositoryId: repo.id, repositoryName: repo.fullName, state: 'waiting', reason: null, commitSha: tree.commitSha })
     repositories.push({ id: repo.id, fullName: repo.fullName, commitSha: tree.commitSha, files: files.length, planned, leftOut: out.rows(), truncated: tree.truncated, error: null })
   }

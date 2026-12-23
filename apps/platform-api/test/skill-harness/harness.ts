@@ -224,6 +224,7 @@ import { caseThemeSource, checkCaseDraft, type CaseDraftInput, type CaseDraftNum
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
 import { arrangeFeatures, inTreeOrder } from '../../src/specs/feature-tree.ts'
 import { coverageOf } from '../../src/specs/design-docs/coverage.ts'
+import type { UnusedForAgent } from '../../src/specs/unused-code/agent.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { newUnconnectedNames, unconnectedSentence } from '../../src/specs/design-docs/proposal-links.ts'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
@@ -637,6 +638,8 @@ export interface SkillChatOptions {
   frames?: ReadonlyArray<FrameBeside & { documentId: string }>
   /** DBR-2: the project's configuration tables with their rows, and what the code graph says of the tables of its repository; default none. */
   configTables?: { imported?: readonly SkillConfigTable[]; candidates?: ConfigTableCandidates; /** DBR-5: where the code reads the flags of a list. */ reads?: FeatureFlagReads }
+  /** DBR-8: what `get_code_coverage` with `unused` says of the fixture's repository; default: the answer has nothing of it. */
+  unusedCode?: UnusedForAgent['repositories']
   /** DSI-4: the project's agreed terms (`spec_terms`); default none. */
   terms?: readonly Term[]
   /** DBR-4.2: the code graph of the fixture's repository; without one the turn has no `nxgraph_*` tool. */
@@ -2669,6 +2672,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           ...coverage(),
           ...rulesOfFeatures(),
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/design`,
+          ...(input.unused && options.unusedCode ? { unused: { url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/unused-code`, repositories: options.unusedCode } } : {}),
           // RPL-4: the day each folder was last changed (every file of a fixture has the same day, but those of `options.lastChanged`)
           ...(paths
             ? {

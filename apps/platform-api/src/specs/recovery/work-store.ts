@@ -129,6 +129,8 @@ export interface RecoveryTurn {
   kind: RecoveryJobKind
   runId: string
   runState: RecoveryRunState
+  /** The run takes files that are probably never used too. */
+  withUnused: boolean
   projectId: string
   /** The area it works on (`kind` area); null when the area is gone. */
   area: { id: string; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number } | null
@@ -137,7 +139,7 @@ export interface RecoveryTurn {
 /** The work that this answer is; null: any other answer. */
 export async function recoveryTurnOf(tx: OrgTx, messageId: string): Promise<RecoveryTurn | null> {
   const [row] = await tx.named('specs.recovery.turn')<Omit<RecoveryTurn, 'area'> & { areaId: string | null; name: string; repositoryId: string | null; repositoryName: string; paths: RecoveryPath[]; files: number }>`
-    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files
+    select j.id as "jobId", j.kind, j.run_id as "runId", r.state as "runState", r.with_unused as "withUnused", j.project_id as "projectId", a.id as "areaId", a.name, a.repository_id as "repositoryId", a.repository_name as "repositoryName", a.paths, a.files
     from recovery_jobs j join recovery_runs r on r.org_id = j.org_id and r.id = j.run_id left join recovery_areas a on a.org_id = j.org_id and a.id = j.area_id
     where j.org_id = ${tx.orgId} and j.message_id = ${messageId}`
   if (!row) return null

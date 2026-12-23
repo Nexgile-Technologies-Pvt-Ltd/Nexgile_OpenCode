@@ -2,18 +2,19 @@
  * What uses a piece of code or data, for people (DBR-4): `codeGraph:uses` (workspaceId, `CodeUsesRequest`) →
  * `CodeUsesAnswer`; what a change reaches (IMP-1): `codeGraph:reach` (workspaceId, `CodeReachRequest`) →
  * `CodeReachAnswer`; the tables that look like settings (DBR-2): `codeGraph:settingTables` (workspaceId,
- * `CodeSettingsRequest`) → `CodeSettingsAnswer`; and where feature flags are read (DBR-5): `codeGraph:flagReads`
- * (workspaceId, `CodeFlagsRequest`) → `CodeFlagsAnswer`. Registered by the cloud runner only and called by platform-api's `code-index` service only.
+ * `CodeSettingsRequest`) → `CodeSettingsAnswer`; where feature flags are read (DBR-5): `codeGraph:flagReads`
+ * (workspaceId, `CodeFlagsRequest`) → `CodeFlagsAnswer`; and code that is probably never used (DBR-8): `codeGraph:unused`
+ * (workspaceId, `CodeUnusedRequest`) → `CodeUnusedAnswer`. Registered by the cloud runner only and called by platform-api's `code-index` service only.
  *
  * The request is checked before anything runs, as the code index's are (`codebase-index.ts`): a repository that is not
  * connected is `unknown_repository`, a value out of range `invalid_argument`. That there is no graph is an answer.
  */
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
-import { checkCodeFlagsRequest, checkCodeReachRequest, checkCodeSettingsRequest, checkCodeUsesRequest, CodedError, CodeIndexRequestError, RPC_CHANNELS, type CodeFlagsAnswer, type CodeFlagsRequest, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
+import { checkCodeFlagsRequest, checkCodeReachRequest, checkCodeSettingsRequest, checkCodeUnusedRequest, checkCodeUsesRequest, CodedError, CodeIndexRequestError, RPC_CHANNELS, type CodeFlagsAnswer, type CodeFlagsRequest, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUnusedAnswer, type CodeUnusedRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { CodeUsesQuestion } from '../../services/code-graph'
 
-export const HANDLED_CHANNELS = [RPC_CHANNELS.codeGraph.USES, RPC_CHANNELS.codeGraph.REACH, RPC_CHANNELS.codeGraph.SETTING_TABLES, RPC_CHANNELS.codeGraph.FLAG_READS] as const
+export const HANDLED_CHANNELS = [RPC_CHANNELS.codeGraph.USES, RPC_CHANNELS.codeGraph.REACH, RPC_CHANNELS.codeGraph.SETTING_TABLES, RPC_CHANNELS.codeGraph.FLAG_READS, RPC_CHANNELS.codeGraph.UNUSED] as const
 
 /** What the handler uses of the runner's code graphs. */
 export interface CodeUsesSource {
@@ -23,6 +24,7 @@ export interface CodeUsesSource {
   reach(request: CodeReachRequest, workspaceRootPath: string): Promise<CodeReachAnswer>
   settings(request: CodeSettingsRequest, workspaceRootPath: string): Promise<CodeSettingsAnswer>
   flags(request: CodeFlagsRequest, workspaceRootPath: string): Promise<CodeFlagsAnswer>
+  unused(request: CodeUnusedRequest, workspaceRootPath: string): Promise<CodeUnusedAnswer>
 }
 
 /** The workspace of a call and its request, checked; what a check refuses is the runner's error with that word. */
@@ -53,5 +55,9 @@ export function registerCodeGraphHandlers(server: RpcServer, source: CodeUsesSou
   server.handle(RPC_CHANNELS.codeGraph.FLAG_READS, async (_ctx, workspaceId: unknown, raw: unknown): Promise<CodeFlagsAnswer> => {
     const { request, rootPath } = checked(workspaceId, () => checkCodeFlagsRequest(raw, source?.repositories() ?? []))
     return source!.flags(request, rootPath)
+  })
+  server.handle(RPC_CHANNELS.codeGraph.UNUSED, async (_ctx, workspaceId: unknown, raw: unknown): Promise<CodeUnusedAnswer> => {
+    const { request, rootPath } = checked(workspaceId, () => checkCodeUnusedRequest(raw, source?.repositories() ?? []))
+    return source!.unused(request, rootPath)
   })
 }

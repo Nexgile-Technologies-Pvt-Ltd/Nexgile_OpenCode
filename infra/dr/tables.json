@@ -1310,5 +1310,14 @@
   },
   "spec_apis": {
     "optional": true
+  },
+  "unused_code_kept": {
+    "optional": true
+  },
+  "unused_code_looks": {
+    "optional": true
+  },
+  "usage_lists": {
+    "optional": true
   }
 }

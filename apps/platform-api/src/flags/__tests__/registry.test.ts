@@ -566,6 +566,7 @@ describe('the registry', () => {
       'specs.codeUses.get': 'cloud.code_graph',
       'specs.codeUses.start': 'cloud.code_graph',
       ...Object.fromEntries(['list', 'check', 'create', 'candidates', 'get', 'import', 'remove', 'flags', 'flagReads'].map((id) => [`specs.configTables.${id}`, 'specs.config_tables'])),
+      ...Object.fromEntries(['get', 'look', 'keep', 'checkList', 'importList', 'removeList'].map((id) => [`specs.unusedCode.${id}`, 'specs.unused_code'])),
       // DBR-10: everything that writes or runs; reading and deleting go on
       ...Object.fromEntries(['create', 'update', 'addScreen', 'updateScreen', 'acceptScreen', 'addTry', 'addNote', 'updateNote', 'writeDocument'].map((id) => [`specs.lostPrograms.${id}`, 'specs.lost_programs'])),
       // the agent's session is an agent run too

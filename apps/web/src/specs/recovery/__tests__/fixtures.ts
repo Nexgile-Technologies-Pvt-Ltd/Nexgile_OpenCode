@@ -53,6 +53,7 @@ export const run = (over: Partial<RecoveryRun> = {}): RecoveryRun => ({
   endedAt: null,
   filesPerArea: 100,
   withCovered: false,
+  withUnused: false,
   withTests: false,
   repositories: [repository()],
   estimate: { lowUsd: 7, highUsd: 12.5, basis: 'measured', areas: 3 },

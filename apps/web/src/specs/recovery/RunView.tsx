@@ -9,14 +9,16 @@ import type { RecoveryArea, RecoveryRepository, RecoveryRun, SpecProjectDetail }
 import { formatDate, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ownersOfRun, peopleByOwner } from '../code-owners/model'
 import { RunOwners } from '../code-owners/RunOwners'
 import { useCodeOwners } from '../code-owners/useCodeOwners'
+import { USES_LINK } from '../code-uses/UsesResult'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { askPath, featuresPath } from '../paths'
+import { askPath, featuresPath, unusedCodePath } from '../paths'
 import { projectAllows } from '../permissions'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import { AreaList, areaRowId, type AreaAsk } from './AreaList'
@@ -157,8 +159,11 @@ export function RunFacts({ run, areas, onReview }: { run: RecoveryRun; areas: re
   )
 }
 
-/** For each repository: the files of its areas, and why the others are in none. */
-export function LeftOut({ repositories }: { repositories: readonly RecoveryRepository[] }) {
+/**
+ * For each repository: the files of its areas, and why the others are in none. Those that are probably never used (DBR-8) are
+ * named, with the page on which a person puts them back (`unusedHref`; null while that is turned off).
+ */
+export function LeftOut({ repositories, unusedHref = null }: { repositories: readonly RecoveryRepository[]; unusedHref?: ((repositoryId: string) => string) | null }) {
   const { t } = useTranslation()
   if (repositories.length === 0) return null
   return (
@@ -177,7 +182,15 @@ export function LeftOut({ repositories }: { repositories: readonly RecoveryRepos
                   return (
                     <li key={l.reason} className="wrap-anywhere" data-recovery-left-reason={l.reason}>
                       {t(key, values)}
-                      {l.folders.length > 0 && <>{': '}<span className="break-all font-mono">{l.folders.join(', ')}</span></>}
+                      {l.named && l.named.length > 0 ? (
+                        <>
+                          {': '}<span className="break-all font-mono" data-recovery-left-named={l.named.length}>{l.named.join(', ')}</span>
+                          {l.files > l.named.length && <> {t('specs.recovery.leftOut.more', { count: l.files - l.named.length, files: formatNumber(l.files - l.named.length) })}</>}
+                        </>
+                      ) : (
+                        l.folders.length > 0 && <>{': '}<span className="break-all font-mono">{l.folders.join(', ')}</span></>
+                      )}
+                      {l.reason === 'unused' && unusedHref && <> <ShellLink href={unusedHref(r.id)} className={USES_LINK} data-recovery-unused-link="">{t('specs.recovery.leftOut.unusedOpen')}</ShellLink></>}
                     </li>
                   )
                 })}
@@ -216,6 +229,7 @@ type Open = { dialog: RunStep | 'budget' } | { dialog: 'area'; what: Exclude<Are
 
 export function RunView({ org, project, client, runId, userId, seq, query, onQuery, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; runId: string; userId: string; /** Counts what happened in the project. */ seq: number; query: RecoveryQuery; onQuery(next: Partial<RecoveryQuery>): void; /** The run is in another state: the list of runs is read again. */ onChanged(): void }) {
   const { t } = useTranslation()
+  const unusedOn = useFlag('specs.unused_code', org.orgId)
   const params: RunParams = { orgId: org.orgId, projectId: project.id, runId }
   const { run, areas, problem, read, show } = useRun(client, params)
   const readAgain = useCallback(() => void read(), [read])
@@ -315,7 +329,7 @@ export function RunView({ org, project, client, runId, userId, seq, query, onQue
             }}
           />
         )}
-        {run.state !== 'planning' && <LeftOut repositories={run.repositories} />}
+        {run.state !== 'planning' && <LeftOut repositories={run.repositories} unusedHref={unusedOn ? (repository) => unusedCodePath(org.slug, project.key, { repository }) : null} />}
       </section>
       <Merges merges={run.merges} featuresHref={featuresPath(org.slug, project.key)} />
       <RunOwners state={owners} run={owned} />

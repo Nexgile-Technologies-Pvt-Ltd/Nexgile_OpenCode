@@ -2284,6 +2284,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   known before are shown again at once. Guides: [../specs/config-tables.md](../specs/config-tables.md),
   [../specs/feature-flags.md](../specs/feature-flags.md).
 
+### specs.unused_code
+
+- **When**: the search for code that is probably never used (DBR-8) misbehaves: a run leaves out code that is used, a list that
+  is read loads a machine, or a look loads the projects' agent machines.
+- **What stops**: nobody looks for such code, and no list of calls is shown, imported or removed (every `specs.unusedCode` route
+  answers 403 `feature_disabled`). The agent is told nothing of it.
+- **What people see**: the page **Code that is probably never used** says that it is turned off. A recovery run that is planned from now on takes the
+  files that it would leave out. A run that was planned before keeps its plan.
+- **What stays**: the lists, the last look at each repository and what people put back.
+- **Command and back on**: `kill specs.unused_code`, then `set specs.unused_code --enabled true`. Guide:
+  [../specs/unused-code.md](../specs/unused-code.md).
+
 ### specs.lost_programs
 
 - **When**: programs without source (DBR-10) misbehave: the agent's browser goes where it must not, a session costs too much, or

@@ -328,6 +328,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // RPO-17: code uploaded as an archive.
   uploads: 'specs',
   configTables: 'specs',
+  // DBR-8: code that is probably never used, and the lists that confirm it.
+  unusedCode: 'specs',
   // CIX-9: the code page of a repository's mainframe files, in the project's settings
   codePage: 'specs',
   // Specs product: DSI-4 (a project's terms).

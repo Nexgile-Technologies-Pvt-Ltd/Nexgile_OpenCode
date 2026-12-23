@@ -196,6 +196,9 @@ export const SPECS_MCP_LIMITS = {
   /** `read_code_file_as_rules` (CIX-8): the characters of one page, and the processes, decisions and rules it lists. */
   ruleFilePageChars: 40_000,
   ruleFileEntries: 300,
+  /** `get_code_coverage` (DBR-8): the files and the pieces of code that it lists of each repository, and the names of one file. */
+  unusedCode: 100,
+  unusedCodeNames: 10,
   /** `get_code_coverage` (RPO-7.3): files without a document from which it names the page of a long recovery run. */
   longRunFiles: 500,
   /** `list_spec_documents`: the specs listed. */
@@ -1976,6 +1979,8 @@ const GetCodeCoverageInput = z.strictObject({
     .refine((paths) => new Set(paths).size === paths.length, { message: 'must not repeat a path' })
     .optional()
     .describe('Also say when these folders or files were last changed (at most 15): paths from the root of a repository, such as src/billing, or owner/name//src/billing when several repositories are connected'),
+  /** DBR-8: the code that is probably never used, which the scope of a run leaves out. */
+  unused: z.literal(true).optional().describe('Also list code that is probably never used: leave it out of a run'),
 })
 
 /** BRN-1.1: a project, for `get_code_index_status`. */
@@ -4370,6 +4375,8 @@ const MergeFeedbackThemesOutput = z.strictObject({
 })
 
 /** BRN-2: what the Design page's Code coverage panel shows (`specs.designDocs.coverage`), with the page's address. */
+const UnusedCodePlace = z.strictObject({ name: z.string().max(1000), path: z.string().max(4096), line: z.number().int().min(0) })
+
 const GetCodeCoverageOutput = z.strictObject({
   project: z.strictObject({ id: Id, key: z.string().max(6), name: Name }),
   /** RUL-2: the rules of the project's feature documents, by how far they can be relied on: the numbers the project's home has. Absent while nobody said anything of them. */
@@ -4413,6 +4420,40 @@ const GetCodeCoverageOutput = z.strictObject({
    * when so many files have no document that a run of its own is the better way to write them; not to who may not plan one.
    */
   longRun: z.strictObject({ url: Url, state: z.enum(RECOVERY_RUN_STATES).nullable() }).optional(),
+  /**
+   * DBR-8: with `unused`, of each repository that the person may read: the files that a run leaves out, since nothing in the code
+   * uses what is in them and production has not seen it. Not there while `specs.unused_code` is off.
+   */
+  unused: z
+    .strictObject({
+      /** The page where a person puts code back and imports what production called. */
+      url: Url,
+      repositories: z.array(
+        z.strictObject({
+          repository: z.string().max(512),
+          /** `known`, or why nothing is known: the states of `specs.unusedCode.look`, and `not_looked`. */
+          state: z.enum(['known', 'not_looked', 'asleep', 'starting', 'not_fetched', 'building', 'no_graph', 'unavailable']),
+          commit: z.string().max(64).nullable(),
+          lookedAt: Timestamp.nullable(),
+          /** The lists of production that the project has. */
+          lists: z.number().int().min(0),
+          /** The days in which production did not see it; the shortest when they differ. `short`: less than 13 months. */
+          period: z.strictObject({ from: z.iso.date(), to: z.iso.date(), short: z.boolean() }).nullable(),
+          files: z.array(z.strictObject({ path: z.string().max(4096), lines: z.number().int().min(0), names: z.array(z.string().max(1000)).max(SPECS_MCP_LIMITS.unusedCodeNames) })).max(SPECS_MCP_LIMITS.unusedCode),
+          filesTotal: z.number().int().min(0),
+          linesTotal: z.number().int().min(0),
+          /** Probably never used too, in files that stay in the run. */
+          parts: z.array(UnusedCodePlace).max(SPECS_MCP_LIMITS.unusedCode),
+          partsTotal: z.number().int().min(0),
+          /** Nothing in the code uses it, and no list says anything of it: it stays in the run, with a question. */
+          unconfirmed: z.array(UnusedCodePlace).max(SPECS_MCP_LIMITS.unusedCode),
+          unconfirmedTotal: z.number().int().min(0),
+          /** Pieces of code that people put back. */
+          kept: z.number().int().min(0),
+        }),
+      ),
+    })
+    .optional(),
 })
 
 /**

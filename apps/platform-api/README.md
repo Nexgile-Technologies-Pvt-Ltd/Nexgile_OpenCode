@@ -5918,6 +5918,32 @@ a database can be the source of a requirement. Nexgile never opens a database. F
   `candidates.integration.ts`, `config-tables-agent.integration.ts`, `config-flags.integration.ts`, `flag-reads.integration.ts`, `test/skill-harness` (a rule from
   code and row; a shop with five flags), and in the browser `apps/web/e2e/specs/specs-config-tables.e2e.ts` and `specs-feature-flags.e2e.ts`.
 
+## Code that is probably never used
+
+DBR-8 (#1019): `src/specs/unused-code`, migration `0344_unused_code.sql`. What nothing in the code of a repository uses, put together with
+what production called, so that a run of reverse engineering leaves dead code out by name. Nothing in a repository is changed. For
+people: [docs/specs/unused-code.md](../../docs/specs/unused-code.md).
+
+- **The look** (`ask.ts`): the runner's `codeGraph:unused` through the project's agent machine, checked like the other answers of the code
+  graph. It is kept, one row for each connection, so pages, plans and agents need no machine.
+- **The lists** (`list-file.ts`, pure): a table (CSV or `.xlsx`) with a name and a number of calls or the day of the last one, LCOV, or the XML of
+  Cobertura or JaCoCo. A cell that is no number is refused with its row and never taken for none. Names with personal data or a secret are
+  dropped and counted. The file is not kept.
+- **What a list says** (`said.ts`, `names.ts`, pure): the calls of each piece of code, 0, or nothing. It errs to "used": any call of a name that can be
+  meant counts, and a missing name is "not seen" only for the same kind of thing and only when a name of the list is in this repository. It is
+  computed when a list is imported and when the code is looked at (`unused_code_looks.said`), never when a page is read.
+- **The classes** (`classify.ts`, pure): `used`, `not_seen`, `candidate` and `probably_unused`; periods that follow each other are joined, and
+  one of less than 13 months is `short`. `filesLeftOut`: files in which everything is probably unused and nothing was put back.
+- **In a run**: `recovery/plan.ts` counts and names the files (`unused` of `RECOVERY_LEFT_OUT_REASONS`), unless the run was planned `withUnused`; the turn of
+  an area is told by what is known at that moment. In a chat `get_code_coverage` with `unused` (`agent.ts`) says it to the agent, and looks anew when the
+  last look is more than a day old.
+- **Routes** (`routes.ts`, `service.ts`): `specs.unusedCode.{get,look,keep,checkList,importList,removeList}`. Reading is for everyone with a role on the project
+  who may read the repository; the rest for who edits its documents. 422 `usage_list_refused` with `details.reason`.
+- **Kill switch** `specs.unused_code` (default on). Audit: `specs.usage_list.{imported,removed}` and `specs.unused_code.marked`, with counts only. No name of a
+  program, a file or a list is in a log line, an audit row or a label.
+- **Tests**: `__tests__/{list-file,classify,agent}.test.ts`, `unused-code.integration.ts`, `../recovery/__tests__/{plan,prompt}.test.ts`, `test/skill-harness` (an old
+  system with dead code), and in the browser `apps/web/e2e/specs/specs-unused-code.e2e.ts`.
+
 ## Search
 
 `src/specs/search/` is the search in Specs (SPC-14): one search over a project's or an organisation's spec documents,

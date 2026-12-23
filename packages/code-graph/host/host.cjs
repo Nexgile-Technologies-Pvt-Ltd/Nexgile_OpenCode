@@ -23,7 +23,7 @@
  *
  * **serve** keeps the graphs it was asked about open (read-only, at most `MAX_OPEN`), and answers with the engine's own
  * tools, to which it adds the links that are no calls (`dataLinks`), or with data: the graph's files, what people read on
- * a page (`uses.cjs`, `reach.cjs`, `flags.cjs`), the comments of a file that say why (`rationale`, a table no tool of the engine
+ * a page (`uses.cjs`, `reach.cjs`, `flags.cjs`, `unused.cjs`), the comments of a file that say why (`rationale`, a table no tool of the engine
  * shows). The reader's folder (`view`) may be another checkout of the same repository than the one indexed: source is
  * read from there, and the engine marks each file that differs from the one it indexed. It ends when stdin closes.
  */
@@ -37,6 +37,7 @@ const { Worker, isMainThread, workerData } = require('node:worker_threads')
 const { flagsOf } = require('./flags.cjs')
 const { reachOf } = require('./reach.cjs')
 const { settingsOf } = require('./settings.cjs')
+const { unusedOf } = require('./unused.cjs')
 const { usesOf } = require('./uses.cjs')
 
 const ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph'
@@ -470,6 +471,7 @@ function serve() {
   const followed = [...impactLinks, ...DATA_LINKS]
   const { computeRisk } = require(path.join(root, 'dist', 'graph', 'risk.js'))
   const { lookupCommunities } = require(path.join(root, 'dist', 'graph', 'change-impact.js'))
+  const deadCode = require(path.join(root, 'dist', 'graph', 'dead-code.js'))
   /** `<database>\0<view>` → its open graph, oldest use first */
   const open = new Map()
   let queue = Promise.resolve()
@@ -521,6 +523,10 @@ function serve() {
       }
       if (tool === 'flags') {
         send({ type: 'answer', id, ok: true, text: JSON.stringify(flagsOf(entry, view, args ?? {})) })
+        return
+      }
+      if (tool === 'unused') {
+        send({ type: 'answer', id, ok: true, text: JSON.stringify(unusedOf(entry, view, args ?? {}, deadCode)) })
         return
       }
       if (tool === 'settings') {

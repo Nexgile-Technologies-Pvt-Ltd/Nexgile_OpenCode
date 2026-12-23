@@ -21,6 +21,9 @@
  * RPO-7.3: `longRun`, the page of the project's long recovery runs: while one goes on, so that a chat does not write what
  * the run writes, and when many files have no document, so that the skill can offer one. Only to who may plan a run.
  *
+ * DBR-8: with `unused`, the code that is probably never used and that a run leaves out (specs/unused-code/agent.ts); not there
+ * while the kill switch `specs.unused_code` is off.
+ *
  * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
  * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
  */
@@ -29,6 +32,7 @@ import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-cli
 import { submodulesText } from '@nexgile/shared/codebase-index/submodule-text'
 import { ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
+import { connectedCode, type ConnectedCode } from '../../specs/code-uses/machine.ts'
 import { projectCoverage, projectLastChanges, type LastChange } from '../../specs/design-docs/coverage.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
@@ -39,8 +43,10 @@ import { RECOVERY_FLAG } from '../../specs/recovery/service.ts'
 import { readActiveRun } from '../../specs/recovery/store.ts'
 import { HOST_NAMES } from '../../specs/repo-sync/host-error-types.ts'
 import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
+import { unusedForAgent, unusedText, type UnusedForAgent } from '../../specs/unused-code/agent.ts'
+import { UNUSED_CODE_FLAG } from '../../specs/unused-code/service.ts'
 import { codeSpan } from './code-span.ts'
-import { defineSpecsTool } from './define.ts'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { indexedFiles, indexedPartText } from './indexed-part-text.ts'
 import { asTextText, leftOutText } from './left-out-text.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
@@ -160,7 +166,24 @@ export const longRunText = (longRun: LongRunOut, uncovered: number): string =>
     ? `This is much for a chat: ${files(uncovered)} that no document covers. A long recovery run plans them all in areas, with what they may cost, and works through them without anyone saying "continue". The person plans it on this page: ${longRun.url}`
     : `A long recovery run of this project has not ended (${longRun.state}): it writes the documents of the areas in its plan. Its page: ${longRun.url}`
 
+/** With `unused`, the agent's machine may look through the code: the runner's calls end this long after the call began, below the endpoint's 30 s. */
+const UNUSED_UNTIL_MS = 25_000
+const TIMEOUT_MS = 28_000
+
+/** DBR-8: of the repositories that were counted for the caller, since these are the ones they may read. */
+async function unusedOf(deps: McpToolDeps, ctx: McpToolContext, { org, hit }: { org: Parameters<typeof inOrg>[2] & { slug: string }; hit: { id: string; key: string } }, coverage: CodeCoverage, until: number): Promise<UnusedForAgent> {
+  const { userId } = ctx.principal
+  const { repositories, mayLook } = await inOrg(deps, ctx, org, 'get_code_coverage', async (tx) => {
+    const repositories: Array<ConnectedCode & { connectionId: string }> = []
+    for (const { repositoryId } of coverage.repositories) for (const repo of await connectedCode(tx, hit.id, repositoryId)) if (!repo.removed) repositories.push({ ...repo, connectionId: repositoryId })
+    const project = await findLiveProject(tx, hit.id)
+    return { repositories, mayLook: project !== null && (await allowedSpecsActions(tx, { userId }, project)).allowed.includes('document.edit') }
+  })
+  return unusedForAgent(deps.app, { orgId: org.id, projectId: hit.id, userId }, repositories, { url: `${projectUrl(deps, org.slug, hit.key)}/unused-code`, mayLook, until })
+}
+
 export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (deps, input, ctx) => {
+  const began = performance.now()
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const found = await findOne(deps, ctx, orgs, 'get_code_coverage', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
@@ -186,8 +209,9 @@ export const getCodeCoverageTool = defineSpecsTool('get_code_coverage', async (d
         return run || uncovered >= SPECS_MCP_LIMITS.longRunFiles ? { url: `${projectUrl(deps, found.org.slug, found.hit.key)}/recovery`, state: run?.state ?? null } : null
       })
     : null
-  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(rules ? { rules } : {}), ...(lastChanges ? { lastChanges } : {}), ...(newCode ? { newCode } : {}), ...(longRun ? { longRun } : {}) }
+  const unused = input.unused && deps.app.flags.isEnabled(UNUSED_CODE_FLAG, { orgId: found.org.id, userId: ctx.principal.userId }) ? await unusedOf(deps, ctx, found, coverage, began + UNUSED_UNTIL_MS) : null
+  const result = { project: { id: found.hit.id, key: found.hit.key, name: found.hit.name }, ...coverage, url, ...(rules ? { rules } : {}), ...(lastChanges ? { lastChanges } : {}), ...(newCode ? { newCode } : {}), ...(longRun ? { longRun } : {}), ...(unused ? { unused } : {}) }
   const notRead = scope && scope.notRead.length > 0 ? `\n${notReadLine(scope.notRead)}` : ''
-  const more = [...(rules ? [rulesText(rules)] : []), ...(lastChanges ? [lastChangesText(lastChanges)] : []), ...(newCode ? [newCodeText(newCode)] : []), ...(longRun ? [longRunText(longRun, uncovered)] : [])]
+  const more = [...(rules ? [rulesText(rules)] : []), ...(lastChanges ? [lastChangesText(lastChanges)] : []), ...(newCode ? [newCodeText(newCode)] : []), ...(longRun ? [longRunText(longRun, uncovered)] : []), ...(unused ? [unusedText(unused)] : [])]
   return { result, text: [coverageText(found.hit.key, coverage, url), ...more].join('\n') + notRead }
-})
+}, { timeoutMs: TIMEOUT_MS })

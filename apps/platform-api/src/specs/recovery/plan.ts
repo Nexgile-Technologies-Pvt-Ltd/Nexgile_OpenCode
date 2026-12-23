@@ -3,7 +3,8 @@
  * 90,000 files is one pass over each list and is tested without a database.
  *
  * Every file that counts as code (`specs/design-docs/coverage.ts`) goes to exactly one place: an area, or a reason why
- * it is in none: it is a test or a document describes it already (unless the run was asked to take those too), or the plan is full.
+ * it is in none: it is a test, a document describes it already or it is probably never used (DBR-8; unless the run was asked
+ * to take those too), or the plan is full.
  * What does not count as code keeps the reason the coverage gives.
  *
  * An area is a folder with everything below it, as long as it has at most `filesPerArea` files. A folder with more is
@@ -208,8 +209,10 @@ export function areasOf(files: readonly string[], size: number, repository: stri
 /** Counts the files that are in no area by reason, with the folders that have the most of them. */
 export class LeftOutFiles {
   private readonly reasons = new Map<RecoveryLeftOutReason, Map<string, number>>()
+  private readonly unused: string[] = []
 
   add(reason: RecoveryLeftOutReason, path: string): void {
+    if (reason === 'unused') this.unused.push(path)
     let folders = this.reasons.get(reason)
     if (!folders) this.reasons.set(reason, (folders = new Map()))
     const folder = parentOf(path) || '/'
@@ -218,16 +221,19 @@ export class LeftOutFiles {
 
   /** One row for each reason, the most files first. */
   rows(): RecoveryLeftOut[] {
+    const short = (path: string) => Buffer.byteLength(JSON.stringify(path)) <= RECOVERY_LIMITS.leftOutFolderBytes
     const most = (a: [string, number], b: [string, number]) => b[1] - a[1] || byName(a[0], b[0])
     return [...this.reasons]
       .map(([reason, folders]) => ({
         reason,
         files: [...folders.values()].reduce((n, files) => n + files, 0),
         folders: [...folders]
-          .filter(([path]) => Buffer.byteLength(JSON.stringify(path)) <= RECOVERY_LIMITS.leftOutFolderBytes)
+          .filter(([path]) => short(path))
           .sort(most)
           .slice(0, RECOVERY_LIMITS.leftOutFolders)
           .map(([path]) => path),
+        // a person decides about these one by one, so they are named
+        ...(reason === 'unused' ? { named: this.unused.filter(short).sort(byName).slice(0, RECOVERY_LIMITS.leftOutNamed) } : {}),
       }))
       .sort((a, b) => b.files - a.files || byName(a.reason, b.reason))
   }
@@ -247,13 +253,15 @@ export interface RepositoryPlan {
 
 /**
  * The plan of one repository's code files; those in no area are added to `out`. `room`: how many areas the run still
- * takes; the files of any more are left out as `plan_full`, the last ones by path.
+ * takes; the files of any more are left out as `plan_full`, the last ones by path. `unused`: the files that are left out
+ * because everything in them is probably never used.
  */
-export function planRepository(files: readonly PlanFile[], out: LeftOutFiles, opts: { filesPerArea: number; withCovered: boolean; withTests: boolean; repository: string; room: number; ownersOf?: OwnersOf }): RepositoryPlan {
+export function planRepository(files: readonly PlanFile[], out: LeftOutFiles, opts: { filesPerArea: number; withCovered: boolean; withTests: boolean; repository: string; room: number; ownersOf?: OwnersOf; unused?: ReadonlySet<string> }): RepositoryPlan {
   const taken: string[] = []
   for (const f of files) {
     if (!opts.withTests && isTestFile(f.path)) out.add('tests', f.path)
     else if (f.covered && !opts.withCovered) out.add('covered', f.path)
+    else if (opts.unused?.has(f.path)) out.add('unused', f.path)
     else taken.push(f.path)
   }
   const all = areasOf(taken, opts.filesPerArea, opts.repository, opts.ownersOf)

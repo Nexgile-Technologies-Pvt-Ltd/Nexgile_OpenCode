@@ -159,6 +159,7 @@ import {
   PROGRAM_SESSION_STATUSES,
   PUBLISH_TARGET_KINDS,
   RESTRICTED_WAYS,
+  USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -4423,6 +4424,25 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, table_id: Uuid, sources: Count }),
     description: 'DBR-2: a configuration table was taken off a project, with its rows. The `sources` that name a cell of it keep the value they rest on.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 3 },
+  },
+  // DBR-8: code that is probably never used (ids and counts; never the name of a list, a program or a file).
+  'specs.usage_list.imported': {
+    targetType: 'usage_list',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid, kind: z.enum(USAGE_LIST_KINDS), names: Count, called: Count, dropped: Count, days: Count }),
+    description: 'DBR-8: a list of what production called was imported: its `names`, how many of them were `called`, and how many `days` it counts. `dropped`: names that were not taken over, since they look like personal data or a secret.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'programs', names: 812, called: 640, dropped: 0, days: 396 },
+  },
+  'specs.usage_list.removed': {
+    targetType: 'usage_list',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid }),
+    description: 'DBR-8: such a list was removed. What only it said of the code is no longer known.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.unused_code.marked': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, connection_id: Uuid, kept: z.boolean() }),
+    description: 'DBR-8: a person put a piece of code that is probably never used back into the runs that write documents from code (`kept`), or took that back.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91', kept: true },
   },
   // DBR-10: programs whose source is lost (ids, counts and codes; never a name, an address, a value or a message).
   'specs.lost_program.created': {

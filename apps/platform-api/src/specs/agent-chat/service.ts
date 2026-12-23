@@ -217,6 +217,7 @@ export interface AgentChatEnv {
       | 'specs.rule_certainty'
       | 'specs.open_repository'
       | 'specs.search_all_code'
+      | 'specs.unused_code'
       | 'specs.code_releases'
       | 'specs.restricted_sources',
     ctx: { orgId: string; userId?: string },

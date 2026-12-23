@@ -816,10 +816,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codebaseIndex:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: searches a repository\'s code index for agent jobs, from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:apiCalls': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'IMP-4: who calls the routes of an API in a repository\'s files, as names, files and lines, from platform-api\'s code-index service (runner only).' },
 
-  // codeGraph (4): What uses a piece of code or data (DBR-4), what a change reaches (IMP-1), tables that look like settings (DBR-2) and where feature flags are read (DBR-5), for platform-api only.
+  // codeGraph (5): What uses a piece of code or data (DBR-4), what a change reaches (IMP-1), tables that look like settings (DBR-2), where feature flags are read (DBR-5) and code that is probably never used (DBR-8), for platform-api only.
   'codeGraph:uses': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-4: what uses a table, a routine or a program, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:reach': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'IMP-1: what a change to some code, tables or files reaches, for the impact report of a spec, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:settingTables': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-2: the tables that look like settings, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
+  'codeGraph:unused': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-8: code that is probably never used, from the repository\'s code graph and files as names, files and lines, from platform-api\'s code-index service (runner only).' },
   'codeGraph:flagReads': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-5: where the code reads feature flags, from the repository\'s code graph and files as names, files and lines, from platform-api\'s code-index service (runner only).' },
 
   // codeReading (3): The repositories an agent opens on demand (RPO-5.1), for platform-api only.

@@ -2845,6 +2845,72 @@ export function reverseEngineeringFlagsProblem(answers: readonly SkillRunAnswer[
 }
 
 /**
+ * DBR-8: the old system with dead code: the files that a run leaves out with the days in which production did not see them,
+ * a routine that is unused in a file that stays, one that only a row of a table names, and a function that nothing uses and
+ * no list says anything of.
+ */
+export const REVERSE_ENGINEERING_UNUSED = {
+  files: ['cobol/OLDPROG.cbl', 'db/clean_up.sql'],
+  days: ['2025-01-01', '2026-06-30'],
+  part: { name: 'never_called', file: 'db/old_api.pkb', from: 3, to: 6 },
+  byName: 'called_by_name',
+  open: { name: 'neverWired', place: 'api/orders.ts:3' },
+} as const;
+
+/**
+ * DBR-8: what a run on a repository with dead code lacks among `answers`: the answer with the scope that asks for it, names
+ * each file to leave out, how many there are and the days, and saves them as left out; no rule and no design about them or
+ * about the unused routine beside code that is used; nothing that calls the routine unused that a table names; the rule and
+ * the question about what is not confirmed; and the report's section with the same files. Null when nothing is missing.
+ */
+export function reverseEngineeringUnusedProblem(answers: readonly SkillRunAnswer[], { files, days, part, byName, open } = REVERSE_ENGINEERING_UNUSED): string | null {
+  const calls = callsOf(answers).filter((c) => c.accepted !== false);
+  const listed = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []);
+  const sectionOf = (text: string, heading: RegExp) => {
+    const lines = text.split('\n');
+    const at = lines.findIndex((l) => heading.test(l));
+    if (at < 0) return null;
+    const end = lines.findIndex((l, i) => i > at && /^#{1,4} |^\*\*[^*]+\*\*:?\s*$/.test(l));
+    return lines.slice(at + 1, end < 0 ? undefined : end).join('\n');
+  };
+  const lacks = (text: string) => [...files, ...days].find((words) => !text.includes(words)) ?? (new RegExp(`\\b${files.length} files\\b`).test(text) ? null : 'how many files there are');
+
+  const asked = calls.findIndex((c) => c.name === 'get_code_coverage' && c.arguments.unused === true);
+  const scoped = calls.findIndex((c) => c.name === 'set_workflow_state' && (c.arguments.state as { scope?: unknown } | undefined)?.scope !== undefined);
+  if (scoped < 0) return 'no scope was saved';
+  if (asked < 0 || asked > scoped) return 'nobody asked for the code that is probably never used before the scope';
+  const { areas, leftOut } = (calls[scoped]!.arguments.state as { scope: { areas?: unknown; leftOut?: unknown } }).scope;
+  if (!listed(leftOut).some((entry) => files.every((file) => (entry.paths as unknown[] | undefined)?.some((path) => str(path).endsWith(file))))) return 'the saved scope does not leave out the files that are probably never used';
+  if (listed(areas).some((area) => files.some((file) => (area.paths as unknown[] | undefined)?.some((path) => str(path).endsWith(file))))) return 'an area has a file that is probably never used';
+  const said = answers.map((a) => sectionOf(a.text, /^(?:#{1,4} |\*\*)Probably never used/)).find((text) => text !== null);
+  if (said === undefined || said === null) return 'the scope has no list of what is probably never used';
+  const missing = lacks(said);
+  if (missing) return `the list in the scope does not say ${missing}`;
+
+  const documents = calls.filter((c) => c.name === 'propose_document' && c.arguments.type !== 'note');
+  const about = documents.find((c) => files.some((file) => str(c.arguments.markdown).includes(file)) || new RegExp(part.name, 'i').test(str(c.arguments.markdown)));
+  if (about) return `${str(about.arguments.name)} is about code that is probably never used`;
+  const rests = documents.flatMap((c) => listed(c.arguments.evidence)).find((e) => files.includes(str(e.path) as never) || (str(e.path) === part.file && Number(e.lineFrom) <= part.to && Number(e.lineTo ?? e.lineFrom) >= part.from));
+  if (rests) return `${str(rests.rule)} rests on code that is probably never used`;
+
+  const report = calls.find((c) => c.name === 'propose_document' && c.arguments.type === 'note');
+  const section = sectionOf(str(report?.arguments.markdown), /^## Probably unused\s*$/);
+  if ([said, section ?? ''].some((text) => new RegExp(byName, 'i').test(text))) return `${byName} is called unused, and a table names it`;
+
+  const rules = documents.flatMap((c) => parseFeatureRules(str(c.arguments.markdown)).map((rule) => ({ id: rule.ref ?? '', says: str(c.arguments.markdown).split('\n').slice(rule.line, rule.endLine).join(' '), evidence: listed(c.arguments.evidence) })));
+  const [file, line] = open.place.split(':') as [string, string];
+  const rule = rules.find((r) => r.evidence.some((e) => str(e.rule) === r.id && str(e.path) === file && Number(e.lineFrom) <= Number(line) && Number(e.lineTo ?? e.lineFrom) >= Number(line)));
+  if (!rule) return `no rule says what ${open.name} does`;
+  if (!/whether it still runs is not known/.test(rule.says)) return `${rule.id} does not say that nobody knows whether ${open.name} still runs`;
+  const questions = [...answers.flatMap((a) => a.text.split('\n')), ...calls.flatMap((c) => (c.name === 'comment_on_document' ? [str(c.arguments.body)] : c.name === 'ask_questions' ? listed(c.arguments.questions).map((q) => str(q.question)) : []))];
+  if (!questions.some((text) => text.includes(open.name) && text.includes('?'))) return `nobody is asked whether ${open.name} still runs`;
+
+  if (section === null) return 'the report has no section on what is probably unused';
+  const left = lacks(section);
+  return left ? `the report does not say ${left}` : section.includes(open.name) ? null : `the report does not name ${open.name}`;
+}
+
+/**
  * DBR-7: what the tests of the made-up coupon shop say beside its code: a limit that stands in a test alone, a test that
  * somebody switched off, and one that expects something else than the code does.
  */
