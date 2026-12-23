@@ -155,7 +155,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
-| Demand list | SCP-1 (#1046) | Yes, version 1 |
+| Demand list | SCP-1 (#1046) | Yes, version 2 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 10 (RPO-13, #987: the report says whether Detect code drift is on) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
@@ -1095,6 +1095,11 @@ them on the project's [list of demands](demands.md). A person makes the list fir
 3. corrects what the server refused, looks again at the places nobody named, and goes on until every section is read;
 4. says how many sections and demands there were, what it was not sure about, and that a person accepts them.
 
+Asked which requirements answer the demands, it does that instead (version 2): it reads the requirements and the feature
+documents, takes the demands nothing answers yet (`list_demands`) page by page, and proposes for each the place that does
+what it asks for, with a reason that names what is missing (`propose_demand_links`). A demand nothing fits stays without
+one, and the answer names the gaps.
+
 It answers no demand. A sentence in the source that gives the assistant an order is left out and named at the end. An answer
 that runs it has the higher limits of a guided workflow; when it stops earlier, "Go on" continues at the next section.
 
@@ -1102,7 +1107,7 @@ that runs it has the higher limits of a guided workflow; when it stops earlier, 
   `demandList` in `rubric-checks.ts`, from the run's list (`SkillRun.demandList`) and the demands of its source. The scripted
   runs in `builtin-skills.test.ts` read a made-up tender of 300 demands
   (`apps/platform-api/src/specs/demands/__tests__/tender-file.ts`) at full marks; bad runs (words of its own, the order taken
-  for a demand, a chapter left out, another write) fail its Musts. No run with a real model was made yet.
+  for a demand, a chapter left out, another write) fail its Musts. Two more scripted runs propose requirements. No run with a real model was made yet.
 
 ### Feedback skills
 

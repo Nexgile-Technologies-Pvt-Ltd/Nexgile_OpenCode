@@ -881,6 +881,10 @@ The base tables:
 - `0205_gitlab_pushes.sql` (RPO-2.2, [git-hosts.md](git-hosts.md#pushes)) adds to `repositories` the head of a GitLab
   repository's default branch as last heard of (`head_branch`, `head_commit`, `head_source`, `head_checked_at`) and when a
   webhook last reported a push (`push_reported_at`). All nullable, and null for GitHub's repositories. Expand only.
+- `0206_demand_requirements.sql` (SCP-1) adds `demand_requirements` on the tenant convention: the place of a document that
+  answers a demand, proposed by the agent or accepted by a person. A link follows its words through the document's text, and
+  `anchor_gone_at` says that they are not there now; it goes with the demand, the document or the project.
+  `demand_answers.reopened_from` keeps the state a demand had before its requirement went. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
