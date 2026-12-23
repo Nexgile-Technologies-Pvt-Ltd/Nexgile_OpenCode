@@ -892,6 +892,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/requirement-sources.ts (a new source of the kind config_row), mcp/tools/read-config-tables.ts and specs/source-changes/switch.ts (what is shown as changed), per organisation',
   },
   {
+    key: 'specs.lost_programs',
+    description:
+      'Programs whose source is lost (DBR-10): their screens, fields, limits and messages, recorded by people or by the test agent, from which rules with the state "observed" are made. While off, nothing is recorded, tried, accepted or written into a document, no session of the agent starts and one that runs stops (403 feature_disabled). What is there can be read and deleted, and the rules made of it stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['create', 'update', 'addScreen', 'updateScreen', 'acceptScreen', 'addTry', 'addNote', 'updateNote', 'startSession', 'writeDocument'].map((id) => `specs.lostPrograms.${id}`) },
+    enforcedIn: "the route gates above, specs/lost-programs/session.ts (before a session starts, and every 10 seconds while it runs), mcp/tools/index.ts (the tools of a session) and specs/attachments.ts (a screen's pictures), per organisation and person",
+  },
+  {
     key: 'specs.publishing',
     description:
       'Approved specs published as pages in Confluence or files in SharePoint (SRC-17): while off, nothing is written there, no place to publish to is added or checked, no project chooses one and no spec is published by hand (403 feature_disabled). The pages that are there stay as they are, a place can still be removed and a project can still turn publishing off. What is approved meanwhile is published when it is on again.',
@@ -1920,13 +1931,13 @@ export const FLAGS = [
   {
     key: 'specs.tests_agent',
     description:
-      "Run with agent on a test run (TST-4): while off, starting an agent run answers 403 feature_disabled (the web app hides the button), an agent run that runs stops before its next execution and its current turn within 10 seconds (the run ends stopped / feature_disabled, the rest stays Untested), and record_test_result refuses with forbidden. Results the agent recorded and their evidence stay; Tests (specs.tests) keeps working.",
+      "Run with agent on a test run (TST-4): while off, starting an agent run answers 403 feature_disabled (the web app hides the button), an agent run that runs stops before its next execution and its current turn within 10 seconds (the run ends stopped / feature_disabled, the rest stays Untested), and record_test_result refuses with forbidden. A session that goes through a program whose source is lost (DBR-10) is an agent run of the same kind: it cannot start, and one that runs ends stopped / feature_disabled. Results the agent recorded and their evidence stay; Tests (specs.tests) keeps working.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-19',
-    gates: { routes: ['specs.testRuns.agentRun'] },
-    enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn) and the web app (Run with agent)',
+    gates: { routes: ['specs.testRuns.agentRun', 'specs.lostPrograms.startSession'] },
+    enforcedIn: 'testing/agent-run.ts (before each execution and every 10 seconds of a turn), mcp/test-turn.ts (record_test_result and file_bug of a test agent turn), specs/lost-programs/session.ts and mcp/program-turn.ts (a session of a program without source) and the web app (Run with agent)',
   },
   {
     key: 'specs.security_findings',

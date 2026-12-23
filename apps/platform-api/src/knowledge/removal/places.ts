@@ -309,6 +309,17 @@ export const SCANS: readonly Scan[] = [
       from product_merges m where m.org_id = ${tx.orgId} and m.id > ${after}::uuid order by m.id limit ${limit}`,
   },
   {
+    kind: 'lost_program',
+    tables: ['lost_programs', 'lost_program_screens', 'lost_program_tries', 'lost_program_notes'],
+    rows: 20,
+    read: (tx, after, limit) => tx.named('knowledge.places.lost_programs')<ScanRow>`
+      select g.id::text as id, g.id::text as object, g.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(g.name, g.about,
+        (select jsonb_agg(jsonb_build_array(s.name, s.place, s.entry, s.accepted, s.missing, s.turned_down)) from lost_program_screens s where s.org_id = g.org_id and s.program_id = g.id),
+        (select jsonb_agg(jsonb_build_array(t.value, t.answer)) from lost_program_tries t join lost_program_screens s on s.org_id = t.org_id and s.id = t.screen_id where s.org_id = g.org_id and s.program_id = g.id),
+        (select jsonb_agg(jsonb_build_array(n.text, n.answer)) from lost_program_notes n where n.org_id = g.org_id and n.program_id = g.id)) as text
+      from lost_programs g where g.org_id = ${tx.orgId} and g.id > ${after}::uuid order by g.id limit ${limit}`,
+  },
+  {
     kind: 'release',
     tables: ['spec_releases', 'spec_release_records', 'spec_release_documents'],
     rows: 10,

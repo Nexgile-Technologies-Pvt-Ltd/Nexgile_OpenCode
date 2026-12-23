@@ -299,7 +299,7 @@ describe('RUL-2: how far a rule can be relied on', () => {
   const one = (c: FeatureRuleCertainty, isMarked = true) => render(createElement(RuleCertaintyState, { certainty: c, marked: isMarked, date: (iso) => iso.slice(0, 10) }))
 
   test('each state has its own symbol, its own word and its own sentence, and the symbol is not read out', () => {
-    for (const part of ['symbol', 'word', 'sentence'] as const) expect(new Set(RULE_CERTAINTIES.map((s) => (part === 'symbol' ? CERTAINTY_WORDS[s].symbol : en(CERTAINTY_WORDS[s][part])))).size).toBe(4)
+    for (const part of ['symbol', 'word', 'sentence'] as const) expect(new Set(RULE_CERTAINTIES.map((s) => (part === 'symbol' ? CERTAINTY_WORDS[s].symbol : en(CERTAINTY_WORDS[s][part])))).size).toBe(5)
     for (const state of RULE_CERTAINTIES) {
       const html = one(certainty({ state, ...(state === 'confirmed' ? { confirmation: by() } : {}) }))
       expect(html).toContain(`<span aria-hidden="true">${CERTAINTY_WORDS[state].symbol}</span>`)
@@ -311,9 +311,9 @@ describe('RUL-2: how far a rule can be relied on', () => {
     const counts = marked().certainty!
     const words = countsWords(counts)
     expect(en(words.key, words.values)).toBe('4 rules: 1 read, 1 concluded, 1 confirmed, 1 without evidence')
-    for (const c of [counts, { read: 30, concluded: 9, confirmed: 3, withoutEvidence: 0 }, { read: 0, concluded: 0, confirmed: 1, withoutEvidence: 0 }]) expect(en(countsWords(c).key, countsWords(c).values)).toBe(ruleCountsText(c))
+    for (const c of [counts, { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 0, confirmed: 1, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 0 }, { read: 1, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 3 }]) expect(en(countsWords(c).key, countsWords(c).values)).toBe(ruleCountsText(c))
     expect(textOf(list())).toContain('4 rules: 1 read, 1 concluded, 1 confirmed, 1 without evidence')
-    const bar = render(createElement(CountsLine, { counts: { read: 30, concluded: 9, confirmed: 3, withoutEvidence: 0 }, onOpen: noop }))
+    const bar = render(createElement(CountsLine, { counts: { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, onOpen: noop }))
     expect(textOf(bar)).toContain('42 rules: 30 read, 9 concluded, 3 confirmed')
     expect(textOf(bar)).toContain('Show the rules')
   })
@@ -322,6 +322,11 @@ describe('RUL-2: how far a rule can be relied on', () => {
     expect(statesIn(list())).toEqual(['read', 'concluded', 'confirmed', 'without_evidence'])
     expect(textOf(list())).toContain('Why: Two mail templates name it.')
     expect(textOf(one(certainty({ state: 'confirmed', confirmation: by() })))).toContain('By Ada Editor on 2026-12-21')
+    // DBR-10: a rule of a program whose source is lost says that it was only seen, and what was seen
+    const seen = one(certainty({ state: 'observed', reason: 'On the screen “New invoice”, the value “1000000” was refused.' }))
+    expect(textOf(seen)).toContain('Seen on a screen: the source of the program is lost')
+    expect(textOf(seen)).toContain('What was seen: On the screen “New invoice”, the value “1000000” was refused.')
+    expect(textOf(seen)).not.toContain('Why:')
     // an account that was deleted, or a person of another organisation: no name and no gap
     expect(textOf(one(certainty({ state: 'confirmed', confirmation: by({ by: null, byName: null }) })))).toContain('On 2026-12-21')
     const earlier = textOf(one(certainty({ state: 'without_evidence', confirmation: by({ current: false }), evidence: { pieces: 2, unchecked: 0, changed: 0, earlierWording: 2 } })))

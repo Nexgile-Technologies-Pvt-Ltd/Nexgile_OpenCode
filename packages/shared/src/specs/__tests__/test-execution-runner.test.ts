@@ -9,8 +9,12 @@ import {
   checkSpecTestExecutionRef,
   checkSpecTestExecutionRequest,
   isSpecTestExecutionRecordTool,
+  SPEC_PROGRAM_LIMITS,
+  SPEC_PROGRAM_PAGES_FILE,
+  SPEC_PROGRAM_TOOLS,
   SPEC_TEST_ACCOUNTS_FILE_LIMITS,
   SPEC_TEST_EXECUTION_PROMPT_MAX_CHARS,
+  specProgramPictureFile,
   specTestAccountsFileOf,
   specTestEvidenceContentType,
   specTestExecutionResultOf,
@@ -31,6 +35,38 @@ const valid = {
   maxCostUsd: 1,
   timeoutMs: 600_000,
 }
+
+describe('a turn that goes through a program whose source is lost (DBR-10)', () => {
+  const program = { blocked: ['live.acme.test', '*.example.com'] }
+  it('keeps the marked addresses, and refuses anything else in the field', () => {
+    expect(checkSpecTestExecutionRequest({ ...valid, program }).program).toEqual(program)
+    expect(checkSpecTestExecutionRequest({ ...valid, program: { blocked: [] } }).program).toEqual({ blocked: [] })
+    expect(checkSpecTestExecutionRequest(valid)).not.toHaveProperty('program')
+    const L = SPEC_PROGRAM_LIMITS
+    for (const [value, why] of [
+      [null, 'program must be an object'],
+      [[], 'program must be an object'],
+      [{ ...program, extra: 1 }, 'program has an unknown field: extra'],
+      [{}, 'program.blocked must be at most 3,000 addresses'],
+      [{ blocked: [''] }, 'program.blocked'],
+      [{ blocked: [7] }, 'program.blocked'],
+      [{ blocked: Array.from({ length: L.blocked + 1 }, () => 'a.test') }, 'program.blocked'],
+      [{ blocked: ['a'.repeat(L.blockedChars + 1)] }, 'program.blocked'],
+    ] as const) expect(() => checkSpecTestExecutionRequest({ ...valid, program: value })).toThrow(why)
+  })
+
+  it('has its own four tools, and hands back its pictures and pages', () => {
+    const patterns = specTestExecutionToolPatterns({ program: true }).map((p) => new RegExp(p))
+    const allowed = (name: string) => patterns.some((p) => p.test(`mcp__specs-test-x__${name}`))
+    expect(SPEC_PROGRAM_TOOLS.every(allowed)).toBe(true)
+    for (const other of ['record_test_result', 'get_test_case', 'file_bug', 'record_screens', 'update_document']) expect([other, allowed(other)]).toEqual([other, false])
+    const read = (name: string) => checkSpecTestExecutionEvidenceRead({ runId: RUN, executionId: EXECUTION, name, offset: 0 }).name
+    const picture = 'a1'.repeat(16)
+    for (const name of [specProgramPictureFile(picture), specProgramPictureFile(picture, 'jpeg'), SPEC_PROGRAM_PAGES_FILE]) expect(read(name)).toBe(name)
+    for (const name of ['shot-../../x.png', `shot-${picture}.svg`, 'shot-1.png', 'pages.json.bak', '../pages.json']) expect(() => read(name)).toThrow()
+    expect(specTestEvidenceContentType('json')).toBe('application/json')
+  })
+})
 
 describe('checkSpecTestExecutionRequest', () => {
   it('keeps a valid request, ids in lower case, optional fields only when given', () => {

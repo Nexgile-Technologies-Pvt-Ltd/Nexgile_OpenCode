@@ -551,6 +551,11 @@ The API: `GET`, `POST` and `POST …/stop` on `/api/v1/orgs/:orgId/test-runs/:ru
 ([platform-api README](../../apps/platform-api/README.md#test-cases)); the agent records with `record_test_result`
 ([mcp.md](mcp.md#record_test_result)).
 
+### A program without source
+
+The same browser, machine, limits and kill switch are used when the agent goes through a program whose source is lost and records its
+screens, values and messages ([lost-programs.md](lost-programs.md#the-agent)). That session belongs to no test run.
+
 ### Test accounts of the test agent (#793)
 
 A project admin (Admin or Owner) sets up the test accounts the agent signs in with in the project's settings, **Test

@@ -217,8 +217,16 @@ export async function uploadAttachment(deps: AttachmentUploadDeps, target: Uploa
   const contentType = attachmentContentType(file.name, file.type ?? '')
   // refused here, before any byte is read (the server would answer the same)
   if (options.embedOnly && !isAttachmentEmbedType(contentType)) throw new AttachmentUploadError('typeNotAllowed')
-  // a document takes prototypes and videos, an execution's evidence videos (TST-3.2), any other target neither
-  const refused = target.targetType === 'document' ? !isDocumentAttachmentType(contentType) : target.targetType === 'test_execution' ? contentType === ATTACHMENT_HTML_TYPE : isAttachmentEmbedType(contentType)
+  // a document takes prototypes and videos, an execution's evidence videos (TST-3.2), a screen of a program without source
+  // pictures and videos only (DBR-10), any other target neither
+  const refused =
+    target.targetType === 'document'
+      ? !isDocumentAttachmentType(contentType)
+      : target.targetType === 'test_execution'
+        ? contentType === ATTACHMENT_HTML_TYPE
+        : target.targetType === 'program_screen'
+          ? !isAttachmentImageType(contentType) && !isAttachmentVideoType(contentType)
+          : isAttachmentEmbedType(contentType)
   if (refused) throw new AttachmentUploadError('typeNotAllowed')
   if (file.size > attachmentMaxBytes(contentType)) throw new AttachmentUploadError('tooLarge')
   if (file.size === 0) throw new AttachmentUploadError('typeNotAllowed')

@@ -23,6 +23,12 @@
  *   typed by the browser only: never in the prompt, a result, a log line or a recording. Sent only when the project has
  *   an approval or a value, so a runner of an earlier release (which refuses the field) is reached only by a project
  *   that set test accounts up.
+ * - `program` (DBR-10, docs/specs/lost-programs.md): the turn goes through a program whose source is lost, and records its
+ *   screens with the four tools of `SPEC_PROGRAM_TOOLS` in place of the case's two. There is no recording and no final
+ *   screenshot. The evidence is a picture of the page at every `record_screen` and `record_try` that was taken
+ *   (`shot-<name>.png`, named by `programPictureName`), and `pages.json`: the words of the pages that the browser showed, so
+ *   that the platform can tell what the agent named and no page says. The browser opens none of the `blocked` addresses, and
+ *   coming to one stops the turn (`production_address`). A runner of an earlier release refuses the field.
  *
  * Pure, browser-safe. Tokens, prompts, test account values and the agent's text are never logged by either side.
  */
@@ -61,6 +67,31 @@ export interface SpecTestAccounts {
   secrets?: Record<string, string>;
 }
 
+/** DBR-10: a turn that goes through a program whose source is lost. */
+export interface SpecProgramTurn {
+  /** Addresses of the real system, as `markedAddress` (`@nexgile/spec-model/program-screens`) reads them. */
+  blocked: string[];
+}
+
+/** The tools of such a turn: what is known already, a screen, a value that was tried, and a question or a thing to look at. */
+export const SPEC_PROGRAM_TOOLS = ['read_program', 'record_screen', 'record_try', 'note_program'] as const;
+export const SPEC_PROGRAM_LIMITS = {
+  blocked: 3_000,
+  blockedChars: SPEC_TEST_EXECUTION_URL_MAX_CHARS,
+  /** Pictures of one turn; a screen or a try beyond them has none. */
+  pictures: 300,
+  /** The words of the pages of one turn, and of one page (characters). */
+  pagesChars: 3_000_000,
+  pageChars: 100_000,
+} as const;
+/** The words of the pages of a turn: `SpecProgramPages` as JSON. */
+export const SPEC_PROGRAM_PAGES_FILE = 'pages.json';
+export interface SpecProgramPages {
+  pages: string[];
+}
+/** The picture that belongs to a `programPictureName`. */
+export const specProgramPictureFile = (name: string, format: 'png' | 'jpeg' = 'png'): string => `shot-${name}.${format === 'jpeg' ? 'jpg' : 'png'}`;
+
 export type SpecTestExecutionRecordingFormat = 'webm' | 'gif';
 
 export interface SpecTestExecutionRequest {
@@ -89,6 +120,8 @@ export interface SpecTestExecutionRequest {
   idleMs?: number;
   /** #793: the approved digest of `.nexgile/browser.json` and the `secret:` values; absent when the project set none. */
   testAccounts?: SpecTestAccounts;
+  /** DBR-10: the turn goes through a program whose source is lost; absent for an execution of a test run. */
+  program?: SpecProgramTurn;
 }
 
 export interface SpecTestExecutionStart {
@@ -99,7 +132,7 @@ export interface SpecTestExecutionStart {
   toolsReachable: boolean;
 }
 
-export type SpecTestExecutionError = 'cost_limit' | 'timeout' | 'canceled' | 'turn_failed' | 'tools_unreachable' | 'browser_unavailable';
+export type SpecTestExecutionError = 'cost_limit' | 'timeout' | 'canceled' | 'turn_failed' | 'tools_unreachable' | 'browser_unavailable' | 'production_address';
 
 export interface SpecTestExecutionUsage {
   inputTokens: number;
@@ -110,12 +143,12 @@ export interface SpecTestExecutionUsage {
   toolCalls: number;
 }
 
-export type SpecTestExecutionEvidenceFormat = SpecTestExecutionRecordingFormat | 'png' | 'jpeg';
+export type SpecTestExecutionEvidenceFormat = SpecTestExecutionRecordingFormat | 'png' | 'jpeg' | 'json';
 
 export interface SpecTestExecutionEvidence {
   /** The file's name in `specs:testExecutionEvidence` (`recording.webm`, `recording-2.gif`, `final-screenshot.png`). */
   name: string;
-  kind: 'recording' | 'screenshot';
+  kind: 'recording' | 'screenshot' | 'pages';
   format: SpecTestExecutionEvidenceFormat;
   contentType: string;
   bytes: number;
@@ -132,7 +165,7 @@ export interface SpecTestExecutionResult {
   /** The agent's `record_test_result` succeeded in this turn. */
   recorded: boolean;
   usage: SpecTestExecutionUsage;
-  /** The turn's files, in order: its recordings, then the final screenshot. */
+  /** The turn's files, in order: its recordings, then the final screenshot; of a `program` its pictures, then its pages. */
   evidence: SpecTestExecutionEvidence[];
   /** What did not work around the turn, as short codes: `navigate_failed`, `recording_failed`, `screenshot_failed`. */
   warnings?: string[];
@@ -284,7 +317,7 @@ export interface SpecTestExecutionEvidenceChunk {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const KNOWN = new Set(['runId', 'executionId', 'prompt', 'followUp', 'environmentUrl', 'mcp', 'fileBugs', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'recording', 'llmConnection', 'model', 'idleMs', 'testAccounts']);
+const KNOWN = new Set(['runId', 'executionId', 'prompt', 'followUp', 'environmentUrl', 'mcp', 'fileBugs', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'recording', 'llmConnection', 'model', 'program', 'idleMs', 'testAccounts']);
 
 function text(v: unknown, name: string, max: number): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
@@ -340,6 +373,18 @@ export function checkSpecTestAccounts(value: unknown): SpecTestAccounts {
   };
 }
 
+function checkProgramTurn(value: unknown): SpecProgramTurn {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('program must be an object');
+  const v = value as Record<string, unknown>;
+  const extra = Object.keys(v).find((k) => k !== 'blocked');
+  if (extra) throw new TypeError(`program has an unknown field: ${extra.slice(0, 40)}`);
+  const L = SPEC_PROGRAM_LIMITS;
+  if (!Array.isArray(v.blocked) || v.blocked.length > L.blocked || !v.blocked.every((b) => typeof b === 'string' && b.trim() !== '' && b.length <= L.blockedChars)) {
+    throw new TypeError(`program.blocked must be at most ${L.blocked.toLocaleString('en-US')} addresses`);
+  }
+  return { blocked: v.blocked as string[] };
+}
+
 /** The request after checking each field; throws a `TypeError` naming the first bad one (never its value). */
 export function checkSpecTestExecutionRequest(value: unknown): SpecTestExecutionRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('test execution request must be an object');
@@ -376,6 +421,7 @@ export function checkSpecTestExecutionRequest(value: unknown): SpecTestExecution
     throw new TypeError('idleMs must be a whole number from 1,000 to 1,800,000');
   }
   const testAccounts = v.testAccounts !== undefined ? checkSpecTestAccounts(v.testAccounts) : undefined;
+  const program = v.program !== undefined ? checkProgramTurn(v.program) : undefined;
   return {
     runId,
     executionId,
@@ -392,10 +438,11 @@ export function checkSpecTestExecutionRequest(value: unknown): SpecTestExecution
     ...(v.model !== undefined ? { model: v.model as string } : {}),
     ...(v.idleMs !== undefined ? { idleMs: v.idleMs as number } : {}),
     ...(testAccounts ? { testAccounts } : {}),
+    ...(program ? { program } : {}),
   };
 }
 
-const EVIDENCE_NAME = /^(recording(-[2-9])?\.(webm|gif)|final-screenshot\.(png|jpg))$/;
+const EVIDENCE_NAME = /^(recording(-[2-9])?\.(webm|gif)|final-screenshot\.(png|jpg)|shot-[0-9a-f]{32}\.(png|jpg)|pages\.json)$/;
 
 /** `specs:testExecutionEvidence`'s question after checking it; throws a `TypeError` naming the first bad field. */
 export function checkSpecTestExecutionEvidenceRead(value: unknown): SpecTestExecutionEvidenceRead {
@@ -449,10 +496,11 @@ export const SPEC_TEST_EXECUTION_RECORD_TOOL = 'record_test_result';
  * The MCP tools a run's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the app
  * to `mcp__<slug>__`), by exact name: the case (`get_test_case`) and `record_test_result`; TST-5's `file_bug` too when
  * the request asks for it. No other read tool: the turn needs the case alone, and every page the browser reads is
- * untrusted (step 7).
+ * untrusted (step 7). A turn that goes through a program (`program`) has its own four in their place.
  */
-export function specTestExecutionToolPatterns(options: { fileBugs?: boolean } = {}): string[] {
-  return ['get_test_case', SPEC_TEST_EXECUTION_RECORD_TOOL, ...(options.fileBugs ? ['file_bug'] : [])].map((name) => `(?<=__)${name}$`);
+export function specTestExecutionToolPatterns(options: { fileBugs?: boolean; program?: boolean } = {}): string[] {
+  const names = options.program ? SPEC_PROGRAM_TOOLS : ['get_test_case', SPEC_TEST_EXECUTION_RECORD_TOOL, ...(options.fileBugs ? ['file_bug'] : [])];
+  return names.map((name) => `(?<=__)${name}$`);
 }
 
 /** True for the run's `record_test_result` as the session names it (`mcp__<slug>__record_test_result`). */
@@ -462,5 +510,5 @@ export function isSpecTestExecutionRecordTool(toolName: unknown, slug: string): 
 
 /** The content type of an evidence file's format. */
 export function specTestEvidenceContentType(format: SpecTestExecutionEvidenceFormat): string {
-  return format === 'webm' ? 'video/webm' : format === 'gif' ? 'image/gif' : format === 'png' ? 'image/png' : 'image/jpeg';
+  return format === 'webm' ? 'video/webm' : format === 'gif' ? 'image/gif' : format === 'png' ? 'image/png' : format === 'json' ? 'application/json' : 'image/jpeg';
 }

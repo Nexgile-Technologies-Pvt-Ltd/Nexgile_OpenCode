@@ -38,7 +38,7 @@ export const FEATURE_RULE_SECTIONS = ['requirements', 'behaviour'] as const
 export const RULE_CHANGE_ACTIONS = ['change', 'replace', 'remove'] as const
 export const SPEC_RULE_STATES = ['planned', 'in_work', 'finished', 'canceled'] as const
 /** RUL-2: how far a rule can be relied on (`@nexgile/spec-model/rule-certainty`; the same test). */
-export const RULE_CERTAINTIES = ['read', 'concluded', 'confirmed', 'without_evidence'] as const
+export const RULE_CERTAINTIES = ['read', 'concluded', 'observed', 'confirmed', 'without_evidence'] as const
 /** The states an agent gives a rule: only a person confirms one. */
 export const AGENT_RULE_CERTAINTIES = ['read', 'concluded'] as const
 
@@ -96,7 +96,7 @@ export const RuleConfirmation = z.strictObject({
 /** RUL-2: how far a rule can be relied on, and why. */
 export const FeatureRuleCertainty = z.strictObject({
   state: z.enum(RULE_CERTAINTIES),
-  /** For `concluded`: why, in the agent's words. */
+  /** For `concluded`: why, in the agent's words. For `observed`: what was seen on the screen. */
   reason: z.string().max(REQUIREMENT_SOURCE_LIMITS.quoteChars).nullable(),
   confirmation: RuleConfirmation.nullable(),
   /** The lines of code named for the rule. */
@@ -116,6 +116,8 @@ export const FeatureRuleCertainty = z.strictObject({
 export const RuleCertaintyCounts = z.strictObject({
   read: z.number().int().min(0),
   concluded: z.number().int().min(0),
+  /** DBR-10: seen on a screen of a program whose source is lost. */
+  observed: z.number().int().min(0),
   confirmed: z.number().int().min(0),
   withoutEvidence: z.number().int().min(0),
 })

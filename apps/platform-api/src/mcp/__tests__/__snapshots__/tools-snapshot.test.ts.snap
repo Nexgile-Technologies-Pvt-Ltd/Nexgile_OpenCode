@@ -1829,6 +1829,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "minimum": 0,
                   "type": "integer",
                 },
+                "observed": {
+                  "minimum": 0,
+                  "type": "integer",
+                },
                 "read": {
                   "minimum": 0,
                   "type": "integer",
@@ -1841,6 +1845,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "required": [
                 "read",
                 "concluded",
+                "observed",
                 "confirmed",
                 "withoutEvidence",
               ],
@@ -1869,6 +1874,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "enum": [
                       "read",
                       "concluded",
+                      "observed",
                       "confirmed",
                       "without_evidence",
                     ],
@@ -1925,6 +1931,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   },
                   "documentId": {
                     "format": "uuid",
+                    "type": "string",
+                  },
+                  "observed": {
+                    "maxLength": 1000,
                     "type": "string",
                   },
                   "ref": {
@@ -14216,6 +14226,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "minimum": 0,
                   "type": "integer",
                 },
+                "observed": {
+                  "minimum": 0,
+                  "type": "integer",
+                },
                 "read": {
                   "minimum": 0,
                   "type": "integer",
@@ -14228,6 +14242,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               "required": [
                 "read",
                 "concluded",
+                "observed",
                 "confirmed",
                 "withoutEvidence",
               ],
@@ -24509,6 +24524,512 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Record a test result",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Read what is known of the program",
+    },
+    "description": "What is known of the program this session goes through: its screens with their fields, buttons and messages, how many values were tried in each field, what is still to be looked at, and the questions and wishes of the team. Read it first, and again when you do not know what to look at next.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object",
+    },
+    "name": "read_program",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "cut": {
+          "type": "boolean",
+        },
+        "program": {
+          "additionalProperties": false,
+          "properties": {
+            "about": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "address": {
+              "type": [
+                "string",
+                "null",
+              ],
+            },
+            "name": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "name",
+            "about",
+            "address",
+          ],
+          "type": "object",
+        },
+        "questions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "answer": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "question": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "question",
+              "answer",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "screens": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "address": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+              "buttons": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "leadsTo": {
+                      "type": [
+                        "string",
+                        "null",
+                      ],
+                    },
+                    "name": {
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "name",
+                    "leadsTo",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "fields": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                    },
+                    "maxLength": {
+                      "type": [
+                        "number",
+                        "null",
+                      ],
+                    },
+                    "name": {
+                      "type": "string",
+                    },
+                    "options": {
+                      "items": {
+                        "type": "string",
+                      },
+                      "type": "array",
+                    },
+                    "tried": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "taken": {
+                            "type": "boolean",
+                          },
+                          "value": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "value",
+                          "taken",
+                        ],
+                        "type": "object",
+                      },
+                      "type": "array",
+                    },
+                  },
+                  "required": [
+                    "name",
+                    "kind",
+                    "maxLength",
+                    "options",
+                    "tried",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "messages": {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              "name": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "name",
+              "address",
+              "fields",
+              "buttons",
+              "messages",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "wanted": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "wishes": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+      },
+      "required": [
+        "program",
+        "screens",
+        "cut",
+        "wanted",
+        "wishes",
+        "questions",
+      ],
+      "type": "object",
+    },
+    "title": "Read what is known of the program",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Record a screen",
+    },
+    "description": "Record a screen of the program while the browser shows it: its fields, buttons and messages, word for word as the page writes them. A picture of the page is kept with it. Record it again when you learn more: what is known stays, and what is new is added. Name nothing that you did not see: every name is looked up in the pages you opened.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "description": "The address of the page",
+          "maxLength": 2048,
+          "type": "string",
+        },
+        "buttons": {
+          "default": [],
+          "description": "Buttons, links and entries of menus",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "leadsTo": {
+                "description": "The name of the screen it opened, once you pressed it",
+                "maxLength": 200,
+                "type": "string",
+              },
+              "name": {
+                "maxLength": 200,
+                "type": "string",
+              },
+            },
+            "required": [
+              "name",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "fields": {
+          "default": [],
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "text",
+                  "number",
+                  "date",
+                  "choice",
+                  "yes_no",
+                  "file",
+                  "other",
+                ],
+                "type": "string",
+              },
+              "maxLength": {
+                "description": "Only when the page itself limits it",
+                "minimum": 1,
+                "type": "integer",
+              },
+              "name": {
+                "description": "Its label as the screen writes it",
+                "maxLength": 200,
+                "type": "string",
+              },
+              "options": {
+                "description": "Of a choice",
+                "items": {
+                  "maxLength": 200,
+                  "type": "string",
+                },
+                "maxItems": 50,
+                "type": "array",
+              },
+            },
+            "required": [
+              "name",
+              "kind",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "messages": {
+          "default": [],
+          "description": "Errors, warnings and confirmations that you saw",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "description": "Word for word",
+                "maxLength": 500,
+                "type": "string",
+              },
+              "when": {
+                "description": "What you did before it",
+                "maxLength": 500,
+                "type": "string",
+              },
+            },
+            "required": [
+              "text",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "name": {
+          "description": "What the screen calls itself: its heading, else its title. The same screen always has the same name",
+          "maxLength": 200,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "New for each change, the same on a retry",
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
+      },
+      "required": [
+        "name",
+      ],
+      "type": "object",
+    },
+    "name": "record_screen",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "items": {
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "isNew": {
+          "type": "boolean",
+        },
+        "screen": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "screen",
+        "isNew",
+        "added",
+      ],
+      "type": "object",
+    },
+    "title": "Record a screen",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Record a value that was tried",
+    },
+    "description": "Record what the program did with a value that you put into a field, right after it answered and while the page shows the answer. A picture of the page is kept with it. Two values on both sides of a limit show where it is: the last one it takes and the first one it refuses.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "description": "What the program said, word for word",
+          "maxLength": 500,
+          "type": "string",
+        },
+        "field": {
+          "description": "One of its fields",
+          "maxLength": 200,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "New for each change, the same on a retry",
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
+        "screen": {
+          "description": "The name of a screen that is recorded",
+          "maxLength": 200,
+          "type": "string",
+        },
+        "taken": {
+          "description": "Whether the program took it",
+          "type": "boolean",
+        },
+        "value": {
+          "description": "What you typed; empty when you left it empty",
+          "maxLength": 1000,
+          "type": "string",
+        },
+      },
+      "required": [
+        "screen",
+        "field",
+        "value",
+        "taken",
+      ],
+      "type": "object",
+    },
+    "name": "record_try",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "type": "string",
+        },
+        "screen": {
+          "type": "string",
+        },
+        "tries": {
+          "minimum": 0,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "screen",
+        "field",
+        "tries",
+      ],
+      "type": "object",
+    },
+    "title": "Record a value that was tried",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Note a question or something to look at",
+    },
+    "description": "Note a question that the screens do not answer, for the people who know the program, or something that you could not reach and that somebody should look at.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "wish: something still to look at. question: what the screens do not answer, for a person",
+          "enum": [
+            "wish",
+            "question",
+          ],
+          "type": "string",
+        },
+        "requestId": {
+          "description": "New for each change, the same on a retry",
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
+        "text": {
+          "maxLength": 1000,
+          "type": "string",
+        },
+      },
+      "required": [
+        "kind",
+        "text",
+      ],
+      "type": "object",
+    },
+    "name": "note_program",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "wish",
+            "question",
+          ],
+          "type": "string",
+        },
+        "text": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "kind",
+        "text",
+      ],
+      "type": "object",
+    },
+    "title": "Note a question or something to look at",
   },
   {
     "annotations": {

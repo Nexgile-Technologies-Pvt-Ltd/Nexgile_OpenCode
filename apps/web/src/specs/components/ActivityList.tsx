@@ -66,6 +66,15 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // IMP-8: what was measured of the system that runs today
   'specs.measurement.imported': 'specs.project.activity.measurementsImported',
   'specs.measurement.deleted': 'specs.project.activity.measurementsDeleted',
+  // DBR-10: a program whose source is lost
+  'specs.lost_program.created': 'specs.project.activity.lostProgramCreated',
+  'specs.lost_program.updated': 'specs.project.activity.lostProgramUpdated',
+  'specs.lost_program.deleted': 'specs.project.activity.lostProgramDeleted',
+  'specs.lost_program.screen_changed': 'specs.project.activity.lostProgramScreen',
+  'specs.lost_program.note_changed': 'specs.project.activity.lostProgramNote',
+  'specs.lost_program.session_started': 'specs.project.activity.lostProgramStarted',
+  'specs.lost_program.session_ended': 'specs.project.activity.lostProgramEnded',
+  'specs.lost_program.document_written': 'specs.project.activity.lostProgramDocument',
   // RPL-9: closing the old system, on the plan's project and on the old system's
   'specs.closing.changed': 'specs.project.activity.closingChanged',
   'specs.closing.closed': 'specs.project.activity.closingClosed',

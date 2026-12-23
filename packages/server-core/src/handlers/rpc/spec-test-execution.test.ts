@@ -29,12 +29,16 @@ import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
 import {
   SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES,
+  SPEC_PROGRAM_PAGES_FILE,
+  specProgramPictureFile,
   specTestExecutionToolPatterns,
   specTestRunSourceSlug,
   type SpecTestExecutionEvidenceChunk,
   type SpecTestExecutionResult,
   type SpecTestExecutionStart,
 } from '@nexgile/shared/specs/test-execution-runner'
+import { programPictureName } from '@nexgile/shared/specs/program-picture'
+import { realSystemRefusal } from '@nexgile/server-core/browser/real-system'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { McpProbe } from './specs-mcp-source'
@@ -855,5 +859,113 @@ describe('specs:runTestExecution', () => {
     }
     await expect(h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, 'no-such-workspace', request(id))).rejects.toThrow('Workspace not found')
     expect(h.created).toEqual([])
+  })
+})
+
+/** DBR-10: a turn that goes through a program whose source is lost (docs/specs/lost-programs.md). */
+describe('specs:runTestExecution of a program', () => {
+  const LIVE = 'https://live.example.test/orders'
+  const program = { blocked: ['live.example.test'] }
+  /** What the program shows, and what it says in a dialog. */
+  const shown = { words: '', dialog: null as string | null }
+  const withPages = (h: ReturnType<typeof harness>) => {
+    shown.words = 'New invoice\nAmount\nmaxlength 8'
+    shown.dialog = null
+    Object.assign(h.fb.browser, {
+      async evaluate() { return shown.words },
+      async pageCardsAsync() { return { card: shown.dialog === null ? null : { type: 'dialog', message: shown.dialog } } },
+      async screenshot(_id: string, options?: { name?: string }) {
+        h.fb.calls.push(['screenshot', options?.name])
+        return { imageBuffer: Buffer.from(`PNG ${h.fb.calls.length}`), imageFormat: 'png' as const }
+      },
+    })
+    return h
+  }
+  const slugOf = (id: { runId: string }) => specTestRunSourceSlug(id.runId)
+  const toolCall = (t: FakeTurn, slug: string, tool: string, input: Record<string, unknown>, isError = false) => {
+    const toolUseId = crypto.randomUUID()
+    t.activity({ type: 'tool_start', toolName: `mcp__${slug}__${tool}`, toolUseId, input })
+    t.activity({ type: 'tool_result', toolName: `mcp__${slug}__${tool}`, toolUseId, isError })
+  }
+
+  it('has only the tools of the session, records no video, and hands back a picture of each record and the words of the pages', async () => {
+    const id = ids()
+    const h = withPages(harness(async (t) => {
+      toolCall(t, slugOf(id), 'read_program', {})
+      toolCall(t, slugOf(id), 'record_screen', { name: 'New invoice' })
+      // the platform refused it: no picture
+      toolCall(t, slugOf(id), 'record_screen', { name: 'Not a screen' }, true)
+      await Bun.sleep(20)
+      shown.dialog = 'Amount is wrong.'
+      t.activity({ type: 'tool_result', toolName: 'mcp__session__browser_tool', isError: false })
+      await Bun.sleep(20)
+      shown.dialog = null
+      shown.words = 'Invoice 1'
+      t.activity({ type: 'tool_result', toolName: 'mcp__session__browser_tool', isError: false })
+      toolCall(t, slugOf(id), 'record_try', { screen: 'New invoice', field: 'Amount', value: '1', taken: true })
+      setTimeout(() => t.finish(REPLY), 10)
+    }))
+    await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(id, { program, idleMs: SHORT_IDLE }))
+    const patterns = (JSON.parse(readFileSync(join(sourceDir(id.runId), 'permissions.json'), 'utf-8')) as { allowedMcpPatterns: string[] }).allowedMcpPatterns
+    const allowed = (tool: string) => patterns.some((p) => new RegExp(p).test(`mcp__${slugOf(id)}__${tool}`))
+    expect(['read_program', 'record_screen', 'record_try', 'note_program', 'record_test_result', 'file_bug', 'get_test_case'].map(allowed)).toEqual([true, true, true, true, false, false, false])
+    const result = await h.ended(id.executionId)
+    expect([result.kind, result.error]).toEqual(['done', undefined])
+    const file = (tool: string, input: Record<string, unknown>) => specProgramPictureFile(programPictureName(tool, input)!)
+    expect(result.evidence.map((e) => [e.name, e.kind, e.contentType])).toEqual([
+      [file('record_screen', { name: 'New invoice' }), 'screenshot', 'image/png'],
+      [file('record_try', { screen: 'New invoice', field: 'Amount', value: '1' }), 'screenshot', 'image/png'],
+      [SPEC_PROGRAM_PAGES_FILE, 'pages', 'application/json'],
+    ])
+    const { bytes } = await h.readWhole(id.runId, id.executionId, SPEC_PROGRAM_PAGES_FILE, 16)
+    expect(JSON.parse(bytes.toString('utf-8'))).toEqual({ pages: ['New invoice\nAmount\nmaxlength 8', 'Amount is wrong.', 'Invoice 1'] })
+    expect(h.fb.ops().filter((o) => o.startsWith('record-'))).toEqual([])
+    // no word of the program reaches a log line
+    expect(h.logs.join('\n')).not.toMatch(/New invoice|Amount is wrong/)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('stops the turn when the browser comes to an address that is marked as the real system, with what it saw until then', async () => {
+    const id = ids()
+    let refusal: unknown = null
+    const h = withPages(harness(async (t) => {
+      toolCall(t, slugOf(id), 'record_screen', { name: 'New invoice' })
+      await Bun.sleep(20)
+      expect(realSystemRefusal(t.id, 'https://test.example.test/')).toBeNull()
+      refusal = realSystemRefusal(t.id, LIVE)
+    }))
+    await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(id, { program, idleMs: SHORT_IDLE }))
+    const result = await h.ended(id.executionId)
+    expect(refusal).toMatchObject({ allowed: false, reason: 'blocked', host: 'live.example.test' })
+    expect([result.kind, result.error, result.evidence.length]).toEqual(['error', 'production_address', 2])
+    expect(h.canceled).toEqual(['s1'])
+    expect(h.logs.join('\n')).not.toContain('live.example.test')
+    await h.call(RPC_CHANNELS.specs.CLOSE_TEST_RUN, WORKSPACE_ID, id.runId)
+    // the next session of the browser has no guard of this one
+    expect(realSystemRefusal('s1', LIVE)).toBeNull()
+  })
+
+  it('an execution of a test run is not guarded, and keeps its recording', async () => {
+    const id = ids()
+    let refusal: unknown = 'not asked'
+    const h = withPages(harness((t) => {
+      refusal = realSystemRefusal(t.id, LIVE)
+      setTimeout(() => t.finish(REPLY), 5)
+    }))
+    await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    const result = await h.ended(id.executionId)
+    expect(refusal).toBeNull()
+    expect(result.evidence.some((e) => e.name === SPEC_PROGRAM_PAGES_FILE)).toBe(false)
+    expect(h.fb.ops()).toContain('record-start')
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('a browser that cannot be opened ends in no picture and no words', async () => {
+    const id = ids()
+    const h = withPages(harness((t) => { setTimeout(() => t.finish(REPLY), 5) }, { faults: { create: true } }))
+    await h.call(RPC_CHANNELS.specs.RUN_TEST_EXECUTION, WORKSPACE_ID, request(id, { program, idleMs: SHORT_IDLE }))
+    const result = await h.ended(id.executionId)
+    expect([result.kind, result.error, result.evidence]).toEqual(['error', 'browser_unavailable', []])
+    await Bun.sleep(SHORT_IDLE + 200)
   })
 })

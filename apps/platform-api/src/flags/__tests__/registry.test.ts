@@ -515,6 +515,10 @@ describe('the registry', () => {
       'specs.codeUses.get': 'cloud.code_graph',
       'specs.codeUses.start': 'cloud.code_graph',
       ...Object.fromEntries(['list', 'check', 'create', 'candidates', 'get', 'import', 'remove'].map((id) => [`specs.configTables.${id}`, 'specs.config_tables'])),
+      // DBR-10: everything that writes or runs; reading and deleting go on
+      ...Object.fromEntries(['create', 'update', 'addScreen', 'updateScreen', 'acceptScreen', 'addTry', 'addNote', 'updateNote', 'writeDocument'].map((id) => [`specs.lostPrograms.${id}`, 'specs.lost_programs'])),
+      // the agent's session is an agent run too
+      'specs.lostPrograms.startSession': ['specs.lost_programs', 'specs.tests_agent'],
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
       'specs.codeAreas.set': 'specs.code_areas',

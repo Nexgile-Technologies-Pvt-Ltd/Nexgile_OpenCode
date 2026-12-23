@@ -50,6 +50,7 @@ import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
 import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
+import { SPECS_LOST_PROGRAM_ROUTES } from './schemas/specs-lost-programs.ts'
 import { SPECS_MEASUREMENT_ROUTES } from './schemas/specs-measurements.ts'
 import { SPECS_SHARED_REQUIREMENT_ROUTES } from './schemas/specs-shared-requirements.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
@@ -202,6 +203,7 @@ export const ROUTES = {
   ...SPECS_CONTRACT_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_CONFIG_TABLE_ROUTES,
+  ...SPECS_LOST_PROGRAM_ROUTES,
   ...SPECS_RULE_ID_ROUTES,
   ...SPECS_RULE_CHECK_ROUTES,
   ...SPECS_RULE_WHY_ROUTES,

@@ -1,6 +1,6 @@
 /**
  * RUL-2 in the Rules tab: how far a rule can be relied on, as a symbol and words: read in the code, concluded (and
- * why), confirmed by a person (who, when), or without evidence. A confirmation of other words than the rule has now
+ * why), seen on a screen of a program whose source is lost (and what was seen), confirmed by a person (who, when), or without evidence. A confirmation of other words than the rule has now
  * says so and shows them.
  *
  * One button confirms the rule in the words shown, or takes the confirmation back: for people who may edit the document,
@@ -45,9 +45,9 @@ export function RuleCertaintyState({ certainty, marked, date }: { certainty: Fea
       <p className="font-medium">
         <span aria-hidden="true">{words.symbol}</span> {t(words.sentence)}
       </p>
-      {state === 'concluded' && reason && (
+      {(state === 'concluded' || state === 'observed') && reason && (
         <p className="min-w-0 break-words" dir="auto" data-rule-reason="">
-          {t('specs.rules.certainty.why', { reason })}
+          {t(state === 'observed' ? 'specs.rules.certainty.seen' : 'specs.rules.certainty.why', { reason })}
         </p>
       )}
       {confirmation?.current && <p className="min-w-0 break-words text-foreground/70" data-rule-confirmed="now">{t(confirmedWords(confirmation, date).key, confirmedWords(confirmation, date).values)}</p>}

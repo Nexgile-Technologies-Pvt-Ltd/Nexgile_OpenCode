@@ -9,6 +9,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { followRememberedAnchors, kindOfAnchorId, placeAcceptedSource, sameAnchorWords, sourceAnchorsOf } from '@nexgile/spec-model'
 import { enqueueIfBehind } from './shared-requirements/queue.ts'
+import { rememberTurnedDown } from './lost-programs/store.ts'
 import { closeTakenOver } from './source-changes/rows.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -157,9 +158,14 @@ export async function replaceSourcesInTx(tx: OrgTx, documentId: string, ids: rea
             else r.wording_key is not null and (o.kind = 'conclusion' or (r.kind = 'code' and r.quote_sha256 = o.quote_sha256 and o.wording_key is distinct from r.wording_key)) end)`
 }
 
-/** The sources that waited with suggestions that were rejected, withdrawn or outdated go with them. */
-export async function dropSourcesInTx(tx: OrgTx, suggestionIds: readonly string[]): Promise<void> {
+/**
+ * The sources that waited with suggestions that were rejected, withdrawn or outdated go with them. DBR-10: a rejected rule of a
+ * screen that somebody looked at is remembered at the screen, so that it is not suggested again.
+ */
+export async function dropSourcesInTx(tx: OrgTx, suggestionIds: readonly string[], { rejected = false }: { rejected?: boolean } = {}): Promise<void> {
   if (suggestionIds.length === 0) return
+  const ids = uuidArray(suggestionIds)
+  if (rejected) await rememberTurnedDown(tx, ids)
   await tx.named('specs.sources.drop')`
-    delete from requirement_sources where org_id = ${tx.orgId} and suggestion_id = any(${uuidArray(suggestionIds)}::uuid[]) and activated_at is null`
+    delete from requirement_sources where org_id = ${tx.orgId} and suggestion_id = any(${ids}::uuid[]) and activated_at is null`
 }

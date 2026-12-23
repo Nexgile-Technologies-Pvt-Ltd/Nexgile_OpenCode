@@ -10,10 +10,12 @@
 import type { Db, Tx } from '@nexgile/db'
 import type { AgentPromptToolPolicy, OrgRole } from '@nexgile/platform-client'
 import type { ApiTokenPrincipal, OAuthPrincipal } from '../http/context.ts'
+import { findSession } from '../specs/lost-programs/store.ts'
 import { agentChatTurnOfToken, agentJobOfToken, testAgentTurnOfToken } from '../modules/oauth/store.ts'
 import { hashCredential, isCredential } from '../modules/oauth/tokens.ts'
 import type { McpClientInfo, McpPrincipal } from './actor.ts'
 import type { AgentTurnRef, AutomationTurnRef } from './agent-turn.ts'
+import type { ProgramTurnRef } from './program-turn.ts'
 import type { TestTurnRef } from './test-turn.ts'
 import { heldCallMessage, holdAutomationCall } from '../automations/pending-calls.ts'
 import { recoveryTurnOf } from '../specs/recovery/work-store.ts'
@@ -67,6 +69,8 @@ export interface McpStore {
    * execution), or null (absent: none). A token whose agent run is gone has none.
    */
   testTurn?(accessToken: string): Promise<TestTurnRef | null>
+  /** DBR-10: the session through a program whose source is lost that the token was issued for, or null. */
+  programTurn?(accessToken: string): Promise<ProgramTurnRef | null>
   /** TRC-8: the agent job a `nexgile-specs-agent` access token was issued for, or null (absent: none). */
   agentJob?(accessToken: string): Promise<AgentJobRef | null>
   /**
@@ -219,6 +223,12 @@ export function dbMcpStore(db: Db): McpStore {
         { name: 'mcp.test_turn' },
       )
       return row ? { orgId: bound.orgId, projectId: row.projectId, agentRunId: bound.agentRunId, testRunId: row.runId, executionId: bound.executionId } : null
+    },
+    async programTurn(accessToken) {
+      // bound as a test agent turn is, with the session's id as the run's
+      const bound = isCredential(accessToken, 'access') ? await testAgentTurnOfToken(db, hashCredential(accessToken)) : null
+      const session = bound && (await db.withOrg(bound.orgId, (tx) => findSession(tx, bound.agentRunId), { name: 'mcp.program_turn' }))
+      return session ? { orgId: session.orgId, projectId: session.projectId, programId: session.programId, sessionId: session.id } : null
     },
     async agentJob(accessToken) {
       return isCredential(accessToken, 'access') ? agentJobOfToken(db, hashCredential(accessToken)) : null

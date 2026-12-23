@@ -172,6 +172,12 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
           <p className="min-w-0 wrap-anywhere" dir="auto">{check.concluded}</p>
         </div>
       )}
+      {check.observed && (
+        <div className="min-w-0 text-label-sm" data-rule-check-observed="">
+          <p className="font-medium">{t('specs.ruleChecks.card.observed')}</p>
+          <p className="min-w-0 wrap-anywhere" dir="auto">{check.observed}</p>
+        </div>
+      )}
       {code}
       {back && <ReturnedNotice back={back} />}
       {!mayAnswer ? (

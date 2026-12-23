@@ -82,6 +82,7 @@ export async function viewChecks(tx: OrgTx, projectId: string, checkIds: readonl
         before: near(at - 1),
         after: near(at + 1),
         concluded: rule.state === 'concluded' ? rule.reason : null,
+        observed: rule.state === 'observed' ? rule.reason : null,
         code: rule.pieces,
         changed: changedSince(check, rule),
         sentBy: person(check.sentBy, check.sentByName),

@@ -26,6 +26,7 @@ export const STATE_WORDS: Readonly<Record<RuleCheckState, string>> = {
 
 export const CHECKABLE_WORDS: Readonly<Record<Checkable, string>> = {
   concluded: 'specs.ruleChecks.send.concluded',
+  observed: 'specs.ruleChecks.send.observed',
   without_evidence: 'specs.ruleChecks.send.withoutEvidence',
   read: 'specs.ruleChecks.send.read',
 }

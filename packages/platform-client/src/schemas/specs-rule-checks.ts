@@ -35,7 +35,7 @@ export type RuleCheckState = (typeof RULE_CHECK_STATES)[number]
 export const RULE_CHECK_ANSWERS = ['right', 'wrong', 'unknown', 'not_mine'] as const
 export type RuleCheckAnswer = (typeof RULE_CHECK_ANSWERS)[number]
 /** The rules of a feature that can be sent, by how far they can be relied on: a confirmed one needs no check. */
-export const CHECKABLE_CERTAINTIES = ['read', 'concluded', 'without_evidence'] as const satisfies readonly (typeof RULE_CERTAINTIES)[number][]
+export const CHECKABLE_CERTAINTIES = ['read', 'concluded', 'observed', 'without_evidence'] as const satisfies readonly (typeof RULE_CERTAINTIES)[number][]
 
 export const RULE_CHECK_LIMITS = {
   /** Rules of one send. */
@@ -90,6 +90,8 @@ export const RuleCheck = z.strictObject({
   after: RuleText.nullable(),
   /** Why the agent concluded the rule, when no line of code says it. */
   concluded: z.string().max(1_000).nullable(),
+  /** DBR-10: what was seen of it on a screen of a program whose source is lost. */
+  observed: z.string().max(1_000).nullable(),
   /** How many places in the code are named for it: **Show the code** reads them (`specs.sources.list`). */
   code: Count,
   /** What changed since it was sent, or since the answer: the words it had, and whether its code changed. */

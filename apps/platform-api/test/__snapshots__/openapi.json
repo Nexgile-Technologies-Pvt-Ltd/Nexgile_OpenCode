@@ -24983,7 +24983,8 @@
                                   "test_execution",
                                   "test_bug",
                                   "control_proof",
-                                  "closing_point"
+                                  "closing_point",
+                                  "program_screen"
                                 ]
                               },
                               "targetId": {
@@ -31566,7 +31567,8 @@
                                   "test_execution",
                                   "test_bug",
                                   "control_proof",
-                                  "closing_point"
+                                  "closing_point",
+                                  "program_screen"
                                 ]
                               },
                               "targetId": {
@@ -32216,7 +32218,8 @@
                                   "test_execution",
                                   "test_bug",
                                   "control_proof",
-                                  "closing_point"
+                                  "closing_point",
+                                  "program_screen"
                                 ]
                               },
                               "targetId": {
@@ -32549,7 +32552,8 @@
                               "test_execution",
                               "test_bug",
                               "control_proof",
-                              "closing_point"
+                              "closing_point",
+                              "program_screen"
                             ]
                           },
                           "targetId": {
@@ -34151,7 +34155,8 @@
                                   "test_execution",
                                   "test_bug",
                                   "control_proof",
-                                  "closing_point"
+                                  "closing_point",
+                                  "program_screen"
                                 ]
                               },
                               "targetId": {
@@ -34836,7 +34841,8 @@
                                   "test_execution",
                                   "test_bug",
                                   "control_proof",
-                                  "closing_point"
+                                  "closing_point",
+                                  "program_screen"
                                 ]
                               },
                               "targetId": {
@@ -36100,7 +36106,8 @@
                               "test_execution",
                               "test_bug",
                               "control_proof",
-                              "closing_point"
+                              "closing_point",
+                              "program_screen"
                             ]
                           },
                           "targetId": {
@@ -37884,7 +37891,8 @@
                               "test_execution",
                               "test_bug",
                               "control_proof",
-                              "closing_point"
+                              "closing_point",
+                              "program_screen"
                             ]
                           },
                           "targetId": {

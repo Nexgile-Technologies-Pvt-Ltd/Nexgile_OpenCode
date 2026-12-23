@@ -183,6 +183,7 @@ left out, as in the [code coverage](design-documents.md).
 | --- | --- | --- |
 | ● | **read** | lines of code are named for the rule as it is worded now, and the server compared them with their file |
 | ≈ | **concluded** | an agent followed it from several places or from names, and says in one sentence from what |
+| ◉ | **seen** | somebody saw it on a screen of a program whose source is lost ([lost-programs.md](lost-programs.md)); `observed` in the API |
 | ✓ | **confirmed** | a person said that it is right, in the words it has now |
 | ○ | **no evidence** | none of these |
 
@@ -199,8 +200,9 @@ word, and the two routes take a person's browser session only.
 
 - **In the text**, after each rule, its symbol and its word. A press opens the rule in the **Rules** tab. Like the other
   marks they are not part of the text: they are in no export, version or copy.
-- **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many have no evidence when there are any.
-- **In the Rules tab**, each rule's state in words, why it was concluded, who confirmed it and when, and what a reader
+- **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen or have no evidence
+  when there are any.
+- **In the Rules tab**, each rule's state in words, why it was concluded or what was seen, who confirmed it and when, and what a reader
   should know of its code: lines that a push changed, or that are not compared yet. **Show what is not confirmed** leaves
   the rules of the text that no person has confirmed.
 - **On the project's home**, the same numbers for all features, under **Rules of the features**.

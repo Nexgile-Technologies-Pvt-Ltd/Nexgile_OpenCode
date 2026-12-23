@@ -1323,6 +1323,13 @@ The base tables:
   checks of `requirement_sources` are replaced by ones that allow the kind `shared` (added `not valid`, then validated). Expand only.
 - `0313_bitbucket.sql` (RPO-4, [bitbucket.md](bitbucket.md)) lets `git_installations`, `repositories` and `webhook_deliveries` have the
   provider `bitbucket`. Expand only.
+- `0314_lost_programs.sql` (DBR-10, [../specs/lost-programs.md](../specs/lost-programs.md)) has five tables on the tenant convention
+  for programs whose source is lost. `lost_programs` is one of them, with its test system, the addresses of the real system and the
+  document that was made of it. `lost_program_screens` has a screen each: what is known of it (`entry`), what a person accepted
+  (`accepted`), what no page said (`missing`) and what a person did not want as a rule (`turned_down`). `lost_program_tries` has the
+  values that were tried, `lost_program_notes` the wishes, the questions and what is set aside, and `lost_program_sessions` the times
+  that the agent went through a program, one running in a project at most. `spec_attachments` takes the target `program_screen`
+  and `requirement_sources` the kind `observation`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

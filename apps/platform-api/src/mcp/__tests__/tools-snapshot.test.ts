@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WORK_ITEM_REF_PATTERN } from '@nexgile/platform-client'
-import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { estimateToolDefinitionTokens, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools } from '@nexgile/shared/mcp-config/tool-settings'
 import { SPECS_AGENT_CLIENT_ID } from '../client-tools.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
@@ -25,7 +25,7 @@ const REPO = join(import.meta.dir, '../../../../..')
  * with `clientId`, as that client sees them (the chat's own client also lists AGT-4.2's `read_chat_attachment`,
  * AGT-3.1's `list_skills` and `read_skill`, GRN-1.1's workflow tools and TST-5's `file_bug`).
  */
-async function listedTools(turn = true, clientId?: string, testTurn = false): Promise<Array<Record<string, unknown>>> {
+async function listedTools(turn = true, clientId?: string, testTurn = false, programTurn = false): Promise<Array<Record<string, unknown>>> {
   const server = new McpServer({ name: 't', version: '0' }, { capabilities: { tools: {} } })
   const ctx: McpToolContext = {
     principal: principal(undefined, clientId),
@@ -39,6 +39,8 @@ async function listedTools(turn = true, clientId?: string, testTurn = false): Pr
     ...(turn ? { agentTurn: { orgId: 'o', chatId: 'c', messageId: 'm' } } : {}),
     // TST-4: a test agent turn's token (never with a chat turn)
     ...(testTurn ? { testTurn: { orgId: 'o', projectId: 'p', agentRunId: 'a', testRunId: 'r', executionId: 'e' } } : {}),
+    // DBR-10: the token of a session through a program without source
+    ...(programTurn ? { programTurn: { orgId: 'o', projectId: 'p', programId: 'l', sessionId: 's' } } : {}),
   }
   // GRN-2: the Questions card is listed while its kill switch is on
   registerSpecsMcpTools(server, { app: { flags: { isEnabled: () => true } } } as unknown as McpToolDeps, ctx)
@@ -50,8 +52,8 @@ async function listedTools(turn = true, clientId?: string, testTurn = false): Pr
 
 describe('the tools clients see', () => {
   test('tools/list matches the snapshot', async () => {
-    // every tool: as a coding agent lists them, a turn (the proposal tools), the chat's own client's file tool, and a test agent turn's
-    const all = [...(await listedTools(false)), ...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true))]
+    // every tool: as a coding agent lists them, a turn (the proposal tools), the chat's own client's file tool, a test agent turn's, and a session's through a program without source
+    const all = [...(await listedTools(false)), ...(await listedTools()), ...(await listedTools(true, SPECS_AGENT_CLIENT_ID)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, true)), ...(await listedTools(false, SPECS_AGENT_CLIENT_ID, false, true))]
     const tools = SPECS_MCP_TOOL_NAMES.flatMap((n) => all.filter((t) => t.name === n).slice(0, 1))
     expect(tools.map((t) => t.name)).toEqual([...SPECS_MCP_TOOL_NAMES])
     expect(tools).toMatchSnapshot()
@@ -161,8 +163,8 @@ describe('the tools clients see', () => {
   })
 
   test("AGT-4.2, AGT-3.1, RPO-5, RPO-10, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, search_code_all, the tools for the code of releases, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
-    for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !SPECS_MCP_TEST_ONLY_TOOLS.includes(n))) {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !SPECS_MCP_TEST_ONLY_TOOLS.includes(n) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(n))) {
       expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
       expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
       // RPO-5: a repository is opened, and all are searched, for the answer being written, so without a turn there is neither tool; RPO-10: nor is a release
@@ -177,6 +179,15 @@ describe('the tools clients see', () => {
     expect((await listedTools(false, SPECS_AGENT_CLIENT_ID, true)).map((t) => t.name)).toEqual(['get_test_case', 'file_bug', 'record_test_result'])
     for (const [turn, clientId] of [[true, SPECS_AGENT_CLIENT_ID], [false, SPECS_AGENT_CLIENT_ID], [true, undefined], [false, undefined]] as const) {
       expect((await listedTools(turn, clientId)).map((t) => t.name)).not.toContain('record_test_result')
+    }
+  })
+
+  test('DBR-10: the token of a session through a program without source lists its four tools and nothing else; no other token lists one of them', async () => {
+    expect(SPECS_MCP_PROGRAM_ONLY_TOOLS).toEqual(['read_program', 'record_screen', 'record_try', 'note_program'])
+    expect((await listedTools(false, SPECS_AGENT_CLIENT_ID, false, true)).map((t) => t.name)).toEqual([...SPECS_MCP_PROGRAM_ONLY_TOOLS])
+    for (const [turn, clientId, testTurn] of [[true, SPECS_AGENT_CLIENT_ID, false], [false, SPECS_AGENT_CLIENT_ID, false], [false, SPECS_AGENT_CLIENT_ID, true], [true, undefined, false], [false, undefined, false]] as const) {
+      const listed = (await listedTools(turn, clientId, testTurn)).map((t) => t.name as never)
+      expect(SPECS_MCP_PROGRAM_ONLY_TOOLS.filter((n) => listed.includes(n as never))).toEqual([])
     }
   })
 

@@ -57,9 +57,9 @@ const data = (s: string, max = 1_000): string => escapeUntrustedData(cut(oneLine
 // ── the questions ───────────────────────────────────────────────────────────
 
 /**
- * What nobody has written down: an open point or a guess (`point`), a question an agent left in a document (`comment`), a
- * rule that was only concluded or has no line of code (`rule`), a number without a reason (`number`), code that no
- * document is about (`area`).
+ * What nobody has written down: an open point or a guess (`point`), a question an agent left in a document or that the
+ * screens of a program without source do not answer (`comment`), a rule that was only concluded or has no line of code
+ * (`rule`), a number without a reason (`number`), code that no document is about (`area`).
  */
 export const EXPERT_GAP_KINDS = ['point', 'comment', 'rule', 'number', 'area'] as const;
 export type ExpertGapKind = (typeof EXPERT_GAP_KINDS)[number];
@@ -107,7 +107,7 @@ export interface FoundExpertQuestion extends ExpertQuestion {
 
 const GAP_WORDS: Readonly<Record<ExpertGapKind, string>> = {
   point: 'not settled: the team goes on with a guess, or two sources say different things',
-  comment: 'a question that an agent left in a document',
+  comment: 'a question that nobody answered: an agent left it in a document, or the screens of a program without source do not say it',
   rule: 'a rule that no line of code says: it was only concluded, or nobody named a line',
   number: 'a number that is in a rule, and nobody wrote down why it is this one',
   area: 'code that no document is about',

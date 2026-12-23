@@ -7,7 +7,7 @@ import { isMarked, rulesIn, type RuleCertainty } from '@nexgile/spec-model/rule-
 import type { Words } from './model'
 
 export interface CertaintyWords {
-  /** Filled, about equal, a check, empty: told apart without a colour. */
+  /** Filled, about equal, an eye, a check, empty: told apart without a colour. */
   symbol: string
   /** One word: the mark in the text. */
   word: string
@@ -18,14 +18,22 @@ export interface CertaintyWords {
 export const CERTAINTY_WORDS: Readonly<Record<RuleCertainty, CertaintyWords>> = {
   read: { symbol: '●', word: 'specs.rules.certainty.read', sentence: 'specs.rules.certainty.readSentence' },
   concluded: { symbol: '≈', word: 'specs.rules.certainty.concluded', sentence: 'specs.rules.certainty.concludedSentence' },
+  observed: { symbol: '◉', word: 'specs.rules.certainty.observed', sentence: 'specs.rules.certainty.observedSentence' },
   confirmed: { symbol: '✓', word: 'specs.rules.certainty.confirmed', sentence: 'specs.rules.certainty.confirmedSentence' },
   without_evidence: { symbol: '○', word: 'specs.rules.certainty.without', sentence: 'specs.rules.certainty.withoutSentence' },
 }
 
-/** "42 rules: 30 read, 9 concluded, 3 confirmed", and how many have nothing to show, when there are any. */
+/** "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen (DBR-10) or have nothing to show, when there are any. */
 export const countsWords = (c: RuleCertaintyCounts): Words => ({
-  key: c.withoutEvidence > 0 ? 'specs.rules.certainty.countsWithout' : 'specs.rules.certainty.counts',
-  values: { count: rulesIn(c), read: c.read, concluded: c.concluded, confirmed: c.confirmed, without: c.withoutEvidence },
+  key:
+    c.observed > 0
+      ? c.withoutEvidence > 0
+        ? 'specs.rules.certainty.countsObservedWithout'
+        : 'specs.rules.certainty.countsObserved'
+      : c.withoutEvidence > 0
+        ? 'specs.rules.certainty.countsWithout'
+        : 'specs.rules.certainty.counts',
+  values: { count: rulesIn(c), read: c.read, concluded: c.concluded, observed: c.observed, confirmed: c.confirmed, without: c.withoutEvidence },
 })
 
 /** The numbers of a list, once anybody said anything of its rules; null for a feature written by hand and while the switch is off. */

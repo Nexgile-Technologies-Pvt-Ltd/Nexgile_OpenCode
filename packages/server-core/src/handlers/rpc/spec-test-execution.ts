@@ -37,6 +37,9 @@
  *   approved only while its digest is the one a project admin approved, `secret:` values are the ones the admin set,
  *   and before that approval only accounts whose values are not secret are typed. The values stay in this process's
  *   memory for the session and go with it when it closes; never in a file, a log line, the prompt or a result.
+ * - A program whose source is lost (`program`, DBR-10): the source's tools are `SPEC_PROGRAM_TOOLS`, the browser opens none of
+ *   the addresses of the real system and coming to one stops the turn (`browser/real-system.ts`), and in place of the
+ *   recording and the final screenshot the turn hands back the pictures and the words of its pages (`program-pages.ts`).
  *
  * Logs carry the run id, execution id, session id, outcome, duration and cost; never a prompt, a token, the agent's
  * text or an address.
@@ -52,6 +55,8 @@ import {
   checkSpecTestExecutionRef,
   checkSpecTestExecutionRequest,
   isSpecTestExecutionRecordTool,
+  SPEC_PROGRAM_PAGES_FILE,
+  specProgramPictureFile,
   SPEC_TEST_EXECUTION_EVIDENCE_CHUNK_MAX_BYTES,
   SPEC_TEST_EXECUTION_IDLE_MS,
   SPEC_TEST_EXECUTION_RECORDINGS_MAX,
@@ -59,6 +64,7 @@ import {
   specTestEvidenceContentType,
   specTestExecutionToolPatterns,
   specTestRunSourceSlug,
+  type SpecProgramPages,
   type SpecTestExecutionError,
   type SpecTestExecutionEvidence,
   type SpecTestExecutionEvidenceChunk,
@@ -68,10 +74,12 @@ import {
   type SpecTestExecutionUsage,
 } from '@nexgile/shared/specs/test-execution-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
+import { clearRealSystem, guardRealSystem } from '@nexgile/server-core/browser/real-system'
 import { clearProjectTestAccounts, setProjectTestAccounts } from '@nexgile/server-core/browser/typed-secrets'
 import type { IBrowserPaneManager } from '../browser-pane-manager-interface'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager } from '../session-manager-interface'
+import { ProgramPages, type ProgramBrowser } from './program-pages'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
 
@@ -96,7 +104,7 @@ const TAG = 'SPECS_TEST_EXECUTION'
 
 type RunSessions = Pick<ISessionManager, 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
 /** What the runner asks of the browser host (`@nexgile/browser-host`'s manager on the cloud runner). */
-export type TestExecutionBrowser = Pick<IBrowserPaneManager, 'createForSessionAsync' | 'navigate' | 'screenshot' | 'browserRecordingAsync' | 'destroyForSession'>
+export type TestExecutionBrowser = Pick<IBrowserPaneManager, 'createForSessionAsync' | 'navigate' | 'screenshot' | 'browserRecordingAsync' | 'destroyForSession'> & Partial<ProgramBrowser>
 
 export interface SpecTestExecutionHandlerOptions {
   /** Cost read interval; tests pass a short one. */
@@ -123,6 +131,7 @@ interface KeptRun {
   sessionId: string
   slug: string
   fileBugs: boolean
+  program: boolean
   idle: ReturnType<typeof setTimeout> | null
   running: RunningExecution | null
   /** `specs:closeTestRun` came while a turn ran: close once it ends. */
@@ -226,8 +235,8 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     await sweepSpecsMcpSources(root, SOURCE_PREFIX, inUse, log, TAG)
   }
 
-  const makeSource = (root: string, slug: string, mcp: { url: string; token: string }, fileBugs: boolean) =>
-    makeSpecsMcpSource(root, slug, mcp, { name: 'Specs (Run tests)', icon: '🧪', patterns: specTestExecutionToolPatterns({ fileBugs }) }, now(), log, TAG)
+  const makeSource = (root: string, slug: string, mcp: { url: string; token: string }, of: { fileBugs: boolean; program: boolean }) =>
+    makeSpecsMcpSource(root, slug, mcp, { name: of.program ? 'Specs (Program without source)' : 'Specs (Run tests)', icon: '🧪', patterns: specTestExecutionToolPatterns(of) }, now(), log, TAG)
 
   /** Deletes an execution's evidence folder (released, expired, replaced, or its run closed). */
   function dropEvidence(key: string): boolean {
@@ -257,6 +266,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     if (runs.get(kept.runId) === kept) runs.delete(kept.runId)
     // #793: the test account values the platform sent go with the session
     clearProjectTestAccounts(kept.sessionId)
+    clearRealSystem(kept.sessionId)
     setSessionUnwatched(kept.sessionId, false)
     setSessionVerbatim(kept.sessionId, false)
     try {
@@ -345,9 +355,10 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     }
 
     const fileBugs = req.fileBugs === true
+    const program = req.program !== undefined
     let kept = runs.get(req.runId)
     let continued = false
-    if (kept && kept.workspaceRoot === root && kept.fileBugs === fileBugs) {
+    if (kept && kept.workspaceRoot === root && kept.fileBugs === fileBugs && kept.program === program) {
       if (kept.idle) clearTimeout(kept.idle)
       kept.idle = null
       // this execution's token replaces the last one's (revoked when that turn ended); the MCP connection reconnects
@@ -356,13 +367,13 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
     } else {
       if (kept) await close(kept, 'replaced')
       const slug = specTestRunSourceSlug(req.runId)
-      await makeSource(root, slug, req.mcp, fileBugs)
+      await makeSource(root, slug, req.mcp, { fileBugs, program })
       let session: { id: string }
       try {
         session = await sessions.createSession(
           engineWorkspaceId,
           {
-            name: `Run tests: ${req.runId}`,
+            name: `${program ? 'Program without source' : 'Run tests'}: ${req.runId}`,
             hidden: true,
             unattended: true,
             permissionMode: 'safe',
@@ -382,7 +393,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       setSessionUnwatched(session.id, true)
       // AGT-4: the platform writes every message: its `[file:…]` markers reach the model as written
       setSessionVerbatim(session.id, true)
-      kept = { runId: req.runId, workspaceRoot: root, sessionId: session.id, slug, fileBugs, idle: null, running: null, closing: false }
+      kept = { runId: req.runId, workspaceRoot: root, sessionId: session.id, slug, fileBugs, program, idle: null, running: null, closing: false }
       runs.set(req.runId, kept)
     }
     if (canceledWhileStarting.has(req.runId)) {
@@ -415,10 +426,12 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
 
     let toolCalls = 0
     let recorded = false
+    let pages: ProgramPages | null = null
     const offActivity = sessions.onSessionActivity(sessionId, (event) => {
       const e = (event ?? {}) as { type?: string; parentToolUseId?: unknown; toolName?: unknown; isError?: unknown }
       if (e.type === 'tool_start') toolCalls++
       else if (e.type === 'tool_result' && !e.parentToolUseId && isSpecTestExecutionRecordTool(e.toolName, kept.slug) && e.isError !== true) recorded = true
+      pages?.on(event)
     })
 
     let stopReason: StopReason | null = null
@@ -435,6 +448,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       }
     }
     kept.running = { executionId: req.executionId, start, stop }
+    if (req.program) guardRealSystem(sessionId, req.program.blocked, () => void stop('production_address'))
     log.info(`${TAG}: run ${req.runId} execution ${req.executionId} started in session ${sessionId} (${continued ? 'kept session' : 'new session'})`)
 
     const poll = setInterval(() => {
@@ -470,7 +484,13 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
           warnings.push('navigate_failed')
         }
       }
-      if (browserId && !stopReason) {
+      if (browserId && req.program) {
+        const { evaluate, pageCardsAsync } = browserHost
+        if (evaluate && pageCardsAsync) {
+          pages = new ProgramPages({ evaluate: evaluate.bind(browserHost), pageCardsAsync: pageCardsAsync.bind(browserHost), screenshot: browserHost.screenshot.bind(browserHost) }, sessionId, browserId, kept.slug)
+          pages.read()
+        }
+      } else if (browserId && !stopReason) {
         try {
           await withTimeout(browserHost.browserRecordingAsync(sessionId, undefined, { op: 'start', format: req.recording ?? 'webm', name: 'test-execution' }), stepMs)
           recording = true
@@ -508,7 +528,7 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
         }
       }
       let shot: Awaited<ReturnType<TestExecutionBrowser['screenshot']>> | null = null
-      if (browserId) {
+      if (browserId && !req.program) {
         try {
           shot = await withTimeout(browserHost.screenshot(browserId, { name: 'final-screenshot', format: 'png' }), stepMs)
         } catch {
@@ -517,7 +537,8 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       }
       const files = new Map<string, { path: string; item: SpecTestExecutionEvidence }>()
       try {
-        collectEvidence(dir, filesSince, recordingPath, shot, files)
+        if (pages) await collectPages(dir, pages, files)
+        else collectEvidence(dir, filesSince, recordingPath, shot, files)
       } catch (err) {
         warnings.push('evidence_failed')
         log.warn(`${TAG}: run ${req.runId} execution ${req.executionId} evidence not collected: ${errName(err)}`)
@@ -620,6 +641,18 @@ export function registerSpecTestExecutionHandlers(server: RpcServer, deps: Handl
       for (const extra of shot.savedPaths?.slice(1) ?? []) rmSync(extra, { force: true })
       files.set(name, { path: target, item: { name, kind: 'screenshot', format, contentType: specTestEvidenceContentType(format), bytes: statSync(target).size } })
     }
+  }
+
+  /** The pictures of a program's screens and tries, and the words of its pages, as files of the evidence. */
+  async function collectPages(dir: string, of: ProgramPages, files: Map<string, { path: string; item: SpecTestExecutionEvidence }>): Promise<void> {
+    const { pages, pictures } = await of.done()
+    const add = (name: string, kind: SpecTestExecutionEvidence['kind'], format: SpecTestExecutionEvidence['format'], data: Buffer) => {
+      const path = join(dir, name)
+      writeFileSync(path, data)
+      files.set(name, { path, item: { name, kind, format, contentType: specTestEvidenceContentType(format), bytes: data.length } })
+    }
+    for (const p of pictures) add(specProgramPictureFile(p.name, p.format), 'screenshot', p.format, p.buffer)
+    add(SPEC_PROGRAM_PAGES_FILE, 'pages', 'json', Buffer.from(JSON.stringify({ pages } satisfies SpecProgramPages)))
   }
 
   // ── stop, evidence, release, close ─────────────────────────────────────────

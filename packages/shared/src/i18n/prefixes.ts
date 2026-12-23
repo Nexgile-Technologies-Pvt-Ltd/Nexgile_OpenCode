@@ -279,6 +279,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   shared: 'specs',
   // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
   measurements: 'specs',
+  // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).
+  lostPrograms: 'specs',
   cutover: 'specs',
   places: 'specs',
   transition: 'specs',
@@ -412,6 +414,9 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // DBR-10: the steps of the empty page, and the columns of the values that were tried.
+  'specs.lostPrograms.none.steps.*': 'apps/web/src/specs/lost-programs/LostProgramsPage.tsx',
+  'specs.lostPrograms.try.column.*': 'apps/web/src/specs/lost-programs/parts.tsx',
   // SCP-7: the file for an auditor, by its columns and parts, and the last result of a test case.
   'specs.controls.file.columns.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
   'specs.controls.file.parts.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',

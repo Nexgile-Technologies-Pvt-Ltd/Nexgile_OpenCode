@@ -136,7 +136,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
     await expect(countLine(viewer)).toHaveText(numbers, { timeout: 15_000 })
     await expect(marks(viewer)).toHaveText(['● read', '○ no evidence', '✓ confirmed'])
     const listed = await owner.call('specs.featureRules.list', { params: { orgId, documentId: feature.id } })
-    expect(listed.certainty).toEqual({ read: 1, concluded: 0, confirmed: 1, withoutEvidence: 1 })
+    expect(listed.certainty).toEqual({ read: 1, concluded: 0, observed: 0, confirmed: 1, withoutEvidence: 1 })
     const coverage = await call('get_code_coverage', { project: KEY })
     // of the project: both features, also the one nobody said anything of
     const inAll = counted(1, 0, 1, 3)

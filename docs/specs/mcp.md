@@ -206,9 +206,10 @@ with `today`. A rule that an agent only concluded has `concluded`, the reason. A
 later pages, and while the kill switch `specs.rule_states` is off.
 
 `ruleCertainty` (RUL-2, [rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)) says on the first page of a
-feature document how far its rules can be relied on: `counts` (`read`, `concluded`, `confirmed`, `withoutEvidence`), and
-`rules`, at most 200, those that were not read in the code: `ref` or the first `words`, the `state`, and for a concluded
-one the `reason`; `total` counts them all. Absent while nobody said anything of the feature's rules, and while
+feature document how far its rules can be relied on: `counts` (`read`, `concluded`, `observed`, `confirmed`,
+`withoutEvidence`), and `rules`, at most 200, those that were not read in the code: `ref` or the first `words`, the
+`state`, and for a concluded one the `reason` (for an `observed` one, what was seen on a screen of a program whose source
+is lost, DBR-10); `total` counts them all. Absent while nobody said anything of the feature's rules, and while
 `specs.rule_certainty` is off.
 
 `changedSources` (TRC-2, [sources.md](sources.md#sources-to-check)) says on the first page which places of the document
@@ -1954,6 +1955,43 @@ audit and activity rows carry ids, the result and counts, never the comment. Err
 `invalid_input` (`details.field`, `details.rule`), `secret_found`, `feature_disabled` (`specs.tests` off),
 `request_id_reused`.
 
+### `read_program`
+
+Read, only in a session of the agent through a program whose source is lost (DBR-10,
+[lost-programs.md](lost-programs.md)). No chat turn, no other client and no automation lists or calls it or the three
+tools below. The session's token lists exactly these four, and they work on its one program, so none takes an id.
+
+It takes no input. The answer has the `program` (`name`, `about`, `address`), its `screens` (`name`, `address`, `fields`
+with the values that were `tried` in each, `buttons` and `messages`), what is still `wanted`, one sentence each, what
+people wrote down to look at (`wishes`), and the `questions` with their answers. Past 60,000 characters, screens come
+with their name only, and `cut` is true.
+A call after the session was stopped or has ended is `forbidden`, and so is one of a person who may no longer edit the
+project. While the kill switch `specs.lost_programs` or `specs.tests_agent` is off a call answers `feature_disabled`.
+
+### `record_screen`
+
+Write, only in such a session. Records a screen while the browser shows it: `name` (its heading, else its title),
+`address`, `fields` (`name`, `kind`, `maxLength` only when the page itself limits it, `options` of a choice), `buttons`
+(`name`, and `leadsTo`, the screen it opened) and `messages` (`text` word for word, `when`). A screen with the same name
+is added to: what is known stays. The answer says whether it is new (`isNew`) and what was `added`. The machine keeps a
+picture of the page with it. What it records waits until a person accepts the screen, and once the session is over every
+name and message is compared with the pages the browser opened: what no page says is marked and becomes no rule. An
+address that is marked as the real system ends the session (`forbidden`). Errors: `forbidden`, `invalid_input`,
+`limit_reached` (`details.limit` `lost_program_screens`), `feature_disabled`, `request_id_reused`.
+
+### `record_try`
+
+Write, only in such a session. Records what the program did with a `value` in a `field` of a `screen` that is recorded:
+`taken`, and `answer`, what it said, word for word. An empty value is a field that was left empty. The same value with
+the same outcome is kept once. The answer counts the values of the screen (`tries`). Errors: `not_found` (no such screen
+or field), `forbidden`, `invalid_input`, `limit_reached` (`lost_program_tries`), `feature_disabled`, `request_id_reused`.
+
+### `note_program`
+
+Write, only in such a session. Notes a `question` that the screens do not answer, for the people who know the program, or
+a `wish`: something the agent could not reach and that somebody should look at. It waits for nobody and becomes no rule.
+Errors: `forbidden`, `invalid_input`, `limit_reached` (`lost_program_notes`), `feature_disabled`, `request_id_reused`.
+
 ### `create_work_item`
 
 Write (CAG-1). Records work the team has not planned yet (a missing task the agent found, a follow-up of its change) as
@@ -2352,6 +2390,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (IMP-8):** `list_measurements`, a read tool of every client (`specs:read`): what people measured of the system
   that runs today, how it changed and the requirements set from it; and `suggest_measured_targets`, a write tool of the Ask
   the agent chat only: targets out of these values with the margin a person chose. Kill switch `specs.measurements`.
+- **2026-12 (DBR-10):** `read_program`, `record_screen`, `record_try` and `note_program`, the four tools of a session of the
+  agent through a program whose source is lost, and of nothing else. `ruleCertainty` has the state `observed`. Kill switch
+  `specs.lost_programs`.
 - **2026-12 (DSI-5):** `read_frames`, a read tool of every client (`specs:read`): the texts, parts and states of the frames in
   Figma that a document's places rest on, and what changed since. `read_spec_document` answers `frames`: how many places rest
   on one. Kill switch `specs.figma_frames`.

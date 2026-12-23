@@ -37,7 +37,7 @@ function search(text: string): FoundGap['passages'] {
   const lines = [...HOUSE_RULES.map((line) => ({ file: 'House rules.md', text: line })), ...readFileSync(join(SHOP, 'README.md'), 'utf8').split('\n').map((line) => ({ file: 'README.md', text: line }))]
   return lines.filter((l) => terms.some((t) => l.text.includes(t)))
 }
-const gaps: FoundGap[] = [...gapsOf({ points: [], comments: [], rules, reasons: new Set(), titles }), ...areasOf({ repositories: [{ fullName: 'acme/shop', folders: [folder('src', 7, 7), folder('scripts', 1, 0)] }] as never })].map((g) => ({ ...g, passages: search(g.text.replace(/^REQ-\S+ /, '')) }))
+const gaps: FoundGap[] = [...gapsOf({ points: [], comments: [], programs: [], rules, reasons: new Set(), titles }), ...areasOf({ repositories: [{ fullName: 'acme/shop', folders: [folder('src', 7, 7), folder('scripts', 1, 0)] }] as never })].map((g) => ({ ...g, passages: search(g.text.replace(/^REQ-\S+ /, '')) }))
 const prompt = buildExpertQuestionsPrompt({ project: 'Corner shop', gaps, features: [], asked: [], code: true, tools: null, language: 'English' })
 
 /** A model that names what a file answers and asks about the rest. */

@@ -46,6 +46,7 @@ import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
 import { createMcpMetrics, methodLabelOf } from './metrics.ts'
 import { createSpecsMcpServer } from './server.ts'
 import { dbMcpStore, type McpStore } from './store.ts'
+import { programTurnKeyOf } from './program-turn.ts'
 import { testTurnKeyOf } from './test-turn.ts'
 import type { McpToolDeps } from './tools/define.ts'
 
@@ -165,13 +166,16 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
     // TST-4: a test agent turn's token acts as the person through the test agent, for its one execution (test-turn.ts)
     const testTurn =
       caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn ? ((await store.testTurn?.(bearerToken(ctx.headers.get('authorization')) ?? '')) ?? null) : null
+    // DBR-10: the token of a session through a program whose source is lost is bound to it in the same way (program-turn.ts)
+    const programTurn =
+      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && !testTurn ? ((await store.programTurn?.(bearerToken(ctx.headers.get('authorization')) ?? '')) ?? null) : null
     const agentJob =
-      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && !testTurn ? ((await store.agentJob?.(bearerToken(ctx.headers.get('authorization')) ?? '')) ?? null) : null
+      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && !testTurn && !programTurn ? ((await store.agentJob?.(bearerToken(ctx.headers.get('authorization')) ?? '')) ?? null) : null
     const principal: McpPrincipal =
-      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && !testTurn && caller.scopes.includes('specs:write')
+      caller.kind === 'oauth' && caller.clientId === SPECS_AGENT_CLIENT_ID && !agentTurn && !testTurn && !programTurn && caller.scopes.includes('specs:write')
         ? { ...caller, scopes: caller.scopes.filter((s) => s !== 'specs:write') }
         : caller
-    const limitTurn = agentTurn ?? (testTurn ? testTurnKeyOf(testTurn) : null)
+    const limitTurn = agentTurn ?? (testTurn ? testTurnKeyOf(testTurn) : programTurn ? programTurnKeyOf(programTurn) : null)
     const release = await admit(ctx, limitKeyOf(principal, limitTurn), principal)
     try {
       const writes = writeToolsCalled(body, principal.clientId, principal.scopes)
@@ -206,9 +210,10 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       }
       const server = createSpecsMcpServer(toolDeps, {
         principal,
-        actor: specsActorOf(principal, client, agentTurn, testTurn),
+        actor: specsActorOf(principal, client, agentTurn, testTurn, programTurn),
         agentTurn,
         testTurn,
+        programTurn,
         agentJob,
         client,
         requestId: ctx.requestId,

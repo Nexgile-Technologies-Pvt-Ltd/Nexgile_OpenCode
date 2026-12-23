@@ -140,6 +140,10 @@ import {
   WORKSPACE_STATES,
   KNOWLEDGE_LOCKED_REASONS,
   KNOWLEDGE_REASONS_BY_HAND,
+  LOST_PROGRAM_KINDS,
+  PROGRAM_NOTE_KINDS,
+  PROGRAM_SESSION_ERRORS,
+  PROGRAM_SESSION_STATUSES,
   PUBLISH_TARGET_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
@@ -4137,6 +4141,55 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, table_id: Uuid, sources: Count }),
     description: 'DBR-2: a configuration table was taken off a project, with its rows. The `sources` that name a cell of it keep the value they rest on.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 3 },
+  },
+  // DBR-10: programs whose source is lost (ids, counts and codes; never a name, an address, a value or a message).
+  'specs.lost_program.created': {
+    targetType: 'lost_program',
+    details: z.strictObject({ project_id: Uuid, program_id: Uuid, kind: z.enum(LOST_PROGRAM_KINDS), test_system: z.boolean(), production_addresses: Count }),
+    description: 'DBR-10: a program whose source is lost was added to a project. `test_system`: the person said that its address is a test system, where values may be tried. `production_addresses`: how many addresses of the real system are marked.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', program_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'web', test_system: true, production_addresses: 1 },
+  },
+  'specs.lost_program.updated': {
+    targetType: 'lost_program',
+    details: z.strictObject({ project_id: Uuid, program_id: Uuid, test_address_changed: z.boolean(), test_system: z.boolean(), production_addresses: Count }),
+    description: 'DBR-10: the name, the description or the addresses of such a program were changed.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', program_id: '01a2273d-97a2-7000-9e62-918f72541c91', test_address_changed: false, test_system: true, production_addresses: 2 },
+  },
+  'specs.lost_program.deleted': {
+    targetType: 'lost_program',
+    details: z.strictObject({ project_id: Uuid, program_id: Uuid, screens: Count }),
+    description: 'DBR-10: such a program was deleted, with what was recorded of its `screens`. The document made of it stays.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', program_id: '01a2273d-97a2-7000-9e62-918f72541c91', screens: 6 },
+  },
+  'specs.lost_program.screen_changed': {
+    targetType: 'lost_program',
+    details: z.strictObject({ project_id: Uuid, program_id: Uuid, screen_id: Uuid, change: z.enum(['added', 'changed', 'accepted', 'deleted', 'value_added', 'value_deleted']), fields: Count, buttons: Count, messages: Count }),
+    description: 'DBR-10: a screen was recorded, changed, accepted by a person or deleted, or a person added or deleted a value that was tried on it. The counts are what it has afterwards (of a deleted one: what it had).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', program_id: '01a2273d-97a2-7000-9e62-918f72541c91', screen_id: '01a2273d-97a2-7000-9e62-918f72541c92', change: 'accepted', fields: 4, buttons: 2, messages: 1 },
+  },
+  'specs.lost_program.note_changed': {
+    targetType: 'lost_program',
+    details: z.strictObject({ project_id: Uuid, program_id: Uuid, note_id: Uuid, kind: z.enum(PROGRAM_NOTE_KINDS), change: z.enum(['added', 'settled', 'reopened', 'deleted']) }),
+    description: 'DBR-10: a person changed what is still to be looked at (`wish`, `aside`: an entry that is not looked at) or a question about such a program. `settled`: it was looked at, or answered.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', program_id: '01a2273d-97a2-7000-9e62-918f72541c91', note_id: '01a2273d-97a2-7000-9e62-918f72541c92', kind: 'question', change: 'settled' },
+  },
+  'specs.lost_program.document_written': {
+    targetType: 'lost_program',
+    details: z.strictObject({ project_id: Uuid, program_id: Uuid, document_id: Uuid, created: z.boolean(), rules: Count }),
+    description: 'DBR-10: the observed rules of such a program were written into its document: a new one (`created`), or as suggestions in the one that was there.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', program_id: '01a2273d-97a2-7000-9e62-918f72541c91', document_id: '01a2273d-97a2-7000-9e62-918f72541c92', created: true, rules: 14 },
+  },
+  'specs.lost_program.session_started': {
+    targetType: 'lost_program',
+    details: z.strictObject({ project_id: Uuid, program_id: Uuid, session_id: Uuid, max_cost_usd: z.number().min(0) }),
+    description: 'DBR-10: somebody let the test agent go through such a program.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', program_id: '01a2273d-97a2-7000-9e62-918f72541c91', session_id: '01a2273d-97a2-7000-9e62-918f72541c92', max_cost_usd: 5 },
+  },
+  'specs.lost_program.session_ended': {
+    targetType: 'lost_program',
+    details: z.strictObject({ project_id: Uuid, program_id: Uuid, session_id: Uuid, status: z.enum(PROGRAM_SESSION_STATUSES), error: z.enum(PROGRAM_SESSION_ERRORS).nullable(), screens: Count, tries: Count, cost_usd: z.number().min(0) }),
+    description: 'DBR-10: such a session ended. `error`: why it ended before the agent was done (`production_address`: it came to an address that is marked as the real system). Actor: who stopped it, else the system.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', program_id: '01a2273d-97a2-7000-9e62-918f72541c91', session_id: '01a2273d-97a2-7000-9e62-918f72541c92', status: 'done', error: null, screens: 6, tries: 21, cost_usd: 1.42 },
   },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {

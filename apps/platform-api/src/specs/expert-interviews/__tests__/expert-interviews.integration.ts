@@ -369,6 +369,32 @@ describe('the questions', () => {
     expect((await start(s, P.owner, [other])).status).toBe(202)
   })
 
+  test('come from a program without source too: what its screens do not answer, until somebody answers it there', async () => {
+    const s = await scene()
+    const base = `${org()}/spec-projects/${s.id}/lost-programs`
+    const made = await app.call(P.editor, 'POST', base, { name: `The ${SECRET} of 1998`, testAddress: null, isTest: false })
+    expect(answered(made)).toEqual([201, null, null])
+    const at = `${base}/${(made.body as { id: string }).id}`
+    for (const [kind, text] of [['question', `How is the discount of the ${SECRET} worked out?`], ['question', 'Who may cancel?'], ['wish', 'The report of the year']] as const) expect(answered(await app.call(P.editor, 'POST', `${at}/notes`, { kind, text }))).toEqual([201, null, null])
+    const { notes } = (await app.call(P.editor, 'GET', at)).body as { notes: Array<{ id: string; text: string }> }
+    expect(answered(await app.call(P.editor, 'PATCH', `${at}/notes/${notes.find((n) => n.text === 'Who may cancel?')!.id}`, { done: true, answer: 'The accounts department.' }))).toEqual([200, null, null])
+    script = () => asks([{ question: `How do you work out the discount of the ${SECRET}?`, gaps: ['G1'] }], [])
+    const draft = await ok(start(s, P.anna), ExpertInterview, 202)
+    await settle()
+    const prompt = prompts.at(-1)!
+    expect(prompt).toContain(`it is about the program “The ${SECRET} of 1998”: its source is lost, and its screens do not say it`)
+    expect(prompt).toContain(`How is the discount of the ${SECRET} worked out?`)
+    for (const not of ['Who may cancel?', 'The report of the year']) expect(prompt).not.toContain(not)
+    expect((await read(s, draft.id)).questions.map((q) => [q.kind, q.question])).toEqual([['comment', `How do you work out the discount of the ${SECRET}?`], ['last', LAST_EXPERT_QUESTION]])
+    // an interview about some features asks it once the program's document is one of them
+    for (const [who, written] of [[P.ben, null], [P.owner, s.doc]] as const) {
+      await w.t.admin`update lost_programs set document_id = ${written} where project_id = ${s.id}`
+      await ok(start(s, who, [s.doc]), ExpertInterview, 202)
+      await settle()
+      expect([written, prompts.at(-1)!.includes(`of 1998`)]).toEqual([written, written !== null])
+    }
+  })
+
   test('are at most fourteen and the last one, and are written without what cannot be read', async () => {
     const s = await scene()
     folders = new Error('the host is away')
