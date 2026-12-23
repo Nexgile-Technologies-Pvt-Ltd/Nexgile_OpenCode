@@ -75,6 +75,7 @@ import { selectRule } from '../feature-rules/selected-rule'
 import { showSpecSidePanel } from './registries'
 import { COUNTED_KINDS, criterionTestsPlugin } from '../tests/criterion-tests'
 import { termMarksPlugin } from '../terms/term-marks'
+import { answersDemands, demandMarksPlugin } from '../demands/useDocumentDemands'
 import { sourceMarksPlugin } from '../sources/source-marks'
 
 export interface SpecEditorSetup {
@@ -427,6 +428,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // IMP-3: "Will change with <spec>" after a rule an open spec changes (empty until the rules are read)
         ...(setup.kind === 'feature' && setup.documentId ? [ruleMarksPlugin(ruleId => openRule(setup.documentId!, ruleId))] : []),
         sourceMarksPlugin(),
+        // SCP-1: the demands a requirement answers (empty until they are read)
+        ...(answersDemands(setup.kind) ? [demandMarksPlugin()] : []),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),

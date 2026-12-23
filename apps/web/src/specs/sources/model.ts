@@ -15,13 +15,16 @@ export const SOURCED_KINDS: ReadonlySet<string> = new Set(['requirements', 'bugf
 /** Where each source is, by its id: the ID its place has now and the place's words. */
 export type SourcePlaces = ReadonlyMap<string, RememberedAnchor>
 
-const asStored = (source: RequirementSource): RememberedAnchor => ({ anchor: source.anchor, text: source.anchorText, gone: source.anchorGone })
+/** What is stored at a place of a text: a source, or a demand the place answers (SCP-1). */
+export type StoredAtPlace = Pick<RequirementSource, 'id' | 'anchor' | 'anchorText' | 'anchorGone'>
+
+const asStored = (source: StoredAtPlace): RememberedAnchor => ({ anchor: source.anchor, text: source.anchorText, gone: source.anchorGone })
 
 /**
  * The places after the text changed from `before` (null: the first text) to `after`, by the rule the server stores them
  * with (`followRememberedAnchors`), so a mark never moves to a neighbour for the second until the text is stored.
  */
-export function followPlaces(sources: readonly RequirementSource[], places: SourcePlaces, before: readonly SourceAnchor[] | null, after: readonly SourceAnchor[]): SourcePlaces {
+export function followPlaces(sources: readonly StoredAtPlace[], places: SourcePlaces, before: readonly SourceAnchor[] | null, after: readonly SourceAnchor[]): SourcePlaces {
   const moved = followRememberedAnchors(
     sources.map((s) => places.get(s.id) ?? asStored(s)),
     before ?? [],
@@ -34,7 +37,7 @@ export function followPlaces(sources: readonly RequirementSource[], places: Sour
  * The places once the server's list was read again. What the server says holds when the text on the screen has those
  * very words; else (it stored an older text than this one) a source stays where it was followed to.
  */
-export function placesOfList(sources: readonly RequirementSource[], places: SourcePlaces, anchors: readonly SourceAnchor[]): SourcePlaces {
+export function placesOfList(sources: readonly StoredAtPlace[], places: SourcePlaces, anchors: readonly SourceAnchor[]): SourcePlaces {
   const out = new Map<string, RememberedAnchor>()
   for (const s of sources) {
     const known = places.get(s.id)
@@ -58,17 +61,17 @@ export function placesStored(sources: readonly RequirementSource[], places: Sour
 }
 
 /** The sources of one place, as the panel and the marks show them. */
-export interface SourceGroup {
+export interface SourceGroup<S extends StoredAtPlace = RequirementSource> {
   anchor: string
   /** The place in the text; null when the text is not read (yet). */
   place: SourceAnchor | null
-  sources: RequirementSource[]
+  sources: S[]
 }
 
 /** The sources by place, in the order of the text; those whose place is gone from it are left out until it comes back. */
-export function groupSources(sources: readonly RequirementSource[], places: SourcePlaces | null, anchors: readonly SourceAnchor[]): SourceGroup[] {
+export function groupSources<S extends StoredAtPlace>(sources: readonly S[], places: SourcePlaces | null, anchors: readonly SourceAnchor[]): SourceGroup<S>[] {
   const order = new Map(anchors.map((a, i) => [a.id, i]))
-  const groups = new Map<string, SourceGroup>()
+  const groups = new Map<string, SourceGroup<S>>()
   for (const s of sources) {
     const at = places?.get(s.id) ?? asStored(s)
     if (at.gone) continue
@@ -89,7 +92,7 @@ export function placeName(anchor: Pick<SourceAnchor, 'id' | 'kind' | 'text' | 'r
 }
 
 /** The name of a group: its place's; what its ID says when the text (yet) has no such place. */
-export function groupName(group: SourceGroup, t: Translate): string {
+export function groupName(group: Pick<SourceGroup, 'anchor' | 'place'>, t: Translate): string {
   if (group.place) return placeName(group.place, t)
   return placeName({ id: group.anchor, kind: kindOfAnchorId(group.anchor), text: '', ...(writtenAnchorId(group.anchor).nth > 1 ? { repeated: true as const } : {}) }, t)
 }

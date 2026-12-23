@@ -939,7 +939,7 @@ export const FLAGS = [
   {
     key: 'specs.demands',
     description:
-      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined or answered (403 feature_disabled); the agent is not offered read_demand_section and propose_demands. The lists that are there can still be read (their list answers enabled: false), with every answer.",
+      "Lists of demands (SCP-1): while off, no list of a tender's, a contract's or a regulation's demands is made, read from a newer version, renamed or deleted, no section is read, and nothing is accepted, declined, answered or linked to a requirement (403 feature_disabled); the agent is not offered read_demand_section, propose_demands, list_demands and propose_demand_links, and the Demands page is not shown. The lists that are there can still be read and exported over the API (their list answers enabled: false), with every answer, and a demand still opens again when its requirement is deleted.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
@@ -954,6 +954,10 @@ export const FLAGS = [
         'specs.demands.create',
         'specs.demands.update',
         'specs.demands.decide',
+        'specs.demands.changeMany',
+        'specs.demandLinks.create',
+        'specs.demandLinks.delete',
+        'specs.demandLinks.decide',
       ],
     },
     enforcedIn: 'specs/demands/handlers.ts (`demandsOn`, which the agent tools read)',

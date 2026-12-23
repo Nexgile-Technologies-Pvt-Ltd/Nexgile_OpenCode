@@ -31,6 +31,7 @@ import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import StandardsPage from './standards/StandardsPage'
 import OpenPointPage from './open-points/OpenPointPage'
 import OpenPointsPage from './open-points/OpenPointsPage'
+import DemandsPage from './demands/DemandsPage'
 import ReleaseComparePage from './releases/ReleaseComparePage'
 import ReleasePage from './releases/ReleasePage'
 import ReleasesPage from './releases/ReleasesPage'
@@ -182,6 +183,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
+    case 'demands':
+      return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':
       return <ReleasesPage key={`${route.key}/releases`} projectKey={route.key} />
     case 'release':

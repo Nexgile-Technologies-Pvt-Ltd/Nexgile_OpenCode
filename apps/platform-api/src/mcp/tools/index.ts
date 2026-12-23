@@ -40,8 +40,8 @@
  * RPL-1 added the read tool `list_parity` (what an old system did, and whether the new one does it), for every client.
  * SCP-9 added the read tool `list_repository_templates` (what a person can start a new repository from), for every
  * client, not listed while `specs.repository_templates` is off.
- * SCP-1 added the turn's `read_demand_section` and `propose_demands` (chat-only); neither is listed while `specs.demands`
- * is off.
+ * SCP-1 added the turn's `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links` (chat-only);
+ * none is listed while `specs.demands` is off.
  * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client; it is not listed
  * while `specs.open_points` is off.
  */
@@ -80,7 +80,7 @@ import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { listQualityQuestionsTool } from './list-quality-questions.ts'
 import { QUALITY_OFF, qualityToolsOn } from './quality-documents.ts'
 import { suggestQualityTargetsTool } from './suggest-quality-targets.ts'
-import { DEMANDS_OFF, demandToolsOn, proposeDemandsTool, readDemandSectionTool } from './demands.ts'
+import { DEMANDS_OFF, demandToolsOn, isDemandTool, listDemandsTool, proposeDemandLinksTool, proposeDemandsTool, readDemandSectionTool } from './demands.ts'
 import { listSpecDocumentsTool } from './list-spec-documents.ts'
 import { listTestCasesTool } from './list-test-cases.ts'
 import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
@@ -142,6 +142,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listRepositoryTemplatesTool,
   readDemandSectionTool,
   listOpenPointsTool,
+  listDemandsTool,
   readSkillTool,
   readSharedChatsTool,
   searchWebTool,
@@ -174,6 +175,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeTermsTool,
   suggestQualityTargetsTool,
   proposeDemandsTool,
+  proposeDemandLinksTool,
   proposeTestCasesTool,
   askQuestionsTool,
   reportSecurityFindingTool,
@@ -234,7 +236,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // SCP-9: the repository templates only while their kill switch is on
   const templatesOff = (name: string) => name === 'list_repository_templates' && !repositoryTemplatesOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-1: the demands of a tender only while their kill switch is on
-  const demandsOff = (name: string) => (name === 'read_demand_section' || name === 'propose_demands') && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // REG-1: the project's open points only while their kill switch is on
   const pointsOff = (name: string) => name === 'list_open_points' && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
   const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name)

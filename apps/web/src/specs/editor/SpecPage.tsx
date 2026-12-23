@@ -71,6 +71,7 @@ import '../comments'
 import '../approvals'
 // TRC-1.3: the Sources tab and Add source
 import '../sources'
+import '../demands'
 // SPC-06: the History tab
 import '../versions'
 // SPC-13: Download in the document toolbar

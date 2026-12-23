@@ -894,6 +894,10 @@ The base tables:
   its lists of changes are read with, and which go with the source or its connection. `knowledge_sources.top_folder` and
   `filters` say which part of it a person chose, `knowledge_sync_runs.to_place` that everything is listed and waits for its
   folder, and `knowledge_versions.source_modified_by` who changed the original. Expand only.
+- `0209_demand_requirements.sql` (SCP-1) adds `demand_requirements` on the tenant convention: the place of a document that
+  answers a demand, proposed by the agent or accepted by a person. A link follows its words through the document's text, and
+  `anchor_gone_at` says that they are not there now; it goes with the demand, the document or the project.
+  `demand_answers.reopened_from` keeps the state a demand had before its requirement went. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
