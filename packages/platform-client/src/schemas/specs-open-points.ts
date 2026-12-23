@@ -180,6 +180,8 @@ export const OpenPointSide = z.strictObject({
   /** The file's version now, to say that a newer one exists. */
   fileCurrentVersion: z.number().int().min(1).nullable(),
   fileState: z.enum(REQUIREMENT_SOURCE_FILE_STATES).nullable(),
+  /** SRC-19: since when the words of a `removed` file are gone from here. */
+  passageRemovedAt: Timestamp.nullable(),
   refId: Id.nullable(),
   url: z.string().max(REQUIREMENT_SOURCE_LIMITS.urlChars).nullable(),
   headingPath: z.array(z.string().max(REQUIREMENT_SOURCE_LIMITS.headingChars)).max(REQUIREMENT_SOURCE_LIMITS.headings).nullable(),

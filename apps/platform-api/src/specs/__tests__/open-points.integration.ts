@@ -512,7 +512,7 @@ describe('who may read a side', () => {
     await w.t.admin`update knowledge_files set project_id = ${otherProject}, folder_id = null where id = ${id}`
     const seen = await get(P.editor, p.number)
     expect(seen.point.title).toBe(SECRET.title)
-    expect(seen.point.sides[0]).toEqual({ id: p.sides[0]!.id, kind: 'knowledge', readable: false, says: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, refId: null, url: null, headingPath: null, document: null, date: null })
+    expect(seen.point.sides[0]).toEqual({ id: p.sides[0]!.id, kind: 'knowledge', readable: false, says: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, passageRemovedAt: null, refId: null, url: null, headingPath: null, document: null, date: null })
     expect(seen.point.sides[1]).toMatchObject({ readable: true, says: SECRET.legal })
     expect(JSON.stringify(await list(P.editor))).not.toContain('The board wants')
     // who may open it reads it

@@ -533,6 +533,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/copies/switch.ts (copiesOn: the job knowledge.compare, the search and the lists of files ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_removals',
+    description:
+      "Deleting knowledge files because their original had to go (SRC-19): while off, the rule of a source deletes no file that is gone there and cannot be set (403 feature_disabled; it can be taken away), and Delete for legal reasons answers the same. A deletion that began goes on to its end, the report of what was removed stays open, and what was deleted for legal reasons is still not copied again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeRemovals.preview', 'specs.knowledgeRemovals.create'] },
+    enforcedIn: 'the route gate, and knowledge/removal/switch.ts (removalsOn: the jobs knowledge.remove_gone and knowledge.removals_due and the setting of the rule ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_states',
     description:
       'Whether a knowledge file is a draft, valid or replaced (REG-3): while off, no file is read for words that say so, no list, search, prompt, source of a requirement or approval names a state, and setting one (or what the words of a connection mean) answers 403 feature_disabled. What people and sources said stays and shows again with the switch. A file that another one replaces is the switch specs.knowledge_copies.',
