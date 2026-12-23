@@ -32,7 +32,6 @@ import {
   FAMILY_KEYS,
   familyOf,
   hasProblems,
-  KIND_KEYS,
   linesOf,
   nameProblem,
   placesProblem,
@@ -42,7 +41,7 @@ import {
   type ConnectionProblem,
   type FormProblems,
 } from './connection-model'
-import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, type FormFieldsProps } from './ConnectionParts'
+import { AddressFields, ClientIdField, CopiesQuestion, CredentialFields, ExcessQuestion, KindAndAddress, KindChoice, NameField, PlacesField, RightsExplained, type FormFieldsProps } from './ConnectionParts'
 
 const report = (error: unknown, problem: ConnectionProblem) => {
   if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')
@@ -289,7 +288,7 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
       ) : (
         <>
           {state.summary}
-          <p className="text-label-sm text-secondary">{t(KIND_KEYS[connection.kind])}<span aria-hidden="true"> · </span><span className="[overflow-wrap:anywhere]">{connection.address ?? connection.tenant}</span></p>
+          <p className="text-label-sm text-secondary"><KindAndAddress connection={connection} /></p>
           {connection.kind === 'sharepoint' && <ClientIdField {...state.fields} />}
           <CredentialFields {...state.fields} />
           <ProblemNotice problem={state.problem} />

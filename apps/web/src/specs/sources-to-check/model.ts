@@ -25,7 +25,8 @@ export function countWords(counts: SourcesToCheck['counts']): Words[] {
 
 /** The page's actions, in the order of its buttons. Taking a source away is offered where nothing stands in its place. */
 export function actionsOf(item: SourceToCheck, agent: boolean): SourceCheckAction[] {
-  const gone = item.source.code ? item.source.code.now === null : item.source.change?.state === 'gone'
+  const { code, frame, change } = item.source
+  const gone = code ? code.now === null : (frame ?? change)?.state === 'gone'
   return (['confirm', 'suggest', 'reopen', 'remove'] as const).filter((action) => item.allowed.includes(action) && (action !== 'suggest' || agent) && (action !== 'remove' || gone))
 }
 

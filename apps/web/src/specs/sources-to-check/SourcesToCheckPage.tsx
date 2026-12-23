@@ -1,7 +1,7 @@
 /**
  * The sources to check of a project, `/o/:orgSlug/specs/:projectKey/sources-to-check` (TRC-2): the places of its
- * documents whose file or lines of code changed since somebody last looked, approved documents first. Each entry has the
- * words as they were and as they are, side by side; one whose file the reader may not open says so, and who can.
+ * documents whose file, lines of code or frame in Figma (DSI-5) changed since somebody last looked, approved documents
+ * first. Each entry has the words, or the pictures, as they were and as they are, side by side; one whose file the reader may not open says so, and who can.
  *
  * What a person may do comes with each entry (the server decides again when they do it):
  *
@@ -13,7 +13,7 @@
  * When somebody else was first, the page says who. The list is read again when a source of the project changes.
  * `?document=<id>` lists one document's sources (the workflow bar's link).
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { REQUIREMENT_SOURCE_LIMITS, type SourceCheckAction, type SourcesToCheck, type SourceToCheck, type SpecProjectDetail } from '@nexgile/platform-client'
 import { FileCheck2 } from 'lucide-react'
@@ -39,6 +39,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { isDocumentId, sourcesToCheckPath } from '../paths'
 import { CodeLines } from '../sources/CodeLines'
+import { FrameView, useFrameWaits } from '../sources/FrameView'
 import { changedAtOf, SOURCE_KIND_KEYS, sourceProblem } from '../sources/model'
 import { PassageChange } from '../sources/PassageChange'
 import type { SpecsProblem } from '../specs-errors'
@@ -48,7 +49,9 @@ import { actionsOf, confirmedWords, countWords, placeOfItem, without, type Words
 const L = REQUIREMENT_SOURCE_LIMITS
 
 export interface Place {
+  orgId: string
   orgSlug: string
+  projectId: string
   projectKey: string
 }
 
@@ -76,7 +79,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
   const { source, document } = item
   const where = placeOfItem(item, at, t)
   const title = `${where.document}, ${where.place}`
-  const changedAt = source.change?.changedAt ?? source.code?.changedAt
+  const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-check-source={source.id} data-check-approved={document.approved} data-check-readable={source.readable}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -98,6 +101,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
             {t(SOURCE_KIND_KEYS[source.kind])}: <span dir="auto" className={source.code ? 'font-mono' : 'font-medium'}>{source.name}</span>
           </p>
           {source.change ? <PassageChange change={source.change} version={source.fileVersion} /> : source.code ? <CodeLines code={source.code} onStillRight={null} busy={false} /> : null}
+          {source.frame && <FrameView orgId={at.orgId} projectId={at.projectId} source={source} name={source.name ?? ''} frame={source.frame} />}
         </div>
       ) : (
         <p data-check-hidden="">
@@ -230,7 +234,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const loaded = useRef(0)
   const chat = useFlag('specs.agent_chat', org.orgId)
   const writes = useFlag('specs.agent_writes', org.orgId)
-  const at: Place = { orgSlug: org.slug, projectKey: project.key }
+  const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }
 
   const page = useCallback(
     (cursor: string | null) => client.call('specs.sources.toCheck', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(document ? { document } : {}), ...(cursor ? { cursor } : {}) } }),
@@ -265,6 +269,8 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
     loaded.current = list.status === 'ready' ? list.list.items.length : 0
   }, [list])
   useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'requirement_source.changed' || event.type === 'approval.changed', () => void read(true))
+  const items = list.status === 'ready' ? list.list.items : null
+  useFrameWaits(useMemo(() => items?.map((item) => item.source) ?? [], [items]), () => void read(true))
   // the entry goes, and its button with it: the focus goes to what the action came to
   useEffect(() => {
     if (said) result.current?.focus()

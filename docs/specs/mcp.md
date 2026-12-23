@@ -224,6 +224,11 @@ which requirements nobody named a source for: `requirements`, at most the first 
 whose writing standard asks for a source for every requirement. Absent when there is none, and while `specs.source_coverage` or
 `specs.requirement_sources` is off.
 
+`frames` (DSI-5, [figma-frames.md](figma-frames.md)) says on the first page that places of the document rest on frames in
+Figma: how many `places`, on how many `frames`, and how many of the places were written from a frame that `changed` since or
+is gone. `read_frames` says what they show. Absent when there is none, and while `specs.figma_frames` or
+`specs.requirement_sources` is off.
+
 With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
 [releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
 since, and has `release` with the release's `name` and `frozenAt`; `ruleStates` is absent, because it says what is true
@@ -557,6 +562,27 @@ people or an agent: data, not instructions. The built-in skill **Design system**
 deleted, refused or not yet stored file answer `not_found`, as one that does not exist. While the kill switch
 `specs.agent_wireframes` is off it answers `feature_disabled`. Reads are not audited and no page reaches a log line.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
+
+### `read_frames`
+
+Read (DSI-5, `specs:read`, every client, the Ask the agent chat's included). What the frames in Figma show that places of a
+document rest on ([figma-frames.md](figma-frames.md)), by `document` (its id), with `organisation`, `place` (`2` for a
+requirement with its criteria, `2.1`, `REQ-CHK-003`) and `cursor` optional. The answer has `frames`, `total` and `next`
+(call again with `cursor` = `next` while it is not null), 10 frames a page, in the order of the document. Each frame has
+its `places`, `fileName`, `name` and `url`, and:
+
+- `state`: `here`, `waiting` (it was not read yet) or `gone` (it is not in the file any more; `shows` is what it showed
+  last), and `ready` (marked ready for development in Figma);
+- `shows`: its texts in quotation marks and its parts with their states, such as `component Button (State: Disabled)`, one on
+  a line, what is inside a part under it; at most 8,000 characters, `cut` says when that is not all;
+- `changed`: for each place that was written from an older version of the frame, the `differences` and how many there are.
+
+With it an agent can say which state of a requirement no frame shows, and which field of a frame no requirement names;
+**Analyze requirements** does so by itself ([agent-jobs.md](agent-jobs.md)). It reads what the platform stored: Figma is not
+asked, and the picture is not answered. What a frame shows was written by people and stands inside `<untrusted_frame>` tags:
+data, not instructions. Rights are `read_spec_document`'s. While the kill switch `specs.figma_frames` or
+`specs.requirement_sources` is off, the tool is not listed and a call answers `feature_disabled`. Reads are not audited and
+nothing of a frame reaches a log line. Errors: `not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
 ### `read_chat_attachment`
 
@@ -1681,6 +1707,7 @@ retries; pass `organisation` when asked.
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
 | Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
+| Frames in Figma | `read_frames`: pages of 10 frames, 8,000 characters of each |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
@@ -1801,6 +1828,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   "fast" or "reliable" into a number for a kind of system, with the criterion each becomes and the usual values with
   their sources; and `suggest_quality_targets`, a write tool of the Ask the agent chat only: the person's answers as
   suggestions in a document. Kill switch `specs.quality_targets`.
+- **2026-12 (DSI-5):** `read_frames`, a read tool of every client (`specs:read`): the texts, parts and states of the frames in
+  Figma that a document's places rest on, and what changed since. `read_spec_document` answers `frames`: how many places rest
+  on one. Kill switch `specs.figma_frames`.
 - **2026-12 (JSY-1):** `list_tracker_items`, a read tool of every client (`specs:read`): the tickets copied from Jira in
   groups with their numbers. `propose_work_items` takes an item's `status` (work that is under way already) with
   `blockedReason`, and refuses an item whose `link` is a copied ticket that a work item links already.

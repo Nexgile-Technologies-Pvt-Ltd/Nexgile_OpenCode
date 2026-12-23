@@ -69,6 +69,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('requests')
   // JSY-1.1: every member reads what is copied from Jira; the organisation's Owners and Admins change it (the answer says so)
   if (projectAllows(project, 'project.view')) tabs.push('tickets')
+  // DSI-5: the same for the files in Figma
+  if (projectAllows(project, 'project.view')) tabs.push('figma')
   return tabs
 }
 

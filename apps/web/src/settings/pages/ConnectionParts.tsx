@@ -13,7 +13,7 @@ import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsSoon, FAMILY_KEYS, familyOf, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type FormProblems } from './connection-model'
+import { ADDRESS_WORDS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasPlaces, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, RIGHT_KEYS, shortPlaceName, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type FormProblems } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
 const INPUT = 'rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -66,7 +66,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
         id={id}
         icon={Cable}
         title={<span className="[overflow-wrap:anywhere]">{c.name}</span>}
-        subtitle={<>{t(KIND_KEYS[c.kind])}<span aria-hidden="true"> · </span><span className="[overflow-wrap:anywhere]" data-connection-address="">{c.address ?? c.tenant}</span></>}
+        subtitle={<KindAndAddress connection={c} />}
         toolbar={<span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${STATE_TONE[c.state]}`}>{t(STATE_KEYS[c.state])}</span>}
         footer={
           <div className="flex flex-wrap gap-2">
@@ -119,6 +119,13 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
       </SettingsCard>
     </div>
   )
+}
+
+/** What the connection leads to, and where that is; Figma has one address for everybody. */
+export function KindAndAddress({ connection: c }: { connection: Pick<KnowledgeConnection, 'kind' | 'address' | 'tenant'> }) {
+  const { t } = useTranslation()
+  const address = c.address ?? c.tenant
+  return <>{t(KIND_KEYS[c.kind])}{address && <><span aria-hidden="true"> · </span><span className="[overflow-wrap:anywhere]" data-connection-address="">{address}</span></>}</>
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -359,10 +366,11 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint the app in it. */
+/** Where the system is, and for SharePoint the app in it; nothing for Figma, which has one address. */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useField(props)
+  if (props.form.kind === 'figma') return null
   if (props.form.kind !== 'sharepoint') {
     const words = ADDRESS_WORDS[props.form.kind]
     return field('address', t('web.settings.connections.form.address'), {
@@ -418,13 +426,14 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
           <TextArea {...props} field="privateKey" rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
-      {!certificate && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t('web.settings.connections.form.endsHint'), min: firstExpiryDay(new Date()) })}
+      {!certificate && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
     </>
   )
 }
 
 export function PlacesField(props: FormFieldsProps) {
   const { t } = useTranslation()
+  if (!hasPlaces(props.form.kind)) return null
   const words = FAMILY_KEYS[familyOf(props.form.kind)]
   return (
     <TextArea

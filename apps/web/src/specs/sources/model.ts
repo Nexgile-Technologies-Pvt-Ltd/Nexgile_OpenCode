@@ -110,6 +110,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   web: 'specs.sources.kind.web',
   work_item: 'specs.sources.kind.workItem',
   comment: 'specs.sources.kind.comment',
+  frame: 'specs.sources.kind.frame',
   statement: 'specs.sources.kind.statement',
   code: 'specs.sources.kind.code',
   open_point: 'specs.sources.kind.openPoint',
@@ -138,12 +139,15 @@ export function assumptionOf(source: Pick<RequirementSource, 'point'>): 'open' |
 }
 export const ASSUMPTION_KEYS = { open: 'specs.sources.assumption.open', wrong: 'specs.sources.assumption.wrong' } as const
 
-/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too), or was an assumption that turned out wrong (REG-4). */
+/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame), or was an assumption that turned out wrong (REG-4). */
 export const toCheck = (source: RequirementSource): boolean =>
-  source.change !== null || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
+  source.change !== null || source.frame?.state === 'changed' || source.frame?.state === 'gone' || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
 
 /** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
-export const changedAtOf = (source: Pick<RequirementSource, 'change' | 'code'>): string | null => (source.code ? (source.code.now ? source.code.changedAt : null) : source.change?.now ? source.change.changedAt : null)
+export function changedAtOf({ code, change, frame }: Pick<RequirementSource, 'change' | 'code' | 'frame'>): string | null {
+  const changed = code ?? frame ?? change
+  return changed?.now ? changed.changedAt : null
+}
 
 /** A passage in pieces, those that the other one does not have marked. The space before a marked piece is not marked. */
 export interface WordsPart {
@@ -226,6 +230,12 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   lines_wrong: 'specs.sources.errors.linesWrong',
   too_many_lines: 'specs.sources.errors.tooManyLines',
   lines_too_long: 'specs.sources.errors.linesTooLong',
+  link_invalid: 'specs.sources.add.linkInvalid',
+  figma_file_not_chosen: 'specs.sources.errors.fileNotChosen',
+  frame_not_found: 'specs.sources.errors.frameNotFound',
+  frame_not_ready: 'specs.sources.errors.frameNotReady',
+  frame_not_read: 'specs.sources.errors.frameNotRead',
+  frame_too_large: 'specs.sources.errors.frameTooLarge',
 }
 
 /** Why "Still right" was refused, by the reason of the conflict. */
@@ -233,6 +243,7 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   changed_again: 'specs.sources.errors.changedAgain',
   no_lines: 'specs.sources.errors.noLines',
   no_passage: 'specs.sources.errors.noPassage',
+  no_frame: 'specs.sources.errors.noFrame',
 }
 
 /** The words for a source that could not be added, read or taken away. */
@@ -249,7 +260,7 @@ export function sourceProblem(error: unknown): SpecsProblem {
   }
   if (reason && Object.hasOwn(CONFLICT_KEYS, reason)) return { key: CONFLICT_KEYS[reason]! }
   if (code === 'document_locked') return { key: 'specs.sources.errors.locked' }
-  if (code === 'limit_reached') return { key: 'specs.sources.errors.limit', values: { max: detailNumber(error, 'max') ?? 0 } }
+  if (code === 'limit_reached') return { key: detailString(error, 'limit') === 'figma_frames_per_file' ? 'specs.sources.errors.framesLimit' : 'specs.sources.errors.limit', values: { max: detailNumber(error, 'max') ?? 0 } }
   if (code === 'feature_disabled') return { key: 'specs.sources.errors.off' }
   return specsProblem(error)
 }
