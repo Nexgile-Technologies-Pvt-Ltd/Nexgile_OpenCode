@@ -22,21 +22,8 @@ import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeClosedFiles, KnowledgeFileReaders, KnowledgeReadersRule } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import type { SourcePrincipal } from '../connectors/readers.ts'
 import { API_SOURCE } from '../source-kind.ts'
-
-/** A person of the source: one with neither an address nor a sign-in name is matched with nobody. */
-export interface SourcePerson {
-  kind: 'person'
-  externalId: string
-  address: string | null
-  signIn: string | null
-}
-export interface SourceGroup {
-  kind: 'group'
-  externalId: string
-  name: string | null
-}
-export type SourcePrincipal = SourcePerson | SourceGroup
 
 /** Who may read a file: the principals' ids of each layer. No layer, or one with nobody in it, lets nobody in. */
 export type ReaderLayers = ReadonlyArray<readonly string[]>
@@ -44,8 +31,12 @@ export type ReaderLayers = ReadonlyArray<readonly string[]>
 /** Why nobody reads a file (`access_reason`). */
 export const NOT_READ_YET = 'not_read_yet'
 export const SOURCE_GONE = 'source_gone'
+export const CHECK_FAILED = 'check_failed'
+/** A file whose permissions nobody could read for so long has no readers any more (step 7 of the story). */
+export const CLOSED_AFTER_HOURS = 24
 
-export type FileAccess = { state: 'open' } | { state: 'mirrored'; listId: string } | { state: 'unknown'; reason: string }
+/** `checkedAt`: as of when the readers hold (now, when it is left out), where they are those of the source. */
+export type FileAccess = { state: 'open' } | { state: 'mirrored'; listId: string; checkedAt?: Date | null } | { state: 'unknown'; reason: string }
 
 /** The rule of a source that a connection keeps: one without a word is as strict as the one that is asked for first. */
 export const ruleOf = (rule: KnowledgeReadersRule | null): KnowledgeReadersRule => rule ?? 'source'
@@ -57,39 +48,56 @@ const NOT_YET: FileAccess = { state: 'unknown', reason: NOT_READ_YET }
 const CHOSEN = 'nexgile:chosen'
 const memberId = (userId: string) => `nexgile:user:${userId}`
 
+/** Rows of one statement. */
+const PRINCIPALS_AT_ONCE = 5_000
+
 const uuids = (ids: Iterable<string>) => textArray([...new Set(ids)])
 
 // ── principals ───────────────────────────────────────────────────────────────
 
-/** Stores the principals, or what changed about them; their ids here by the ids there. */
+/**
+ * Stores the principals, or what changed about them; their ids here by the ids there. A person whose address was not asked
+ * for (`undefined`) keeps the one that is known.
+ */
 export async function storePrincipals(tx: OrgTx, sourceId: string, principals: readonly SourcePrincipal[]): Promise<Map<string, string>> {
-  const rows = [...new Map(principals.map((p) => [p.externalId, p])).values()].map((p) => ({
-    id: Bun.randomUUIDv7(),
-    external_id: p.externalId,
-    kind: p.kind,
-    name: p.kind === 'group' ? (p.name?.slice(0, 500) || null) : null,
-    address: p.kind === 'person' ? p.address?.trim().slice(0, 320) || null : null,
-    sign_in: p.kind === 'person' ? p.signIn?.trim().slice(0, 320) || null : null,
-  }))
-  if (rows.length === 0) return new Map()
-  const stored = await tx.named('knowledge.readers.principals')<{ id: string; externalId: string }>`
-    insert into knowledge_principals as p (id, org_id, source_id, external_id, kind, name, address, sign_in)
-    select x.id, ${tx.orgId}, ${sourceId}, x.external_id, x.kind, x.name, x.address, x.sign_in
-    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as x (id uuid, external_id text, kind text, name text, address citext, sign_in citext)
-    order by x.external_id
-    on conflict (org_id, source_id, external_id) do update set kind = excluded.kind, name = excluded.name, address = excluded.address, sign_in = excluded.sign_in
-    returning p.id, p.external_id as "externalId"`
-  return new Map(stored.map((r) => [r.externalId, r.id]))
+  const ids = new Map<string, string>()
+  const all = [...new Map(principals.map((p) => [p.externalId, p])).values()].sort((a, b) => (a.externalId < b.externalId ? -1 : 1))
+  for (let at = 0; at < all.length; at += PRINCIPALS_AT_ONCE) {
+    const rows = all.slice(at, at + PRINCIPALS_AT_ONCE).map((p) => ({
+      id: Bun.randomUUIDv7(),
+      external_id: p.externalId,
+      kind: p.kind,
+      asked: p.kind === 'group' || p.address !== undefined,
+      name: p.kind === 'group' ? (p.name?.slice(0, 500) || null) : null,
+      address: p.kind === 'person' ? p.address?.trim().slice(0, 320) || null : null,
+      sign_in: p.kind === 'person' ? p.signIn?.trim().slice(0, 320) || null : null,
+    }))
+    const stored = await tx.named('knowledge.readers.principals')<{ id: string; externalId: string }>`
+      with given as (
+        select * from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as x (id uuid, external_id text, kind text, asked boolean, name text, address citext, sign_in citext)
+      ), known as (
+        insert into knowledge_principals as p (id, org_id, source_id, external_id, kind) select id, ${tx.orgId}, ${sourceId}, external_id, kind from given where not asked order by external_id
+        on conflict (org_id, source_id, external_id) do update set kind = excluded.kind returning p.id, p.external_id
+      ), told as (
+        insert into knowledge_principals as p (id, org_id, source_id, external_id, kind, name, address, sign_in, read_at)
+        select id, ${tx.orgId}, ${sourceId}, external_id, kind, name, address, sign_in, case when kind = 'person' then now() end from given where asked order by external_id
+        on conflict (org_id, source_id, external_id) do update set kind = excluded.kind, name = excluded.name, address = excluded.address, sign_in = excluded.sign_in, read_at = excluded.read_at
+        returning p.id, p.external_id
+      )
+      select id, external_id as "externalId" from known union all select id, external_id from told`
+    for (const row of stored) ids.set(row.externalId, row.id)
+  }
+  return ids
 }
 
-/** The people of a group, all of them: who is not named is not in it any more, and holds nothing by it from now on. */
-export async function storeMembers(tx: OrgTx, groupId: string, memberIds: Iterable<string>, now: Date): Promise<void> {
+/** The people of a group, all of them as of `at`: who is not named is not in it any more, and holds nothing by it from now on. */
+export async function storeMembers(tx: OrgTx, groupId: string, memberIds: Iterable<string>, at: Date): Promise<void> {
   const ids = uuids(memberIds)
   await tx.named('knowledge.readers.members_gone')`
     delete from knowledge_principal_members where org_id = ${tx.orgId} and group_id = ${groupId} and not member_id = any(${ids}::uuid[])`
   await tx.named('knowledge.readers.members')`
     insert into knowledge_principal_members (org_id, group_id, member_id) select ${tx.orgId}, ${groupId}, m.id from unnest(${ids}::uuid[]) as m (id) on conflict do nothing`
-  await tx.named('knowledge.readers.members_read')`update knowledge_principals set members_read_at = ${now} where org_id = ${tx.orgId} and id = ${groupId}`
+  await tx.named('knowledge.readers.members_read')`update knowledge_principals set members_read_at = ${at} where org_id = ${tx.orgId} and id = ${groupId}`
 }
 
 // ── lists ────────────────────────────────────────────────────────────────────
@@ -134,8 +142,13 @@ export async function dropUnusedLists(tx: OrgTx, sourceId: string): Promise<numb
 
 // ── files ────────────────────────────────────────────────────────────────────
 
-/** An access as the columns `access_state`, `readers_id` and `access_reason` have it. */
-export const accessColumns = (access: FileAccess) => ({ state: access.state, listId: access.state === 'mirrored' ? access.listId : null, reason: access.state === 'unknown' ? access.reason : null })
+/** An access as the columns `access_state`, `readers_id`, `access_reason` and `access_checked_at` have it. */
+export const accessColumns = (access: FileAccess) => ({
+  state: access.state,
+  listId: access.state === 'mirrored' ? access.listId : null,
+  reason: access.state === 'unknown' ? access.reason : null,
+  checkedAt: access.state === 'mirrored' ? (access.checkedAt ?? null) : null,
+})
 
 /** Gives these files, and what is attached to them, their access. Answers how many files changed. */
 export async function setFileAccess(tx: OrgTx, fileIds: readonly string[], access: FileAccess): Promise<number> {
@@ -143,18 +156,35 @@ export async function setFileAccess(tx: OrgTx, fileIds: readonly string[], acces
   return write(tx, tx.fragment`f.id = any(${uuids(fileIds)}::uuid[])`, access)
 }
 
+/** The same for the files of a source that nobody read the permissions of for a day: nobody may read them until somebody does. */
+export const closeUnchecked = (tx: OrgTx, sourceId: string): Promise<number> =>
+  write(tx, tx.fragment`f.source_id = ${sourceId} and f.access_state = 'mirrored' and f.access_checked_at < now() - make_interval(hours => ${CLOSED_AFTER_HOURS})`, { state: 'unknown', reason: CHECK_FAILED })
+
+/** Notes as of when these files, and what is attached to them, have their readers. */
+export async function noteChecked(tx: OrgTx, fileIds: readonly string[], at: Date): Promise<void> {
+  if (fileIds.length === 0) return
+  await tx.readFilesAs('platform', () => tx.named('knowledge.readers.checked')`
+    with recursive files as (
+      select f.id from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(${uuids(fileIds)}::uuid[])
+      union
+      select a.id from files b join knowledge_files a on a.attached_to = b.id and a.org_id = ${tx.orgId}
+    )
+    update knowledge_files k set access_checked_at = ${at} from files where k.id = files.id and k.org_id = ${tx.orgId}`)
+}
+
 /** The same for every file of a source. */
 const setSourceAccess = (tx: OrgTx, sourceId: string, access: FileAccess) => write(tx, tx.fragment`f.source_id = ${sourceId}`, access)
 
 async function write(tx: OrgTx, which: ReturnType<OrgTx['fragment']>, access: FileAccess): Promise<number> {
-  const { state, listId, reason } = accessColumns(access)
+  const { state, listId, reason, checkedAt } = accessColumns(access)
   const changed = await tx.readFilesAs('platform', () => tx.named('knowledge.readers.set')`
     with recursive files as (
       select f.id from knowledge_files f where f.org_id = ${tx.orgId} and ${which}
       union
       select a.id from files b join knowledge_files a on a.attached_to = b.id and a.org_id = ${tx.orgId}
     )
-    update knowledge_files k set access_state = ${state}, readers_id = ${listId}::uuid, access_reason = ${reason}::text
+    update knowledge_files k set access_state = ${state}, readers_id = ${listId}::uuid, access_reason = ${reason}::text,
+      access_checked_at = case when ${state}::text = 'mirrored' then coalesce(${checkedAt}::timestamptz, now()) end
     from files where k.id = files.id and k.org_id = ${tx.orgId}
       and (k.access_state <> ${state} or k.readers_id is distinct from ${listId}::uuid or k.access_reason is distinct from ${reason}::text)`)
   return changed.count ?? 0
@@ -164,11 +194,11 @@ async function write(tx: OrgTx, which: ReturnType<OrgTx['fragment']>, access: Fi
 export async function accessOfNew(tx: OrgTx, of: { sourceId: string } | { attachedTo: string } | null): Promise<FileAccess> {
   if (of === null) return OPEN_FILE
   if ('attachedTo' in of) {
-    const [email] = await tx.readFilesAs('platform', () => tx.named('knowledge.readers.of_email')<{ state: FileAccess['state']; listId: string | null; reason: string | null }>`
-      select access_state as state, readers_id as "listId", access_reason as reason from knowledge_files where id = ${of.attachedTo} and org_id = ${tx.orgId}`)
+    const [email] = await tx.readFilesAs('platform', () => tx.named('knowledge.readers.of_email')<{ state: FileAccess['state']; listId: string | null; reason: string | null; checkedAt: Date | null }>`
+      select access_state as state, readers_id as "listId", access_reason as reason, access_checked_at as "checkedAt" from knowledge_files where id = ${of.attachedTo} and org_id = ${tx.orgId}`)
     if (!email) return NOT_YET
     if (email.state === 'open') return OPEN_FILE
-    return email.state === 'mirrored' && email.listId ? { state: 'mirrored', listId: email.listId } : { state: 'unknown', reason: email.reason ?? NOT_READ_YET }
+    return email.state === 'mirrored' && email.listId ? { state: 'mirrored', listId: email.listId, checkedAt: email.checkedAt } : { state: 'unknown', reason: email.reason ?? NOT_READ_YET }
   }
   const [source] = await tx.named('knowledge.readers.rule')<{ kind: string; rule: KnowledgeReadersRule | null }>`
     select kind, readers_rule as rule from knowledge_sources where id = ${of.sourceId} and org_id = ${tx.orgId}`
@@ -229,7 +259,11 @@ export type ReadersChoice = { rule: 'source' } | { rule: 'people'; people: reado
  * lock, so no file is stored by the rule of before. Answers how many files changed.
  */
 export async function setReadersRule(tx: OrgTx, sourceId: string, choice: ReadersChoice): Promise<number> {
-  await tx.named('knowledge.readers.set_rule')`update knowledge_sources set readers_rule = ${choice.rule}, updated_at = now() where id = ${sourceId} and org_id = ${tx.orgId}`
+  // the permissions there are read from now on, or no more
+  await tx.named('knowledge.readers.set_rule')`
+    update knowledge_sources set readers_rule = ${choice.rule}, readers_next_at = case when ${choice.rule === 'source'} then now() end, updated_at = now() where id = ${sourceId} and org_id = ${tx.orgId}`
+  await tx.readFilesAs('platform', () => tx.named('knowledge.readers.forget_checks')`
+    update knowledge_files set access_checked_at = null where org_id = ${tx.orgId} and source_id = ${sourceId} and access_checked_at is not null`)
   await choosePeople(tx, sourceId, choice.rule === 'people' ? choice.people : [])
   const changed = await setSourceAccess(tx, sourceId, await accessByRule(tx, sourceId, choice.rule))
   await dropUnusedLists(tx, sourceId)

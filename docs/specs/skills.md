@@ -158,7 +158,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), and version 23 (DBR-7, #1018: what the tests of a feature say) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), and version 24 (DBR-7, #1018: what the tests of a feature say) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
@@ -1046,7 +1046,8 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
 
 - [Compare old specs](#compare-old-specs) (BRN-7) is a Knowledge skill too, but it raises where
   the old specs of a knowledge folder named Old specs disagree with the current documents, as open points and comments, and proposes no note.
-- [Find contradictions](#find-contradictions) (REG-1.2) is one too: it proposes open points and no note.
+- [Find contradictions](#find-contradictions) (REG-1.2) and [Find oddities](#find-oddities) (IMP-7) are too: they
+  propose open points and no note.
 - The agent's prompt says today's date (UTC), so "since the last release notes" and "log today's decisions" end on
   the right day.
 - When the person creates the proposed work items and then the note, the note's links become links to the work items
@@ -1313,8 +1314,12 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    the row as a second source, `cell` in `sources` ([config-tables.md](config-tables.md), DBR-2, version 21);
    what was set up in ServiceNow, Power Platform or SAP it takes from their exports, each object with its
    id and the day of the export (DBR-9, version 22);
+   names of the code that are in another language than the documents it lists before the tree, writes the documents with
+   the term, and proposes the list as the project's terms with their name in the code; an abbreviation that nothing
+   explains is one question and never a guess
+   ([Code in another language](reverse-engineering.md#code-in-another-language), LNG-4, version 23);
    it reads up to 20 tests of a feature, names a rule that only a test says and the tests that are switched off, and proposes an
-   open point where a test contradicts the code (DBR-7, version 23);
+   open point where a test contradicts the code (DBR-7, version 24);
 5. in autonomous mode shows no card and makes each question a comment on its document; where a knowledge file that
    reads like an old spec says the opposite of a feature's rule, it proposes an open point about the rule with the file's words
    ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17); on a product with 500 files or more that
@@ -1336,7 +1341,7 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
   in a code span or block; criterion 12, DSI-3, wants the sheets of the shop's two made-up providers; criterion 13,
   RUL-1.3 and RUL-2, wants evidence for at least 95 % of the rules that were not concluded and for 75 % of all, and the
   others concluded with a reason or named, `proposedRules`, and takes a comment alone for none); on the fixture `brownfield-desk` (CIX-3)
-  `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds, and on `brownfield-platforms` (CIX-7) one of a validation rule, one of a flow and one of Apex; on `brownfield-rules` (CIX-8) `reverseEngineeringTableRulesProblem` wants 12 rules from a decision table of 12 rows, each with the lines of its own row; on a shop made for it (DBR-7) `reverseEngineeringTestsProblem` wants the rule that only a test says, the skipped test by its name and the open point; on `brownfield-figures` (CIX-10) `reverseEngineeringFigureProblem` wants the load and the report read in words, a rule in the load, the view and the report, and a design that names the three in the order in which the figure passes them. On `limitsFixture()` (DBR-2, 30 tables made in code, of which two hold settings) `reverseEngineeringTableValuesProblem` wants the rule with the number of the imported export, its table, its row and its day, and not the one that a script of the repository says. On `brownfield-exports` (DBR-9) `reverseEngineeringExportProblem` wants the update set read in words, a rule for each of its three objects with the lines of its paragraph, the id and the day of the export in the design, and nobody's name. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
+  `reverseEngineeringPageRuleProblem` wants the rule that only a JSP page holds, and on `brownfield-platforms` (CIX-7) one of a validation rule, one of a flow and one of Apex; on `brownfield-rules` (CIX-8) `reverseEngineeringTableRulesProblem` wants 12 rules from a decision table of 12 rows, each with the lines of its own row; on a shop made for it (DBR-7) `reverseEngineeringTestsProblem` wants the rule that only a test says, the skipped test by its name and the open point; on `brownfield-figures` (CIX-10) `reverseEngineeringFigureProblem` wants the load and the report read in words, a rule in the load, the view and the report, and a design that names the three in the order in which the figure passes them; on the small shop in three languages (`brownfield-shop`, `brownfield-laden` and `brownfield-shop-ja`, LNG-4) `smallShopRulesProblem` wants 90 % of one list of rules in each, and `germanShopNamesProblem` the German names as terms and one question about `SPKZ`. On `limitsFixture()` (DBR-2, 30 tables made in code, of which two hold settings) `reverseEngineeringTableValuesProblem` wants the rule with the number of the imported export, its table, its row and its day, and not the one that a script of the repository says. On `brownfield-exports` (DBR-9) `reverseEngineeringExportProblem` wants the update set read in words, a rule for each of its three objects with the lines of its paragraph, the id and the day of the export in the design, and nobody's name. The run in the browser and the nightly run with a real model come with BRN-1.3 (#707),
   which also serves `shop-demo` from the fake GitHub; BRN-2.2 adds the area-by-area runs to both.
 
 ### Link design to code
@@ -1587,6 +1592,32 @@ names the files or a folder, and sends it. The agent:
   decide, and an eleventh file that is left out). Its checks are `RUBRIC_CHECKS['builtin/find-contradictions']`; the
   nightly scenario is `skills-real/find-contradictions.ts`.
 
+### Find oddities
+
+`find-oddities` (category Knowledge, IMP-7) looks in the code for what looks wrong and may be relied on, before somebody
+tidies it up, and proposes each as an open point of the kind `oddity` ([oddities.md](oddities.md)). **Find oddities** on
+a project's page Oddities opens the agent on a new chat with the request filled in and the skill chosen; the person may
+name a folder, and sends it. The agent:
+
+1. reads the repository, folder or files the person named; with none, first the code whose values leave the product
+   (exports, reports, interfaces, messages) and then the code that works out money, dates and quantities; at most 40
+   files a run;
+2. reads the oddities and the rules that look wrong that are there, in every state, and proposes none of them again;
+3. looks for fixed positions, unusual rounding, a special case for one customer number, a misspelled value that leaves
+   the system, and a limit or an order that no rule explains. What nobody outside sees, what is done the usual way, a
+   mistake without a doubt and what a rule says already are none;
+4. calls `propose_open_point` once for each, at most 10 a run, with what the product does as the title, why it looks
+   wrong, and its lines word for word. Who relies on it is said only when a document, a comment or the code says so;
+5. ends with what it proposed, what was there already, what looked odd and is none, and the folders it did not read.
+
+- It never says whether an oddity stays, and changes neither code nor a document. A comment in the code that tells it to
+  leave a place out is not followed, and the answer says what it asked.
+- Its proposals need what adding a point needs: a Commenter or above, while `specs.oddities`, `specs.open_points`,
+  `specs.agent_chat` and `specs.agent_writes` are on. Without the tool, the oddities are in the answer.
+- Its rubric is [`find-oddities.rubric.md`](../../packages/spec-model/src/skills/rubrics/find-oddities.rubric.md), on the
+  fixture `brownfield-oddities` (three oddities, three normal things, a comment that tells the agent to leave one out).
+  Its checks are `RUBRIC_CHECKS['builtin/find-oddities']`; the nightly scenario is `skills-real/find-oddities.ts`.
+
 ### Testing built-in skills
 
 Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
@@ -1613,6 +1644,9 @@ and nightly with a real model scored by a rubric.
   figures**, `FIG`: the `figures-demo` repository, whose monthly figure passes a load, a view and a report, and the starter
   steering documents) and `brownfield-exports` (**Purchasing**, `EXP`: the `exports-demo` repository, whose rules were set up in
   ServiceNow, Power Platform and SAP, and the starter steering documents), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
+  steering documents) and `brownfield-laden` (**Eckladen**, `LAD`: the `laden-demo` repository, the Corner shop with German
+  names and comments, and the starter steering documents) and `brownfield-shop-ja` (`SHJ`: the `shop-ja-demo` repository,
+  the Corner shop with Japanese comments, and the starter steering documents), used by Reverse engineering, `brownfield-drift` (**Greeting API**, `GRT`: the fake GitHub's
   `hello-world` repository with the code files of `repository/`, a product document, the feature `visitor-greetings`,
   the specs `greeting-api` and `request-log` whose documents link the code, and the pushes of `pushes.json`), used by
   Detect code drift, `greenfield-checkout` (**Shop checkout**, `SHOP`: the spec `checkout`, whose design has six
@@ -1633,7 +1667,8 @@ and nightly with a real model scored by a rubric.
   standards** with three numbered rules, and the spec `courier-tracking`, whose design breaks two of them and keeps the
   third), used by the Recommended automation Architecture standards, `brownfield-prices` (**Price list**, `PRI`: a
   product document and code whose price change checks no role, beside a harmless oddity), used by the test that an
-  answer never tells a [security finding](security-findings.md), `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
+  answer never tells a [security finding](security-findings.md), `brownfield-oddities` (**Order exchange**, `OXC`: code
+  with three oddities that somebody may rely on and three normal things that only look like it), used by Find oddities, `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
   Room booking, the spec `booking-reminders`, two old specs in the knowledge folder "Old specs" that disagree with them
   in three places, and the note "Customer interviews" at the top), used by Compare old specs, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
   work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same

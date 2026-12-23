@@ -43,11 +43,19 @@ export interface SessionOptions {
 export type SessionRequest = Pick<SafeFetchOptions, 'method' | 'headers' | 'body' | 'timeoutMs' | 'maxBytes' | 'readBody' | 'stream' | 'maxRedirects' | 'signal'> & {
   /** An address that carries its own right, such as an upload's: the token is not sent to it. */
   unsigned?: boolean
+  /**
+   * SRC-6.3, for who may read a file. `site`: a full address on the host of a chosen site, signed for SharePoint's own
+   * service, which takes it only from an app with a certificate. `organisation`: one of Atlassian's organisation, signed
+   * with its key. A connection works without either: what is refused is `rights_missing`, and no problem of the connection.
+   */
+  signedFor?: 'site' | 'organisation'
 }
 
 export interface ConnectionSession {
   readonly kind: KnowledgeConnectionKind
   readonly config: ConnectionConfig
+  /** Whether it has a key of the Atlassian organisation (`signedFor`). */
+  readonly organisationKey: boolean
   /** Signs in where that is a call of its own; throws the problem. `request` does it when it is needed. */
   signIn(): Promise<void>
   /**
@@ -215,10 +223,11 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     }
   }
 
-  let token: { value: string; until: number } | null = null
+  /** Of Entra ID by what each is for (its scope), and Google's by its address. */
+  const tokens = new Map<string, { value: string; until: number }>()
   const tokenSays = (): string[] | null => {
     try {
-      const { roles } = JSON.parse(Buffer.from(token!.value.split('.')[1]!, 'base64url').toString()) as { roles?: unknown }
+      const { roles } = JSON.parse(Buffer.from(tokens.get(GRAPH_SCOPE)!.value.split('.')[1]!, 'base64url').toString()) as { roles?: unknown }
       return roles === undefined ? [] : Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string' && /^[\w.:-]{1,100}$/.test(r)).slice(0, 50) : null
     } catch {
       return null
@@ -229,10 +238,11 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
   const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', figma: 'Figma' }[kind]
 
-  async function microsoftToken(again: boolean): Promise<string> {
-    if (token && !again && token.until > opts.now()) return token.value
+  async function microsoftToken(again: boolean, scope: string = GRAPH_SCOPE): Promise<string> {
+    const known = tokens.get(scope)
+    if (known && !again && known.until > opts.now()) return known.value
     const address = `https://${MICROSOFT_LOGIN_HOST}/${encodeURIComponent(config.tenant!)}/oauth2/v2.0/token`
-    const form = new URLSearchParams({ client_id: config.clientId!, scope: GRAPH_SCOPE, grant_type: 'client_credentials' })
+    const form = new URLSearchParams({ client_id: config.clientId!, scope, grant_type: 'client_credentials' })
     if ('secret' in credential) form.set('client_secret', credential.secret)
     else if ('certificate' in credential) {
       form.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer')
@@ -241,22 +251,23 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     const res = await send(address, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() }, null)
     const answer = jsonOf(res)
     if (res.status !== 200 || typeof answer.access_token !== 'string') throw signInProblem(res)
-    return keepToken(answer.access_token, answer.expires_in)
+    return keepToken(scope, answer.access_token, answer.expires_in)
   }
 
   async function googleToken(again: boolean): Promise<string> {
-    if (token && !again && token.until > opts.now()) return token.value
+    const known = tokens.get(GOOGLE_TOKEN)
+    if (known && !again && known.until > opts.now()) return known.value
     if (!('account' in credential)) throw new ConnectionProblem('credential_refused', 'This is not the key of a service account.')
     const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: await googleStatement(credential, opts.now()) })
     const res = await send(GOOGLE_TOKEN, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString() }, null)
     const answer = jsonOf(res)
     if (res.status !== 200 || typeof answer.access_token !== 'string') throw googleSignInProblem(res)
-    return keepToken(answer.access_token, answer.expires_in)
+    return keepToken(GOOGLE_TOKEN, answer.access_token, answer.expires_in)
   }
 
-  function keepToken(value: string, expiresIn: unknown): string {
+  function keepToken(scope: string, value: string, expiresIn: unknown): string {
     const seconds = typeof expiresIn === 'number' ? expiresIn : 3600
-    token = { value, until: opts.now() + Math.max(60_000, seconds * 1000 - TOKEN_EARLY_MS) }
+    tokens.set(scope, { value, until: opts.now() + Math.max(60_000, seconds * 1000 - TOKEN_EARLY_MS) })
     return value
   }
   /** For the two that give a token of an hour for what we sign in with; null for the others, whose token is the credential. */
@@ -286,6 +297,24 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     return credential.email ? `Basic ${Buffer.from(`${credential.email}:${credential.token}`).toString('base64')}` : `Bearer ${credential.token}`
   }
 
+  /** The token of a call that is not the document system's own (`signedFor`). */
+  async function otherToken(signedFor: 'site' | 'organisation', address: string): Promise<string> {
+    const { hostname } = new URL(address)
+    if (signedFor === 'site') {
+      if (kind !== 'sharepoint' || hostname === GRAPH_HOST || hostname === MICROSOFT_LOGIN_HOST || !allowHost(hostname)) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
+      try {
+        return await microsoftToken(false, `https://${hostname}/.default`)
+      } catch (err) {
+        // the same credential signs in to Graph: what is refused here is the app's right to SharePoint's own service
+        if (err instanceof ConnectionProblem && !(err instanceof BusyProblem) && err.code !== 'unreachable') throw new ConnectionProblem('rights_missing', 'The app may not ask SharePoint itself.')
+        throw err
+      }
+    }
+    // the key opens the whole organisation: it goes to Atlassian's own host and nowhere else
+    if (!('token' in credential) || !credential.organisationKey || !isCloud(kind) || hostname !== ATLASSIAN_API_HOST) throw new ConnectionProblem('address_invalid', 'The address may not be called.')
+    return credential.organisationKey
+  }
+
   /** What Atlassian's 401 means: Cloud says it also when the token is good and has not the scope. */
   const tokenRefused = (res: SafeResponse): ConnectionProblem =>
     isCloud(kind) && /scope does not match/i.test(res.text().slice(0, 2000)) ? new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.') : new ConnectionProblem('credential_refused', `${product} refused the token.`)
@@ -308,12 +337,19 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   return {
     kind,
     config,
+    organisationKey: 'token' in credential && credential.organisationKey !== undefined,
     async signIn() {
       if (signsIn) await signsIn(true)
       else if (isCloud(kind)) await findGateway()
     },
     granted: () => (kind === 'sharepoint' ? tokenSays() : null),
-    async request(path, { unsigned = false, ...init } = {}) {
+    async request(path, { unsigned = false, signedFor, ...init } = {}) {
+      if (signedFor) {
+        const res = await send(path, init, `Bearer ${await otherToken(signedFor, path)}`)
+        if (res.status === 401) throw new ConnectionProblem('rights_missing', 'This credential may not ask that.')
+        if (res.status === 429 || res.status >= 500) throw statusProblem(res)
+        return res
+      }
       const base = API[kind] ?? (isCloud(kind) ? await findGateway() : config.address!)
       const address = path.startsWith('/') ? `${base}${path}` : path
       let res = await send(address, init, unsigned ? null : signsIn ? `Bearer ${await signsIn(false)}` : tokenHeader())

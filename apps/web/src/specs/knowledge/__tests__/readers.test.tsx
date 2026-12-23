@@ -214,7 +214,7 @@ describe('refusals', () => {
   })
 
   test('why nobody reads a file: an unknown reason reads as a general sentence', () => {
-    expect(new Set(['not_read_yet', 'source_gone', 'something_new'].map((r) => en(closedKey(r)))).size).toBe(3)
+    expect(new Set(['not_read_yet', 'source_gone', 'no_right', 'not_found', 'above_unknown', 'own_permissions', 'check_failed', 'something_new'].map((r) => en(closedKey(r)))).size).toBe(8)
     expect(closedKey('constructor')).toBe('specs.knowledge.readers.closed.other')
   })
 })

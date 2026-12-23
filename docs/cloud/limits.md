@@ -644,6 +644,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.openPoints.fileBug` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/bug) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.followUp` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/follow-ups) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.holdTest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/test) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-7 |
 | `specs.openPoints.keepQuestions` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/from-questions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.link` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
@@ -1466,6 +1467,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | What an assumption says: what the team goes on with, how to check it, what changes when it is wrong | text | 2,000 characters | — | 400 `validation_failed` | REG-4 |
 | Questions of a chat kept as assumptions | press | 50 | — | the rest with another press | REG-4 |
 | Requirements, designs and work items listed of those that rest on an assumption | point, each | 200 | — | the rest is not listed | REG-4 |
+| Files or places in files of an oddity | point | 10 | — | 400 `validation_failed` | IMP-7 |
+| Who relies on what looks wrong | text | 1,000 characters | — | 400 `validation_failed` | IMP-7 |
+| Oddities without a decision that the list of all open points leaves out | point | 30 days | since it was added | it is in the list | IMP-7 |
 | Specs, documents and places an open point concerns | point | 50 | — | 422 `limit_reached` (`details.limit`: `open_point_links`) | REG-1 |
 | Lines of the history of an open point, comments among them | point | 1,000 | — | 422 `limit_reached` (`details.limit`: `open_point_history`) | REG-1 |
 | Change requests, decided ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `change_requests`) | SCP-3 |
@@ -1741,6 +1745,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reminders of a question without an answer | question | 2 | after 5 and 10 working days | no more are sent; it stays on the list | TRC-5 |
 | Days before its last day from which people are asked about a rule that ends | source of a requirement | 30 | — | it is listed among the sources to check, and once more on the day after its last one | TRC-4 |
 | What a person writes about a file they mark as withdrawn | file | 500 characters | — | 400 `validation_failed` | TRC-3 |
+| People chosen to read the files of a connected source | source | 500 | — | 400 `validation_failed` | SRC-6 |
+| Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour) | answer | 20 | 2 s | the others are left out and named by their source; they are asked about in the background | SRC-6 |
+| Rows and folders of a SharePoint list with permissions of their own, in one file | file | 100 | — | nobody reads the file until an Admin chooses who does | SRC-6 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
 | Sites, spaces or Jira projects of one connection | connection | 50 | — | 400 `validation_failed` | SRC-2 |
 | Connections made and credentials changed, refused ones included | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |

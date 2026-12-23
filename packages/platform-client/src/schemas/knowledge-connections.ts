@@ -102,6 +102,27 @@ export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[Know
 export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', figma: 'can view' } as const satisfies Record<KnowledgeConnectionKind, string>
 export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]
 
+/**
+ * SRC-6.3: what is needed besides to copy who may open each file. A connection without it works: its files are closed until a
+ * person says who reads them. SharePoint's `Sites.Selected` here is the one of the API "SharePoint", which has the same name.
+ */
+export const KNOWLEDGE_READER_RIGHTS = {
+  sharepoint: ['GroupMember.ReadBasic.All', 'User.ReadBasic.All'],
+  // not read yet (#915): each file of a drive stays closed until a person says who reads it
+  google_drive: [],
+  confluence_cloud: ['read:space.permission:confluence', 'read:group:confluence', 'read:user:confluence'],
+  confluence_datacenter: [],
+  // `KNOWLEDGE_KINDS_WITHOUT_READERS`
+  notion: [],
+  jira_cloud: [],
+  jira_datacenter: [],
+  figma: [],
+} as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
+export type KnowledgeReaderRight = (typeof KNOWLEDGE_READER_RIGHTS)[KnowledgeConnectionKind][number]
+/** In place of `KNOWLEDGE_CONNECTION_PLACE_RIGHTS`: a weaker role is not told who else may open a file. Null: the same is enough. */
+export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: null, confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, jira_cloud: null, jira_datacenter: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
+export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLACE_RIGHTS)[KnowledgeConnectionKind]>
+
 export const KNOWLEDGE_CONNECTION_LIMITS = {
   perOrg: 20,
   /** Sites, spaces or Jira projects of one connection. Of shared drives and of Notion's pages, whose list is the account's, the first 50 are named. */
@@ -158,6 +179,11 @@ const PlaceInputs = z.array(PlaceInput).max(KNOWLEDGE_CONNECTION_LIMITS.places)
 export const SharePointCredential = z.union([z.strictObject({ secret: Secret }), z.strictObject({ certificate: Pem, privateKey: Pem })])
 /** The service account's API token, for Confluence or Jira; with its email address, the token is sent as that account's password. */
 export const ConfluenceCloudCredential = z.strictObject({ token: Secret, email: z.email().max(254).optional() })
+/**
+ * SRC-6.3, Confluence alone: also a key of the Atlassian organisation (`read:directories:admin`), which tells the email address of
+ * a person who hides it. Without one, such a person is nobody we know, and reads no copy.
+ */
+const ConfluenceCloudCredentialWithKey = ConfluenceCloudCredential.extend({ organisationKey: Secret.optional() })
 /** A personal access token of the reading account, for a Data Center or for Figma; for Notion the API token of an internal connection. */
 export const ConfluenceDataCenterCredential = z.strictObject({ token: Secret })
 /** The key of a Google service account: the whole text of the JSON file that Google Cloud made. */
@@ -168,7 +194,7 @@ const ExpiresAt = Timestamp.nullable().optional()
 /**
  * The person read what is too much and wants it all the same. Without it, a credential that could do more than read is
  * not stored: 409 `conflict` with `details: { reason: 'excess_rights', rights, places }`, the rights and the places it
- * could write to by name.
+ * could write to by name. A place where the same role tells us who may open a file (SRC-6.3) is none of them.
  */
 const AcceptExcess = z.boolean().optional()
 
@@ -177,7 +203,7 @@ export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
   /** The service account's shared drives are the ones that can be chosen from, so none is named here. */
   z.strictObject({ kind: z.literal('google_drive'), name: ConnectionName, credential: GoogleDriveCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
   /** `https://<site>.atlassian.net`. */
-  z.strictObject({ kind: z.literal('confluence_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  z.strictObject({ kind: z.literal('confluence_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredentialWithKey, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** The base address of the customer's own Confluence; a path is kept. */
   z.strictObject({ kind: z.literal('confluence_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** What was shared with the connection in Notion is what can be chosen from, so nothing is named here. */
@@ -197,9 +223,9 @@ export const KnowledgeConnectionUpdateBody = z
   .refine((b) => b.name !== undefined || b.places !== undefined, { message: 'must change something' })
 export type KnowledgeConnectionUpdateBody = z.infer<typeof KnowledgeConnectionUpdateBody>
 
-/** The new credential, of the connection's kind (another kind's shape answers 400). `clientId`: SharePoint, when the new credential is of another app. */
+/** The new credential, of the connection's kind (another kind's shape answers 400); it takes the place of the whole old one. `clientId`: SharePoint, when the new credential is of another app. */
 export const KnowledgeConnectionCredentialBody = z.strictObject({
-  credential: z.union([SharePointCredential, GoogleDriveCredential, ConfluenceCloudCredential]),
+  credential: z.union([SharePointCredential, GoogleDriveCredential, ConfluenceCloudCredentialWithKey]),
   clientId: ClientId.optional(),
   credentialExpiresAt: ExpiresAt,
   acceptExcessRights: AcceptExcess,
@@ -215,8 +241,15 @@ export const KnowledgeConnectionPlace = z.strictObject({
   access: z.enum(['read', 'none', 'unknown']),
   /** The last check found that the app or the account could also write there. */
   writable: z.boolean(),
+  /**
+   * SRC-6.3: whether the last check was told who may open files there. `people`: without those who may by a group of the site,
+   * which SharePoint tells only an app with a certificate. Absent: not looked at.
+   */
+  readers: z.enum(['all', 'people', 'none']).optional(),
 })
 export type KnowledgeConnectionPlace = z.infer<typeof KnowledgeConnectionPlace>
+/** The last check was told there who may open files, all of them or not those of a group. */
+export const tellsReaders = (place: Pick<KnowledgeConnectionPlace, 'readers'>): boolean => place.readers === 'all' || place.readers === 'people'
 
 /** A right as the document system names it. */
 const RightNames = z.array(z.string().max(100)).max(50)
@@ -259,6 +292,8 @@ export const KnowledgeConnection = z.strictObject({
   /** What the last check found of `KNOWLEDGE_CONNECTION_RIGHTS` missing, and what the credential may do besides them. */
   missingRights: RightNames,
   excessRights: RightNames,
+  /** SRC-6.3: of `KNOWLEDGE_READER_RIGHTS`, those that are missing; absent before a check looked. */
+  missingReaderRights: RightNames.optional(),
   lastCheckedAt: Timestamp.nullable(),
   /** One of `KNOWLEDGE_CONNECTION_PROBLEMS`; null while the last check found nothing wrong with the connection itself. */
   lastErrorCode: Word.nullable(),

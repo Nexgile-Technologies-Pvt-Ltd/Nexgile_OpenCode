@@ -174,6 +174,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.activity.verb.orgUpdated': 'team',
   'web.settings.ai.policiesReadOnly': 'team',
   'web.settings.ai.readOnly': 'team',
+  'web.settings.connections.form.organisationKey': 'thirdParty',
   'web.settings.general.alreadyOwner': 'team',
   'web.settings.general.deleteAction': 'team',
   'web.settings.general.deleteDescription': 'team',

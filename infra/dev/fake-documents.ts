@@ -647,9 +647,9 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     fail: {
-      takes: '{ match: { method?, host?, path?, skip?, times? }, fault: { kind: "status", status, retryAfter? } | { kind: "slow", ms } | { kind: "cut", afterBytes? } } orders a failure; { clear: true } takes every one back',
+      takes: '{ match: { method?, host?, path?, skip?, times? }, fault: { kind: "status", status, retryAfter? } | { kind: "slow", ms } | { kind: "cut", afterBytes? } } orders a failure; { clear: true, path? } takes back every one, or those ordered for this path',
       run(i) {
-        if (i.clear) return server.clearFaults()
+        if (i.clear) return server.clearFaults(i.path)
         const fault = need(i.fault, 'fault') as SourceFault
         if (!['status', 'slow', 'cut'].includes(fault.kind)) throw new BadCommand('fault.kind is status, slow or cut')
         server.fail((i.match ?? {}) as FaultMatch, fault)

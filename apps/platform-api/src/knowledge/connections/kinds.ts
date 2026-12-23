@@ -41,7 +41,12 @@ export interface ServiceAccount {
   /** PEM. */
   privateKey: string
 }
-export type ConnectionCredential = { secret: string } | { certificate: string; privateKey: string } | { token: string; email?: string } | ServiceAccount
+export type ConnectionCredential =
+  | { secret: string }
+  | { certificate: string; privateKey: string }
+  /** `organisationKey` (SRC-6.3, Confluence Cloud): a key of the Atlassian organisation, which tells the addresses that people hide. */
+  | { token: string; email?: string; organisationKey?: string }
+  | ServiceAccount
 
 /** A chosen site, space or Jira project: what the person gave, and what the last check found there. Of Google Drive a shared drive, and of Notion a page or a database, that the check found. */
 export interface StoredPlace extends KnowledgeConnectionPlace {
@@ -64,6 +69,8 @@ export interface ConnectionConfig {
   /** By name, what the last check found missing and what is more than reading; absent before a check found any. */
   missingRights?: string[]
   excessRights?: string[]
+  /** SRC-6.3: what is missing to read who may open files. */
+  missingReaderRights?: string[]
   /** REG-3, Confluence Cloud: whether the token may read the status of a page, which it need not; absent before a check looked. */
   readsStates?: boolean
   /** DSI-5, Figma: whether the token may make webhooks, which it need not; absent before a check looked. */

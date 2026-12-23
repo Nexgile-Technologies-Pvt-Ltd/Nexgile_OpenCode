@@ -191,7 +191,7 @@ copies here (SRC-6), and can change it later with **Change** on the row of the s
 
 | Answer | Who reads the copies |
 | --- | --- |
-| **The same people as in SharePoint** (or Google Drive, or Confluence), chosen until you say otherwise | For each file, the people who can open it there. They are found by the email address of their account here, which must be confirmed, and by nothing else. While we do not know who can open a file there, nobody reads it here. |
+| **The same people as in SharePoint** (or Google Drive, or Confluence), chosen until you say otherwise | For each file, the people who can open it there. They are found by the email address of their account here, which must be confirmed, and by nothing else. While we do not know who can open a file there, nobody reads it here. [More about it](#how-the-people-of-the-source-are-found) |
 | **Only people you choose** | The people on your list, at most 500, read every file of this source, and nobody else does. |
 | **Everyone who can open this project**, or everyone in the organisation | Also people who cannot open the files at their origin. You confirm this, and it is written to the audit log. |
 
@@ -213,6 +213,41 @@ is made and before anything is copied, the first answer is not offered, and you 
 - What a person writes from such a file into a requirement or a document is their text, and everyone of the project reads it.
 - When the connection is removed and its copies are kept, nobody can ask any more who may open them. They are closed until an
   Owner or Admin chooses people, or everyone.
+
+#### How the people of the source are found
+
+With **The same people as in SharePoint** (or Confluence), Nexgile asks there who can open each file (SRC-6.3):
+
+- **With the copy.** Who can read a file is stored together with it, so there is no moment in which others find it.
+- **Before an answer.** When we asked longer than 60 minutes ago, we ask again before anybody is shown words of a file: in the
+  search, on its page, in a download, and before the agent reads it. Somebody who lost the right there has lost it here with the
+  next answer after that time, also when they were only taken out of a group.
+- **Once a day for every file**, also when nobody changed it. The names of files in lists and the number of files follow this reading,
+  and so does somebody who gets a right there: they find the file here within 24 hours.
+
+If the source does not answer within 2 seconds, nobody waits: its files are left out, the search says of which source files are
+missing, the page of a file says "Try again in a moment", and the agent tells you that it could not ask. We go on asking in the
+background. A file that we could not ask about for 24 hours is closed for everyone until the source answers.
+
+Who counts:
+
+- **People, and groups with the groups in them**: groups of Entra ID and of the site in SharePoint, groups of Confluence.
+- **In Confluence, every place counts**: a person must be let in by the space, and by each restriction from the page to the top.
+  A file attached to a page has the readers of the page.
+- **A SharePoint list is one file here**, or several when it is long. Who may not open one of its rows there does not read the
+  file it is in. When more than 100 rows of such a file are for some people only, nobody reads it, and you choose the people yourself.
+- **Links**: one that names people lets these in. A link for everyone in the company, or for anybody who has it, lets nobody in
+  here, and neither do "Everyone except external users", or pages of Confluence that are open without an account.
+
+What is missing closes a file and never opens it. **Show which** at the source names each file that nobody can read, with the reason:
+
+| Reason | What to do |
+| --- | --- |
+| The connection is not told who can open it | Its rights are missing: **Settings**, **Connections** says which. After **Check** the files open by themselves. [What to grant in SharePoint](connect-sharepoint.md), [in Confluence](connect-confluence.md) |
+| It is not at the source any more, or the connection can't open it | Nothing, when it was deleted there. A page in the archive of Confluence stays open to the same people |
+| It is below something in Confluence that doesn't say who can open it | Move the page, or choose who reads the files of this source |
+| More than 100 rows of the list are for some people only | Choose who reads the files of this source |
+| We asked again and again and got no answer | Look at the connection: it says what is wrong |
 
 ### Connect a place
 

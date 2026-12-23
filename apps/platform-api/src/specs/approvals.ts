@@ -143,6 +143,7 @@ import { isLookedAt, keepWith, requireLookedAt } from './impact/approval.ts'
 import { IMPACT_FLAG } from './impact/job.ts'
 import { readImpact, unreadRepositories, type ImpactRead } from './impact/read.ts'
 import { reportsOf, type DoneReport } from './impact/store.ts'
+import { ODDITIES_FLAG } from './open-points/oddities.ts'
 import { OPEN_POINTS_FLAG } from './open-points/service.ts'
 import { openPointsOfSpec } from './open-points/store.ts'
 import { rehearsalState } from './rehearsals.ts'
@@ -766,7 +767,7 @@ async function impactLook(env: ApprovalsEnv, actor: SpecsActor, orgId: string, s
   const isOn = (flag: FlagKey) => env.flagEnabled?.(flag, { orgId, userId }) ?? true
   if (!isOn(IMPACT_FLAG)) return null
   const report = isGuest || !env.codeNotRead ? null : (await env.db.withOrg(orgId, (tx) => reportsOf(tx, specId), { userId, name: 'specs.approvals.impact' })).done
-  const reader = { userId, readsTests: isOn('specs.tests'), isGuest }
+  const reader = { userId, readsTests: isOn('specs.tests'), readsOddities: isOn(OPEN_POINTS_FLAG) && isOn(ODDITIES_FLAG), isGuest }
   return { read: (tx, spec) => readImpact(tx, spec, reader), unread: report ? await env.codeNotRead!({ orgId, userId }, report) : new Set() }
 }
 
@@ -1939,7 +1940,7 @@ export interface GuestSigning {
  * what `guestDocuments()` answered for them. `openPoints`: with the number of the open points that keep them from
  * approving (each spec is a query of its own, so the page of one document asks for it and the list does not).
  */
-export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: readonly GuestDocument[], { openPoints = false, impact = false }: { openPoints?: boolean; impact?: boolean } = {}): Promise<Map<string, GuestSigning>> {
+export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: readonly GuestDocument[], { openPoints = false, impact = false, oddities = false }: { openPoints?: boolean; impact?: boolean; oddities?: boolean } = {}): Promise<Map<string, GuestSigning>> {
   const out = new Map<string, GuestSigning>()
   const asked = documents.filter((d) => d.role === 'approver' && d.specId !== null && PHASE.test(d.kind))
   if (asked.length === 0 || !sourceMayApprove(actor)) return out
@@ -1999,7 +2000,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
         suggestions: spec.approvalPolicy.blockOnPendingSuggestions ? total('suggestions') : 0,
         openPoints: openPoints ? (await blockingPoints(tx, spec)).count : 0,
         ...(sources > 0 ? { sources } : {}),
-        ...(impact && current && impactMustBeLookedAt(spec, phase) && !isLookedAt(await readImpact(tx, spec, { userId: actor.userId, readsTests: false, isGuest: true })) ? { impact: true as const } : {}),
+        ...(impact && current && impactMustBeLookedAt(spec, phase) && !isLookedAt(await readImpact(tx, spec, { userId: actor.userId, readsTests: false, readsOddities: openPoints && oddities, isGuest: true })) ? { impact: true as const } : {}),
       },
     })
   }

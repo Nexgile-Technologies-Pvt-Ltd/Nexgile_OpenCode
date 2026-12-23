@@ -185,7 +185,7 @@ describe('ten files of 4 MB (CIX-9)', () => {
 })
 
 describe('the character sets of an old repository (CIX-9)', () => {
-  const words = 'class Flaeche {\n  // Größe der Fläche\n  int groesse;\n}\n'
+  const words = 'class Flaeche {\n  // Größe der Fläche\n  int wert;\n}\n'
   const latin = (text: string) => Uint8Array.from(text, c => c.charCodeAt(0))
   const cobolish = onMainframe('Größe der Mühle\n'.repeat(8))
 

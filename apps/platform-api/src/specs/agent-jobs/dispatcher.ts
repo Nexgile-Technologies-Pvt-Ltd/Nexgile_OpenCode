@@ -78,7 +78,7 @@ import {
   type RunnerQuestions,
 } from './service.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
-import { promptTerms } from '../terms.ts'
+import { promptTerms, usableTerms } from '../terms.ts'
 import { connectedRepositories, opensOnDemand, readingSplit } from './project-repositories.ts'
 import { promptJobSources, storedJobSourcesOf } from './sources.ts'
 import { openPointsOn } from '../open-points/service.ts'
@@ -352,6 +352,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: askedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off
           terms: (about) => promptTerms(tx, env, { ...about, projectId: job.projectId, userId: askedBy }),
+          allTerms: () => usableTerms(tx, env, job.projectId, askedBy),
           // IMP-3: which rules of its features the spec changes; RUL-2: and which of them are uncertain
           ruleStates: env.flagEnabled('specs.rule_states', { orgId, userId: askedBy }) ? { at: ctx.now(), certainty: env.flagEnabled(RULE_CERTAINTY_FLAG, { orgId, userId: askedBy }) } : null,
         }))
@@ -488,9 +489,10 @@ const detailOf = (err: unknown): string => {
  * own (after the dispatch: a failed search must not undo it), and the file versions they quote kept in
  * `agent_jobs.knowledge_used`. The kill switch off, no hit, or a search that fails: none, and the job goes on.
  */
-async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Promise<SpecAgentKnowledgeSnippet[]> {
+async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Promise<{ knowledge: SpecAgentKnowledgeSnippet[]; knowledgeNotChecked: string[] }> {
   const input = p.plan.knowledgeSearch
-  if (!input || !env.searchKnowledge) return []
+  const none = { knowledge: [], knowledgeNotChecked: [] }
+  if (!input || !env.searchKnowledge) return none
   const search = env.searchKnowledge
   try {
     return await env.db.withOrg(
@@ -501,13 +503,13 @@ async function knowledgeOf(env: AgentJobsEnv, job: AgentJobRow, p: Prepared): Pr
           // an array is bound inside an object: Bun's driver sends a bare array as a PostgreSQL array
           await tx.named('specs.agent_jobs.knowledge_used')`update agent_jobs set knowledge_used = ${{ used: found.used }}::jsonb -> 'used' where id = ${job.id} and org_id = ${tx.orgId}`
         }
-        return found.snippets
+        return { knowledge: found.snippets, knowledgeNotChecked: found.notChecked }
       },
       { userId: input.viewerId, name: 'specs.agent_jobs.knowledge' },
     )
   } catch (err) {
     env.logger.warn('Agent job: the knowledge search failed, the job goes on without it', { event: 'specs.agent_job.knowledge_search_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
-    return []
+    return none
   }
 }
 
@@ -568,10 +570,10 @@ async function preparedPrompt(env: AgentJobsEnv, ctx: JobContext, job: AgentJobR
 
 /** The prompt with what the searches found: the plan's own when they found nothing. */
 async function promptWithContext(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, p: Prepared, actingFor: PlatformCallActingFor): Promise<string> {
-  const knowledge = await knowledgeOf(env, job, p)
+  const { knowledge, knowledgeNotChecked } = await knowledgeOf(env, job, p)
   const codeSnippets = await codeOf(env, job, workspaceId, p, actingFor)
-  if (knowledge.length === 0 && codeSnippets.length === 0) return p.plan.prompt
-  if (p.plan.render) return p.plan.render({ knowledge, codeSnippets })
+  if (knowledge.length === 0 && knowledgeNotChecked.length === 0 && codeSnippets.length === 0) return p.plan.prompt
+  if (p.plan.render) return p.plan.render({ knowledge, knowledgeNotChecked, codeSnippets })
   return codeSnippets.length > 0 && p.plan.codeSearch ? p.plan.codeSearch.render(codeSnippets) : p.plan.prompt
 }
 

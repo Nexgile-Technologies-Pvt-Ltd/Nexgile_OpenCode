@@ -18,7 +18,7 @@
  * TRC-8: at most two passages of a file are hits. Its first one says how many more match and in which sections (`moreHits`), which
  * the text lists after the hits, so that a rule that is spread over a manual is read everywhere.
  */
-import type { KnowledgeHit } from '@nexgile/platform-client'
+import { KNOWLEDGE_SEARCH_MAX_HITS, type KnowledgeHit } from '@nexgile/platform-client'
 import type { MoreHits } from '../../knowledge/outline/more-hits.ts'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine, knowledgeStateLine } from '@nexgile/spec-model'
@@ -71,11 +71,13 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
   const hits: Array<Omit<KnowledgeHit, 'readingReport'> & { organisation: string; readingNotes?: string[]; moreHits?: MoreHits }> = []
   const include = [...(input.includeReplaced ? (['replaced'] as const) : []), ...(input.includeWithdrawn ? (['withdrawn'] as const) : [])]
   const leftOut = { replaced: 0, withdrawn: 0 }
+  const late = new Set<string>()
   for (const org of orgs) {
     if (!deps.app.flags.isEnabled('specs.knowledge', { orgId: org.id, userId: ctx.principal.userId })) continue
     const found = await inOrg(deps, ctx, org, 'search_knowledge', (tx) => retriever.searchCounting(tx, { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit, include, more: true }))
     leftOut.replaced += found.leftOut.replaced
     leftOut.withdrawn += found.leftOut.withdrawn
+    for (const source of found.notChecked) late.add(source)
     for (const { readingReport, ...h } of found.hits) hits.push({ ...h, organisation: org.slug, ...(readingReport ? { readingNotes: readingNoteTexts(readingReport) } : {}) })
   }
   const after = (h: (typeof hits)[number]) => (h.replacedBy ? 3 : h.withdrawn ? 2 : h.validity && h.validity.holds !== 'now' ? 1 : 0)
@@ -88,10 +90,12 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
           .map((h) => `- **${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   const { replaced, withdrawn } = leftOut
+  const notChecked = [...late].slice(0, KNOWLEDGE_SEARCH_MAX_HITS)
   const notes = [
     ...kept.flatMap((h) => (h.moreHits ? [moreText(h.name, h.moreHits)] : [])),
     ...(replaced === 0 ? [] : [replaced === 1 ? '1 replaced copy left out: a person said that another file counts instead of it.' : `${replaced} replaced copies left out: a person said that other files count instead of them.`]),
     ...(withdrawn === 0 ? [] : [`${withdrawn === 1 ? '1 withdrawn file left out: it does not say what holds now.' : `${withdrawn} withdrawn files left out: they do not say what holds now.`} Asked for what held before, search again with includeWithdrawn, and say that it was withdrawn and when.`]),
+    ...(notChecked.length === 0 ? [] : [`Files of ${notChecked.map(flat).join(', ')} match and are left out: the source did not say in time who may open them. Say so in your answer, and search again later if it matters.`]),
   ]
-  return { result: { hits: kept, ...(replaced > 0 ? { replacedLeftOut: replaced } : {}), ...(withdrawn > 0 ? { withdrawnLeftOut: withdrawn } : {}) }, text: [text, ...notes].join('\n\n') }
+  return { result: { hits: kept, ...(replaced > 0 ? { replacedLeftOut: replaced } : {}), ...(withdrawn > 0 ? { withdrawnLeftOut: withdrawn } : {}), ...(notChecked.length > 0 ? { notChecked } : {}) }, text: [text, ...notes].join('\n\n') }
 })

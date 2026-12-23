@@ -431,6 +431,9 @@
   "objects": {
     "optional": true
   },
+  "open_point_code": {
+    "optional": true
+  },
   "open_point_events": {
     "optional": true
   },

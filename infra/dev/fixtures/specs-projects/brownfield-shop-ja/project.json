@@ -1,0 +1,7 @@
+{
+  "name": "Corner shop with Japanese comments",
+  "key": "SHJ",
+  "description": "The small online shop of the shop-demo repository with its comments in Japanese, in the shop-ja-demo repository. The project's documents are in English, and it has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "shop-ja-demo"
+}

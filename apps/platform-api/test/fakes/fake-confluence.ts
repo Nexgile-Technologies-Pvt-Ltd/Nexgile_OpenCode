@@ -194,6 +194,7 @@ const SCOPES = {
   attachment: ['read:attachment:confluence'],
   label: ['read:label:confluence'],
   tree: ['read:hierarchical-content:confluence'],
+  metadata: ['read:content.metadata:confluence'],
   folder: ['read:folder:confluence'],
   download: ['read:attachment:confluence', 'readonly:content.attachment:confluence'],
   search: ['read:content-details:confluence', 'search:confluence'],
@@ -202,6 +203,7 @@ const SCOPES = {
   user: ['read:content-details:confluence', 'read:confluence-user'],
   people: ['read:user:confluence'],
   group: ['read:group:confluence read:user:confluence', 'read:confluence-groups'],
+  groups: ['read:group:confluence', 'read:confluence-groups'],
   write: ['write:page:confluence'],
   attach: ['read:content-details:confluence write:attachment:confluence'],
   remove: ['delete:page:confluence'],
@@ -345,13 +347,13 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       _expandable: { container: `/rest/api/space/${page.space.key}`, operations: '', descendants: `/rest/api/content/${page.id}/descendant` },
     }
   }
-  function attachmentV1(page: Page, a: Attachment): Record<string, unknown> {
+  function attachmentV1(page: Page, a: Attachment, expand: ReadonlySet<string> = new Set()): Record<string, unknown> {
     const v = a.versions.at(-1)!
     return {
       id: a.id, type: 'attachment', status: 'current', title: a.title, version: { by: userV1(v.by), when: iso(v.at), message: '', number: v.number, minorEdit: false },
       metadata: { mediaType: a.mediaType, comment: '' }, extensions: { mediaType: a.mediaType, fileSize: sizeOf(v.content), comment: '' },
       _links: { webui: `/pages/viewpageattachments.action?pageId=${page.id}`, download: `/download/attachments/${page.id}/${encodeURIComponent(a.title)}?version=${v.number}&modificationDate=${v.at}&api=v2`, self: `${address}/rest/api/content/${a.id}` },
-      _expandable: { container: `/rest/api/content/${page.id}` },
+      ...(expand.has('container') ? { container: contentV1(page, new Set()) } : { _expandable: { container: `/rest/api/content/${page.id}` } }),
     }
   }
   /** Not documented: how many of a page's attachments its own answer shows; 25 is what `limit` is where nothing is said. */
@@ -542,6 +544,14 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     return { status: 200, body: { data, links: next === null ? {} : { next: String(next) } } }
   }
 
+  /** "Returns the direct content permissions on a page" or a folder: the ones of what is above are not in it. */
+  function ownPermissions(request: SourceRequest, page: Page): SourceAnswer {
+    const q = request.url.searchParams
+    const rows = (page.readers ?? []).map((r, i) => ({ id: String(i + 1), row: { operation: 'read', principal: 'person' in r ? { principalType: 'user', principalId: r.person.accountId } : { principalType: 'group', principalId: r.group.id }, createdAt: iso(page.createdAt), createdBy: author.accountId, createdByAaid: author.accountId } }))
+    const type = q.get('principal-type')
+    return listV2(request, rows.filter((r) => (!q.has('operation') || q.get('operation') === 'read') && (!type || r.row.principal.principalType === type)), (r) => r.row, 100)
+  }
+
   /** Cloud's version 2, `path` after `/api/v2`. */
   function v2(request: SourceRequest, path: string, who: ConfluencePerson, may: (kind: keyof typeof SCOPES) => boolean): SourceAnswer {
     const q = request.url.searchParams
@@ -549,7 +559,8 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     const format = q.get('body-format')
     const [, kind, id, sub] = path.split('/')
     if (kind === 'spaces') {
-      if (!may('space')) return outOfScope()
+      // the scope of the address first, before Confluence looks for the space
+      if (!may(sub === 'role-assignments' ? 'roles' : sub === 'pages' ? 'page' : 'space')) return outOfScope()
       if (!id) {
         const keys = list('keys')
         const ids = list('ids')
@@ -560,7 +571,6 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       if (!space || !seesSpace(space, who)) return missing(request)
       if (!sub) return { status: 200, body: { ...spaceV2(space), _links: { ...spaceV2(space)._links, base: address } } }
       if (sub === 'pages') {
-        if (!may('page')) return outOfScope()
         const found = visible(who, pageStatuses(request, ['current', 'archived']), space.pages.values()).filter((p) => (q.get('depth') !== 'root' || !p.parent) && (!q.has('title') || last(p).title === q.get('title')))
         return listV2(request, sorted(request, found), (p) => pageV2(p, format))
       }
@@ -579,7 +589,6 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
         return listV2(request, rows, (r) => r)
       }
       if (sub === 'role-assignments') {
-        if (!may('roles')) return outOfScope()
         const rows = space.readers.map((r, i) => ({ id: String(i + 1), row: { principal: 'anonymous' in r ? { principalType: 'ACCESS_CLASS', principalId: 'anonymous-users' } : 'person' in r ? { principalType: 'USER', principalId: r.person.accountId } : { principalType: 'GROUP', principalId: r.group.id }, roleId: guidOf('role:viewer') } }))
         return listV2(request, rows, (r) => r.row)
       }
@@ -595,7 +604,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     if (kind === 'pages') {
       if (request.method === 'POST' && !id) return may('write') ? createPage(request, who) : outOfScope()
       // the gateway looks at the scope of the address before Confluence looks for the page
-      if (!may(sub === 'direct-children' || sub === 'descendants' ? 'tree' : sub === 'attachments' ? 'attachment' : 'page')) return outOfScope()
+      if (!may(sub === 'direct-children' || sub === 'descendants' ? 'tree' : sub === 'ancestors' ? 'metadata' : sub === 'attachments' ? 'attachment' : 'page')) return outOfScope()
       if (!id) {
         const ids = list('id')
         const inSpaces = list('space-id')
@@ -645,17 +654,13 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       if (sub === 'attachments') return listV2(request, page.attachments.filter((a) => (!q.has('filename') || a.title === q.get('filename')) && (!q.has('mediaType') || a.mediaType === q.get('mediaType'))).sort(byNumber), (a) => attachmentV2(page, a), 50)
       if (sub === 'versions') return listV2(request, page.versions.map((v) => ({ id: String(v.number), v })), ({ v }) => ({ ...versionV2(v), page: { id: page.id, title: v.title, body: format === 'storage' ? { storage: { representation: 'storage', value: v.body } } : {} } }))
       if (sub === 'restriction-state') return { status: 200, body: { state: page.readers ? 'VIEW_RESTRICTED' : 'OPEN' } }
-      if (sub === 'permissions') {
-        // "Returns the direct content permissions on a page": the ones of the pages above are not in it
-        const rows = (page.readers ?? []).map((r, i) => ({ id: String(i + 1), row: { operation: 'read', principal: 'person' in r ? { principalType: 'user', principalId: r.person.accountId } : { principalType: 'group', principalId: r.group.id }, createdAt: iso(page.createdAt), createdBy: author.accountId, createdByAaid: author.accountId } }))
-        const type = q.get('principal-type')
-        return listV2(request, rows.filter((r) => (!q.has('operation') || q.get('operation') === 'read') && (!type || r.row.principal.principalType === type)), (r) => r.row, 100)
-      }
+      if (sub === 'permissions') return ownPermissions(request, page)
       return missing(request)
     }
     if (kind === 'folders') {
       if (!may('folder')) return outOfScope()
       const folder = pages.get(id ?? '')
+      if (folder?.kind === 'folder' && sub === 'permissions' && folder.status === 'current' && seesPage(folder, who)) return ownPermissions(request, folder)
       return folder?.kind === 'folder' && !sub && folder.status === 'current' && seesPage(folder, who) ? { status: 200, body: folderV2(folder) } : missing(request)
     }
     if (kind === 'labels') {
@@ -694,6 +699,11 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
       if (!who.admin) return errorV1(403, 'User not permitted to view users', 'Forbidden')
       return listV1(request, [...people.values()].map((p) => ({ ...userV1(p), email: p.email })), 100)
     }
+    if (kind === 'group' && !id) {
+      // the list of the groups needs the right to groups alone
+      if (!may('groups')) return outOfScope()
+      return cloud || who.admin ? listV1(request, [...groups.values()].map(groupV1), 200) : errorV1(403, 'User not permitted to view groups', 'Forbidden')
+    }
     if (kind === 'group') {
       if (!may('group')) return outOfScope()
       const group = [...groups.values()].find((g) => (cloud ? g.id === id : g.name === (id === 'member' ? q.get('groupName') : id)))
@@ -731,7 +741,7 @@ export function createFakeConfluence(options: { product?: 'cloud' | 'datacenter'
     }
     // an attachment is content too: its own answer is at the address its `self` names
     const holder = !cloud && !sub && request.method === 'GET' ? [...pages.values()].find((p) => p.attachments.some((a) => a.id === id)) : undefined
-    if (holder) return holder.status === 'current' && seesPage(holder, who) ? { status: 200, body: attachmentV1(holder, holder.attachments.find((a) => a.id === id)!) } : missing(request)
+    if (holder) return holder.status === 'current' && seesPage(holder, who) ? { status: 200, body: attachmentV1(holder, holder.attachments.find((a) => a.id === id)!, expand) } : missing(request)
     // the gateway looks at the scope of the address first
     if (cloud && sub === 'state' && !may('state')) return outOfScope()
     const attaches = sub === 'child' && sub2 === 'attachment' && !parts[4] && ['PUT', 'POST'].includes(request.method)

@@ -167,14 +167,17 @@ export function useLinkWords() {
   }
 }
 
+/** What a point that is there already is about, when it is not about the same passages. */
+const EXISTS_KEYS = { rule: 'specs.openPoints.errors.existsRule', oddity: 'specs.oddities.errors.exists' } as const
+
 /** A refusal; someone's change meanwhile, and the point that is there already with a way to it. */
-export function PointProblemNotice({ problem, at, onAddAnyway, busy = false, aboutRule = false }: { problem: PointProblem | null; aboutRule?: boolean; at: Pick<Place, 'orgSlug' | 'projectKey'>; onAddAnyway?: () => void; busy?: boolean }) {
+export function PointProblemNotice({ problem, at, onAddAnyway, busy = false, about }: { problem: PointProblem | null; about?: keyof typeof EXISTS_KEYS; at: Pick<Place, 'orgSlug' | 'projectKey'>; onAddAnyway?: () => void; busy?: boolean }) {
   const { t } = useTranslation()
   if (!problem) return null
   if (problem.exists === undefined) return <SpecsProblemNotice problem={problem} />
   return (
     <div role="alert" className="flex min-w-0 flex-col items-start gap-2 rounded-md border border-border p-3 text-label-sm" data-point-exists={problem.exists}>
-      <p>{t(aboutRule ? 'specs.openPoints.errors.existsRule' : 'specs.openPoints.errors.existsNamed', { key: `OP-${problem.exists}` })}</p>
+      <p>{t(about ? EXISTS_KEYS[about] : 'specs.openPoints.errors.existsNamed', { key: `OP-${problem.exists}` })}</p>
       <div className="flex flex-wrap items-center gap-3">
         <ShellLink href={openPointPath(at.orgSlug, at.projectKey, problem.exists)} className={LINK}>{t('specs.openPoints.errors.openIt', { key: `OP-${problem.exists}` })}</ShellLink>
         {onAddAnyway && <SecondaryButton onClick={onAddAnyway} disabled={busy} data-point-add-anyway="">{t('specs.openPoints.add.anyway')}</SecondaryButton>}

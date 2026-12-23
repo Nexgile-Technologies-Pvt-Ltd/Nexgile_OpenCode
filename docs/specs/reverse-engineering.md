@@ -7,7 +7,7 @@ steering documents, then a feature tree with a feature document and a design doc
 
 This page walks through a run, then has the check before it starts and where its progress is kept (BRN-1.1), how it
 works with you and what it writes (BRN-1.2), how a large codebase is done one area at a time with a report at the end
-of each run (BRN-2.2), its cost, and how it is tested (BRN-1.3). A team that planned its work in Jira reads
+of each run (BRN-2.2), what happens with code whose names are not in English (LNG-4), its cost, and how it is tested (BRN-1.3). A team that planned its work in Jira reads
 [Coming from Jira](#coming-from-jira) (BRN-6). The skill's text is
 [`reverse-engineering.md`](../../packages/spec-model/src/skills/builtin/reverse-engineering.md): each project has its
 own copy, which Editors and above can change ([skills.md](skills.md#reverse-engineering)).
@@ -222,7 +222,7 @@ document or approves anything.
   and the day of the export, and rests on the lines of code and on the row. For a table nobody imported, the rule says
   which table holds the number and leaves the number open. A script in the repository that once filled the table is no
   source for the number of today.
-- **What the tests say** (DBR-7, skill version 23). Before it writes a feature, the agent looks for the tests that call its
+- **What the tests say** (DBR-7, skill version 24). Before it writes a feature, the agent looks for the tests that call its
   routines (the code graph names them; without one, the search does) and reads at most 20 of them. What a test expects is a
   second proof of the rule. A limit that only a test says becomes a rule with the test as its evidence, listed in the answer
   under **Rules that only a test says**. A test that is switched off proves nothing: it is named under **Tests that are
@@ -324,6 +324,35 @@ as left out.
 
 A run over more code than a chat can carry on with "continue" is what RPO-7 is for.
 
+## Code in another language
+
+A field is called `KUNDNR`, a routine `BERECHNE-ZUSCHLAG`, or the comments are in Japanese. The documents say "customer
+number" and "surcharge", and still lead to the real names (LNG-4, skill version 23).
+
+- **The names first.** Before the feature tree, the agent looks at the names and the comments of the area. When they are in
+  another language than the project's documents, its answer has a table **Names in the code**: the name, its meaning and where
+  it was seen. A name that the project's [terms](terms.md) have already is taken from there.
+- **The list becomes terms.** Once you confirm the tree, the agent proposes the names as terms of the project, each with its
+  **Name in the code** and the word of the code's language as another word for it. They wait in **Project settings**, **Terms**,
+  until somebody presses **Agree**: nothing uses them before.
+- **The documents say the term.** A rule reads "An order below 50 euros has a surcharge of 4.90 euros." Its evidence
+  ([rule-evidence.md](rule-evidence.md)) shows the lines of the code as they are, and the document's **Terminology** says what
+  the code calls each term.
+- **What nothing explains is asked.** A column `SPKZ` without a comment is one question on the card of the tree, or one comment
+  in an autonomous run, and never a guess. Until somebody answers, the rules name it as it is: "When `SPKZ` is `J`, the order
+  has no surcharge."
+- **Searching.** With the terms agreed, a search of the agent for "customer number" looks for `KUNDNR` too
+  ([names through the terms](../cloud/code-index.md#names-through-the-terms)). Comments in Japanese, Chinese and Korean are
+  found by the words in them ([other languages](../cloud/code-index.md#code-in-other-languages)).
+- **Not here.** Nothing in the code is renamed. Terms have English, German or French words, so in a project with documents in
+  another language the names stand in the Terminology sections only.
+
+How well it works is measured on one small shop that the repository has three times: in English, with German names and
+comments, and with Japanese comments. The three have the same rules at the same lines, so one list measures a run on each: a
+run has to find at least 90 % of them (`smallShopRulesProblem`), and the nightly run asks it of a real model
+([below](#how-it-is-tested)). Before LNG-4 the search found 2 of the 13 rules of the German shop when it was asked in English;
+with the terms agreed it finds 10. Of the shop with Japanese comments it found 1 rule when it was asked in Japanese, and finds 12.
+
 ## Cost and limits
 
 A chat answer normally stops at 0.50 USD and 3 minutes. An answer that runs a workflow skill (Reverse engineering, and
@@ -388,6 +417,9 @@ accepts.
   monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three; `brownfield-exports`
   (`exports-demo`) has the rules of a made-up company in exports of ServiceNow, Power Platform and SAP, and a run writes the three of
   the update set with their ids and its day, takes no rule from a layout or a translation, and names nobody. Another, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three. `brownfield-laden`
+  (`laden-demo`) and `brownfield-shop-ja` (`shop-ja-demo`) are the shop with German names and with Japanese comments, and one
+  list of rules measures the runs on all three ([Code in another language](#code-in-another-language)). A fifth, `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
   features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
   without the graph does not find it, and the check says so. A made-up shop
   (`apps/platform-api/test/skill-harness/tests-as-evidence.ts`, DBR-7) has a limit that only a test says, a skipped test and a test that
@@ -470,6 +502,16 @@ accepts.
   code links, 81% of 1,343 files covered; about 30 minutes and 1.40 USD); the cooperative pair met every check (the
   Specs documents area, then the MCP endpoint: 6 features each, 188 code links, 340 then 484 files covered; about an
   hour and 3 USD, most of it in the per-feature answers).
+
+- **On code in another language** (LNG-4). `code-in-other-languages.test.ts` in the harness runs a scripted model on the small
+  shop in English, with German names and with Japanese comments, scores the three with one list of rules, and tells a run that
+  guesses, asks twice or writes the names of the code. With a real model, each of the three autonomously until its report,
+  about 14 rules each:
+
+  ```sh
+  NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> \
+    bun run test:e2e:web -- specs/specs-skills-real.nightly.e2e.ts --project=chromium -g "LNG-4"
+  ```
 
 ## Coming from Jira
 

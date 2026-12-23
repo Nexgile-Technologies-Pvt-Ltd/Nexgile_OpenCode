@@ -60,7 +60,7 @@ export async function sectionsOfFile(tx: OrgTx, fileId: string): Promise<SourceS
  */
 export async function sectionsOfFiles(tx: OrgTx, userId: string, projectId: string, fileIds: readonly string[]): Promise<SourceSection[]> {
   const ids = [...new Set(fileIds)]
-  const readable = await readableKnowledgeFiles(tx, userId, ids)
+  const readable = await readableKnowledgeFiles(tx, userId, ids, 'refuse')
   const sections: SourceSection[] = []
   for (const id of ids) {
     const file = readable.get(id)
@@ -86,7 +86,7 @@ export function sectionReader(tx: OrgTx, userId: string): (section: { fileId: st
     if (fileId === null) throw new DemandsRefused('not_found')
     let sections = files.get(fileId)
     if (!sections) {
-      if (!(await readableKnowledgeFiles(tx, userId, [fileId])).has(fileId)) throw new DemandsRefused('not_found')
+      if (!(await readableKnowledgeFiles(tx, userId, [fileId], 'refuse')).has(fileId)) throw new DemandsRefused('not_found')
       sections = new Map((await sectionsOfFile(tx, fileId))?.map((s) => [s.hash, s]))
       files.set(fileId, sections)
     }

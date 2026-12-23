@@ -253,7 +253,7 @@ async function projectItem(tx: OrgTx, projectId: string, key: string): Promise<{
 }
 
 async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string): Promise<string | null> {
-  if (!(await mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read'))) return null
+  if (!(await mayOnKnowledgeFile(tx, userId, fileId, 'knowledge.read', 'leave_out'))) return null
   const rows = await tx.readFilesAs({ userId }, () => tx.named('specs.agent_chat.citation_knowledge')<{ name: string }>`
     select name from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted'`)
   return rows[0]?.name ?? null

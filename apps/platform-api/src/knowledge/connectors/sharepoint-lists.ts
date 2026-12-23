@@ -18,7 +18,9 @@ import { createHash } from 'node:crypto'
 import { listOf, momentOf, recordOf, textOf, type Json } from './connection-reader.ts'
 import { ConnectorError, type SourceChange, type SourceItem, type SourceReader } from './connector.ts'
 import { GRAPH, part, readPages, wentWhere, type GraphCalls } from './graph-calls.ts'
+import { Once } from './readers.ts'
 import { fieldsQuery, listColumnsOf, listMarkdown, type ListColumns } from './sharepoint-list-text.ts'
+import type { PermissionCalls, PermissionPlaces } from './sharepoint-readers.ts'
 
 export const LIST_ROWS_MAX = 20_000
 export const ROWS_PER_FILE = 2_000
@@ -156,6 +158,61 @@ interface Shape {
   columns: ListColumns
   /** Another one when the table has another heading or another first line. */
   digest: string
+}
+
+// ── who may read ─────────────────────────────────────────────────────────────
+
+/** Rows of a file with permissions of their own, each of which is asked for; with more, nobody reads the file. */
+export const OWN_MAX = 100
+const ENTRIES_PER_PAGE = 5_000
+
+/**
+ * SRC-6.3: who may read a file of the list may open the list and every row in the file. Which rows have permissions of their
+ * own, and which folders (they hold for the rows below), Graph does not say: SharePoint's own service does, to an app with a
+ * certificate. Where it says nothing, nobody can be sure that a row is for everyone who opens the list.
+ */
+export function listPlaces(calls: Pick<PermissionCalls, 'getFromSite'>, at: ListSettings): PermissionPlaces {
+  const whole = `${listAt(at)}/permissions`
+  const entries = new Once<Entry[] | null>()
+  return {
+    whole: async () => whole,
+    async of(externalId, signal) {
+      const all = await entries.get('all', () => entriesOf(calls, at.listId, signal))
+      if (!all) return 'no_right'
+      const parts = partsOf(all.filter((e) => !e.folder))
+      const rows = [...parts].find(([which]) => externalIdOf(at.listId, which) === externalId)?.[1] ?? []
+      const own = [...all.filter((e) => e.folder), ...rows].filter((e) => e.own)
+      return own.length > OWN_MAX ? 'own_permissions' : [whole, ...own.map(({ id }) => `${listAt(at)}/items/${id}/permissions`)]
+    },
+  }
+}
+
+interface Entry {
+  id: number
+  folder: boolean
+  /** It does not have the permissions of what it is in. */
+  own: boolean
+}
+
+/** The rows and folders of the list; null when SharePoint does not tell us, or not everything. */
+async function entriesOf(calls: Pick<PermissionCalls, 'getFromSite'>, listId: string, signal: AbortSignal): Promise<Entry[] | null> {
+  const found: Entry[] = []
+  const path = `/_api/web/lists(guid'${listId.replace(/[^0-9a-f-]/gi, '')}')/items?$select=Id,FileSystemObjectType,HasUniqueRoleAssignments&$top=${ENTRIES_PER_PAGE}`
+  for (let next: string | null = path; next; ) {
+    const answer: Json | null = await calls.getFromSite(next, signal)
+    if (!Array.isArray(answer?.value)) return null
+    for (const entry of listOf(answer.value)) {
+      const { Id: id, FileSystemObjectType: type, HasUniqueRoleAssignments: own } = entry
+      if (typeof id !== 'number' || !Number.isSafeInteger(id) || typeof own !== 'boolean') return null
+      found.push({ id, folder: type === 1, own })
+    }
+    if (found.length > 2 * LIST_ROWS_MAX) return null
+    const more = textOf(answer['odata.nextLink'])
+    const from = more?.toLowerCase().indexOf('/_api/web/') ?? -1
+    if (more && from < 0) return null
+    next = more ? more.slice(from) : null
+  }
+  return found
 }
 
 export function listReader(calls: GraphCalls, at: ListSettings): SourceReader {

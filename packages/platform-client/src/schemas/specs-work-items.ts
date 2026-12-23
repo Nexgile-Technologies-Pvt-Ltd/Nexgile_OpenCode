@@ -55,6 +55,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { PROJECT_REQUEST_KEY_PATTERN, PROJECT_REQUEST_STATES, PROJECT_REQUEST_WARNINGS } from './project-request-codes.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
+import { RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { TimeZone } from './workspaces.ts'
 
@@ -451,6 +452,18 @@ export const WorkItemAssumption = z.strictObject({
 })
 export type WorkItemAssumption = z.infer<typeof WorkItemAssumption>
 
+/** IMP-7: something in the code the item is about that looks wrong and that somebody may rely on, by its key in its project (`OP-12`). */
+export const WorkItemOddity = z.strictObject({
+  number: z.number().int().min(1),
+  key: z.string().max(20),
+  title: z.string(),
+  /** Null while nobody decided. */
+  verdict: z.enum(RULE_VERDICTS).nullable(),
+  /** The key of the project it is in, when that is another one than the item's. */
+  project: z.string().nullable(),
+})
+export type WorkItemOddity = z.infer<typeof WorkItemOddity>
+
 /** An item with what its page shows: dependencies both ways, links, children, linked criteria, and the brief when asked. */
 export const WorkItemDetail = WorkItem.extend({
   waitsFor: z.array(WorkItemDependency).max(WORK_ITEM_LIMITS.dependenciesPerItem),
@@ -462,6 +475,8 @@ export const WorkItemDetail = WorkItem.extend({
   requests: z.strictObject({ asked: z.array(WorkItemRequest).max(50), answers: z.array(WorkItemRequest).max(50) }).optional(),
   /** REG-4: the assumptions its requirements rest on; absent without any, and while `specs.open_points` is off. */
   assumptions: z.array(WorkItemAssumption).max(50).optional(),
+  /** IMP-7: what looks wrong in its code; absent without any, and while `specs.oddities` is off. */
+  oddities: z.array(WorkItemOddity).max(20).optional(),
   /** `?include=brief`: the Markdown brief agents are handed (HND-01, HND-02). */
   brief: z.string().max(WORK_ITEM_LIMITS.briefBytes * 2).optional(),
   /** IMP-10: the security finding the item was made from, only for a signed-in person who may see that finding. */

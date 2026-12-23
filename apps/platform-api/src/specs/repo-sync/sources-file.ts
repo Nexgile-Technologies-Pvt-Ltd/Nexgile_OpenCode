@@ -401,7 +401,7 @@ export async function planSources(tx: OrgTx, reader: SourceReader, projectId: st
     where org_id = ${tx.orgId} and document_id = any(${uuidArray([...new Set(wanted.map((w) => w.document.id))])}::uuid[])`
   const have = new Map(rows.map((r) => [`${r.documentId} ${r.id}`, r]))
   const here = await filesHere(tx, reader, projectId, wanted.map((w) => w.entry))
-  const files = new QuotedFiles(tx, reader, projectId)
+  const files = new QuotedFiles(tx, reader, projectId, 'leave_out')
   const repositories = new Map<string, CodeRepository>()
   if (wanted.some((w) => w.entry.kind === 'code')) for (const r of await codeRepositories(tx, projectId)) if (!repositories.has(r.fullName.toLowerCase())) repositories.set(r.fullName.toLowerCase(), r)
   const places = new Map(documents.map((d) => [d.id, sourceAnchorsOf(d.markdown, d.kind)]))

@@ -38,6 +38,7 @@ import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { combineRoles, effectiveAccess, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
 import { isFolderShown } from './readers/folders.ts'
+import { unchecked } from './readers/fresh.ts'
 
 export const KNOWLEDGE_ACTION_NAMES = ['knowledge.read', 'knowledge.manage', 'knowledge.decide'] as const
 export type KnowledgeAction = (typeof KNOWLEDGE_ACTION_NAMES)[number]
@@ -145,13 +146,21 @@ export const isOpenTo = (tx: OrgTx, caller: Caller) => {
   return tx.fragment`f.id <> all (${hidden}) and (f.attached_to is null or f.attached_to <> all (${hidden}))`
 }
 
+/**
+ * SRC-6.3: what becomes of a file that a person may read as far as is known, when its source did not say just now that it is
+ * still so (readers/fresh.ts): 503 `unavailable`, for who can try again, or as if it was not there.
+ */
+export type WhenUnchecked = 'refuse' | 'leave_out'
+
 /** The scope of `caller` on the file, or null (404) when there is none. */
-export async function knowledgeFileScope(tx: OrgTx, caller: Caller, fileId: string): Promise<KnowledgeScope | null> {
+export async function knowledgeFileScope(tx: OrgTx, caller: Caller, fileId: string, whenUnchecked: WhenUnchecked = 'refuse'): Promise<KnowledgeScope | null> {
   if (!UUID.test(fileId)) return null
-  const [file] = await tx.readFilesAs(readerOfCaller(caller), () => tx.named('knowledge.authz.file_for')<{ projectId: string | null }>`
-    select f.project_id as "projectId" from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${isOpenTo(tx, caller)}`)
+  const [file] = await tx.readFilesAs(readerOfCaller(caller), () => tx.named('knowledge.authz.file_for')<{ projectId: string | null; mirrored: boolean }>`
+    select f.project_id as "projectId", f.access_state = 'mirrored' as mirrored from knowledge_files f where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${isOpenTo(tx, caller)}`)
   if (!file) return null
-  return file.projectId ? projectScope(tx, caller, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, caller) }
+  const scope: KnowledgeScope | null = file.projectId ? await projectScope(tx, caller, file.projectId) : { kind: 'org', orgRole: await orgRoleOf(tx, caller) }
+  if (file.mirrored && scope && knowledgeActionsIn(scope) && (await unchecked(tx, [fileId], whenUnchecked)).size > 0) return null
+  return scope
 }
 
 /** The knowledge actions of `caller` on a project's files (or, for null, the organisation's own); null (404) without access. */
@@ -195,8 +204,8 @@ function narrowed(principal: Principal, actions: Set<KnowledgeAction> | null): R
 }
 
 /** Whether `userId` may do `action` on the file (for code that is not a route: the object class's `canRead`, MCP, agent snippets). */
-export async function mayOnKnowledgeFile(tx: OrgTx, userId: string, fileId: string, action: KnowledgeAction): Promise<boolean> {
-  const scope = await knowledgeFileScope(tx, userId, fileId)
+export async function mayOnKnowledgeFile(tx: OrgTx, userId: string, fileId: string, action: KnowledgeAction, whenUnchecked: WhenUnchecked = 'refuse'): Promise<boolean> {
+  const scope = await knowledgeFileScope(tx, userId, fileId, whenUnchecked)
   return Boolean(scope && knowledgeActionsIn(scope)?.has(action))
 }
 
@@ -212,20 +221,25 @@ export interface ReadableKnowledgeFile {
 /**
  * Which of `fileIds` `userId` may read now (`mayOnKnowledgeFile` for many files, one check per place): what a list that
  * names files asks before it shows a name or a quote (TRC-1). A deleted file, and one of another organisation, is not
- * among them.
+ * among them, and neither is one whose source could not say just now who may open it (SRC-6.3), unless the caller is about
+ * just these files (`refuse`).
  */
-export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[]): Promise<Map<string, ReadableKnowledgeFile>> {
+export async function readableKnowledgeFiles(tx: OrgTx, userId: string, fileIds: readonly string[], whenUnchecked: WhenUnchecked = 'leave_out'): Promise<Map<string, ReadableKnowledgeFile>> {
   const ids = [...new Set(fileIds)].filter((id) => UUID.test(id))
   const out = new Map<string, ReadableKnowledgeFile>()
   if (ids.length === 0) return out
-  const rows = await tx.readFilesAs({ userId }, () => tx.named('knowledge.authz.files')<ReadableKnowledgeFile>`
-    select f.id, f.name, f.current_version as "currentVersion", f.project_id as "projectId" from knowledge_files f
+  const rows = await tx.readFilesAs({ userId }, () => tx.named('knowledge.authz.files')<ReadableKnowledgeFile & { mirrored: boolean }>`
+    select f.id, f.name, f.current_version as "currentVersion", f.project_id as "projectId", f.access_state = 'mirrored' as mirrored from knowledge_files f
     where f.org_id = ${tx.orgId} and f.id = any(${`{${ids.join(',')}}`}::uuid[]) and f.status <> 'deleted' and ${isOpenTo(tx, userId)}`)
   const allowed = new Map<string | null, boolean>()
-  for (const row of rows) {
+  const toCheck: string[] = []
+  for (const { mirrored, ...row } of rows) {
     if (!allowed.has(row.projectId)) allowed.set(row.projectId, Boolean((await knowledgeActionsAt(tx, userId, row.projectId))?.has('knowledge.read')))
-    if (allowed.get(row.projectId)) out.set(row.id, row)
+    if (!allowed.get(row.projectId)) continue
+    out.set(row.id, row)
+    if (mirrored) toCheck.push(row.id)
   }
+  for (const id of (await unchecked(tx, toCheck, whenUnchecked)).keys()) out.delete(id)
   return out
 }
 

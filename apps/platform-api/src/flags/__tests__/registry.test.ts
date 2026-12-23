@@ -457,8 +457,11 @@ describe('the registry', () => {
       'specs.ruleChecks.passOn': 'specs.rule_checks',
       'specs.ruleChecks.mine': 'specs.rule_checks',
       'specs.ruleChecks.answer': 'specs.rule_checks',
-      'specs.openPoints.fileBug': 'specs.rule_decisions',
       'specs.openPoints.suggestWording': 'specs.rule_decisions',
+      // IMP-7: the test of what is kept on purpose; deciding asks for its own switch in the handler
+      'specs.openPoints.holdTest': 'specs.oddities',
+      // a rule's bug asks for specs.rule_decisions in the handler, an oddity's for specs.oddities
+      'specs.openPoints.fileBug': 'specs.open_points',
       'specs.openPoints.list': 'specs.open_points',
       'specs.openPoints.create': 'specs.open_points',
       'specs.openPoints.get': 'specs.open_points',

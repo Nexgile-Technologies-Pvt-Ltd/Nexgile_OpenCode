@@ -183,6 +183,7 @@ describe('bun run db:migrate', () => {
       'oauth_requests',
       'oauth_tokens',
       'objects',
+      'open_point_code',
       'open_point_events',
       'open_point_links',
       'open_point_sides',

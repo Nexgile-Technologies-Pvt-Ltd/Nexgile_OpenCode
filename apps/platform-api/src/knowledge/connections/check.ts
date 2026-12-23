@@ -21,11 +21,13 @@
  *   Google Drive tells what the account may do in each drive: our sign-in can only read, but the key could be used for more.
  *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first. Notion is asked
  *   for a page in a page that does not exist, and for a change of that one.
+ * - **Who may open files** (SRC-6.3): each place is asked for its permissions once, and what is missing for them is named apart
+ *   (`missingReaderRights`, `readers` of a place). The connection works without them, so none of it is a problem or too much.
  */
-import { isTrackerKind, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
+import { isTrackerKind, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionPlace, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { DRIVE_FIELDS, driveOf } from './google-drives.ts'
-import { ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
+import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
 import { answerOf, notionPost, sharedPlaces } from './notion-pages.ts'
 import type { ConnectionSession, SessionRequest } from './session.ts'
 
@@ -41,6 +43,8 @@ export interface CheckResult {
   /** Of `KNOWLEDGE_CONNECTION_RIGHTS`, and besides them; a place that could be written to says so itself (`writable`). */
   missingRights: string[]
   excessRights: string[]
+  /** SRC-6.3: of `KNOWLEDGE_READER_RIGHTS`; absent for a kind without copies of files. */
+  missingReaderRights?: string[]
   /** REG-3, Confluence Cloud: `ConnectionConfig.readsStates`. */
   readsStates?: boolean
   /** DSI-5, Figma: `ConnectionConfig.makesWebhooks`. */
@@ -75,7 +79,8 @@ export async function eachOf<T, R>(items: readonly T[], run: (item: T) => Promis
   return out
 }
 
-const closed = (place: StoredPlace): StoredPlace => ({ ...place, access: 'none', writable: false })
+const closed = ({ readers: _, ...place }: StoredPlace): StoredPlace => ({ ...place, access: 'none', writable: false })
+type Readers = Pick<KnowledgeConnectionPlace, 'readers'>
 export const asJson = (body: object) => ({ method: 'POST' as const, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
 // ── SharePoint ───────────────────────────────────────────────────────────────
@@ -94,7 +99,7 @@ async function readSite(session: ConnectionSession, place: StoredPlace): Promise
   const found = { ...place, id, name: text(site.displayName, 255) ?? text(site.name, 255) }
   // one item of its first library; a site without one is read all the same
   const item = await session.request(`/sites/${encodeURIComponent(id)}/drive/root/children?$top=1&$select=id`)
-  return item.status === 200 || item.status === 404 ? { ...found, access: 'read', writable: await writesToSite(session, id) } : closed(found)
+  return item.status === 200 || item.status === 404 ? { ...found, access: 'read', writable: await writesToSite(session, id), ...(await readersOfSite(session, id, place.ref)) } : closed(found)
 }
 
 export async function writesToSite(session: ConnectionSession, siteId: string): Promise<boolean> {
@@ -106,15 +111,36 @@ export async function writesToSite(session: ConnectionSession, siteId: string): 
   return true
 }
 
+/** Whether we are told who may open the library: an app that is no owner gets a list without one. */
+async function readersOfSite(session: ConnectionSession, siteId: string, address: string): Promise<Readers> {
+  const res = await session.request(`/sites/${encodeURIComponent(siteId)}/drive/root/permissions`)
+  if (res.status === 404) return {}
+  const permissions = res.status === 200 ? listOf(objectOf(res)?.value) : []
+  if (!permissions.some((p) => Array.isArray(p.roles) && p.roles.includes('owner'))) return { readers: 'none' }
+  const group = permissions.map((p) => text((p.grantedToV2 as { siteGroup?: { id?: unknown } } | undefined)?.siteGroup?.id, 20)).find((id) => id && /^\d{1,10}$/.test(id))
+  if (!group) return { readers: 'all' }
+  if (session.config.credential !== 'certificate') return { readers: 'people' }
+  const members = await ifAllowed(session, `${address}/_api/web/sitegroups/getbyid(${group})/users`, { signedFor: 'site', headers: { accept: 'application/json;odata=nometadata' } })
+  return { readers: members?.status === 200 ? 'all' : 'people' }
+}
+
+/** Stronger permissions of Microsoft Graph that hold a weaker one. */
+const HOLDS: Readonly<Record<string, readonly string[]>> = {
+  'GroupMember.ReadBasic.All': ['GroupMember.Read.All', 'Group.Read.All', 'Directory.Read.All'],
+  'User.ReadBasic.All': ['User.Read.All', 'Directory.Read.All'],
+}
+
 async function checkSharePoint(session: ConnectionSession): Promise<Found> {
   await session.signIn()
   const needed: readonly string[] = KNOWLEDGE_CONNECTION_RIGHTS.sharepoint
+  const forReaders: readonly string[] = KNOWLEDGE_READER_RIGHTS.sharepoint
   const granted = session.granted()
   return {
     // an app without any permission opens no site: nothing to ask for
     places: granted?.length === 0 ? session.config.places.map(closed) : await eachOf(session.config.places, (place) => readSite(session, place)),
     missingRights: granted ? needed.filter((right) => !granted.includes(right)) : [],
-    excessRights: granted ? granted.filter((right) => !needed.includes(right)) : [],
+    excessRights: granted ? granted.filter((right) => !needed.includes(right) && !forReaders.includes(right)) : [],
+    ...(granted ? { missingReaderRights: forReaders.filter((right) => ![right, ...(HOLDS[right] ?? [])].some((r) => granted.includes(r))) } : {}),
   }
 }
 
@@ -161,22 +187,35 @@ const CLOUD_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.confluenc
   'read:attachment:confluence': '/api/v2/attachments?limit=1',
 }
 
+/** The same for those that tell who may open a page. */
+const CLOUD_READER_CALLS: Readonly<Record<(typeof KNOWLEDGE_READER_RIGHTS.confluence_cloud)[number], [string, SessionRequest?]>> = {
+  'read:space.permission:confluence': ['/api/v2/spaces/1/role-assignments?limit=1'],
+  'read:group:confluence': ['/rest/api/group?limit=1'],
+  'read:user:confluence': ['/api/v2/users-bulk', asJson({ accountIds: [] })],
+}
+
+/** What a key of the organisation needs, when there is one. */
+const ORGANISATION_KEY_RIGHT = 'read:directories:admin'
+
 /** REG-3: the status of a page, which needs the right `read:confluence-content.summary`. */
 export const PAGE_STATE = (id: string) => `/rest/api/content/${encodeURIComponent(id)}/state?status=current`
 
-export async function inScope(session: ConnectionSession, path: string, init?: SessionRequest): Promise<boolean> {
+/** The answer; null when the credential has not the right to ask. */
+async function ifAllowed(session: ConnectionSession, path: string, init?: SessionRequest): Promise<SafeResponse | null> {
   try {
-    await session.request(path, init)
-    return true
+    return await session.request(path, init)
   } catch (err) {
-    if (err instanceof ConnectionProblem && err.code === 'rights_missing') return false
+    if (err instanceof ConnectionProblem && err.code === 'rights_missing') return null
     throw err
   }
 }
+export const inScope = async (session: ConnectionSession, path: string, init?: SessionRequest): Promise<boolean> => (await ifAllowed(session, path, init)) !== null
 
-async function cloudRights(session: ConnectionSession): Promise<Pick<Found, 'missingRights' | 'excessRights' | 'readsStates'>> {
+async function cloudRights(session: ConnectionSession): Promise<Pick<Found, 'missingRights' | 'excessRights' | 'missingReaderRights' | 'readsStates'>> {
   const missingRights = await eachOf(Object.entries(CLOUD_CALLS), async ([right, path]) => ((await inScope(session, path)) ? [] : [right]))
-  return { missingRights: missingRights.flat(), excessRights: (await inScope(session, '/api/v2/pages', asJson({}))) ? ['write:page:confluence'] : [], readsStates: await inScope(session, PAGE_STATE('1')) }
+  const missingReaderRights = await eachOf(Object.entries(CLOUD_READER_CALLS), async ([right, [path, init]]) => ((await inScope(session, path, init)) ? [] : [right]))
+  if (session.organisationKey && (await ifAllowed(session, `https://${ATLASSIAN_API_HOST}/admin/v1/orgs`, { signedFor: 'organisation' }))?.status !== 200) missingReaderRights.push([ORGANISATION_KEY_RIGHT])
+  return { missingRights: missingRights.flat(), missingReaderRights: missingReaderRights.flat(), excessRights: (await inScope(session, '/api/v2/pages', asJson({}))) ? ['write:page:confluence'] : [], readsStates: await inScope(session, PAGE_STATE('1')) }
 }
 
 /** Data Center: whether the account may make pages in the space. */
@@ -185,10 +224,16 @@ export async function writesToSpace(session: ConnectionSession, key: string): Pr
   return res.status === 400 || res.status === 200
 }
 
+/** Whether we are told who sees the space, which a Data Center says to its administrators only. */
+async function readersOfSpace(session: ConnectionSession, space: { id: string; key: string }): Promise<Readers> {
+  const res = await ifAllowed(session, session.kind === 'confluence_cloud' ? `/api/v2/spaces/${encodeURIComponent(space.id)}/permissions?limit=1` : `/rest/api/space/${encodeURIComponent(space.key)}/permissions`)
+  return { readers: res?.status === 200 ? 'all' : 'none' }
+}
+
 async function checkConfluence(session: ConnectionSession): Promise<Found> {
   const { places } = session.config
   const cloud = session.kind === 'confluence_cloud'
-  let rights: Pick<Found, 'missingRights' | 'excessRights' | 'readsStates'> = { missingRights: [], excessRights: [] }
+  let rights: Omit<Found, 'places'> = { missingRights: [], excessRights: [], missingReaderRights: [] }
   if (cloud) {
     await session.signIn()
     rights = await cloudRights(session)
@@ -225,7 +270,7 @@ async function checkConfluence(session: ConnectionSession): Promise<Found> {
     if (!space) return closed(place)
     const known = { ...place, ref: space.key, id: space.id, name: space.name }
     const pages = await session.request(cloud ? `/api/v2/spaces/${encodeURIComponent(space.id)}/pages?limit=1` : `/rest/api/content?type=page&limit=1&spaceKey=${encodeURIComponent(space.key)}`)
-    return pages.status === 200 ? { ...known, access: 'read' as const, writable: !cloud && (await writesToSpace(session, space.key)) } : closed(known)
+    return pages.status === 200 ? { ...known, access: 'read' as const, writable: !cloud && (await writesToSpace(session, space.key)), ...(await readersOfSpace(session, space)) } : closed(known)
   })
   return { places: read, ...rights }
 }

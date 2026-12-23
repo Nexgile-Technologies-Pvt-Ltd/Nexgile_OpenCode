@@ -9,6 +9,7 @@
  */
 import type { Db } from '@nexgile/db'
 import type { SourceDays } from '../validity/source-days.ts'
+import type { ReadersAsked, ReadersFound, ReadersKnown } from './readers.ts'
 
 /** TRC-5: who keeps an original, as its source names them. */
 export interface SourceOwner {
@@ -155,6 +156,11 @@ export interface SourceReader {
   person?(ref: string, opts: CallOptions): Promise<{ name: string | null; address: string | null } | null | undefined>
   /** TRC-5: the team that keeps everything here that names no owner of its own; null: none. */
   team?(opts: CallOptions): Promise<string | null>
+  /**
+   * SRC-6.3: who may read these originals there. A problem of the source is in the answer (`stopped`), beside what was read
+   * before it. Absent: the source has no permissions we could copy.
+   */
+  readers?(items: readonly ReadersAsked[], opts: CallOptions & { known: ReadersKnown }): Promise<ReadersFound>
   /** Every version the source keeps of an original, in any order (JSY-5); absent when it keeps none. */
   versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>
 }

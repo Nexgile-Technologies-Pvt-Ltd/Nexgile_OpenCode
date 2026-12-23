@@ -72,6 +72,34 @@ describe('the sentence', () => {
   })
 })
 
+describe('what looks wrong and somebody may rely on (IMP-7)', () => {
+  const oddity = (over: Partial<ImpactEntry> = {}) => entry({ name: 'The order export has the customer number after the total.', what: 'keep', how: 'same_file', in: '40 customers read it by position.', file: 'src/export/orders.ts', line: 2, target: target({ kind: 'open_point', documentKind: null, name: null, number: 12 }), ...over })
+  const value = impact({ report: report({ routes: { entries: [entry()] }, rules: { entries: [entry()] }, oddities: { entries: [oddity(), oddity({ what: 'fix', how: 'evidence', in: null }), oddity({ what: '', how: 'changes', file: null, line: null, repository: null, url: null })] } }) })
+
+  test('is the first group, whatever else is touched, and says why it is there', () => {
+    const html = tab(value)
+    expect([...html.matchAll(/data-impact-group="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['oddities', 'routes', 'rules'])
+    expect(textOf(html)).toContain('Looks wrong, and somebody may rely on it (3)')
+    expect(textOf(html)).toContain('Read these first')
+  })
+
+  test('each says whether it stays, who relies on it and how it was found, and opens its page', () => {
+    const text = textOf(tab(value))
+    for (const words of ['Kept on purpose', 'To be fixed', 'Not decided yet', 'Who relies on it : 40 customers read it by position.', 'It is in a file that is touched', 'It is in code that is touched', 'This spec changes the rule', 'src/export/orders.ts:2']) expect(text).toContain(words)
+    // it is in the code itself: no rule rests on it, and nobody is "in" anything
+    for (const not of ['The rule rests on', 'in 40 customers']) expect(text).not.toContain(not)
+    expect(tab(value)).toContain('href="/o/acme/specs/PAY/open-points/OP-12"')
+    expect(tab(value).match(/data-impact-relied-on/g)).toHaveLength(2)
+  })
+
+  test('is marked as any entry, and not where nobody may', () => {
+    expect(tab(value)).toContain('data-impact-mark-all')
+    expect(tab(value, false)).not.toContain('data-impact-mark-all')
+    // a rule of a document keeps its words
+    expect(howOf(entry({ how: 'evidence' }), [], t, 'rules')).toBe('The rule rests on code that is touched')
+  })
+})
+
 describe('the tab', () => {
   test('before the first report: people who edit can have it looked at, and everybody reads how to add starting points', () => {
     const html = tab(impact())

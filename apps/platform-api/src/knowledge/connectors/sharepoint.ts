@@ -18,6 +18,7 @@
  *   closed one; when the site is still open, the 403 is about one file, which is then `blocked`.
  * - **A file that is gone** (`whyGone`, TRC-3): a folder that is closed to us leaves the list like a deleted one. So the file
  *   is asked for: 404 is deleted, 403 is closed, and one that answers is in a folder that was not chosen.
+ * - **Who may read a file** (SRC-6.3): sharepoint-readers.ts.
  *
  * Everything an answer says is a value from outside: checked for its type here, cleaned by the sync. Nothing here logs.
  */
@@ -40,8 +41,9 @@ import {
 } from './connector.ts'
 import type { ChosenPlace, FolderPlace, FolderPlaces, FolderPlacesConnector, PlaceRules } from './folder-picker.ts'
 import { GRAPH, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './graph-calls.ts'
-import { chosenList, countLists, LIST, listReader, listSettingsOf } from './sharepoint-lists.ts'
-import { countPages, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
+import { chosenList, countLists, LIST, listPlaces, listReader, listSettingsOf } from './sharepoint-lists.ts'
+import { countPages, pagePlaces, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
+import { libraryPlaces, permissionCalls, SharePointReaders, type PermissionCalls, type PermissionPlaces } from './sharepoint-readers.ts'
 import { pagesOfOurs, systemOf } from '../../specs/publishing/store.ts'
 import { sharePointVersions } from './versions.ts'
 import { dayOfColumn, type SourceDays } from '../validity/source-days.ts'
@@ -324,6 +326,13 @@ class Library implements GraphCalls {
     }
   }
 
+  /** SRC-6.3: who may read what is at a site. Each question is about one file, so a 403 is about it as long as the site is open. */
+  readersOf(siteId: string, places: (calls: PermissionCalls) => PermissionPlaces): Pick<Required<SourceReader>, 'readers'> {
+    const calls = permissionCalls(this.reader, this.site(siteId)?.ref, (address, signal) => this.get(address, { siteId, one: true }, signal), this.deps.now)
+    const readers = new SharePointReaders(calls, places(calls))
+    return { readers: (items, { signal, known }) => readers.of(items, known, signal) }
+  }
+
   async download(address: string, about: { siteId: string }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
     // Graph's own addresses are signed, and lead to one on the site's host that carries its right
     const res = await this.reader.request(address, { signal, stream: true, maxRedirects: 2, unsigned: !address.startsWith('/'), headers: { accept: '*/*' } })
@@ -373,7 +382,9 @@ export class SharePointConnector implements KnowledgeConnector, FolderPlacesConn
     if (!siteId || !library.site(siteId)) throw new ConnectorError('unauthorized')
     if (place) return this.reader(library, place, (lines) => this.withoutOurs(source.orgId, place.driveId, lines))
     // a file here is a whole list, or a page, and neither names who keeps it
-    return { ...(list ? listReader(library, list) : pagesReader(library, pages!)), team: teamOf(library, `/sites/${part(siteId)}/drive`) }
+    const team = teamOf(library, `/sites/${part(siteId)}/drive`)
+    if (list) return { ...listReader(library, list), team, ...library.readersOf(siteId, (calls) => listPlaces(calls, list)) }
+    return { ...pagesReader(library, pages!), team, ...library.readersOf(siteId, (calls) => pagePlaces(calls, pages!)) }
   }
 
   /** The files that we published in the library (SRC-17) are none of the source's: their text is ours already. */
@@ -388,6 +399,8 @@ export class SharePointConnector implements KnowledgeConnector, FolderPlacesConn
     const itemAt = (id: string) => `${drive}/items/${part(id)}`
     let worked = false
     return {
+      ...library.readersOf(siteId, () => libraryPlaces(driveId)),
+
       async changes(marker, { signal }) {
         if (marker !== null && !marker.startsWith(`${GRAPH}/`)) throw new ConnectorError('marker_expired')
         // the address it gives for the next page and for later changes asks for the same

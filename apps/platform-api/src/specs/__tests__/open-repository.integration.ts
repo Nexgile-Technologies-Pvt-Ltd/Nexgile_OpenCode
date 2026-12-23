@@ -878,6 +878,37 @@ describe('search_code_all', () => {
     }
   })
 
+  test("LNG-4: a word of the project's agreed terms is looked for by its name in the code too, and the text says so; not with a proposed term, another project's, or the list's switch off", async () => {
+    const term = (projectId: string, word: string, codeName: string | null, state = 'agreed') =>
+      w.t.admin`insert into spec_terms (id, org_id, project_id, term, term_key, language, code_name, state, source) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${word}, ${word}, 'en', ${codeName}, ${state}, 'person')`
+    await term(project.id, 'customer number', 'KUNDNR')
+    await term(project.id, 'surcharge', 'ZUSCHLAG', 'proposed')
+    const t = await heldTurn(P.viewer)
+    const asked = async (query: string) => {
+      const res = await call(t.token, 'search_code_all', { query })
+      expect(res.isError, textOf(res)).toBeFalsy()
+      return { query: (searches().at(-1)!.args[1] as CodeReadingSearchRequest).query, text: textOf(res) }
+    }
+    try {
+      const named = await asked('Customer number')
+      expect(named.query).toBe('Customer number KUNDNR')
+      expect(named.text).toStartWith("Also looked for what the code calls it, by the project's terms: `KUNDNR` for `customer number`.\n\nSearched all 12 repositories")
+      // the name is no longer than the runner takes
+      const long = `customer number ${'x'.repeat(284)}`
+      expect([long.length, (await asked(long)).query]).toEqual([300, long])
+      for (const query of ['surcharge', 'vat', 'KUNDNR of a customer number']) {
+        const plain = await asked(query)
+        expect([plain.query, plain.text.includes('Also looked for')]).toEqual([query, false])
+      }
+      await setFlag(false, 'specs.terms')
+      expect((await asked('customer number')).query).toBe('customer number')
+    } finally {
+      await setFlag(true, 'specs.terms')
+      await t.end()
+      await w.t.admin`delete from spec_terms where org_id = ${A} and project_id = ${project.id}`
+    }
+  })
+
   test('an ended answer, a person taken off the project, no turn and another client are refused', async () => {
     const t = await heldTurn(P.editor)
     await t.end()

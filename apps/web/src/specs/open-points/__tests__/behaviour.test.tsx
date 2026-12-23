@@ -26,7 +26,7 @@ const rule = (over: Partial<OpenPointRule> = {}): OpenPointRule => ({ id: id(60)
 const bug = (over: Partial<OpenPointBug> = {}): OpenPointBug => ({ id: id(70), number: 31, key: 'BUG-31', title: `REQ-PRC-001 should be: ${RIGHT}`, status: 'unresolved', workItems: [], ...over })
 const point = (over: Partial<OpenPoint> = {}): OpenPoint =>
   OpenPoint.parse({
-    id: id(30), projectId: id(3), number: 12, key: 'OP-12', kind: 'behaviour', state: 'open', title: 'Up or down?', note: null, assumed: null, howToCheck: null, ifWrong: null, rule: rule(), verdict: null, fix: null, ownerId: null, ownerName: null, dueOn: null, decision: null,
+    id: id(30), projectId: id(3), number: 12, key: 'OP-12', kind: 'behaviour', state: 'open', title: 'Up or down?', note: null, assumed: null, howToCheck: null, ifWrong: null, rule: rule(), verdict: null, fix: null, reliedOnBy: null, code: [], test: null, ownerId: null, ownerName: null, dueOn: null, decision: null,
     sides: [{ id: id(20), kind: 'knowledge', readable: true, says: RIGHT, name: 'Rounding policy.md', fileId: id(21), fileVersion: 1, fileCurrentVersion: 1, fileState: 'here', passageRemovedAt: null, refId: null, url: null, headingPath: null, document: null, date: null }],
     links: [], source: 'person', createdBy: ME, createdByName: 'Mia Member', createdAt: T0, updatedAt: T0, ...over,
   })
@@ -97,7 +97,9 @@ describe('the page of a rule that looks wrong', () => {
     const markup = show(kept())
     for (const words of ['Kept: the rule stays as it is', TODAY, 'Why: The law asks for it.', 'Eddie Editor']) expect(textOf(markup)).toContain(words)
     expect(markup).not.toContain('data-point-rule-changed')
-    expect(actions(markup)).toEqual(['reopen', 'log', 'link'])
+    // who relies on it may be said later (IMP-7), only while oddities are on
+    expect(actions(markup)).toEqual(['reopen', 'edit', 'log', 'link'])
+    expect(actions(show(kept(), { odditiesOn: false }))).toEqual(['reopen', 'log', 'link'])
     expect(textOf(show(kept({ rule: rule({ changed: true }) })))).toContain('The rule or its code has changed since this was decided.')
   })
 

@@ -15,7 +15,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, WorkItemAssumption } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -26,6 +26,7 @@ import { projectSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { AssumptionList } from './ItemAssumptions'
+import { OddityList } from './ItemOddities'
 import { choiceFor, createProblem, createWorkspaceHref, parseBudget, workspaceAfterRepository, workspacesFor, type CreateProblem } from './cloud-run-model'
 
 export interface RunFields {
@@ -71,11 +72,13 @@ export interface RunInCloudFormProps {
   busy: boolean
   /** REG-4: what the item's requirements rest on that nobody confirmed. */
   assumptions?: readonly WorkItemAssumption[]
+  /** IMP-7: what looks wrong in the item's code; the run is told of it. */
+  oddities?: readonly WorkItemOddity[]
   onChange(next: Partial<RunFields>): void
 }
 
 /** The dialog's fields (unit tests render them with `react-dom/server`). */
-export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, budgetProblem, busy, assumptions = [], onChange }: RunInCloudFormProps) {
+export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, budgetProblem, busy, assumptions = [], oddities = [], onChange }: RunInCloudFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const repository = options.repositories.find(r => r.id === values.repositoryId) ?? null
@@ -190,6 +193,12 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
           {assumptions.length > 20 && <p>{t('specs.cloudRun.dialog.assumptionsMore', { count: assumptions.length - 20 })}</p>}
         </div>
       )}
+      {oddities.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-oddities={oddities.length}>
+          <p className="font-medium">{t('specs.oddities.item.run')}</p>
+          <OddityList orgSlug={orgSlug} projectKey={projectKey} oddities={oddities} />
+        </div>
+      )}
     </fieldset>
   )
 }
@@ -204,6 +213,7 @@ export interface RunInCloudDialogProps {
   preferWorkspaceId?: string | null
   /** REG-4: while there are any, the dialog lists them and its button says **Start anyway**. */
   assumptions?: readonly WorkItemAssumption[]
+  oddities?: readonly WorkItemOddity[]
   onClose(): void
   /** The run was created (202): the dialog is closed by the page. */
   onStarted(run: CloudRun): void
@@ -213,7 +223,7 @@ export interface RunInCloudDialogProps {
 
 type Load = { kind: 'loading' } | { kind: 'ready'; options: CloudRunOptions } | { kind: 'failed'; problem: SpecsProblem }
 
-export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, preferWorkspaceId = null, assumptions, onClose, onStarted, onView }: RunInCloudDialogProps) {
+export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
   const { t } = useTranslation()
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -336,6 +346,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
           budgetProblem={budgetProblem}
           busy={busy}
           assumptions={assumptions}
+          oddities={oddities}
           onChange={(next) => {
             setValues(v => (v ? { ...v, ...next } : v))
             if ('budget' in next) setBudgetProblem(null)

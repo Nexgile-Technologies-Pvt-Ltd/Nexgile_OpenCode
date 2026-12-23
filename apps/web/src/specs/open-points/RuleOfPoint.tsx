@@ -89,6 +89,9 @@ const STAGE_KEYS: Readonly<Record<RuleFixStage, string>> = {
   done: 'specs.openPoints.fix.done',
 }
 
+/** IMP-7: an oddity has no words in a document that would change with the code, so its bug says the whole of it. */
+const ODDITY_STAGE_KEYS: Partial<Record<RuleFixStage, string>> = { bug: 'specs.oddities.fixing.bug', declined: 'specs.oddities.fixing.declined', done: 'specs.oddities.fixing.done' }
+
 export interface FixStateProps {
   point: OpenPoint
   at: Place
@@ -124,7 +127,7 @@ export function FixState({ point, at, busy, onFileBug, onPromote, onWording }: F
         </p>
       )}
       <p className="min-w-0 wrap-anywhere" data-point-fix-says="">
-        {t(STAGE_KEYS[stage])}
+        {t((point.kind === 'oddity' ? ODDITY_STAGE_KEYS[stage] : undefined) ?? STAGE_KEYS[stage])}
         {stage === 'suggested' && href && <> <ShellLink href={href} className={LINK} data-point-fix-document="">{t('specs.openPoints.fix.openDocument')}</ShellLink></>}
       </p>
       <div className="flex flex-wrap gap-2 empty:hidden">

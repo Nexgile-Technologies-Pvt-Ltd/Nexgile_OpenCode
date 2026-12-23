@@ -23,6 +23,8 @@
  *   `{ fileId, version }`: the file's text again after a person corrected a page (`page-corrections.ts`);
  * - DRD-11's `knowledge.attachments` `{ fileId, version }`: the files attached to a saved email, once it is ready
  *   (`attachments.ts`);
+ * - SRC-6.3's `knowledge.readers` `{ sourceId, lease, after }`: the permissions of a source's files, read again
+ *   (`readers/daily.ts`); a run queues the next one while files are left, and only the run that has the source's lease goes on;
  * - LNG-2's `knowledge.language` `{ fileId }`: a file's chunks read again after a person chose its language
  *   (`languages.ts`).
  */
@@ -44,6 +46,8 @@ export const PICTURES_JOB = 'knowledge.pictures'
 export const ATTACHMENTS_JOB = 'knowledge.attachments'
 /** DRD-8: how long a confirmed description waits for others of the same file. */
 export const PICTURES_WAIT_MS = 3_000
+export const READERS_JOB = 'knowledge.readers'
+export const READERS_DUE_JOB = 'knowledge.readers_due'
 export const SOURCE_REMOVE_JOB = 'knowledge.source_remove'
 /** KB-3: a note's document is indexed at most once per this many milliseconds while people type. */
 export const INDEX_BUCKET_MS = 5_000
@@ -82,6 +86,11 @@ export async function enqueueSyncStep(tx: OrgTx, input: { kind: typeof SYNC_LIST
     { kind: input.kind, orgId: tx.orgId, payload: { runId: input.runId, step: input.step }, dedupeKey: `knowledge-sync:${input.runId}:${input.step}`, ...(input.runAt ? { runAt: input.runAt } : {}) },
     tx,
   )
+}
+
+/** SRC-6.3: the source's files after `after`, by the run that has the source until `lease`. */
+export async function enqueueReaders(tx: OrgTx, input: { sourceId: string; lease: string; after: string | null }): Promise<void> {
+  await IN_TX.enqueue({ kind: READERS_JOB, orgId: tx.orgId, payload: { ...input }, dedupeKey: `knowledge-readers:${input.sourceId}:${input.lease}`, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
 }
 
 export async function enqueuePurge(tx: OrgTx, fileId: string): Promise<void> {

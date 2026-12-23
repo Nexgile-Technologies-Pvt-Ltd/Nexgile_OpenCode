@@ -1265,11 +1265,20 @@ The base tables:
   worst value and its day). `requirement_source_measurements`: the values a target was set with, its limit, and what was measured
   since. Rows go with their project, import or source; the person who imported is set to null. The check of
   `requirement_sources.kind` is replaced by one that allows `measurement` (added `not valid`, then validated). Expand only.
-- `0298_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
+- `0298_knowledge_readers_checked.sql` (SRC-6, [../specs/knowledge.md](../specs/knowledge.md#how-the-people-of-the-source-are-found))
+  adds as of when the readers of a file hold (`knowledge_files.access_checked_at`), when a person's address was read
+  (`knowledge_principals.read_at`) and when a source's permissions are read next (`knowledge_sources.readers_next_at`, which is
+  now for the sources that are there). `0299_knowledge_readers_checked_index.sql` builds two indexes concurrently: the files of a source
+  with that moment, and the sources that are due. Expand only.
+- `0300_oddities.sql` (IMP-7, [../specs/oddities.md](../specs/oddities.md)) lets an open point be an oddity (`kind` `oddity`): something the
+  product does that looks wrong and that no rule of a feature says. `open_points.relied_on_by` says who relies on it, of a rule that
+  looks wrong too, and `test_item_id` is the work item that holds it with a test. `open_point_code`, on the tenant convention, has its
+  files and lines. Expand only.
+- `0301_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
-- `0299_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
+- `0302_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
   tenant convention for test cases that came from a file of another tool. `test_case_origins`: the tool of a case, its key,
   folder and address there, and a digest of each part as it was imported, by which the next import tells a change here from a
   change there. A tool's key is there once per project. `test_case_import_tools`: the columns of each tool's last file. The
@@ -1302,6 +1311,11 @@ query, route or tool cannot forget it:
   file's words. **A new table that names a knowledge file needs it too**, or a line in `WITHOUT` of
   `knowledge/__tests__/knowledge-readers.integration.ts` that says who hides what of it is not for everyone.
 - An `update` or `delete` by a reader who may not see the row changes no row and is no error.
+- **How old may it be?** The policy knows who reads a file as it was read last. Before words of a file go to somebody,
+  `unchecked()` (`knowledge/readers/fresh.ts`) asks whether that was in the last 60 minutes; `knowledgeFileScope`,
+  `mayOnKnowledgeFile`, `readableKnowledgeFiles` and the retriever do it for you. When it was not, `AppDeps.db` rolls the transaction
+  back, asks the source, and **runs it again**: do nothing outside the database in it that must not happen twice. A job's own
+  `ctx.db` does not ask, so for it such a file is not there.
 - `knowledge_readable()` gives the lists the reader is in. A `security definer` function runs without the policy, so one that
   reads files asks it itself, as `knowledge_search` does.
 

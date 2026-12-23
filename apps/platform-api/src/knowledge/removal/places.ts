@@ -174,7 +174,7 @@ export const SCANS: readonly Scan[] = [
     tables: ['open_points', 'open_point_sides', 'open_point_events'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.open_points')<ScanRow>`
-      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.note, p.decision, p.reason, p.assumed, p.how_to_check, p.if_wrong, p.rule_text,
+      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.note, p.decision, p.reason, p.assumed, p.how_to_check, p.if_wrong, p.rule_text, p.relied_on_by,
         (select jsonb_agg(s.quote) from open_point_sides s where s.org_id = p.org_id and s.point_id = p.id)) as text,
         (select jsonb_agg(jsonb_build_array(e.body, e.reason)) from open_point_events e where e.org_id = p.org_id and e.point_id = p.id) as old
       from open_points p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,

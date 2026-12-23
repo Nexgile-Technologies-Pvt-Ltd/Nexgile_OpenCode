@@ -45,6 +45,7 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseSkillRubric, scoreRubric } from '@nexgile/spec-model/skills/rubric'
 import type { Browser } from '@playwright/test'
+import { germanShopNamesProblem, SMALL_SHOP_SHARE, smallShopRules, type SmallShop } from '@nexgile/spec-model/skills/code-in-other-languages'
 import { RUBRIC_CHECKS, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, withSeventhPart, type SkillRun } from '@nexgile/spec-model/skills/rubric-checks'
 import type { FakeGithubHelpers, RealModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
@@ -54,6 +55,7 @@ import { compareOldSpecsScenario } from './skills-real/compare-old-specs.ts'
 import { draftTestCasesScenario } from './skills-real/draft-test-cases.ts'
 import { extractWorkItemsScenario } from './skills-real/extract-work-items.ts'
 import { findContradictionsScenario } from './skills-real/find-contradictions.ts'
+import { findOdditiesScenario } from './skills-real/find-oddities.ts'
 import { getStartedScenario } from './skills-real/get-started.ts'
 import { organiseFeaturesScenario } from './skills-real/organise-features.ts'
 import { fixDesignFromDriftScenario } from './skills-real/fix-design-from-drift.ts'
@@ -89,7 +91,7 @@ import { clientOf, expect, test, type SpecsTeam, type SpecsTeamBuilder } from '.
 const EDITOR = 'editor@acme.test'
 
 /** The built-in skills with a nightly scenario. */
-const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario, fixDesignFromDriftScenario, compareOldSpecsScenario, findContradictionsScenario]
+const SCENARIOS: readonly SkillScenario[] = [agentOperatingGuideScenario, planScenario, quickRequirementsQaScenario, quickDesignQaScenario, requirementsAndDesignInStepScenario, draftTestCasesScenario, getStartedScenario, extractWorkItemsScenario, reviewRequirementsScenario, reviewDesignScenario, reverseEngineeringScenario, organiseFeaturesScenario, fixDesignFromDriftScenario, compareOldSpecsScenario, findContradictionsScenario, findOdditiesScenario]
 
 const rubricOf = (name: string) => parseSkillRubric(readFileSync(fileURLToPath(new URL(`../../../../packages/spec-model/src/skills/rubrics/${name}.rubric.md`, import.meta.url)), 'utf8'))
 
@@ -422,4 +424,57 @@ test.describe('Reverse engineering on a real repository (BRN-1) @nightly', () =>
     await testInfo.attach('run.json', { body: JSON.stringify(run, null, 2), contentType: 'application/json' })
     expect(musts.filter((m) => !m.met).map((m) => `${m.name}: ${m.reason}`), 'the checks the runs missed').toEqual([])
   })
+})
+
+/**
+ * LNG-4: Reverse engineering on the small shop in three languages, autonomous until its report: how many of the rules of one
+ * list (`SMALL_SHOP_RULES`) it finds in English code, in code with German names and in code with Japanese comments, and on the
+ * German one what it makes of the names (`germanShopNamesProblem`). The numbers of each are printed as `[lng-4]` lines and
+ * attached with the run. `-g "LNG-4"` runs the three.
+ */
+const SHOPS: ReadonlyArray<{ shop: SmallShop; fixture: string }> = [
+  { shop: 'shop-demo', fixture: 'brownfield-shop' },
+  { shop: 'laden-demo', fixture: 'brownfield-laden' },
+  { shop: 'shop-ja-demo', fixture: 'brownfield-shop-ja' },
+]
+
+test.describe('Reverse engineering on the small shop in three languages (LNG-4) @nightly', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  for (const { shop, fixture } of SHOPS) {
+    test(`LNG-4: at least ${SMALL_SHOP_SHARE * 100} % of the rules of ${shop} are found @nightly`, async ({ browser, specsTeam, realModel, fakeGithub, consoleGuard }, testInfo) => {
+      test.setTimeout(120 * 60_000)
+      const startedAt = Date.now()
+      const records: SkillChatRecord[] = []
+      const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+      consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+      for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+      await shareConnection(team, realModel)
+      const project = await buildSkillProject(team, fixture, { editor: EDITOR, fakeGithub })
+      await warmUp(team, project, 'Which files does this project have?', { as: EDITOR })
+      const scenario: SkillScenario = {
+        skill: 'reverse-engineering',
+        fixture,
+        question: 'Reverse engineer the shop autonomously: do not ask me anything.',
+        rules: [{ match: /[\s\S]/, option: 'recommended', text: 'I do not know.' }],
+        maxAnswers: 2,
+      }
+      const { answers } = await runUntilReport(team, project, scenario, realModel, records)
+      const found = smallShopRules(answers, shop)
+      const names = shop === 'laden-demo' ? germanShopNamesProblem(answers) : null
+      console.log(
+        [
+          `${shop} with ${realModel.provider} ${realModel.upstreamModel}: ${found.found} of ${found.expected} rules${found.missing.length > 0 ? `; missing: ${found.missing.join('; ')}` : ''}`,
+          ...(shop === 'laden-demo' ? [`names: ${names ?? 'as asked'}`] : []),
+          numbersLine(runNumbers(realModel, records, startedAt)),
+        ]
+          .map((line) => `[lng-4] ${line}`)
+          .join('\n'),
+      )
+      const run: SkillRun = { skill: REVERSE_ENGINEERING_SOURCE, project: project.key, documents: runDocuments(project), answers }
+      await testInfo.attach('run.json', { body: JSON.stringify(run, null, 2), contentType: 'application/json' })
+      expect(found.found / found.expected, `missing: ${found.missing.join('; ')}`).toBeGreaterThanOrEqual(SMALL_SHOP_SHARE)
+      expect(names, 'the names of the German code').toBeNull()
+    })
+  }
 })

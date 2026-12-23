@@ -16,6 +16,8 @@ import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { onDemandFor, startAgent } from '../code-uses/machine.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { HOLD_FLAG, holdBehavior } from '../holds/service.ts'
+import { ODDITIES_FLAG } from '../open-points/oddities.ts'
+import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { getSpecRow } from '../store.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { IMPACT_FLAG, IMPACT_JOB, IMPACT_JOB_ATTEMPTS, WAIT_MS, type ImpactEnv } from './job.ts'
@@ -34,6 +36,7 @@ export const impactEnv = (deps: AppDeps): ImpactEnv => ({
   logger: deps.logger,
   now: deps.now,
   enabled: (orgId) => deps.flags.isEnabled(IMPACT_FLAG, { orgId }),
+  odditiesEnabled: (orgId) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }) && deps.flags.isEnabled(ODDITIES_FLAG, { orgId }),
   onDemand: (orgId) => onDemandFor(deps, orgId),
 })
 
@@ -42,7 +45,8 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
   const readerOf = (ctx: RequestContext, orgId: string): Reader => {
     const { userId } = actorOf(ctx)
     const scopes = scopesOf(ctx.principal)
-    return { userId, readsTests: deps.flags.isEnabled('specs.tests', { orgId, userId }) && (!scopes || scopesCover(scopes, 'tests.read')) }
+    const odd = deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId, userId }) && deps.flags.isEnabled(ODDITIES_FLAG, { orgId, userId })
+    return { userId, readsOddities: odd, readsTests: deps.flags.isEnabled('specs.tests', { orgId, userId }) && (!scopes || scopesCover(scopes, 'tests.read')) }
   }
   /** The report, and the repositories of it whose code the person cannot open. */
   const readFor = async (ctx: RequestContext, orgId: string, specId: string, approvalId?: string): Promise<{ read: ImpactRead; unread: Set<string>; reader: Reader }> => {

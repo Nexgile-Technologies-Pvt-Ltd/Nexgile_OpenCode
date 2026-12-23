@@ -310,16 +310,17 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.assumptions ? { assumptions: true } : {}),
         ...(rules.length > 0 ? { ruleIds: rules.map((r) => r.id) } : {}),
       }
-      const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
-        buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
+      const render = (found: Pick<SpecAgentJobPromptInput, 'knowledge' | 'knowledgeNotChecked' | 'codeSnippets'>) =>
+        buildSpecAgentJobPrompt({ ...input, ...(found.knowledge?.length ? { knowledge: found.knowledge } : {}), ...(found.knowledgeNotChecked?.length ? { knowledgeNotChecked: found.knowledgeNotChecked } : {}), ...(found.codeSnippets?.length ? { codeSnippets: found.codeSnippets } : {}) })
       // SAG-02: the project's knowledge, as the person who asked (the spec's introduction is its first document)
       const knowledgeSearch = job.requestedBy
         ? { projectId: job.projectId, viewerId: job.requestedBy, specName: input.specName, title: doc.title, intro: (steering ? doc : documents[0])?.markdown ?? '', ...(job.instruction ? { instruction: job.instruction } : {}), documentId: doc.id }
         : undefined
       const plan = { prompt, context, render, ...(knowledgeSearch ? { knowledgeSearch } : {}), ...(ctx.specsTools ? { specsTools: true } : {}) }
-      // SAG-07: a design document gets passages of the project's code (the spec's name and the document's headings)
+      // SAG-07: a design document gets passages of the project's code (the spec's name and the document's headings, and
+      // LNG-4: what the code calls the project's terms in them)
       if (job.target !== 'design' || !ctx.repositoryAvailable) return plan
-      const query = codeQueryOf(input.specName, documents)
+      const query = codeQueryOf(input.specName, documents, ctx.allTerms ? await ctx.allTerms() : [])
       return query ? { ...plan, codeSearch: { query, render: (codeSnippets) => render({ codeSnippets }) } } : plan
     },
 

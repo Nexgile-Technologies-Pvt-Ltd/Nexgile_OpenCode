@@ -50,6 +50,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'knowledge.compare',
       'knowledge.embed',
       'knowledge.personal_data',
+      'knowledge.readers',
       'knowledge.recognise_due',
       'knowledge.reconvert',
       'knowledge.removals',

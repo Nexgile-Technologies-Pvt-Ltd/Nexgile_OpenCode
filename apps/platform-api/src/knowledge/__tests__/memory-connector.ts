@@ -1,10 +1,12 @@
 /**
  * A document system in memory, for the sync's tests (SRC-5.1): originals that are added, changed, renamed and removed, a
  * change feed in pages, and a counter of every call. A test makes a call slow, fail or never answer with `onRead` and
- * `onPage`; `why` is what it answers of an original that is gone (TRC-3). With `putFolder` it lists its folders by their ids too, as SharePoint does (SRC-3): a change of a folder then
- * says nothing about the files in it.
+ * `onPage`; `why` is what it answers of an original that is gone (TRC-3), `who` who may read one (SRC-6.3). With `putFolder`
+ * it lists its folders by their ids too, as SharePoint does (SRC-3): a change of a folder then says nothing about the files
+ * in it.
  */
 import type { KnowledgeConnector, SourceChange, SourceFile, SourceItem, SourcePage, SourceReader, WentAway } from '../connectors/connector.ts'
+import { Once, readersOfEach, type FileReaders, type GroupRead, type ReadersAsked, type SourcePrincipal } from '../connectors/readers.ts'
 
 export interface Original {
   id: string
@@ -43,6 +45,12 @@ export class MemoryConnector implements KnowledgeConnector {
   onRead: ((item: SourceItem, signal: AbortSignal) => Promise<Partial<SourceFile> | void> | Partial<SourceFile> | void) | null = null
   /** Null: it cannot say why an original is gone. */
   why: ((id: string, signal: AbortSignal) => Promise<WentAway | null> | WentAway | null) | null = null
+  /** Who may read an original; null: it has no permissions of its own. An error is why it does not say. */
+  who: ((file: ReadersAsked, signal: AbortSignal) => Promise<FileReaders> | FileReaders) | null = null
+  /** The people of its groups by the groups' ids; one that is not here has nobody in it. */
+  readonly groups = new Map<string, SourcePrincipal[]>()
+  /** Its clock: when a group was read. */
+  clock: () => number = Date.now
   /** Reads going on now, and the most there ever were. */
   reading = 0
   mostReading = 0
@@ -126,6 +134,27 @@ export class MemoryConnector implements KnowledgeConnector {
             },
           }
         : {}),
+      ...(this.who
+        ? {
+            readers: (files, { signal, known }) => {
+              const once = new Once<GroupRead | null>()
+              const read = (id: string) => once.get(id, async () => ((await known.groups([id])).has(id) ? null : this.group(id)))
+              return readersOfEach(files, signal, async (file, groups) => {
+                this.calls.push(`who ${file.externalId}`)
+                const said = await this.who!(file, signal)
+                const next = 'layers' in said ? said.layers.flat() : []
+                for (const p of next) {
+                  if (p.kind !== 'group' || groups.has(p.externalId)) continue
+                  const group = await read(p.externalId)
+                  if (!group) continue
+                  groups.set(p.externalId, group)
+                  next.push(...group.members)
+                }
+                return said
+              })
+            },
+          }
+        : {}),
       read: async (item, { signal }) => {
         this.calls.push(`read ${item.externalId}`)
         this.reading++
@@ -140,6 +169,11 @@ export class MemoryConnector implements KnowledgeConnector {
         }
       },
     }
+  }
+
+  private group(id: string): GroupRead {
+    this.calls.push(`group ${id}`)
+    return { name: id, readAt: new Date(this.clock()), members: this.groups.get(id) ?? [] }
   }
 
   private item(o: Kept): SourceItem {

@@ -664,6 +664,16 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/withdrawals/switch.ts (withdrawalsOn: the lists, the search, the agents\' tools, the sources to check and the job knowledge.source_changed ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_source_permissions',
+    description:
+      'Who may read copied files, asked at their sources (SRC-6): while off, no SharePoint or Confluence is asked who may open its files. What was read before counts for 60 minutes; from then on those files are left out of every answer and cannot be opened by anyone, and new copies stay closed. Files that an Admin opened to chosen people or to everyone are not affected, and copying goes on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'knowledge/readers/now.ts, daily.ts and knowledge/sync.ts (all three ask before they ask a source), per organisation',
+  },
+  {
     key: 'specs.source_changes',
     description:
       "What became of a requirement's quotes when a knowledge file changes (TRC-2): while off, the text of a replaced version is not kept, no new text is compared with what requirements quote from the file, and no automation is told of a changed file. Sources and what was found before stay; files whose text changed meanwhile are compared once it is on again.",
@@ -1035,8 +1045,19 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.openPoints.fileBug', 'specs.openPoints.suggestWording'] },
+    gates: { routes: ['specs.openPoints.suggestWording'] },
     enforcedIn: 'the route gates above, specs/open-points/behaviour.ts (requireRuleDecisions), specs/feature-rules.ts (the marks), specs/rule-checks/service.ts and the Specs MCP tools, per organisation',
+  },
+  {
+    key: 'specs.oddities',
+    description:
+      'Oddities that somebody relies on (IMP-7): what a product does that looks wrong, who relies on it, and whether it stays or is fixed. While off, the page Oddities is gone, none can be added, proposed by an agent, decided or held by a test, who relies on one cannot be changed, and nobody who changes the code is told: the group in the impact report and the part in the brief of a work item are left out. The points there are stay in the list of open points and can be dismissed. Also off while specs.open_points is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.openPoints.holdTest'] },
+    enforcedIn: 'the route gate above, specs/open-points/oddities.ts (requireOddities), oddity-brief.ts (the brief and the item), specs/impact/job.ts (the group) and the Specs MCP tools, per organisation',
   },
   {
     key: 'specs.new_code',
@@ -1276,7 +1297,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
+    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.fileBug', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
     enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
   },
   {
@@ -1484,7 +1505,7 @@ export const FLAGS = [
   {
     key: 'specs.terms',
     description:
-      "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, and an export writes no glossary.md. The terms themselves stay.",
+      "The terms of a project and its organisation (DSI-4): while off, the lists answer enabled: false and nobody adds, changes or deletes a term (403 feature_disabled); the checks give no hints about words, prompts carry no terms, the agent is not offered list_terms and propose_terms, its searches of the code do not look for a term's name in the code, and an export writes no glossary.md. The terms themselves stay.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,

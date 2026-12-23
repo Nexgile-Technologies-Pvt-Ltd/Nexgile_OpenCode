@@ -349,9 +349,9 @@ export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: stri
   // SRC-6: who may read it is in the row from the start
   const access = accessColumns(await accessOfNew(tx, origin))
   await tx.named('knowledge.files.insert')`
-    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, description, folder_id, source_id, external_id, source_url, source_state, access_state, readers_id, access_reason)
+    insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, description, folder_id, source_id, external_id, source_url, source_state, access_state, readers_id, access_reason, access_checked_at)
     values (${fileId}, ${tx.orgId}, ${projectId}::uuid, ${name}, ${kind}, 1, 'uploading', ${actor.userId}, ${description}::text, ${folderId}::uuid,
-      ${source?.sourceId ?? null}::uuid, ${source?.externalId ?? null}::text, ${source?.url ?? null}::text, ${source ? 'current' : null}::text, ${access.state}, ${access.listId}::uuid, ${access.reason}::text)`
+      ${source?.sourceId ?? null}::uuid, ${source?.externalId ?? null}::text, ${source?.url ?? null}::text, ${source ? 'current' : null}::text, ${access.state}, ${access.listId}::uuid, ${access.reason}::text, ${access.checkedAt}::timestamptz)`
   return { fileId, version: 1, created: true }
 }
 

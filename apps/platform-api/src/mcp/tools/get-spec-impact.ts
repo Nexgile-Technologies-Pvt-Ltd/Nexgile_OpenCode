@@ -9,10 +9,13 @@
  * - Of a rule: whether a test holds it, and the work item that holds how it behaves today (IMP-2). No tool makes such an item.
  * - Names, rules and places never go into a log line or an audit entry.
  */
-import { IMPACT_GROUPS, type ImpactEntry, type ImpactGroupName } from '@nexgile/platform-client'
+import { IMPACT_GROUPS, openPointKey, type ImpactEntry, type ImpactGroupName } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import type { FlagKey } from '../../flags/registry.ts'
 import { IMPACT_FLAG } from '../../specs/impact/job.ts'
 import { impactJson, readImpact, unreadRepositories } from '../../specs/impact/read.ts'
+import { ODDITIES_FLAG } from '../../specs/open-points/oddities.ts'
+import { OPEN_POINTS_FLAG } from '../../specs/open-points/service.ts'
 import { getSpecRow } from '../../specs/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -25,14 +28,19 @@ export const impactToolOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: str
   deps.app.flags.isEnabled(IMPACT_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
 
 const GROUP_NAMES: Record<ImpactGroupName, string> = {
-  routes: 'Routes', jobs: 'Jobs', code: 'Code', tests: 'Test files', rules: 'Rules', features: 'Features', designs: 'Designs', specs: 'Open specs', work_items: 'Work items', test_cases: 'Test cases', projects: 'Other projects',
+  oddities: 'Looks wrong, and somebody may rely on it', routes: 'Routes', jobs: 'Jobs', code: 'Code', tests: 'Test files', rules: 'Rules', features: 'Features', designs: 'Designs', specs: 'Open specs', work_items: 'Work items', test_cases: 'Test cases', projects: 'Other projects',
 }
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 const words = (s: string) => s.replaceAll('_', ' ')
 
+/** IMP-7: what a person said of what looks wrong. */
+const ODDITY_WORDS: Record<string, string> = { keep: 'Kept on purpose', fix: 'To be fixed', unknown: 'Nobody knows yet' }
+
 const lineOf = (e: ImpactEntry): string => {
   const place = e.file ? `${e.repository ? `${e.repository}: ` : ''}${e.file}${e.line === null ? '' : `:${e.line}`}` : null
-  const about = [`${words(e.how)}${e.through ? ` ${oneLine(e.through)}` : ''}`, `${e.steps} step${e.steps === 1 ? '' : 's'}`, ...(e.in ? [`in ${oneLine(e.in)}`] : []), ...(e.project ? [`project ${e.project.key}`] : []), ...(e.tested === false ? ['no test'] : []), ...(e.hold ? [`today's behaviour held by ${e.hold.item}, ${words(e.hold.status)}`] : [])]
+  const odd = e.target?.kind === 'open_point' ? e.target : null
+  const about = [`${words(e.how)}${e.through ? ` ${oneLine(e.through)}` : ''}`, `${e.steps} step${e.steps === 1 ? '' : 's'}`, ...(e.in ? [`${odd ? 'relied on by' : 'in'} ${oneLine(e.in)}`] : []), ...(e.project ? [`project ${e.project.key}`] : []), ...(e.tested === false ? ['no test'] : []), ...(e.hold ? [`today's behaviour held by ${e.hold.item}, ${words(e.hold.status)}`] : [])]
+  if (odd) return `- ${ODDITY_WORDS[e.what] ?? 'Not decided yet'}: ${odd.number === null ? '' : `${openPointKey(odd.number)}, `}**${oneLine(e.name)}** (${about.join(', ')})${place ? ` ${place}` : ''}`
   return `- ${e.what ? `${words(e.what)} ` : ''}**${oneLine(e.name)}** (${about.join(', ')})${place ? ` ${place}` : ''}`
 }
 
@@ -42,12 +50,13 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
   if (orgs.length === 0) throw new McpToolFailure('feature_disabled', IMPACT_OFF, { flag: IMPACT_FLAG })
   const { org, hit: project } = await findOne(deps, ctx, orgs, 'get_spec_impact', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
   const { userId } = ctx.principal
-  const readsTests = deps.app.flags.isEnabled('specs.tests', { orgId: org.id, userId })
+  const isOn = (flag: FlagKey) => deps.app.flags.isEnabled(flag, { orgId: org.id, userId })
+  const reader = { userId, readsTests: isOn('specs.tests'), readsOddities: isOn(OPEN_POINTS_FLAG) && isOn(ODDITIES_FLAG) }
   const read = await inOrg(deps, ctx, org, 'get_spec_impact', async (tx) => {
     const spec = await findSpec(tx, project.id, input.spec)
     if (!spec) throw new McpToolFailure('not_found', `The project ${project.key} has no spec ${input.spec}.`)
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: project.id, specId: spec.id })
-    return readImpact(tx, (await getSpecRow(tx, spec.id))!, { userId, readsTests })
+    return readImpact(tx, (await getSpecRow(tx, spec.id))!, reader)
   })
   const { report, looking } = impactJson(read, await unreadRepositories({ db: deps.app.db, git: deps.app.git }, { orgId: org.id, userId }, read.done?.report), userId)
 

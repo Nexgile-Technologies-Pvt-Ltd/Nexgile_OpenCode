@@ -5,11 +5,12 @@
  * The dialogs themselves need a page: `e2e/knowledge-connections.e2e.ts` walks through them in Chromium.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES } from '../../guides/guides'
 import { render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
-import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
+import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
+import { rightsOf } from '../pages/publish-model'
 
 const NOW = Date.parse('2026-12-22T12:00:00.000Z')
 const SITE = 'https://fabrikam.sharepoint.com/sites/handbook'
@@ -175,12 +176,44 @@ describe('a connection', () => {
   })
 })
 
+describe('who may open the files there', () => {
+  const place = (name: string, readers?: 'all' | 'people' | 'none', writable = false) => ({ ref: `${SITE}/${name}`, name, access: 'read' as const, writable, ...(readers ? { readers } : {}) })
+
+  test('nothing is said where all is told, and before a check looked', () => {
+    expect(findings(card({ places: [place('A', 'all'), place('B')], missingReaderRights: [] }))).toEqual([])
+    expect(findings(card({ places: [place('A')] }))).toEqual([])
+  })
+
+  test('what is missing, by its name and by place, and what it is for; no fault of the connection', () => {
+    const html = card({ missingReaderRights: ['User.ReadBasic.All'], places: [place('A', 'none'), place('B', 'people', true), place('C', 'all', true)] })
+    expect(findings(html)).toEqual(['readers'])
+    const text = textOf(html)
+    for (const part of ['a right is missing: User.ReadBasic.All.', 'who may open files in: A.', 'read no copies from: B.', 'signs in with a certificate', 'could also change files in: B, C.', 'This matters only for copies that the same people read']) expect(text).toContain(part)
+    expect(text).not.toContain('This connection could do more than read')
+    expect(findings(card({ state: 'paused', missingReaderRights: ['User.ReadBasic.All'] }))).toEqual([])
+  })
+
+  test('a role that writes and tells us nothing is too much, as before', () => {
+    expect(findings(card({ places: [place('A', 'none', true)] }))).toEqual(['excess', 'readers'])
+    expect(excessOf({ excessRights: [], places: [place('A', 'none', true), place('B', 'people', true), place('C', undefined, true)] })).toEqual({ rights: [], places: ['A', 'C'] })
+  })
+
+  test('Confluence says it in its own words', () => {
+    const wiki = { tenant: null, clientId: null, address: 'https://wiki.fabrikam.test', credential: 'token' as const, places: [place('Shop', 'none')] }
+    expect(textOf(card({ ...wiki, kind: 'confluence_datacenter' }))).toContain('Confluence tells only its administrators who may see: Shop.')
+    expect(textOf(card({ ...wiki, kind: 'confluence_cloud', missingReaderRights: ['read:group:confluence'] }))).toContain('The account is not told who may see: Shop.')
+  })
+})
+
 describe('what the administrator gives', () => {
   test('one sentence for each right of the kind, and no other right; the guide opens beside the app, and its address is copied', () => {
     for (const kind of KNOWLEDGE_CONNECTION_KINDS) {
       const html = render(<RightsExplained kind={kind} origin="https://app.example.test" />)
       const rows = [...html.matchAll(/data-right="([^"]+)"><dt[^>]*>([^<]*)<\/dt><dd[^>]*>([^<]*)<\/dd>/g)]
-      expect(rows.map(([, right]) => right)).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]])
+      expect(rows.map(([, right]) => right)).toEqual([...KNOWLEDGE_CONNECTION_RIGHTS[kind], KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind], ...KNOWLEDGE_READER_RIGHTS[kind], ...(KNOWLEDGE_READER_PLACE_RIGHTS[kind] ? [KNOWLEDGE_READER_PLACE_RIGHTS[kind]] : [])])
+      // SRC-6.3: what only copied permissions need stands apart, and is said to be left out otherwise
+      expect(html.includes('data-reader-rights')).toBe(kind === 'sharepoint' || kind.startsWith('confluence'))
+      if (html.includes('data-reader-rights')) expect(html.indexOf('data-reader-rights')).toBeGreaterThan(html.indexOf(`data-right="${KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]}"`))
       for (const [, right, name, sentence] of rows) {
         expect(name).toBe(right)
         expect(sentence).toMatch(/^[A-Z].{20,}\.$/)
@@ -200,7 +233,11 @@ describe('the form', () => {
   test('asks for what the kind needs, and for a certificate not when it ends', () => {
     expect(fields(all(props({})))).toEqual(['name', 'tenant', 'clientId', 'secret', 'ends', 'places'])
     expect(fields(all(props({ proof: 'certificate' })))).toEqual(['name', 'tenant', 'clientId', 'certificate', 'privateKey', 'places'])
-    for (const kind of ['confluence_cloud', 'confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const) expect(fields(all(props({ kind })))).toEqual(['name', 'address', 'token', 'ends', 'places'])
+    expect(fields(all(props({ kind: 'confluence_cloud' })))).toEqual(['name', 'address', 'token', 'organisationKey', 'ends', 'places'])
+    // SRC-17: an account that only publishes is asked for no key that finds people, nor told of rights to do so
+    expect(fields(render(<CredentialFields {...props({ kind: 'confluence_cloud' })} toPublish />))).toEqual(['token', 'ends'])
+    expect(render(<RightsExplained kind="confluence_cloud" origin="https://app.example.test" rights={rightsOf('confluence_cloud')} />)).not.toContain('data-reader-rights')
+    for (const kind of ['confluence_datacenter', 'jira_cloud', 'jira_datacenter'] as const) expect(fields(all(props({ kind })))).toEqual(['name', 'address', 'token', 'ends', 'places'])
     // DSI-5: Figma has one address, and each project chooses its files
     expect(fields(all(props({ kind: 'figma' })))).toEqual(['name', 'token', 'ends'])
     expect(textOf(all(props({ kind: 'figma' })))).toContain('A token of Figma ends after 90 days at the latest.')
@@ -221,9 +258,12 @@ describe('the form', () => {
   test('a secret and a token are typed hidden and offered to no password manager; every field has its label and its hint', () => {
     for (const p of [props({}), props({ kind: 'confluence_cloud' }), props({ kind: 'google_drive' }), props({ kind: 'notion' })]) {
       const html = all(p)
-      const hidden = html.match(/<(?:input|textarea)[^>]*data-connection-field="(?:secret|token|keyFile)"[^>]*>/)![0]
-      if (p.form.kind !== 'google_drive') expect(hidden).toContain('type="password"')
-      expect(hidden.toLowerCase()).toContain('autocomplete="off"')
+      const hidden = html.match(/<(?:input|textarea)[^>]*data-connection-field="(?:secret|token|organisationKey|keyFile)"[^>]*>/g)!
+      expect(hidden).toHaveLength(p.form.kind === 'confluence_cloud' ? 2 : 1)
+      for (const input of hidden) {
+        if (p.form.kind !== 'google_drive') expect(input).toContain('type="password"')
+        expect(input.toLowerCase()).toContain('autocomplete="off"')
+      }
       for (const field of fields(html)) {
         expect(html).toContain(`for="f-${field}"`)
         expect(html).toContain(`id="f-${field}-hint"`)

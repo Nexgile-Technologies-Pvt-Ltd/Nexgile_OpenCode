@@ -53,7 +53,7 @@ import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } f
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
 import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { formatLanguageName } from '../../format'
+import { formatLanguageName, formatList } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useFlag } from '../../shell/flags'
@@ -508,6 +508,13 @@ function HitName({ hit, href }: { hit: KnowledgeHit; href: string | null }) {
   )
 }
 
+/** SRC-6.3: files that match and are not among the hits, because their source did not say in time who may open them. */
+export function NotChecked({ sources }: { sources: readonly string[] }) {
+  const { t, i18n } = useTranslation()
+  if (sources.length === 0) return null
+  return <p role="status" className="text-label-sm text-foreground/70 [overflow-wrap:anywhere]" data-knowledge-not-checked="">{t('specs.knowledge.search.notChecked', { sources: formatList(sources, { locale: i18n.language }) })}</p>
+}
+
 /** The search's answer: each hit's file, heading path and snippet. TRC-6: the name opens the file at the passage. */
 export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHit[]; query: string; hrefOf?: TextHref | null }) {
   const { t } = useTranslation()
@@ -569,7 +576,7 @@ export interface KnowledgePanelProps {
 }
 
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
-type SearchState = { status: 'idle' } | { status: 'searching'; query: string } | { status: 'done'; query: string; hits: KnowledgeHit[] } | { status: 'error'; query: string; problem: SpecsProblem }
+type SearchState = { status: 'idle' } | { status: 'searching'; query: string } | { status: 'done'; query: string; hits: KnowledgeHit[]; notChecked: readonly string[] } | { status: 'error'; query: string; problem: SpecsProblem }
 
 /** KB-2: how often the organisation's page reads its folders and files again (a project's follows its event stream). */
 export const KNOWLEDGE_REFRESH_MS = 30_000
@@ -1378,7 +1385,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     setSearch({ status: 'searching', query: q })
     try {
       const answer = await client.call('specs.knowledge.search', { params: { orgId, projectId }, query: { q } })
-      setSearch({ status: 'done', query: q, hits: answer.hits })
+      setSearch({ status: 'done', query: q, hits: answer.hits, notChecked: answer.notChecked ?? [] })
       setAnnouncement(t('specs.knowledge.search.results', { count: answer.hits.length }))
     } catch (error) {
       setSearch({ status: 'error', query: q, problem: knowledgeProblem(error) })
@@ -1460,6 +1467,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
           </form>
           {search.status === 'searching' && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.search.searching')}</p>}
           {search.status === 'done' && <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
+          {search.status === 'done' && <NotChecked sources={search.notChecked} />}
           {search.status === 'error' && <SpecsProblemNotice problem={search.problem} />}
         </section>
       )}

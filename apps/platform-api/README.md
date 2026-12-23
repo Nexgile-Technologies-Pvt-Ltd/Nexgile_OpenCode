@@ -441,9 +441,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   a bug through `src/testing/bugs.ts`) and says whether a rule has a point already (`ruleThere`: by the rule and the hashes of
   its lines of code), `behaviour-rows.ts` reads them and works out how far a fix is (`RuleFixStage`), `wording.ts` files a
   bug later and suggests the new words. `GET …/documents/:id/rules` has each rule's decision; what is right is never the source of
-  today's rule (`isStatement`). Kill switch `specs.rule_decisions`. Tests:
+  today's rule (`isStatement`). Kill switch `specs.rule_decisions`. **Oddities** (IMP-7, migration `0300_oddities.sql`,
+  [oddities.md](../../docs/specs/oddities.md)): `oddities.ts` reads the files somebody names (`readPlaces`), finds one that is there
+  (`oddityThere`), decides it and makes the work item of its test (`makeTestItem`), `oddity-rows.ts` has their places,
+  `warned.ts` whom a change concerns (`placesInFiles` for the impact report, `placesAround` for a work item), `named-files.ts` the
+  files a text names, `oddity-brief.ts` the brief's section and the item's list. Kill switch `specs.oddities`. Tests:
   `src/specs/__tests__/open-points.integration.ts`, `open-points-assumptions.integration.ts`,
-  `open-points-behaviour.integration.ts`, `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
+  `open-points-behaviour.integration.ts`, `oddities.integration.ts`, `open-points-agent.integration.ts`,
+  `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -4115,12 +4120,16 @@ in each list (`term_key`, `termKey`), forced row-level security with the usual `
   that occur in the job's texts and the spec's features), the chat's instructions (whether there are any),
   `list_terms`, and the export's `glossary.md` (`repo-sync/`). `propose_terms` adds rows with `state` `proposed` and
   `source` `agent`.
+- **A term's name in the code** (LNG-4, `withCodeNames`) is added to what `search_code_all` and the code search of a design
+  draft (`agent-jobs/code-query.ts`) look for, when their words have the term: "customer number" finds `KUNDNR`. The query stays
+  within the runner's limit (300 and 500 characters; a design draft's headings leave 120 for the names).
 - **Activity and audit.** `specs.term.created|updated|deleted` through `recordSpecsEvent` for a project's,
   `specs.org_term.*` in the audit log for the organisation's: the language, the state, the source and the names of the
   fields changed, never a word or a meaning. Logs hold ids only.
 
 Tests: `packages/spec-model/src/__tests__/terms.test.ts` (finding, endings, meanings, the file, speed),
 `src/specs/__tests__/terms.integration.ts` (routes, rights, the lists, the switch), `test/mcp-terms.integration.ts`,
+"LNG-4" in `src/specs/__tests__/open-repository.integration.ts` and `src/specs/agent-jobs/__tests__/code-query.test.ts`,
 "the project's terms" in `src/specs/agent-jobs/__tests__/jobs.integration.ts`, and `apps/web/e2e/specs/specs-terms.e2e.ts`.
 
 ## Document templates
@@ -4663,17 +4672,30 @@ anyone else gets 404, signed out 401.
     checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
     source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
   - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
-    (`not_read_yet`, `source_gone`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    (`not_read_yet`, `source_gone`, `no_right`, `not_found`, `above_unknown`, `own_permissions`, `check_failed`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
     files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
     changed, and `dropUnusedLists` deletes one no file has.
   - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.
   - *Stored objects* (`objects.ts`): the export of an organisation leaves out the bytes and the names of files that the person who
     asked may not open, and says how many.
+  - *Asked at the source* (SRC-6.3, migrations `0298_knowledge_readers_checked.sql` and `0299_knowledge_readers_checked_index.sql`):
+    a connector's `readers(files)` answers the layers of each file or why it is closed (`connectors/readers.ts`;
+    `sharepoint-readers.ts` with the places of a library, list or page, `confluence-readers.ts`). `reading.ts` stores it, with as of when
+    (`access_checked_at`; a group's people are read once for all files and again after 45 minutes). It is asked by the sync with each
+    copy, in the same transaction; by `daily.ts` for every file after 18 hours (`knowledge.readers_due`, every minute, takes the sources
+    whose `readers_next_at` has come; `knowledge.readers` runs with a lease; closed with `check_failed` after 24 hours); and before
+    an answer when it is older than 60 minutes (`fresh.ts`, `now.ts`): at most 20 files and 2 seconds, then the transaction runs again.
+    What could not be asked is left out: `notChecked` at a search, 503 `unavailable` with `readers_not_checked` for one file. A search, a tool
+    and an agent's prompt name the sources. `connections/check.ts` says of each place whether it tells the readers (`readers`: `all`,
+    `people`, `none`) and `missingReaderRights`. Kill switch `specs.knowledge_source_permissions`: off, nobody is asked and the files of rule
+    `source` close within the hour. **A database that does not come from `deps.db` never asks**: such a file is then not there.
   - *Routes*: `specs.knowledgeConnections.readers.{get,set}` and `.closedFiles`, for Owners and Admins, session only;
     `readers` at a source and at a file.
   - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
     may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
-    rules, groups and folders, and `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
+    rules, groups and folders, `knowledge-source-readers.integration.ts` when a source is asked, `knowledge-source-readers-http.integration.ts`
+    the way from the made-up SharePoint and Confluence to a person, `connectors/readers.test.ts` every kind of permission, and
+    `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
   `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.

@@ -43,6 +43,8 @@ import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
+import { askingDb, type AskReaders } from '../knowledge/readers/fresh.ts'
+import { readersAsker } from '../knowledge/readers/now.ts'
 import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
 import { useOutlineSwitch } from '../knowledge/outline/switch.ts'
@@ -223,7 +225,10 @@ function errorReporterFor(config: PlatformConfig, logger: Logger): ErrorReporter
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
   const metrics = overrides.metrics ?? createHttpMetrics()
-  const db = overrides.db ?? notConnectedDb()
+  const ownDb = overrides.db ?? notConnectedDb()
+  // SRC-6.3: a transaction that comes to a file whose source has to be asked first who may open it runs again after that
+  let askReaders: AskReaders = async () => undefined
+  const db = askingDb(ownDb, (...asked) => askReaders(...asked))
   const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
   const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
   const now = overrides.now ?? Date.now
@@ -300,6 +305,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     ...(config.knowledge.connectionsFakeUrl ? { fetchRules: developmentRules(config.knowledge.connectionsFakeUrl) } : {}),
   }
   const knowledgeConnectors = overrides.knowledgeConnectors ?? connectorsFor(knowledgeConnections)
+  askReaders = readersAsker({ db: ownDb, connectors: knowledgeConnectors, enabled: (orgId) => flags.isEnabled('specs.knowledge_source_permissions', { orgId }), now, logger })
   const runners =
     overrides.runners ??
     createRunnerServices({

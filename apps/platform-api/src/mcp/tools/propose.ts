@@ -108,6 +108,7 @@ import {
   type TargetRef,
 } from '../../specs/agent-chat/proposals.ts'
 import { planFeatureMove } from '../../specs/feature-tree.ts'
+import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
@@ -686,6 +687,8 @@ async function proposeKnowledgeMove(deps: McpToolDeps, ctx: McpToolContext, tx: 
     throw new McpToolFailure('forbidden', "The person's role in this project does not allow them to move knowledge files, so you cannot propose it. Tell them so in your answer.")
   }
   const isFile = input.knowledgeFile !== undefined
+  // SRC-6.3: asks its source, when that was long ago
+  if (isFile && !(await mayOnKnowledgeFile(tx, ctx.principal.userId, input.knowledgeFile!, 'knowledge.manage'))) throw notInProject(`The knowledge file ${input.knowledgeFile}`)
   const id = (input.knowledgeFile ?? input.knowledgeFolder)!
   const what = isFile ? `The knowledge file ${id}` : `The knowledge folder ${id}`
   const target = await findProposalTarget(tx, place.projectId, ctx.principal.userId, isFile ? { type: 'knowledge_file', id } : { type: 'knowledge_folder', id })

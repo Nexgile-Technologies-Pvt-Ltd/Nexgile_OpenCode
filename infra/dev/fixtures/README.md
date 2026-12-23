@@ -70,6 +70,13 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   invented people as those who made and changed everything in them: no search and no answer may show any of them. The
   files are the ones that `packages/shared/src/codebase-index/__tests__/made-up-exports.ts` makes (a test compares them).
   For the code index and `read_code_file_as_rules` (DBR-9) and Reverse engineering (`brownfield-exports`).
+- `laden-demo/` is `acme-dev/laden-demo` (in no installation: a test's own install copies it): the shop of `shop-demo`
+  with German names and comments. Its eight files under `src/` have the same rules at the same lines, so one list of rules
+  serves both. A COBOL program and two tables add a surcharge for small orders (`BERECHNE-ZUSCHLAG`), the customer number
+  as `KUNDNR`, and a column `SPKZ` of which nothing says what it stands for, on purpose. For the code index and Reverse
+  engineering (`brownfield-laden`), LNG-4.
+- `shop-ja-demo/` is `acme-dev/shop-ja-demo` (in no installation: a test's own install copies it): the code of `shop-demo`
+  with Japanese comments, also line by line. For the code index and Reverse engineering (`brownfield-shop-ja`), LNG-4.
 
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).

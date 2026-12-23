@@ -4,13 +4,16 @@
  * the rules of features that look wrong (RUL-4), where the answer can be asked for too: what stays as it is, and why.
  * The state is chosen above the list (with how many each has); the kind, the owner and the spec beside it. All of it lives in the address, so a link, a reload and Back show the same list.
  *
+ * The page **Oddities** (IMP-7) is this list with `view="oddities"`: the rules that look wrong and the oddities of the
+ * code, with who relies on them and what was said of each, its own words on top, and its own way to add one.
+ *
  * Every role reads the list. Commenters and above add a point; everything else happens on the point's own page. The list
  * is read again when someone changes a point.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { OPEN_POINT_KINDS, RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
-import { CircleHelp } from 'lucide-react'
+import { RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
+import { Anchor, CircleHelp } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -27,9 +30,11 @@ import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { openPointPath } from '../paths'
 import { AddPointDialog } from './AddPointDialog'
-import { askAboutPoints, FIND_CONTRADICTIONS, usePointsAgent } from './agent'
-import { countOf, hasPointFilters, isOverdue, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters } from './model'
+import { AddOddityDialog } from './OddityDialogs'
+import { askAboutPoints, FIND_CONTRADICTIONS, FIND_ODDITIES, usePointsAgent } from './agent'
+import { countOf, hasPointFilters, hasVerdict, isOverdue, kindsOf, POINT_KIND_KEYS, POINT_STATE_KEYS, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters, type PointView } from './model'
 import { BugLink, RuleWords } from './RuleOfPoint'
+import { OddityCode, PointsNav, ReliedOnBy, untilKey, UntilText } from './oddity-parts'
 import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 
 export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown } & OpenPointList)
@@ -54,7 +59,9 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
           <RuleWords rule={{ ref: point.rule.ref, text: point.rule.now ?? point.rule.text }} short />
         </div>
       )}
-      {point.kind === 'assumption' ? <AssumptionTexts point={point} short /> : <SideCards point={point} at={at} short />}
+      {point.kind === 'assumption' ? <AssumptionTexts point={point} short /> : point.kind === 'oddity' ? point.note && <p className="line-clamp-3 min-w-0 text-label-sm wrap-anywhere" dir="auto" data-point-why="">{point.note}</p> : <SideCards point={point} at={at} short />}
+      <ReliedOnBy point={point} short />
+      <OddityCode code={point.code} short />
       {point.verdict && point.state !== 'dismissed' && (
         <p className="min-w-0 text-label-sm wrap-anywhere" data-point-verdict={point.verdict}>
           <span className="font-medium">{t(VERDICT_KEYS[point.verdict])}</span>
@@ -65,7 +72,7 @@ export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now:
       {point.decision?.decision && point.verdict !== 'keep' && <p className="line-clamp-3 min-w-0 text-label-sm wrap-anywhere" dir="auto" data-point-decision="">{t(point.verdict === 'fix' ? 'specs.openPoints.list.right' : point.state === 'decided' ? 'specs.openPoints.list.decision' : 'specs.openPoints.list.holds', { text: point.decision.decision })}</p>}
       <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm text-foreground/70">
         <span data-point-owner="">{point.ownerId ? t('specs.openPoints.list.owner', { name: point.ownerName ?? t('specs.members.unnamed') }) : t('specs.openPoints.list.noOwner')}</span>
-        <DueText point={point} now={now} />
+        {untilKey(point, now) ? <UntilText point={point} now={now} /> : <DueText point={point} now={now} />}
         {about.length > 0 && <span className="min-w-0 wrap-anywhere" data-point-about="">{t('specs.openPoints.list.about', { names: about.join(', ') })}{point.links.length > about.length && ` ${t('specs.openPoints.list.aboutMore', { count: point.links.length - about.length })}`}</span>}
       </p>
     </li>
@@ -78,17 +85,18 @@ export interface PointFiltersBarProps {
   members: Members
   specs: ReadonlyArray<{ id: string; title: string }>
   me: string
+  view?: PointView
   onFilters(next: PointFilters): void
 }
 
-export function PointFiltersBar({ filters, counts, members, specs, me, onFilters }: PointFiltersBarProps) {
+export function PointFiltersBar({ filters, counts, members, specs, me, view = null, onFilters }: PointFiltersBarProps) {
   const { t } = useTranslation()
   const id = useId()
   const owner = filters.owner === me ? 'me' : filters.owner
   return (
     <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-end lg:justify-between" data-point-filters="">
       <div role="group" aria-label={t('specs.openPoints.filter.state')} className="flex min-w-0 flex-wrap gap-1">
-        {statesOf(filters.kind).map((state) => (
+        {statesOf(filters.kind, view).map((state) => (
           <button
             key={state}
             type="button"
@@ -101,17 +109,17 @@ export function PointFiltersBar({ filters, counts, members, specs, me, onFilters
           </button>
         ))}
       </div>
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:w-xl lg:shrink-0 lg:grid-cols-3">
-        {OPEN_POINT_KINDS.length > 1 && (
+      <div className={`grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:shrink-0 ${hasVerdict(filters.kind, view) ? 'lg:w-2xl lg:grid-cols-4' : 'lg:w-xl lg:grid-cols-3'}`}>
+        {kindsOf(view).length > 1 && (
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('specs.openPoints.filter.kind')}</label>
-            <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters(withKind(filters, (e.target.value || null) as OpenPointKind | null))} className={FIELD} data-point-filter-kind="">
+            <select id={`${id}-kind`} value={filters.kind ?? ''} onChange={(e) => onFilters(withKind(filters, (e.target.value || null) as OpenPointKind | null, view))} className={FIELD} data-point-filter-kind="">
               <option value="">{t('specs.openPoints.filter.anyKind')}</option>
-              {OPEN_POINT_KINDS.map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
+              {kindsOf(view).map((k) => <option key={k} value={k}>{t(POINT_KIND_KEYS[k])}</option>)}
             </select>
           </div>
         )}
-        {filters.kind === 'behaviour' && (
+        {hasVerdict(filters.kind, view) && (
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-verdict`} className="text-label-sm font-medium">{t('specs.openPoints.filter.verdict')}</label>
             <select id={`${id}-verdict`} value={filters.verdict ?? ''} onChange={(e) => onFilters(withVerdict(filters, (e.target.value || null) as RuleVerdict | null))} className={FIELD} data-point-filter-verdict="">
@@ -143,22 +151,29 @@ export function PointFiltersBar({ filters, counts, members, specs, me, onFilters
   )
 }
 
+/** What each of the two pages says. */
+const WORDS = {
+  points: { title: 'specs.openPoints.title', intro: 'specs.openPoints.intro', empty: 'specs.openPoints.empty', emptyWriter: 'specs.openPoints.emptyWriter', emptyFilter: 'specs.openPoints.emptyFilter', add: 'specs.openPoints.add.open', find: 'specs.openPoints.agent.find', request: 'specs.openPoints.agent.findRequest' },
+  oddities: { title: 'specs.oddities.title', intro: 'specs.oddities.intro', empty: 'specs.oddities.empty', emptyWriter: 'specs.oddities.emptyWriter', emptyFilter: 'specs.oddities.emptyFilter', add: 'specs.oddities.add.open', find: 'specs.oddities.find', request: 'specs.oddities.findRequest' },
+} as const
+
 /** The rows, or why there are none. */
-export function PointsSection({ list, filters, at, now, mayAdd, onMore, onRetry }: { list: PointsList; filters: PointFilters; at: Place; now: number; mayAdd: boolean; onMore(): void; onRetry(): void }) {
+export function PointsSection({ list, filters, at, now, mayAdd, view = null, onMore, onRetry }: { list: PointsList; filters: PointFilters; at: Place; now: number; mayAdd: boolean; view?: PointView; onMore(): void; onRetry(): void }) {
   const { t } = useTranslation()
+  const words = WORDS[view ?? 'points']
   if (list.status === 'loading') return <SkeletonRows rows={3} label={t('specs.openPoints.loading')} />
   if (list.status === 'error') return <SpecsProblemNotice problem={pointProblem(list.error)} onRetry={onRetry} />
   if (list.items.length === 0) {
     const none = countOf(list.counts, 'all') === 0 && !hasPointFilters(filters)
     return (
-      <ProjectEmpty icon={CircleHelp} data-points-empty={none ? 'none' : 'filter'}>
-        <p className="max-w-xl text-label-sm text-muted-foreground">{t(none ? (mayAdd ? 'specs.openPoints.emptyWriter' : 'specs.openPoints.empty') : 'specs.openPoints.emptyFilter')}</p>
+      <ProjectEmpty icon={view ? Anchor : CircleHelp} data-points-empty={none ? 'none' : 'filter'}>
+        <p className="max-w-xl text-label-sm text-muted-foreground">{t(none ? (mayAdd ? words.emptyWriter : words.empty) : words.emptyFilter)}</p>
       </ProjectEmpty>
     )
   }
   return (
     <>
-      <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-label={t('specs.openPoints.title')} data-points-list={list.items.length}>
+      <ul className={`${SPECS_PANEL} divide-y divide-border`} aria-label={t(words.title)} data-points-list={list.items.length}>
         {list.items.map((p) => <PointRow key={p.id} point={p} at={at} now={now} />)}
       </ul>
       {list.moreError != null && <SpecsProblemNotice problem={pointProblem(list.moreError)} />}
@@ -169,18 +184,20 @@ export function PointsSection({ list, filters, at, now, mayAdd, onMore, onRetry 
 
 const searchNow = () => (typeof window === 'undefined' ? '' : window.location.search)
 
-function Points({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+export function Points({ org, project, client, view = null }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; view?: PointView }) {
   const { t } = useTranslation()
   const id = useId()
   const me = useSession().session?.user.id ?? ''
-  const [filters, setFilters] = useState<PointFilters>(() => pointFiltersOf(searchNow()))
+  const [filters, setFilters] = useState<PointFilters>(() => pointFiltersOf(searchNow(), view))
   const [list, setList] = useState<PointsList>({ status: 'loading' })
   const [adding, setAdding] = useState(false)
   const reads = useRef(0)
   const members = useMembers(org, project.id, client)
   const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
   const rights = pointRights(project.allowed)
-  const on = useFlag('specs.open_points', org.orgId)
+  const words = WORDS[view ?? 'points']
+  const odditiesOn = useFlag('specs.oddities', org.orgId)
+  const on = useFlag('specs.open_points', org.orgId) && (view === null || odditiesOn)
   const agent = usePointsAgent(org.orgId)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
 
@@ -189,14 +206,14 @@ function Points({ org, project, client }: { org: CurrentOrg; project: SpecProjec
       const mine = ++reads.current
       if (!quiet) setList((now) => (now.status === 'ready' ? now : { status: 'loading' }))
       try {
-        const page = await client.call('specs.openPoints.list', { params: { orgId: org.orgId, projectId: project.id }, query: pointListQuery(filters) })
+        const page = await client.call('specs.openPoints.list', { params: { orgId: org.orgId, projectId: project.id }, query: pointListQuery(filters, null, view) })
         if (mine === reads.current) setList({ status: 'ready', ...page, loadingMore: false, moreError: null })
       } catch (error) {
         // a quiet read that failed leaves the list as it is: the next change or a visit reads it again
         if (mine === reads.current && !quiet) setList({ status: 'error', error })
       }
     },
-    [client, filters, org.orgId, project.id],
+    [client, filters, org.orgId, project.id, view],
   )
   useEffect(() => {
     void read(false)
@@ -211,17 +228,17 @@ function Points({ org, project, client }: { org: CurrentOrg; project: SpecProjec
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
   }, [filters])
   useEffect(() => {
-    const onPop = () => setFilters(pointFiltersOf(searchNow()))
+    const onPop = () => setFilters(pointFiltersOf(searchNow(), view))
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [])
+  }, [view])
 
   async function more() {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
     const mine = reads.current
     setList({ ...list, loadingMore: true, moreError: null })
     try {
-      const page = await client.call('specs.openPoints.list', { params: { orgId: org.orgId, projectId: project.id }, query: pointListQuery(filters, list.nextCursor) })
+      const page = await client.call('specs.openPoints.list', { params: { orgId: org.orgId, projectId: project.id }, query: pointListQuery(filters, list.nextCursor, view) })
       if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, items: [...now.items, ...page.items.filter((p) => !now.items.some((i) => i.id === p.id))], nextCursor: page.nextCursor, loadingMore: false } : now))
     } catch (moreError) {
       if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, moreError } : now))
@@ -230,23 +247,27 @@ function Points({ org, project, client }: { org: CurrentOrg; project: SpecProjec
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="openPoints">
-      <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-open-points="">
+      <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-open-points={view ?? ''}>
+        <PointsNav at={at} current={view ?? 'points'} />
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.openPoints.title')}</h2>
-            <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.openPoints.intro')}</p>
+            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t(words.title)}</h2>
+            <p className="max-w-3xl text-label-sm text-foreground/70">{t(words.intro)}</p>
           </div>
           {rights.comment && on && (
             <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
-              {agent.find && <SecondaryButton onClick={(e) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t('specs.openPoints.agent.findRequest'), FIND_CONTRADICTIONS, e.currentTarget)} data-points-find="">{t('specs.openPoints.agent.find')}</SecondaryButton>}
-              <PrimaryButton onClick={() => setAdding(true)} data-point-add="">{t('specs.openPoints.add.open')}</PrimaryButton>
+              {(view ? agent.oddities : agent.find) && <SecondaryButton onClick={(e) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t(words.request), view ? FIND_ODDITIES : FIND_CONTRADICTIONS, e.currentTarget)} data-points-find="">{t(words.find)}</SecondaryButton>}
+              <PrimaryButton onClick={() => setAdding(true)} data-point-add="">{t(words.add)}</PrimaryButton>
             </div>
           )}
         </div>
-        <PointFiltersBar filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} onFilters={setFilters} />
-        <PointsSection list={list} filters={filters} at={at} now={Date.now()} mayAdd={rights.comment} onMore={() => void more()} onRetry={() => void read(false)} />
+        <PointFiltersBar filters={filters} counts={list.status === 'ready' ? list.counts : null} members={members} specs={specs} me={me} view={view} onFilters={setFilters} />
+        <PointsSection list={list} filters={filters} at={at} now={Date.now()} mayAdd={rights.comment && on} view={view} onMore={() => void more()} onRetry={() => void read(false)} />
       </section>
-      {adding && (
+      {adding && view === 'oddities' && (
+        <AddOddityDialog client={client} at={at} projectId={project.id} members={members} specs={specs} me={me} rights={rights} specId={filters.spec} onClose={() => setAdding(false)} onAdded={(point) => navigateShell(openPointPath(org.slug, project.key, point.number))} />
+      )}
+      {adding && view === null && (
         <AddPointDialog
           client={client}
           at={at}

@@ -6,12 +6,19 @@
  * "Requirement 3"...) and without a numbered label in front of one ("Requirement 1: Idle logout" is "Idle logout"),
  * each kept once, at most `CODE_QUERY_MAX_CHARS` characters. The index searches words and
  * identifiers (`tokenize`), so a heading like "Mention parser" meets `parseMentions`.
+ *
+ * What the project's terms say the code calls a thing (LNG-4) is searched for too: a design for the "Customer number"
+ * gets the code of `KUNDNR`. The names have `CODE_NAMES_MAX_CHARS` of the query for themselves, so that a document with
+ * many headings leaves room for them.
  */
 import type { SpecAgentDocument } from '@nexgile/spec-model'
 import { englishRequirementHeading, SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { starterHeadings } from '@nexgile/spec-model/starter-texts'
+import { withCodeNames, type Term } from '@nexgile/spec-model/terms'
 
 export const CODE_QUERY_MAX_CHARS = 500
+/** What the headings leave for the code names, when a term has one. */
+export const CODE_NAMES_MAX_CHARS = 120
 
 /** Heading words that every spec has: a heading made of these (and numbers) says nothing about the code. */
 const GENERIC = new Set([
@@ -44,9 +51,10 @@ function headingText(heading: string): string {
 
 /**
  * The query of a design target: the spec's name, then the headings of the design document and of the other spec
- * documents (steering documents are left out). '' when there is nothing to search with.
+ * documents (steering documents are left out), then what the code calls the terms in them. '' when there is nothing to
+ * search with.
  */
-export function codeQueryOf(specName: string, documents: readonly Pick<SpecAgentDocument, 'target' | 'markdown'>[]): string {
+export function codeQueryOf(specName: string, documents: readonly Pick<SpecAgentDocument, 'target' | 'markdown'>[], terms: readonly Term[] = []): string {
   const parts: string[] = []
   const seen = new Set<string>()
   const add = (text: string) => {
@@ -61,11 +69,12 @@ export function codeQueryOf(specName: string, documents: readonly Pick<SpecAgent
     const prose = doc.markdown.replace(FENCE, '')
     for (const m of prose.matchAll(HEADING)) add(headingText(m[1] ?? ''))
   }
+  const room = terms.some((t) => t.codeName) ? CODE_QUERY_MAX_CHARS - CODE_NAMES_MAX_CHARS : CODE_QUERY_MAX_CHARS
   let query = ''
   for (const part of parts) {
     const next = query ? `${query} ${part}` : part
-    if (next.length > CODE_QUERY_MAX_CHARS) break
+    if (next.length > room) break
     query = next
   }
-  return query
+  return withCodeNames(query, terms, CODE_QUERY_MAX_CHARS).query
 }

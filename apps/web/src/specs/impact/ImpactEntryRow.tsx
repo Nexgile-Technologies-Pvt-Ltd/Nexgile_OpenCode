@@ -1,5 +1,6 @@
 /**
- * An entry of the impact report (IMP-1): what it is and where, how it was found, who marked it, and for people who may
+ * An entry of the impact report (IMP-1): what it is and where, how it was found, of an oddity (IMP-7) whether it stays
+ * and who relies on it, who marked it, and for people who may
  * edit the spec **Looked at** and **Not affected**, which are pressed while the person's own mark counts. Pressing a
  * pressed one takes the mark back; **Not affected** asks why. The buttons stay where they are, so the focus does too.
  */
@@ -52,17 +53,18 @@ export function ImpactEntryRow({ entry, group, starts, orgSlug, onMark }: Impact
         {href
           ? <ShellLink href={href} className={`${USES_LINK} min-w-0 wrap-anywhere`} data-impact-name=""><bdi>{entry.name}</bdi></ShellLink>
           : <bdi className={`min-w-0 font-medium wrap-anywhere ${isCode ? 'font-mono' : ''}`} data-impact-name="">{entry.name}</bdi>}
-        {what && <span className="text-foreground/70">{what}</span>}
-        {entry.in && <span className="min-w-0 text-foreground/70 wrap-anywhere">{t('specs.codeUses.in', { name: entry.in })}</span>}
+        {what && <span className={group === 'oddities' ? 'rounded border border-info/50 bg-info-tint px-1.5' : 'text-foreground/70'} data-impact-what="">{what}</span>}
+        {entry.in && group !== 'oddities' && <span className="min-w-0 text-foreground/70 wrap-anywhere">{t('specs.codeUses.in', { name: entry.in })}</span>}
         {entry.project && <span className="min-w-0 rounded bg-foreground/10 px-1.5 wrap-anywhere" data-impact-project={entry.project.key}>{entry.project.name}</span>}
         {entry.tested === false && <span className="rounded border border-destructive/40 px-1.5 text-destructive" data-impact-untested="">{t('specs.impact.noTest')}</span>}
       </p>
       <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-foreground/70">
-        <span className="min-w-0 wrap-anywhere">{howOf(entry, starts, t)}</span>
+        <span className="min-w-0 wrap-anywhere">{howOf(entry, starts, t, group)}</span>
         {isCode && entry.steps > 1 && <span>{t('specs.impact.how.steps', { count: entry.steps })}</span>}
         {entry.through && <span className="min-w-0 wrap-anywhere">{t('specs.codeUses.through', { name: entry.through })}</span>}
         {entry.file && <span className="min-w-0 font-mono"><FileLink url={entry.url} file={entry.file} line={entry.line}>{entry.line === null ? entry.file : `${entry.file}:${entry.line}`}</FileLink></span>}
       </p>
+      {entry.in && group === 'oddities' && <p className="min-w-0 wrap-anywhere" dir="auto" data-impact-relied-on=""><span className="font-medium">{t('specs.oddities.reliedOnBy.label')}</span>: {entry.in}</p>}
       {entry.marks.length > 0 && <ul className="flex min-w-0 flex-col gap-0.5">{entry.marks.map((mark, i) => <MarkLine key={`${mark.at}:${i}`} mark={mark} />)}</ul>}
       {onMark && <MarkButtons entry={entry} onMark={onMark} />}
     </li>

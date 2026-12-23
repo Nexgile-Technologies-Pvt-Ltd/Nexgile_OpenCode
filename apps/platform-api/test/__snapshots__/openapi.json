@@ -20969,6 +20969,15 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "notChecked": {
+                      "minItems": 1,
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 100
+                      }
                     }
                   },
                   "required": [

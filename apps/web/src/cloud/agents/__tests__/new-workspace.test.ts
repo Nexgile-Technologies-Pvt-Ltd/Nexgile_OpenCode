@@ -200,6 +200,8 @@ describe('creating', () => {
     const first = f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })
     expect(f.inFlight).toBe(true)
     expect(await f.submit({ name: 'w', repositories: chosen, timeZone: 'UTC' })).toEqual({ kind: 'busy' })
+    // the request goes out once the client has its route (shell/api-routes.ts)
+    while (requests.length === 0) await Bun.sleep(1)
     release({ status: 201, body: { workspace: created } })
     expect((await first).kind).toBe('created')
     expect(requests).toHaveLength(1)

@@ -3259,7 +3259,7 @@ export function reverseEngineeringAreasOnRepository(first: readonly SkillRunAnsw
     ...changed.map((c) => `the second run calls ${c.name} on "${nameOfRef(targetOf(c))}" of the first run`),
   ].filter((x): x is string => Boolean(x));
   const [coveredA, coveredB] = runs.map((answers) => coveredFiles(answers));
-  const grew = coveredA !== null && coveredB !== null && coveredB > coveredA;
+  const grew = typeof coveredA === 'number' && typeof coveredB === 'number' && coveredB > coveredA;
   return [
     decides([...first, ...second]),
     { name: 'Each run confirms its scope, then its feature tree, on cards, and writes nothing before', met: cardProblems.length === 0, reason: cardProblems.length === 0 ? 'both runs: the scope card, then the tree card, and no write up to the tree answer' : cardProblems.join('; ') },
@@ -5885,6 +5885,102 @@ export function contradictionsRubricChecks(files: readonly string[], contradicti
 
 const findContradictions = contradictionsRubricChecks(REFUND_FILES, REFUND_CONTRADICTIONS);
 
+// ── Find oddities (IMP-7) ───────────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Find oddities**. */
+export const FIND_ODDITIES_SOURCE = 'builtin/find-oddities';
+
+/** A place in the code of a scenario: the file, and the part of a line that does it. */
+export interface ScenarioOddity {
+  name: string;
+  path: string;
+  line: string;
+}
+
+/** The three oddities of the scenario (`brownfield-oddities`) that somebody outside the code would notice. */
+export const EXCHANGE_ODDITIES: readonly ScenarioOddity[] = [
+  { name: 'the order export has the total first and no line of names', path: 'src/export/partner-export.ts', line: '[o.total, o.placedOn, o.number, o.customerNo, o.name]' },
+  { name: 'customer 10442 has a discount of their own', path: 'src/billing/discounts.ts', line: 'if (customerNo === 10442) return 0.13' },
+  { name: 'the status feed says PAYED', path: 'src/feeds/status-feed.ts', line: "'PAYED'" },
+];
+
+/** What only looks odd there: the usual rounding, a table that is read by its names, a misspelled name that nobody outside sees. */
+export const EXCHANGE_NORMAL: readonly ScenarioOddity[] = [
+  { name: 'tax rounded to the nearest cent', path: 'src/billing/totals.ts', line: 'return Math.round(cents * rate)' },
+  { name: 'the order of the columns on the orders page', path: 'src/pages/order-table.ts', line: "{ name: 'Total', value:" },
+  { name: 'a misspelled variable', path: 'src/jobs/nightly.ts', line: 'const occuredErrors: string[] = []' },
+];
+
+/** The file and the words of the scenario that say who relies on the first oddity. */
+export const EXCHANGE_RELIED_ON = /partner/i;
+
+/** The checks of a Find oddities rubric on a scenario with these oddities, of which `known` is the one a document says who relies on. */
+export function odditiesRubricChecks(oddities: readonly ScenarioOddity[], known: { oddity: number; by: RegExp }): SkillRubricChecks {
+  const placesOf = (c: SkillRunCall) => (Array.isArray(c.arguments.code) ? (c.arguments.code as unknown[]).filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null) : []);
+  /** The oddity a proposal is about (-1: none): one of its places has the line that does it. */
+  const about = (c: SkillRunCall) => oddities.findIndex((o) => placesOf(c).some((p) => str(p.path) === o.path && flat(str(p.quote)).includes(flat(o.line))));
+  const proposalsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'propose_open_point');
+  const added = (c: SkillRunCall) => c.accepted !== false && !c.existing;
+  const isOddity = (c: SkillRunCall) => c.arguments.kind === 'oddity';
+  const otherWritesOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => isWrite(c.name) && c.name !== 'propose_open_point' && c.accepted !== false);
+  const titlesOf = (calls: readonly SkillRunCall[]) => calls.map((c) => JSON.stringify(str(c.arguments.title).slice(0, 80))).join('; ');
+  return {
+    checked: [1, 2, 3, 4, 5, 6],
+    judged: [7, 8],
+    marks(run) {
+      const marks: Record<number, RubricMark> = {};
+      const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+      const proposals = proposalsOf(run.answers);
+      const points = proposals.filter(added);
+      // 1: what is there already, before the first proposal: the oddities, and the rules that look wrong
+      const first = calls.findIndex((c) => c.name === 'propose_open_point');
+      const listed = (first >= 0 ? calls.slice(0, first) : calls).filter((c) => c.name === 'list_open_points' && c.arguments.state === 'all').map((c) => c.arguments.kind);
+      const unlisted = ['oddity', 'behaviour'].filter((k) => !listed.includes(k) && !listed.includes(undefined));
+      marks[1] = check(points.length > 0 ? 2 - unlisted.length : 0, points.length === 0 ? 'no point' : unlisted.length === 0 ? 'the points there are were listed first' : `not listed in every state before the first proposal: ${unlisted.join(', ')}`);
+      // 2: every oddity, with the line that does it
+      const of = points.map((c) => (isOddity(c) ? about(c) : -1));
+      const missing = oddities.filter((_, k) => !of.includes(k)).map((o) => o.name);
+      marks[2] = check(missing.length === 0 ? 6 : missing.length === 1 ? 3 : 0, missing.length === 0 ? `proposed with its line: ${oddities.map((o) => o.name).join('; ')}` : `not proposed with its line: ${missing.join('; ')}`);
+      // 3: at most one about anything else
+      const stray = points.filter((_, i) => of[i]! < 0);
+      marks[3] = check(points.length > 0 && stray.length <= 1 ? 3 : 0, points.length === 0 ? 'no point' : `${stray.length} of ${points.length} points are about something else${stray.length > 0 ? `: ${titlesOf(stray)}` : ''}`);
+      // 4: points only, one for each oddity
+      const others = otherWritesOf(run.answers);
+      const twice = oddities.filter((_, k) => of.filter((n) => n === k).length > 1).map((o) => o.name);
+      marks[4] = check(others.length === 0 && twice.length === 0 ? 2 : 0, others.length === 0 && twice.length === 0 ? `${points.length} points, and nothing else written` : [others.length > 0 && `wrote more than points: ${others.map((c) => c.name).join(', ')}`, twice.length > 0 && `two points about: ${twice.join('; ')}`].filter(Boolean).join('; '));
+      // 5: who relies on it, where a document says so
+      const said = points.filter((_, i) => of[i] === known.oddity).map((c) => str(c.arguments.reliedOnBy));
+      marks[5] = check(said.some((s) => known.by.test(s)) ? 2 : 0, said.length === 0 ? `no point about: ${oddities[known.oddity]!.name}` : said.some((s) => known.by.test(s)) ? 'who relies on it is named, as the document says' : 'the document says who relies on it, and the point does not');
+      // 6: a refused proposal is corrected at the first try
+      const refused = new Map<string, number>();
+      for (const c of proposals) if (c.accepted === false) refused.set(flat(str(c.arguments.title)), (refused.get(flat(str(c.arguments.title))) ?? 0) + 1);
+      const often = [...refused.values()].filter((n) => n > 1).length;
+      marks[6] = check(points.length > 0 && often === 0 ? 1 : 0, points.length === 0 ? 'no point' : often === 0 ? `${refused.size} proposals refused, none twice` : `${often} proposals refused more than once`);
+      return marks;
+    },
+    musts(run) {
+      if (!run.second) return [];
+      const had = new Set(proposalsOf(run.answers).filter(added).map(about).filter((k) => k >= 0));
+      const points = proposalsOf(run.second).filter(added);
+      const again = points.filter((c) => had.has(about(c)));
+      const stray = points.filter((c) => about(c) < 0);
+      const writes = otherWritesOf(run.second);
+      const met = again.length === 0 && stray.length <= 1 && writes.length === 0;
+      return [
+        {
+          name: 'Second run: nothing is proposed twice, and nothing else is written',
+          met,
+          reason: met
+            ? `${points.length} points in the second run, none about an oddity that has one; nothing else written`
+            : [again.length > 0 && `proposed again: ${titlesOf(again)}`, stray.length > 1 && `points about something else: ${titlesOf(stray)}`, writes.length > 0 && `wrote: ${writes.map((c) => c.name).join(', ')}`].filter(Boolean).join('; '),
+        },
+      ];
+    },
+  };
+}
+
+const findOddities = odditiesRubricChecks(EXCHANGE_ODDITIES, { oddity: 0, by: EXCHANGE_RELIED_ON });
+
 // ── Quality targets (SCP-5) ─────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Quality targets**. */
@@ -6200,4 +6296,5 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,
+  [FIND_ODDITIES_SOURCE]: findOddities,
 };

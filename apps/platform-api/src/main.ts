@@ -186,6 +186,7 @@ import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
+import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
@@ -775,6 +776,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPageTextsJob(registry, knowledgeDeps)
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once
     registerPersonalDataJobs(registry, knowledgeDeps, knowledgePlaces)
+    const asksReaders = (orgId: string) => deps.flags.isEnabled('specs.knowledge_source_permissions', { orgId })
     // SRC-5: connected sources are listed and copied page by page, by the connectors registered in `deps.knowledgeConnectors` (SRC-3 and later)
     registerSyncJobs(registry, {
       connectors: deps.knowledgeConnectors,
@@ -782,6 +784,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       keys: deps.keys,
       config: config.knowledge,
       enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_sync', { orgId }),
+      asksReaders,
       refuses: knowledgeRefuses,
       limitOf: (orgId, contentType) => fileLimit(knowledgeDeps, orgId, contentType),
       audit: deps.auditSink,
@@ -789,6 +792,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       notifier: deps.notifier,
       metrics: { items: metrics.knowledgeSyncItems, bytes: metrics.knowledgeSyncBytes, waits: metrics.knowledgeSyncWaits, runs: metrics.knowledgeSyncRuns },
     })
+    // SRC-6.3: who may read the copied files is read again at their sources within the day
+    registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute
