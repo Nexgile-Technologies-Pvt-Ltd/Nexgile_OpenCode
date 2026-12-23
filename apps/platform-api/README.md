@@ -970,7 +970,7 @@ about it: [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md). All path
 | `GET …/areas` | `specs.ruleChecks.areas` | `specs.document.edit` |
 | `GET …/rules` `?show=&documentId=&personId=&cursor=&limit=` | `specs.ruleChecks.rules` | `specs.document.edit` |
 | `POST …/pass-on` `{ from, to, documentId? }` | `specs.ruleChecks.passOn` | `specs.document.edit` |
-| `GET …/mine` `?show=waiting\|answered&cursor=&limit=` | `specs.ruleChecks.mine` | `specs.project.view` |
+| `GET …/mine` `?show=waiting\|answered&first=&cursor=&limit=` | `specs.ruleChecks.mine` | `specs.project.view` |
 | `PUT …/:checkId/answer` | `specs.ruleChecks.answer` | `specs.document.suggest`, and the check is the caller's |
 
 - **One row for a rule and a person** (`store.ts`, `ask`): sent again it adds nothing, unless the rule has other words since the

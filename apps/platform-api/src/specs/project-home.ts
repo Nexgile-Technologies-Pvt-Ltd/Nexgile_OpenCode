@@ -1,7 +1,7 @@
 /**
  * The project home (ACC-3 step 1 and 2): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/home`
  * (`specs.projects.home`, `specs.project.view`, session only). One answer with
- * - `needsAttention`: seven lists, each one query on the existing tables with the person's rights on the project
+ * - `needsAttention`: eight lists, each one query on the existing tables with the person's rights on the project
  *   applied (their effective role and organisation role, as `allowedSpecsActions` gives them), each its count and its
  *   first `PROJECT_HOME_LIMITS.items` entries, newest first:
  *   - `approvals`: open review requests (SPC-07) that name the person, one per spec and phase, while the phase is the
@@ -17,7 +17,9 @@
  *     and have not expired, for the people who may decide them (`mayDecide`): the run's run-as person, and the
  *     project's Admins and Owners. A call leaves the list once it is approved, rejected, expired or closed with its run;
  *   - `urgentFixes` (IMP-5, people with `workItem.write`, while `specs.urgent_fixes` is on): open urgent fixes whose
- *     spec was owed before today (UTC), the longest overdue first.
+ *     spec was owed before today (UTC), the longest overdue first;
+ *   - `ruleChecks` (RUL-3, people with `document.suggest`, while `specs.rule_checks` is on): one entry for the rules
+ *     that wait for the person's word, with how many.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
  *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
@@ -72,6 +74,8 @@ import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
 import { actorOf, projectResource, READS } from './http.ts'
 import { RULE_CERTAINTY_FLAG } from './rule-certainty.ts'
+import { ruleChecksOn } from './rule-checks/service.ts'
+import { queueOf } from './rule-checks/store.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
@@ -263,6 +267,12 @@ export async function urgentFixesFor(tx: OrgTx, projectId: string, today: string
     order by f.due_on, f.recorded_at, f.id
     limit ${ITEMS}`
   return listOf(rows)
+}
+
+/** RUL-3: the rules that wait for the person, as one entry: they are answered one after the other on one page. */
+export async function ruleChecksFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['ruleChecks']> {
+  const queue = await queueOf(tx, projectId, userId)
+  return queue ? { count: 1, items: [{ waiting: queue.waiting, sentAt: iso(queue.sentAt), sentByName: queue.sentByName }] } : EMPTY
 }
 
 type AutomationCallRow = Omit<ProjectHome['needsAttention']['automationCalls']['items'][number], 'createdAt' | 'expiresAt'> & Counted & { createdAt: Date; expiresAt: Date }
@@ -490,6 +500,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             blockedItems: await blockedItemsFor(tx, project.id, actor.userId),
             automationCalls: await automationCallsFor(tx, project.id, actor.userId, role, new Date(deps.now())),
             urgentFixes: allowed.has('workItem.write') && deps.flags.isEnabled(URGENT_FIXES_FLAG, { orgId: tx.orgId }) ? await urgentFixesFor(tx, project.id, dayOf(deps.now())) : EMPTY,
+            ruleChecks: allowed.has('document.suggest') && ruleChecksOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await ruleChecksFor(tx, project.id, actor.userId) : EMPTY,
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],

@@ -55,6 +55,9 @@ export interface RuleChecksEnv {
   flagEnabled: (who: { orgId: string; userId?: string }) => boolean
 }
 
+/** A check ends in a rule that is confirmed: nothing without the states of the rules (RUL-2). */
+export const ruleChecksOn = (deps: Pick<AppDeps, 'flags'>, who: { orgId: string; userId?: string }): boolean => deps.flags.isEnabled(RULE_CHECKS_FLAG, who) && deps.flags.isEnabled(RULE_CERTAINTY_FLAG, who)
+
 export function ruleChecksEnv(deps: AppDeps): RuleChecksEnv {
   const suggestions = suggestionsEnv(deps)
   return {
@@ -65,8 +68,7 @@ export function ruleChecksEnv(deps: AppDeps): RuleChecksEnv {
     logger: deps.logger,
     suggestions,
     openPoints: openPointsEnv(deps),
-    // a check ends in a rule that is confirmed: nothing without the states of the rules
-    flagEnabled: (who) => deps.flags.isEnabled(RULE_CHECKS_FLAG, who) && deps.flags.isEnabled(RULE_CERTAINTY_FLAG, who),
+    flagEnabled: (who) => ruleChecksOn(deps, who),
   }
 }
 

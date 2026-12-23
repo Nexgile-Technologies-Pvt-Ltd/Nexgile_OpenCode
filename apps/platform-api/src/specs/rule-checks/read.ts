@@ -103,8 +103,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function myChecks(tx: OrgTx, projectId: string, userId: string, query: z.output<typeof MyRuleChecksQuery>): Promise<MyRuleChecks> {
   if (query.show === 'waiting') {
     const [waiting, order, answered] = [await waitingFor(tx, projectId, userId), await orderOf(tx, projectId), await countAnswered(tx, projectId, userId)]
-    const first = waiting.sort((a, b) => compare(order, a, b)).slice(0, query.limit)
-    return { items: await viewChecks(tx, projectId, first.map((c) => c.id)), nextCursor: null, counts: { waiting: waiting.length, answered } }
+    const front = (check: { id: string }) => (check.id === query.first ? 0 : 1)
+    const page = waiting.sort((a, b) => front(a) - front(b) || compare(order, a, b)).slice(0, query.limit)
+    return { items: await viewChecks(tx, projectId, page.map((c) => c.id)), nextCursor: null, counts: { waiting: waiting.length, answered } }
   }
   const [at, id] = query.cursor?.split('_') ?? []
   if (query.cursor !== undefined && (!at || Number.isNaN(Date.parse(at)) || !UUID.test(id ?? ''))) throw invalidCursor()

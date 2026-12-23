@@ -174,6 +174,9 @@ export type SpecsRoute =
   | { page: 'openPoints'; key: string }
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
+  /** RUL-3: the reader's own rules to check, and how far those that were sent are. */
+  | { page: 'ruleChecks'; key: string }
+  | { page: 'ruleCheckProgress'; key: string }
   | { page: 'openPoint'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
   | { page: 'requirementsWithoutSource'; key: string }
@@ -347,6 +350,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
+  if (second === 'checks') {
+    if (third === undefined) return { page: 'ruleChecks', key }
+    return third === 'progress' && fourth === undefined ? { page: 'ruleCheckProgress', key } : NOT_FOUND
+  }
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
@@ -638,6 +645,11 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
 /** RUL-3: the rules that wait for the reader's word, one at a time. */
 export function ruleChecksPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/checks`
+}
+
+/** RUL-3: how far the rules that were sent are, for who may edit the project's documents. */
+export function ruleCheckProgressPath(orgSlug: string, key: string): string {
+  return `${ruleChecksPath(orgSlug, key)}/progress`
 }
 
 /** One open point: the same address as the emails, the agent and the search give. */

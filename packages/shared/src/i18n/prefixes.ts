@@ -317,6 +317,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   features: 'specs',
   // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).
   rules: 'specs',
+  // RUL-3: rules sent to the people who know them.
+  ruleChecks: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',

@@ -28,7 +28,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { toolWords } from '../automations/model'
 import { countsWords } from '../feature-rules/certainty'
-import { featuresPath, requirementsWithoutSourcePath } from '../paths'
+import { featuresPath, requirementsWithoutSourcePath, ruleChecksPath } from '../paths'
 import {
   approvalHref,
   attentionTotal,
@@ -355,6 +355,17 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             href={urgentFixHref(f.fixId, place)}
             label={f.workItemKey ? `${f.workItemKey} ${f.text}` : f.text}
             detail={f.ownerName ? t('specs.project.attention.specOwedBy', { name: f.ownerName, date: dayWords(f.dueOn, locale) }) : t('specs.project.attention.specOwed', { date: dayWords(f.dueOn, locale) })}
+          />
+        ))}
+      </AttentionList>
+      <AttentionList kind="ruleChecks" title={t('specs.ruleChecks.title')} count={n.ruleChecks.count} shown={n.ruleChecks.items.length}>
+        {n.ruleChecks.items.map(q => (
+          <Entry
+            key="queue"
+            kind="ruleChecks"
+            href={ruleChecksPath(place.orgSlug, place.projectKey)}
+            label={t('specs.project.attention.rulesWaiting', { count: q.waiting })}
+            detail={q.sentByName ? t('specs.project.attention.askedBy', { name: q.sentByName, when: when(q.sentAt) }) : t('specs.project.attention.asked', { when: when(q.sentAt) })}
           />
         ))}
       </AttentionList>

@@ -31,6 +31,8 @@ import SkillsLibraryPage from './skills-library/SkillsLibraryPage'
 import StandardsPage from './standards/StandardsPage'
 import OpenPointPage from './open-points/OpenPointPage'
 import OpenPointsPage from './open-points/OpenPointsPage'
+import CheckProgressPage from './rule-checks/CheckProgressPage'
+import RuleChecksPage from './rule-checks/RuleChecksPage'
 import SourcesToCheckPage from './sources-to-check/SourcesToCheckPage'
 import ChangeRequestPage from './change-requests/ChangeRequestPage'
 import ChangeRequestsPage from './change-requests/ChangeRequestsPage'
@@ -191,6 +193,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SecurityFindingsPage key={`${route.key}/security`} projectKey={route.key} />
     case 'securityFinding':
       return <SecurityFindingPage key={`${route.key}/security/${route.findingId}`} projectKey={route.key} findingId={route.findingId} />
+    case 'ruleChecks':
+      return <RuleChecksPage key={`${route.key}/checks`} projectKey={route.key} />
+    case 'ruleCheckProgress':
+      return <CheckProgressPage key={`${route.key}/checks/progress`} projectKey={route.key} />
     case 'sourcesToCheck':
       return <SourcesToCheckPage key={`${route.key}/sources-to-check`} projectKey={route.key} />
     case 'requirementsWithoutSource':

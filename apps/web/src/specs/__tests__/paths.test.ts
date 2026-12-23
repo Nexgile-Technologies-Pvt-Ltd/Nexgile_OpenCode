@@ -109,6 +109,9 @@ describe('matchSpecsRoute', () => {
     ['NEX/parity', { page: 'parity', key: 'NEX' }],
     // RPL-5: the plans for a switch-over; the plan and the run are in the query
     ['NEX/switch-over', { page: 'cutover', key: 'NEX' }],
+    // RUL-3: the reader's rules to check, and how far those that were sent are
+    ['NEX/checks', { page: 'ruleChecks', key: 'NEX' }],
+    ['NEX/checks/progress', { page: 'ruleCheckProgress', key: 'NEX' }],
     // SCP-1: the lists of demands; which one is in the query
     ['NEX/demands', { page: 'demands', key: 'NEX' }],
     // SCP-4: the releases, a frozen one, a document of it and its comparison
@@ -128,6 +131,7 @@ describe('matchSpecsRoute', () => {
     'NEX/open-points/', 'NEX/open-points/0', 'NEX/open-points/TC-12', 'NEX/open-points/OP-0', 'NEX/open-points/OP-012', 'NEX/open-points/OP-1234567890', 'NEX/open-points/OP-1/x', 'nex/open-points',
     'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/parity/', 'NEX/parity/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/parity', 'NEX/switch-over/', 'NEX/switch-over/x', 'nex/switch-over',
+    'NEX/checks/', 'NEX/checks/me', 'NEX/checks/progress/x', 'nex/checks',
     'NEX/demands/', 'NEX/demands/01a2273d-97a2-7000-9e62-918f72541cb0', 'nex/demands',
     'NEX/releases/', 'NEX/releases/new', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/design', 'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/compare/x', 'nex/releases',
     'NEX/releases/01a2273d-97a2-7000-9e62-918f72541cb0/01a2273d-97a2-7000-9e62-918f72541cb1/x',
