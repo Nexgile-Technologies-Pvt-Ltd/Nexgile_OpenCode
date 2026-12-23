@@ -28,7 +28,7 @@ const CONTRACTS = [contract(ORDERS, 'orders.yaml'), contract(STOCK, 'stock.yaml'
 const change = (n: number, breaking = true): ContractChangeJson => ({ id: `c${n}`, rule: 'route-removed', breaking, routes: [`GET /r${n}`], routeCount: 1, where: { part: 'route' }, trail: '', place: '', message: `Change ${n}`, messageKey: 'not_a_key', values: {}, beforeLine: n, afterLine: null })
 const result = (extra: Partial<ContractComparisonResult> = {}): ContractComparisonResult => {
   const changes = extra.changes ?? []
-  return { documentId: ORDERS, revision: 5, base: null, state: 'compared', breaking: changes.filter((c) => c.breaking).length, notes: changes.filter((c) => !c.breaking).length, changes, omitted: 0, complete: true, routes: { before: 1, after: 1, added: [] }, ...extra }
+  return { documentId: ORDERS, revision: 5, base: null, state: 'compared', breaking: changes.filter((c) => c.breaking).length, notes: changes.filter((c) => !c.breaking).length, changes, omitted: 0, complete: true, routes: { before: 1, after: 1, added: [] }, callers: null, plan: null, ...extra }
 }
 const ready = (extra: Partial<ContractComparisonResult> = {}): ContractComparisonState => ({ status: 'ready', result: result(extra) })
 const TWO = ready({ changes: [change(1), change(2), change(3, false)] })

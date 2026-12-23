@@ -34,7 +34,8 @@ leads to the spec's work items.
   ("The document changed after you looked at it") and the page shows the newer text to approve.
 - For the design of a spec with [API contracts](api-contracts.md), the dialog also lists the breaking changes of each
   contract against its last approved version ("2 breaking changes"). The contracts are approved and become read-only with
-  the design, each at the version you saw.
+  the design, each at the version you saw. It also says whom the changes touch and what the plan for them is
+  ([api-callers.md](api-callers.md)).
 - By default, pending suggestions block an approval (decide them first); open comments do not, unless the spec's
   policy says so.
 - An open point that concerns the spec, one of its documents or a place in one blocks an approval too, of every phase.
@@ -76,6 +77,7 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | Changed sources block | off | A phase cannot be approved while a file or lines of code that its document quotes changed, or such a file was withdrawn, and nobody looked at it since ([sources.md](sources.md#sources-to-check)); for the design, those of its API contracts count too. |
 | A reason for each breaking change | off | Only on a spec with [API contracts](api-contracts.md) and in templates: whoever approves the design writes a reason for each breaking change against the last approved version. The reasons are in the history. |
 | Approvals are signed | off | Every approval has a [signature](signatures.md): a meaning from the list of the policy, given by a person who signed in again right before. No approval without one counts, and no program can approve. |
+| Breaking changes of an API need a plan before the Design approval | off | Only on a spec with [API contracts](api-contracts.md) and in templates: the design cannot be approved while a contract breaks a client that works today and has no [plan](api-callers.md#a-change-that-breaks-somebody) for it, or a breaking change came after the plan, or the change could not be worked out. The refusal names the contracts. It stops nobody while the view of the callers is switched off. |
 | The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 
 - An approver who leaves the project or the organisation, loses the role, or is taken out of the policy loses their

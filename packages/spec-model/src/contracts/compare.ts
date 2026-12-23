@@ -21,6 +21,8 @@ export const MAX_COMPARISONS = 200_000;
 export const MAX_CONTRACT_CHANGES = 500;
 /** The routes named with a change (`routeCount` counts them all). */
 export const MAX_CHANGE_ROUTES = 20;
+/** The routes of `moreRoutes`, of all changes together. */
+const MAX_MORE_ROUTES = 20_000;
 
 export interface ContractChange {
   /** The same change of the same two files has the same id: what a given reason is kept under. */
@@ -140,7 +142,7 @@ export function changeMessage(key: ChangeKey, values: Record<string, string | nu
 export type ComparisonFailure = 'before_unreadable' | 'after_unreadable' | 'other_format';
 
 export type ContractComparison =
-  | { ok: true; breaking: ContractChange[]; notes: ContractChange[]; /** Of all changes, also those left out of the two lists. */ counts: { breaking: number; notes: number }; omitted: number; /** False when the limit was reached: there may be more. */ complete: boolean; routes: { before: number; after: number; added: string[] } }
+  | { ok: true; breaking: ContractChange[]; notes: ContractChange[]; /** Of all changes, also those left out of the two lists. */ counts: { breaking: number; notes: number }; omitted: number; /** False when the limit was reached: there may be more. */ complete: boolean; routes: { before: number; after: number; added: string[] }; /** All routes of a breaking change that names not all of them, by its id. */ moreRoutes: Record<string, string[]> }
   | { ok: false; failure: ComparisonFailure };
 
 export interface ContractVersion {
@@ -996,6 +998,13 @@ export function compareSources(b: ContractSource, a: ContractSource, before: Omi
     count = { before: old.length, after: now.size, added: [...now.values()].filter((o) => !known.has(o.key)).map((o) => o.label).slice(0, MAX_CONTRACT_CHANGES) };
   }
   const all: ContractChange[] = [...comparer.changes.values()].map(({ change, routes }) => ({ ...change, routes: routes.slice(0, MAX_CHANGE_ROUTES), routeCount: routes.length }));
+  const moreRoutes: Record<string, string[]> = {};
+  let room = MAX_MORE_ROUTES;
+  for (const { change, routes } of comparer.changes.values()) {
+    if (!change.breaking || routes.length <= MAX_CHANGE_ROUTES || routes.length > room) continue;
+    room -= routes.length;
+    moreRoutes[change.id] = routes;
+  }
   const breaking = all.filter((c) => c.breaking);
   const notes = all.filter((c) => !c.breaking);
   return {
@@ -1006,5 +1015,6 @@ export function compareSources(b: ContractSource, a: ContractSource, before: Omi
     omitted: Math.max(0, breaking.length - MAX_CONTRACT_CHANGES) + Math.max(0, notes.length - MAX_CONTRACT_CHANGES),
     complete: comparer.complete,
     routes: count,
+    moreRoutes,
   };
 }

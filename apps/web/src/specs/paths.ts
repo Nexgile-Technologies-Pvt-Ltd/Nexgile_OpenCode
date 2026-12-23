@@ -751,7 +751,7 @@ export function specPath(orgSlug: string, key: string, specSlug: string, documen
  * of its views when given. The id and not the file name: what serves the web app answers an address that ends in
  * `.yaml` with a file, so a reload would be a 404 (`infra/cloudflare/worker/site.ts`).
  */
-export function specContractPath(orgSlug: string, key: string, specSlug: string, documentId: string, to: { threadId?: string | null; view?: 'read' | 'changes' | null } = {}): string {
+export function specContractPath(orgSlug: string, key: string, specSlug: string, documentId: string, to: { threadId?: string | null; view?: 'read' | 'changes' | 'callers' | null } = {}): string {
   const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}/${CONTRACT_SEGMENT}/${enc(documentId)}`
   return to.threadId ? `${base}?thread=${enc(to.threadId)}` : to.view ? `${base}?view=${to.view}` : base
 }

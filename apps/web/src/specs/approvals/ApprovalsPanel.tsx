@@ -11,6 +11,7 @@ import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { useFlag } from '../../shell/flags'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
+import { PlanWords } from '../api-callers/ChangePlan'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -72,6 +73,7 @@ export function PolicySummary({ policy, phases = [] }: { policy: ApprovalPolicy;
       {policy.requireBreakingChangeReasons && <> {t('specs.contracts.approval.policySummary')}</>}
       {policy.requireImpactLookedAt && <> {t('specs.impact.policy.summary')}</>}
       {policy.signature && <span data-policy-signed=""> {t('specs.signatures.policy.summary')}</span>}
+      {policy.requireBreakingChangePlans && <> {t('specs.apiCallers.policy.summary')}</>}
     </p>
   )
 }
@@ -147,6 +149,7 @@ function ApprovedContractLine({ contract }: { contract: ApprovedContract }) {
         <span className="font-mono">{contract.name}</span>
         <span className="text-foreground/70"> · {contract.state === 'compared' ? (contract.breaking === 0 ? t('specs.contracts.approval.noBreaking') : t('specs.contracts.approval.breaking', { count: contract.breaking })) : contract.state === 'never_approved' ? t('specs.contracts.approval.first') : t('specs.contracts.approval.notCompared')}</span>
       </p>
+      {contract.plan && <p className="text-foreground/70" data-history-plan=""><PlanWords plan={contract.plan} /></p>}
       {contract.reasons.map((given, i) => (
         <div key={i} className="mt-1 border-s-2 border-border ps-2" data-history-reason="">
           <ul className="text-foreground/70">

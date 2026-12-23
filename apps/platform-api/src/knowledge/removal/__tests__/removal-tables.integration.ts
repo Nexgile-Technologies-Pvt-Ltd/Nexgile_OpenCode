@@ -106,6 +106,8 @@ const HOLDS_NONE: Record<string, string> = {
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
   'where test cases of another tool came from, out of a file that a person sends to the project': `test_case_origins test_case_import_tools`,
+  'who calls an API: callers in a log that a person sends to the project, calls in its repositories, and what people write of both': `spec_apis spec_api_looks spec_api_look_repositories spec_api_logs
+    spec_api_log_callers spec_api_callers spec_api_change_plans`,
   'the components of an SAP or Salesforce project, by the names in its repositories': `vendor_inventories vendor_objects vendor_files`,
   'what was measured of a system that runs, from a file of numbers that a person sends to the project': `measurement_imports measurement_series requirement_source_measurements`,
   'a question for documents that are not here yet, which goes with its answer': `knowledge_source_asks`,

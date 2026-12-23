@@ -3,7 +3,7 @@
  * tests make their own with a fake runner (`createFakeRunnerCalls`).
  *
  * Every runner call goes through PLT-15's `callRunner` as the `code-index` service (`PLATFORM_SERVICES`: only
- * `workspaces:get`, the three `codebaseIndex:*` channels, DBR-4's `codeGraph:uses` and IMP-1's `codeGraph:reach`), acting for the automation
+ * `workspaces:get`, the four `codebaseIndex:*` channels, DBR-4's `codeGraph:uses` and IMP-1's `codeGraph:reach`), acting for the automation
  * `code-index` (a push or a search has no person behind it; the routes act for the person who asked), and never wakes a
  * stopped workspace.
  */
@@ -62,7 +62,7 @@ export function codeIndexEnvOf(deps: AppDeps): CodeIndexEnv {
 export async function callCodeIndex<T>(
   env: Pick<CodeIndexEnv, 'runnerCalls'>,
   target: RunnerCallTarget,
-  channel: 'codebaseIndex:status' | 'codebaseIndex:refresh' | 'codebaseIndex:search' | 'codeGraph:uses' | 'codeGraph:reach' | 'codeGraph:settingTables' | 'codeGraph:flagReads',
+  channel: 'codebaseIndex:status' | 'codebaseIndex:refresh' | 'codebaseIndex:search' | 'codebaseIndex:apiCalls' | 'codeGraph:uses' | 'codeGraph:reach' | 'codeGraph:settingTables' | 'codeGraph:flagReads',
   args: readonly unknown[],
   opts: { timeoutMs: number; actingFor?: PlatformCallActingFor },
 ): Promise<T> {

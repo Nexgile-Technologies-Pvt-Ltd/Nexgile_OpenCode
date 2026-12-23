@@ -9,14 +9,14 @@ import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
-export type ContractViewName = 'source' | 'read' | 'changes'
-export const CONTRACT_VIEWS: readonly ContractViewName[] = ['source', 'read', 'changes']
+export type ContractViewName = 'source' | 'read' | 'changes' | 'callers'
+export const CONTRACT_VIEWS: readonly ContractViewName[] = ['source', 'read', 'changes', 'callers']
 
 /** The view of `?view=`; the source text without one, and for a link to a comment (`?thread=`), which is in it. */
 export function contractViewOf(search: string): ContractViewName {
   const params = new URLSearchParams(search)
   const view = params.get('view')
-  return !params.has('thread') && (view === 'read' || view === 'changes') ? view : 'source'
+  return !params.has('thread') && (view === 'read' || view === 'changes' || view === 'callers') ? view : 'source'
 }
 
 // ── a picked file ───────────────────────────────────────────────────────────

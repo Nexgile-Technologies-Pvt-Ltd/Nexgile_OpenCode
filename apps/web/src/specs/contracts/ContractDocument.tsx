@@ -1,7 +1,7 @@
 /**
  * An API contract of a spec (DSI-1) on its page: the file's text in the collaborative editor (`SpecDocumentEditor`),
- * and two other views of it, chosen in the address (`?view=`): **Read** (`ContractReading`) and **Changes**
- * (`ContractChanges`). The editor stays connected under them. Its checks run while it is open (`checks.ts`), each
+ * and other views of it, chosen in the address (`?view=`): **Read** (`ContractReading`), **Changes**
+ * (`ContractChanges`) and **Callers** (IMP-4, `ApiCallersView`). The editor stays connected under them. Its checks run while it is open (`checks.ts`), each
  * problem at its line; a line named in another view, in the Checks tab or by a comment opens in the source text.
  *
  * Editors rename it, replace its text with a file, choose the repository's file it is compared with, and delete it.
@@ -12,7 +12,9 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { SpecContract } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useFlag } from '../../shell/flags'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { ApiCallersView } from '../api-callers/ApiCallersView'
 import { ShellLink } from '../components/parts'
 import { showThreadText } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
@@ -57,7 +59,10 @@ export interface ContractDocumentProps {
 
 export function ContractDocument({ client, orgSlug, projectKey, spec, contract, contracts, mayEdit, mayChooseFile, hasRequirements, editor: editorProps, onChanged, onDeleted }: ContractDocumentProps) {
   const { t } = useTranslation()
-  const view = contractViewOf(useShellSearch())
+  // IMP-4: who calls the API is nothing for people with a part of the project
+  const callersOn = useFlag('specs.api_callers', editorProps.orgId) && !editorProps.part
+  const asked = contractViewOf(useShellSearch())
+  const view = asked === 'callers' && !callersOn ? 'source' : asked
   const [place, setPlace] = useState<Place | null>(null)
   const [dialog, setDialog] = useState<DialogName | null>(null)
   const [said, setSaid] = useState<string | null>(null)
@@ -87,7 +92,7 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label={t('specs.contracts.view.label')}>
           <ul className="flex flex-wrap gap-1">
-            {CONTRACT_VIEWS.map((name) => (
+            {CONTRACT_VIEWS.filter((name) => name !== 'callers' || callersOn).map((name) => (
               <li key={name}>
                 <ShellLink href={pathOf(name)} aria-current={name === view ? 'page' : undefined} className={`inline-flex h-8 items-center rounded-md border px-3 text-label-sm no-underline ${name === view ? 'border-accent font-medium text-foreground' : 'border-border text-foreground/70 hover:text-foreground'}`} data-contract-view={name}>
                   {t(`specs.contracts.view.${name}`)}
@@ -111,8 +116,10 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
   const instead = (parts: EditorParts) =>
     view === 'source' ? null : view === 'read' ? (
       <ReadView parts={parts} contract={contract} specSlug={spec.slug} library={library} requirementsHref={hasRequirements ? specPath(orgSlug, projectKey, spec.slug, 'requirements') : null} onShowLine={(line) => showLine(parts.ctx.editor, line)} />
+    ) : view === 'callers' ? (
+      <ApiCallersView client={client} orgId={orgId} contract={contract} />
     ) : (
-      <ContractChanges client={client} orgId={orgId} contract={contract} onShowLine={(line) => showLine(parts.ctx.editor, line)} onChooseFile={mayChooseFile ? () => setDialog('repository') : null} />
+      <ContractChanges client={client} orgId={orgId} contract={contract} callersOn={callersOn} mayPlan={mayChooseFile} callersHref={pathOf('callers')} onShowLine={(line) => showLine(parts.ctx.editor, line)} onChooseFile={mayChooseFile ? () => setDialog('repository') : null} />
     )
 
   const close = () => setDialog(null)

@@ -22,6 +22,7 @@ import {
   AI_CONNECTIONS_PER_ORG,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
+  API_CALLER_LIMITS,
   APPROVAL_LIMITS,
   APPROVAL_TEMPLATE_LIMITS,
   ATTACHMENT_LIMITS,
@@ -1290,6 +1291,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...feedbackRows(c),
       ...automationRows(c),
       ...contractRows(),
+      ...apiCallerRows(),
       ...codeImportRows(),
       ...releaseRows(),
       ...testCaseRows(),
@@ -1818,6 +1820,26 @@ function contractRows(): Limit[] {
     { what: 'Breaking changes and other changes a comparison lists, each', key: 'comparison', limit: num(c.changes), window: '—', over: 'the rest are counted in `omitted`', owner: 'DSI-1' },
     { what: 'API contracts compared in a drift check, and the differences named for each', key: 'drift check', limit: `${num(DRIFT_CONTRACTS_MAX)} and ${num(DRIFT_CONTRACT_CHANGES_MAX)}`, window: '—', over: 'the rest are counted', owner: 'DSI-1' },
     { what: "API contracts a cloud run gets as files (its spec's first, then those they refer to)", key: 'cloud run', limit: `${num(WORK_ITEM_CONTRACTS_MAX)}, ${bytes(WORK_ITEM_CONTRACTS_MAX_BYTES)}`, window: '—', over: 'the rest are left out and named', owner: 'DSI-1' },
+  ]
+}
+
+/** IMP-4's callers of an API: the file of an import, what an API keeps, and a plan for a breaking change. */
+function apiCallerRows(): Limit[] {
+  const c = API_CALLER_LIMITS
+  const invalid = '400 `validation_failed`'
+  const refused = (reason: string) => `${invalid} (\`details.reason\`: \`${reason}\`); nothing is stored`
+  const row = (what: string, key: string, limit: string, over: string, window = '—'): Limit => ({ what, key, limit, window, over, owner: 'IMP-4' })
+  return [
+    row("A log's file with the callers of an API", 'file', bytes(c.fileBytes), '413 `payload_too_large`'),
+    row('Rows, cells, columns and sheets of such a file', 'file', `${num(c.rows)}, ${num(c.cells)}, ${num(c.columns)} and ${num(c.sheets)}`, invalid),
+    row('Pairs of a route and a caller in such a file', 'file', num(c.pairs), refused('too_many_callers')),
+    row('Imported logs', 'API of a project', num(c.logs), '422 `limit_reached` (`details.limit`: `api_caller_logs`)'),
+    row('Callers that people add, and the routes of one', 'API of a project', `${num(c.byHand)} and ${num(c.routesPerCaller)}`, `422 \`limit_reached\` (\`details.limit\`: \`api_callers\`); more routes: ${invalid}`),
+    row('Routes, calls in code and callers outside of one answer', 'answer', `${num(c.routes)}, ${num(c.inside)} and ${num(c.outside)}`, 'the numbers beside them count all'),
+    row('Callers named with one breaking change', 'answer', num(c.perChange), 'the rest are counted'),
+    row('Names in a plan of who is told', 'API contract', num(c.planTold), invalid),
+    row('Files of logs read', 'person', num(c.filesPerMinute), RATE_LIMITED, '1 minute'),
+    row('Searches for calls in code', 'person', num(c.looksPerMinute), RATE_LIMITED, '1 minute'),
   ]
 }
 

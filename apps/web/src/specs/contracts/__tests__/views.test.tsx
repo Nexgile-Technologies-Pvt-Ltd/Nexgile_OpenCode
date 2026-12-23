@@ -120,7 +120,7 @@ describe('the comparison', () => {
     const compared = compareContracts({ path: PATH, text: before, others: new Map() }, { path: PATH, text: after, others: new Map() })
     if (!compared.ok) throw new Error(compared.failure)
     const changes = [...compared.breaking, ...compared.notes].map((change) => ({ ...change, place: '' }) as ContractComparisonResult['changes'][number])
-    return { documentId: 'd', revision: 4, state: 'compared', base: null, ...compared.counts, changes, omitted: compared.omitted, complete: compared.complete, routes: compared.routes, ...extra }
+    return { documentId: 'd', revision: 4, state: 'compared', base: null, ...compared.counts, changes, omitted: compared.omitted, complete: compared.complete, routes: compared.routes, callers: null, plan: null, ...extra }
   }
 
   test('the breaking changes first, each with its sentence, its route and its line; then the notes and the new routes', () => {
@@ -142,11 +142,16 @@ describe('the comparison', () => {
   test('the releases that hold the contract are offered as a base, and the outcome names the one compared with', () => {
     const contract = { id: 'd', specId: 's', projectId: 'p', name: 'orders.yaml', format: 'openapi', revision: 4, sizeBytes: 1, lock: 'none', repository: null, approved: null, createdAt: AT, updatedAt: AT, releases: [{ id: 'r1', name: 'June <b>2</b>', at: AT }] } as unknown as SpecContract
     const never = { call: () => new Promise(() => undefined) } as never
-    const html = render(<ContractChanges client={never} orgId="o" contract={contract} onShowLine={noop} onChooseFile={null} />)
+    const off = { callersOn: false, mayPlan: true, callersHref: '/callers' }
+    // IMP-4: what clients have now is a base only where callers are known
+    const bases = (callersOn: boolean) => render(<ContractChanges client={never} orgId="o" contract={contract} {...off} callersOn={callersOn} onShowLine={noop} onChooseFile={null} />)
+    expect(bases(false)).not.toContain('value="last"')
+    expect(bases(true)).toMatch(/<option value="last" selected=""/)
+    const html = render(<ContractChanges client={never} orgId="o" contract={contract} {...off} onShowLine={noop} onChooseFile={null} />)
     expect(html).toContain(`<optgroup label="${en('specs.contracts.compare.releases')}">`)
     expect(html).toContain('value="release:r1"')
     expect(html).not.toContain('<b>2</b>')
-    expect(render(<ContractChanges client={never} orgId="o" contract={{ ...contract, releases: [] }} onShowLine={noop} onChooseFile={null} />)).not.toContain(en('specs.contracts.compare.releases'))
+    expect(render(<ContractChanges client={never} orgId="o" contract={{ ...contract, releases: [] }} {...off} onShowLine={noop} onChooseFile={null} />)).not.toContain(en('specs.contracts.compare.releases'))
     const base = { kind: 'release', versionId: 'v', versionKind: 'baseline', versionName: null, revision: 3, at: AT, release: { id: 'r1', name: 'June 2' }, repository: null } as const
     const said = textOf(render(<Comparison result={comparison(API, API, { base })} />))
     expect(said).toContain('Compared with the release "June 2", frozen on ')
@@ -167,14 +172,31 @@ describe('the comparison', () => {
     expect(textOf(html)).toContain('<img')
   })
 
-  test('a base to begin with: the approved version, else the file of the repository, else none', () => {
-    expect(firstBase({ approved: { versionId: 'v' } as never, repository: { path: 'a.yaml' } as never })).toBe('approved')
-    expect(firstBase({ approved: null, repository: { path: 'a.yaml' } as never })).toBe('repository')
-    expect(firstBase({ approved: null, repository: null })).toBe('')
+  test('a base to begin with: what clients have; without IMP-4 the approved version, else the file of the repository, else none', () => {
+    const [approved, repository] = [{ versionId: 'v' } as never, { path: 'a.yaml' } as never]
+    expect(firstBase({ approved, repository }, true)).toBe('last')
+    expect(firstBase({ approved: null, repository: null }, true)).toBe('last')
+    expect(firstBase({ approved, repository }, false)).toBe('approved')
+    expect(firstBase({ approved: null, repository }, false)).toBe('repository')
+    expect(firstBase({ approved: null, repository: null }, false)).toBe('')
+  })
+
+  test('IMP-4: under each breaking change stands whom it touches, and never under a note', () => {
+    const result = comparison(API, API.replace('state: { type: string', 'status: { type: string'))
+    const breaking = result.changes.find((c) => c.breaking)!
+    const callers = { lookedAt: AT, period: null, changes: result.changes.map((c) => ({ changeId: c.id, reach: { kind: 'field' as const, name: 'state' }, inside: 1, maybe: 0, hidden: 0, outside: 0, calls: [{ repository: 'acme/shop', file: 'src/orders.ts', line: 7, url: null, routine: null, isSure: true, owners: [], route: 'GET /orders/{id}', isTouched: 'yes' as const }], callers: [] })) }
+    const html = render(<Comparison result={{ ...result, callers }} />)
+    expect(html.match(/data-api-touched="/g)).toHaveLength(result.breaking)
+    expect(html).toContain('data-api-touched-call="src/orders.ts:7"')
+    expect(breaking.breaking).toBe(true)
+    // nothing to compare with yet has words of its own for what clients have
+    const none = { ...result, state: 'never_approved' as const, changes: [], breaking: 0 }
+    expect(textOf(render(<Comparison result={none} base="last" />))).toBe(en('specs.apiCallers.noLast'))
+    expect(textOf(render(<Comparison result={none} base="approved" />))).not.toBe(en('specs.apiCallers.noLast'))
   })
 
   test.each(['never_approved', 'no_repository_file', 'repository_file_missing', 'base_unreadable', 'unreadable', 'other_format'] as const)('%s has its own sentence', (state) => {
-    const html = render(<Comparison result={{ documentId: 'd', revision: 1, state, base: null, breaking: 0, notes: 0, changes: [], omitted: 0, complete: true, routes: { before: 0, after: 0, added: [] } }} />)
+    const html = render(<Comparison result={{ documentId: 'd', revision: 1, state, base: null, breaking: 0, notes: 0, changes: [], omitted: 0, complete: true, routes: { before: 0, after: 0, added: [] }, callers: null, plan: null }} />)
     expect(html).toContain(`data-contract-comparison="${state}"`)
     expect(textOf(html).length).toBeGreaterThan(20)
     expect(textOf(html)).not.toContain('specs.')

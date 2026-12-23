@@ -210,6 +210,7 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
   const openPoints = useFlag('specs.open_points', org.orgId)
   const impact = useFlag('specs.impact', org.orgId)
   const signatures = useFlag('specs.signatures', org.orgId)
+  const plans = useFlag('specs.api_callers', org.orgId)
   const [name, setName] = useState(template?.name ?? '')
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(template?.policy ?? DEFAULT_APPROVAL_POLICY))
   const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
@@ -294,7 +295,7 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
         />
         <p id={`${id}-name-hint`} className={`text-label-sm ${nameTooLong ? 'text-destructive' : 'text-foreground/70'}`}>{t('specs.approvals.templates.nameHint', { max: APPROVAL_TEMPLATE_LIMITS.nameChars })}</p>
       </div>
-      <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} openPoints={openPoints} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} contracts impact={impact} signatures={signatures} busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} />
+      <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} openPoints={openPoints} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} contracts impact={impact} signatures={signatures} plans={plans} busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

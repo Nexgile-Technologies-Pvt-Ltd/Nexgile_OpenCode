@@ -58,6 +58,8 @@ components:
 export interface ContractsWorld {
   w: OrgsWorld
   A: string
+  /** The other organisation. */
+  B: string
   owner: Person
   editor: Person
   /** The owner of the other organisation. */
@@ -112,6 +114,7 @@ export async function contractsWorld(prefix: string): Promise<ContractsWorld> {
   return {
     w,
     A,
+    B: c.orgB.id,
     owner,
     editor,
     stranger: c.members.B.owner,

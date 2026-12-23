@@ -20,6 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { ApiChangeCallers, ApiPlanAnswer } from './specs-api-callers.ts'
 import { SPEC_CONTRACT_MAX_BYTES, SPEC_DOCUMENT_NAME_CHARS, SpecDocumentLockSchema } from './specs.ts'
 import { DOCUMENT_VERSION_KINDS } from './specs-versions.ts'
 
@@ -150,8 +151,12 @@ export const ReplaceContractResult = z.strictObject({
 })
 export type ReplaceContractResult = z.infer<typeof ReplaceContractResult>
 
-/** What the contract is compared with: its last approved version, its file in the repository, a frozen release that holds it (`release:<id>`), or one of its versions. */
-export const ContractBase = z.union([z.literal('approved'), z.literal('repository'), Id, z.string().regex(/^release:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)])
+/**
+ * What the contract is compared with: its last approved version, its file in the repository, a frozen release that holds it
+ * (`release:<id>`), or one of its versions. `last`: what clients have of this API now, which is the newest frozen release
+ * that holds a contract of the project with this file name, or else the last approved one with it.
+ */
+export const ContractBase = z.union([z.literal('last'), z.literal('approved'), z.literal('repository'), Id, z.string().regex(/^release:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)])
 export const CompareContractQuery = z.strictObject({ base: ContractBase })
 export type CompareContractQuery = z.input<typeof CompareContractQuery>
 
@@ -190,7 +195,7 @@ export const ContractComparisonResult = z.strictObject({
       revision: z.number().int().min(0).nullable(),
       at: Timestamp.nullable(),
       repository: z.strictObject({ repositoryId: Id, fullName: z.string().max(512), path: z.string().max(CONTRACT_LIMITS.pathChars), branch: z.string().max(255), commitSha: z.string().max(64) }).nullable(),
-      /** The release, for the base `release:<id>`; `at` is then when it was frozen. */
+      /** The release, for the bases `release:<id>` and `last`; `at` is then when it was frozen. */
       release: z.strictObject({ id: Id, name: z.string().max(100) }).nullable(),
     })
     .nullable(),
@@ -210,6 +215,10 @@ export const ContractComparisonResult = z.strictObject({
   complete: z.boolean(),
   /** The routes (or channels) of the two texts, and those only the contract has now. */
   routes: z.strictObject({ before: z.number().int().min(0), after: z.number().int().min(0), added: z.array(z.string().max(1000)).max(CONTRACT_LIMITS.changes) }),
+  /** Whom each breaking change touches (IMP-4); null while nobody looked for callers, or for one who may not see them. */
+  callers: ApiChangeCallers.nullable(),
+  /** The plan for the breaking changes, for the base `last`; null for another, and while the kill switch `specs.api_callers` is off. */
+  plan: ApiPlanAnswer.nullable(),
 })
 export type ContractComparisonResult = z.infer<typeof ContractComparisonResult>
 

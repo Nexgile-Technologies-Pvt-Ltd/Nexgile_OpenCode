@@ -1,0 +1,167 @@
+/**
+ * The addresses that a repository's settings hold, with their keys (IMP-4). Read are properties, `.env`, YAML, JSON, TOML,
+ * INI and XML files, and the environment that Docker and Kubernetes files give a program. Only what looks like an address
+ * is kept, and it stays on the machine: an answer names a key and its line, never a value.
+ */
+import { fileTypeOf } from '../file-types.ts'
+import { fileExtension } from '../symbols.ts'
+
+export interface Setting {
+  /** As the file writes it, the keys above it in front: `services.orders.url`. */
+  key: string
+  value: string
+  file: string
+  line: number
+}
+
+/** Settings are read up to this many lines of a file: longer ones hold data. */
+const MAX_LINES = 5_000
+const KEY_CHARS = 200
+const VALUE_CHARS = 500
+
+const FORMATS: Readonly<Record<string, 'lines' | 'yaml' | 'json' | 'xml' | 'sections'>> = {
+  'Java properties': 'lines',
+  YAML: 'yaml',
+  JSON: 'json',
+  XML: 'xml',
+  '.NET settings': 'xml',
+  TOML: 'sections',
+  'Settings file': 'sections',
+  Dockerfile: 'lines',
+}
+
+const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).toLowerCase()
+
+export function settingsFormat(path: string): (typeof FORMATS)[string] | null {
+  const name = nameOf(path)
+  if (/^\.env(?:\.|$)|\.env$/.test(name)) return 'lines'
+  // a package's own description, a lock file and an API description are no settings
+  if (/^(?:package(?:-lock)?|composer|tsconfig.*|angular)\.json$|openapi|swagger|asyncapi|postman/.test(name)) return null
+  return FORMATS[fileTypeOf(name, fileExtension(name))?.language ?? ''] ?? null
+}
+
+/** `ORDERS_SERVICE_URL`, `orders.service.url`, `orders-service-url`, `Orders:ServiceUrl` and `Orders__ServiceUrl` are one key. */
+export const plainKey = (key: string): string => key.toLowerCase().replace(/[^a-z0-9]/g, '')
+
+const isAddress = (value: string): boolean => /^(?:[a-z][a-z0-9+.-]*:\/\/|\/[\w{$:]|\$\{)/i.test(value) || /^[\w.-]+(?::\d+)?\/\S/.test(value) || /^[a-z][\w-]*(?:\.[\w-]+)*:\d{2,5}\/?$/i.test(value)
+
+function unquoted(value: string): string {
+  const v = value.trim()
+  const m = /^(["'])(.*?)\1/.exec(v)
+  return m ? m[2]! : v.replace(/\s+#.*$/, '').trim()
+}
+
+export function settingsOf(file: string, text: string): Setting[] {
+  const format = settingsFormat(file)
+  if (!format) return []
+  const lines = text.split('\n', MAX_LINES)
+  const out: Setting[] = []
+  const add = (key: string, raw: string, line: number) => {
+    const value = unquoted(raw)
+    if (key !== '' && key.length <= KEY_CHARS && value.length <= VALUE_CHARS && !/\s/.test(value) && isAddress(value)) out.push({ key, value, file, line })
+  }
+  if (format === 'xml') {
+    // <add key="OrdersUrl" value="…"/>, <property name="orders.url">…</property>, <OrdersUrl>…</OrdersUrl>
+    for (const [i, l] of lines.entries()) {
+      const pair = /\b(?:key|name)\s*=\s*"([^"]+)"[^>]*?\bvalue\s*=\s*"([^"]*)"/i.exec(l)
+      const named = /<[\w.:-]+[^>]*\b(?:key|name)\s*=\s*"([^"]+)"[^>]*>([^<]+)</i.exec(l)
+      const element = /<([\w.-]+)>([^<]+)<\/\1>/.exec(l)
+      const [key, value] = pair ? [pair[1]!, pair[2]!] : named ? [named[1]!, named[2]!] : element ? [element[1]!, element[2]!] : ['', '']
+      if (key) add(key, value, i + 1)
+    }
+    return out
+  }
+  if (format === 'json') {
+    // one key on a line, as people keep settings; `"a": { "b": "…" }` nests by its brackets
+    const above: string[] = []
+    let open = ''
+    for (const [i, l] of lines.entries()) {
+      for (const m of l.matchAll(/"((?:[^"\\]|\\.)*)"\s*:\s*(?:"((?:[^"\\]|\\.)*)")?|[{}[\]]/g)) {
+        if (m[1] !== undefined) {
+          open = m[1]
+          if (m[2] !== undefined) add([...above, m[1]].filter(Boolean).join('.'), m[2].replace(/\\\//g, '/'), i + 1)
+        } else if (m[0] === '{' || m[0] === '[') {
+          above.push(open)
+          open = ''
+        } else above.pop()
+      }
+    }
+    return out
+  }
+  if (format === 'yaml') {
+    if (/^(?:openapi|swagger|asyncapi)\s*:/m.test(text)) return []
+    const above: Array<{ indent: number; key: string }> = []
+    let named: { indent: number; key: string } | null = null
+    for (const [i, l] of lines.entries()) {
+      const item = /^(\s*(?:-\s+)?)([\w.$/-]+|"[^"]+"|'[^']+')\s*:(?:\s+(.*))?$/.exec(l)
+      if (!item) {
+        // environment: [- ORDERS_URL=http://orders:8080]
+        const pair = /^\s*-\s+["']?([A-Za-z_]\w*)=(.*?)["']?\s*$/.exec(l)
+        if (pair) add(pair[1]!, pair[2]!, i + 1)
+        continue
+      }
+      const indent = item[1]!.length
+      const key = unquoted(item[2]!)
+      const value = item[3] ?? ''
+      while (above.length > 0 && above.at(-1)!.indent >= indent) above.pop()
+      // env: [- name: ORDERS_URL, value: http://orders:8080]
+      if (key === 'name') named = { indent, key: unquoted(value) }
+      else if (key === 'value' && named?.indent === indent) add(named.key, value, i + 1)
+      else if (value !== '') add([...above.map(a => a.key), key].join('.'), value, i + 1)
+      if (value === '') above.push({ indent, key })
+    }
+    return out
+  }
+  let section = ''
+  for (const [i, l] of lines.entries()) {
+    const head = format === 'sections' ? /^\s*\[+([^\]]+)\]+\s*$/.exec(l) : null
+    if (head) {
+      section = head[1]!.trim()
+      continue
+    }
+    if (/^\s*[#;!]/.test(l)) continue
+    const pair = /^\s*(?:export\s+|ENV\s+|ARG\s+)?([\w.$/:-]+?)\s*(?:=|:(?!\/\/)|\s(?=https?:))\s*(.+)$/.exec(l)
+    if (pair) add(section ? `${section}.${pair[1]}` : pair[1]!, pair[2]!, i + 1)
+  }
+  return out
+}
+
+/** Settings by their keys: found by the whole key, or by what it ends with where one address answers to that. */
+export class Settings {
+  private readonly byKey = new Map<string, Setting[]>()
+  private readonly found = new Map<string, Setting | null>()
+
+  add(settings: readonly Setting[]): void {
+    this.found.clear()
+    for (const s of settings) {
+      const key = plainKey(s.key)
+      const known = this.byKey.get(key)
+      if (known) known.push(s)
+      else this.byKey.set(key, [s])
+    }
+  }
+
+  all(): Setting[] {
+    return [...this.byKey.values()].flat()
+  }
+
+  has(key: string): boolean {
+    return this.byKey.has(plainKey(key))
+  }
+
+  /** The setting that code means with `key`. A program has one for each place it runs in: the first by file name counts. */
+  find(key: string): Setting | null {
+    const plain = plainKey(key)
+    let found = this.found.get(plain)
+    if (found === undefined) {
+      const exact = this.byKey.get(plain)
+      const ending = exact || plain.length < 6 ? [] : [...this.byKey].filter(([k]) => k.endsWith(plain))
+      found = exact ? first(exact) : ending.length === 1 ? first(ending[0]![1]) : null
+      this.found.set(plain, found)
+    }
+    return found
+  }
+}
+
+const rank = (s: Setting): number => (/example|sample|template|dist$/.test(s.file) ? 2 : /test/i.test(s.file) ? 1 : 0)
+const first = (settings: readonly Setting[]): Setting => [...settings].sort((a, b) => rank(a) - rank(b) || (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line))[0]!

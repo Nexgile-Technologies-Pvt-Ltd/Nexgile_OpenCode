@@ -261,6 +261,7 @@
     "./codebase-index": "./src/codebase-index/index.ts",
     "./db-export": "./src/db-export/index.ts",
     "./platform-inventory": "./src/platform-inventory/index.ts",
+    "./codebase-index/api-calls": "./src/codebase-index/api-calls/index.ts",
     "./codebase-index/areas": "./src/codebase-index/areas.ts",
     "./codebase-index/charset": "./src/codebase-index/charset.ts",
     "./codebase-index/code-owners": "./src/codebase-index/code-owners.ts",

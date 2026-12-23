@@ -1102,6 +1102,30 @@ export const FLAGS = [
     enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), and approvals.ts (nothing is asked of an approval or kept with it), per organisation',
   },
   {
+    key: 'specs.api_callers',
+    description:
+      "Who calls an API (IMP-4): the callers of a contract's routes in the code of the project's repositories, in imported logs and added by hand, the callers beside a breaking change, and its plan. While off, its routes answer 403 feature_disabled, no code is looked at, a comparison and an impact report name no callers, and an approval asks for no plan. What was found, imported and written stays.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.apiCallers.get',
+        'specs.apiCallers.look',
+        'specs.apiCallers.importLog',
+        'specs.apiCallers.deleteLog',
+        'specs.apiCallers.add',
+        'specs.apiCallers.change',
+        'specs.apiCallers.remove',
+        'specs.apiCallers.setPlan',
+        'specs.apiCallers.deletePlan',
+        'specs.impact.apis',
+      ],
+    },
+    enforcedIn: 'also specs/api-callers/job.ts (the look), contracts/routes.ts (the comparison), impact/routes.ts and approvals.ts, per organisation',
+  },
+  {
     key: 'specs.hold_behavior',
     description:
       "Hold today's behaviour (IMP-2): from the rules without a test of an impact report, work items that ask for tests of how the code behaves now, before the spec changes them; and the part of the pull request check that says when such an item changes a product file, and which tests must change with a rule. While off, the route answers 403 feature_disabled, the report shows the rules without the button, no pull request is looked through for it and the agent's brief says nothing of it. Work items, their dependencies and test cases that were made stay and are changed as any other.",

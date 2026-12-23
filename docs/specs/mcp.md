@@ -249,6 +249,14 @@ Such a text is for reading: a suggestion is made in the whole one. A variant tha
 `invalid_input` with those there are; while `specs.variants` is off `variants` is absent and `variant` answers
 `feature_disabled`.
 
+`apiCallers` (IMP-4, [api-callers.md](api-callers.md)) says on the first page of an API contract who calls its routes: `routes`, at most the
+40 with most callers, each with the number of its `callers`, the first five places in `code` (`sure` is false where the code does not say
+that it is this API) and names `outside`, and the `lastUse` in a log; `total` counts all routes with a caller. `notCalled` has the
+routes that no log saw for whole `months`. `lookedAt` and `period` say when the code was searched and which days the logs cover, and
+`hidden` counts calls in repositories that the person cannot open. A route that is not named is one for which nobody was
+found, not one that nobody calls. In the text the names stand inside `<untrusted_api_callers>` tags. Absent while nobody looked, and while
+`specs.api_callers` is off.
+
 With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
 [releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
 since, and has `release` with the release's `name` and `frozenAt`; `ruleStates` is absent, because it says what is true
@@ -821,6 +829,12 @@ is, `how` it was found, over how many `steps`, and its place. A rule also has `t
 `heldBy`: the work `item` that holds how it behaves today, its `status`, and the files of its `tests`
 ([hold-behavior.md](hold-behavior.md)). An entry of `oddities` (IMP-7, [oddities.md](oddities.md)) is something that looks wrong and
 that somebody may rely on: `what` is `keep`, `fix`, `unknown` or empty (nobody decided), `in` who relies on it. `looking` says that a new report is being worked out.
+
+`apis` (IMP-4, [api-callers.md](api-callers.md#a-change-that-breaks-somebody)) has the spec's API contracts, compared now with what clients
+have, also while `report` is null: how many changes are `breaking`, how many calls `inside` the connected code break, how many
+`maybe` do, and how many callers `outside` use a route that changes, the first changes with their `route`, and the `plan` (`state`, `version`, `due`,
+`told`). `isKnown` is false while nobody looked for callers: then the numbers say nothing. It is empty with `group`, and while
+`specs.api_callers` is off.
 
 The person's rights count now: what they may not open is only counted (`hidden`). The list comes from the code graph and
 the database. An agent may explain an entry; no tool adds one, removes one, marks one, has the spec looked at again or
@@ -2368,6 +2382,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12:** the output schema of every tool is its answer **or** a refusal (`anyOf`). A client that lists the tools checks
   `structuredContent` against the schema also when `isError` is set, as the TypeScript SDK does, and so threw "Structured content
   does not match the tool's output schema" in place of the reason of a refusal. The refusals themselves are as before.
+- **2026-12 (IMP-4):** `read_spec_document` answers `apiCallers` for an API contract: who calls its routes, in code and from outside.
+  `get_spec_impact` answers `apis`: what the spec's contracts break for those who call them, and the plan. Their descriptions say so.
 - **2026-12 (SRC-16):** each hit of `search_knowledge` and the answer of `read_knowledge_file` have `trust`: `approved`, `working` or
   `conversation`, how much the file counts when another one says something else. Their descriptions say so. Words of a file that
   speak to an AI, or that nobody who opens it sees, are no longer in the text: `[left out 1: …]` stands in their place.

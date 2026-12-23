@@ -33,6 +33,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   const openPoints = useFlag('specs.open_points', target.orgId)
   const impact = useFlag('specs.impact', target.orgId)
   const signatures = useFlag('specs.signatures', target.orgId)
+  const callersOn = useFlag('specs.api_callers', target.orgId)
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(policy))
   /** The people who can be named; null while they load. */
   const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
@@ -75,6 +76,8 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   const savedStepIds = useMemo(() => stepIdsOf(policy), [policy])
   // DSI-1: for a spec with an API contract, and where the policy or the chosen template asks for reasons already
   const asksReasons = hasContracts || policy.requireBreakingChangeReasons === true || templates.find((x) => x.id === template)?.policy.requireBreakingChangeReasons === true
+  // IMP-4: the same for a plan of the changes that break somebody
+  const asksPlans = hasContracts || policy.requireBreakingChangePlans === true || templates.find((x) => x.id === template)?.policy.requireBreakingChangePlans === true
   const ready = draftComplete(draft) && short.length === 0
 
   function change(next: PolicyDraft) {
@@ -177,7 +180,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
           <p id={`${id}-template-hint`} className="text-label-sm text-foreground/70">{t('specs.approvals.policy.startFromHint')}</p>
         </div>
       )}
-      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} impact={impact} signatures={signatures} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
+      <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} impact={impact} signatures={signatures} plans={callersOn && asksPlans} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

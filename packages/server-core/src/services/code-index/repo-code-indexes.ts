@@ -50,6 +50,8 @@ import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearch
 import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import {
   CODE_INDEX_LIMITS,
+  type ApiCallsAnswer,
+  type ApiCallsRequest,
   type CodeIndexErrorCode,
   type CodeIndexRefreshRequest,
   type CodeIndexRepoStatus,
@@ -57,6 +59,7 @@ import {
 } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { HostedFolderIndex } from '../chat-context/hosted-code.ts'
+import { apiCallsIn } from './api-calls.ts'
 import { CHANGES_MAX_STDOUT_BYTES, changesLogArgs, foldersOfChanges, type FolderChanges } from './folder-changes.ts'
 import { budgetOf, FIXED_BUDGET, type CodeIndexRoom } from './room.ts'
 
@@ -196,6 +199,9 @@ const TREE_MAX_STDOUT_BYTES = 64 * 1024 * 1024
 const BRANCH_RE = /^(?!-)(?!.*\.\.)(?!.*\/\/)(?!.*@\{)(?!.*\.lock(?:\/|$))[A-Za-z0-9._/+-]{1,255}(?<![./])$/
 
 /** The fixed sentence of each failure code (what `lastError.message` holds). */
+/** How long the question who calls an API waits for a job of the repository; a longer one has the caller ask again. */
+const API_CALLS_WAIT_MS = 5_000
+
 export const CODE_INDEX_ERROR_MESSAGES: Record<CodeIndexErrorCode, string> = {
   unknown_repository: 'The repository is not connected to this workspace.',
   invalid_commit: 'The commit is not a full commit id.',
@@ -404,6 +410,24 @@ export class RepoCodeIndexes {
       repository: repo.name,
       commit: repo.commit,
       ...(stale ? { stale: true } : {}),
+    }
+  }
+
+  /**
+   * IMP-4: who calls an API, from the files of the repository's index (`api-calls.ts`). A repository that is not there yet
+   * gets its job and answers `building`. A job that moves the files meanwhile has them read once more, from its commit.
+   */
+  async apiCalls({ repository, ...asked }: ApiCallsRequest): Promise<ApiCallsAnswer> {
+    const repo = this.repo(repository)
+    if (!repo.index && !repo.running && !repo.queued) this.enqueue(repo, { commit: null, full: false, waiters: [] })
+    const root = this.rootOf(repository)
+    for (let again = 0; ; again++) {
+      const settled = await this.waitIdle(repo, API_CALLS_WAIT_MS)
+      const { commit } = repo
+      if (!root || !repo.index || commit === '') return { state: 'building' }
+      const got = await apiCallsIn({ path: root.path, codeRules: root.codeRules, areas: root.areas?.first }, asked, this.now)
+      if (repo.commit !== commit && again === 0) continue
+      return { state: 'answered', commit, files: got.files, isCut: got.isCut, newer: !settled || repo.commit !== commit, calls: got.calls, more: got.more, readers: got.readers }
     }
   }
 

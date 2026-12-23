@@ -115,6 +115,7 @@ export const FLAG_KEYS = [
   'specs.feature_updates',
   'specs.rule_states',
   'specs.overlaps',
+  'specs.api_callers',
   'specs.impact',
   'specs.hold_behavior',
   'specs.rule_evidence',

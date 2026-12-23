@@ -8,15 +8,17 @@
  * chosen, so an entry does not go away under the hand that marks it. Not there while `specs.impact` is off.
  *
  * Between the starting points and the groups are the rules without a test (IMP-2, `ImpactHolds`), but not in the report of
- * an approval: what holds a rule is as it is now, not as it was that day.
+ * an approval: what holds a rule is as it is now, not as it was that day. The same goes for what the spec's API contracts
+ * change for their callers (IMP-4, `SpecApis`), which is there without a report too.
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IMPACT_GROUPS, type ImpactGroupName, type ImpactName, type ImpactReport, type LookAtImpactBody, type SpecImpact } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useShellSearch } from '../../shell/router'
+import { SpecApis } from '../api-callers/SpecApis'
 import { nameOf } from '../approvals/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -97,7 +99,7 @@ export function ImpactTab({ client, place, mayEdit, mayMakeItems, refreshKey }: 
 
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.impact.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={approval && impactProblem(state.error).stale ? { key: 'specs.impact.approval.none' } : impactProblem(state.error)} onRetry={() => void reload(false)} />
-  return <ImpactView impact={state.value} place={place} mayEdit={mayEdit && approval === null} asking={asking} problem={problem} onLook={look} onMark={mark} onHold={mayMakeItems && holdOn && approval === null ? hold : null} byHandOn={testsOn} />
+  return <ImpactView impact={state.value} place={place} mayEdit={mayEdit && approval === null} asking={asking} problem={problem} onLook={look} onMark={mark} onHold={mayMakeItems && holdOn && approval === null ? hold : null} byHandOn={testsOn} apis={approval === null ? <SpecApis client={client} place={place} refreshKey={refreshKey} /> : null} />
 }
 
 export interface ImpactViewProps {
@@ -113,10 +115,12 @@ export interface ImpactViewProps {
   onHold: ((reportId: string) => HoldRules) | null
   /** A rule can be held by hand (`specs.tests`). */
   byHandOn: boolean
+  /** What the spec's API contracts change for their callers. */
+  apis?: ReactNode
 }
 
 /** What the tab shows of an answer (unit tests render it with `react-dom/server`). */
-export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, onMark, onHold, byHandOn }: ImpactViewProps) {
+export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, onMark, onHold, byHandOn, apis = null }: ImpactViewProps) {
   const { t } = useTranslation()
   const { report, looking, failedAt, approval } = impact
   const busy = asking || looking !== null
@@ -148,6 +152,7 @@ export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, on
         </div>
       )}
       <SpecsProblemNotice problem={problem} />
+      {report === null && apis}
       {report === null && !looking && !failedAt && (
         <div className="flex min-w-0 flex-col gap-3" data-impact-none="">
           <h2 className="text-label font-semibold">{t('specs.impact.none.title')}</h2>
@@ -182,6 +187,7 @@ export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, on
             </section>
           )}
           <ImpactStarts report={report} busy={busy} onNames={onNames} />
+          {apis}
           {!approval && <ImpactHolds key={`holds:${report.id}`} report={report} orgSlug={place.orgSlug} onHold={onHold ? onHold(report.id) : null} byHandOn={byHandOn} />}
           <Groups key={report.id} report={report} orgSlug={place.orgSlug} onMark={mayEdit ? onMark(report.id) : null} />
         </>

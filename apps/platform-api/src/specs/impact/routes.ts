@@ -13,7 +13,10 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { apiCallersEnv } from '../api-callers/routes.ts'
+import { impactApis } from '../api-callers/spec.ts'
 import { onDemandFor, startAgent } from '../code-uses/machine.ts'
+import { COMPARE_RATE } from '../contracts/routes.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from '../http.ts'
 import { HOLD_FLAG, holdBehavior } from '../holds/service.ts'
 import { ODDITIES_FLAG } from '../open-points/oddities.ts'
@@ -78,6 +81,20 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
       rateLimit: READS,
       audit: null,
       handle: (ctx, { params, query }) => answer(ctx, params.orgId, params.specId, query.approval),
+    },
+    'specs.impact.apis': {
+      // as for reading a report; the comparisons run on their thread meanwhile
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource, transaction: 'authz-only' },
+      rateLimit: COMPARE_RATE,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { orgId, specId } = params
+        const { userId } = actorOf(ctx)
+        const spec = await deps.db.withOrg(orgId, (tx) => getSpecRow(tx, specId), { userId, name: 'specs.impact.spec' })
+        if (!spec) throw new ApiError('not_found')
+        traceProject(ctx, spec.projectId)
+        return { items: await impactApis(apiCallersEnv(deps, ctx), orgId, userId, specId) }
+      },
     },
     'specs.impact.look': {
       // the machine may be started, which has its own transactions

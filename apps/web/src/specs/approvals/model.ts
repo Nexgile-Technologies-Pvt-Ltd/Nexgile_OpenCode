@@ -7,7 +7,8 @@
 import { APPROVAL_LIMITS, type ApprovalSignature, type ApprovedContract, type RehearsalState, type Spec, type SpecApprovals, type SpecApprovalStepStatus, type SpecPhase, type SpecPhaseApproval, type SpecPhaseReopen, type SpecPhaseStatus, type UntilPerson, type WithdrawReason } from '@nexgile/platform-client'
 import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
-import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
+import { formatList } from '../../format'
+import { codeOf, detailNumber, detailsOf, detailString, detailStrings, reasonOf } from '../../shell/errors'
 import { phaseOf, phaseWords } from '../phase'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -415,6 +416,11 @@ export function approvalProblem(error: unknown): ApprovalProblem {
   if (code === 'conflict' && reasonOf(error) === 'breaking_change_reasons_missing') return { key: 'specs.contracts.approval.reasonsMissing', contract: true }
   const reason = reasonOf(error)
   if (code === 'conflict' && reason && Object.hasOwn(SIGNATURE_REASON_KEYS, reason)) return { key: SIGNATURE_REASON_KEYS[reason]!, ...(reason === 'name_missing' ? {} : { signature: true as const }) }
+  if (code === 'conflict' && reasonOf(error) === 'breaking_change_plan_missing') {
+    const { contracts } = detailsOf(error)
+    const names = Array.isArray(contracts) ? contracts.flatMap((c: unknown) => (c !== null && typeof c === 'object' && 'name' in c && typeof c.name === 'string' ? [c.name] : [])) : []
+    return { key: 'specs.apiCallers.policy.missing', values: { count: names.length, names: formatList(names) }, contract: true }
+  }
   if (code && Object.hasOwn(APPROVAL_CODE_KEYS, code)) {
     const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]!, ...(code === 'signature_required' ? { signature: true as const } : {}) }
     if (code === 'rehearsal_missing' && reason && Object.hasOwn(REHEARSAL_MISSING_KEYS, reason)) return { key: REHEARSAL_MISSING_KEYS[reason as keyof typeof REHEARSAL_MISSING_KEYS] }

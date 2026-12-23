@@ -63,6 +63,15 @@ describe('a policy as a draft and back', () => {
     expect(policyOfDraft(draftOf(on)).requireImpactLookedAt).toBe(true)
   })
 
+  test('IMP-4’s plan for breaking changes is sent when it changes, and kept beside steps', () => {
+    const on: ApprovalPolicy = { ...three(), requireBreakingChangePlans: true }
+    expect(policyChanges(three(), on)).toEqual({ requireBreakingChangePlans: true })
+    expect(policyChanges(on, three())).toEqual({ requireBreakingChangePlans: false })
+    expect(policyOfDraft(draftOf(on)).requireBreakingChangePlans).toBe(true)
+    // a policy of before IMP-4 does not have it, and is not changed by looking at it
+    expect(policyChanges(three(), policyOfDraft(draftOf(three())))).toEqual({})
+  })
+
   test('a rule of one phase, one person in several steps, earlier approvals and reminders: sent when they change, `null` to take them away', () => {
     const own = { ...three(), phases: { design: { approverRoles: ['owner' as const], approvers: [], required: 1 } }, remindAfterDays: 3, allowSamePerson: true, earlierApprovals: 'withdraw' as const }
     expect(policyChanges(three(), own)).toEqual({ phases: own.phases, remindAfterDays: 3, allowSamePerson: true, earlierApprovals: 'withdraw' })

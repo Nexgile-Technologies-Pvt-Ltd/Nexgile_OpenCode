@@ -86,7 +86,7 @@ function startRefused(err: WorkspaceUnavailableError): ApiError {
  * Asks the project's agent workspace to run, without waiting, as the first message to the agent does: makes one when the
  * project has none, and gives it the project's repositories. `name`: what the statements are called.
  */
-export async function startAgent(deps: Pick<AppDeps, 'db' | 'flags' | 'runners' | 'logger'>, { orgId, projectId, userId, name }: { orgId: string; projectId: string; userId: string; name: 'specs.code_uses' | 'specs.impact' }): Promise<{ state: 'running' | 'starting' }> {
+export async function startAgent(deps: Pick<AppDeps, 'db' | 'flags' | 'runners' | 'logger'>, { orgId, projectId, userId, name }: { orgId: string; projectId: string; userId: string; name: 'specs.code_uses' | 'specs.impact' | 'specs.api_callers' }): Promise<{ state: 'running' | 'starting' }> {
   const { facts, state } = await deps.db.withOrg(
     orgId,
     async (tx) => {

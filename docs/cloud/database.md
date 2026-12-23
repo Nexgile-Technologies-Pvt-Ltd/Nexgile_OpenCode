@@ -1444,6 +1444,13 @@ The base tables:
   are apart; two of one fork are never at work together. `fork_comparison_items`: what the fork does with each feature or folder,
   the names of the files that differ, the places in the code, and what the agent said of it. No line of code is kept.
   Everything goes with its repository, comparison, document or project. Expand only.
+- `0340_api_callers.sql` (IMP-4, [../specs/api-callers.md](../specs/api-callers.md)) adds seven tables on the tenant convention:
+  `spec_apis`, an API of a project, known by the file name that its contracts have; `spec_api_looks` and
+  `spec_api_look_repositories`, the newest look for its callers in the code and what each repository answered (at most 500
+  calls and 400 files with names of fields, as JSON without source); `spec_api_logs` and `spec_api_log_callers`, imported
+  summaries of logs with the days they cover and the callers of each route (at most 5,000 pairs an import, 60 imports an API);
+  `spec_api_callers`, callers that people add; and `spec_api_change_plans`, the plan for what a contract breaks. The first six go
+  with the last contract that has the name (`specs.purge`), a plan with its contract. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

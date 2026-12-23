@@ -114,6 +114,17 @@ describe('the registry', () => {
       'specs.impact.get': 'specs.impact',
       'specs.impact.look': 'specs.impact',
       'specs.impact.mark': 'specs.impact',
+      // IMP-4: who calls an API, and the plan of a change that breaks somebody
+      'specs.apiCallers.get': 'specs.api_callers',
+      'specs.apiCallers.look': 'specs.api_callers',
+      'specs.apiCallers.importLog': 'specs.api_callers',
+      'specs.apiCallers.deleteLog': 'specs.api_callers',
+      'specs.apiCallers.add': 'specs.api_callers',
+      'specs.apiCallers.change': 'specs.api_callers',
+      'specs.apiCallers.remove': 'specs.api_callers',
+      'specs.apiCallers.setPlan': 'specs.api_callers',
+      'specs.apiCallers.deletePlan': 'specs.api_callers',
+      'specs.impact.apis': 'specs.api_callers',
       // IMP-2: the tests that hold how its rules behave today; the handler asks specs.hold_behavior too
       'specs.impact.hold': 'specs.impact',
       // IMP-6: open specs that change the same

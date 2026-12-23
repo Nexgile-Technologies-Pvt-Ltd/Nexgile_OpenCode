@@ -1,14 +1,18 @@
 /**
- * The breaking changes of an API contract (DSI-1), against a base the person chooses: its last approved version, its
- * file in the repository, a frozen release that holds it, or one of its versions. The server compares the text as it is stored; when the contract
+ * The breaking changes of an API contract (DSI-1), against a base the person chooses: what clients have now (IMP-4: the
+ * newest release that holds the API, or else its last approved version), its last approved version, its file in the
+ * repository, a frozen release that holds it, or one of its versions. The server compares the text as it is stored; when the contract
  * changed after that, the view says so and compares again when asked. A change says which routes it is in, where in
- * them, and what a client that was written against the base would meet; its line opens in the source text.
+ * them, and what a client that was written against the base would meet; its line opens in the source text. IMP-4 adds whom
+ * each change touches, and the plan for them.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ContractChangeJson, ContractComparisonResult, DocumentVersionSummary, SpecContract } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ChangeCallers } from '../api-callers/ChangeCallers'
+import { ChangePlan } from '../api-callers/ChangePlan'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useVersionTimes, useVersionTitle } from '../versions/parts'
 import { changePlace, changeText, COMPARISON_STATE_KEYS, contractProblem, type ContractRequestProblem } from './model'
@@ -20,23 +24,29 @@ export interface ContractChangesProps {
   client: SpecsClient
   orgId: string
   contract: SpecContract
+  /** Who calls the API is known here (IMP-4). */
+  callersOn: boolean
+  /** The person may write the plan for the changes. */
+  mayPlan: boolean
+  /** The view of the callers. */
+  callersHref: string
   /** Shows a line of the source text. */
   onShowLine(line: number): void
   /** Opens the dialog that chooses the repository's file; null for a person who may not. */
   onChooseFile: (() => void) | null
 }
 
-/** The base a contract opens with: its approved version, else its repository file, else none yet. */
-export function firstBase(contract: Pick<SpecContract, 'approved' | 'repository'>): string {
-  return contract.approved ? 'approved' : contract.repository ? 'repository' : ''
+/** The base a contract opens with: what clients have, or while that is off its approved version, else its repository file, else none yet. */
+export function firstBase(contract: Pick<SpecContract, 'approved' | 'repository'>, callersOn: boolean): string {
+  return callersOn ? 'last' : contract.approved ? 'approved' : contract.repository ? 'repository' : ''
 }
 
-export function ContractChanges({ client, orgId, contract, onShowLine, onChooseFile }: ContractChangesProps) {
+export function ContractChanges({ client, orgId, contract, callersOn, mayPlan, callersHref, onShowLine, onChooseFile }: ContractChangesProps) {
   const { t } = useTranslation()
   const id = useId()
   const titleOf = useVersionTitle()
   const { dateTime } = useVersionTimes()
-  const [base, setBase] = useState(() => firstBase(contract))
+  const [base, setBase] = useState(() => firstBase(contract, callersOn))
   const [versions, setVersions] = useState<DocumentVersionSummary[]>([])
   const [state, setState] = useState<{ status: 'none' } | { status: 'loading' } | { status: 'ready'; result: ContractComparisonResult } | { status: 'error'; problem: ContractRequestProblem }>({ status: base ? 'loading' : 'none' })
   const round = useRef(0)
@@ -53,9 +63,9 @@ export function ContractChanges({ client, orgId, contract, onShowLine, onChooseF
   }, [client, contract.id, orgId])
 
   const compare = useCallback(
-    async (with_: string) => {
+    async (with_: string, isQuiet = false) => {
       const mine = ++round.current
-      setState({ status: 'loading' })
+      if (!isQuiet) setState({ status: 'loading' })
       try {
         const result = await client.call('specs.contracts.compare', { params: { orgId, documentId: contract.id }, query: { base: with_ } })
         if (mine === round.current) setState({ status: 'ready', result })
@@ -95,6 +105,7 @@ export function ContractChanges({ client, orgId, contract, onShowLine, onChooseF
             data-contract-base=""
           >
             {base === '' && <option value="">{t('specs.contracts.compare.choose')}</option>}
+            {callersOn && <option value="last">{t('specs.apiCallers.base')}</option>}
             <option value="approved">{contract.approved ? t('specs.contracts.compare.approvedAt', { date: dateTime(contract.approved.at) }) : t('specs.contracts.compare.approved')}</option>
             <option value="repository">{contract.repository ? t('specs.contracts.compare.repositoryFile', { path: contract.repository.path }) : t('specs.contracts.compare.repository')}</option>
             {contract.releases.length > 0 && (
@@ -121,16 +132,22 @@ export function ContractChanges({ client, orgId, contract, onShowLine, onChooseF
       {result && result.revision < contract.revision && (
         <Notice tone="info">{t('specs.contracts.compare.changedSince')}</Notice>
       )}
-      {result && <Comparison result={result} onShowLine={onShowLine} />}
+      {result?.plan && result.state === 'compared' && (
+        <ChangePlan client={client} orgId={orgId} documentId={contract.id} answer={result.plan} callers={result.callers} changeIds={result.changes.filter((c) => c.breaking).map((c) => c.id)} mayEdit={mayPlan} onChanged={() => void compare(base, true)} />
+      )}
+      {result && callersOn && !result.callers?.lookedAt && result.breaking > 0 && (
+        <p className="text-label-sm" data-contract-callers-unknown={result.callers ? 'code' : 'all'}>{t(result.callers ? 'specs.apiCallers.spec.codeNotLooked' : 'specs.apiCallers.spec.notLooked')} <ShellLink href={callersHref} className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.apiCallers.spec.look')}</ShellLink></p>
+      )}
+      {result && <Comparison result={result} base={base} onShowLine={onShowLine} />}
     </section>
   )
 }
 
 /** The outcome (separate so the tests and the approval dialog render it without a request). */
-export function Comparison({ result, onShowLine }: { result: ContractComparisonResult; onShowLine?: (line: number) => void }) {
+export function Comparison({ result, base, onShowLine }: { result: ContractComparisonResult; base?: string; onShowLine?: (line: number) => void }) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
-  if (result.state !== 'compared') return <Notice tone="info"><span data-contract-comparison={result.state}>{t(COMPARISON_STATE_KEYS[result.state])}</span></Notice>
+  if (result.state !== 'compared') return <Notice tone="info"><span data-contract-comparison={result.state}>{t(base === 'last' && result.state === 'never_approved' ? 'specs.apiCallers.noLast' : COMPARISON_STATE_KEYS[result.state])}</span></Notice>
   const breaking = result.changes.filter((c) => c.breaking)
   const notes = result.changes.filter((c) => !c.breaking)
   const added = result.routes.added
@@ -147,7 +164,7 @@ export function Comparison({ result, onShowLine }: { result: ContractComparisonR
         {!result.base?.repository && !result.base?.release && result.base?.at && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.versionOf', { date: dateTime(result.base.at) })}</p>}
         {!result.complete && <p className="text-label-sm">{t('specs.contracts.compare.incomplete')}</p>}
       </div>
-      {breaking.length > 0 && <ChangeList title={t('specs.contracts.compare.breakingTitle')} group="breaking" changes={breaking} onShowLine={onShowLine} />}
+      {breaking.length > 0 && <ChangeList title={t('specs.contracts.compare.breakingTitle')} group="breaking" changes={breaking} callers={result.callers} onShowLine={onShowLine} />}
       {notes.length > 0 && <ChangeList title={t('specs.contracts.compare.notesTitle')} group="notes" changes={notes} onShowLine={onShowLine} />}
       {added.length > 0 && (
         <section className="flex flex-col gap-2" data-contract-change-group="added">
@@ -164,9 +181,10 @@ export function Comparison({ result, onShowLine }: { result: ContractComparisonR
   )
 }
 
-function ChangeList({ title, group, changes, onShowLine }: { title: string; group: string; changes: readonly ContractChangeJson[]; onShowLine?: (line: number) => void }) {
+function ChangeList({ title, group, changes, callers = null, onShowLine }: { title: string; group: string; changes: readonly ContractChangeJson[]; callers?: ContractComparisonResult['callers']; onShowLine?: (line: number) => void }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState(CHANGES_SHOWN)
+  const touched = new Map(callers?.changes.map((c) => [c.changeId, c]))
   return (
     <section className="flex flex-col gap-2" data-contract-change-group={group}>
       <h3 className="text-label-sm font-semibold">{title}</h3>
@@ -179,6 +197,7 @@ function ChangeList({ title, group, changes, onShowLine }: { title: string; grou
                 {t('specs.contracts.read.showLine', { line: change.afterLine })}
               </button>
             )}
+            {touched.has(change.id) && <ChangeCallers touched={touched.get(change.id)!} isCodeKnown={callers?.lookedAt != null} />}
             {change.afterLine === null && change.beforeLine !== null && <p className="text-label-sm text-foreground/70">{t('specs.contracts.compare.lineBefore', { line: change.beforeLine })}</p>}
           </li>
         ))}

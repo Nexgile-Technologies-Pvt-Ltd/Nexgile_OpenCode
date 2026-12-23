@@ -19,6 +19,7 @@
 import type { Db } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { registerSpecsActivityJobs } from './activity.ts'
+import { forgetApis } from './api-callers/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
 import { forgetRequests, signedContract, signedProject, signedSpec } from './signatures/keep.ts'
@@ -82,6 +83,8 @@ export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number }
           const documents = ids.documents.length
             ? await tx.named('specs.purge.documents')`delete from spec_documents d where d.org_id = ${orgId} and d.id = any(${uuidArray(ids.documents)}::uuid[]) and (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and not ${signedContract(tx)} returning d.id`
             : []
+          // IMP-4: who calls an API, once no contract describes it any more
+          if (specs.length + documents.length > 0) await forgetApis(tx)
           return { projects: projects.length, specs: specs.length, documents: documents.length, kept }
         },
         { name: 'specs.purge' },
