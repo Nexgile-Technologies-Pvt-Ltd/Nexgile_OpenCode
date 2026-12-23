@@ -1315,6 +1315,10 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.knowledge.personalData.') &&
             // DRD-8: the pictures of a file, with their own (src/knowledge/__tests__/knowledge-pictures.integration.ts)
             !id.startsWith('specs.knowledge.pictures.') &&
+            // DRD-5.3: the text read on scanned pages, with its own (src/knowledge/__tests__/recognise-job.integration.ts)
+            !id.startsWith('specs.knowledge.pages.') &&
+            // REG-2: the near-copies of files, with their own (src/knowledge/copies/__tests__/copies.integration.ts)
+            !id.includes('.copies.') &&
             // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)
             !id.startsWith('specs.knowledgeConnections.') &&
             // JSY-1.1: Jira projects are chosen by the organisation's Owners and Admins, with its own (src/trackers/__tests__/trackers.integration.ts)

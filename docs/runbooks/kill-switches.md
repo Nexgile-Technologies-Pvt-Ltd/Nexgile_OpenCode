@@ -805,6 +805,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   press **Try again** on the files that failed meanwhile. Runbook:
   [specs-knowledge.md](specs-knowledge.md#very-long-files).
 
+### specs.knowledge_copies
+
+- **When**: near-copies of knowledge files (REG-2) misbehave: files are listed together that have nothing in common, an agent
+  misses a file that should count, or the comparison takes the database's time.
+- **What people see**: the line about similar files and the words "Replaced by …" are gone, and every file is searched and
+  quoted like every other, also those that a person said another one replaces. The groups answer 403 `feature_disabled`, and no file is
+  compared. **Keeps working**: the files, their search, and everything else of Knowledge. What people decided stays stored.
+- **Command and back on**: `kill specs.knowledge_copies`, then `set specs.knowledge_copies --enabled true`; the decisions hold again
+  at once, and files that came meanwhile are compared. Runbook:
+  [specs-knowledge.md](specs-knowledge.md#copies-that-say-nearly-the-same).
+
 ### specs.agent_job_sources
 
 - **When**: the sources people pick for Draft and Refine (GRN-6.1, "Use these sources") misbehave: a job reads a

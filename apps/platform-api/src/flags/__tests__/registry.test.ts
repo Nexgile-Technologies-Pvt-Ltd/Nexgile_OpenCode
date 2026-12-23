@@ -61,6 +61,10 @@ describe('the registry', () => {
       'specs.knowledge.project.createNote': 'specs.knowledge',
       'specs.knowledge.retry': 'specs.knowledge',
       'specs.knowledge.unlock': 'specs.knowledge_passwords',
+      'specs.knowledge.org.copies.list': 'specs.knowledge_copies',
+      'specs.knowledge.project.copies.list': 'specs.knowledge_copies',
+      'specs.knowledge.copies.compare': 'specs.knowledge_copies',
+      'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.links.workItem.create': 'specs.knowledge',
       'specs.knowledge.links.document.create': 'specs.knowledge',
       // KB-1.3: the inline preview's bytes (the download link is not behind it)

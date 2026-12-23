@@ -191,6 +191,9 @@
   "knowledge_files": {
     "optional": true
   },
+  "knowledge_fingerprints": {
+    "optional": true
+  },
   "knowledge_folders": {
     "optional": true
   },
@@ -205,6 +208,9 @@
     "counts": false
   },
   "knowledge_picture_descriptions": {
+    "optional": true
+  },
+  "knowledge_similar_files": {
     "optional": true
   },
   "knowledge_source_folders": {

@@ -16,6 +16,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import { isKnowledgeImageType } from '../limits.ts'
+import { forgetCopies } from '../copies/compare-job.ts'
 import { forgetPages } from '../page-store.ts'
 import { enqueueIngest } from '../queue.ts'
 import { HIDEABLE_TYPES } from './file.ts'
@@ -84,6 +85,7 @@ export async function setPersonalData(tx: OrgTx, at: { fileId: string; version: 
  */
 export async function refuseVersion(tx: OrgTx, objects: Pick<ObjectsService, 'delete'>, at: { fileId: string; version: number }, found: readonly PersonalDataFinding[]): Promise<string | null> {
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
+  await forgetCopies(tx, at.fileId)
   await forgetPages(tx, at)
   await tx.named('knowledge.personal_data.refused')`
     update knowledge_files set status = 'refused', refused_reason = ${`${PERSONAL_DATA_RULE}:0`}, failed_reason = null, updated_at = now()

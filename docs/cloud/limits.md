@@ -370,6 +370,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.imports.discard` (DELETE /api/v1/orgs/:orgId/spec-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.imports.get` (GET /api/v1/orgs/:orgId/spec-imports/:importId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.knowledge.completeUpload` (POST /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/complete) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.copies.compare` (GET /api/v1/orgs/:orgId/knowledge/:fileId/copies/:otherId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.copies.decide` (POST /api/v1/orgs/:orgId/knowledge/:fileId/copies) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.delete` (DELETE /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.document` (POST /api/v1/orgs/:orgId/knowledge/:fileId/document) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.download` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/download) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -382,6 +384,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.links.workItem.create` (POST /api/v1/orgs/:orgId/work-items/:key/knowledge-links) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.links.workItem.list` (GET /api/v1/orgs/:orgId/work-items/:key/knowledge-links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.note` (GET /api/v1/orgs/:orgId/documents/:documentId/knowledge-note) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.org.copies.list` (GET /api/v1/orgs/:orgId/knowledge-copies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.createNote` (POST /api/v1/orgs/:orgId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.folders.create` (POST /api/v1/orgs/:orgId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.org.folders.list` (GET /api/v1/orgs/:orgId/knowledge-folders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -403,6 +406,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.pictures.list` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pictures) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `specs.knowledge.pictures.view` (GET /api/v1/orgs/:orgId/knowledge/:fileId/pictures/:key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-8 |
 | `specs.knowledge.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/preview) | person | 300 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.project.copies.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-copies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.createNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/notes) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.folders.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.folders.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-folders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -1199,6 +1203,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Time that files from before take to get their vectors | platform-api instance | 50 % (`KNOWLEDGE_EMBED_FILL_PERCENT`) | — | the rest of the time is left free; a new file does not wait | SAG-02 |
 | Passwords entered for a locked file | file | 5 | 10 min | 429 `rate_limited` (`details.reason`: `password_tries`) | DRD-13 |
 | Password of a locked file | request | 255 characters | — | 400 `validation_failed` | DRD-13 |
+| Groups of similar knowledge files on a page | request | 100 | — | the page says how many there are; the others follow once these are decided | REG-2 |
+| Similar knowledge files a decision names, and a group shows | request | 50 | — | 400 `validation_failed`; a longer group says how much of it is shown | REG-2 |
+| Text compared of each of two similar files | request | 200,000 characters | — | the text after them is not compared, and the page says so | REG-2 |
 | Files attached to a saved email that become knowledge files | email | 50 | — | the others stay in the email, whose note `attachments_left_out` counts them | DRD-11 |
 | Emails attached to an email, one inside the other | email | 3 | — | what is attached to the last one stays in it, counted in its note | DRD-11 |
 | Pictures of a knowledge file that people and the agent can describe | file | 200 | — | the pictures after them are counted in the file's note, without a mark in its text | DRD-8 |

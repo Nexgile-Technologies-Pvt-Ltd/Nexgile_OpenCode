@@ -40,6 +40,7 @@ import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
+import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
@@ -227,6 +228,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   // DSI-6: every way in asks this one switch whether to look for personal data
   usePersonalDataSwitch((orgId) => flags.isEnabled('specs.personal_data', { orgId }))
+  useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
   const authorizer =
     overrides.authorizer ??
     dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }), ssoEnforcementOff: config.sso.enforcementOff })

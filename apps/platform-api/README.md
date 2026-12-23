@@ -3360,6 +3360,13 @@ anyone else gets 404, signed out 401.
   until then. A PDF and a `.docx` file may have `KNOWLEDGE_LARGE_FILE_MAX_BYTES` (the object class's `limitOf`), and one file
   above 50 MiB is read at a time per instance. The jobs that read a stored file again (`reconvert.ts`, `pictures/apply.ts`,
   `personal-data/jobs.ts`) read a long one at once, for at most 4 minutes (`readAgain`). Kill switch: `specs.knowledge_long_files`.
+- **Near-copies** (`copies/`, REG-2, migrations `0209_knowledge_copies.sql` and `0210_knowledge_copies_indexes.sql`). The job
+  `knowledge.compare` makes a fingerprint of each ready text (`fingerprint.ts`: MinHash over groups of five words, 128 numbers, so
+  that the share of equal numbers is how far two texts agree), finds the others through a GIN index over 64 pairs of them, and keeps the
+  pairs of 40 % and more. `groups.ts` makes the groups: from 60 %, or from 40 % with alike names (`names.ts`).
+  `KnowledgeRetriever.search` puts the files that a person said others replace last (people), and `searchCounting` leaves them out and counts
+  them (agents: `search_knowledge` and the passages of a prompt). A mark holds only while the file it names can be found. The comparison of
+  two files is the one of document versions (`specs/versions/compare.ts`). Kill switch: `specs.knowledge_copies`.
 - **Scanned pages** (`recognise/`, DRD-5, [ADR 0022](../../docs/adr/0022-text-recognition.md)): `KnowledgeExtractor.recognise`
   answers the text and the confidence (0 to 100) of the pages it is asked for, one by one, in a child process of its own
   (`recognise/worker.ts`) or from the extract service (`POST /v1/recognise`, one JSON object a line). PDFium draws a page

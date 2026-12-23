@@ -894,6 +894,13 @@ The base tables:
   its lists of changes are read with, and which go with the source or its connection. `knowledge_sources.top_folder` and
   `filters` say which part of it a person chose, `knowledge_sync_runs.to_place` that everything is listed and waits for its
   folder, and `knowledge_versions.source_modified_by` who changed the original. Expand only.
+- `0209_knowledge_copies.sql` and `0210_knowledge_copies_indexes.sql` (REG-2,
+  [../specs/knowledge.md](../specs/knowledge.md#copies-that-say-nearly-the-same)) add two tables on the tenant convention.
+  `knowledge_fingerprints`: 128 numbers of the text of a file and 64 made of them, with a GIN index by which near-copies are found.
+  `knowledge_similar_files`: two files whose texts agree, how far, and whether a person said that both count.
+  `knowledge_files.superseded_by` names the file that counts instead, and `compared_version` says which files the job
+  `knowledge.compare` still has to look at. The functions of the search get a parameter that keeps the replaced files out or puts them last;
+  the ones from before stay and answer as they did. Rows go with their files. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

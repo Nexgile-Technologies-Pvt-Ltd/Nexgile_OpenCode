@@ -270,6 +270,8 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - **Where the original is.** For a file a source keeps, `search_knowledge` and `read_knowledge_file` answer the source's
   name, the original's address and whether it is still there (`sourceName`, `sourceUrl`, `sourceState`), and the
   passages in a chat's or a draft's prompt say it inside their data tag.
+- **Copies.** Of files that say nearly the same, agents get the one that counts, once a person has said which one that is
+  ([below](#copies-that-say-nearly-the-same)).
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.
@@ -676,6 +678,33 @@ are looked at, by words and by meaning.
 | --- | --- | --- |
 | Passages about something else, marked **Found by its meaning** | The files may have no answer, and these are the nearest. | Put the words that must be there in quotes. |
 | Nothing is marked, and a question finds only its own words | The file was added a moment ago or is a long one, the service was busy for a moment, or the search by meaning is off on this server. | Ask again in a minute. |
+
+## Copies that say nearly the same
+
+The same guideline is often there three times: from 2024, from 2025, and as "final". The service compares each file with the
+others a moment after it was read, by its text, on our own servers. Files that say nearly the same are listed together, so that
+a person can say which one counts.
+
+- Above the list of files stands **2 groups of files whose texts say nearly the same**. Press **Show similar files** to see each
+  group with the names, dates and sizes, and how far a text agrees with the first one of its group ("72% the same as …").
+- **Compare** shows where two of the texts differ, in the same view as the versions of a document.
+- **This one counts** (people who may change files) puts the others behind it. Nothing is deleted: they stay in the list with
+  **Replaced by …**. The search shows them after everything else, with the same words. **AI agents get the passages of the one
+  that counts only**, are told how many copies were left out, and can ask for them when somebody wants an earlier version.
+- **They all count** when they look alike but are about different things: the group goes away, and these files are not
+  listed together again. **Both count** does the same for one file beside the one that was chosen.
+- **Undo** gives back what stood there before the last choice. **Let it count again** on a file's row does that for one file.
+- When a new file is like the one that counts, its row asks: **This looks like a newer copy of … Does it replace it?**
+
+Which files come together: those whose texts agree to about 60 in 100 or more, or to 40 in 100 when their names are alike too
+(without the year, "final", "copy" or a version number). Two policies made from one template stay apart when most of their words
+differ. Empty files, scans without text, images and texts of a few lines are never compared.
+
+- On a project's page the files of the project are compared with each other and with the organisation's own files. A project's file
+  can only replace files of the same project, because other projects could not find it. Copies in two different projects are not
+  compared.
+- You see only files you may read. When a group holds others, nothing says that they exist.
+- When the file that counts is deleted or refused, the files it replaced count again.
 
 ## Refused and failed files
 

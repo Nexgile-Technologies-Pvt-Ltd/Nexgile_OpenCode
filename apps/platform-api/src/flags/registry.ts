@@ -511,6 +511,17 @@ export const FLAGS = [
     enforcedIn: 'knowledge/long-files.ts (each conversion, and through the object class knowledge each upload and each file of a sync), per organisation',
   },
   {
+    key: 'specs.knowledge_copies',
+    description:
+      'Near-copies of knowledge files (REG-2): while off, no file is compared with the others, the groups of similar files answer 403 feature_disabled, and a file that a person said another one replaces is searched and shown like every other, for people and agents. What people decided stays, and holds again once it is on.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.org.copies.list', 'specs.knowledge.project.copies.list', 'specs.knowledge.copies.compare', 'specs.knowledge.copies.decide'] },
+    enforcedIn: 'the route gate, and knowledge/copies/switch.ts (copiesOn: the job knowledge.compare, the search and the lists of files ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",
