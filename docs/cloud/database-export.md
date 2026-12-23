@@ -179,6 +179,57 @@ What a system refuses in a file name becomes `_`, with a short sign of the whole
 (`Odd _Näme~f828cc68.sql`), so two names never share a file. The reader is
 [`packages/shared/src/db-export/`](../../packages/shared/src/db-export/).
 
+## Import it
+
+**Settings → Repositories → Database definitions** of a project, for its Admins and Owners. Choose the script's file, or that
+one file in a `.zip` or `.gz` archive: up to 128 MB as sent, and up to 128 MB of text once unpacked. The platform reads it in
+the background and says what became of it. A project holds up to 10 databases.
+
+An import is a **repository of the project** with the name `database/<name>`, and everything that works with a repository's
+code works with it: the code index and search, the code graph, links from a document
+(`#[[file:database/shop//sales/triggers/no_weekend.sql]]`), a rule's [evidence](../specs/rule-evidence.md), and the code
+coverage. So an agent that looks for a rule finds the one that stands only in a trigger and names its file and lines. A link
+to such a file opens it in the web app, at the version and the lines it names.
+
+- **Read only.** A runner gets the files as a Git repository and cannot push to it: a push is refused with the reason. An
+  import cannot be exported to, watched for pull requests, chosen for an automation or disconnected; it is deleted.
+- **What was not taken** says why: no file of the script, its end is missing, a damaged line, an archive with more than the
+  one file, too much text. The version before stays as it is.
+- **Hidden values.** What looks like a password, a key or a token is replaced before anything is stored, in every file, and
+  the version lists the places. The uploaded file itself is deleted once it was read. Text that a rule does not recognise as
+  a secret stays: look for such values yourself.
+- **Not readable** lists the routines whose text the database keeps encrypted, and what the login had no right to.
+- **A newer export** of the same database, with **Import a newer export**, is a new version. The page lists what is new, what
+  changed and what is gone, and shows the changed lines of a file. Links are checked against the new version as
+  after a push, and [evidence follows its lines](../specs/rule-evidence.md#after-a-push). A file of another kind of database is
+  refused.
+- **Delete** removes the files, all versions, the uploads, the comparison and, on the runners, the copy and its index. Links and
+  evidence that name it stay in the documents and are marked as missing.
+
+`.gitattributes`, `README.md` and `manifest.json` of an import are the import's own. They keep every schema in the index and
+the coverage, also one whose name reads like a folder of copied libraries (`dist`, `vendor`), and are not counted themselves.
+
+### What differs from the repository
+
+The project's **Design** page lists, for each imported database, the procedures, functions, packages and triggers that
+
+- **differ** from the SQL file of the project's other repositories that creates them, with both places,
+- are **only in the database**, and
+- **cannot be compared**, because the database keeps their text encrypted.
+
+Spaces, line ends, comments before the head and upper or lower case outside of quotes are no difference; a comment inside the
+body is one, and so is every letter inside quotes. A routine is known by its kind, its schema (or none, where the file does
+not write it) and its name, and by its arguments where a database allows several of one name.
+
+It is compared after each version, a minute after a push to one of those repositories, after one was connected or
+disconnected, and with **Compare again**. The list says which commit of which repository was read. At most 2,000 SQL files of
+2 MB each are read of a repository; when there are more, or some could not be read, the list says that too, because a routine
+in them would look as if it were only in the database.
+
+Everyone who reads the project sees all of this; Admins and Owners import and delete. While the kill switch
+[`specs.code_imports`](../runbooks/kill-switches.md#specscode_imports) is off, nothing new is imported or compared and no runner
+fetches an import. The limits are in [limits.md](limits.md).
+
 ## How it is tested
 
 `bun run test:db-export` starts each database in a container, makes a made-up shop in it

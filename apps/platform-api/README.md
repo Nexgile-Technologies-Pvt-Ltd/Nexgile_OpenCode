@@ -2747,6 +2747,33 @@ file name or text). Log lines: `specs.contracts.stopped`, `specs.contracts.unava
 Tests: `contracts.integration.ts`, `contracts-approval.integration.ts`, `contracts-agent.integration.ts` and
 `contracts-repo.integration.ts` (PostgreSQL), and the engine's own in `packages/spec-model/src/contracts/__tests__/`.
 
+## Imported databases
+
+`src/specs/code-imports/` keeps the definitions of a database, uploaded as the one file that a script of `scripts/db-export`
+wrote, as a read-only repository of a project (DBR-1.2, [docs/cloud/database-export.md](../../docs/cloud/database-export.md#import-it)),
+behind the kill switch `specs.code_imports`. Migration `0215_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
+row of `repositories` with the provider `import`, so the index, the coverage, links and evidence are those of any repository.
+
+- `service.ts` starts an upload (PLT-17's storage, object class `code-imports`), and its job reads it once storage checked it;
+  `object-class.ts` ties the two. `thread.ts` and `worker.ts` run `reading.ts` on a thread of its own, 5 minutes at most:
+  unpack with limits, read the export (`@nexgile/shared/db-export`), hide secrets, and make the Git objects of one commit.
+- `git-objects.ts` writes blobs, trees, commits and packs without a Git program. `store.ts` keeps each object once, compressed
+  (`code_import_objects`), so a later version adds what changed.
+- `host.ts` answers what `repo-sync/hosts.ts` asks of a Git host (the head, a tree, a blob) from those rows. `git-http.ts` is
+  what a runner's `git clone` and `git fetch` ask, with a token of `token.ts` that names one workspace; a push is refused with
+  a sentence.
+- `comparison.ts` compares the routines with the SQL files of the project's other repositories (`compare-worker.ts`), after a
+  version, a push, a connected or disconnected repository, or when a person asks; asks within a minute are one job.
+  `code_import_files` keeps names, lines and signs of a file's routines, never its text.
+- `address.ts` is the address of an import and of its files in the web app, for links in answers and evidence.
+
+Audit and activity: `specs.code_import.version_added` and `.deleted` (ids and counts; never a name of the database, an object or
+a file). Log lines: `specs.code_import.ready`, `specs.code_import.failed`.
+
+Tests: `code-imports.integration.ts` (PostgreSQL and a real Git: import, a second version, evidence for a rule that is only in a
+trigger, the comparison, clone, fetch and a refused push, rights, the switch, delete), `reading.test.ts` (archive attacks,
+limits, masking, paths), and the web app's `specs-database-import.e2e.ts`.
+
 ## Repository sync
 
 `src/specs/repo-sync/` sends a project's specs to a connected repository as a pull request, downloads them in the

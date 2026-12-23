@@ -283,7 +283,8 @@ export async function hasLiveSpec(tx: OrgTx, projectId: string): Promise<boolean
 
 async function hasRepository(tx: OrgTx, projectId: string): Promise<boolean> {
   const rows = await tx.named('specs.home.any_repository')<{ one: number }>`
-    select 1 as one from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId} limit 1`
+    select 1 as one from spec_project_repositories c join repositories r on r.id = c.git_repository_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import' limit 1`
   return rows.length > 0
 }
 
@@ -414,7 +415,8 @@ export async function checklistFor(tx: OrgTx, projectId: string): Promise<Projec
         select 1 from knowledge_files
         where org_id = ${tx.orgId} and project_id = ${projectId}
           and (status in ('processing', 'ready') or (status = 'uploading' and current_version > 1))) as knowledge,
-      exists (select 1 from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId}) as repository,
+      exists (select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id
+              where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import') as repository,
       exists (select 1 from work_items where org_id = ${tx.orgId} and project_id = ${projectId}) as "workItems",
       (
         exists (

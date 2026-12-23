@@ -49,6 +49,12 @@ export const RunnerRepository = z.object({
   defaultBranch: z.string().min(1).max(255),
   mountPath: z.string().min(1).max(1024),
   /**
+   * DBR-1.2: a read-only copy of what the platform keeps itself (an imported database, provider `generic`). When it is no
+   * longer in the list the runner deletes its checkout and its index: whoever deleted the import wants it gone. Absent
+   * for every other repository, and from platforms before it.
+   */
+  readOnlyCopy: z.boolean().optional(),
+  /**
    * CIX-5: the folders of the repository that a project's setting counts as its code, or leaves out. Absent without any,
    * and from platforms before it.
    */

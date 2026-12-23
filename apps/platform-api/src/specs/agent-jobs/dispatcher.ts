@@ -199,7 +199,7 @@ export async function projectRunnerFacts(
   const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
   const repos = await tx.named('specs.agent_jobs.project_repositories')<{ id: string; fullName: string }>`
     select c.git_repository_id as id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by c.created_at, c.id limit ${AGENT_WORKSPACE_REPOSITORIES}`
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by (r.provider = 'import'), c.created_at, c.id limit ${AGENT_WORKSPACE_REPOSITORIES}`
   const workspaceId = project?.workspaceId ?? null
   const held = workspaceId
     ? await tx.named('specs.agent_jobs.workspace_repositories')<{ id: string }>`

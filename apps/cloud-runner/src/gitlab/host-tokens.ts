@@ -6,7 +6,8 @@
  * - Every entry is kept by host and sub-path: `baseUrl` `https://git.example.com/gitlab` serves only paths under
  *   `gitlab/` on `git.example.com`, compared case-sensitively (the server's own path), with `.`/`..` segments, `%`,
  *   backslashes and empty segments refused. GitLab's repositories (`group/sub/project`) are the path after the sub-path,
- *   compared case-insensitively as GitLab does; a generic server's are the whole path, compared exactly.
+ *   compared case-insensitively as GitLab does; a generic server's are the whole path, or the path after the sub-path of
+ *   its connection (DBR-1.2: the platform's imported databases, `/api/v1/git/database/shop`), compared exactly.
  * - Two connections on one host (two project tokens) are told apart by their repositories.
  * - Read again when the last answer is older than 15 minutes, when a token expires within 5 minutes, when the
  *   connected list names a repository no entry covers, or after `invalidate()` (a clone or push the host refused): a
@@ -208,10 +209,10 @@ export class GitHostTokens {
     let named: string | null = null
     for (const e of onHost) {
       if (e.protocol !== proto) continue
-      const name = this.nameUnder(e.provider, e.pathPrefix, segments)
-      if (name === null) continue
-      named ??= name
-      if (e.repositories.some(r => sameName(e.provider, r, name))) {
+      const names = this.namesUnder(e.provider, e.pathPrefix, segments)
+      const name = names.find(n => e.repositories.some(r => sameName(e.provider, r, n)))
+      named ??= name ?? names[0] ?? null
+      if (name !== undefined) {
         if (e.expiresAt !== null && e.expiresAt <= this.now()) return { kind: 'unavailable', message: `The access token of the Git connection to ${e.host} has expired: an owner or admin must replace it.`, repository: name }
         return { kind: 'ok', entry: e, repository: name }
       }
@@ -257,12 +258,15 @@ export class GitHostTokens {
     return this.problems.find(p => p.host === h && p.repositories.some(r => r.toLowerCase() === fullName.toLowerCase()))?.message ?? null
   }
 
-  private nameUnder(provider: 'gitlab' | 'generic', prefix: string, segments: string[]): string | null {
+  /** What the path may name on the entry's server: none when it is not under the entry's sub-path. */
+  private namesUnder(provider: 'gitlab' | 'generic', prefix: string, segments: string[]): string[] {
     const pre = prefix ? prefix.split('/') : []
-    if (segments.length <= pre.length) return null
-    for (let i = 0; i < pre.length; i++) if (segments[i] !== pre[i]) return null
-    // GitLab's project path is what follows the sub-path; a generic server's repository is named by its whole path
-    return provider === 'gitlab' ? segments.slice(pre.length).join('/') : segments.join('/')
+    if (segments.length <= pre.length) return []
+    for (let i = 0; i < pre.length; i++) if (segments[i] !== pre[i]) return []
+    // GitLab's project path is what follows the sub-path; a generic server's repository is named by its whole path, or
+    // by what follows the sub-path
+    const after = segments.slice(pre.length).join('/')
+    return provider === 'gitlab' ? [after] : pre.length > 0 ? [segments.join('/'), after] : [after]
   }
 
   private due(): boolean {

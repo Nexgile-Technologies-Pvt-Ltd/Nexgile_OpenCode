@@ -926,6 +926,15 @@ The base tables:
   features it found, the rules it compared and a person's answer. A run of the agent goes on with the features that have none,
   so nothing else keeps its place. The row goes with its item. `parity_events` may have the kind `undone`: its check is
   replaced by a wider one. Expand only.
+- `0215_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
+  keeps itself: the definitions of a database, uploaded as one file. `git_installations.provider` and
+  `repositories.provider` accept `import`, and an import is a row of `repositories` like every other, under one
+  `git_installations` row of its organisation. Five tables on the tenant convention: `code_imports` (a project's import),
+  `code_import_versions` (one for each upload: its state, what was in it, which files changed, the places where a secret was
+  hidden), `code_import_objects` (the Git objects, compressed as Git compresses them; a later version adds only what is
+  new), `code_import_comparisons` (what differs from the project's other repositories) and `code_import_files` (the
+  routines a file of such a repository defines: names, lines and signs, never a text). Everything goes with the import,
+  its project and its organisation; the people are set to null once they are deleted. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

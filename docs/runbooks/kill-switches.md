@@ -672,6 +672,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.contracts` (or `set specs.contracts --deny-org <slug>` for one organisation),
   then `set specs.contracts --enabled true`. Docs: [api-contracts.md](../specs/api-contracts.md).
 
+### specs.code_imports
+
+- **When**: importing database exports as code (DBR-1.2) harms the service: reading an upload takes the worker's memory or time,
+  an import holds what it should have hidden, or runners fetch what they should not.
+- **What people see**: **Import an export** and **Compare again** answer "This feature is turned off for now."; an export that
+  was waiting is shown as failed, and a workspace that starts gets no copy of the imports (it says so at the
+  repository). **Keeps working**: reading and deleting the imports that exist, their last comparison, and the copies
+  that running workspaces already have.
+- **Command and back on**: `kill specs.code_imports` (or `set specs.code_imports --deny-org <slug>` for one organisation),
+  then `set specs.code_imports --enabled true`. Docs: [database-export.md](../cloud/database-export.md).
+
 ### specs.document_files
 
 - **When**: Word files and PDFs (SGN-3) harm the service: making them takes the worker's memory or time, files come out broken or

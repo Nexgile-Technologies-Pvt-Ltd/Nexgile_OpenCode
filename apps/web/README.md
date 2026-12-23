@@ -412,6 +412,12 @@ address):
   `…/s/:slug/contract/:documentId`. The file is edited in the spec editor as source text; its checks and the reading view
   run in a worker (`contract-worker.ts`, `worker-client.ts`), which is loaded with the first contract that is opened.
   Tests: `contracts/__tests__/`, `e2e/specs/specs-api-contract.e2e.ts`.
+- **Imported databases** (DBR-1.2): `src/specs/database/`. `DatabaseImports.tsx` is the section on the **Repositories** tab of
+  the settings, `DatabasePanel` the lists on the Design page, and `DatabaseImportPage.tsx` a page of its own at
+  `/:KEY/database/:importId`: a version with what came in, was hidden and could not be read, a file
+  (`?file=<path>&commit=<commit>#L5-L9`), and what changed in it (`&before=<commit>`). The file is in the query, because the
+  web server answers a path that ends in `.sql` with a file of the build.
+  Tests: `database/__tests__/`, `e2e/specs/specs-database-import.e2e.ts`.
 - **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
   its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
   the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by

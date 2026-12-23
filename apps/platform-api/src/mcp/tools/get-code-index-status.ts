@@ -17,6 +17,7 @@
  * project the person cannot see, or another organisation's, is not found. Repository names come from the provider:
  * the text answer gives them as code spans, and the description tells the client to treat them as data. Nothing is logged beyond the call's own record.
  */
+import type { SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { codeIndexEnvOf } from '../../code-index/env.ts'
 import { freshIndexRows } from '../../code-index/status.ts'
@@ -31,14 +32,14 @@ type ToolState = 'not_indexed' | 'unknown' | 'idle' | 'indexing' | 'ready' | 'er
 interface Connected {
   repositoryId: string
   fullName: string
-  provider: 'github' | 'gitlab' | 'generic'
+  provider: SpecsRepositoryProvider
   removed: boolean
 }
 
 export interface CodeIndexStatusRepository {
   repositoryId: string
   fullName: string
-  provider: 'github' | 'gitlab' | 'generic'
+  provider: SpecsRepositoryProvider
   removed: boolean
   state: ToolState
   filesIndexed: number

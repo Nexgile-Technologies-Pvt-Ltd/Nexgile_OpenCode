@@ -64,6 +64,11 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.document.changed', objectType: 'document', data: { spec_id: SPEC } }))).toBe('Alice changed a document of Dark mode toggle')
   })
 
+  test('imported databases (DBR-1.2): neither the database nor a file is named', () => {
+    expect(say(entry({ verb: 'specs.code_import.version_added', objectType: 'code_import', data: { version: 2 } }))).toBe('Alice imported the definitions of a database')
+    expect(say(entry({ verb: 'specs.code_import.deleted', objectType: 'code_import' }))).toBe('Alice deleted the imported definitions of a database')
+  })
+
   test('urgent fixes (IMP-5), by a person and by the label of a pull request', () => {
     const fix = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.urgent_fix.${verb}`, objectType: 'urgent_fix', objectId: 'f', data: { project_id: 'p' }, ...over }))
     expect(['recorded', 'updated', 'draft_started', 'closed', 'reopened', 'settings_changed', 'exported'].map(v => fix(v))).toEqual([

@@ -256,6 +256,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   skillsLibrary: 'specs',
   // Specs product: TRC epic (the sources of a requirement, TRC-1).
   sources: 'specs',
+  // Specs product: DBR epic (imported databases, DBR-1.2).
+  database: 'specs',
   // Specs product: DSI epic (API contracts of a spec, DSI-1).
   contracts: 'specs',
   // Specs product: RPL epic (a spec that moves data and its rehearsals, RPL-2).

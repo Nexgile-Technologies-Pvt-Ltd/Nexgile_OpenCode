@@ -32,12 +32,12 @@ interface WorkspaceRow extends Omit<RunnableWorkspace, 'repositories'> {
   repositories: string[] | null
 }
 
-/** The repositories connected to the project (not removed), oldest connection first. */
+/** The repositories connected to the project (not removed), oldest connection first. No work runs in an imported database: nothing can be pushed to it. */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ProjectRepository[]> {
   return tx.named('handoff.options.repositories')<ProjectRepository>`
     select r.id, r.full_name as "fullName", r.default_branch as "defaultBranch"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and r.provider <> 'import'
     order by c.created_at, c.id limit 100`
 }
 

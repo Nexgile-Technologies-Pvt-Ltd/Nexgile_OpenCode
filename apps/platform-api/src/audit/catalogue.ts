@@ -2139,6 +2139,19 @@ export const AUDIT_ACTIONS = {
     description: "A spec's approval policy changed (which fields; the roles, how many people are named and the count required); `withdrawn` open approvals it no longer counts; `steps`: how many steps it has, when it has any.",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', fields: ['required'], approverRoles: ['owner', 'admin'], approvers: 1, required: 2, withdrawn: 0 },
   },
+  // DBR-1.2: exports of a database kept as code. Never the text of a routine, nor a value that was hidden.
+  'specs.code_import.version_added': {
+    targetType: 'spec_code_import',
+    details: z.strictObject({ project_id: Uuid, version: z.number().int().min(1), database: z.string().max(200), objects: Count, unreadable: Count, masked: Count, bytes: Bytes }),
+    description: "The export of a database was imported into a project as code: which version of the import it is, the database's name, how many objects it has, how many of them cannot be read, how many values were hidden, and the size of the upload.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', version: 2, database: 'shop', objects: 1_240, unreadable: 3, masked: 2, bytes: 4_812_331 },
+  },
+  'specs.code_import.deleted': {
+    targetType: 'spec_code_import',
+    details: z.strictObject({ project_id: Uuid, versions: Count }),
+    description: 'An imported database was deleted from a project, with its files, its repository and every version.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
+  },
   // SGN-3: Word files and PDFs of documents. Never a title, a text or a file's name.
   'specs.document_file.made': {
     targetType: null,

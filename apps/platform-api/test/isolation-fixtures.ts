@@ -57,6 +57,8 @@ import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
+import { importExport } from './helpers/code-imports.ts'
+import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
@@ -642,6 +644,22 @@ function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId
     },
   }
 }
+
+/** DBR-1.2: an imported database of A's project, with names only A knows. */
+function codeImportFixture(make: (i: { importId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const secret = `ledger_of_a_${crypto.randomUUID().slice(0, 8)}`
+      const text = exportText('postgresql', [{ kind: 'procedure', schema: 'sales', name: secret, text: `create procedure sales.${secret}() language sql as $$ select 1 $$;` }], { name: secret })
+      const { importId, versionId } = await importExport(ctx.world.deps, { orgId: ctx.orgA.id, projectId: p.projectId, userId: ctx.members.A.owner.userId, text })
+      const input = make({ importId, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, importId, versionId, secret], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+const AN_EXPORT = { fileName: 'by-b.txt', contentType: 'text/plain', sizeBytes: 10, sha256: 'a'.repeat(64) }
 
 /** SGN-5: a request from one project of A to another, with words only A knows; `side` is the project in the path. */
 function projectRequestFixture(side: 'asked' | 'received', body?: (toProjectId: string) => unknown, query?: Record<string, string>, own = true): IsolationFixture {
@@ -3251,6 +3269,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     params: { orgId: A(ctx), documentId: p.documentIds[0] as string },
     body: { items: [{ key: '0'.repeat(32), kind: 'comment', author: 'B', at: null, text: 'B was here', words: '', answers: [], paragraph: null, anchor: null, threadId: null, as: 'comment' }] },
   })),
+  'specs.codeImports.list': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId } })),
+  'specs.codeImports.create': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: AN_EXPORT })),
+  'specs.codeImports.get': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.delete': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.addVersion': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, body: AN_EXPORT })),
+  'specs.codeImports.version': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId, number: '1' } })),
+  'specs.codeImports.file': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, query: { path: 'README.md' } })),
+  'specs.codeImports.comparison': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.compare': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.git.refs': { exempt: "a runner's import token names its workspace and organisation; another workspace's import is 404 (code-imports.integration.ts)" },
+  'specs.codeImports.git.fetch': { exempt: "a runner's import token names its workspace and organisation; another workspace's import is 404 (code-imports.integration.ts)" },
   'specs.wordTemplate.get': wordTemplateFixture(),
   'specs.wordTemplate.put': wordTemplateFixture({ query: { name: 'by-b.dotx' } }),
   'specs.wordTemplate.delete': wordTemplateFixture(),

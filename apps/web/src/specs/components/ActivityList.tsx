@@ -53,6 +53,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.proposals_answered': 'specs.project.activity.parityProposalsAnswered',
   'specs.parity.undone': 'specs.project.activity.parityUndone',
   'specs.parity.exported': 'specs.project.activity.parityExported',
+  // DBR-1.2: a database's definitions as code (the entry names no database)
+  'specs.code_import.version_added': 'specs.project.activity.databaseImported',
+  'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
   // SCP-9: a repository a person makes on the host from one of the organisation's templates
   'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
   'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',

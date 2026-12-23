@@ -21,6 +21,9 @@ export type GitInstallError = (typeof GIT_INSTALL_ERRORS)[number]
 
 export const GIT_PROVIDERS = ['github', 'gitlab', 'generic'] as const
 export type GitProvider = (typeof GIT_PROVIDERS)[number]
+/** What a repository connected to a spec project can come from: a Git host, or an imported database export (DBR-1.2), which nobody pushes to. */
+export const SPECS_REPOSITORY_PROVIDERS = [...GIT_PROVIDERS, 'import'] as const
+export type SpecsRepositoryProvider = (typeof SPECS_REPOSITORY_PROVIDERS)[number]
 
 /**
  * Whether an installation's credentials work (PLT-06): `invalid` (the host refused the token), `expired`, or

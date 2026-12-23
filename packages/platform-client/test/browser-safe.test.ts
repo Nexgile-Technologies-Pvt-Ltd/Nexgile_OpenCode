@@ -540,6 +540,12 @@
  * key, and the state and reason an item of a proposal may start with), which the tab Jira tickets reads, add 2,664
  * bytes minified and 682 gzip (590,198 and 137,313 on Linux before them, with SGN-2.1; 592,862 and 137,995 with them).
  * The budget of 590 KB minified and 138 KB gzip holds.
+ *
+ * DBR-1.2 (2026-12-23): imported databases (the eleven `specs.codeImports` routes with their answers and bodies, what Git
+ * asks a runner's copy with, `CODE_IMPORT_LIMITS`, the reasons an upload is not taken, the comparison, the audit actions
+ * and the kill switch's key), which a project's settings, its Design page and the import's page read, add 7,155 bytes
+ * minified and 1,761 gzip (592,862 and 137,995 on Linux before them, with JSY-1.2; 600,017 and 139,756 with them). The
+ * budget of 590 KB minified and 138 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -588,8 +594,8 @@ export function importProblems(root: string): ImportProblem[] {
     const specifiers: string[] = []
     for (const re of [
       /\b(?:import|export)\b[^'";]*?\bfrom\s*['"]([^'"]+)['"]/g,
-      // A side-effect import; not the end of a string such as SPC-01's action 'repo.import'.
-      /(?<![.\w$])import\s*['"]([^'"]+)['"]/g,
+      // A side-effect import; not the end of a string such as SPC-01's action 'repo.import', nor the string 'import'.
+      /(?<![.\w$'"])import\s*['"]([^'"]+)['"]/g,
       /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
       /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
     ]) {

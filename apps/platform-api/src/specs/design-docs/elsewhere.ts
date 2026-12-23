@@ -86,7 +86,7 @@ export async function missingHere(tx: OrgTx, projectId: string, reads: { github:
   const [row] = await tx.named('specs.design_docs.elsewhere.count')<{ repositories: number; links: number; documents: number }>`
     select (select count(*) from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
             where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null
-              and ((r.provider = 'github' and ${reads.github}) or (r.provider = 'gitlab' and ${reads.gitlab})))::int as repositories,
+              and ((r.provider = 'github' and ${reads.github}) or (r.provider = 'gitlab' and ${reads.gitlab}) or r.provider = 'import'))::int as repositories,
            count(*)::int as links, count(distinct l.document_id)::int as documents
     from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'code' and l.status = 'missing' and l.link_repository is null and l.target_path is not null

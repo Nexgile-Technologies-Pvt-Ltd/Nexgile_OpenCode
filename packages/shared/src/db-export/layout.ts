@@ -10,6 +10,7 @@
  * that a system refuses in a file name become `_`, with a short sign of the whole name behind them, so that two names
  * never share a file, also where the file system does not tell `Orders` from `ORDERS`.
  */
+import { ALWAYS_SKIPPED_DIRS } from '../codebase-index/file-rules.ts'
 import type { DbExport, DbObject } from './read.ts'
 
 export interface DbExportFile {
@@ -32,11 +33,11 @@ function sign(name: string): string {
 /** Names that Windows keeps for its devices, with any ending. */
 const DEVICE_RE = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i
 
-/** One part of a path. Never `.`, `..`, empty, hidden, or a name that Git or Windows refuses. */
+/** One part of a path. Never `.`, `..`, empty, hidden, or a name that Git or Windows refuses, or of a folder that the index of a repository never enters. */
 function pathPart(name: string): string {
   let safe = name.normalize('NFC').replace(/[^\p{L}\p{N}\p{M}_$#@(),. +=-]/gu, '_').replace(/^[. -]+|[. ]+$/g, '_')
   if (safe.length > MAX_PART) safe = safe.slice(0, MAX_PART).replace(/[\ud800-\udbff]$|[. ]+$/, '_')
-  if (DEVICE_RE.test(safe) || safe.toLowerCase() === NO_SCHEMA) safe = `_${safe}`
+  if (DEVICE_RE.test(safe) || safe.toLowerCase() === NO_SCHEMA || ALWAYS_SKIPPED_DIRS.has(safe)) safe = `_${safe}`
   return safe === name ? safe : `${safe}~${sign(name)}`
 }
 

@@ -12,6 +12,7 @@ import { PROJECT_DOC_NAME_PATTERN, type CreateProjectDocBody, type DesignCategor
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -88,7 +89,7 @@ export function NewDesignDocDialog({ orgId, projectId, client, onClose, onCreate
     client.call('specs.repositories.list', { params: { orgId, projectId }, query: {} }).then(
       page => {
         if (!open.current) return
-        const live = page.items.filter(r => !r.removed)
+        const live = hostedRepositories(page.items).filter(r => !r.removed)
         setRepositories(live)
         setValues(v => (v.repositoryId || !live[0] ? v : { ...v, repositoryId: live[0].id }))
       },

@@ -37,6 +37,7 @@ import { registerTestsResolvers } from '../../src/testing/authz.ts'
 import { registerReleasesResolvers } from '../../src/specs/releases/authz.ts'
 import { registerAutomationResolvers } from '../../src/automations/authz.ts'
 import { registerCloudRunResolver } from '../../src/handoff/handlers.ts'
+import { registerCodeImportResolver } from '../../src/specs/code-imports/store.ts'
 import { guestVisits } from '../../src/specs/guests/visits.ts'
 import { registerSpecAttachmentHooks } from '../../src/modules/storage/classes.ts'
 import { registerAttachmentResolver, specAttachmentHooks } from '../../src/specs/attachments.ts'
@@ -152,6 +153,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   // SPC-13: the spec_export resolver
   registerExportResolver(workspaces.grants)
   registerImportResolver(workspaces.grants)
+  // DBR-1.2: the spec_code_import resolver
+  registerCodeImportResolver(workspaces.grants)
   // HND-02: the work_item_run resolver
   registerCloudRunResolver(workspaces.grants)
   // SPC-17: the spec_attachment resolver, and the storage class's rules for its objects (decided through this registry)

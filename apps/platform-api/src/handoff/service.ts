@@ -284,7 +284,7 @@ export async function runRepository(tx: OrgTx, input: { workspaceId: string; rep
     select g.id, g.full_name as "fullName", g.default_branch as "defaultBranch"
     from workspace_repositories wr
       join repositories g on g.id = wr.repository_id and g.org_id = wr.org_id
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${input.workspaceId} and wr.repository_id = ${input.repositoryId} and g.removed_at is null
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${input.workspaceId} and wr.repository_id = ${input.repositoryId} and g.removed_at is null and g.provider <> 'import'
       and exists (select 1 from spec_project_repositories c where c.org_id = g.org_id and c.project_id = ${input.projectId} and c.git_repository_id = g.id)`
   return rows[0] ?? null
 }

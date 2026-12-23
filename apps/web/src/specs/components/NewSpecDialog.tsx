@@ -10,6 +10,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecProjectRepository } from '@nexgile/platform-client'
+import { hostedRepositories } from '../database/model'
 import { FeaturePicker, type PickableFeature } from '../features/FeatureDialogs'
 import { SpecFlowPicker } from '@/components/specs/SpecFlowPicker'
 import { SpecTypeToggle } from '@/components/specs/SpecTypeToggle'
@@ -158,7 +159,7 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
   useEffect(() => {
     open.current = true
     client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      page => { if (open.current) setRepositories(page.items) },
+      page => { if (open.current) setRepositories(hostedRepositories(page.items)) },
       () => { if (open.current) setRepositories([]) },
     )
     // DOC-1: the project's features, for the Features choice (none, or a failed read: the choice is not shown)

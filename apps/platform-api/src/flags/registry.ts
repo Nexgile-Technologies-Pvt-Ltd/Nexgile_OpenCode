@@ -874,6 +874,17 @@ export const FLAGS = [
     enforcedIn: 'specs/doc-files/files.ts (makeFile: the job)',
   },
   {
+    key: 'specs.code_imports',
+    description:
+      "Database exports imported as code (DBR-1.2): while off, no export is imported (403 feature_disabled), one that waits fails, nothing is compared with the project's repositories, and no runner fetches an import. The imports that exist can still be read and deleted.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.codeImports.create', 'specs.codeImports.addVersion', 'specs.codeImports.compare'] },
+    enforcedIn: 'specs/code-imports/service.ts (readVersion: the job), comparison.ts (compareImport), routes.ts (what a runner’s Git asks)',
+  },
+  {
     key: 'specs.contracts',
     description:
       "API contracts of a spec (DSI-1): while off, no OpenAPI or AsyncAPI file is added to a spec, renamed or replaced (feature_disabled), and the agent neither drafts nor takes one over. Contracts that exist can still be read and edited as text, compared, checked, exported, imported, approved with the Design phase and deleted.",
