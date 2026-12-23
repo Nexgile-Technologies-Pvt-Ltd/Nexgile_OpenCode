@@ -110,6 +110,14 @@ async function orgRoleOf(tx: OrgTx, caller: Caller): Promise<OrgRole | null> {
   return rows[0]?.role ?? null
 }
 
+/** SRC-13: the member whose confirmed address this is: who sends an email or a thread is known by it. */
+export async function memberByAddress(tx: OrgTx, address: string): Promise<{ userId: string; role: OrgRole } | null> {
+  const [member] = await tx.named('knowledge.authz.by_address')<{ userId: string; role: OrgRole }>`
+    select u.id as "userId", m.role from users u join memberships m on m.user_id = u.id and m.org_id = ${tx.orgId}
+    where u.primary_email = ${address.trim().toLowerCase()} and u.email_verified and u.deleted_at is null and u.disabled_at is null and u.suspended_at is null`
+  return member ?? null
+}
+
 /** The scope of a project's files for `caller`, or null when the project is not a live one of the organisation. */
 async function projectScope(tx: OrgTx, caller: Caller, projectId: string): Promise<KnowledgeScope | null> {
   const project = await findLiveProject(tx, projectId)

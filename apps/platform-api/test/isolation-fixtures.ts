@@ -3419,6 +3419,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     // the passcode is in the message, so one without a body is no message (400)
     signedOut: { request: { params: { hookId: '00000000-0000-7000-8000-000000000000' }, body: {} }, status: 401, code: 'unauthenticated' },
   },
+  'webhooks.slack': {
+    exempt: "Slack's messages: signed with the secret of the connection to the workspace they name and take no organisation id; an unknown workspace, a wrong signature and none all answer 401, and a person reaches only projects of an organisation where their address is a member (threads/__tests__/knowledge-threads.integration.ts)",
+  },
   'webhooks.mail': {
     exempt: "Emails to the addresses of projects: our mail service hands them in with a secret of the deployment and names no organisation; without the secret it answers 401, and who sent an email decides whether it is taken (knowledge/mail/__tests__/knowledge-mail.integration.ts)",
   },

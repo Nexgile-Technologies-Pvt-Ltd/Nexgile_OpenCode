@@ -21,7 +21,7 @@
  *   Google Drive tells what the account may do in each drive: our sign-in can only read, but the key could be used for more.
  *   Azure DevOps is asked to look at a work item that it is told not to save.
  *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first. Notion is asked
- *   for a page in a page that does not exist, and for a change of that one.
+ *   for a page in a page that does not exist, and for a change of that one. Slack names the token's rights with each answer.
  * - **Who may open files** (SRC-6.3): each place is asked for its permissions once, and what is missing for them is named apart
  *   (`missingReaderRights`, `readers` of a place). The connection works without them, so none of it is a problem or too much.
  *   Of Google Drive, whether the account is told who is in a group is tried with the first groups of its drives. Where no drive has
@@ -32,7 +32,7 @@ import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { projectNamed, projectsOf } from '../../trackers/azure/client.ts'
 import { AZURE_WRITER_SCOPE, azureWriter } from '../../trackers/azure/writer.ts'
 import { DRIVE_FIELDS, driveOf, membersAddress, permissionsAddress } from './google-drives.ts'
-import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
+import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, SLACK_WORKSPACE_ADDRESS, type StoredPlace } from './kinds.ts'
 import { answerOf, notionPost, sharedPlaces } from './notion-pages.ts'
 import { isGoogleApiOff, type ConnectionSession, type SessionRequest } from './session.ts'
 
@@ -460,11 +460,38 @@ async function checkFigma(session: ConnectionSession): Promise<Found> {
   return { places: [], missingRights: missing.flat(), excessRights: excess.flat(), makesWebhooks: await inScope(session, '/v2/webhooks', asJson({})) }
 }
 
+// ── Slack ────────────────────────────────────────────────────────────────────
+
+const SLACK_RIGHTS: readonly string[] = [...KNOWLEDGE_CONNECTION_RIGHTS.slack, ...KNOWLEDGE_READER_RIGHTS.slack]
+
+/**
+ * People choose the threads in Slack, so only the token is looked at: that it is an app's, of which workspace it is, and its rights,
+ * which Slack names in a header of each answer (https://docs.slack.dev/authentication/installing-with-oauth). Every other right is
+ * more than is needed, reading people's private messages above all.
+ */
+async function checkSlack(session: ConnectionSession): Promise<Found> {
+  const res = await session.request('/auth.test', { method: 'POST' })
+  const me = res.status === 200 ? objectOf(res) : null
+  const workspace = me?.ok === true ? text(me.team_id, 50) : null
+  if (!me || !workspace) throw new ConnectionProblem('unreachable', 'Slack did not say which workspace the token is for.')
+  if (!text(me.bot_id, 50)) throw new ConnectionProblem('personal_token', "This is a person's token. Give the bot token of the app, which starts with xoxb-.")
+  const { config } = session
+  if (config.workspaceId && config.workspaceId !== workspace) throw new ConnectionProblem('other_workspace', 'This token is of another workspace. Make a new connection for it.')
+  config.workspaceId = workspace
+  const address = text(me.url, 300)?.replace(/\/+$/, '').toLowerCase()
+  if (address && SLACK_WORKSPACE_ADDRESS.test(address)) config.address = address
+  const header = res.headers.get('x-oauth-scopes')
+  const has = header === null ? null : new Set(header.split(',').map((s) => s.trim()).filter((s) => /^[\w.:-]{1,60}$/.test(s)).slice(0, 100))
+  const missing = (rights: readonly string[]) => (has ? rights.filter((r) => !has.has(r)) : [])
+  return { places: [], missingRights: missing(KNOWLEDGE_CONNECTION_RIGHTS.slack), excessRights: has ? [...has].filter((r) => !SLACK_RIGHTS.includes(r)) : [], missingReaderRights: missing(KNOWLEDGE_READER_RIGHTS.slack) }
+}
+
 function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'sharepoint') return checkSharePoint(session)
   if (session.kind === 'google_drive') return checkGoogleDrive(session)
   if (session.kind === 'notion') return checkNotion(session)
   if (session.kind === 'figma') return checkFigma(session)
+  if (session.kind === 'slack') return checkSlack(session)
   if (session.kind === 'azure_devops') return checkAzureDevOps(session)
   return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
 }
