@@ -531,6 +531,9 @@ describe('by hand', () => {
     expect(code(await by(script, 'POST', projectSources(), { name: name.toUpperCase() }))).toEqual([409, 'name_taken', undefined])
     expect(code(await by(script, 'PATCH', source(id), { name: other }))).toEqual([409, 'name_taken', undefined])
     expect((await by(script, 'PATCH', source(id), { name: `${name} 2` })).body.source.name).toBe(`${name} 2`)
+    // by name, in the database's order (which passes over a hyphen, unlike JavaScript's)
+    const ours = async () => KnowledgeSourceList.parse((await by(script, 'GET', projectSources())).body).sources.map((s) => s.name).filter((n) => [name, `${name} 2`, other].includes(n))
+    expect(await ours()).toEqual([other, `${name} 2`])
     // the same name elsewhere is another source
     const admin = await mint(P.admin, ['knowledge:write'])
     await mkSource(name, admin.token, orgSources())
@@ -541,9 +544,7 @@ describe('by hand', () => {
     expect([after.source, after.name, after.currentVersion]).toEqual([null, `${tag}.md`, 1])
     expect((await w.call(P.editor, 'PATCH', file(f.id), { name: `${tag}-mine.md` })).status).toBe(200)
     expect((await by(script, 'DELETE', source(id))).status).toBe(404)
-    const list = KnowledgeSourceList.parse((await by(script, 'GET', projectSources())).body).sources
-    expect(list.map((s) => s.id)).not.toContain(id)
-    expect(list.map((s) => s.name.toLowerCase())).toEqual(list.map((s) => s.name.toLowerCase()).sort())
+    expect(await ours()).toEqual([other])
   })
 
   test('a source a connection keeps is not changed by a script', async () => {
