@@ -819,6 +819,11 @@
  * RPL-8 (2026-12-23): the schemas and routes for products that become one (schemas/specs-product-merges.ts: a merge with
  * its sides and sums, its rows with the choices, and the target's tree) and the flag `specs.product_merge` add 8,613
  * minified, 2,078 gzip bytes: 812,579 minified, 189,925 gzip. The budget is 795 KiB minified, 186 KiB gzip (from 786 and 184).
+ *
+ * SRC-12 (2026-12-23): Notion as a kind of connection, a page and a database among the places that can be chosen and
+ * searched for, and which document systems tell nobody who may read, add 283 bytes minified and 49 gzip (812,579 and
+ * 189,925 on Linux before them, with RPL-8; 812,862 and 189,974 with them), within the 795 KB minified and 186 KB
+ * gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

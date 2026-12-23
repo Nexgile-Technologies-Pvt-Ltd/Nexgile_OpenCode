@@ -2,7 +2,7 @@
  * SRC-6 (#908): who can read the files that a connection copies, in words, and what an Admin chooses about it: the same
  * people as at the source, people they name, or everyone where the files go.
  */
-import { KNOWLEDGE_READERS_MAX_PEOPLE, type KnowledgeFileReaders, type KnowledgeReadersBody, type KnowledgeReadersRule, type KnowledgeReaderStand, type KnowledgeSource } from '@nexgile/platform-client'
+import { KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READERS_MAX_PEOPLE, type KnowledgeConnectionKind, type KnowledgeFileReaders, type KnowledgeReadersBody, type KnowledgeReadersRule, type KnowledgeReaderStand, type KnowledgeSource } from '@nexgile/platform-client'
 import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { sourceProblem } from './sources-model'
@@ -17,9 +17,18 @@ export interface ReadersDraft {
 
 export const NEW_READERS: ReadersDraft = { rule: 'source', people: [], sure: false }
 
-const SYSTEMS: Readonly<Record<string, string>> = { confluence_cloud: 'Confluence', confluence_datacenter: 'Confluence', sharepoint: 'SharePoint', google_drive: 'Google Drive' }
+const SYSTEMS: Readonly<Record<string, string>> = { confluence_cloud: 'Confluence', confluence_datacenter: 'Confluence', sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion' }
 /** What people call the place a source reads; null for a kind this page does not know. */
 export const systemOf = (kind: string): string | null => (Object.hasOwn(SYSTEMS, kind) ? SYSTEMS[kind]! : null)
+
+/** Whether the source tells who may open a file there; of one that does not, an Admin has to say it. */
+export const tellsReaders = (kind: string): boolean => !KNOWLEDGE_KINDS_WITHOUT_READERS.includes(kind as KnowledgeConnectionKind)
+
+/**
+ * The answer that is shown first where "the same people as at the source" is none of the answers: the narrower one of the
+ * others. `alone`: a personal space, which has nobody to choose.
+ */
+export const withoutSourceRule = (draft: ReadersDraft, alone: boolean): ReadersDraft => (draft.rule === 'source' ? { ...draft, rule: alone ? 'everyone' : 'people' } : draft)
 
 /** What is missing before the answer can be sent; null when nothing is. */
 export function readersFault(draft: ReadersDraft): { at: 'people' | 'sure'; key: string } | null {
@@ -83,6 +92,7 @@ export function readersProblem(error: unknown): SpecsProblem {
   }
   const reason = codeOf(error) === 'conflict' ? detailString(error, 'reason') : null
   if (reason === 'source_removed') return { key: 'specs.knowledge.readers.errors.beingRemoved' }
+  if (reason === 'readers_not_told') return { key: 'specs.knowledge.readers.errors.notTold' }
   if (reason === 'source_disconnected') return { key: 'specs.knowledge.readers.errors.disconnected' }
   return sourceProblem(error)
 }

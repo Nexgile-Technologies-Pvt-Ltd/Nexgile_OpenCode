@@ -155,7 +155,7 @@ export const fieldsQuery = ({ shown }: ListColumns): string => `$expand=fields($
 // ── the text ─────────────────────────────────────────────────────────────────
 
 /** A value on one line of a table. */
-function cellOf(text: string): string {
+export function cellOf(text: string): string {
   const line = text
     .toWellFormed()
     .split(/[\r\n\u2028\u2029\v\f]+/)
