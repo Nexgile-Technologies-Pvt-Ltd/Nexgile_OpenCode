@@ -75,6 +75,8 @@ import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
+import { codeReadKey, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
+import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
@@ -152,6 +154,9 @@ export interface AskAgentViewProps {
   /** AGT-7: the Model picker's list and what it shows; absent while choosing a model is off. */
   models?: ModelOffer | null
   onChooseModel?(choice: AgentChatModelChoice | null): void
+  /** RPO-5.1: which of the project's repositories the agent reads, as the line above the question box says. */
+  code?: CodeRepositoriesState
+  onRetryCode?(): void
   /** AGT-9: the kill switch's answer: on, a question may be queued or steered while an answer streams. */
   queueOn?: boolean
   /** AGT-9: Remove on a message that waits for the answer, or one that could not start. */
@@ -833,9 +838,10 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(note)}
         </p>
       )}
+      <AnswerCode message={message} locale={props.locale} />
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-not-read={message.repositoriesNotRead.map(r => r.fullName).join(',')}>
-          {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: message.repositoriesNotRead.map(r => r.fullName).join(', ') })}
+          {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: namesInSentence(message.repositoriesNotRead.map(r => r.fullName), t, props.locale) })}
           {message.repositoriesNotRead.some(r => r.reason === 'not_linked') && (
             <>
               {' '}
@@ -1131,6 +1137,9 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       <p className="sr-only" aria-live="polite" data-chat-queue-live="">
         {queueWords(state.messages, t)}
       </p>
+      <p className="sr-only" aria-live="polite" data-chat-code-live="">
+        {openingLiveWords(state.messages, t)}
+      </p>
       {streaming && (
         <div className="flex items-center gap-2" data-chat-streaming="">
           <span className="text-label-sm text-foreground/70">{t('specs.agent.chat.answering')}</span>
@@ -1140,6 +1149,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         </div>
       )}
       {props.changes}
+      {!props.setup && props.code && <CodeRepositoriesLine state={props.code} locale={props.locale} onRetry={props.onRetryCode} />}
       {!props.setup && props.chip}
       {!props.setup && (
         <form
@@ -1543,6 +1553,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     if (modelRefused) loadModels?.({ force: true })
   }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
+  // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
+  const code = useCodeRepositories(readiness ?? null, codeReadKey(state.messages))
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(
@@ -1667,6 +1679,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         setup={setup}
         setupDone={setupDone}
         chip={chip}
+        code={code.state}
+        onRetryCode={() => void code.refresh?.()}
         changes={box}
         answerCard={answerCard}
         {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})}

@@ -96,11 +96,15 @@ import {
   TEST_RUN_LIMITS,
   THEME_CASE_LIMITS,
   GUEST_LIMITS,
+  AGENT_WORKSPACE_REPOSITORIES,
+  CODE_REPOSITORIES_OPENED_MAX,
+  PROJECT_REPOSITORIES_MAX,
   PROJECT_REQUEST_LIMITS,
   TRACKER_LIMITS,
   URGENT_FIX_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
+import { CODE_READING_LIMITS } from '../../packages/protocol/src/code-reading.ts'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { STOPPED_MAX } from '../../apps/platform-api/src/knowledge/long-files.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
@@ -116,7 +120,7 @@ import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PE
 import { MAX_SPEC_CHECK_FINDINGS } from '@nexgile/spec-model/checks'
 import { STANDARDS_LIMITS } from '@nexgile/spec-model/standards'
 import { TERM_LIMITS } from '@nexgile/spec-model/terms'
-import { AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
+import { AGENT_CHAT_PROMPT_REPOSITORIES, AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile/shared/threads/work-items'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
@@ -284,6 +288,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projects.settings', 'SPC-12'],
   ['specs.projects.updateSettings', 'SPC-12'],
   ['specs.repositories.rescan', 'SPC-12'],
+  ['specs.repositories.update', 'RPO-5'],
+  ['specs.codeRepositories.get', 'RPO-5'],
   ['specs.cloudRuns.*', 'HND-02'],
   ['specs.drift.*', 'SAG-06'],
   ['specs.knowledge.*', 'SAG-02'],
@@ -869,6 +875,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Demands', key: 'version of the source of a list', limit: num(DEMAND_LIMITS.perList), window: '—', over: `${reached('demands_per_list')}; a source with more places that look like one: 422 \`demands_refused\` before it is read`, owner: 'SCP-1' },
       { what: 'Knowledge files a list of demands is read from', key: 'version of its source', limit: num(DEMAND_LIMITS.filesPerList), window: '—', over: '400 `validation_failed`', owner: 'SCP-1' },
       { what: 'Demands accepted or declined at once; sections a person reads at once', key: 'request', limit: `${num(DEMAND_LIMITS.decide)}; ${num(DEMAND_LIMITS.readSections)}`, window: '—', over: '400 `validation_failed`; the answer says how many sections are left', owner: 'SCP-1' },
+      { what: 'Repositories of a project', key: 'project', limit: num(PROJECT_REPOSITORIES_MAX), window: '—', over: reached('repositories_per_project'), owner: 'RPO-5' },
+      { what: 'Repositories a project admin chose to keep open for the agent', key: 'project', limit: num(AGENT_WORKSPACE_REPOSITORIES), window: '—', over: '409 `conflict` (`details.reason`: `five_kept_open`)', owner: 'RPO-5' },
       { what: 'Repository templates', key: 'organisation', limit: num(REPOSITORY_TEMPLATE_LIMITS.perOrg), window: '—', over: reached('repository_templates_per_org'), owner: 'SCP-9' },
       { what: 'New repositories from a template that wait to be connected', key: 'project', limit: num(REPOSITORY_TEMPLATE_LIMITS.openPerProject), window: '—', over: reached('repository_creations_per_project'), owner: 'SCP-9' },
       { what: 'Terms of the organisation, used in every project', key: 'organisation', limit: num(SPEC_TERM_LIMITS.perList), window: '—', over: reached('terms_per_org'), owner: 'DSI-4' },
@@ -1594,6 +1602,14 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Web pages an Ask the agent answer reads', key: 'answer', limit: num(SPEC_AGENT_WEB_PAGES_PER_TURN), window: '—', over: 'read_web_page answers `limit_reached`', owner: 'AGT-8' },
     { what: 'Text of one web page the agent reads', key: 'page', limit: `${num(SPEC_AGENT_WEB_TEXT_MAX)} characters`, window: '—', over: 'the rest is cut (`truncated`)', owner: 'AGT-8' },
     { what: 'Opening one web page (the agent workspace\'s browser)', key: 'page', limit: `${num(SPEC_AGENT_WEB_OPEN_TIMEOUT_MS / 1000)} s`, window: '—', over: 'the page counts as not read (`failed`); a search says "I could not search the web just now"', owner: 'AGT-8' },
+    // RPO-5: the repositories an answer opens on demand (open_repository, the runner's codeReading channels)
+    { what: "Repositories a project's agent keeps open", key: 'project', limit: num(AGENT_WORKSPACE_REPOSITORIES), window: 'at once', over: 'the others are opened when a question needs them', owner: 'RPO-5' },
+    { what: 'Repositories an Ask the agent answer opens', key: 'answer', limit: num(CODE_REPOSITORIES_OPENED_MAX), window: '—', over: 'open_repository answers `limit_reached`; the agent names what it could not read', owner: 'RPO-5' },
+    { what: 'Repositories opened on demand and open now', key: 'chat; agent workspace', limit: `${num(CODE_READING_LIMITS.openPerSession)}; ${num(CODE_READING_LIMITS.openPerWorkspace)}`, window: 'at once', over: 'the one the chat used longest ago is closed; a full workspace: `cache_full`', owner: 'RPO-5' },
+    { what: 'Clones of repositories opened on demand', key: 'agent workspace', limit: num(CODE_READING_LIMITS.opening), window: 'at once', over: 'the next one waits', owner: 'RPO-5' },
+    { what: 'Disk of the repositories opened on demand', key: 'agent workspace', limit: `${num(CODE_READING_LIMITS.cacheShare * 100)}% of the volume, at most ${bytes(CODE_READING_LIMITS.cacheMaxBytes)} (the runner's \`NEXGILE_READING_CACHE_BYTES\`)`, window: '—', over: 'the clones nobody reads go, the one used longest ago first; when every one is read: `cache_full`; a larger repository: `too_large`', owner: 'RPO-5' },
+    { what: 'Free disk before a repository is opened on demand', key: 'agent workspace', limit: `at least ${bytes(CODE_READING_LIMITS.minFreeBytes)}`, window: '—', over: '`low_disk`: nothing is opened, and the answer says so', owner: 'RPO-5' },
+    { what: 'Repositories the question names to the agent, of each kind', key: 'answer', limit: num(AGENT_CHAT_PROMPT_REPOSITORIES), window: '—', over: 'the rest are counted; `get_code_index_status` names them', owner: 'RPO-5' },
     // SAG-08's agent checks
     { what: 'Work items one check against code reads', key: 'job', limit: '100', window: '—', over: '422 `too_many_items` (`details.max`, `details.count`)', owner: 'SAG-08' },
     { what: "An agent check's report (`result`)", key: 'job', limit: '256 KB', window: '—', over: "the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters", owner: 'SAG-08' },

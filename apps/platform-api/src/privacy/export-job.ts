@@ -314,7 +314,7 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
         select wr.workspace_id, wr.repository_id, wr.position, r.full_name, r.provider, r.html_url
         from workspace_repositories wr join repositories r on r.id = wr.repository_id
-        where wr.org_id = ${tx.orgId}
+        where wr.org_id = ${tx.orgId} and not wr.reading
         order by wr.workspace_id, wr.position`,
       access: await tx.named('privacy.export_workspace_access')<{ workspace_id: string; user_id: string; role: string; added_by: string | null; created_at: Date }>`
         select workspace_id, user_id, role, added_by, created_at from workspace_access where org_id = ${tx.orgId}

@@ -13,10 +13,12 @@
  * RUN-19: the workspace's GitLab and generic connections (`GitHostTokens`, fed by every `git-credentials` answer)
  * share the socket and the checkouts; `~/.gitconfig` names each of their hosts, and a GitLab checkout commits as its
  * connection's bot (`GET /user`, once per host and token). `gitLab` is the runner's GitLab API client.
+ *
+ * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list.
  */
 import { accessSync, constants, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository } from '@nexgile/platform-client/internal'
+import type { RunnerHeartbeatResponse, RunnerRegisterResponse, RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import type { RunnerConfig } from '../config.ts'
 import { registerReadinessCheck } from '../health.ts'
@@ -25,6 +27,7 @@ import type { PlatformApi } from '../platform-api.ts'
 import { bootstrapCloudWorkspace, type BootstrapResult } from './bootstrap-workspace.ts'
 import { Checkouts, runnerGitTransportArgs } from './checkouts.ts'
 import { pushCloudWorkspaceStatus, setCloudWorkspaceService } from './cloud-workspace.ts'
+import { ReadingRepositories, type ReadingIndex } from './reading.ts'
 import { startCredentialSocket, type CredentialSocket } from './credential-socket.ts'
 import { writeRunnerGitConfig } from './gitconfig.ts'
 import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
@@ -61,6 +64,10 @@ export interface GitHubAccessHandle {
   /** RUN-19: the runner's GitLab API client (tokens from `hostTokens`). */
   gitLab: GitLabClient
   checkouts: Checkouts
+  /** RPO-5.1: the project's repositories that are cloned when a chat or a job opens one. */
+  reading: ReadingRepositories
+  /** RPO-5.1: the code index they are kept in, once it runs. */
+  setReadingIndex(index: ReadingIndex): void
   socket: CredentialSocket
   /** RUN-05: repository trust, set once the engine is loaded. */
   setTrust(trust: TrustHooks | null): void
@@ -196,7 +203,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   let engineAttached = false
   const syncListeners: Array<() => void> = []
   const bootstrap = async (): Promise<BootstrapResult> => {
-    return bootstrapCloudWorkspace({ name: registration.workspace.name, configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot, repositories: checkouts.connected() })
+    return bootstrapCloudWorkspace({ name: registration.workspace.name, configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot, repositories: checkouts.connected('synced') })
   }
   const checkouts: Checkouts = new Checkouts({
     workspaceRoot: cfg.workspaceRoot,
@@ -213,8 +220,10 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     identityFor,
     egressRefusal: url => egressRefusal(url, env),
     onChange: status => pushCloudWorkspaceStatus(decorated(status)),
-    onConnected: names => broker.setConnected(names),
-    onConnectedHosts: repos => hostTokens.setConnected(repos),
+    onConnected: (names, ids) => broker.setConnected(names, ids),
+    onConnectedHosts: (repos, ids) => hostTokens.setConnected(repos, ids),
+    // Nobody works in an agent's checkouts: they follow the default branch
+    followDefault: registration.workspace.kind === 'specs_agent',
     afterSync: async () => {
       if (engineAttached) await bootstrap()
       await trust?.afterSync()
@@ -230,7 +239,26 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   checkouts.removePartials()
   checkouts.setRepositories(registration.workspace.repositories, registration.workspace.repositoriesVersion)
   registerReadinessCheck('repositories', () => checkouts.ready())
-  const refresh = () => broker.refreshRepositories()
+  let readingIndex: ReadingIndex | null = null
+  const reading: ReadingRepositories = new ReadingRepositories({
+    workspaceRoot: cfg.workspaceRoot,
+    stateFile: join(cfg.configDir, 'cloud-reading.json'),
+    checkouts,
+    index: () => readingIndex,
+    // The list alone, without waiting for the main repositories' fetches; a main one that is new is cloned behind it
+    refresh: async () => {
+      const info = await refresh()
+      checkouts.setRepositories(info.repositories, info.repositoriesVersion)
+      void checkouts.sync()
+    },
+    ...(cfg.readingCacheBytes !== null ? { limitBytes: cfg.readingCacheBytes } : {}),
+  })
+  const refresh = async (): Promise<WorkspaceInfo> => {
+    const info = await broker.refreshRepositories()
+    reading.setRepositories(info.readingRepositories ?? [], info.repositories)
+    return info
+  }
+  reading.setRepositories(registration.workspace.readingRepositories ?? [], registration.workspace.repositories)
   const firstSync = checkouts.sync()
   void firstSync
 
@@ -247,6 +275,10 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     hostTokens,
     gitLab,
     checkouts,
+    reading,
+    setReadingIndex(next) {
+      readingIndex = next
+    },
     socket,
     setTrust(next) {
       trust = next
@@ -264,7 +296,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       })
       // The picker lists the connected GitHub repositories and (RUN-19) GitLab projects; a GitLab one is cloned with Git
       next.setGitHubRepoLister(async () => {
-        const repos = checkouts.connected().filter(r => r.provider === 'github' || r.provider === 'gitlab').map(r => ({
+        const repos = checkouts.connected('synced').filter(r => r.provider === 'github' || r.provider === 'gitlab').map(r => ({
           repo: r.provider === 'gitlab'
             ? { kind: 'github' as const, provider: 'gitlab' as const, host: r.host, nameWithOwner: r.nameWithOwner, isPrivate: true }
             : { kind: 'github' as const, nameWithOwner: r.nameWithOwner, isPrivate: true },

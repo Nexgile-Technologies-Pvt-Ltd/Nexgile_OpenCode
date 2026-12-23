@@ -46,9 +46,12 @@
  * is off.
  * REG-1 added the read tool `list_open_points` (what is not settled in a project), for every client; it is not listed
  * while `specs.open_points` is off.
+ * RPO-5.1 added the turn's `open_repository` (the chat's client's alone, and only for a turn), not listed while
+ * `specs.open_repository` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { opensOnDemand } from '../../specs/agent-jobs/project-repositories.ts'
 import { automationHidesTool } from '../agent-turn.ts'
 import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
@@ -62,6 +65,7 @@ import { FEEDBACK_AGENT_OFF, feedbackAgentOn, isFeedbackWriteTool, mergeFeedback
 import { fileBugTool } from './file-bug.ts'
 import { getCodeCoverageTool } from './get-code-coverage.ts'
 import { getCodeIndexStatusTool } from './get-code-index-status.ts'
+import { OPEN_REPOSITORY_OFF, openRepositoryTool } from './open-repository.ts'
 import { getFeedbackItemTool } from './get-feedback-item.ts'
 import { getFeedbackThemeTool } from './get-feedback-theme.ts'
 import { getDocumentChangesTool } from './get-document-changes.ts'
@@ -158,6 +162,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getTestCaseTool,
   getCodeCoverageTool,
   getCodeIndexStatusTool,
+  openRepositoryTool,
   getPushChangesTool,
   listLinkedDocumentsTool,
   getDocumentChangesTool,
@@ -219,10 +224,14 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
   // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
   const webOff = (name: string) => (name === 'search_web' || name === 'read_web_page') && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_web_search', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
+  // RPO-5.1: opening a repository only for a turn (its answer is what the opening is for), and while its kill switch is on
+  const openWithoutTurn = (name: string) => name === 'open_repository' && !ctx.agentTurn
+  const openOff = (name: string) => name === 'open_repository' && ctx.agentTurn != null && !opensOnDemand((key, scope) => deps.app.flags.isEnabled(key, scope), ctx.agentTurn.orgId)
   const listedWhenOn = (name: string) =>
     (allowed === null || allowed.includes(name)) &&
     testTurnTool(name) &&
     !(isChatOnlyTool(name) && !ctx.agentTurn) &&
+    !openWithoutTurn(name) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
     !automationHidesTool(ctx.agentTurn ?? null, name)
   // KB-4: the items done in a range of dates only while its kill switch is on (for the turn's organisation when there is a turn)
@@ -243,7 +252,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const demandsOff = (name: string) => (name === 'read_demand_section' || name === 'propose_demands') && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // REG-1: the project's open points only while their kill switch is on
   const pointsOff = (name: string) => name === 'list_open_points' && !openPointsToolOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name) && !trackerItemsOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !qualityOff(name) && !templatesOff(name) && !demandsOff(name) && !pointsOff(name) && !trackerItemsOff(name) && !openOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -280,7 +289,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? OPEN_POINTS_OFF
                                 : trackerItemsOff(name)
                                 ? TRACKER_ITEMS_OFF
-                                : null
+                                : openOff(name)
+                                  ? OPEN_REPOSITORY_OFF
+                                  : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn
   const readsOnly = async (name: string) =>

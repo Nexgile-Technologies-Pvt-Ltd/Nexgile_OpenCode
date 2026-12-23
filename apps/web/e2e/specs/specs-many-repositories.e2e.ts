@@ -1,0 +1,218 @@
+/**
+ * RPO-5.1: a project with twelve repositories, on the local stack with runner containers (the project's agent workspace
+ * is a cloud workspace: `NEXGILE_DEV_RUNNERS=provider`; the tests skip without them). The repositories are the fake
+ * GitHub's own copies on two accounts, six on each; the ninth of the project holds a refund rule that is nowhere else.
+ *
+ * - Before asking, the chat says what the agent reads: five kept open, seven opened when needed; the list names each.
+ * - Asked about the ninth, a scripted model opens it with `open_repository`, reads the file with its own file tools and
+ *   cites the line that it found there. The answer's link leads to that repository, file and line at the Git host, and
+ *   under the answer stands which repository was opened for it and how many were not. The line then says "open now".
+ * - A repository that the Git host refuses: the agent is told why, and the answer and the list name it as not read.
+ * - **Settings → Repositories** says how the agent reads each one. The owner keeps the ninth open, which takes
+ *   the place of the fifth, and lets the first be opened when needed; the chat's list follows.
+ * - With the kill switch `specs.open_repository` off the seven are named as not read, on both pages.
+ * - axe (WCAG 2.2 AA) on both pages; nothing scrolls sideways at 320 px.
+ */
+import type { Page } from '@playwright/test'
+import type { AgentChatMessage } from '@nexgile/platform-client'
+import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { setFlag } from '../support/admin.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import type { ScriptedModel } from '../support/fixtures.ts'
+import { runnerContainers } from '../support/runners.ts'
+import { lastToolCallName } from '../support/scripted.ts'
+import { en } from '../support/session-checks.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const EDITOR = 'editor@many.test'
+const VIEWER = 'viewer@many.test'
+/** A connection key the scripted model accepts; nothing secret about it. */
+const TEST_MODEL_KEY = 'e2e-fake-model-key'
+
+/** Six fixtures, copied to each of the two accounts. */
+const COPIES = ['hello-world', 'specs-demo', 'billing-demo', 'shop-demo', 'dotnet-demo', 'jsp-demo']
+const RULE_FILE = 'src/refunds/approval.ts'
+const RULE = ['/** Refunds above this many euros wait for a second person. */', 'export const REFUND_NEEDS_APPROVAL_ABOVE = 275', '', 'export const needsApproval = (euros: number) => euros > REFUND_NEEDS_APPROVAL_ABOVE', ''].join('\n')
+
+const NINTH_QUESTION = 'Above which amount does a refund need a second person?'
+const REFUSED_QUESTION = 'What does the twelfth repository hold?'
+
+const chat = (page: Page) => page.locator('[data-agent-chat]')
+const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
+const codeLine = (page: Page) => chat(page).locator('[data-chat-code-line]')
+const stateOf = (page: Page, fullName: string) => chat(page).locator(`[data-chat-code-repository="${fullName}"]`)
+const reads = (page: Page, fullName: string) => page.getByRole('row').filter({ hasText: fullName }).locator('[data-agent-reads]')
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+
+async function ask(page: Page, text: string): Promise<void> {
+  await chat(page).locator('[data-chat-question]').fill(text)
+  await chat(page).locator('[data-chat-send]').click()
+}
+
+async function lastAnswer(team: SpecsTeam, projectId: string): Promise<AgentChatMessage> {
+  const client = clientOf(team, team.people[EDITOR]!)
+  const [mine] = (await client.call('specs.agentChats.list', { params: { orgId: team.orgId, projectId }, query: {} })).items
+  return (await client.call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: mine!.id } })).messages.at(-1) as AgentChatMessage
+}
+
+/** The organisation's shared AI connection to the model, for every workspace and the default one. */
+async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'baseUrl' | 'model'>): Promise<void> {
+  const client = clientOf(team)
+  await client.call('ai.connections.create', {
+    params: { orgId: team.orgId },
+    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
+  })
+  const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
+  await client.call('ai.policy.put', {
+    params: { orgId: team.orgId },
+    body: {
+      expectedVersion: policy.version,
+      allowedModels: policy.allowedModels,
+      allowedMcpServers: policy.allowedMcpServers,
+      defaultPermissionMode: policy.defaultPermissionMode,
+      allowWorkspaceConnections: policy.allowWorkspaceConnections,
+      defaultConnectionSlug: 'scripted',
+    },
+  })
+}
+
+test.describe('A project with twelve repositories, with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  test('the chat says what the agent reads, opens the ninth for a question, links its line, and names one it could not open; an admin chooses the five', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+    // a cold agent workspace starts its runner container and clones five repositories first
+    test.setTimeout(600_000)
+    const names: string[] = []
+    let project = { id: '', key: 'MANY' }
+    let opened = 0
+    const model = await scriptedModel((body) => {
+      const question = lastUserText(body)
+      const wanted = question.includes(NINTH_QUESTION) ? names[8]! : question.includes(REFUSED_QUESTION) ? names[11]! : null
+      if (wanted === null) return undefined
+      const open = offeredToolName(body, /open_repository$/)
+      if (!open) return { content: 'open_repository was not offered.' }
+      const asked = lastToolCallName(body)
+      const said = toolResultTexts(body).at(-1) ?? ''
+      // a new question starts with the person's words, not with a tool's answer
+      if (lastMessageRole(body) !== 'tool' || (asked === open && said.includes('Call open_repository with it again'))) {
+        opened++
+        return { toolCalls: [{ name: open, arguments: { repository: wanted } }] }
+      }
+      if (asked === open && said.includes('could not be opened')) return { content: `I could not read \`${wanted}\`, so I cannot say what it holds.` }
+      // its files are in the folder of its name: the agent's own search finds the rule there
+      if (asked === open) return { toolCalls: [{ name: 'grep', arguments: { pattern: 'REFUND_NEEDS_APPROVAL_ABOVE =', path: wanted } }] }
+      const found = /src\/refunds\/approval\.ts:(\d+):.*= (\d+)/.exec(said)
+      return { content: found ? `A refund above ${found[2]} euros waits for a second person [code:${wanted}/${RULE_FILE}:${found[1]}].` : `Not found: ${said.slice(0, 300)}` }
+    }, { reply: 'ok' })
+
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    await shareConnection(team, model)
+    const accounts = [await fakeGithub.installApp(team.org, { repositories: COPIES }), await fakeGithub.installApp(team.org, { repositories: COPIES })]
+    const repositories = accounts.flatMap((a) => a.repositories)
+    names.push(...repositories.map((r) => r.fullName))
+    const commit = await fakeGithub.pushCommit(names[8]!, { [RULE_FILE]: RULE }, 'Refund approval')
+    project = await createProject(team, { name: 'Many services', key: 'MANY', visibility: 'organisation' })
+    await addProjectMember(team, project.id, EDITOR, 'editor')
+    const client = clientOf(team)
+    for (const r of repositories) {
+      await client.call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: r.id } })
+    }
+
+    // before asking: five kept open, seven opened when needed, each named
+    const page = team.people[EDITOR]!.page
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/ask`, codeLine(page))
+    await expect(codeLine(page)).toHaveText('Code the agent reads: 5 not indexed yet and 7 opened when needed')
+    await codeLine(page).click()
+    await expect(chat(page).locator('[data-chat-code-section="main"] [data-chat-code-repository]')).toHaveCount(5)
+    await expect(chat(page).locator('[data-chat-code-section="on_demand"] [data-chat-code-repository]')).toHaveCount(7)
+    await expect(stateOf(page, names[8]!)).toHaveText(`${names[8]}: ${en('specs.agent.chat.code.state.onDemand')}`)
+    await expectNoSeriousViolations(page)
+
+    // the ninth: opened for the question, read, and cited by its repository, file and line at the commit that was read
+    await ask(page, NINTH_QUESTION)
+    await expect(answer(page)).toHaveAttribute('data-answer-status', /^(done|failed)$/, { timeout: 400_000 })
+    await expect(answer(page)).toContainText('A refund above 275 euros waits for a second person')
+    const link = answer(page).locator('[data-citation="code"]')
+    await expect(link).toHaveAttribute('href', new RegExp(`/${names[8]}/blob/${commit}/${RULE_FILE}#L2$`))
+    await expect(answer(page).locator('[data-answer-code-line="opened"]')).toHaveText(`Opened for this answer: ${names[8]}.`)
+    await expect(answer(page).locator('[data-answer-code-line="notOpened"]')).toHaveText('6 more repositories of the project were not opened for this answer.')
+    await expect(codeLine(page)).toHaveText('Code the agent reads: 5 ready, 1 open now, and 6 opened when needed')
+    await expect(stateOf(page, names[8]!)).toContainText('open now, ')
+    await expectNoSeriousViolations(page)
+    const stored = await lastAnswer(team, project.id)
+    expect(stored.codeRead).toMatchObject({ main: 5, onDemand: 7, opened: [{ fullName: names[8], state: 'open', error: null }] })
+
+    // the twelfth: the Git host refuses it
+    await fakeGithub.setFault(names[11]!, 403)
+    await ask(page, REFUSED_QUESTION)
+    await expect(chat(page).locator('[data-chat-message="agent"]')).toHaveCount(2)
+    await expect(answer(page)).toHaveAttribute('data-answer-status', /^(done|failed)$/, { timeout: 120_000 })
+    await expect(answer(page)).toContainText(`I could not read ${names[11]}`)
+    await expect(answer(page).locator('[data-answer-code-line="failed"]')).toHaveText(`Not read: ${names[11]} could not be opened, because ${en('specs.agent.chat.code.error.authFailed')}.`)
+    await expect(codeLine(page)).toHaveText('Code the agent reads: 5 ready, 1 open now, 5 opened when needed, and 1 failed')
+    await expect(stateOf(page, names[11]!)).toContainText('could not be opened last time')
+    await fakeGithub.clearFaults()
+    // kept with the answer: the page loaded again, the chat opened from the list
+    await reloadShown(page, team, codeLine(page))
+    await page.locator('[data-chat-list] [data-chat-item]').first().click()
+    await expect(answer(page).locator('[data-answer-code-line="failed"]')).toHaveCount(1)
+    await page.setViewportSize({ width: 320, height: 700 })
+    await codeLine(page).click()
+    await expect(stateOf(page, names[11]!)).toBeVisible()
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+
+    // the settings: how each is read; a Viewer changes nothing
+    const settings = specsPaths.settings(team.orgSlug, project.key, 'repositories')
+    const owner = team.owner.page
+    await openShown(owner, team, settings, owner.locator('[data-agent-reads-note]'))
+    for (const [i, name] of names.entries()) await expect(reads(owner, name)).toHaveAttribute('data-agent-reads', i < 5 ? 'kept_open' : 'when_needed')
+    await expectNoSeriousViolations(owner)
+    // chosen first: the ninth takes the place of the last one that nobody chose
+    await owner.getByRole('button', { name: `Keep ${names[8]} open` }).click()
+    await expect(reads(owner, names[8]!)).toHaveAttribute('data-agent-reads', 'kept_open')
+    await expect(owner.getByText(`The agent now keeps ${names[8]} open.`)).toBeVisible()
+    await expect(reads(owner, names[4]!)).toHaveAttribute('data-agent-reads', 'when_needed')
+    await owner.setViewportSize({ width: 320, height: 700 })
+    expect(await sideways(owner)).toBeLessThanOrEqual(0)
+    await expectNoSeriousViolations(owner)
+    await owner.setViewportSize({ width: 1280, height: 800 })
+    await owner.getByRole('button', { name: `Open ${names[0]} when needed` }).press('Enter')
+    await expect(reads(owner, names[0]!)).toHaveAttribute('data-agent-reads', 'when_needed')
+    // the place that it left goes to the first connected that nobody chose for
+    await expect(reads(owner, names[4]!)).toHaveAttribute('data-agent-reads', 'kept_open')
+
+    await reloadShown(page, team, codeLine(page))
+    await codeLine(page).click()
+    await expect(chat(page).locator(`[data-chat-code-section="main"] [data-chat-code-repository="${names[8]}"]`)).toHaveCount(1)
+    await expect(chat(page).locator(`[data-chat-code-section="on_demand"] [data-chat-code-repository="${names[0]}"]`)).toHaveCount(1)
+
+    // the kill switch: only the five are read, and both pages say so
+    await setFlag('specs.open_repository', '--deny-org', team.orgSlug)
+    try {
+      await expect
+        .poll(async () => {
+          await reloadShown(page, team, codeLine(page))
+          return codeLine(page).innerText()
+        }, { message: 'the switch reaches the page', timeout: 60_000, intervals: [2_000] })
+        .toContain('7 not read')
+      await codeLine(page).click()
+      await expect(stateOf(page, names[0]!)).toContainText(en('specs.agent.chat.code.notRead.turnedOff'))
+      await reloadShown(owner, team, owner.locator('[data-agent-reads-note]'))
+      await expect(owner.locator('[data-agent-reads-note]')).toContainText('is turned off for now')
+      await expect(reads(owner, names[0]!)).toHaveText(en('specs.project.repositories.notReadNow'))
+    } finally {
+      await setFlag('specs.open_repository', '--remove-deny-org', team.orgSlug)
+    }
+
+    // a Viewer reads the same list
+    const viewer = team.people[VIEWER]!.page
+    await openShown(viewer, team, `${specsPaths.project(team.orgSlug, project.key)}/ask`, codeLine(viewer))
+    await codeLine(viewer).click()
+    await expect(chat(viewer).locator('[data-chat-code-section="on_demand"] [data-chat-code-repository]')).toHaveCount(7)
+    console.log(`[rpo-5.1] open_repository was called ${opened} times for two questions`)
+  })
+})

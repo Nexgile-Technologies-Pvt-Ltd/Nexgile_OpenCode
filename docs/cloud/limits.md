@@ -282,6 +282,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.cloudRuns.list` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.options` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.stop` (POST /api/v1/orgs/:orgId/cloud-runs/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.codeRepositories.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-5 |
 | `specs.codeRules.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.noteSeen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
@@ -563,6 +564,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.repositories.disconnect` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.repositories.rescan` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/rescan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
+| `specs.repositories.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-5 |
 | `specs.repositoryCreations.cancel` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/repository-creations/:creationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryCreations.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repository-creations/check) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryCreations.connect` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repository-creations/:creationId/connect) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
@@ -1128,6 +1130,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Demands | version of the source of a list | 2,000 | — | 422 `limit_reached` (`details.limit`: `demands_per_list`); a source with more places that look like one: 422 `demands_refused` before it is read | SCP-1 |
 | Knowledge files a list of demands is read from | version of its source | 10 | — | 400 `validation_failed` | SCP-1 |
 | Demands accepted or declined at once; sections a person reads at once | request | 200; 200 | — | 400 `validation_failed`; the answer says how many sections are left | SCP-1 |
+| Repositories of a project | project | 200 | — | 422 `limit_reached` (`details.limit`: `repositories_per_project`) | RPO-5 |
+| Repositories a project admin chose to keep open for the agent | project | 5 | — | 409 `conflict` (`details.reason`: `five_kept_open`) | RPO-5 |
 | Repository templates | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `repository_templates_per_org`) | SCP-9 |
 | New repositories from a template that wait to be connected | project | 20 | — | 422 `limit_reached` (`details.limit`: `repository_creations_per_project`) | SCP-9 |
 | Terms of the organisation, used in every project | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_org`) | DSI-4 |
@@ -1203,6 +1207,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Web pages an Ask the agent answer reads | answer | 20 | — | read_web_page answers `limit_reached` | AGT-8 |
 | Text of one web page the agent reads | page | 60,000 characters | — | the rest is cut (`truncated`) | AGT-8 |
 | Opening one web page (the agent workspace's browser) | page | 12 s | — | the page counts as not read (`failed`); a search says "I could not search the web just now" | AGT-8 |
+| Repositories a project's agent keeps open | project | 5 | at once | the others are opened when a question needs them | RPO-5 |
+| Repositories an Ask the agent answer opens | answer | 20 | — | open_repository answers `limit_reached`; the agent names what it could not read | RPO-5 |
+| Repositories opened on demand and open now | chat; agent workspace | 5; 20 | at once | the one the chat used longest ago is closed; a full workspace: `cache_full` | RPO-5 |
+| Clones of repositories opened on demand | agent workspace | 2 | at once | the next one waits | RPO-5 |
+| Disk of the repositories opened on demand | agent workspace | 30% of the volume, at most 10 GiB (the runner's `NEXGILE_READING_CACHE_BYTES`) | — | the clones nobody reads go, the one used longest ago first; when every one is read: `cache_full`; a larger repository: `too_large` | RPO-5 |
+| Free disk before a repository is opened on demand | agent workspace | at least 2 GiB | — | `low_disk`: nothing is opened, and the answer says so | RPO-5 |
+| Repositories the question names to the agent, of each kind | answer | 100 | — | the rest are counted; `get_code_index_status` names them | RPO-5 |
 | Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |
 | Drift checks a repository starts (a re-run on GitHub does not count again) | repository | 20 (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`) | 1 h | the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts | SAG-06 |

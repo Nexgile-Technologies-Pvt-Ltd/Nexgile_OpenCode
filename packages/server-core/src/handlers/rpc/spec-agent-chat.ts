@@ -24,7 +24,8 @@
  * - `specs:agentChatEvent` (workspaceId, SpecAgentChatEvent) goes to the connection that asked, never to other clients:
  *   `delta` events with the text written so far (every 100 ms at most; sub-agents' text is left out, a tool call starts
  *   a new paragraph), then `done` with the whole final answer, its usage and the commit of each repository it was
- *   asked about, or `error`.
+ *   asked about and of each it opened on demand (RPO-5.1), or `error`.
+ * - RPO-5.1: what a chat opened on demand (`codeReading:open`, session `chat:<id>`) stays open while its session is kept.
  * - GRN-2: once a call of the main agent to `ask_questions` succeeded (the platform stored the Questions card on the
  *   answer), the turn is stopped and ends `done` with the text written before the call: the person answers the card
  *   in their next message, in the same session.
@@ -147,6 +148,9 @@ function failureDetail(err: unknown): string {
   return 'turn_error'
 }
 
+/** The chat as a reader of repositories that are opened on demand. */
+const readingSession = (chatId: string) => `chat:${chatId}`
+
 const errName = (err: unknown) => (err instanceof Error ? err.name : 'error')
 
 export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDeps, options: SpecAgentChatHandlerOptions = {}): void {
@@ -189,6 +193,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     if (kept.idle) clearTimeout(kept.idle)
     kept.idle = null
     if (chats.get(kept.chatId) === kept) chats.delete(kept.chatId)
+    deps.codeReading?.release(readingSession(kept.chatId))
     setSessionUnwatched(kept.sessionId, false)
     setSessionVerbatim(kept.sessionId, false)
     try {
@@ -452,6 +457,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
           const commit = await readCommit(join(req.workingDirectory as string, repository)).catch(() => null)
           if (commit) commits[repository] = commit
         }
+        for (const { repository, commit } of deps.codeReading?.openOf(readingSession(req.chatId)) ?? []) if (commit) commits[repository] = commit
         push({ kind: 'done', text: answer, usage, toolsUnreachable, ...(Object.keys(commits).length > 0 ? { commits } : {}) })
       }
       log.info(

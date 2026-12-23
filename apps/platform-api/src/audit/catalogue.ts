@@ -874,9 +874,9 @@ export const AUDIT_ACTIONS = {
   },
   'workspace.repositories_changed': {
     targetType: 'workspace',
-    details: z.strictObject({ spec_project_id: Uuid, added: z.array(Uuid).max(100), removed: z.array(Uuid).max(100), repositories: Count }),
-    description: "A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, and how many it has now.",
-    sample: { spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83', added: ['01a2273d-97a2-7000-9e62-918f72541c84'], removed: [], repositories: 1 },
+    details: z.strictObject({ spec_project_id: Uuid, added: z.array(Uuid).max(200), removed: z.array(Uuid).max(200), repositories: Count, on_demand: Count.optional() }),
+    description: "A project agent's workspace took its spec project's connected repositories (SAG-01): the ones added and removed, how many it has now, and how many of them it opens on demand (RPO-5.1).",
+    sample: { spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83', added: ['01a2273d-97a2-7000-9e62-918f72541c84'], removed: [], repositories: 12, on_demand: 7 },
   },
   // PLT-08: a person's browser connected to a workspace's runner through the gateway (written once the runner
   // accepted the handshake). The disconnect is an activity row only (`workspace.disconnected`), not audited.
@@ -1242,6 +1242,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
     description: 'A repository of the organisation (PLT-05) was connected to a spec project.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.repository.reading_changed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid, agent_reads: z.enum(['kept_open', 'when_needed']) }),
+    description: 'A project admin chose whether the agent keeps a connected repository checked out (`kept_open`) or opens it when it needs it (`when_needed`; RPO-5.1).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91', agent_reads: 'when_needed' },
   },
   'specs.repository.disconnected': {
     targetType: 'spec_project_repository',

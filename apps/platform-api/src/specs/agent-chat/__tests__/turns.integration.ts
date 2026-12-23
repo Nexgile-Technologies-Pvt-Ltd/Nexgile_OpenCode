@@ -632,8 +632,8 @@ describe('the Specs tools', () => {
     try {
       const tools = (await client.listTools()).tools.map((t) => t.name).sort()
       expect(tools.length).toBeGreaterThan(0)
-      // (GRN-2's ask_questions is a read tool too: it changes nothing of the project, it ends the turn with a card)
-      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$)/)
+      // (GRN-2's ask_questions is a read tool too: it changes nothing of the project, it ends the turn with a card; IMP-10's report_security_finding changes nothing the project sees)
+      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$|open_repository$|report_security_finding$)/)
       expect(tools).not.toContain('add_comment')
       // the agent may read the poisoned document (it is data to it) ...
       const read = await client.callTool({ name: 'read_spec_document', arguments: { document: poisonDocId } })

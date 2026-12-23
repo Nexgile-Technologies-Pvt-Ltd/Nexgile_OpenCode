@@ -150,6 +150,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       workspaceRoot: checkoutConfig.workspaceRoot,
       repositories: () => checkoutConfig.repositories(),
       ...(checkoutConfig.refresh ? { refresh: () => checkoutConfig.refresh!() } : {}),
+      ...(deps.codeReading ? { openReading: (path, jobId) => deps.codeReading!.openAt(path, `job:${jobId}`) } : {}),
       git: options.git ?? spawnCodeIndexGit({ gitConfigArgs: () => checkoutConfig.gitConfigArgs?.() ?? [] }),
       log: (message) => log.warn(message),
     }
@@ -170,11 +171,19 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     starting.set(req.jobId, start)
     try {
       return await start
+    } catch (err) {
+      releaseReading(req.jobId)
+      throw err
     } finally {
       starting.delete(req.jobId)
       canceledWhileStarting.delete(req.jobId)
     }
   })
+
+  /** RPO-5.1: the job reads nothing any more: what was opened for it alone is closed. */
+  function releaseReading(jobId: string): void {
+    deps.codeReading?.release(`job:${jobId}`)
+  }
 
   function startOf(job: RunningJob): SpecAgentJobStart {
     return {
@@ -224,6 +233,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         : { ok: false, error: 'ref_not_found', detail: 'no_repositories' }
       if (!prepared.ok) {
         log.info(`SPECS_AGENT_JOB: job ${req.jobId} checkout failed: ${prepared.error} (${prepared.detail})`)
+        releaseReading(req.jobId)
         return { checkout: { error: prepared.error } }
       }
       checkout = prepared
@@ -333,6 +343,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       } catch (err) {
         log.warn(`SPECS_AGENT_JOB: job ${req.jobId} checkout not removed: ${err instanceof Error ? err.name : 'error'}`)
       }
+      releaseReading(req.jobId)
       if (slug) closing.add(slug)
       running.delete(req.jobId)
       log.info(

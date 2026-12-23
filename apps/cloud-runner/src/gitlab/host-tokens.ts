@@ -126,6 +126,8 @@ export class GitHostTokens {
   /** `<host>/<path>` of the connected GitLab and generic repositories, lower-case. */
   private connected = new Set<string>()
   private stale = false
+  /** RPO-5.1: the ids asked for while repositories are open on demand; null: all the platform lists. */
+  private repositoryIds: string[] | null = null
   private readonly now: () => number
   private readonly random: () => number
 
@@ -155,7 +157,8 @@ export class GitHostTokens {
   }
 
   /** The connected GitLab and generic repositories (by the host of their clone URL): a new one makes the next lookup read the entries again. */
-  setConnected(repos: Iterable<{ host: string; fullName: string }>): void {
+  setConnected(repos: Iterable<{ host: string; fullName: string }>, repositoryIds: string[] | null = null): void {
+    this.repositoryIds = repositoryIds
     const next = new Set([...repos].map(r => `${r.host}/${r.fullName}`.toLowerCase()))
     const added = [...next].some(k => !this.connected.has(k))
     this.connected = next
@@ -280,7 +283,7 @@ export class GitHostTokens {
   private async refresh(): Promise<void> {
     let answer: GitCredentialsResponse
     try {
-      answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: {}, schema: GitCredentialsResponse })
+      answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: this.repositoryIds ? { repositoryIds: this.repositoryIds } : {}, schema: GitCredentialsResponse })
     } catch (error) {
       this.failures++
       const base = Math.min(MAX_BACKOFF_MS, MIN_BACKOFF_MS * 2 ** (this.failures - 1))

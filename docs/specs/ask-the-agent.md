@@ -173,6 +173,23 @@ the question box's **Model**, beside **Ask**:
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 
+### Projects with more than five repositories
+
+RPO-5. The agent keeps five of the project's repositories open and reads them at once. It opens another one when your
+question needs its code, which takes as long as copying and indexing it: seconds for a small repository, some minutes for a
+large one. Repositories can be up to 200 in a project.
+
+- **Before you ask**, the line above the question box says what the agent reads: "Code the agent reads: 5 ready, 6 opened
+  when needed, and 1 failed". Open it for the list with each repository's state, and why one failed or is not read.
+- **While it answers**, the answer says what is being opened and how far it is: "Opening acme/billing: copying it from
+  the Git host, 45%."
+- **Under the answer** you read what was opened for it, what could not be opened and why, what was still being opened
+  when the answer ended (ask again a few minutes later), and how many repositories were not opened. When the answer would
+  need code that was not read, the agent says so and does not guess.
+
+A project admin chooses the five under **Settings**, **Repositories** (**Keep open**, **Open when needed**).
+[Repositories opened on demand](../cloud/code-index.md#repositories-opened-on-demand) has the rules and the limits.
+
 ### Whose access the agent reads with
 
 BRN-4. By default the agent reads the code of every repository connected to the project, for anyone with a role on
@@ -659,6 +676,7 @@ The rules:
 | Shared chats (AGT-6) | 20 on one work item; 400,000 characters in one copy; 60 shares and unshares per person an hour |
 | Your history (AGT-5) | 10 pinned chats in a project; a name of 200 characters; 10 downloads a minute |
 | The models (AGT-7) | the models of up to 50 shared connections of 100 models each; a model id of 200 characters |
+| Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The values are the defaults; operators change them with the `SPECS_AGENT_CHAT_*` settings

@@ -139,6 +139,26 @@ describe('asking', () => {
     expect(streams[0]!.signal.aborted).toBe(true)
   })
 
+  test('RPO-5.1: what the answer reads of the code moves with a delta, also one without new text; one without it keeps what is known', async () => {
+    const { store, streams } = setup({ ...sending('What does billing retry?'), 'specs.agentChats.list': () => ({ items: [], nextCursor: null }) })
+    await store.load()
+    store.setDraft('What does billing retry?')
+    await store.send()
+    await settle()
+    const stream = streams[0]!.stream as Stream
+    const codeRead = (percent: number | null) => ({ main: 5, onDemand: 7, opened: [{ id: Q, fullName: 'acme/billing', state: percent === null ? 'open' : 'opening', step: percent === null ? null : 'cloning', percent, error: null }] })
+    stream.send('delta', { messageId: A, seq: 1, offset: 0, text: 'I open it. ', codeRead: codeRead(10) }, `${A}:1`)
+    await settle()
+    stream.send('delta', { messageId: A, seq: 2, offset: 11, text: '', codeRead: codeRead(60) }, `${A}:2`)
+    await settle()
+    expect(store.snapshot().messages[1]).toMatchObject({ text: 'I open it. ', codeRead: codeRead(60) })
+    stream.send('delta', { messageId: A, seq: 3, offset: 11, text: 'Three times.' }, `${A}:3`)
+    // something that is not what an answer read changes nothing of it
+    stream.send('delta', { messageId: A, seq: 4, offset: 23, text: '', codeRead: 'all of it' }, `${A}:4`)
+    await settle()
+    expect(store.snapshot().messages[1]).toMatchObject({ text: 'I open it. Three times.', seq: 4, codeRead: codeRead(60) })
+  })
+
   test('the panel starts its chats on its document; a blank question, or one while an answer streams, is not sent', async () => {
     const calls: string[] = []
     const store = createChatStore({

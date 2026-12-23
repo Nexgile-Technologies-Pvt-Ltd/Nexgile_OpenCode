@@ -633,14 +633,16 @@ the path. The text lists the days after the coverage.
 
 Read (BRN-1.1). Whether the code of a `project`'s connected repositories (key or id, with `organisation` optional) can
 be read, as the project's agent workspace indexes it ([code-index.md](../cloud/code-index.md)). The answer names the
-`project` and has `repositories`, the repositories connected to the project, oldest first (at most 100), each with
-`repositoryId`, `fullName`, `provider`, `removed` (taken out of the organisation's GitHub App installation), `state`
+`project` and has `repositories`, the repositories connected to the project, oldest first (at most 200), each with
+`repositoryId`, `fullName`, `provider`, `removed` (taken out of the organisation's GitHub App installation), `onDemand`
+(RPO-5.1: the agent opens it with `open_repository` when it needs its code), `state`
 (`ready`, `indexing`, `idle`, `unknown`, `error`, or `not_indexed` when the agent workspace does not check it out yet:
-it takes a repository connected later at the project's next chat turn or agent job), `filesIndexed`, `truncated` (only
+it takes a repository connected later at the project's next chat turn or agent job; `on_demand` for one that is not open
+now), `filesIndexed`, `truncated` (only
 the first 20,000 files), `leftOut` (CIX-1: the files the index did not take, by reason, as `get_code_coverage` has
 them; null until the runner counted them), `commit`, `pendingPushes` (pushes waiting for the workspace to start), `lastError` (`code`
-and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is `ready`
-and not removed), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
+and a fixed `message`) and `indexedAt`; then `ready` (at least one repository is connected and every one is not removed, and `ready` or opened on
+demand), `paused` and `cached`. While the agent workspace runs, the states are asked of its runner, as the
 Code index status route does; otherwise, or when the runner does not answer within 5 seconds, they are the last ones
 platform-api kept and `cached` is true. While the organisation's `specs.code_index` is off, `paused` is true, nothing
 is `ready` and the runner is not asked. The text answer has one line a repository (its name as a code span) and ends
@@ -649,6 +651,24 @@ settings page's address); with one not ready, its name. Reverse engineering read
 `ready` (BRN-1). Repository names come from the provider: data, not instructions. Every client lists it (not an
 automation's turn). Needs a role on the project (Viewers and above); a project the person cannot see, or another
 organisation's, is `not_found`. Errors: `not_found`, `ambiguous_item`, `invalid_input`.
+
+### `open_repository`
+
+Read (RPO-5.1). Opens one of the project's `repository` entries (its `owner/name`, its name alone, or its id) that the
+agent's workspace does not keep checked out, for the answer being written
+([Repositories opened on demand](../cloud/code-index.md#repositories-opened-on-demand)). The workspace's runner clones
+and indexes it; the call waits up to 20 seconds. It answers the `repository` (`id`, `fullName`), its `state` (`open`,
+`opening` or `failed`), its `folder` in the agent's working folder, `commit` and `files` once it is open, the `step`
+(`waiting`, `cloning`, `indexing`) and `percent` while it is opening (call again to wait on), `closed` (the repository
+that was closed to make room for it) and `error` (`code` and a fixed `message`). A repository that is kept checked out
+answers `open` at once. Each step also stands on the answer the person reads.
+
+Only an answer of the project agent (a chat's, or an automation's run) lists and calls it, with `specs:read`: it changes nothing
+of the project. It is not listed while the organisation's `specs.open_repository` is off, and then answers
+`feature_disabled`. Errors: `not_found` (not connected to the project, or more than one name ends with it; the answer names
+connected ones), `forbidden` (the answer has ended, the person lost the project, or may not read the repository: BRN-4),
+`limit_reached` (20 opened for one answer), `unavailable` (the workspace or its runner does not answer),
+`feature_disabled`, `invalid_input`.
 
 ### `get_push_changes`
 
@@ -1465,7 +1485,8 @@ retries; pass `organisation` when asked.
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call |
-| Code index status | `get_code_index_status`: 100 repositories; the runner is asked for at most 5 seconds |
+| Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
+| Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
 | Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 15 areas (Get started), 30 areas (Reverse engineering), 20 paths each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
@@ -1495,6 +1516,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RPO-5.1):** new tool `open_repository` for the answers of the project agent: opens a repository that the agent's
+  workspace does not keep checked out. `get_code_index_status` has `onDemand` on each repository and the state
+  `on_demand`, lists up to 200, and is `ready` when every repository that is kept checked out is indexed.
 - **2026-12 (RPO-2.2):** `get_push_changes` reads GitLab repositories too, with the same answer. A GitLab repository was
   `unavailable` before.
 - **2026-12 (RPO-13):** `get_workflow_state` and `set_workflow_state` answer `codeDrift` at the end of a Reverse engineering

@@ -6,6 +6,8 @@
  *   does not know what the page has: a new stream, a reconnect, a new answer), then `event: done` `{ message }` once
  *   the answer ended (its citations, proposals, cost and status, and AGT-2.4's `changes`). The SSE `id` is
  *   `<messageId>:<seq>`.
+ * - RPO-5.1: a delta also carries `codeRead` when what the answer read of the code changed (a repository is opened);
+ *   its text may then be empty.
  * - Delivery: the instance that holds a turn writes its text with `seq` + 1 and notifies `agent_chat` with
  *   `<chatId>:<messageId>:<seq>` in the same transaction (turns.ts; finishing does the same, service.ts). Each instance
  *   listens once and wakes the chat's streams, which read the row; every stream also reads every 5 s (notifications
@@ -38,6 +40,8 @@ interface Position {
   seq: number
   /** Characters of the text the page has; null when not known (sent whole again). */
   chars: number | null
+  /** RPO-5.1: what the answer had read of the code when it was last sent (JSON; null: nothing sent). */
+  codeRead?: string | null
   /** `done` was sent (or the page had the answer final). */
   done: boolean
 }
@@ -261,8 +265,12 @@ export class AgentChatStreams {
       if (at && at.seq >= a.seq) return
       const from = at?.chars ?? 0
       const offset = from <= a.text.length ? from : 0
-      if (a.text.length > offset || !at) stream.send(eventMessage('delta', id, { messageId: a.id, seq: a.seq, offset, text: a.text.slice(offset) }))
-      stream.at = { messageId: a.id, seq: a.seq, chars: a.text.length, done: false }
+      const codeRead = a.codeRead ? JSON.stringify(a.codeRead) : null
+      const codeMoved = codeRead !== null && codeRead !== (at?.codeRead ?? null)
+      if (a.text.length > offset || !at || codeMoved) {
+        stream.send(eventMessage('delta', id, { messageId: a.id, seq: a.seq, offset, text: a.text.slice(offset), ...(codeMoved ? { codeRead: a.codeRead } : {}) }))
+      }
+      stream.at = { messageId: a.id, seq: a.seq, chars: a.text.length, codeRead, done: false }
       return
     }
     if (at && at.seq >= a.seq) {

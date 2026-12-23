@@ -71,12 +71,15 @@ describe('the tools clients see', () => {
     expect(tools.map((t) => t.name)).toEqual(SPECS_MCP_TOOL_NAMES.filter((n) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(n) && !SPECS_MCP_AGENT_ONLY_TOOLS.includes(n)))
   })
 
-  test("AGT-4.2, AGT-3.1, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+  test("AGT-4.2, AGT-3.1, RPO-5.1, IMP-10, GRN-1.1, TST-5 and FB-3: read_chat_attachment, the skill tools, open_repository, report_security_finding, the workflow tools, file_bug and the feedback writes are listed for the chat's own client alone, with or without a turn", async () => {
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'open_repository', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     for (const name of SPECS_MCP_AGENT_ONLY_TOOLS.filter((n) => !SPECS_MCP_TEST_ONLY_TOOLS.includes(n))) {
       expect((await listedTools(true)).map((t) => t.name)).not.toContain(name)
       expect((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
-      expect((await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)).toContain(name)
+      // RPO-5.1: a repository is opened for the answer being written, so without a turn there is no open_repository
+      const withoutTurn = (await listedTools(false, SPECS_AGENT_CLIENT_ID)).map((t) => t.name)
+      if (name === 'open_repository') expect(withoutTurn).not.toContain(name)
+      else expect(withoutTurn).toContain(name)
     }
   })
 

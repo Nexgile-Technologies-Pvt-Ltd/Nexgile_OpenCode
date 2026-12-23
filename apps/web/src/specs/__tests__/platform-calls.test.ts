@@ -98,7 +98,7 @@ describe('create forms', () => {
     const repo = '00000000-0000-4000-8000-000000000701'
     const { client, requests } = setUp((request) => {
       if (request.method === 'POST' && request.path.endsWith('/specs')) return { status: 201, body: spec() }
-      if (request.method === 'POST' && request.path.endsWith('/repositories')) return { status: 201, body: { id: repo, gitRepositoryId: repo, fullName: 'acme-dev/hello-world', defaultBranch: 'main', removed: false, specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering', workspaceId: null, connectedBy: null, connectedAt: '2026-12-01T10:00:00.000Z' } }
+      if (request.method === 'POST' && request.path.endsWith('/repositories')) return { status: 201, body: { id: repo, gitRepositoryId: repo, fullName: 'acme-dev/hello-world', defaultBranch: 'main', removed: false, specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering', agentReads: 'kept_open', agentReadsChosen: false, workspaceId: null, connectedBy: null, connectedAt: '2026-12-01T10:00:00.000Z' } }
       return { status: 200, body: project({ name: 'Renamed' }) }
     })
     await client.call('specs.specs.create', { params: { orgId: ORG, projectId: PROJECT_ID }, body: { name: 'Dark mode toggle', type: 'feature', flow: 'requirements-first' } }, { idempotencyKey: 'spec-key' })

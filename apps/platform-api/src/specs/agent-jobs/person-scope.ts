@@ -57,7 +57,11 @@ export interface RunnerFactsLike {
   workspaceId: string | null
   repositoryIds: string[]
   repositoryNames: string[]
+  /** RPO-5.1: the repositories opened on demand. */
+  readingIds: string[]
+  readingNames: string[]
   workspaceRepositoryIds: string[]
+  workspaceReadingIds: string[]
 }
 
 export interface Narrowed {
@@ -70,22 +74,32 @@ export interface Narrowed {
 /** `facts` limited to what the person may read (see the module's comment). */
 export function narrowFacts<F extends RunnerFactsLike>(facts: F, scope: PersonScope | null): F & Narrowed {
   if (!scope) return { ...facts, accessKey: null, notRead: [] }
-  const keep: number[] = []
   const notRead: RepositoryNotRead[] = []
-  facts.repositoryIds.forEach((id, i) => {
-    if (scope.readable.has(id.toLowerCase())) keep.push(i)
-    else notRead.push(scope.notRead.find((n) => n.id.toLowerCase() === id.toLowerCase()) ?? { id, fullName: facts.repositoryNames[i] ?? '', reason: 'no_access' })
-  })
+  const readable = (ids: readonly string[], names: readonly string[]) => {
+    const kept = { ids: [] as string[], names: [] as string[] }
+    ids.forEach((id, i) => {
+      if (scope.readable.has(id.toLowerCase())) {
+        kept.ids.push(id)
+        kept.names.push(names[i]!)
+      } else notRead.push(scope.notRead.find((n) => n.id.toLowerCase() === id.toLowerCase()) ?? { id, fullName: names[i] ?? '', reason: 'no_access' })
+    })
+    return kept
+  }
+  const main = readable(facts.repositoryIds, facts.repositoryNames)
+  // RPO-5.1: one opened on demand counts too: a workspace that could open it keeps its clone where every chat reads it
+  const reading = readable(facts.readingIds, facts.readingNames)
   if (notRead.length === 0) return { ...facts, accessKey: null, notRead: [] }
-  const repositoryIds = keep.map((i) => facts.repositoryIds[i]!)
   return {
     ...facts,
-    repositoryIds,
-    repositoryNames: keep.map((i) => facts.repositoryNames[i]!),
+    repositoryIds: main.ids,
+    repositoryNames: main.names,
+    readingIds: reading.ids,
+    readingNames: reading.names,
     // the access workspace is found (or made) by its key; it never follows the project's repositories
     workspaceId: null,
-    workspaceRepositoryIds: repositoryIds,
-    accessKey: accessKeyOf(repositoryIds),
+    workspaceRepositoryIds: main.ids,
+    workspaceReadingIds: reading.ids,
+    accessKey: accessKeyOf(main.ids, reading.ids),
     notRead,
   }
 }

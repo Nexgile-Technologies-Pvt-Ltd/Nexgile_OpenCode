@@ -137,6 +137,8 @@ interface HarnessOptions {
   probe?: McpProbe
   pollMs?: number
   readCommit?: (folder: string) => Promise<string | null>
+  /** RPO-5.1: the repositories opened on demand. */
+  codeReading?: HandlerDeps['codeReading']
 }
 
 function harness(turn: (s: FakeTurn) => void | Promise<void>, options: HarnessOptions = {}) {
@@ -161,6 +163,7 @@ function harness(turn: (s: FakeTurn) => void | Promise<void>, options: HarnessOp
       logger: { info: log, warn: log, error: log, debug: log },
       imageProcessor: { getMetadata: async () => null, process: async () => Buffer.from('') },
     },
+    ...(options.codeReading ? { codeReading: options.codeReading } : {}),
   } as HandlerDeps
   const probe: McpProbe = async (mcp, timeoutMs) => {
     probes.push(mcp)
@@ -644,6 +647,23 @@ describe('specs:agentChatSend', () => {
     expect(h.deleted).toEqual(['s1'])
     expect(existsSync(sourceDir(id.chatId))).toBe(false)
     expect(await storedToken(id.chatId)).toBeNull()
+  })
+
+  it('RPO-5.1: reports the commit of each repository the chat opened on demand, and lets go of them when its session ends, not before', async () => {
+    const id = ids()
+    const released: string[] = []
+    const h = harness((t) => { setTimeout(() => t.finish(REPLY), 5) }, {
+      codeReading: {
+        openAt: async () => null,
+        openOf: session => (session === `chat:${id.chatId}` ? [{ repository: 'acme/ninth', commit: 'a'.repeat(40) }, { repository: 'acme/unread', commit: null }] : []),
+        release: session => { released.push(session) },
+      },
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    expect((await h.ended(id.messageId)).commits).toEqual({ 'acme/ninth': 'a'.repeat(40) })
+    expect(released).toEqual([])
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(released).toEqual([`chat:${id.chatId}`])
   })
 
   posixIt('reports the commit each repository was at, read from real Git checkouts', async () => {

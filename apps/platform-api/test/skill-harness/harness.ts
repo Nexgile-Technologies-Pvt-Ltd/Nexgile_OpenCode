@@ -1824,6 +1824,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           fullName: r.fullName,
           provider: 'github',
           removed: false,
+          onDemand: false,
           state: indexing ? 'indexing' : 'ready',
           filesIndexed: indexing ? 0 : r.files.length,
           truncated: false,

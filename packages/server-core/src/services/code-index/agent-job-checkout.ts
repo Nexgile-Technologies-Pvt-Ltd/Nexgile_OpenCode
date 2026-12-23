@@ -13,7 +13,8 @@
  * checkouts): a request that fails them ends `ref_not_found` before any `git` process of the job starts. A repository
  * the runner does not have or has not cloned (connected to the project after its agent workspace was made, before the
  * runner's next heartbeat) first makes the runner read its connected list again and clone what is new (`refresh`),
- * once. Every `git` call gets its arguments as an array (the runner's `spawnCodeIndexGit`: no shell, hooks off, no
+ * once. A repository that is opened on demand (RPO-5.1) is opened first (`openReading`), and stays open while the job
+ * runs. Every `git` call gets its arguments as an array (the runner's `spawnCodeIndexGit`: no shell, hooks off, no
  * prompt). With `diffBase` (SAG-06) the base branch is fetched too and the changed files since the merge base are
  * summarised for `{{DIFF_STAT}}`.
  *
@@ -49,6 +50,11 @@ export interface AgentJobCheckoutDeps {
    * job names a repository the runner does not have, or has not cloned. Absent: no second look.
    */
   refresh?(): Promise<void>
+  /**
+   * RPO-5.1: opens the repository of that path for the job when it is one that is opened on demand, and waits for it;
+   * null when it is not. The caller releases it when the job ends.
+   */
+  openReading?(repositoryPath: string, jobId: string): Promise<{ ok: boolean } | null>
   git: CodeIndexGit
   log?: (message: string) => void
 }
@@ -190,6 +196,8 @@ export async function prepareAgentJobCheckout(
 ): Promise<PreparedAgentJobCheckout> {
   const problem = specAgentCheckoutProblem(req)
   if (problem) return { ok: false, error: 'ref_not_found', detail: `invalid_${problem}` }
+  let opened = (await deps.openReading?.(req.repositoryPath, jobId)) ?? null
+  if (opened && !opened.ok) return { ok: false, error: 'fetch_failed', detail: 'not_opened' }
   let repo = connectedRepositoryOf(deps, req.repositoryPath)
   if ((!repo || !existsSync(join(repo, '.git'))) && deps.refresh) {
     // connected since the runner last read its list (SAG-01 follow-up): read it again, clone, look once more
@@ -198,6 +206,8 @@ export async function prepareAgentJobCheckout(
     } catch {
       deps.log?.('SPECS_AGENT_JOB: the connected repositories could not be read again')
     }
+    opened = (await deps.openReading?.(req.repositoryPath, jobId)) ?? null
+    if (opened && !opened.ok) return { ok: false, error: 'fetch_failed', detail: 'not_opened' }
     repo = connectedRepositoryOf(deps, req.repositoryPath)
   }
   if (!repo) return { ok: false, error: 'ref_not_found', detail: 'unknown_repository' }

@@ -521,6 +521,13 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: {},
     call: async (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: (await aRepository()).id }),
   },
+  'specs.repositories.update': {
+    action: 'repositories.manage',
+    ok: 200,
+    fresh: { repository: true },
+    call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}/repositories/${s.connectionId}`, { agentReads: 'when_needed' }),
+  },
+  'specs.codeRepositories.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-repositories`) },
   'specs.repositories.disconnect': {
     action: 'repositories.manage',
     ok: 204,

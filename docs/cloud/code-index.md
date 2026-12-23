@@ -233,6 +233,62 @@ folder, such as "300 .xyz (unknown type)": the six largest, then **Show more rea
 workspace's owner and to organisation owners and admins while the workspace runs; a stopped workspace's dialog says to
 start it first, and says that the lines are the last status the workspace reported.
 
+## Repositories opened on demand
+
+A project may have up to 200 repositories (RPO-5). Its agent workspace checks out and indexes five of them, the
+**main** ones, and keeps them open: a question about them is answered at once. The others cost no disk and no time until a
+chat needs one. The agent then opens it, with the tool `open_repository`
+([mcp.md](../specs/mcp.md#open_repository)): the workspace's runner clones it, indexes it, and the agent reads it in its working folder like
+the main ones.
+
+- **Which five.** The first five connected. A project admin may choose otherwise in the project's settings under
+  **Repositories**, once the project has more than five: **Keep open** puts a repository before the ones nobody chose for,
+  and **Open when needed** gives its place to the next one. Five others chosen to be kept open already refuse a sixth
+  (`409`, `five_kept_open`). `PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId`
+  `{ agentReads: "kept_open" | "when_needed" }` does the same, and is audited as `specs.repository.reading_changed`.
+- **Opening** takes as long as the clone (`--filter=blob:none`) and the index. Two clones run at once in a workspace; a
+  third waits. The chat shows each step under the answer ("Opening acme/billing: copying it from the Git host, 45%.").
+  One call of the tool waits 20 seconds and then says how far it is; the agent calls again.
+- **Sharing.** The clone and the index are the workspace's. A second chat that opens the same repository uses them, also while the
+  first one's clone still runs. A repository opened again within a minute is not fetched again; later, opening it
+  takes a fetch and the changed files.
+- **Room.** A chat has at most five open: the next one closes the one it used longest ago. A workspace has at most 20 open over
+  all its chats, and their clones take at most 30% of its volume and never more than 10 GB
+  (`NEXGILE_READING_CACHE_BYTES`). Past that the clones nobody reads go, the one used longest ago first. Nothing is opened
+  while less than 2 GB of disk is free, and a clone that would fill the disk is stopped; the answer says so.
+- **Pushes** do not refresh a repository that is opened on demand: it is brought to its default branch's newest commit
+  each time it is opened.
+- **Before a question** the chat panel says which repositories are ready, which are opened when needed and which
+  failed. It reads `GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-repositories` (every project role, 60 a minute per
+  person). While the workspace runs its runner is asked; otherwise the answer is the last state kept, with `cached: true`. The
+  workspace is never started for it.
+- **Whose access.** When the organisation limits its agents to what the person can open on the Git host (BRN-4), a
+  repository the person may not read cannot be opened either; the list says why.
+- **Who opens.** A chat's answer and an automation's run. An agent job (a draft, a check) reads the main ones; a
+  check of a spec that belongs to another repository opens that one first. The test agent opens none.
+
+A repository's state is one of: `ready`, `indexing`, `not_indexed` (a main one before the workspace first ran),
+`on_demand`, `kept` (the clone of last time is still there), `opening` (`waiting`, `cloning` with per cent, or `indexing`),
+`open`, `failed` with a code, or `not_read` with the reason.
+
+| `error` | The person reads |
+|---|---|
+| `not_connected` | it is no longer connected |
+| `invalid_repository` | its address is not one the agent can copy from |
+| `auth_failed` | the Git host refused access |
+| `clone_timeout` | copying it took too long |
+| `platform_unavailable` | access to the Git host could not be prepared |
+| `git_error` | Git could not copy it |
+| `low_disk` | the agent's disk has less than 2 GB free |
+| `too_large` | it is larger than the space for opened repositories |
+| `cache_full` | the space for opened repositories is in use |
+
+A failed one is tried again by the next question that needs it.
+
+Kill switch: `specs.open_repository` ([kill-switches.md](../runbooks/kill-switches.md#specsopen_repository)). While it is
+off the agent reads the main ones only, and says of the others that it did not read them. The runner's side is in
+[apps/cloud-runner/README.md](../../apps/cloud-runner/README.md#repositories-opened-on-demand).
+
 ## Who sees code
 
 Search hits leave the runner only for the same organisation's features:
@@ -259,6 +315,10 @@ still building, the runner does not answer or the switch below is off, a job goe
 | Snippets in an agent prompt | 5 hits, 6,000 characters |
 | Changed files applied one by one | 1,000 (more: every file is read again) |
 | Status reads | 60 a minute per person |
+| Repositories a project connects | 200 |
+| Repositories the agent keeps open | 5 |
+| Repositories opened on demand | 5 a chat, 20 a workspace, 20 an answer; two clones at once |
+| Disk of the repositories opened on demand | 30% of the volume, at most 10 GB; none is opened below 2 GB of free disk |
 | Rebuilds | 6 an hour per person |
 
 ## Operations

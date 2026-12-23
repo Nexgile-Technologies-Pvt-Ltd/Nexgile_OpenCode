@@ -857,6 +857,14 @@ if (github) {
     commitOf: repository => index.indexes.commitOf(repository),
   })
   codeGraph = graph
+  // RPO-5.1: what the agent opens on demand is indexed too, and its code graph goes with it
+  g.setReadingIndex({
+    open: repository => index.indexes.open(repository),
+    close: async repository => {
+      await index.indexes.close(repository)
+      graph?.synced()
+    },
+  })
   if (graph) metrics?.gauge('runner_code_graph_files', () => graph.graphs.fileCount())
   g.onSynced(() => {
     graph?.synced()
@@ -1200,6 +1208,15 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
           refresh: () => github?.refreshRepositories() ?? Promise.resolve(),
           gitConfigArgs: () => github?.gitTransportArgs() ?? [],
         },
+        codeReading: {
+          openAt: async (path, session) => {
+            const reading = github?.reading
+            const id = reading?.idAt(path)
+            return reading && id ? { ok: (await reading.openAndWait(id, session)).state === 'open' } : null
+          },
+          openOf: session => github?.reading.openOf(session) ?? [],
+          release: session => github?.reading.release(session),
+        },
       }
       : {}),
     threads: {
@@ -1230,6 +1247,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     fileTransfers,
     // SAG-07: the codebaseIndex:* channels (an empty status without GitHub access)
     codeIndex: codeIndex?.indexes ?? null,
+    // RPO-5.1: codeReading:open and status, the repositories the agent opens on demand
+    codeReading: github?.reading ?? null,
     webReader,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
@@ -1393,7 +1412,7 @@ const instance = await boot.catch((error: unknown) => {
   activity.setSources({
     threadsWorking: () => threadsNow().threadsWorking,
     coordinatorTurns: () => threadsNow().coordinatorTurns,
-    cloning: () => github?.checkouts.syncing() ?? false,
+    cloning: () => (github?.checkouts.syncing() ?? false) || (github?.reading.busy() ?? false),
     specTasksRunning: () => specTaskRunsActive(),
     workflowRuns: () => activeTaskRunCount(),
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes

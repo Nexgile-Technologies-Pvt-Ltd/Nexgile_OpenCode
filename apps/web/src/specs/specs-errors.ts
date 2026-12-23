@@ -43,6 +43,8 @@ export const SPECS_CODE_KEYS: Readonly<Record<string, string>> = {
 export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   slug_taken: 'specs.project.errors.specNameTaken',
   repository_connected: 'specs.project.errors.repositoryConnected',
+  // RPO-5.1: a sixth repository chosen to be kept open
+  five_kept_open: 'specs.project.errors.fiveKeptOpen',
   // SPJ-2: restore of a project that is not archived (restored in another tab, or by someone else)
   not_archived: 'specs.project.errors.notArchived',
 }

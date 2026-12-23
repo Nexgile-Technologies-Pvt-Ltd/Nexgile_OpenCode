@@ -95,7 +95,7 @@ async function repositories(orgId: string, count = 1, removed = 0): Promise<{ id
     const fullName = `acct-${k}/repo-${i}`
     await w.t.admin`
       insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at, removed_at)
-      values (${id}, ${orgId}, ${inst}, 'github', ${String(6_000_000 + k * 100 + i)}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${now}, ${i >= count ? now : null})`
+      values (${id}, ${orgId}, ${inst}, 'github', ${String(6_000_000 + k * 1000 + i)}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${now}, ${i >= count ? now : null})`
     if (i >= count) removedIds.push(id)
     else {
       ids.push(id)
@@ -1156,4 +1156,53 @@ describe('project agent workspaces (SAG-01)', () => {
     await settle(ws.id)
     await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, [r0])).rejects.toMatchObject({ code: 'not_found' })
   })
+
+  test('RPO-5.1: repositories opened on demand are listed to the runner apart, are not in the view or its count, and change their kind without a new row', async () => {
+    const specProjectId = Bun.randomUUIDv7()
+    const repos = await repositories(A(), 12)
+    const main = repos.ids.slice(0, 5)
+    const later = repos.ids.slice(5)
+    const ws = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: ctx.members.A.owner.userId, specProjectId, repositoryIds: main, readingRepositoryIds: later })
+    await settle(ws.id)
+    const rows = async () => ((await w.t.admin`select repository_id::text as id, position, reading, reading_state as state, id as row from (select *, ctid::text as id from workspace_repositories) x where workspace_id = ${ws.id} order by position, repository_id`) as Array<{ id: string; position: number; reading: boolean; state: unknown }>)
+    const seen = async () => (await w.t.db.withOrg(A(), (tx) => workspaceRecord(tx, ws.id, null)))!.info
+    expect((await rows()).filter((r) => !r.reading).map((r) => r.id)).toEqual(main)
+    expect((await rows()).filter((r) => r.reading).map((r) => [r.id, r.position])).toEqual(later.map((id, i) => [id, 5 + i]))
+    const first = await seen()
+    expect(first.repositories.map((r) => r.fullName)).toEqual(repos.names.slice(0, 5))
+    expect(first.readingRepositories!.map((r) => r.fullName).sort()).toEqual(repos.names.slice(5).sort())
+    // an admin's list of agent workspaces shows what it keeps checked out
+    const view = await app.call(ctx.members.A.admin, 'GET', wsPath(A(), ws.id))
+    expect(view.status).toBe(200)
+    expect((view.body.workspace.repositories as Array<{ id: string }>).map((r) => r.id).sort()).toEqual([...main].sort())
+    expect((await auditOf(A(), 'workspace.created', ws.id)).map((r) => r.details)).toEqual([{ kind: 'specs_agent', resource_class: 'small', repositories: 12, idle_stop_minutes: 30 }])
+
+    // the same sets in another order: nothing written
+    expect(await runners.setAgentWorkspaceRepositories(A(), ws.id, [...main].reverse(), [...later].reverse())).toEqual({ added: [], removed: [] })
+    expect(await auditOf(A(), 'workspace.repositories_changed', ws.id)).toEqual([])
+
+    // one swaps its kind with another: no repository joins or leaves, the runner's list changes, the state of an opening goes
+    await w.t.admin`update workspace_repositories set reading_state = '{"state":"kept"}'::jsonb where workspace_id = ${ws.id} and reading`
+    const swapped = [...main.slice(0, 4), later[0]!]
+    expect(await runners.setAgentWorkspaceRepositories(A(), ws.id, swapped, [main[4]!, ...later.slice(1)])).toEqual({ added: [], removed: [] })
+    const after = await seen()
+    expect(after.repositories.map((r) => r.fullName)).toEqual([...repos.names.slice(0, 4), repos.names[5]!])
+    expect(after.readingRepositories).toHaveLength(7)
+    expect(after.repositoriesVersion).not.toBe(first.repositoriesVersion)
+    expect((await rows()).find((r) => r.id === later[0])).toMatchObject({ reading: false, state: null, position: 4 })
+    expect((await rows()).find((r) => r.id === later[1])).toMatchObject({ reading: true, state: { state: 'kept' } })
+    expect((await auditOf(A(), 'workspace.repositories_changed', ws.id)).map((r) => r.details)).toEqual([{ spec_project_id: specProjectId, added: [], removed: [], repositories: 12, on_demand: 7 }])
+
+    // with none to open on demand the runner's record is what it was before (an older runner reads it too)
+    expect(await runners.setAgentWorkspaceRepositories(A(), ws.id, swapped)).toEqual({ added: [], removed: expect.arrayContaining([main[4]!]) })
+    expect(await seen()).not.toHaveProperty('readingRepositories')
+    // 200 fit (positions end at 99 and are shared after it); a repeated or a 201st one does not
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, swapped, Array.from({ length: 201 }, () => Bun.randomUUIDv7()))).rejects.toThrow(TypeError)
+    await expect(runners.setAgentWorkspaceRepositories(A(), ws.id, swapped, [later[1]!, later[1]!])).rejects.toThrow(TypeError)
+    const many = await repositories(A(), 120)
+    expect((await runners.setAgentWorkspaceRepositories(A(), ws.id, swapped, many.ids)).added).toHaveLength(120)
+    expect(Math.max(...(await rows()).map((r) => r.position))).toBe(99)
+    expect((await seen()).readingRepositories).toHaveLength(120)
+    expect(await runners.setAgentWorkspaceRepositories(A(), ws.id, swapped, many.ids)).toEqual({ added: [], removed: [] })
+  }, 60_000)
 })

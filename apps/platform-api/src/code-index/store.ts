@@ -127,21 +127,21 @@ const rowOf = (r: RawRow): IndexRow => ({
   updatedAt: r.index_updated_at,
 })
 
-/** The repositories of a workspace, in their order, with their index columns. */
+/** The repositories a workspace checks out, in their order, with their index columns (those it opens on demand: reading.ts). */
 export async function indexRows(tx: OrgTx, workspaceId: string, opts: { forUpdate?: boolean } = {}): Promise<IndexRow[]> {
   const rows = opts.forUpdate
     ? await tx.named('code_index.rows_for_update')<RawRow>`
         select wr.workspace_id, wr.repository_id, r.full_name, r.default_branch, r.removed_at is not null as removed, wr.position,
           wr.index_commit, wr.index_pending_commit, wr.index_pending_pushes, wr.index_status, wr.index_updated_at
         from workspace_repositories wr join repositories r on r.id = wr.repository_id
-        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId}
+        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and not wr.reading
         order by wr.position
         for update of wr`
     : await tx.named('code_index.rows')<RawRow>`
         select wr.workspace_id, wr.repository_id, r.full_name, r.default_branch, r.removed_at is not null as removed, wr.position,
           wr.index_commit, wr.index_pending_commit, wr.index_pending_pushes, wr.index_status, wr.index_updated_at
         from workspace_repositories wr join repositories r on r.id = wr.repository_id
-        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId}
+        where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and not wr.reading
         order by wr.position`
   return rows.map(rowOf)
 }
@@ -153,11 +153,11 @@ export interface RepositoryWorkspace {
   desiredState: string
 }
 
-/** The workspaces (not deleted) that check `repositoryId` out. */
+/** The workspaces (not deleted) that check `repositoryId` out; one that opens it on demand fetches it then (RPO-5.1). */
 export async function workspacesOfRepository(tx: OrgTx, repositoryId: string): Promise<RepositoryWorkspace[]> {
   const rows = await tx.named('code_index.workspaces_of_repository')<{ id: string; state: string; desired_state: string }>`
     select w.id, w.state, w.desired_state from workspace_repositories wr join workspaces w on w.id = wr.workspace_id
-    where wr.org_id = ${tx.orgId} and wr.repository_id = ${repositoryId} and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'
+    where wr.org_id = ${tx.orgId} and wr.repository_id = ${repositoryId} and not wr.reading and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'
     order by w.id`
   return rows.map((r) => ({ workspaceId: r.id, state: r.state, desiredState: r.desired_state }))
 }

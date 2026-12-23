@@ -301,10 +301,13 @@ export function isSpecAgentChatAskTool(toolName: unknown, slug: string | null): 
  */
 export const SPEC_AGENT_CHAT_REPORT_TOOL = 'report_security_finding';
 
+/** RPO-5.1: the tool that opens a connected repository which is not in the working folder yet. It changes nothing of the project. */
+export const SPEC_AGENT_CHAT_OPEN_TOOL = 'open_repository';
+
 /**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
  * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), the write and proposal tools of AGT-2 and
- * GRN-2's `ask_questions` and IMP-10's `report_security_finding` by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes
+ * GRN-2's `ask_questions`, IMP-10's `report_security_finding` and RPO-5.1's `open_repository` by exact name. HND-01's tool list for the client `nexgile-specs-agent` and the token's scopes
  * refuse the rest anyway.
  */
 export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
@@ -312,4 +315,5 @@ export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   ...SPEC_AGENT_CHAT_WRITE_TOOLS.map((name) => `(?<=__)${name}$`),
   `(?<=__)${SPEC_AGENT_CHAT_ASK_TOOL}$`,
   `(?<=__)${SPEC_AGENT_CHAT_REPORT_TOOL}$`,
+  `(?<=__)${SPEC_AGENT_CHAT_OPEN_TOOL}$`,
 ];
