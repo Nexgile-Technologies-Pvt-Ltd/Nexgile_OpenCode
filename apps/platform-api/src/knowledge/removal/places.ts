@@ -231,11 +231,13 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'parity_plan',
-    tables: ['parity_plans', 'parity_steps'],
+    tables: ['parity_plans', 'parity_steps', 'parity_run_rules', 'parity_run_groups'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.parity_plans')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name,
-        (select jsonb_agg(jsonb_build_array(s.name, s.entry, s.exit, s.way_back)) from parity_steps s where s.org_id = p.org_id and s.plan_id = p.id)) as text
+        (select jsonb_agg(jsonb_build_array(s.name, s.entry, s.exit, s.way_back)) from parity_steps s where s.org_id = p.org_id and s.plan_id = p.id),
+        (select jsonb_agg(r.reason) from parity_run_rules r where r.org_id = p.org_id and r.plan_id = p.id),
+        (select jsonb_agg(jsonb_build_array(g.note, g.suggestion)) from parity_run_groups g where g.org_id = p.org_id and g.plan_id = p.id)) as text
       from parity_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {
