@@ -74,3 +74,23 @@ describe('setExtraRemoteHosts (RUN-19: the cloud runner\'s GitLab connections)',
     expect(parseRemoteUrl('https://gitlab.example.com/acme/api.git')).toEqual({ host: 'gitlab.example.com', owner: 'acme', repo: 'api' })
   })
 })
+
+describe('setExtraRemoteHosts (RPO-3.3: Azure DevOps)', () => {
+  afterEach(() => setExtraRemoteHosts(null))
+  const azure = { host: 'dev.azure.com', pathPrefix: 'Contoso', kind: 'azure_devops' as const }
+
+  it('reads a clone address with its names decoded, in any case, and the short one', () => {
+    setExtraRemoteHosts([azure])
+    const expected = { host: 'dev.azure.com', owner: 'contoso/Rückgaben & Zahlung', repo: 'Web Shop', kind: 'azure_devops' as const }
+    for (const url of ['https://dev.azure.com/contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop', 'https://contoso@DEV.azure.com:443/contoso/R%C3%BCckgaben%20&%20Zahlung/_git/Web%20Shop/']) expect(parseRemoteUrl(url)).toEqual(expected)
+    expect(parseRemoteUrl('https://dev.azure.com/contoso/_git/Tools')).toEqual({ host: 'dev.azure.com', owner: 'contoso/Tools', repo: 'Tools', kind: 'azure_devops' })
+  })
+
+  it('no other organisation, page or host; nor without the connection, as on the desktop', () => {
+    setExtraRemoteHosts([azure, { host: 'gitlab.example.com', pathPrefix: '', kind: 'gitlab' }])
+    for (const url of ['https://dev.azure.com/fabrikam/Shop/_git/web', 'https://dev.azure.com/contoso/Shop/_git/web/pullrequest/1', 'https://dev.azure.com/contoso/%E0%A4%A/_git/web', 'https://example.com/contoso/Shop/_git/web', 'git@ssh.dev.azure.com:v3/contoso/Shop/web']) expect({ url, kind: parseRemoteUrl(url)?.kind }).toEqual({ url, kind: undefined })
+    expect(parseRemoteUrl('https://gitlab.example.com/acme/platform/api.git')?.kind).toBe('gitlab')
+    setExtraRemoteHosts(null)
+    expect(parseRemoteUrl('https://dev.azure.com/contoso/Shop/_git/web')).toBeNull()
+  })
+})

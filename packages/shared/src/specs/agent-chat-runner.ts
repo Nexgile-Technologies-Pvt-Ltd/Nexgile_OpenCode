@@ -22,6 +22,7 @@
  *
  * Pure, browser-safe. Tokens and texts are never logged by either side.
  */
+import { isAzureFullName } from '../threads/azure-devops.ts';
 
 /** A turn stops at this cost (US dollars) at the most. */
 export const SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT = 100;
@@ -142,7 +143,9 @@ export interface SpecAgentChatSteered {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A full name as the runner checks repositories out (cloud-runner's `PATH_NAME`): GitLab's groups nest up to 20 deep, a generic server may have one part. */
-const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/;
+const PATH_REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/;
+/** RPO-3.3: or `organisation/project/repository` of Azure DevOps, whose names hold spaces and letters of any script. */
+const isRepository = (name: string): boolean => (PATH_REPOSITORY.test(name) && !name.split('/').some((p) => p === '.' || p === '..')) || isAzureFullName(name);
 const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs']);
 
 function text(v: unknown, name: string, max: number): string {
@@ -216,7 +219,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
   if (v.repositories !== undefined) {
     if (!Array.isArray(v.repositories) || v.repositories.length > SPEC_AGENT_CHAT_REPOSITORIES_MAX) throw new TypeError(`repositories must be a list of at most ${SPEC_AGENT_CHAT_REPOSITORIES_MAX}`);
     repositories = v.repositories.map((r) => {
-      if (typeof r !== 'string' || !REPOSITORY.test(r) || r.split('/').some((p) => p === '.' || p === '..')) throw new TypeError('repositories must be owner/name or a path such as group/sub/name');
+      if (typeof r !== 'string' || !isRepository(r)) throw new TypeError('repositories must be owner/name or a path such as group/sub/name');
       return r;
     });
     if (repositories.length > 0 && v.workingDirectory === undefined) throw new TypeError('repositories need a workingDirectory');

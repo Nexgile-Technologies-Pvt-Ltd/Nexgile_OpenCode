@@ -54,6 +54,11 @@ export class FakeGitRepository {
     return Object.fromEntries(listBranches(this.dir).map((b) => [b.name, b.sha]))
   }
 
+  /** The branch a clone checks out. */
+  pointHeadAt(branch: string): void {
+    this.git(['symbolic-ref', 'HEAD', `refs/heads/${branch}`])
+  }
+
   head(branch: string): string | null {
     return revParse(this.dir, `refs/heads/${branch}`)
   }
@@ -195,6 +200,6 @@ export class FakeGitRepository {
   }
 
   conflicts(a: string, b: string): boolean {
-    return git(['merge-tree', '--write-tree', '--quiet', a, b], { cwd: this.dir }).code === 1
+    return git(['merge-tree', '--write-tree', a, b], { cwd: this.dir }).code === 1
   }
 }

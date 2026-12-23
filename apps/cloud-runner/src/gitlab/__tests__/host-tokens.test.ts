@@ -3,7 +3,8 @@
  * sub-path and repository (GitLab's names case-insensitive, a generic server's exact); two connections on one host;
  * an expired token and a connection PLT-06 marked invalid; when the entries are read again (15 minutes, a token about
  * to expire, a new connected repository, `invalidate()`), one request at a time, the backoff and what a failure keeps;
- * the hosts change hook; no token in a log line.
+ * the hosts change hook; no token in a log line. RPO-3.3: Azure DevOps' names and addresses, and a sign-in that Microsoft
+ * did not answer.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { GitCredentialsResponse, GitTokenCredential } from '@nexgile/platform-client/internal'
@@ -73,6 +74,23 @@ function tokens(answer: (n: number) => Promise<GitCredentialsResponse> | GitCred
   return { t, calls: fake.calls, advance: (ms: number) => { now += ms }, now: () => now }
 }
 
+const AZ_TOKEN = `az-test-token-${'d'.repeat(24)}`
+const AZ_TOKEN_2 = `az-test-token-${'e'.repeat(24)}`
+
+function azure(extra: Partial<GitTokenCredential> = {}): GitTokenCredential {
+  return {
+    provider: 'azure_devops',
+    host: 'dev.azure.com',
+    username: 'nexgile',
+    token: AZ_TOKEN,
+    expiresAt: null,
+    repositories: ['contoso/Rückgaben & Zahlung/Web Shop', 'contoso/Tools/Tools'],
+    baseUrl: 'https://dev.azure.com/contoso',
+    authScheme: 'bearer',
+    ...extra,
+  }
+}
+
 describe('pathSegments and hostTokenOf', () => {
   test('a plain path is split and loses .git; anything else is refused', () => {
     expect(pathSegments('/acme/platform/api.git')).toEqual(['acme', 'platform', 'api'])
@@ -94,6 +112,14 @@ describe('pathSegments and hostTokenOf', () => {
     expect(hostTokenOf(gitlab({ baseUrl: 'https://elsewhere.example.com' }), false)).toBeNull()
     expect(hostTokenOf(gitlab({ baseUrl: 'https://gitlab.example.com/a%2Fb' }), false)).toBeNull()
     expect(isHostTokenCredential(gitlab())).toBe(true)
+  })
+
+  test("RPO-3.3: a path with names as people write them, for Azure DevOps alone; its entry's API is the organisation's address", () => {
+    expect(pathSegments('contoso/Rückgaben & Zahlung/_git/50% #1.git', true)).toEqual(['contoso', 'Rückgaben & Zahlung', '_git', '50% #1.git'])
+    for (const bad of ['', 'a/../b', 'a/./b', 'a//b', 'a\\b', 'a\u0000b', 'a\nb', 'x'.repeat(1025)]) expect(pathSegments(bad, true)).toBeNull()
+    expect(hostTokenOf(azure(), false)).toMatchObject({ webBase: 'https://dev.azure.com/contoso', apiBase: 'https://dev.azure.com/contoso', pathPrefix: 'contoso', authScheme: 'bearer', scopes: null })
+    // a platform from before says nothing of the scheme, and a personal token is a password
+    expect(hostTokenOf(azure({ authScheme: undefined }), false)?.authScheme).toBe('basic')
   })
 })
 
@@ -131,9 +157,70 @@ describe('GitHostTokens.forGit', () => {
     const { t } = tokens(() => ({ credentials: [gitlab({ repositories: ['acme/one'] }), gitlab({ token: GL_TOKEN_2, repositories: ['acme/two'] })] }))
     expect(await t.forGit('https', 'gitlab.example.com', 'acme/one.git')).toMatchObject({ kind: 'ok', entry: { token: GL_TOKEN } })
     expect(await t.forGit('https', 'gitlab.example.com', 'acme/two.git')).toMatchObject({ kind: 'ok', entry: { token: GL_TOKEN_2 } })
-    expect((await t.forApi('gitlab.example.com', 'ACME/two'))?.token).toBe(GL_TOKEN_2)
-    expect((await t.forApi('gitlab.example.com'))?.token).toBe(GL_TOKEN)
-    expect(await t.forApi('gitlab.example.com', 'acme/three')).toBeNull()
+    expect((await t.forApi('gitlab', 'https://gitlab.example.com/api/v4', 'ACME/two'))?.token).toBe(GL_TOKEN_2)
+    expect((await t.forApi('gitlab', 'https://gitlab.example.com/api/v4'))?.token).toBe(GL_TOKEN)
+    expect(await t.forApi('gitlab', 'https://gitlab.example.com/api/v4', 'acme/three')).toBeNull()
+  })
+
+  test("RPO-3.3: a repository of Azure DevOps by its clone address, in any case; no other page, project or organisation", async () => {
+    const { t, calls } = tokens(() => ({ credentials: [azure(), azure({ token: AZ_TOKEN_2, authScheme: 'basic', repositories: ['fabrikam/Shop/api'], baseUrl: 'https://dev.azure.com/fabrikam' })] }))
+    // Git sends the path decoded
+    const ok = await t.forGit('https', 'dev.azure.com', 'contoso/Rückgaben & Zahlung/_git/Web Shop')
+    expect(ok).toMatchObject({ kind: 'ok', repository: 'contoso/Rückgaben & Zahlung/Web Shop', entry: { token: AZ_TOKEN, username: 'nexgile' } })
+    expect(await t.forGit('https', 'DEV.azure.com', 'Contoso/RÜCKGABEN & zahlung/_GIT/web shop/')).toMatchObject({ kind: 'ok', entry: { token: AZ_TOKEN } })
+    // the short address, where the project has the repository's name
+    expect(await t.forGit('https', 'dev.azure.com', 'contoso/_git/Tools')).toMatchObject({ kind: 'ok', repository: 'contoso/Tools/Tools' })
+    // two organisations on the one host
+    expect(await t.forGit('https', 'dev.azure.com', 'fabrikam/Shop/_git/api')).toMatchObject({ kind: 'ok', entry: { token: AZ_TOKEN_2 } })
+    for (const [path, reason] of [
+      ['contoso/Shop/_git/api', 'repository'],
+      ['fabrikam/Rückgaben & Zahlung/_git/Web Shop', 'repository'],
+      ['contoso/Tools/_git/Tools.git', 'repository'],
+      ['contoso/Tools/_git/Tools/pullrequest/12', 'path'],
+      ['contoso/Tools/_apis/git/repositories', 'path'],
+      ['contoso/Tools/Tools', 'path'],
+      ['contoso/../fabrikam/Shop/_git/api', 'path'],
+      ['contoso', 'path'],
+    ] as const) expect({ path, ...(await t.forGit('https', 'dev.azure.com', path)) }).toMatchObject({ path, kind: 'not_connected', reason })
+    expect(await t.forGit('https', 'dev.azure.com', undefined)).toMatchObject({ kind: 'not_connected', reason: 'path' })
+    expect(await t.forGit('http', 'dev.azure.com', 'contoso/_git/Tools')).toMatchObject({ kind: 'not_connected', reason: 'protocol' })
+    for (const host of ['ssh.dev.azure.com', 'contoso.visualstudio.com', 'vsaex.dev.azure.com']) expect(await t.forGit('https', host, 'contoso/_git/Tools')).toMatchObject({ kind: 'not_connected', reason: 'host' })
+    expect(calls()).toBe(1)
+  })
+
+  test("RPO-3.3: the runner's own calls get the token of the organisation they go to, or of the repository's connection there", async () => {
+    const { t } = tokens(() => ({ credentials: [azure({ repositories: ['contoso/Shop/api'] }), azure({ token: AZ_TOKEN_2, repositories: ['contoso/Shop/Web Shop'] })] }))
+    expect((await t.forApi('azure_devops', 'https://dev.azure.com/Contoso', 'contoso/shop/web shop'))?.token).toBe(AZ_TOKEN_2)
+    expect((await t.forApi('azure_devops', 'https://dev.azure.com/contoso'))?.token).toBe(AZ_TOKEN)
+    expect(await t.forApi('azure_devops', 'https://dev.azure.com/contoso', 'contoso/Shop/other')).toBeNull()
+    expect(await t.forApi('azure_devops', 'https://dev.azure.com/fabrikam')).toBeNull()
+    expect(await t.forApi('gitlab', 'https://dev.azure.com/contoso')).toBeNull()
+  })
+
+  test("RPO-3.3: a sign-in that Microsoft did not answer passes: it is asked for again after a minute, and no owner is told to replace anything", async () => {
+    const NAME = 'contoso/Rückgaben & Zahlung/Web Shop'
+    const passing = 'Microsoft Entra ID did not answer. Try again in a minute.'
+    const answers: GitCredentialsResponse[] = [
+      { credentials: [], unavailable: [{ provider: 'azure_devops', host: 'dev.azure.com', repositories: [NAME], reason: 'sign_in_unavailable', message: passing }] },
+      { credentials: [azure()] },
+    ]
+    const { t, calls, advance } = tokens(n => answers[Math.min(n, 2) - 1]!)
+    expect(await t.forGit('https', 'dev.azure.com', 'contoso/Rückgaben & Zahlung/_git/Web Shop')).toEqual({ kind: 'unavailable', message: passing, repository: NAME })
+    expect(await t.forRepository('dev.azure.com', NAME)).toEqual({ ok: false, code: 'platform_unavailable', message: passing })
+    advance(MIN - 1)
+    expect((await t.forRepository('dev.azure.com', NAME)).ok).toBe(false)
+    expect(calls()).toBe(1)
+    advance(1)
+    expect(await t.forRepository('dev.azure.com', NAME)).toMatchObject({ ok: true, entry: { token: AZ_TOKEN } })
+    expect(calls()).toBe(2)
+
+    // one that a person must replace is not asked for every minute
+    const message = 'Azure DevOps did not take the sign-in of the Git connection "contoso": an owner or admin must check it.'
+    const invalid = tokens(() => ({ credentials: [], unavailable: [{ provider: 'azure_devops', host: 'dev.azure.com', repositories: [NAME], reason: 'credential_invalid', message }] }))
+    expect(await invalid.t.forRepository('dev.azure.com', NAME)).toEqual({ ok: false, code: 'auth_failed', message })
+    invalid.advance(5 * MIN)
+    await invalid.t.forRepository('dev.azure.com', NAME)
+    expect(invalid.calls()).toBe(1)
   })
 
   test('an expired token is never handed out; a connection PLT-06 marked invalid answers its message', async () => {
@@ -150,7 +237,7 @@ describe('GitHostTokens.forGit', () => {
     const expired = await t.forGit('https', 'gitlab.example.com', 'acme/live.git')
     expect(expired).toEqual({ kind: 'unavailable', message: 'The access token of the Git connection to gitlab.example.com has expired: an owner or admin must replace it.', repository: 'acme/live' })
     expect(await t.forRepository('gitlab.example.com', 'acme/live')).toMatchObject({ ok: false, code: 'auth_failed' })
-    expect(await t.forApi('gitlab.example.com')).toBeNull()
+    expect(await t.forApi('gitlab', 'https://gitlab.example.com/api/v4')).toBeNull()
   })
 })
 

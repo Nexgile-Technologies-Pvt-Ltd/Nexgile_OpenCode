@@ -86,10 +86,10 @@ An Azure DevOps organisation is connected through a service principal of the cus
 the customer's administrator does, what the check needs and what each refusal means is in
 [azure-devops.md](azure-devops.md), which the app also shows at `/guides/connect-azure-devops`. Here is what the platform does:
 
-- **The switch.** `cloud.azure_devops`, off by default until workspaces and events work with these repositories (RPO-3.3). Off:
-  connecting, a new credential, branches, exports, imports and the path search answer 403 `feature_disabled`, link checks and
-  the coverage say that they are paused, the sync and the daily validation skip these connections, and nothing is asked of
-  Azure DevOps. Connections stay in the list and can be removed.
+- **The switch.** `cloud.azure_devops`, on by default since RPO-3.3, is a kill switch
+  ([kill switches](../runbooks/kill-switches.md#cloudazure_devops)). Off: connecting, a new credential, branches, exports, imports and the path search answer 403 `feature_disabled`, link checks and
+  the coverage say that they are paused, the sync and the daily validation skip these connections, workspaces get no token, events end
+  `ignored`, and nothing is asked of Azure DevOps. Connections stay in the list and can be removed.
 - **The request.** `{ "provider": "azure_devops", "baseUrl": "https://dev.azure.com/contoso", "label": "contoso", "signIn": … }`.
   `baseUrl` may also be `https://contoso.visualstudio.com`, the name alone or a clone URL; `https://dev.azure.com/contoso` is
   stored. `signIn` is one of `{ method: "certificate", tenant, clientId, certificate, privateKey }`,
@@ -115,7 +115,8 @@ the customer's administrator does, what the check needs and what each refusal me
   (RPO-3.3 brings the events).
 
 The code is `apps/platform-api/src/modules/git/azure-devops/`: `entra.ts` (the sign-in), `api.ts` (calls and waits),
-`organisation.ts` (names, checks, repositories, branches), `connection.ts` (what `connections.ts` and the jobs use); and
+`organisation.ts` (names, checks, repositories, branches), `connection.ts` (what `connections.ts` and the jobs use), `webhooks.ts`
+and `events.ts` (the service hooks), `runner-token.ts` (what a workspace gets); and
 `apps/platform-api/src/specs/repo-sync/azure-host-client.ts` for the inside of a repository. The local stack has a made-up
 organisation ([local stack](local-stack.md#fake-azure-devops)).
 
@@ -155,8 +156,9 @@ viewers get 403 `forbidden` (and an `authz.denied` audit row), another organisat
 | `git.connections.rotate` | `PUT /api/v1/orgs/:orgId/git/connections/:installationId/token` `{ token, username? }`, for Azure DevOps `{ signIn }` | 200 `{ installation, repositories, warnings }` |
 | `git.connections.repositories.add` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories` `{ cloneUrls }` | 201 with the added repositories; generic only (409 `not_generic` for the others) |
 | `git.connections.repositories.remove` | `DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId` | 204; generic only |
-| `git.connections.webhook` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook` `{ signingToken? }` | 200 `{ url, secretToken? }`; GitLab only (409 `not_gitlab`); `Idempotency-Key` refused ([Webhooks](#webhooks)) |
+| `git.connections.webhook` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook` `{ signingToken? }` | 200 `{ url, secretToken?, username? }`; GitLab and Azure DevOps (409 `not_gitlab` for the others); `username` for Azure DevOps only, which takes no `signingToken` (400); `Idempotency-Key` refused ([Webhooks](#webhooks)) |
 | `webhooks.gitlab` | `POST /api/v1/webhooks/gitlab/:installationId` | GitLab's deliveries: 202, 200 for a repeat, 401, 400, 413 |
+| `webhooks.azure_devops` | `POST /api/v1/webhooks/azure-devops/:installationId` | Azure DevOps' events ([service hooks](#service-hooks-of-azure-devops)): 202, 200 for a repeat, 401, 400, 413 |
 
 Removing a connection is PLT-05's `DELETE /api/v1/orgs/:orgId/git/installations/:id` with `{ "confirm": "<namespace
 or host>" }`; it also deletes the stored token and answers, as `uninstallUrl`, the page where the token is revoked
@@ -278,7 +280,12 @@ gets one entry per GitLab or generic connection of the workspace's repositories:
   (PLT-07's `registerWorkspaceEgressHosts`), so a connection added later reaches a running workspace at its next
   start.
 
-- `register` and `GET workspace` list those repositories with `provider: 'gitlab'` or `'generic'`. Their `mountPath` is
+- An Azure DevOps connection's entry (RPO-3.3) has `provider: "azure_devops"`, `host: "dev.azure.com"`,
+  `baseUrl: "https://dev.azure.com/<organisation>"` and `authScheme`: `bearer` with the access token that Microsoft Entra ID gives a
+  service principal, which ends within about an hour, so the client secret or the certificate never leaves platform-api; `basic`
+  with a personal access token. Git takes either as the password of Basic authentication, and REST calls send it as `authScheme`
+  says. When Microsoft refuses the sign-in or does not answer, or the switch is off, the connection is in `unavailable` with why.
+- `register` and `GET workspace` list those repositories with `provider: 'gitlab'`, `'generic'` or `'azure_devops'`. Their `mountPath` is
   `/data/workspace/<project path>` (`group/subgroup/project`), or `/data/workspace/<host>/<project path>` when that path
   is a GitHub repository's or one inside it.
 
@@ -296,6 +303,9 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
   mergeability, the thread is told of a failed pipeline and new notes, **Merge it** and **Merge when ready** merge from
   the runner at the head it read, and the chat chip shows the branch's merge request. A watcher read is 3 API calls.
   Generic Git servers have no merge requests ("Merge requests are not available for this Git host.").
+- A repository of Azure DevOps works the same (RPO-3.3): clone, fetch and push with that connection's token, a pull request from the
+  thread, its checks, branch policies and reviews on the card, and **Merge it**, which completes the pull request and never
+  overrides a policy ([the runner's README](../../apps/cloud-runner/README.md#azure-devops-rpo-33)).
 - Specs' export opens a merge request too ([below](#spec-export-as-a-merge-request)).
 - Ask the agent and the automations read a GitLab project in those checkouts as they read a GitHub repository, also one
   in subgroups (RPO-2). A runner image from before 23 December 2026 refused such a project's turns
@@ -411,26 +421,47 @@ bus with `provider: 'gitlab'` (the code index, the link rechecks, automations, S
 and RUN-19's workspace wakes subscribe); other events, and projects that are not the connection's, end `ignored`. The body
 is dropped when the job ends.
 
+### Service hooks of Azure DevOps
+
+RPO-3.3. **Settings → Git → Service hooks** at the connection makes a password (the same route, with `{}`), which is shown once with the
+address `<PLATFORM_PUBLIC_URL>/api/v1/webhooks/azure-devops/<installationId>` and the user name `nexgile`. An administrator of each
+Azure DevOps project makes three subscriptions of **Web Hooks** with them, for `git.push`, `git.pullrequest.created` and
+`git.pullrequest.updated` ([the steps](azure-devops.md#5-let-azure-devops-tell-nexgile-what-happens)). Azure DevOps calls only
+public HTTPS addresses.
+
+- **The proof** is the password of Basic authentication, compared in constant time with the stored SHA-256; any user name is taken. It
+  is not a header of our own, because everybody who may see a subscription can read its headers. A wrong or missing password, and a
+  connection that does not exist, answer 401 before the body is read, log `azure_devops_webhook_rejected` and write
+  `git.webhook.rejected`, at most once per connection a minute. Nothing is stored.
+- **What is stored**: of a body of at most 5 MiB (413), only the fields that Nexgile reads, in `webhook_deliveries` with the
+  delivery id `<connection>:<event id>`, so the same event again answers 200 and changes nothing. The other events answer 202 and
+  are not stored. Past 20 events a second per connection an event is answered 202 and dropped (`azure_devops_webhook_dropped`),
+  because Azure DevOps turns a subscription off that keeps getting errors.
+- **The job** `azure_devops.webhook` publishes one event for each branch and tag of a push (at most 50, the default branch first)
+  and one for a pull request, with `provider: 'azure_devops'`, to the same subscribers as GitLab's. Azure DevOps does not say which
+  files a push changed: where that counts, Nexgile compares the two commits. A repository that is not the connection's, which the
+  button **Test** in Azure DevOps names, ends `ignored`.
+
 ## Pushes
 
-A push to a GitLab repository does what a push to a GitHub one does (RPO-2.2): it refreshes the code index of the workspaces
+A push to a GitLab or Azure DevOps repository does what a push to a GitHub one does (RPO-2.2): it refreshes the code index of the workspaces
 that check the repository out ([code index](code-index.md#freshness)), checks the code links into it again
 ([design documents](../specs/design-documents.md#checking-code-links)) and starts the automations with the trigger **Code is
 pushed** ([automations](../specs/automations.md)).
 
-| | With the webhook | Without it |
+| | With the webhook (Azure DevOps: the service hooks) | Without it |
 |---|---|---|
 | Noticed | at once | within 15 minutes |
 | Default branch | every push | what was pushed between two looks, as one push |
 | Other branches (automations only) | every push | not noticed |
 
-- **The look.** Every 15 minutes Nexgile asks for the default branch of each GitLab repository that is in use: one in a workspace
+- **The look.** Every 15 minutes Nexgile asks for the default branch of each GitLab and Azure DevOps repository that is in use: one in a workspace
   that ran in the last 14 days, or connected to a project where something happened in that time. That is one API call a
   repository, at most 300 repositories of a connection in one look, the ones looked at longest ago first. The first look at a
   repository only remembers its commit.
 - **Both.** A repository whose push the webhook reported in the last 24 hours is not looked at. After a silent day it is, so a
-  webhook that GitLab turned off loses no push of the default branch. A push that both see starts everything once.
-- **When GitLab refuses.** A rate limit (429) ends the look, and the rest goes first in the next one. So do three answers in a
+  webhook that the host turned off loses no push of the default branch. A push that both see starts everything once.
+- **When the host refuses.** A rate limit (429) ends the look, and the rest goes first in the next one. So do three answers in a
   row that say "not now". A refused token ends it too, and the [daily validation](#the-daily-validation) tells the owners.
 - **Which files changed.** GitLab's message lists at most the newest 20 commits of a push, and a renamed file only under its new
   name. So where the changed files count, Nexgile asks GitLab to compare the commit before with the one after. If
@@ -438,8 +469,9 @@ pushed** ([automations](../specs/automations.md)).
 - **A forced push.** GitLab's message does not say that a push was forced. The comparison is of the two commits themselves, so
   files that only the replaced commits had count as changed too.
 
-**Settings → Git** says under the connection which of the two it is. The kill switch is `specs.gitlab_pushes`
-([kill switches](../runbooks/kill-switches.md#specsgitlab_pushes)).
+**Settings → Git** says under the connection which of the two it is. The kill switch is `specs.gitlab_pushes` for GitLab
+([kill switches](../runbooks/kill-switches.md#specsgitlab_pushes)) and `cloud.azure_devops` for Azure DevOps. The numbers of files
+above are GitLab's; Azure DevOps' comparison is read up to 3,000 files.
 
 ## The daily validation
 
@@ -467,7 +499,7 @@ Rotating the token sets `valid` again. The job also sets the `git_connections{pr
 - Logs: `git_connection_validated` (`result` `valid`, `invalid`, `expired` or `unreachable`, provider, host,
   installation id, reason code), `git_ssrf_refused` (host, the refused range, organisation; never the token),
   `git_connection_sync_failed`, `git_connection_synced`, `gitlab_webhook_received`, `gitlab_webhook_rejected`,
-  `gitlab_webhook_dropped`, `gitlab_webhook_processed`. Tokens never reach a log line: `glpat-` and `gldt-` values are redacted like GitHub's.
+  `gitlab_webhook_dropped`, `gitlab_webhook_processed`, and the same four with `azure_devops_webhook_`. Tokens never reach a log line: `glpat-` and `gldt-` values are redacted like GitHub's.
 - Metrics: `git_token_validations_total{provider,result}` (`valid`, `invalid`, `unreachable`),
   `git_webhooks_total{provider,result}`, `git_credentials_issued_total{provider}`, and the gauge
   `git_connections{provider,state}`.
@@ -482,7 +514,9 @@ Rotating the token sets `valid` again. The job also sets the `git_connections{pr
   daily run; nothing to do unless it stays so.
 - **Webhooks are refused:** `gitlab_webhook_rejected` gives the reason (`mismatch`: the signing token in GitLab is
   not the one set up, set it up again; `stale`: GitLab's clock or a delayed retry; `not_set_up`; `unknown_connection`:
-  the URL names a removed connection).
+  the URL names a removed connection). `azure_devops_webhook_rejected`: the password in Azure DevOps is not the newest one; make a
+  new one under **Service hooks** and enter it in every subscription. Azure DevOps may have turned the subscription off by then:
+  turn it on again there, under **Project settings**, **Service hooks**.
 - **Privacy:** the host, base URL, user name, label, scopes and expiry are stored, the token and webhook key as
   ciphertext, the secret token as a hash; all go with the connection or the organisation (OPS-07). Webhook bodies are
   kept only until their job ends.

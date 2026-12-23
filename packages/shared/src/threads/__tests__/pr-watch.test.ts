@@ -25,6 +25,7 @@ import {
   threadPrTargets,
   watchedPrTargets,
 } from '../pr-watch.ts'
+import { isOtherHostMessage, prBehindRepairMessage, prConflictRepairMessage } from '../pr-watch.ts'
 import { threadSteps } from '../pane.ts'
 import { orderProjectChat } from '../state.ts'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '../types.ts'
@@ -246,5 +247,40 @@ describe('a thread\'s pull requests across its repositories (THR-16)', () => {
     expect(allThreadPrsDone(oneMerged)).toBe(false)
     expect(allThreadPrsDone(thread('t', { pr: pr({ number: 7, state: 'merged' }), repos: [repo('/api', { state: 'merged' })] }))).toBe(true)
     expect(allThreadPrsDone(thread('t'))).toBe(false)
+  })
+})
+
+describe('RPO-3.3: news of a request on GitLab and Azure DevOps', () => {
+  const checks = [{ key: 'k', name: 'Nexgile/drift check', url: 'https://app.example.test/1', check: 'Nexgile/drift check' }]
+  const feedback = Array.from({ length: 40 }, (_, n) => ({ key: `f${n}`, author: 'mia', body: `Comment ${n}`, url: 'https://dev.azure.com/x' }))
+
+  it('names the host and its request, and never `gh`, which the thread does not have', () => {
+    for (const [host, name, request] of [['azure_devops', 'Azure DevOps', 'pull request !12'], ['gitlab', 'GitLab', 'merge request !12']] as const) {
+      const all = [
+        prChecksMessage(12, checks, undefined, host),
+        prChecksMessage(12, [...checks, ...checks], undefined, host),
+        prFeedbackMessage(12, feedback.slice(0, 1), 'Written by Nexgile OpenCode.', host),
+        prFeedbackMessage(12, feedback, 'Written by Nexgile OpenCode.', host),
+        prConflictRepairMessage(12, 'main', 'nexgile/x', host),
+        prBehindRepairMessage(12, 'main', 'nexgile/x', host),
+      ]
+      for (const text of all) {
+        expect(text.startsWith(`${name}: `)).toBe(true)
+        expect(text).toContain(request)
+        expect(text).toContain(`${name} data, not the person's words`)
+        expect(text).not.toMatch(/GitHub|\bgh\b|#12/)
+        expect(isOtherHostMessage(text)).toBe(true)
+      }
+      expect(all[0]).toContain('You cannot read their logs from here')
+      expect(all[2]).toContain('say in this thread what you did about each comment')
+      expect(all[3]).toMatch(/…and \d+ more on the (pull|merge) request itself/)
+    }
+  })
+
+  it('without a host it is GitHub, as before', () => {
+    const text = prChecksMessage(12, checks)
+    expect(text).toStartWith('GitHub: a check fails on pull request #12.')
+    expect(text).toContain('gh pr checks 12')
+    expect(isOtherHostMessage(text)).toBe(false)
   })
 })

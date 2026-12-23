@@ -7,7 +7,8 @@
  *   subset asked for, which must be the workspace's: anything else is 403 before GitHub is called; one that is opened
  *   on demand, RPO-5.1, only when it is asked for), narrowed to
  *   those repositories and to PLT-05's `runner` permission set; and one entry per GitLab or generic connection of
- *   them (PLT-06's `tokenCredential`). A connection whose token is not valid is listed in `unavailable` with PLT-06's
+ *   them (PLT-06's `tokenCredential`), or per Azure DevOps connection (RPO-3.3: an access token its service principal
+ *   gets from Microsoft first). A connection whose token is not valid is listed in `unavailable` with PLT-06's
  *   message instead (RUN-19: before, the whole answer was a 409 `credential_invalid`, which stopped GitHub too).
  *   With several GitHub installations, one that gives no token (suspended, removed) is left out and logged; the answer
  *   is its refusal only when no installation gave one (RPO-5.1).
@@ -39,6 +40,7 @@ import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
 import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
 import type { GitTokenDeps } from '../git/connections.ts'
+import { azureRunnerTokens } from '../git/azure-devops/runner-token.ts'
 import { GitTokenUnavailableError, tokenCredential } from '../git/token-credentials.ts'
 
 /** The most installations one `git-credentials` answer holds (`GitCredentialsResponse`). */
@@ -147,24 +149,27 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         credentials.push({ provider: 'generic', host, username: IMPORT_TOKEN_USER, token, expiresAt, repositories: names, baseUrl, scopes: [] })
       }
     }
-    // PLT-06: GitLab and generic connections first (no host is called: their tokens are stored)
+    // PLT-06: GitLab and generic connections first (no host is called: their tokens are stored), and Azure DevOps', whose
+    // service principal signs in at Microsoft before the transaction (RPO-3.3)
     if (byConnection.size > 0) {
       const tokens = o.gitTokens?.() ?? null
       if (!tokens) throw new ApiError('unavailable', 'Git connections are not available on this service.', { details: { reason: 'git_connections_unavailable' } })
+      const issued = await azureRunnerTokens(tokens, p.orgId, [...byConnection].filter(([, list]) => list[0]!.provider === 'azure_devops').map(([id]) => id))
       await o.db.withOrg(
         p.orgId,
         async (tx) => {
           for (const [installationId, list] of byConnection) {
             const names = list.map((r) => r.fullName)
             try {
-              const c = await tokenCredential(tokens, tx, installationId, names, { runnerInstanceId: p.runnerInstanceId, requestId: meta.requestId })
+              const c = await tokenCredential(tokens, tx, installationId, names, { runnerInstanceId: p.runnerInstanceId, requestId: meta.requestId }, issued.get(installationId))
               // as the runner reaches them, like the repositories' `cloneUrl` (the fake GitLab of the Docker dev stack)
               const baseUrl = c.baseUrl ? reachable(c.baseUrl).replace(/\/+$/, '') : undefined
               credentials.push({ ...c, ...(baseUrl ? { host: gitHostOf(baseUrl), baseUrl } : {}) })
             } catch (err) {
               if (!(err instanceof GitTokenUnavailableError)) throw err
               // RUN-19: this connection's repositories fail with PLT-06's message; the other entries are still handed out
-              unavailable.push({ provider: list[0]!.provider === 'generic' ? 'generic' : 'gitlab', host: gitHostOf(reachable(list[0]!.cloneUrl)), repositories: [...names].sort(), reason: 'credential_invalid', message: err.message })
+              const provider = list[0]!.provider
+              unavailable.push({ provider: provider === 'generic' || provider === 'azure_devops' ? provider : 'gitlab', host: gitHostOf(reachable(list[0]!.cloneUrl)), repositories: [...names].sort(), reason: err.reason, message: err.message })
             }
           }
         },

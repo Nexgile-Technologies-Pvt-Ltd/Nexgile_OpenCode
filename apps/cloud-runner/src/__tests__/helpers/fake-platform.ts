@@ -201,14 +201,16 @@ export interface FakePlatformOptions {
   gitHosts?: FakePlatformGitHost[]
 }
 
-/** A GitLab or generic connection as PLT-15's `git-credentials` hands it out (PLT-06's part, faked). */
+/** A GitLab, generic or Azure DevOps connection as PLT-15's `git-credentials` hands it out (PLT-06's part, faked). */
 export interface FakePlatformGitHost {
-  provider: 'gitlab' | 'generic'
-  /** The connection's URL, with the server's sub-path when it has one (`http://127.0.0.1:<port>/gitlab`). */
+  provider: 'gitlab' | 'generic' | 'azure_devops'
+  /** The connection's URL, with the server's sub-path when it has one (`http://127.0.0.1:<port>/gitlab`), or Azure DevOps' organisation. */
   baseUrl: string
-  /** Its connected repositories (`group/sub/project`). */
+  /** Its connected repositories (`group/sub/project`; `organisation/project/repository` at Azure DevOps). */
   repositories: string[]
   token: string
+  /** RPO-3.3: how the REST API takes the token, for Azure DevOps. */
+  authScheme?: 'basic' | 'bearer'
   /** Default `nexgile` (GitLab takes any non-blank user name with a token). */
   username?: string
   /** Milliseconds since the epoch; default null (never expires). */
@@ -265,13 +267,14 @@ export function repositoryEntry(fullName: string, github: Pick<FakePlatformGitHu
   }
 }
 
-/** A GitLab or generic repository entry as PLT-15's `register` lists it (RUN-19). */
+/** The entry of a repository that is not GitHub's as PLT-15's `register` lists it (RUN-19, RPO-3.3). */
 export function gitHostRepositoryEntry(fullName: string, host: Pick<FakePlatformGitHost, 'provider' | 'baseUrl' | 'mountRoot'>, id = `${host.provider}-${fullName}`): RunnerRepository {
   const web = host.baseUrl.replace(/\/+$/, '')
+  const [, project = '', name = ''] = fullName.split('/')
   return {
     id: `repo-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`.slice(0, 100),
     fullName,
-    cloneUrl: `${web}/${fullName}.git`,
+    cloneUrl: host.provider === 'azure_devops' ? `${web}/${encodeURIComponent(project)}/_git/${encodeURIComponent(name)}` : `${web}/${fullName}.git`,
     defaultBranch: 'main',
     mountPath: `${(host.mountRoot ?? '/data/workspace').replace(/\/+$/, '')}/${fullName}`,
     provider: host.provider,
@@ -490,7 +493,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     sourceSignIns.push(parsed.data)
     return Response.json({ recorded: true }, { status: 201 })
   }))
-  /** RUN-19: the GitLab and generic entries for these repositories, as PLT-15 answers them. */
+  /** RUN-19: the entries that are not GitHub's for these repositories, as PLT-15 answers them. */
   const gitHostAnswer = (wanted: RunnerRepository[]) => {
     const credentials: Array<Record<string, unknown>> = []
     const unavailable: Array<Record<string, unknown>> = []
@@ -511,6 +514,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
         expiresAt: h.expiresAt == null ? null : new Date(h.expiresAt).toISOString(),
         repositories: names,
         baseUrl: base,
+        ...(h.authScheme ? { authScheme: h.authScheme } : {}),
         scopes: h.scopes ?? (h.provider === 'gitlab' ? ['api', 'read_repository', 'write_repository'] : []),
       })
     }

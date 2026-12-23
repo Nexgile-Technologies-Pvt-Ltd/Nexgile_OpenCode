@@ -834,6 +834,10 @@
  * the comparison of their rules with its evidence, the limits and the words of the job), add 5,669 bytes minified and
  * 1,399 gzip (822,247 and 192,383 on Linux before them, with DBR-2; 827,916 and 193,782 with them). The budget is now
  * 811 KB minified and 190 KB gzip (804 and 188 before).
+ *
+ * RPO-3.3 (2026-12-23): the route of Azure DevOps' service hooks, the user name in the answer of `git.connections.webhook`, and
+ * how a runner sends an Azure DevOps token, add 577 bytes minified and 101 gzip (827,916 and 193,782 on Linux before them, with
+ * RPO-16; 828,493 and 193,883 with them), within the 811 KB minified and 190 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

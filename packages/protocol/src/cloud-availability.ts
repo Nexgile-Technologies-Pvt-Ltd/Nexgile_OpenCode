@@ -859,13 +859,13 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sourceControl:generateCommitMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // prWatch (9): Pull request watching.
-  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A branch on a GitLab connection shows its merge request, read with GitLab\'s API (RUN-19).' },
+  'prWatch:subscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A branch on a GitLab or Azure DevOps connection shows its merge request or pull request, read with the host\'s API (RUN-19, RPO-3.3).' },
   'prWatch:unsubscribe': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:refresh': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. None for a GitLab merge request: its details are on the thread\'s card (RUN-19).' },
-  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A GitLab merge request is refused: it is watched from its branch only (RUN-19).' },
+  'prWatch:getDetails': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. None for a request on GitLab or Azure DevOps: its details are on the thread\'s card (RUN-19, RPO-3.3).' },
+  'prWatch:bind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. A request on GitLab or Azure DevOps is refused: it is watched from its branch only (RUN-19, RPO-3.3).' },
   'prWatch:unbind': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Refused for a GitLab merge request: Merge when ready on the thread\'s card merges it (RUN-19).' },
+  'prWatch:setAutoMerge': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Refused for a request on GitLab or Azure DevOps: Merge when ready on the thread\'s card merges it (RUN-19, RPO-3.3).' },
   'prWatch:setAutoFix': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'prWatch:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 

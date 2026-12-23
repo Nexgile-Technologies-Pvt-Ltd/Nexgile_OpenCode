@@ -562,7 +562,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   runner: 'runner instance',
   global: 'all callers together',
   workspace: 'workspace',
-  installation: 'GitHub installation, GitLab connection, or webhook of Jira or Figma',
+  installation: 'GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira or Figma',
   domain: 'domain',
   client: 'OAuth client',
   repository: 'repository',

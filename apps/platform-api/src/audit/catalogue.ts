@@ -415,7 +415,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -440,6 +440,8 @@ const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, k
 const GitProvider = z.enum(GIT_PROVIDERS)
 /** The hosts connected with a credential of the customer's (PLT-06, RPO-3.1); GitHub is an App. */
 const TokenGitProvider = z.enum(['gitlab', 'generic', 'azure_devops'])
+/** The hosts whose connections have a webhook of their own; GitHub's is the App's. */
+const WebhookGitProvider = z.enum(['gitlab', 'azure_devops'])
 const GitSignInKind = z.enum(GIT_SIGN_INS)
 const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
@@ -858,14 +860,14 @@ export const AUDIT_ACTIONS = {
   },
   'git.connection.webhook_enabled': {
     targetType: 'git_installation',
-    details: z.strictObject({ provider: z.enum(['gitlab']), host: GitHost, method: z.enum(['signing_token', 'secret_token']), replaced: z.boolean() }),
-    description: "An admin set up a GitLab connection's webhook with a signing token or a new secret token; a previous one stops working at once (PLT-06; never the token).",
+    details: z.strictObject({ provider: WebhookGitProvider, host: GitHost, method: z.enum(['signing_token', 'secret_token']), replaced: z.boolean() }),
+    description: "An admin set up the webhook of a GitLab connection with a signing token or a new secret token, or the service hooks of an Azure DevOps one with a new password; a previous one stops working at once (PLT-06, RPO-3.3; never the token).",
     sample: { provider: 'gitlab', host: 'gitlab.com', method: 'signing_token', replaced: false },
   },
   'git.webhook.rejected': {
     targetType: 'git_installation',
-    details: z.strictObject({ provider: z.enum(['gitlab']), reason: z.enum(['missing', 'stale', 'mismatch', 'not_set_up']) }),
-    description: "A GitLab webhook was refused with 401: no signature or secret token, a wrong one, or a timestamp more than 5 minutes off (PLT-06; at most one row per connection a minute).",
+    details: z.strictObject({ provider: WebhookGitProvider, reason: z.enum(['missing', 'stale', 'mismatch', 'not_set_up']) }),
+    description: "A webhook of GitLab or Azure DevOps was refused with 401: no signature, secret token or password, a wrong one, or a timestamp more than 5 minutes off (PLT-06, RPO-3.3; at most one row per connection a minute).",
     sample: { provider: 'gitlab', reason: 'mismatch' },
   },
   'git.installation.removed_on_github': {
@@ -921,7 +923,7 @@ export const AUDIT_ACTIONS = {
   'workspace.started': {
     targetType: 'workspace',
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
-    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, platform_call).',
+    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, platform_call).',
     sample: { reason: 'api_start', from_state: 'stopped' },
   },
   'workspace.stopped': {

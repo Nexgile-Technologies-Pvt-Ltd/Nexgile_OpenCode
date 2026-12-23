@@ -7,8 +7,10 @@
  *   there. The secret is nowhere afterwards: not in the page, its storage, a request address or an answer.
  * - By keyboard alone at 320 px: connect with a certificate, see a renamed repository after Refresh list, and remove it.
  * - Replace sign-in: a wrong one changes nothing; the new one is another way; the page says what the connection has.
- * - Editors and Viewers see the repositories and no controls; without the flag nobody is offered it; another organisation's
- *   member does not find it.
+ * - RPO-3.3 (#972): what works with the connection; Service hooks makes a password, shown once with the address and the user
+ *   name, and events with it are taken, those with a wrong or an older one are not; at 320 px and by keyboard.
+ * - Editors and Viewers see the repositories and no controls; with the kill switch off nobody is offered it; another
+ *   organisation's member does not find it.
  * axe on the page, the dialogs and the guide.
  *
  * Each test makes its own Azure DevOps organisation and application on the shared fake.
@@ -68,7 +70,6 @@ const repositoriesOf = (page: Page, name: string) => installation(page, name).lo
 test('an Admin connects with a client secret; each thing that is missing is named under its field, and the secret is nowhere afterwards', async ({ page, org, addMember, signInAs, consoleGuard, browser }) => {
   // the first tries are refused on purpose
   consoleGuard.allow(/status of 400/)
-  await setFlag(FLAG, '--allow-org', org.slug)
   await addMember(org, 'admin@acme.test', 'admin')
   await signInAs(page, 'admin@acme.test', `/o/${org.slug}/settings/general`)
   const own = await ownOrganisation()
@@ -153,7 +154,6 @@ test.describe('at 320 px', () => {
   test.use({ viewport: { width: 320, height: 720 } })
 
   test('by keyboard alone: connect with a certificate, see a renamed repository, and remove it; nothing is cut off', async ({ page, org }) => {
-    await setFlag(FLAG, '--allow-org', org.slug)
     const own = await ownOrganisation()
     const { apps } = (await (await fetch(`${stack.fakeAzureDevOps}/_dev`)).json()) as { apps: { certificateApp: { clientId: string; certificate: string; privateKey: string } } }
     const { clientId, certificate, privateKey } = apps.certificateApp
@@ -216,7 +216,6 @@ test.describe('at 320 px', () => {
 
 test('Replace sign-in: what is known is filled in, a wrong one changes nothing, and another way takes its place', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 400/)
-  await setFlag(FLAG, '--allow-org', org.slug)
   const own = await ownOrganisation()
   await own.ready()
   await connectByApi(page, org, own)
@@ -261,11 +260,103 @@ test('Replace sign-in: what is known is filled in, a wrong one changes nothing, 
   await expectNoSeriousViolations(page)
 })
 
-test('Editors and Viewers see the repositories and no controls; without the flag nobody is offered it; another organisation’s member does not find it', async ({ page, org, addMember, signInAs }) => {
+test('Service hooks: what works says that they are missing; a password is made and shown once; its events are taken, others are not; a new one replaces it', async ({ page, org, context, browserName }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+  const own = await ownOrganisation()
+  await own.ready()
+  await connectByApi(page, org, own)
+  await openPage(page, org)
+  const mine = installation(page, own.organisation)
+  const states = () => mine.locator('[data-connection-function]').evaluateAll(all => all.map(e => `${e.getAttribute('data-connection-function')} ${e.getAttribute('data-state')}`))
+  expect(await states()).toEqual(['clone works', 'push works', 'code works', 'pushes later', 'export works', 'drift webhook'])
+  await expect(mine).toContainText(words('functions.needsHooks'))
+  await expect(mine).not.toContainText(/GitLab|merge request/i)
+
+  const hooks = page.locator('dialog[data-settings-dialog="azure-devops-hooks"]')
+  const open = mine.getByRole('button', { name: words('hooks.title', { name: own.organisation }) })
+  const told = (name: string) => hooks.locator(`[data-told="${name}"] dd`).first().innerText()
+  const make = async () => {
+    await open.click()
+    await expect(hooks).toContainText(words('hooks.help'))
+    await hooks.locator('[data-azure-hooks-make]').click()
+    await expect(hooks.locator('[data-azure-hooks-made]')).toBeFocused()
+    return { url: await told('url'), username: await told('username'), password: await told('password') }
+  }
+  /** What Azure DevOps' own button "Test" sends: a push to a repository that is not there. */
+  const send = async (at: { url: string; username: string; password: string } | null, url = at!.url) => {
+    const body = { id: randomUUID(), eventType: 'git.push', publisherId: 'tfs', resource: { refUpdates: [{ name: 'refs/heads/main', oldObjectId: '0'.repeat(40), newObjectId: '1'.repeat(40) }], repository: { id: '278d5cd2-584d-4b63-824a-2ba458937249', name: 'Fabrikam-Fiber-Git', project: { id: '6ce954b1-ce1f-45d1-b94d-e6bf2464ba2c', name: 'Fabrikam-Fiber-Git' }, defaultBranch: 'refs/heads/main' } } }
+    const headers = { 'content-type': 'application/json', ...(at ? { authorization: `Basic ${Buffer.from(`${at.username}:${at.password}`).toString('base64')}` } : {}) }
+    return (await fetch(`${stack.api}${new URL(url).pathname}`, { method: 'POST', headers, body: JSON.stringify(body) })).status
+  }
+
+  // closing it before a password is made changes nothing
+  await open.click()
+  await expect(hooks.locator('[data-azure-hooks-again]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  await page.keyboard.press('Escape')
+  await expect(hooks).toHaveCount(0)
+  await expect(open).toBeFocused()
+
+  const first = await make()
+  expect(first.url).toMatch(/\/api\/v1\/webhooks\/azure-devops\/[0-9a-f-]{36}$/)
+  expect(first.username).toBe('nexgile')
+  expect(first.password.length).toBeGreaterThanOrEqual(32)
+  await expect(hooks).toContainText('Pull request updated')
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('azure-service-hooks.png') })
+  await hooks.getByRole('button', { name: en('web.common.copyValueOf', { name: words('hooks.password') }) }).click()
+  if (browserName === 'chromium') {
+    await expect(hooks.locator('[data-told="password"]')).toContainText(en('web.common.valueCopied'))
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first.password)
+  }
+  expect(await send(first)).toBe(202)
+  expect(await send({ ...first, username: 'anything' })).toBe(202)
+  expect(await send({ ...first, password: `${first.password}x` })).toBe(401)
+  expect(await send(null, first.url)).toBe(401)
+  expect(await send(first, `${stack.api}/api/v1/webhooks/azure-devops/${randomUUID()}`)).toBe(401)
+  await hooks.locator('[data-azure-hooks-done]').click()
+  await expect(hooks).toHaveCount(0)
+  await expect(open).toBeFocused()
+  expect(await states()).toEqual(['clone works', 'push works', 'code works', 'pushes works', 'export works', 'drift works'])
+
+  // never shown again: not in the page, nor in the browser's storage
+  await openPage(page, org)
+  await expect(mine.locator('[data-connection-function="drift"]')).toHaveAttribute('data-state', 'works')
+  expect(await page.content()).not.toContain(first.password)
+  expect(await browserStorageText(page)).not.toContain(first.password)
+
+  // by keyboard at 320 px: the warning, and a new one that takes the place of the old one
+  await page.setViewportSize({ width: 320, height: 720 })
+  await open.focus()
+  await page.keyboard.press('Enter')
+  await expect(hooks.locator('[data-azure-hooks-again]')).toHaveText(words('hooks.again'))
+  await expectNoSeriousViolations(page)
+  await hooks.locator('[data-azure-hooks-make]').focus()
+  await page.keyboard.press('Enter')
+  await expect(hooks.locator('[data-azure-hooks-made]')).toBeFocused()
+  const second = { url: await told('url'), username: await told('username'), password: await told('password') }
+  expect(second.url).toBe(first.url)
+  expect(second.password).not.toBe(first.password)
+  expect(await hooks.evaluate(el => [...el.querySelectorAll('dd, li, button')].every(e => e.getBoundingClientRect().right <= el.getBoundingClientRect().right))).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  await expectNoSeriousViolations(page)
+  await page.screenshot({ path: test.info().outputPath('azure-service-hooks-320.png') })
+  expect(await send(second)).toBe(202)
+  expect(await send(first)).toBe(401)
+  await page.keyboard.press('Escape')
+  await expect(hooks).toHaveCount(0)
+})
+
+test('Editors and Viewers see the repositories and no controls; with the switch off nobody is offered it; another organisation’s member does not find it', async ({ page, org, addMember, signInAs }) => {
   const own = await ownOrganisation()
   await own.ready()
   // off: the page is as before
-  await openPage(page, org)
+  await setFlag(FLAG, '--deny-org', org.slug)
+  await expect(async () => {
+    await openPage(page, org)
+    await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
+    await expect(connectButton(page)).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
   await expect(connectButton(page)).toHaveCount(0)
 

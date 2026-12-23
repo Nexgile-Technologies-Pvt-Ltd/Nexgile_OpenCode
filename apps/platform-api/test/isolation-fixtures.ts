@@ -3044,6 +3044,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
     signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
   },
+  'webhooks.azure_devops': {
+    exempt: "Azure DevOps' service hook: signed in with the connection's password and takes no organisation id; an unknown connection, a wrong password and none all answer 401 and store nothing (azure-webhooks.integration.ts)",
+  },
   'webhooks.gitlab': {
     exempt: "GitLab's webhook: checked with the connection's signing token or secret token and takes no organisation id; an unknown connection, a wrong signature and no signature all answer 401 (gitlab-webhooks.integration.ts)",
   },

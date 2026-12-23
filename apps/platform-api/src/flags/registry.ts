@@ -158,13 +158,13 @@ export const FLAGS = [
   {
     key: 'cloud.azure_devops',
     description:
-      'Azure DevOps organisations as Git connections (RPO-3): while on for an organisation, its Owners and Admins connect one with a service principal, its repositories are listed and kept up to date, and Specs exports to them, imports from them and checks code links in them. Off by default until workspaces and events work with these repositories (RPO-3.3). Off again: nothing is asked of Azure DevOps (403 feature_disabled for connecting, for a new credential, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+      'Azure DevOps organisations as Git connections (RPO-3): Owners and Admins connect one with a service principal, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them, a push and a pull request there start what they start on GitHub, and workspaces clone them, push and open pull requests. While off, nothing is asked of Azure DevOps: 403 feature_disabled for connecting, for a new credential, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync, the daily check and the look for pushes skip these connections; the events of its service hooks end ignored; and a workspace gets no credential for its repositories. Connections stay in the list and can be removed.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-23',
-    expires: '2027-06-20',
-    enforcedIn: 'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
+    enforcedIn:
+      'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, modules/git/azure-devops/webhooks.ts (the azure_devops.webhook job), modules/git/push-look.ts, modules/git/azure-devops/runner-token.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
   },
   {
     key: 'specs.enabled',
@@ -1883,7 +1883,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/gitlab-push-look.ts (the look and what it found)',
+    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/push-look.ts (the look and what it found)',
   },
   {
     key: 'specs.hosted_model',

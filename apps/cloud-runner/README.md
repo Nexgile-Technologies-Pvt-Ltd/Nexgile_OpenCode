@@ -611,7 +611,7 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 |---|---|
 | `not_connected` | The repository is not in the workspace's connected list, or the App's installation does not include it (PLT-05). |
 | `invalid_repository` | The platform's entry: `fullName`, a `mountPath` outside `NEXGILE_WORKSPACE_ROOT` or under a link, or a `cloneUrl` for another host than `GITHUB_WEB_URL`. |
-| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). GitLab (RUN-19): GitLab refused the token (`HTTP Basic: Access denied`, or `You are not allowed to push code` without `write_repository`), or PLT-06 marked the connection invalid or its token expired: an owner or admin replaces it. |
+| `auth_failed` | GitHub refused the token: the installation lost the repository, or the repository is gone (`Repository not found`). GitLab (RUN-19): GitLab refused the token (`HTTP Basic: Access denied`, or `You are not allowed to push code` without `write_repository`), or PLT-06 marked the connection invalid or its token expired: an owner or admin replaces it. Azure DevOps (RPO-3.3): it did not take the sign-in, or the application may not read the repository (`TF401019`) or push to it. |
 | `clone_timeout` | Larger than `NEXGILE_GIT_CLONE_TIMEOUT_MS` allows, or GitHub is slow; the next sync tries again. |
 | `disk_full` | The volume is full (OPS-07's quota). |
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
@@ -765,6 +765,54 @@ Discussions API (diff note `position`), the Projects API (`squash_option`, `defa
 pipeline statuses, read 2026-12-04; PLT-06's fake GitLab (`apps/platform-api/test/fakes/
 fake-gitlab.ts`) serves Git smart HTTP over real bare repositories for the tests (`src/gitlab/__tests__/`,
 `test/gitlab.integration.test.ts`).
+
+### Azure DevOps (RPO-3.3)
+
+A repository of an Azure DevOps connection ([git-hosts.md](../../docs/cloud/git-hosts.md#azure-devops-services); a customer's
+administrator reads [azure-devops.md](../../docs/cloud/azure-devops.md)) works as one of GitLab does, through the same parts:
+`GitHostTokens`, the credential socket, the checkouts, `RunnerThreadGitHost`, the chat chip and the picker. What differs:
+
+- **Its name** is `organisation/project/repository` with spaces and any letters, 1 to 100 characters each, no slash, no control
+  character, and none that is `.` or `..`. The clone URL must be that repository's own, on `dev.azure.com`, once its percent-encoding
+  is taken off; a `%2F` or `%5C` in it is refused. The checkout is in `/data/workspace/<organisation>/<project>/<repository>`, with
+  the names as they are.
+- **The token** is the access token that Microsoft Entra ID gives the connection's application, for about an hour, and is asked for
+  again before it ends; the client secret and the certificate never come here. A connection with a personal access token gives that
+  one. Git sends either as the password of Basic authentication, a REST call as `Bearer` or `Basic` (the entry's `authScheme`).
+  A submodule whose address is the one for SSH (`git@ssh.dev.azure.com:v3/...`) or one from before 2018
+  (`https://<organisation>.visualstudio.com/...`) is read as the connected repository that it means, over HTTPS.
+- **The only host is `dev.azure.com`**, for Git, Git LFS and the REST API. The runner calls no other host of Microsoft: the sign-in
+  is platform-api's. RUN-09's gateway lets it through only for a workspace with such a repository.
+- **The client** (`src/azure-devops/client.ts`, REST 7.1) has the timeouts, tries and the limit of 4 calls in flight that GitLab's
+  has (`src/host-rest.ts`). Azure DevOps also slows a caller down with `Retry-After` in an answer of status 200: the organisation's
+  next call then waits, and one that would wait longer than 30 s fails with the time. A sign-in that is not taken answers 401, 203
+  or a redirect to a sign-in page: the entries are read again. Each try is one `azure_devops.request` line, counted in
+  `runner_azure_devops_requests_total{op,result}`.
+- **Pull requests** (`thread-azure-devops.ts`, `map.ts`). The thread commits and pushes its branch; the runner opens the pull request,
+  as the application. Its description has at most 4,000 characters. The card shows the statuses, the builds and the status checks that
+  branch policies ask for (one that nobody has posted yet is pending), the reviewers' votes, and whether it can be merged. The thread
+  hears of a failed check and of new comments; a comment counts as one of somebody who can write only in a private project or when
+  its author approved the pull request, because Azure DevOps does not say more.
+- **Merge it** completes the pull request at the commit that was read, with the first merge type that the policy **Limit merge types**
+  allows, and leaves the source branch. A policy is never overridden: one that is not met is named on the card. When somebody
+  pushed since the read, Azure DevOps answers 409 and nothing is merged. A pull request set to complete by itself counts as **Merge
+  when ready**.
+- **What an agent command can do** is what the application may do in the repositories of the workspace, as for GitLab. The token is for
+  the whole application, not for one repository, and ends within the hour: Azure DevOps has no narrower one. So give the application
+  only the projects that Nexgile needs, and protect the main branches with policies.
+
+| Call | Documentation (read on 2026-12-22) |
+|---|---|
+| `GET _apis/connectionData` | the application's own id and name; used by Microsoft's own clients |
+| `GET _apis/git/repositories/{repo}` | [Repositories - Get](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/get-repository?view=azure-devops-rest-7.1) |
+| `GET`, `POST .../pullrequests`, `GET`, `PATCH .../pullrequests/{id}` | [Pull Requests](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests?view=azure-devops-rest-7.1) |
+| `GET .../pullRequests/{id}/statuses` | [Pull Request Statuses](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-statuses?view=azure-devops-rest-7.1) |
+| `GET .../pullRequests/{id}/iterations` | [Pull Request Iterations](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-iterations?view=azure-devops-rest-7.1) |
+| `GET .../pullRequests/{id}/threads` | [Pull Request Threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads?view=azure-devops-rest-7.1) |
+| `GET _apis/policy/evaluations` | [Evaluations - List](https://learn.microsoft.com/en-us/rest/api/azure/devops/policy/evaluations/list?view=azure-devops-rest-7.1) |
+
+Tests: `src/azure-devops/__tests__/`, and `test/azure-devops.integration.test.ts` with a whole runner against
+`apps/platform-api/test/fakes/fake-azure-devops.ts`, which serves Git over real bare repositories.
 
 ## Code index (SAG-07)
 
@@ -1926,7 +1974,7 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
 `seconds`), `github.git_home_config` and `github.workspace`; RUN-19 adds `git.host_tokens` (`result`, `hosts`, `entries`,
 `refused`, `unavailable`, or `reason`, `failures`, `retryInMs`, `keptEntries`), `gitlab.request` (`op`, `host`, `status`,
-`seconds`, `attempt`, `result`; never a path or the token), and `github.checkout` `action` `identity` and `result`
+`seconds`, `attempt`, `result`; never a path or the token), the same `azure_devops.request` for Azure DevOps (RPO-3.3), and `github.checkout` `action` `identity` and `result`
 `retry` (`reason` `token_replaced`); RPO-11 adds `github.submodule` (`repository`, `action`, `result`, `seconds`) and
 `github.large_file` (`repository`, `result`, `megabytes`, `seconds`), never a path or an address; SAG-07 adds `code_index.refresh` (`repository`, `commit`
 (12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); the code graph adds `code_graph.ready`, `code_graph.unavailable`
@@ -2035,6 +2083,8 @@ adds its metrics there and here.
 | `runner_clone_total`, `runner_clone_seconds` | counter, histogram | `result` | RUN-03 (`github.checkout`, clones) |
 | `runner_gitlab_requests_total` | counter | `op`, `result` (`ok`, `rate_limited`, `server_error`, `refused`, `timeout`, `unreachable`) | RUN-19 (`gitlab.request`, each try) |
 | `runner_gitlab_request_seconds` | histogram | | RUN-19 (`gitlab.request`, each try) |
+| `runner_azure_devops_requests_total` | counter | `op`, `result` (as `runner_gitlab_requests_total`) | RPO-3.3 (`azure_devops.request`, each try) |
+| `runner_azure_devops_request_seconds` | histogram | | RPO-3.3 (`azure_devops.request`, each try) |
 | `runner_volume_claim_total` | counter | `result` | RUN-04 (`volume.claim`) |
 | `runner_data_key_fetch_seconds` | histogram | | RUN-04 (`data_key.fetch`) |
 | `runner_credentials_locked` | gauge | | RUN-04 (`credentials.locked`) |

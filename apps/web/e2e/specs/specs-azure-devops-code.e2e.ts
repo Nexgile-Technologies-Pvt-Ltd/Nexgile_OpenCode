@@ -4,7 +4,8 @@
  *
  * - The path search finds a file; the picked link is found on its branch and one to a file that is not there is not; the Links
  *   tab, the code coverage and the project's settings name the repository and never say GitHub or GitLab.
- * - A commit that moves the file: Check again finds it gone and the spec agent suggests the new path.
+ * - A push that moves the file (RPO-3.3: the service hook tells of it): the open page finds it gone without a reload or Check
+ *   again, and the spec agent suggests the new path. An automation on pushes says what it hears without service hooks.
  * - A spec is exported: one pull request with one commit, a second export updates it; after its merge the spec is in sync, and a
  *   tick on `main` is imported.
  * - A repository that the connection may only read: the export says which permission is missing.
@@ -61,8 +62,8 @@ async function connected(team: SpecsTeam, key: string, files: Record<string, str
   const at = { organisation, project: PROJECT, name: REPOSITORY }
   const app = { clientId: randomUUID(), secret: `made-up-${randomUUID()}` }
   await order('app', app)
-  await order('repository', at)
-  await order('commit', { ...at, files })
+  const { id: hostId } = await order<{ id: string }>('repository', at)
+  let head = (await order<{ commit: string }>('commit', { ...at, files })).commit
   const role = (name: 'reader' | 'contributor') => order('user', { organisation, identity: app.clientId, level: 'express', projects: { [PROJECT]: name } })
   await role('contributor')
   const client = clientOf(team)
@@ -72,11 +73,23 @@ async function connected(team: SpecsTeam, key: string, files: Record<string, str
   const project = await createProject(team, { name: 'Azure code', key, visibility: 'organisation' })
   const params = { orgId: team.orgId, projectId: project.id }
   await client.call('specs.repositories.connect', { params, body: { gitRepositoryId: repository.id } })
+  const hook = await client.call('git.connections.webhook', { params: { orgId: team.orgId, installationId: made.installation.id }, body: {} })
   return {
     params,
     role,
     fullName: repository.fullName,
     commit: (text: Record<string, string | null>) => order<{ commit: string }>('commit', { ...at, files: text }),
+    /** A commit on the default branch, and what the service hook "Code pushed" sends for it. */
+    push: async (text: Record<string, string | null>) => {
+      const before = head
+      head = (await order<{ commit: string }>('commit', { ...at, files: text })).commit
+      const answer = await fetch(`${stack.api}${new URL(hook.url).pathname}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Basic ${Buffer.from(`${hook.username}:${hook.secretToken}`).toString('base64')}` },
+        body: JSON.stringify({ id: randomUUID(), eventType: 'git.push', publisherId: 'tfs', resource: { commits: [], refUpdates: [{ name: 'refs/heads/main', oldObjectId: before, newObjectId: head }], repository: { id: hostId, name: REPOSITORY, defaultBranch: 'refs/heads/main', project: { name: PROJECT } } } }),
+      })
+      expect(answer.status).toBe(202)
+    },
     pullRequests: async (body: Record<string, unknown> = {}) => (await order<{ pullRequests: PullRequest[] }>('pull_request', { ...at, ...body })).pullRequests,
   }
 }
@@ -88,7 +101,6 @@ test.beforeAll(({ browserName }) => {
 test('an Azure DevOps repository in Specs: the path search, link checks, coverage, code folders, a moved file, the switch; 320 px, axe', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
-  await setFlag(FLAG, '--allow-org', team.orgSlug)
   const client = clientOf(team)
   const repo = await connected(team, 'AZC', {
     'src/orders.ts': 'export const orders = 1\n'.repeat(30),
@@ -150,12 +162,19 @@ test('an Azure DevOps repository in Specs: the path search, link checks, coverag
   await expectNoSeriousViolations(page)
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  // a commit moves the file and changes a line of it: the new path is suggested
-  await repo.commit({ 'src/orders.ts': null, 'shop/orders.ts': `${'export const orders = 1\n'.repeat(29)}export const more = 2\n` })
+  // an automation on its pushes: what it hears without the service hooks
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'AZC')}/automations`, page.locator('[data-automation-new]'))
+  await page.locator('[data-automation-new]').click()
+  await page.locator('[data-automation-field="triggerType"]').selectOption('code_push')
+  await page.locator('[data-automation-field="repositoryId"]').selectOption({ label: repo.fullName })
+  await expect(page.getByText(en('specs.automations.editor.branchesHintAzureDevOps'))).toBeVisible()
+
+  // a push moves the file and changes a line of it: the page that is open shows it, and the new path is suggested
   await openShown(page, team, `${design}/orders`, ready(page))
   await sideTab(page, 'design-docs.links').click()
-  await links.locator('[data-link-check-again]').click()
-  await expect(links.locator('[data-link-row="missing"]')).toHaveCount(2, { timeout: 120_000 })
+  await expect(links.locator('[data-link-row="missing"]')).toHaveCount(1)
+  await repo.push({ 'src/orders.ts': null, 'shop/orders.ts': `${'export const orders = 1\n'.repeat(29)}export const more = 2\n` })
+  await expect(links.locator('[data-link-row="missing"]')).toHaveCount(2, { timeout: 60_000 })
   await sideTab(page, 'suggestions').click()
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(1, { timeout: 60_000 })
@@ -198,7 +217,6 @@ test('a spec goes to Azure DevOps and back: one pull request, a second export up
   // the exports that are refused on purpose
   consoleGuard.allow(/\/spec-projects\/[^/]+\/exports$/)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
-  await setFlag(FLAG, '--allow-org', team.orgSlug)
   const repo = await connected(team, 'AZE', { 'README.md': '# Shop\n' })
   const spec = await createSpec(team, repo.params.projectId, { name: 'Demo', type: 'feature' })
   const requirements = spec.documents.find((d) => d.kind === 'requirements')!.id

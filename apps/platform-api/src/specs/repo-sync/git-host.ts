@@ -115,6 +115,11 @@ export interface GitHostClient {
    */
   changedFiles?(repo: RepoRef, from: string, to: string): Promise<{ files: ChangedTreeFile[]; truncated: boolean } | null>
   /**
+   * RPO-3.3: only the paths of the same, for a host whose comparison does not tell a file from a link (Azure DevOps), so that
+   * no tree can be made of it.
+   */
+  changedPaths?(repo: RepoRef, from: string, to: string): Promise<{ paths: string[]; truncated: boolean } | null>
+  /**
    * RPO-11: the entries of one folder of a commit (`''` is the root), without those of the folders in it, for a host with
    * `readTreePage`; null when it is no folder there.
    */

@@ -3368,8 +3368,8 @@ people read about it in [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#
   at most the newest 20 commits.
 - **GitLab's webhook** (`gitlab-webhooks.ts`): the `gitlab.webhook` job publishes `Push Hook` (a push of the default branch
   once a head, see below) and `Tag Push Hook`, beside `Merge Request Hook`.
-- **Without a webhook** (`gitlab-push-look.ts`): `git.pushes.sweep`, every 15 minutes, queues one `git.pushes.look` per GitLab
-  connection. A look asks for the default branch (`GET /projects/:id/repository/branches/:branch`) of at most 300
+- **Without a webhook** (`push-look.ts`): `git.pushes.sweep`, every 15 minutes, queues one `git.pushes.look` per GitLab or Azure
+  DevOps connection. A look asks for the default branch (`GET /projects/:id/repository/branches/:branch`) of at most 300
   repositories, 4 at once, those looked at longest ago first, and queues `git.pushes.found` for a branch that moved,
   which publishes the push. Looked at are repositories somebody used in the last 14 days (in a workspace that ran, or
   connected to a live project where something happened) and of which no webhook reported a push in the last 24 hours. The
@@ -3413,11 +3413,19 @@ as a connection beside GitLab's, through the same routes, table, jobs and audit 
   requests; `src/drift/connected-host.ts` writes the drift check's status and comment. A new host passes
   `src/specs/repo-sync/__tests__/host-contract.test.ts` (`test/helpers/host-clients.ts`).
 
-Rollout flag `cloud.azure_devops`, off by default: off, connecting, exports, imports and the path search are 403 `feature_disabled`,
-link checks and the coverage are paused, and the jobs skip these connections. The fake is `test/fakes/fake-azure-devops.ts` with a
+- **Events** (RPO-3.3, #972; `webhooks.ts`, `events.ts`, migration `0291_azure_devops_webhooks.sql`): `POST
+  /api/v1/webhooks/azure-devops/:installationId` takes `git.push`, `git.pullrequest.created` and `git.pullrequest.updated` with the
+  password of Basic authentication; the job `azure_devops.webhook` publishes them on the Git event bus. `azurePushes` and
+  `azurePullRequestOf` are the only functions that read their bodies. Without service hooks `push-look.ts` looks as for GitLab.
+- **Runners** (RPO-3.3; `runner-token.ts`): `git-credentials` hands out the access token of the connection's application, never its
+  secret or certificate ([the runner's side](../cloud-runner/README.md#azure-devops-rpo-33)).
+
+Kill switch `cloud.azure_devops` ([kill switches](../../docs/runbooks/kill-switches.md#cloudazure_devops)): off, connecting, exports, imports and the path search are 403 `feature_disabled`,
+link checks and the coverage are paused, events end `ignored`, workspaces get no token, and the jobs skip these connections. The fake is `test/fakes/fake-azure-devops.ts` with a
 real Git repository behind it (`fake-azure-git.ts`), for a suite with a database `test/helpers/azure-devops.ts`, in the local stack
-`infra/dev/fake-azure-devops.ts` (`AZURE_DEVOPS_FAKE_URL`). Tests: `azure-devops.test.ts`, `azure-host-client.test.ts`,
-`test/azure-devops.integration.ts`, `azure-export.integration.ts`, `azure-code.integration.ts`, `drift-azure.integration.ts`,
+`infra/dev/fake-azure-devops.ts` (`AZURE_DEVOPS_FAKE_URL`). Tests: `azure-devops.test.ts`, `events.test.ts`, `azure-host-client.test.ts`,
+`test/azure-devops.integration.ts`, `test/azure-webhooks.integration.ts`, `test/azure-pushes.integration.ts`,
+`test/azure-workspaces.integration.ts`, `azure-export.integration.ts`, `azure-code.integration.ts`, `drift-azure.integration.ts`,
 `apps/web/e2e/azure-devops.e2e.ts` and `apps/web/e2e/specs/specs-azure-devops-code.e2e.ts`.
 
 ### Demands

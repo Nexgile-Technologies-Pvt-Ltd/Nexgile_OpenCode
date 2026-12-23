@@ -83,8 +83,9 @@ checked at all.
 ### On Azure DevOps pull requests
 
 A repository of an Azure DevOps connection ([docs/cloud/azure-devops.md](../cloud/azure-devops.md)) that is connected to the
-project gets the same check (RPO-3.2). What starts it, the events of Azure DevOps, comes with RPO-3.3; until then no pull request
-there is checked by itself. The application needs **Contribute to pull requests**; without it nothing is checked. As on GitLab, a
+project gets the same check (RPO-3.2). The connection's [service hooks](../cloud/azure-devops.md#5-let-azure-devops-tell-nexgile-what-happens)
+start it when a pull request is created, gets new commits or stops being a draft, once for each commit (RPO-3.3); without them no
+pull request there is checked by itself. The application needs **Contribute to pull requests**; without it nothing is checked. As on GitLab, a
 pull request from a fork is never checked, and neither is a draft.
 
 - **The status** `nexgile/Nexgile drift check` on the pull request, for the commits that were checked, links to the check in Nexgile:
@@ -310,7 +311,7 @@ a typical month, the same figures as **Add** shows.
   The automation can still be added on the Automations page.
 - **What counts as a check**: an automation that is on and not paused, runs on pushes to the repository, and was added from
   Detect code drift or follows its skill.
-- **What is not offered**: a repository that is neither on GitHub nor on GitLab, or one that is no longer connected, since its
+- **What is not offered**: a repository that is not on GitHub, GitLab or Azure DevOps, or one that is no longer connected, since its
   pushes start no automation. Nothing is offered while the organisation's automations are paused, or while an operator turned off
   `specs.code_drift`, `specs.automations`, `specs.agent_chat` or the offer itself (`specs.code_drift_offer`).
 - A Reverse engineering run says in its report whether the check is on, for each repository.

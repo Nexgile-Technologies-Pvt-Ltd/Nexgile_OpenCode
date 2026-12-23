@@ -5,8 +5,8 @@
  *
  * - An export makes one commit with every file on a `nexgile/specs/…` branch and one pull request with SPC-13's text; a second
  *   one adds a commit to the branch and updates the text; a push to the branch meanwhile makes a new branch and pull request.
- * - Merged by hand (a merge commit, or one squashed commit), the daily job sets each file's sync state; abandoned, it closes the
- *   export.
+ * - Merged by hand (a merge commit, or one squashed commit), the event of the service hook sets each file's sync state, or the
+ *   daily job does without one; abandoned, it closes the export.
  * - Refusals before anything is written: a missing permission by its name, a file someone changed, a sign-in that ended, the kill
  *   switch, a removed repository; a branch policy that is met while writing ends the export with its reason.
  * - A repository of 100 MB files is imported from without one of them being read.
@@ -16,9 +16,14 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SpecRepoStatusList } from '@nexgile/platform-client'
+import { azurePullRequestEvent } from '../../../../test/fakes/azure-webhook.ts'
 import { AZURE_PROJECT, AZURE_REPOSITORY, azureDevOpsWorld, type AzureDevOpsWorld, type ConnectedAzureRepository } from '../../../../test/helpers/azure-devops.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { createJobQueue } from '@nexgile/db'
+import { JobRegistry } from '../../../jobs/registry.ts'
+import { AZURE_WEBHOOK_JOB, registerAzureWebhookJob } from '../../../modules/git/azure-devops/webhooks.ts'
+import { InMemoryGitEventBus } from '../../../modules/git/event-bus.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
@@ -26,6 +31,7 @@ import { runExport, startExport, type ExportEnv } from '../export.ts'
 import { gitBlobSha } from '../git-host.ts'
 import { azureHost } from '../hosts.ts'
 import { followOpenHostExports } from '../jobs.ts'
+import { registerRepoSyncPullRequests } from '../webhook.ts'
 
 setDefaultTimeout(60_000)
 
@@ -140,9 +146,9 @@ async function call(on: WorldApp, who: Person, method: string, path: string, bod
   answers.push(a.text)
   return a
 }
-/** An instance of the API with Azure DevOps on (it starts off), and these switches off. */
+/** An instance of the API with these switches off. */
 async function appWithout(...flags: string[]): Promise<{ app: WorldApp; stop(): void }> {
-  const service = new FlagService({ env: 'test', source: staticFlagSource(new Map<string, { enabled: boolean; percent?: number }>([['cloud.azure_devops', { enabled: true, percent: 100 }], ...flags.map((f) => [f, { enabled: false }] as const)])), logger: w.deps.logger })
+  const service = new FlagService({ env: 'test', source: staticFlagSource(new Map(flags.map((f) => [f, { enabled: false }] as const))), logger: w.deps.logger })
   await service.start()
   return { app: w.app({ deps: { gitTokens: az.gitTokens, flags: service } }), stop: () => service.stop?.() }
 }
@@ -266,6 +272,52 @@ describe('an export to a repository on Azure DevOps', () => {
     expect(await follow()).toMatchObject({ merged: 0, closed: 1 })
     expect((await exportRow(left.id)).status).toBe('closed')
     expect(await syncStates(other)).toEqual([])
+  })
+
+  test('with a service hook the event does it at once: completed sets the sync states, abandoned closes the export, and another pull request changes nothing', async () => {
+    const bus = new InMemoryGitEventBus()
+    const registry = new JobRegistry()
+    registerAzureWebhookJob(registry, () => ({ ...az.gitTokens, enabled: () => true }), () => bus)
+    const remove = registerRepoSyncPullRequests({ bus, db: w.t.db, logger: log.logger })
+    const queue = createJobQueue(w.t.db)
+    const work = async () => {
+      for (const job of await queue.claim('azure-export-test', [AZURE_WEBHOOK_JOB], 20, 60)) {
+        await registry.get(AZURE_WEBHOOK_JOB)!.handler(job.payload, { jobId: job.id, kind: AZURE_WEBHOOK_JOB, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now) })
+        await queue.complete(job.id, 'azure-export-test')
+      }
+    }
+    try {
+      const m = await newProject()
+      const row = await exported(m)
+      const send = await az.hook(app, P.owner, A, m.installationId)
+      const pr = m.repository.pullRequests[0]!
+      // somebody else's, completed
+      m.repository.write('other', { 'other.txt': 'x\n' }, { from: 'main' })
+      const other = m.repository.pullRequest({ source: 'other', title: 'Another change' })
+      expect(m.repository.complete(other.id)).toBe(true)
+      expect(await send(azurePullRequestEvent('updated', m.repository, other))).toBe(202)
+      // a vote on the export's own
+      expect(await send(azurePullRequestEvent('updated', m.repository, pr))).toBe(202)
+      await work()
+      expect((await exportRow(row.id)).status).toBe('opened')
+      expect(m.repository.complete(pr.id, { squash: true, deleteSource: true })).toBe(true)
+      expect(await send(azurePullRequestEvent('updated', m.repository, pr))).toBe(202)
+      await work()
+      expect((await exportRow(row.id)).status).toBe('merged')
+      const head = m.repository.git.head('main')!
+      expect((await syncStates(m)).map((s) => s.commitSha)).toEqual([head, head, head])
+
+      const next = await newProject()
+      const left = await exported(next)
+      const tell = await az.hook(app, P.owner, A, next.installationId)
+      next.repository.abandon(left.prNumber)
+      expect(await tell(azurePullRequestEvent('updated', next.repository, next.repository.pullRequests[0]!))).toBe(202)
+      await work()
+      expect((await exportRow(left.id)).status).toBe('closed')
+      expect(await syncStates(next)).toEqual([])
+    } finally {
+      remove()
+    }
   })
 })
 

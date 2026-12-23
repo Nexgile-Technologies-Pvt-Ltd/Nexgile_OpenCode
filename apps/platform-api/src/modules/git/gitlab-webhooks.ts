@@ -16,7 +16,7 @@
  * `Merge Request Hook` events of the connection's repositories on the Git event bus with `provider: 'gitlab'`; other
  * events, and events of projects that are not the connection's, end `ignored`. The body is dropped when the job ends.
  *
- * RPO-2.2: a push is kept as reported (`repositories.push_reported_at`), so the 15-minute look (gitlab-push-look.ts) leaves
+ * RPO-2.2: a push is kept as reported (`repositories.push_reported_at`), so the 15-minute look (push-look.ts) leaves
  * the repository out for a day. One to the default branch is published only when nothing reported the same commit before
  * (repository-heads.ts): the look, or a second webhook on the project's group. While the kill switch `specs.gitlab_pushes`
  * is off for the organisation, pushes end `ignored`; merge requests go on.

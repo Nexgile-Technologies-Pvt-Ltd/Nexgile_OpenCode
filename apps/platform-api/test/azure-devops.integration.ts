@@ -12,6 +12,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { ROUTES } from '@nexgile/platform-client'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig } from '../src/config.ts'
+import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { createGitTokenDeps, syncConnection, type GitTokenDeps } from '../src/modules/git/connections.ts'
 import { tokenCredential } from '../src/modules/git/token-credentials.ts'
 import { tokenOf } from '../src/modules/git/token-store.ts'
@@ -494,12 +495,13 @@ describe('the daily check', () => {
   })
 })
 
-describe('what does not work with such a repository yet says so', () => {
-  test('a workspace gets no credential for it, and never one of GitHub\'s', async () => {
+describe('what does not work with such a repository says so', () => {
+  test('a credential is not handed out without a token that Microsoft gave for it', async () => {
     const s = await setup()
     const r = await create(s)
     const err = await w.t.db.withOrg(s.org.id, (tx) => tokenCredential(s.deps, tx, r.body.installation.id, ['contoso/Shop/web'], { runnerInstanceId: 'x', requestId: 'x' })).catch((e: unknown) => e as Error)
-    expect((err as Error).message).toContain('cannot be opened in a workspace yet')
+    expect((err as Error).message).toBe('The access token of the Git connection to dev.azure.com is not valid: an owner or admin must replace it.')
+    expect(await audits(s, 'git.token.issued')).toEqual([])
   })
 
   test('a project can have it; while the switch is off, exports, imports, code links and coverage say so, and no host is asked', async () => {
@@ -510,6 +512,10 @@ describe('what does not work with such a repository yet says so', () => {
     const at = `/spec-projects/${project.body.id}`
     const connected = await call(s, s.owner, 'POST', `${at}/repositories`, { gitRepositoryId: repo })
     expect([connected.status, connected.body.provider]).toEqual([201, 'azure_devops'])
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.azure_devops', { enabled: false }]])), logger: w.deps.logger })
+    await flags.start()
+    s.app = w.app({ deps: { gitTokens: s.deps, flags } })
+    apps.push(s.app)
     s.server.forget()
     for (const path of ['exports', 'imports']) {
       const r = await call(s, s.owner, 'POST', `${at}/${path}`, { repositoryId: connected.body.id })
@@ -520,6 +526,7 @@ describe('what does not work with such a repository yet says so', () => {
     const coverage = await call(s, s.owner, 'GET', `${at}/code-coverage`)
     expect(coverage.body.repositories.map((x: { provider: string; error: string }) => [x.provider, x.error])).toEqual([['azure_devops', 'paused']])
     expect(s.server.requests).toBe(0)
+    flags.stop?.()
   })
 })
 

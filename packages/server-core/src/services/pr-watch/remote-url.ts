@@ -3,31 +3,39 @@
  * `git@host:owner/repo(.git)`, `ssh://[user@]host[:port]/owner/repo(.git)`,
  * `https://[user[:token]@]host/owner/repo(.git)`, `git://host/owner/repo(.git)`.
  */
+import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
+
+/** RUN-19, RPO-3.3: the hosts besides GitHub whose requests the cloud runner reads. */
+export type ExtraHostKind = 'gitlab' | 'azure_devops'
 
 export interface RepoCoordinates {
   /** Lower-cased host, e.g. `github.com` or a GitHub Enterprise host */
   host: string
   owner: string
   repo: string
-  /** RUN-19: a GitLab project (`owner` is its namespace, `group/sub`); absent for GitHub. */
-  kind?: 'gitlab'
+  /**
+   * RUN-19: a GitLab project (`owner` is its namespace, `group/sub`); RPO-3.3: a repository of Azure DevOps (`owner` is
+   * `organisation/project`, the names as people see them); absent for GitHub.
+   */
+  kind?: ExtraHostKind
 }
 
-/** RUN-19: a GitLab server whose remotes the watcher reads (the cloud runner's GitLab connections). */
+/** RUN-19, RPO-3.3: a Git host whose remotes the watcher reads (the cloud runner's connections to GitLab and Azure DevOps). */
 export interface ExtraRemoteHost {
   /** Lower-cased host name without the port, as `parseRemoteUrl` gives it. */
   host: string
-  /** The server's sub-path, without leading or trailing slash (`''` at the root). */
+  /** The server's sub-path, without leading or trailing slash (`''` at the root); on Azure DevOps the organisation. */
   pathPrefix: string
-  kind: 'gitlab'
+  kind: ExtraHostKind
 }
 
 let extraHosts: ExtraRemoteHost[] = []
 
 /**
  * RUN-19: GitLab servers whose remotes `parseRemoteUrl` reads with any number of path segments after the sub-path
- * (`group/sub/project`), as `{ owner: 'group/sub', repo: 'project', kind: 'gitlab' }`; null clears them. The desktop
- * never sets it.
+ * (`group/sub/project`), as `{ owner: 'group/sub', repo: 'project', kind: 'gitlab' }`, and organisations of Azure DevOps,
+ * whose `https://dev.azure.com/<organisation>/<project>/_git/<repository>` is `{ owner: 'organisation/project', repo,
+ * kind: 'azure_devops' }`; null clears them. The desktop never sets it.
  */
 export function setExtraRemoteHosts(hosts: ExtraRemoteHost[] | null): void {
   extraHosts = (hosts ?? []).map(h => ({ host: h.host.toLowerCase(), pathPrefix: h.pathPrefix.replace(/^\/+|\/+$/g, ''), kind: h.kind }))
@@ -36,15 +44,33 @@ export function setExtraRemoteHosts(hosts: ExtraRemoteHost[] | null): void {
 const ANY_SCP = /^(?:[^@/\s]+@)?([^:/\s]+):(?!\/)(\S+?)\/?$/
 const ANY_URL = /^(?:ssh|https?|git|git\+ssh):\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+?)\/?$/
 
+/** An HTTPS remote of a connected organisation of Azure DevOps (its SSH addresses are not read: the runner has no key). */
+function parseAzure(url: string): RepoCoordinates | null {
+  const match = /^https?:\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/(\S+)$/i.exec(url)
+  if (!match) return null
+  const host = match[1]!.toLowerCase()
+  let at: ReturnType<typeof azureAddressOf>
+  try {
+    at = azureAddressOf(decodeURIComponent(match[2]!))
+  } catch {
+    return null
+  }
+  if (!at || at.pullRequest !== null) return null
+  const known = extraHosts.some(e => e.kind === 'azure_devops' && e.host === host && e.pathPrefix.toLowerCase() === at.organisation.toLowerCase())
+  return known ? { host, owner: `${at.organisation}/${at.project}`, repo: at.repository, kind: 'azure_devops' } : null
+}
+
 function parseExtra(url: string): RepoCoordinates | null {
   if (extraHosts.length === 0) return null
+  const azure = parseAzure(url)
+  if (azure) return azure
   const scp = !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)
   const match = (scp ? ANY_SCP : ANY_URL).exec(url)
   if (!match) return null
   const host = match[1]!.toLowerCase()
   const path = match[2]!.replace(/\.git$/i, '')
   for (const extra of extraHosts) {
-    if (extra.host !== host) continue
+    if (extra.host !== host || extra.kind !== 'gitlab') continue
     let rest = path
     // An SSH remote names the project without the HTTPS sub-path
     if (extra.pathPrefix && !scp && !/^(?:ssh|git\+ssh):/i.test(url)) {

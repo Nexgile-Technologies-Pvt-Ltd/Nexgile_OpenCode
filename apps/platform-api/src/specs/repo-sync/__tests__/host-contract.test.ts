@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import type { FileContent } from '../../../../test/fakes/git-repository.ts'
 import { azureUnderTest, githubUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
 import { blobUpTo, gitBlobSha, GitHostBranchMovedError, type GitFileChange } from '../git-host.ts'
+import { pathsOfPush } from '../push-files.ts'
 
 setDefaultTimeout(60_000)
 
@@ -135,6 +136,21 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest]) {
       expect((await h.host.compareCommits!(h.ref, head, head))!).toMatchObject({ status: 'identical', files: [] })
       expect(await h.host.compareCommits!(h.ref, NOWHERE, head)).toBeNull()
       expect(await h.host.compareCommits!(h.ref, head, NOWHERE)).toBeNull()
+    })
+
+    test('every path a push changed: a rename is its two paths, and a forced push counts what it dropped too', async () => {
+      const base = branch({ 'src/gone.ts': 'gone\n', 'src/old name.ts': 'the same\n' })
+      const other = h.git.write(base.name, { 'only/here.ts': 'x\n' })!
+      const head = h.git.write(`${base.name}-b`, { 'src/gone.ts': null, 'src/old name.ts': null, 'src/new name.ts': 'the same\n', 'src/app.ts': 'export const app = 1\n', [`${ODD}.new`]: 'new\n' }, { parent: base.sha })!
+      const moved = [`${ODD}.new`, 'src/app.ts', 'src/gone.ts', 'src/new name.ts', 'src/old name.ts']
+      const paths = async (from: string, to: string) => (await pathsOfPush(h.host, h.ref, from, to))?.sort() ?? null
+      // GitHub compares from the common commit only and lists the files in its event: it is not asked
+      if (!h.host.changedPaths && !h.host.changedFiles) return expect(await paths(base.sha, head)).toBeNull()
+      expect(await paths(base.sha, head)).toEqual([...moved].sort())
+      expect(await paths(head, base.sha)).toEqual([...moved].sort())
+      expect(await paths(other, head)).toEqual([...moved, 'only/here.ts'].sort())
+      expect(await paths(head, head)).toEqual([])
+      expect([await paths(NOWHERE, head), await paths(head, NOWHERE)]).toEqual([null, null])
     })
 
     test('when a file or a folder changed last, on a branch and at a commit', async () => {

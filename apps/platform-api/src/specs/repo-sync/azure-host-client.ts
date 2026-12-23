@@ -16,7 +16,8 @@
  * - `readFolder` and `readFileAt`: `GET items?path=&versionDescriptor.version=<sha>` tells what is at a path of a commit
  *   (a folder's tree, a file's blob), `GET blobs/<sha>?$format=octetstream` gives the bytes, up to a size.
  * - `compareCommits`: `GET diffs/commits?diffCommonCommit=true`, from the common commit as GitHub's, in pages. Azure DevOps
- *   gives no diffs: for the first `diffs` files they are made from the two blobs (unified-diff.ts).
+ *   gives no diffs: for the first `diffs` files they are made from the two blobs (unified-diff.ts). `changedPaths` is the same
+ *   call with `diffCommonCommit=false`: what differs between the two commits themselves, as after a forced push.
  * - `createCommit`: one `POST pushes` with every file, `add` for a path that is not at the parent and `edit` for one that
  *   is. The push says where the branch is (`oldObjectId`); a branch that moved is `GitHostBranchMovedError` and nothing is
  *   written. A new branch starts at the parent.
@@ -464,14 +465,15 @@ export class AzureDevOpsHostClient implements GitHostClient {
 
   // ── comparisons ──────────────────────────────────────────────────────────
 
-  async compareCommits(repo: RepoRef, base: string, head: string, opts: { diffs?: number } = {}): Promise<CommitChanges | null> {
-    if (!SHA.test(base) || !SHA.test(head)) throw new TypeError('compareCommits takes two commit ids')
+  /** What differs between two commits, or between the later one and what both have in common; null when one is not there. */
+  private async comparison(base: string, head: string, from: 'base' | 'common'): Promise<{ first: Record<string, unknown>; files: Change[]; truncated: boolean } | null> {
+    if (!SHA.test(base) || !SHA.test(head)) throw new TypeError('A comparison takes two commit ids')
     const changes: unknown[] = []
     let files: Change[] = []
     let first: Record<string, unknown> | null = null
     let truncated = false
     for (;;) {
-      const page = await this.find('diffs.commits', `/diffs/commits?diffCommonCommit=true&$top=${CHANGES_PAGE}&$skip=${changes.length}&baseVersion=${base}&baseVersionType=commit&targetVersion=${head}&targetVersionType=commit`, { timeoutMs: LONG_TIMEOUT_MS })
+      const page = await this.find('diffs.commits', `/diffs/commits?diffCommonCommit=${from === 'common'}&$top=${CHANGES_PAGE}&$skip=${changes.length}&baseVersion=${base}&baseVersionType=commit&targetVersion=${head}&targetVersionType=commit`, { timeoutMs: LONG_TIMEOUT_MS })
       if (!page) return null
       if (!Array.isArray(page.changes)) throw new AzureHostRequestError('diffs.commits', 200, 'Azure DevOps gave the comparison no list of files.', false)
       first ??= page
@@ -483,9 +485,20 @@ export class AzureDevOpsHostClient implements GitHostClient {
         break
       }
     }
-    const common = sha(first.commonCommit)
+    return { first, files: files.slice(0, AZURE_COMPARE_MAX_FILES), truncated: truncated || files.length > AZURE_COMPARE_MAX_FILES }
+  }
+
+  async compareCommits(repo: RepoRef, base: string, head: string, opts: { diffs?: number } = {}): Promise<CommitChanges | null> {
+    const c = await this.comparison(base, head, 'common')
+    if (!c) return null
+    const common = sha(c.first.commonCommit)
     const status = base === head ? 'identical' : common === base ? 'ahead' : common === head ? 'behind' : 'diverged'
-    return { status, files: await this.withDiffs(repo, files.slice(0, AZURE_COMPARE_MAX_FILES), opts.diffs ?? 0), truncated: truncated || files.length > AZURE_COMPARE_MAX_FILES, totalCommits: count(first.aheadCount) }
+    return { status, files: await this.withDiffs(repo, c.files, opts.diffs ?? 0), truncated: c.truncated, totalCommits: count(c.first.aheadCount) }
+  }
+
+  async changedPaths(_repo: RepoRef, from: string, to: string): Promise<{ paths: string[]; truncated: boolean } | null> {
+    const c = await this.comparison(from, to, 'base')
+    return c && { paths: [...new Set(c.files.flatMap((f) => (f.previousPath ? [f.previousPath, f.path] : [f.path])))], truncated: c.truncated }
   }
 
   /** The files with the diffs of the first `diffs` of them. */

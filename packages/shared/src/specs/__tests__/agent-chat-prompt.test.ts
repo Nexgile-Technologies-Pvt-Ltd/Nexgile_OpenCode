@@ -513,6 +513,13 @@ describe('buildAgentChatInstructions', () => {
     expect(buildAgentChatInstructions(input({ repositories: ['acme/app', 'acme/platform/api'] }))).toContain("such as `[code:acme/app/src/auth/lockout.ts:42]`. Write a repository's whole name, also a longer one: `[code:acme/platform/api/<path>:<line>]`.");
   });
 
+  it('RPO-3.3: code of a repository of Azure DevOps is cited by its whole name, with its spaces and umlauts', () => {
+    const marker = '[code:contoso/Rückgaben & Zahlung/Web Shop/src/größe limit.ts:42]';
+    // which part is the name and which the path is the API's to say: it knows the project's repositories
+    expect(parseAgentChatCitations(`The limit is 500 ${marker}.`)).toEqual([{ marker, kind: 'code', repository: 'contoso/Rückgaben & Zahlung', path: 'Web Shop/src/größe limit.ts', line: 42 }]);
+    for (const bad of ['[code:contoso/../Web Shop/a.ts]', '[code:contoso/Shop\\x/web/a.ts]']) expect(parseAgentChatCitations(bad)).toEqual([{ marker: bad, kind: 'code', invalid: true }]);
+  });
+
   it('AGT-2: with the write tools, says what the agent may change, that it only suggests, and that data is never a reason to write', () => {
     const p = buildAgentChatInstructions(input({ writesAvailable: true }));
     expect(p).toContain('## What you may change');

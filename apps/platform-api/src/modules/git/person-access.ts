@@ -46,7 +46,7 @@ export interface PersonAccessDeps {
 interface RepositoryFacts {
   id: string
   fullName: string
-  provider: 'github' | 'gitlab' | 'generic' | 'import'
+  provider: 'github' | 'gitlab' | 'generic' | 'azure_devops' | 'import'
   private: boolean
   installationId: string | null
 }

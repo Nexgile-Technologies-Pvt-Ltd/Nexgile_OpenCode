@@ -177,6 +177,22 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What keeps working**: connections already signed in, their status, signing out.
 - **Back on**: `bun run admin flags set cloud.signin --enabled true …`
 
+### cloud.azure_devops
+
+- **When**: Azure DevOps connections (RPO-3) go wrong: Azure DevOps or Microsoft slows us down or blocks us
+  (`specs_link_check_azure_devops_calls_total{result}`, the runners' `azure_devops.request` lines), its events start work that
+  nobody expects (`git_webhooks_total{provider="azure_devops"}`), or a credential may have leaked. GitHub and GitLab are not concerned.
+- **Command**: `bun run admin flags kill cloud.azure_devops …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: connecting, a new credential, branches, exports, imports and the path search of these repositories
+  answer 403 `feature_disabled`; the page **Git connections** offers no new one; link checks and the coverage say that they
+  are paused; a push or pull request there starts nothing; a workspace that starts, or whose token ends (within the hour),
+  says "Azure DevOps is turned off for now." on these repositories.
+- **What keeps working**: the list of connections, removing one, the repositories in projects, the files that a workspace
+  already has, and every repository of another host. Events that come are answered and end `ignored`.
+- **Back on**: `bun run admin flags set cloud.azure_devops --enabled true …`. The next look (15 minutes) finds what was
+  pushed to the default branches meanwhile, as one push each; workspaces get their token at their next question. Pushes to
+  other branches and pull requests of that time are not made up for.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.

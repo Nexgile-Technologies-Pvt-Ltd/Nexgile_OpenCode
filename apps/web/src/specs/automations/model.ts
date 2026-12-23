@@ -56,6 +56,7 @@ import {
   type AutomationTestRecordType,
   type AutomationTriggerType,
   type AutomationsPause,
+  type GitProvider,
   type RecommendedAutomation,
   type SpecsRole,
   type PlatformClient,
@@ -87,6 +88,10 @@ export const AUTOMATABLE_JOB_KINDS = ['refine', 'analyze_requirements', 'check_a
 
 /** The documents an agent job may work on (SAG-01's targets). */
 export const JOB_TARGETS = ['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure'] as const
+
+/** What stands under the branches of Code is pushed: only GitHub always tells of every push. */
+export const branchesHintKey = (provider: GitProvider | undefined): string =>
+  provider === 'gitlab' ? 'specs.automations.editor.branchesHintGitLab' : provider === 'azure_devops' ? 'specs.automations.editor.branchesHintAzureDevOps' : 'specs.automations.editor.branchesHint'
 
 export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = {
   schedule: 'specs.automations.triggerType.schedule',

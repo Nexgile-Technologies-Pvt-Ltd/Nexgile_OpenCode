@@ -14,6 +14,9 @@
  * share the socket and the checkouts; `~/.gitconfig` names each of their hosts, and a GitLab checkout commits as its
  * connection's bot (`GET /user`, once per host and token). `gitLab` is the runner's GitLab API client.
  *
+ * RPO-3.3: the workspace's Azure DevOps connections the same way: `azureDevOps` is the runner's client of its REST API, and
+ * a checkout commits as the app (or the person) the connection signs in as.
+ *
  * RPO-5.1: the repositories a Specs agent opens on demand (`reading`, reading.ts) come with the same list.
  */
 import { accessSync, constants, mkdirSync } from 'node:fs'
@@ -38,9 +41,12 @@ import { GitHubTokenBroker, type GitHubAccess } from './token-broker.ts'
 import { egressRefusal } from './egress-probe.ts'
 import { GitHostTokens, type HostToken } from '../gitlab/host-tokens.ts'
 import { GitLabClient } from '../gitlab/client.ts'
-import { gitLabProjectOf, gitLabProjectOfCoords, RunnerThreadGitHost } from '../gitlab/router.ts'
+import { azureRepositoryOf, azureRepositoryOfCoords, gitLabProjectOf, gitLabProjectOfCoords, RunnerThreadGitHost } from '../gitlab/router.ts'
 import { watchedPrOf } from '../gitlab/map.ts'
 import { ThreadGitLab } from '../gitlab/thread-gitlab.ts'
+import { AzureDevOpsClient } from '../azure-devops/client.ts'
+import { watchedPrOf as watchedAzurePrOf } from '../azure-devops/map.ts'
+import { AzurePullRequests, ThreadAzureDevOps } from '../azure-devops/thread-azure-devops.ts'
 
 /** How often the connected list is read again while the runner runs. */
 export const REPOSITORY_REFRESH_MS = 10 * 60 * 1000
@@ -49,6 +55,8 @@ export const DEFAULT_SOCKET_PATH = '/run/nexgile/git-credentials.sock'
 export const GITHUB_TOKEN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'] as const
 /** RUN-19: the same for GitLab (its CLI and libraries read these). */
 export const GITLAB_TOKEN_VARS = ['GITLAB_TOKEN', 'GL_TOKEN', 'GITLAB_PRIVATE_TOKEN', 'GITLAB_ACCESS_TOKEN'] as const
+/** RPO-3.3: and for Azure DevOps (its command line, its extensions and its pipelines' scripts read these). */
+export const AZURE_DEVOPS_TOKEN_VARS = ['AZURE_DEVOPS_EXT_PAT', 'AZURE_DEVOPS_PAT', 'AZURE_DEVOPS_TOKEN', 'SYSTEM_ACCESSTOKEN'] as const
 
 /** The engine's setters (`@nexgile/server-core/github-host-hooks`). */
 export type GitHubHostHooks = typeof import('@nexgile/server-core/github-host-hooks')
@@ -63,10 +71,12 @@ export interface TrustHooks {
 
 export interface GitHubAccessHandle {
   broker: GitHubTokenBroker
-  /** RUN-19: the GitLab and generic connections' tokens. */
+  /** RUN-19: the tokens of the connections to GitLab, Azure DevOps and generic servers. */
   hostTokens: GitHostTokens
   /** RUN-19: the runner's GitLab API client (tokens from `hostTokens`). */
   gitLab: GitLabClient
+  /** RPO-3.3: the runner's Azure DevOps API client (tokens from `hostTokens`). */
+  azureDevOps: AzureDevOpsClient
   checkouts: Checkouts
   /** RPO-5.1: the project's repositories that are cloned when a chat or a job opens one. */
   reading: ReadingRepositories
@@ -128,8 +138,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   env.PATH = [cfg.gitHelpersDir, ...(env.PATH ?? '').split(':').filter(p => p && p !== cfg.gitHelpersDir)].join(':')
   env.GIT_TERMINAL_PROMPT = '0'
   env.GH_PROMPT_DISABLED = '1'
-  for (const name of GITHUB_TOKEN_VARS) delete env[name]
-  for (const name of GITLAB_TOKEN_VARS) delete env[name]
+  for (const name of [...GITHUB_TOKEN_VARS, ...GITLAB_TOKEN_VARS, ...AZURE_DEVOPS_TOKEN_VARS]) delete env[name]
 
   let hooks: GitHubHostHooks | null = null
   let trust: TrustHooks | null = null
@@ -137,11 +146,11 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
   let identity: GitHubAccess['commitIdentity'] | null = null
   const sshHostOf = (e: HostToken) => e.host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
   const gitConfig = () =>
-    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: sshHostOf(e) })), devGitLabCa: cfg.devGitLabCa })
+    writeRunnerGitConfig({ homeDir: cfg.homeDir, host: cfg.github, helpersDir: cfg.gitHelpersDir, allowHttp, identity, extraHosts: hostTokens.current().map(e => ({ webBase: e.webBase, sshHost: e.provider === 'azure_devops' ? null : sshHostOf(e) })), devGitLabCa: cfg.devGitLabCa })
 
-  /** RUN-19: the chat chip's watcher reads the GitLab connections' remotes. */
+  /** RUN-19: the chat chip's watcher reads the remotes of the connections to GitLab and Azure DevOps. */
   const remoteHosts = (h: GitHubHostHooks) =>
-    h.setExtraRemoteHosts(hostTokens.current().filter(e => e.provider === 'gitlab').map(e => ({ host: sshHostOf(e), pathPrefix: e.pathPrefix, kind: 'gitlab' as const })))
+    h.setExtraRemoteHosts(hostTokens.current().flatMap(e => (e.provider === 'generic' ? [] : [{ host: sshHostOf(e), pathPrefix: e.pathPrefix, kind: e.provider }])))
   const hostTokens: GitHostTokens = new GitHostTokens({
     api: opts.api,
     sessionToken: opts.sessionToken,
@@ -151,11 +160,12 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       if (hooks) remoteHosts(hooks)
     },
   })
-  const gitLab = new GitLabClient(async (apiBase, projectPath) => {
-    const host = new URL(apiBase).host
-    return (await hostTokens.forApi(host, projectPath))?.token ?? null
-  })
-  /** The bot of each GitLab connection (`GET /user`), by API base and token, so a replaced token is asked again. */
+  const gitLab = new GitLabClient(async (apiBase, projectPath) => (await hostTokens.forApi('gitlab', apiBase, projectPath))?.token ?? null)
+  const azureDevOps = new AzureDevOpsClient(async (webBase, fullName) => {
+    const entry = await hostTokens.forApi('azure_devops', webBase, fullName)
+    return entry && { token: entry.token, authScheme: entry.authScheme }
+  }, { onRefused: () => hostTokens.invalidate() })
+  /** Who a connection signs in as (GitLab's bot, Azure DevOps' app), by API base and token, so a replaced token is asked again. */
   const bots = new Map<string, Promise<{ name: string; email: string } | null>>()
   const identityFor = async (repo: RunnerRepository): Promise<{ name: string; email: string } | null> => {
     const host = new URL(repo.cloneUrl).host.toLowerCase()
@@ -163,11 +173,13 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     if (!found.ok) return null
     const entry = found.entry
     const hostname = sshHostOf(entry)
-    if (entry.provider !== 'gitlab' || !entry.apiBase) return { name: 'Nexgile Cloud', email: `${entry.username}@noreply.${hostname}` }
+    if (entry.provider === 'generic' || !entry.apiBase) return { name: 'Nexgile Cloud', email: `${entry.username}@noreply.${hostname}` }
     const key = `${entry.apiBase}\n${entry.token}`
     let bot = bots.get(key)
     if (!bot) {
-      bot = gitLab.currentUser(entry.apiBase).then(
+      // An Entra token is a new one every hour
+      if (bots.size >= 100) bots.clear()
+      bot = entry.provider === 'azure_devops' ? azureDevOps.currentUser(entry.webBase).then(u => ({ name: u.name, email: u.email ?? `${u.id}@noreply.${hostname}` }), () => null) : gitLab.currentUser(entry.apiBase).then(
         // GitLab's bots have no public address; this is the one GitLab gives them (`<username>@noreply.<host>`)
         u => ({ name: u.name, email: u.email ?? `${u.username}@noreply.${hostname}` }),
         () => null,
@@ -294,6 +306,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     broker,
     hostTokens,
     gitLab,
+    azureDevOps,
     checkouts,
     reading,
     setReadingIndex(next) {
@@ -315,19 +328,19 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         host: hostname,
         getToken: async () => (await broker.get().catch(() => null))?.token ?? null,
       })
-      // The picker lists the connected GitHub repositories and (RUN-19) GitLab projects; a GitLab one is cloned with Git
+      // The picker lists the connected GitHub repositories and (RUN-19, RPO-3.3) GitLab's and Azure DevOps'; one of theirs is cloned with Git
       next.setGitHubRepoLister(async () => {
-        const repos = checkouts.connected('synced').filter(r => r.provider === 'github' || r.provider === 'gitlab').map(r => ({
-          repo: r.provider === 'gitlab'
-            ? { kind: 'github' as const, provider: 'gitlab' as const, host: r.host, nameWithOwner: r.nameWithOwner, isPrivate: true }
-            : { kind: 'github' as const, nameWithOwner: r.nameWithOwner, isPrivate: true },
+        const repos = checkouts.connected('synced').flatMap(r => (r.provider === 'generic' ? [] : [{
+          repo: r.provider === 'github'
+            ? { kind: 'github' as const, nameWithOwner: r.nameWithOwner, isPrivate: true }
+            : { kind: 'github' as const, provider: r.provider, host: r.host, nameWithOwner: r.nameWithOwner, isPrivate: true },
           path: r.path,
           cloneUrl: r.cloneUrl,
-        }))
+        }]))
         return {
           repos: repos.map(r => r.repo),
           checkoutPaths: Object.fromEntries(repos.map(r => [next.listedRepoKey(r.repo), r.path])),
-          cloneUrls: Object.fromEntries(repos.filter(r => r.repo.provider === 'gitlab').map(r => [next.listedRepoKey(r.repo), r.cloneUrl])),
+          cloneUrls: Object.fromEntries(repos.filter(r => r.repo.provider !== undefined).map(r => [next.listedRepoKey(r.repo), r.cloneUrl])),
         }
       })
       // RPO-11: a thread's worktree gets the connected submodules, as the checkout has them
@@ -335,7 +348,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       setLargeFileHost(largeFiles)
       const access = broker.current()
       if (access) next.setGitHubViewerLogin(access.botLogin)
-      // RUN-19: threads' requests: GitHub's through `gh` as before, GitLab's merge requests through the runner's client
+      // RUN-19: threads' requests: GitHub's through `gh` as before, GitLab's merge requests and (RPO-3.3) Azure DevOps' pull
+      // requests through the runner's clients
       const github = new next.ThreadGitHub()
       const gitlab = new ThreadGitLab({
         client: gitLab,
@@ -343,11 +357,25 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         run: next.runCommand,
         branchOnRemote: (cwd, branch) => github.branchOnRemote(cwd, branch),
       })
-      next.setThreadGitHost(new RunnerThreadGitHost({ github, gitlab, githubHost: () => cfg.github.host, entries: () => hostTokens.current(), run: next.runCommand }))
-      // RUN-19 step 5: the chat chip watches a GitLab branch's merge request (3 calls a read)
+      const azurePulls = new AzurePullRequests(azureDevOps)
+      const azure = new ThreadAzureDevOps({
+        pulls: azurePulls,
+        repositoryOf: url => azureRepositoryOf(url, hostTokens.current()),
+        run: next.runCommand,
+        branchOnRemote: (cwd, branch) => github.branchOnRemote(cwd, branch),
+      })
+      next.setThreadGitHost(new RunnerThreadGitHost({ github, gitlab, azure, githubHost: () => cfg.github.host, entries: () => hostTokens.current(), run: next.runCommand }))
+      // RUN-19 step 5: the chat chip watches a branch's merge request on GitLab (3 calls a read) or its pull request on
+      // Azure DevOps (4 calls a read, 2 more every 10 minutes)
       remoteHosts(next)
       next.setMergeRequestWatchClient({
         read: async (coords, branch) => {
+          if (coords.kind === 'azure_devops') {
+            const repository = azureRepositoryOfCoords(coords, hostTokens.current())
+            if (!repository) throw new Error(`No Azure DevOps connection of this workspace serves ${coords.owner}/${coords.repo}.`)
+            const pr = await azureDevOps.pullRequestForBranch(repository, branch)
+            return pr ? watchedAzurePrOf(await azurePulls.facts(repository, pr)) : null
+          }
           const project = gitLabProjectOfCoords(coords, hostTokens.current())
           if (!project) throw new Error(`No GitLab connection of this workspace serves ${coords.owner}/${coords.repo}.`)
           const mr = await gitLab.mergeRequestForBranch(project, branch)

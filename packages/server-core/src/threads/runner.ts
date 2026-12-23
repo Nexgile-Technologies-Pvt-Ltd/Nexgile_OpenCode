@@ -104,6 +104,7 @@ import {
 import { THREAD_VERIFY_ROUNDS, THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN, type ThreadPr } from '@nexgile/shared/threads/types'
 import {
   isPrAddress,
+  requestName,
   prBaseBranch,
   projectLanding,
   THREAD_PR_INSTRUCTIONS,
@@ -1903,7 +1904,7 @@ export class ThreadRunner {
     // A task that starts with /goal (the person's /goal in the project chat, or the coordinator's): the
     // thread's chat gets the goal and works under it, the judge checking after each turn
     const goal = this.applyGoal(sessionId, thread.task, config.slug, thread.id)
-    // RUN-19: a repository whose merge requests the host opens (GitLab on the cloud runner): the thread only pushes
+    // RUN-19: a repository whose requests the host opens (GitLab and Azure DevOps on the cloud runner): the thread only pushes
     const requests = place.kind === 'worktree' ? await requestsByOf(this.github, place.dir) : 'agent'
     const message = [buildThreadFirstMessage({
       projectName: config.name,
@@ -1918,7 +1919,7 @@ export class ThreadRunner {
       ...(place.kind === 'worktree'
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
         // HND-02: a work item thread's PR title starts with the item's key; a cloud run without a PR has no landing.
-        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests === 'host' ? { requests } : {}) } }) }
+        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
         : { plainFolder: place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,
@@ -2466,7 +2467,7 @@ export class ThreadRunner {
           title: thread.workItem && !thread.title.startsWith(`${thread.workItem.key}: `) ? `${thread.workItem.key}: ${thread.title}` : thread.title,
           body: threadPrBody(thread),
         })
-        this.host.log?.info(`[threads] ${config.slug}: opened merge request !${created.number} for thread ${threadId}`)
+        this.host.log?.info(`[threads] ${config.slug}: opened ${requestName(created.url, created.number)} for thread ${threadId}`)
         return this.adoptPr(workspaceId, project, threadId, created)
       }
       if (pushed === (thread.pushed ?? false)) return thread
@@ -2480,14 +2481,14 @@ export class ThreadRunner {
   }
 
   /**
-   * RUN-19: whether the host opens this thread's merge request now: its host opens them (`requestsBy` is `host`), the
+   * RUN-19: whether the host opens this thread's merge request now: its host opens them (`requestsBy` is not `agent`), the
    * project's landing is **Open a pull request**, and the thread is one that lands (not an attempt, not a cloud run
    * without one). Other landings wait for the person's Create PR.
    */
   private async hostOpensRequest(project: LoadedProject, thread: ThreadRecord, cwd: string): Promise<boolean> {
     if (thread.attempt || thread.noPullRequest || !thread.branch) return false
     if (projectLanding(project.config).landing !== 'pr') return false
-    return (await requestsByOf(this.github, cwd)) === 'host'
+    return (await requestsByOf(this.github, cwd)) !== 'agent'
   }
 
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
@@ -2555,17 +2556,18 @@ export class ThreadRunner {
       return { pr: created }
     }
     if (!THREAD_PR_INSTRUCTIONS.includes(action) || !pr) return {}
-    // RUN-19: a merge request the host opens is merged by it, at the head it reads now; the thread never merges
+    // RUN-19: a request the host opens is merged by it, at the head it reads now; the thread never merges
     const cwd = this.prPlace(project, thread)
     const requests = cwd ? await requestsByOf(this.github, cwd) : 'agent'
-    if (requests === 'host' && action === 'merge_it') {
-      if (!cwd) throw new Error('This thread has no folder to merge its merge request from.')
+    if (requests !== 'agent' && action === 'merge_it') {
+      if (!cwd) throw new Error('This thread has no folder to merge its request from.')
       const view = await this.github.prView(cwd, pr)
       const head = view.headRefOid
-      if (!head) throw new Error(`Merge request !${pr.number} could not be read, so it was not merged.`)
+      const name = requestName(pr.url, pr.number)
+      if (!head) throw new Error(`${name.charAt(0).toUpperCase()}${name.slice(1)} could not be read, so it was not merged.`)
       const method = await this.github.mergeMethod(cwd, pr)
       await this.github.prMerge(cwd, pr, { method, head })
-      this.host.log?.info(`[threads] ${project.config.slug}: merged merge request !${pr.number} of thread ${threadId} (${method})`)
+      this.host.log?.info(`[threads] ${project.config.slug}: merged ${name} of thread ${threadId} (${method})`)
       // The card shows it merged now; the watcher reads it too, so the thread is resolved as for any merged request
       await this.refreshPr(workspaceId, project.config.id, threadId).catch(() => undefined)
       this.host.prFound?.(workspaceId, project, threadId)

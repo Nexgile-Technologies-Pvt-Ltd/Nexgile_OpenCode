@@ -1,8 +1,8 @@
 /**
  * RPO-3.2 on PostgreSQL: drift checks on Azure DevOps pull requests, from the job that reads one to the status "Nexgile drift
  * check" and the comment on the made-up Azure DevOps (a real repository; the connection made through its route with a service
- * principal). The project and the repository have a space, an ampersand and an umlaut in their names. What starts the job is
- * the host's event, which `RPO-3.3` brings; here `drift.pull_request` is queued as that event queues it.
+ * principal). The project and the repository have a space, an ampersand and an umlaut in their names. The events of its service
+ * hooks start the job (RPO-3.3: one test goes through the real route); the others queue `drift.pull_request` as the event does.
  *
  * Covers: `pending` once, then `succeeded` with the verdict's title, one comment with the summary, the agent checks out the
  * source branch at the head; a push gets a status of its own and the comment is updated in place (a comment that a person deleted
@@ -18,6 +18,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
+import { azurePullRequestEvent } from '../../../test/fakes/azure-webhook.ts'
 import type { FakePullRequest } from '../../../test/fakes/fake-azure-git.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { azureDevOpsWorld, type AzureDevOpsWorld, type ConnectedAzureRepository } from '../../../test/helpers/azure-devops.ts'
@@ -26,6 +27,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpe
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
+import { AZURE_WEBHOOK_JOB, registerAzureWebhookJob } from '../../modules/git/azure-devops/webhooks.ts'
 import { InMemoryGitEventBus } from '../../modules/git/event-bus.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
@@ -64,6 +66,7 @@ let stopDrift: () => void = () => {}
 let A = ''
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'ownerB', Person>
 const registry = new JobRegistry()
+const bus = new InMemoryGitEventBus()
 const log = createCapturingLogger({ env: 'test', version: 'test' })
 const flag = { on: true }
 const answers: string[] = []
@@ -234,8 +237,9 @@ beforeAll(async () => {
   configureAgentJobs(jobs)
   registerAgentJobJobs(registry)
   registerDriftJobs(registry, () => env)
-  // the subscriber of finished agent jobs
-  stopDrift = startDrift(() => env, new InMemoryGitEventBus())
+  registerAzureWebhookJob(registry, () => ({ ...az.gitTokens, enabled: () => az.enabled.on }), () => bus)
+  // the subscribers of the hosts' events and of finished agent jobs
+  stopDrift = startDrift(() => env, bus)
   registerSpecsActivityJobs(registry)
 }, 120_000)
 
@@ -417,10 +421,54 @@ describe("tests of today's behaviour (IMP-2)", () => {
   })
 })
 
+describe("the events of Azure DevOps' service hooks", () => {
+  test('created starts a check; an update without a new commit does not; a push does; a draft waits until it is ready; abandoned, completed and the same event again start nothing', async () => {
+    const r = await world()
+    const send = await az.hook(app, P.owner, A, r.installationId)
+    const jobs = async () => Number(((await w.t.admin`select count(*)::int as n from jobs where kind = ${PULL_REQUEST_JOB} and payload->>'repositoryId' = ${r.gitRepositoryId}`) as unknown as Array<{ n: number }>)[0]!.n)
+    /** The event through the route, its job, and what that queued. */
+    const heard = async (what: 'created' | 'updated', pr: FakePullRequest, id?: string) => {
+      expect(await send(azurePullRequestEvent(what, r.repository, pr, id))).toBeLessThan(300)
+      await allRun(AZURE_WEBHOOK_JOB)
+      await deliver()
+    }
+    const { pr, head } = open(r, `${r.key}-1 Lock the account sooner`)
+    const id = crypto.randomUUID()
+    await heard('created', pr, id)
+    await heard('created', pr, id)
+    expect((await rowsOf(r, pr)).map((x) => [x.headSha, x.status])).toEqual([[head, 'queued']])
+    expect(statusesOf(pr)).toEqual([[1, 'pending', 'The drift check is queued.']])
+    // a vote, a new title, a reviewer: Azure DevOps says "updated" to all of them
+    await heard('updated', pr)
+    expect([await jobs(), statusesOf(pr).length]).toEqual([1, 1])
+    const head2 = push(r, pr, 'export const ATTEMPTS = 1\n')
+    await heard('updated', pr)
+    expect((await rowsOf(r, pr)).map((x) => [x.headSha, x.status])).toEqual([[head, 'canceled'], [head2, 'queued']])
+
+    const draft = open(r, `${r.key}-1 Not yet`, { draft: true })
+    await heard('created', draft.pr)
+    expect(await rowsOf(r, draft.pr)).toEqual([])
+    draft.pr.draft = false
+    await heard('updated', draft.pr)
+    expect((await rowsOf(r, draft.pr)).map((x) => [x.headSha, x.status])).toEqual([[draft.head, 'queued']])
+
+    const before = await jobs()
+    const left = open(r, `${r.key}-1 Abandoned`)
+    r.repository.abandon(left.pr.id)
+    await heard('updated', left.pr)
+    const done = open(r, `${r.key}-1 Completed`, { files: { 'src/events.ts': 'export {}\n' } })
+    expect(r.repository.complete(done.pr.id)).toBe(true)
+    await heard('updated', done.pr)
+    expect([await jobs(), await rowsOf(r, left.pr), await rowsOf(r, done.pr)]).toEqual([before, [], []])
+    await w.t.admin`delete from jobs where kind = ${DISPATCH_JOB}`
+  })
+})
+
 describe('pull requests that get no check', () => {
   test('a draft until it is ready, a fork although forks are on, one that was abandoned or completed, the kill switches, and a connection that may not write', async () => {
     const r = await world()
     expect((await app.call(P.owner, 'PATCH', `${org()}/spec-projects/${r.projectId}/drift/settings`, { forkPullRequests: true })).status).toBe(200)
+    const before = ['draft', 'fork', 'closed'].map((why) => skipped(why))
     const nothing = async (x: { pr: FakePullRequest; head: string }, on: Repo = r) => {
       await event(on, x.pr, x.head)
       await deliver()
@@ -445,7 +493,7 @@ describe('pull requests that get no check', () => {
     const completed = open(r, `${r.key}-1 Completed`, { files: { 'src/done.ts': 'export {}\n' } })
     expect(r.repository.complete(completed.pr.id)).toBe(true)
     await nothing(completed)
-    expect([skipped('draft'), skipped('fork'), skipped('closed')]).toEqual([1, 1, 2])
+    expect(['draft', 'fork', 'closed'].map((why, i) => skipped(why) - before[i]!)).toEqual([1, 1, 2])
 
     flag.on = false
     await nothing(open(r, `${r.key}-1 Drift checks off`))

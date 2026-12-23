@@ -55,6 +55,13 @@ describe('steps', () => {
     expect(steps[1]?.text).toBe('GitHub: a check fails on pull request #1.\n\n- CI / test')
   })
 
+  it('RPO-3.3: labels the news of another Git host apart, by the mark and its first words together', () => {
+    const news = 'Azure DevOps: a check fails on pull request !1.'
+    const { steps } = threadSteps([msg('user', 'task'), msg('user', news, { sender: 'github' }), msg('user', 'GitLab: 2 checks fail on merge request !1.', { sender: 'github' }), msg('user', news)])
+    // without the mark they may be a person's own words
+    expect(steps.map(s => s.kind)).toEqual(['task', 'git_host', 'git_host', 'user'])
+  })
+
   it('cuts a step at 4,000 characters, gives its whole text for Show more, and keeps the latest steps', () => {
     const long = msg('assistant', 'x'.repeat(THREAD_STEP_MAX_CHARS + 500))
     const { steps } = threadSteps([msg('user', 'task'), long])

@@ -13,6 +13,7 @@
  *
  * Browser-safe and free of Node imports.
  */
+import { azureAddressOf } from '../threads/azure-devops.ts'
 
 // ── Git LFS ─────────────────────────────────────────────────────────────────
 
@@ -167,6 +168,9 @@ function repositoryPath(raw: string): string | null {
   return PATH_RE.test(path) && path.split('/').every(p => !/^(?:\.|%2e){1,2}$/i.test(p) && !/%(?:2f|5c|[01][0-9a-f]|7f)/i.test(p)) ? path : null
 }
 
+/** Azure DevOps' hosts for SSH, the second from before 2018, when an organisation's pages were at `<organisation>.visualstudio.com`. */
+const AZURE_SSH_HOSTS = new Set(['ssh.dev.azure.com', 'vs-ssh.visualstudio.com'])
+
 /**
  * The repository that the address `raw` of a submodule means, or null when it means none that is followed. A relative
  * address starts at `parent`, the clone address of the repository that has the submodule. A user name or password in an
@@ -193,12 +197,17 @@ export function submoduleAddress(raw: string, parent: string): SubmoduleAddress 
   const web = submoduleAddressParts(address)
   if (web) {
     const path = repositoryPath(web.path)
-    return path ? { host: web.host, path, ssh: false } : null
+    if (!path) return null
+    const old = /^([a-z0-9-]+)\.visualstudio\.com$/.exec(web.host)
+    return old ? { host: 'dev.azure.com', path: `${old[1]}/${path.replace(/^DefaultCollection\//i, '')}`, ssh: false } : { host: web.host, path, ssh: false }
   }
   const ssh = /^(?:ssh|git\+ssh):\/\/(?:[A-Za-z0-9._-]+@)?([^/@:]+)(?::\d{1,5})?\/(.+)$/i.exec(address) ?? /^(?:[A-Za-z0-9._-]+@)?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+):(?!\/|:)(.+)$/.exec(address)
   if (!ssh || !HOST_RE.test(ssh[1]!)) return null
   const path = repositoryPath(ssh[2]!)
-  return path ? { host: ssh[1]!.toLowerCase(), path, ssh: true } : null
+  if (!path) return null
+  // Azure DevOps has a host and a path of its own for SSH: the same repository at its web address
+  const azure = AZURE_SSH_HOSTS.has(ssh[1]!.toLowerCase()) ? /^v3\/([^/]+\/[^/]+)\/([^/]+)$/i.exec(path) : null
+  return azure ? { host: 'dev.azure.com', path: `${azure[1]}/_git/${azure[2]}`, ssh: false } : { host: ssh[1]!.toLowerCase(), path, ssh: true }
 }
 
 /** The host and the path of an HTTPS address (HTTP in development), as they are written; null for any other. */
@@ -213,6 +222,15 @@ export interface ConnectedAddress {
   cloneUrl: string
 }
 
+/** The repository of Azure DevOps that a path of its web addresses means: a project is left out where its repository has its name. */
+function azureNameOf(path: string): string | null {
+  try {
+    return azureAddressOf(decodeURIComponent(path))?.fullName.toLowerCase() ?? null
+  } catch {
+    return null
+  }
+}
+
 const withoutPort = (host: string) => host.replace(/:\d+$/, '')
 
 /** Whether `address` means the connected repository `repo`. */
@@ -221,7 +239,9 @@ export function isConnectedAt(address: SubmoduleAddress, repo: ConnectedAddress)
   if (!own) return false
   // an SSH address has no web server's sub-path and no port of it: the name says which repository it is
   if (address.ssh) return withoutPort(own.host) === address.host && repo.fullName.toLowerCase() === address.path.toLowerCase()
-  return own.host === address.host && own.path.replace(/\/+$/, '').replace(/\.git$/i, '').toLowerCase() === address.path.toLowerCase()
+  if (own.host !== address.host) return false
+  const azure = azureNameOf(own.path)
+  return own.path.replace(/\/+$/, '').replace(/\.git$/i, '').toLowerCase() === address.path.toLowerCase() || (azure !== null && azure === azureNameOf(address.path))
 }
 
 /** Whether one of the clone addresses `cloneUrls` is on the host of `address`. */

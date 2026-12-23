@@ -1,9 +1,10 @@
 /**
  * The pull request of an urgent fix (IMP-5), read from its host after a webhook, a person's change, or the daily look.
  *
- * - **Deliveries** (`urgent-fixes`, a subscriber of the Git event bus, worker role): GitHub's `pull_request` and GitLab's
- *   `Merge Request Hook`. One that carries the label of a connected project, or whose pull request is recorded already,
- *   enqueues one read; every other is left alone after one query.
+ * - **Deliveries** (`urgent-fixes`, a subscriber of the Git event bus, worker role): GitHub's `pull_request`, GitLab's
+ *   `Merge Request Hook` and (RPO-3.3) Azure DevOps' `git.pullrequest.created` and `updated`. One that carries the label of
+ *   a connected project, or whose pull request is recorded already, enqueues one read; every other is left alone after one
+ *   query. Azure DevOps names no labels, so one of a repository that is connected to a project is always read.
  * - **The read** (`specs.urgent_fix.pull_request`): state, merge, labels and author. An urgent fix that is recorded gets
  *   its new state. A pull request with the label, open or merged, that no connected project recorded becomes an urgent
  *   fix of one project (`projectOfLabel`): its title is the text, and its author owes the spec when their GitHub account
@@ -16,6 +17,7 @@
  *   not merged, and drafts that a daily limit stopped.
  */
 import type { OrgTx } from '@nexgile/db'
+import { AZURE_PULL_REQUEST_EVENTS, azurePullRequestOf } from '../../modules/git/azure-devops/events.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { projectAdmins } from '../../automations/store.ts'
@@ -37,7 +39,7 @@ export const REFRESH_EVERY_SECONDS = 24 * 3600
 /** Fixes one look reads again; the ones read longest ago first. */
 const REFRESH_BATCH = 500
 
-const EVENTS = ['pull_request', 'Merge Request Hook'] as const
+const EVENTS = ['pull_request', 'Merge Request Hook', ...AZURE_PULL_REQUEST_EVENTS] as const
 const GITHUB_ACTIONS: ReadonlySet<string> = new Set(['opened', 'labeled', 'reopened', 'closed'])
 const GITLAB_ACTIONS: ReadonlySet<string> = new Set(['open', 'update', 'reopen', 'close', 'merge'])
 
@@ -45,8 +47,12 @@ const GITLAB_ACTIONS: ReadonlySet<string> = new Set(['open', 'update', 'reopen',
 
 const names = (v: unknown, key: 'name' | 'title'): string[] => (Array.isArray(v) ? v : []).map((l) => (l as Record<string, unknown> | null)?.[key]).filter((l): l is string => typeof l === 'string')
 
-/** The pull request a delivery is about and its labels, or null when it changes nothing for urgent fixes. */
-export function urgentPullRequestOf(e: Pick<GitEvent, 'event' | 'action' | 'payload'>): { prNumber: number; labels: string[] } | null {
+/** The pull request a delivery is about and its labels (null: the host does not name them), or null when it changes nothing for urgent fixes. */
+export function urgentPullRequestOf(e: Pick<GitEvent, 'provider' | 'event' | 'action' | 'payload'>): { prNumber: number; labels: string[] | null } | null {
+  if (e.provider === 'azure_devops') {
+    const pr = azurePullRequestOf(e)
+    return pr && { prNumber: pr.number, labels: null }
+  }
   const p = (e.payload ?? {}) as Record<string, any>
   const github = e.event === 'pull_request'
   if (!e.action || !(github ? GITHUB_ACTIONS : GITLAB_ACTIONS).has(e.action)) return null
@@ -63,8 +69,9 @@ export async function handleUrgentDelivery(env: Pick<UrgentFixesEnv, 'db' | 'fla
   return env.db.withOrg(
     e.orgId,
     async (tx) => {
-      const labelled = pr.labels.length > 0 && (await projectsOfRepository(tx, repositoryId)).some((p) => hasLabel(pr.labels, p.settings.label))
-      if (!labelled && (await fixesOfPullRequest(tx, repositoryId, pr.prNumber)).length === 0) return false
+      const { labels } = pr
+      const mayBeLabelled = labels?.length !== 0 && (await projectsOfRepository(tx, repositoryId)).some((p) => labels === null || hasLabel(labels, p.settings.label))
+      if (!mayBeLabelled && (await fixesOfPullRequest(tx, repositoryId, pr.prNumber)).length === 0) return false
       await enqueueRead(tx, { repositoryId, prNumber: pr.prNumber }, e.deliveryId)
       return true
     },

@@ -54,7 +54,8 @@ const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A heading's slug as `agentChatHeadingSlug` makes it: letters and digits of any script and hyphens, at most 100 (AGT-1). */
 const SLUG = /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u;
-const REPO_PART = /^[A-Za-z0-9_.-]{1,100}$/;
+/** One name of a repository; those of Azure DevOps hold spaces and letters of any script (RPO-3.3). */
+const REPO_PART = /^[^\\\u0000-\u001f\u007f]{1,100}$/;
 
 /** Limits of what an answer may carry (the API's `AGENT_CHAT_LIMITS` holds the same numbers). */
 export const AGENT_CHAT_PARSE_LIMITS = {
