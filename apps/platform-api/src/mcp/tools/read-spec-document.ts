@@ -17,9 +17,13 @@
  * SCP-4: with `release`, the text is the one a frozen release or baseline of that name holds, also of a document that was
  * renamed, moved or deleted since (`specs.releases.document`, whose right `releases.read` applies). The answer names the
  * release and its moment; a name no release has answers `not_found` with the newest names there are.
+ *
+ * SCP-10: with `variant`, the text is the one that holds for it (`specs/variants/store.ts`), also of a release. Without it,
+ * the first page of a text with marks says that it is for several, and which.
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS, type SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { hasVariantMarks } from '@nexgile/spec-model/variant-view'
 import type { z } from 'zod'
 import { ruleCertaintyNote, ruleCertaintyText, ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
@@ -33,9 +37,12 @@ import { configChangesShown, frameChangesShown } from '../../specs/source-change
 import { SCOPE_FLAG } from '../../specs/scope/flag.ts'
 import { notNowNote, notNowText } from '../../specs/scope/not-now.ts'
 import { coverageOn, withoutSourceNote, withoutSourceText } from '../../specs/source-coverage.ts'
+import { VARIANTS_FLAG } from '../../specs/variants/flag.ts'
+import { projectVariants } from '../../specs/variants/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
+import { allVariants, variantNamed, VARIANTS_OFF, variantsToolOn, variantText } from './variants.ts'
 import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleSpecDocument, inOrg, organisationsOf, OrgRefused, requireScope } from './lookup.ts'
 
 /** The page of `text` from `offset`, at most `limit` characters, never ending inside a surrogate pair. */
@@ -125,6 +132,23 @@ function answerOf(about: Omit<Output, 'markdown' | 'offset' | 'total' | 'truncat
   return { result: { ...about, ...page }, text: from + (text || '(The document is empty.)') }
 }
 
+/** SCP-10: the text for the variant the call names, or what to say of a text that is for several. `said` is null when there is nothing to say. */
+async function forVariant(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, input: Input, doc: { projectId: string; kind: string; markdown: string }): Promise<{ markdown: string; about: Pick<Output, 'variant' | 'variants'>; said: string | null }> {
+  const on = variantsToolOn(deps, ctx, tx.orgId)
+  if (input.variant !== undefined && !on) throw new McpToolFailure('feature_disabled', VARIANTS_OFF, { flag: VARIANTS_FLAG })
+  if (input.variant === undefined && (!on || input.offset || !hasVariantMarks(doc.markdown))) return { markdown: doc.markdown, about: {}, said: null }
+  const { dimensions } = await projectVariants(tx, doc.projectId)
+  if (input.variant === undefined) {
+    if (dimensions.length === 0) return { markdown: doc.markdown, about: {}, said: null }
+    const about = { variants: allVariants(dimensions) }
+    return { markdown: doc.markdown, about, said: variantText(about, dimensions) }
+  }
+  const chosen = variantNamed(dimensions, input.variant)
+  const { markdown, left, missing } = chosen.text(doc.markdown, doc.kind)
+  const about = { variant: { codes: chosen.codes, name: chosen.name, leftOut: left, missing: missing.slice(0, SPECS_MCP_LIMITS.variantMissing).map((m) => ({ rule: m.rule.slice(0, 400), name: m.name.slice(0, 400) })) } }
+  return { markdown, about, said: variantText(about, dimensions) }
+}
+
 /** SCP-4: `read_spec_document` with a release. */
 async function readHeld(deps: McpToolDeps, input: Input & { release: string }, ctx: McpToolContext, orgs: McpOrganisation[], projectId: string | null, what: string): Promise<{ result: Output; text: string }> {
   const userId = ctx.principal.userId
@@ -147,12 +171,13 @@ async function readHeld(deps: McpToolDeps, input: Input & { release: string }, c
     throw new McpToolFailure('not_found', releases.length > 0 ? `${err.message} The newest releases there are: ${releases.map((n) => JSON.stringify(n)).join(', ')}.` : err.message, { releases })
   }
   const { hit, org } = found
-  const markdown = await inOrg(deps, ctx, org, 'read_spec_document', async (tx) => {
+  const held = await inOrg(deps, ctx, org, 'read_spec_document', async (tx) => {
     const [row] = await tx.named('mcp.release_text')<{ markdown: string }>`select markdown from spec_document_versions where org_id = ${tx.orgId} and id = ${hit.versionId}`
-    return row?.markdown
+    return row && forVariant(deps, ctx, tx, input, { ...hit, markdown: row.markdown })
   })
-  if (markdown === undefined) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
-  return answerOf({ id: hit.id, kind: hit.kind as Output['kind'], revision: Math.max(1, hit.revision), release: { name: hit.release, frozenAt: hit.frozenAt.toISOString() } }, markdown, input)
+  if (!held) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
+  const { result, text } = answerOf({ id: hit.id, kind: hit.kind as Output['kind'], revision: Math.max(1, hit.revision), release: { name: hit.release, frozenAt: hit.frozenAt.toISOString() }, ...held.about }, held.markdown, input)
+  return { result, text: held.said === null ? text : `${text}\n\n${held.said}` }
 }
 
 export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async (deps, input, ctx) => {
@@ -173,7 +198,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       ? findVisibleDocument(deps, tx, ctx.actor, input.document)
       : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
   )
-  const { doc, states, certainty, changed, without, notNow, frames, values } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
+  const { doc, variant, states, certainty, changed, without, notNow, frames, values } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.projectId, documentId: found.hit.id })
     const row = await getDocument(tx, found.hit.id)
     const on = (flag: Parameters<typeof deps.app.flags.isEnabled>[0]) => row !== null && !input.offset && deps.app.flags.isEnabled(flag, { orgId: found.org.id, userId: ctx.principal.userId })
@@ -183,6 +208,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     const changed = row && !input.offset ? await changedSourcesNote(tx, { userId: ctx.principal.userId }, { id: row.id, projectId: found.hit.projectId }) : null
     return {
       doc: row,
+      variant: row && (await forVariant(deps, ctx, tx, input, { ...row, projectId: found.hit.projectId })),
       states: row && on(FEATURE_RULES_FLAG) ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, at, { certainty: relied }) : null,
       changed,
       without: row && !input.offset && coverageOn(deps.app.flags, found.org.id, ctx.principal.userId) ? await withoutSourceNote(tx, { id: row.id, kind: row.kind, projectId: found.hit.projectId }) : null,
@@ -192,7 +218,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       certainty: row?.kind === 'feature' && relied ? await ruleCertaintyNote(tx, row.id, at) : null,
     }
   })
-  if (!doc) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
-  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}) }, doc.markdown, input)
-  return { result, text: [text, ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : [])].join('\n\n') }
+  if (!doc || !variant) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
+  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...variant.about }, variant.markdown, input)
+  return { result, text: [text, ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(variant.said === null ? [] : [variant.said])].join('\n\n') }
 })

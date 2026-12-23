@@ -35,6 +35,7 @@ import { defineRoute } from '../define.ts'
 import { CodePageSchema } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
+import { SpecVariantParam } from './specs-variant-codes.ts'
 
 /** Project roles, highest first (the permission matrix is in apps/platform-api/src/specs/authz.ts and docs/specs/roles.md). */
 export const SPECS_ROLES = ['owner', 'admin', 'editor', 'commenter', 'viewer'] as const
@@ -471,7 +472,11 @@ const OrgParams = z.strictObject({ orgId: Id })
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
-const DocumentMarkdownQuery = z.strictObject({ download: z.enum(['0', '1']).optional() })
+const DocumentMarkdownQuery = z.strictObject({
+  download: z.enum(['0', '1']).optional(),
+  /** SCP-10: the text of one variant (`DE`, or `DE,PRO`) in place of the common one with its marks. */
+  variant: SpecVariantParam.optional(),
+})
 
 export const SPECS_ROUTES = {
   'specs.projects.list': defineRoute({

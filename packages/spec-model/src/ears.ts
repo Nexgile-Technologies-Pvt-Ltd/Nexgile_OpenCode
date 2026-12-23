@@ -42,6 +42,7 @@ import {
 } from './ears-languages.ts';
 import { readTranslatedEars, type EarsProblem } from './ears-translated.ts';
 import { readQualityNote, type QualityNote } from './quality-note.ts';
+import { readVariantMark, readVariantValue, type VariantMark, type VariantValue } from './variant-marks.ts';
 import {
   criterionIdFor,
   DEFAULT_REQUIREMENTS_STANDARD,
@@ -260,6 +261,10 @@ export interface AcceptanceCriterion {
   language?: SpecLanguage;
   /** SCP-5: set on a quality target: what it is about and what measures it (the note under it, not part of `text`). */
   quality?: QualityNote;
+  /** SCP-10: the variants it holds for (a line under it, not part of `text`); absent: all. */
+  variants?: VariantMark;
+  /** SCP-10: what differs between the variants; `{Days to return}` in `text` stands for one. */
+  values?: VariantValue[];
 }
 
 export interface Requirement {
@@ -271,6 +276,9 @@ export interface Requirement {
   criteria: AcceptanceCriterion[];
   /** Prose under the requirement that is neither the story nor a criterion. */
   notes: string[];
+  /** SCP-10: the variants all of it holds for; absent: all. */
+  variants?: VariantMark;
+  values?: VariantValue[];
 }
 
 export interface ParsedRequirementsMd {
@@ -352,6 +360,15 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
     }
     if (!req) {
       if (section === 'none') intro.push(line.trim());
+      continue;
+    }
+    const mark = readVariantMark(line);
+    const value = mark ? undefined : readVariantValue(line);
+    if (mark || value) {
+      // of the criterion above it, or of the requirement before its criteria
+      const owner = section === 'criteria' ? (req.criteria.at(-1) ?? req) : req.criteria.length === 0 ? req : undefined;
+      if (owner && mark) owner.variants ??= mark;
+      if (owner && value) (owner.values ??= []).push(value);
       continue;
     }
     const story = STORY_RE.exec(line)?.[1]?.replace(/\*+$/, '').trim() ?? translatedUserStory(line);
