@@ -40,6 +40,7 @@ import type {
   SPECS_RULE_ID_ROUTES,
   SPECS_SOURCES_ROUTES,
   SPECS_OPEN_POINT_ROUTES,
+  SPECS_CHANGE_REQUEST_ROUTES,
   SPECS_STATUS_PROPOSAL_ROUTES,
   SPECS_SUGGESTIONS_ROUTES,
   SPECS_TEMPLATE_ROUTES,
@@ -96,6 +97,7 @@ import { repoSyncHandlers } from './repo-sync/routes.ts'
 import { rehearsalHandlers } from './rehearsals.ts'
 import { requirementSourceHandlers } from './requirement-sources.ts'
 import { sourcesToCheckHandlers } from './source-changes/to-check.ts'
+import { changeRequestHandlers } from './change-requests/routes.ts'
 import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { shareHandlers } from './shares.ts'
@@ -125,6 +127,7 @@ export function specsHandlers(
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
     typeof SPECS_OPEN_POINT_ROUTES &
+    typeof SPECS_CHANGE_REQUEST_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
@@ -182,6 +185,7 @@ export function specsHandlers(
     ...requirementSourceHandlers(deps),
     ...sourcesToCheckHandlers(deps),
     ...openPointHandlers(deps),
+    ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),

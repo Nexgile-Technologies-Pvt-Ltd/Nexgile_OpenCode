@@ -67,6 +67,9 @@
  *   '<KEY>/releases/<id>'                a frozen release: what it holds, `?view=items|tests|points|approvals`
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
+ *   '<KEY>/changes'                      the project's change requests (SCP-3), `?state=in_review`
+ *   '<KEY>/changes/new'                  a new one, `?spec=<id>&phase=…` or `?suggestion=<id>` (`change-requests/model.ts`)
+ *   '<KEY>/changes/CR-<n>'               one change request
  *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
@@ -173,6 +176,9 @@ export type SpecsRoute =
   | { page: 'releases'; key: string }
   | { page: 'release'; key: string; releaseId: string; documentId: string | null }
   | { page: 'releaseCompare'; key: string; releaseId: string }
+  /** SCP-3: the project's change requests, and one by its number; null: a new one. */
+  | { page: 'changes'; key: string }
+  | { page: 'change'; key: string; number: number | null }
   /** RPL-1.2: the parity plans of the project. */
   | { page: 'parity'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
@@ -340,6 +346,13 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth === undefined) return { page: 'release', key, releaseId, documentId: null }
     if (fourth === 'compare') return { page: 'releaseCompare', key, releaseId }
     return UUID.test(fourth) ? { page: 'release', key, releaseId, documentId: fourth.toLowerCase() } : NOT_FOUND
+  }
+  if (second === 'changes') {
+    if (third === undefined) return { page: 'changes', key }
+    if (fourth !== undefined) return NOT_FOUND
+    if (third === 'new') return { page: 'change', key, number: null }
+    const number = /^(?:CR-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
+    return number ? { page: 'change', key, number: Number(number) } : NOT_FOUND
   }
   if (second === 'requests') {
     if (third === undefined) return { page: 'projectRequests', key }
@@ -643,6 +656,28 @@ export function releaseDocumentPath(orgSlug: string, key: string, releaseId: str
 export function releaseComparePath(orgSlug: string, key: string, releaseId: string, to: string | null = null, documentId: string | null = null): string {
   const query = new URLSearchParams({ ...(to ? { to } : {}), ...(documentId ? { document: documentId } : {}) }).toString()
   return `${releasesPath(orgSlug, key)}/${enc(releaseId)}/compare${query ? `?${query}` : ''}`
+}
+
+/** The project's change requests (SCP-3); `search` is the filter's (`?state=in_review`). */
+export function changesPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/changes${search}`
+}
+
+/** One change request: the same address as the emails give. */
+export function changePath(orgSlug: string, key: string, number: number): string {
+  return `${changesPath(orgSlug, key)}/CR-${number}`
+}
+
+/** The form for a new one, about a phase of a spec, about suggestions, or empty. */
+export function newChangePath(orgSlug: string, key: string, about: { specId: string; phase: string } | { suggestionIds: readonly string[] } | { documentId: string } | null = null): string {
+  const query = new URLSearchParams()
+  if (about && 'specId' in about) {
+    query.set('spec', about.specId)
+    query.set('phase', about.phase)
+  } else if (about && 'documentId' in about) query.set('document', about.documentId)
+  else if (about) for (const id of about.suggestionIds) query.append('suggestion', id)
+  const search = query.toString()
+  return `${changesPath(orgSlug, key)}/new${search ? `?${search}` : ''}`
 }
 
 /** Whether `value` can be a security finding's id (a UUID). */

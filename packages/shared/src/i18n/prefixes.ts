@@ -303,6 +303,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   quality: 'specs',
   // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
   demands: 'specs',
+  // Specs product: SCP-3 (the change requests of a project).
+  changes: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
   features: 'specs',
   // Specs product: the enterprise gaps plan (#850): the states of a feature's rules (IMP-3).

@@ -1003,6 +1003,12 @@ The base tables:
   last that a place is still right after its source changed (`confirmed_at`, `confirmed_by`, `confirm_note`), and to
   `requirement_source_files` when the people of the document were told of the change (`told_at`; the migration sets it for what is open
   already). Expand only.
+- `0233_change_requests.sql` (SCP-3, [../specs/change-requests.md](../specs/change-requests.md)) adds `change_requests` (one
+  row per request of a project, with its places, its effect as it was when it was sent, the rule that decides and the
+  decision) and `change_request_decisions` (what each person said, in which step, with their reason), on the tenant
+  convention. Once a request is decided, triggers refuse every change of both, except that an accepted one becomes done
+  and that a deleted account, frozen version or original is set to null; rows go with their project.
+  `spec_phase_reopens.change_request_id` and `urgent_fix_id` say what a phase was reopened for. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

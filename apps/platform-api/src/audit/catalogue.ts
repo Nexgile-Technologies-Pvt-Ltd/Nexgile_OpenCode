@@ -62,6 +62,8 @@ import {
   OAUTH_CLIENT_KINDS,
   OPEN_POINT_KEY_PATTERN,
   OPEN_POINT_KINDS,
+  CHANGE_REQUEST_DECISIONS,
+  CHANGE_REQUEST_KEY_PATTERN,
   OPEN_POINT_LIMITS,
   OAUTH_DONE_RESULTS,
   OAUTH_RESOURCE_PATHS,
@@ -250,6 +252,9 @@ const RepositoryTemplateDetails = z.strictObject({ provider: z.enum(['github', '
 /** TRC-1: which kind of source, and whether it waits with a suggestion; never a name, a quote or an address. */
 const RequirementSourceDetails = z.strictObject({ project_id: Uuid, document_id: Uuid, kind: z.enum(REQUIREMENT_SOURCE_KINDS), proposed: z.boolean() })
 /** REG-1: what every event of an open point says. */
+const ChangeRequestKey = z.string().max(20).regex(CHANGE_REQUEST_KEY_PATTERN)
+/** SCP-3: a change request by its key; never its title, a reason, a cost or a name. */
+const ChangeRequestDetails = z.strictObject({ project_id: Uuid, request: ChangeRequestKey })
 const OpenPointDetails = z.strictObject({ project_id: Uuid, point: z.string().max(20).regex(OPEN_POINT_KEY_PATTERN), kind: z.enum(OPEN_POINT_KINDS) })
 /** SAG-01: what every agent job event says about the job: ids, kind, target, status, codes, counts and cost; never its instruction, document or answer. */
 const AgentJobDetails = z.strictObject({
@@ -1784,6 +1789,68 @@ export const AUDIT_ACTIONS = {
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', to: 'spec' },
   },
 
+  // SCP-3: the change requests of a project (ids, the request's key, codes and counts; never a title, a reason, a cost or a name).
+  'specs.change_request.created': {
+    targetType: 'change_request',
+    details: ChangeRequestDetails.extend({ copied_from: ChangeRequestKey.optional() }),
+    description: 'A change request was written, or made as a copy of a decided one (`copied_from`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4' },
+  },
+  'specs.change_request.updated': {
+    targetType: 'change_request',
+    details: ChangeRequestDetails.extend({ fields: z.array(z.enum(['title', 'askedBy', 'why', 'what', 'places', 'suggestionIds', 'releaseId', 'effortDays', 'cost', 'newDate', 'dateStays', 'risk'])).min(1).max(12) }),
+    description: 'A change request that was not sent yet was changed (the field names only).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4', fields: ['effortDays', 'cost'] },
+  },
+  'specs.change_request.deleted': {
+    targetType: 'change_request',
+    details: ChangeRequestDetails,
+    description: 'A change request that was not sent yet was deleted.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4' },
+  },
+  'specs.change_request.sent': {
+    targetType: 'change_request',
+    details: ChangeRequestDetails.extend({ decided_by: z.enum(['project', 'outside']), requirements: Count, specs: Count, work_items: Count, clauses: Count }),
+    description: "A change request was sent for decision, by the project's rule or by one person from outside: how many requirements, specs, work items and clauses of a contract its effect names.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4', decided_by: 'project', requirements: 3, specs: 2, work_items: 5, clauses: 1 },
+  },
+  'specs.change_request.taken_back': {
+    targetType: 'change_request',
+    details: ChangeRequestDetails,
+    description: 'A change request that waited for its decision was taken back to change it; what was decided so far no longer counts.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4' },
+  },
+  'specs.change_request.approval_given': {
+    targetType: 'change_request',
+    details: ChangeRequestDetails.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS), outside: z.boolean() }),
+    description: 'A person accepted a change request that still waits for other people.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4', decision: 'accepted', outside: false },
+  },
+  'specs.change_request.decided': {
+    targetType: 'change_request',
+    details: ChangeRequestDetails.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS), outside: z.boolean() }),
+    description: 'A change request was accepted, refused or postponed (never the reason); `outside`: by a guest of the organisation (SGN-2).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4', decision: 'accepted', outside: false },
+  },
+  'specs.change_request.done': {
+    targetType: 'change_request',
+    details: ChangeRequestDetails.extend({ how: z.enum(['approved', 'person']) }),
+    description: 'The change of an accepted request is made: every phase reopened for it is approved again (`approved`), or an Admin or Owner of the project said so (`person`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', request: 'CR-4', how: 'approved' },
+  },
+  'specs.change_request.exported': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, rows: Count }),
+    description: "A project's change requests and urgent fixes were exported as CSV (how many rows).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rows: 12 },
+  },
+  'specs.change_request.settings_changed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['required', 'template'])).min(1).max(2), required: z.boolean(), template_id: Uuid.nullable() }),
+    description: 'Whether reopening a phase after a frozen version needs an accepted change request, or which approval template decides them, was changed.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['required'], required: true, template_id: null },
+  },
+
   // SPC-08: product and steering documents, SSK-1's project skills and DOC-1's feature documents (ids, kinds and field names; never a name, title, text or front matter value).
   'specs.project_document.created': {
     targetType: 'spec_document',
@@ -2226,8 +2293,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.phase.reopened': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, reopenId: Uuid, cause: z.enum(['person', 'suggestion']), withdrawn: Count, phases: z.array(SpecPhase).max(4) }),
-    description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again.',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, reopenId: Uuid, cause: z.enum(['person', 'suggestion']), withdrawn: Count, phases: z.array(SpecPhase).max(4), changeRequest: ChangeRequestKey.optional(), urgentFixId: Uuid.optional() }),
+    description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again. `changeRequest` or `urgentFixId`: the accepted change request (SCP-3) or the urgent fix it was reopened for.',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', reopenId: '01a2273d-97a2-7000-9e62-918f72541c9a', cause: 'person', withdrawn: 2, phases: ['requirements', 'design'] },
   },
   'specs.phase.sent_back': {

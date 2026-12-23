@@ -153,6 +153,15 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test("SCP-3: a change request's notice opens it by its key, or the project's requests without a usable one; never a URL of the payload", () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', requestKey: 'CR-12', requestId: 'x', documentId: null }
+    for (const type of ['specs.change_request.waiting', 'specs.change_request.decided']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/changes/CR-12')
+      for (const requestKey of ['12', 'CR-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, requestKey })).toBe('/o/acme-dev/specs/NEX/changes')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
+  })
+
   test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12' }
     for (const type of ['specs.theme_case.returned', 'specs.theme_case.value_check']) {

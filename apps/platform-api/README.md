@@ -3101,6 +3101,27 @@ Nobody's words count unless they stand in the section: a quote that is not there
 (`demands_section_key_idx`). At most 50 lists a project (`demand_lists_per_project`) and 2,000 demands a version
 (`demands_per_list`); a source with more places is refused before anything is read. Kill switch `specs.demands`.
 
+### Change requests
+
+`src/specs/change-requests/` (SCP-3, #1050; migration `0233_change_requests.sql`; guide
+[docs/specs/change-requests.md](../../docs/specs/change-requests.md)): what somebody wants changed after a version was frozen,
+with its effect, its cost and a decision. Routes `SPECS_CHANGE_REQUEST_ROUTES`; kill switch `specs.change_requests`.
+
+- `effect.ts` works out what a request touches from its places and suggestions; `phases.ts` which phases a change of a document
+  opens again (pure). The effect is stored when the request is sent.
+- `service.ts` has the steps of a request under its row lock: `draft` → `in_review` → `decided` → `done`. Triggers of the
+  migration refuse a change of a decided request, its effect and its decisions, whatever code asks.
+- Who decides comes from `../approver-rules.ts`, which the approvals of phases use too: steps in order or side by side, how many,
+  and whether one person counts in two steps. The rule is stored with the request when it is sent.
+- `gate.ts` is asked by `approvals.ts` (`specs.phases.reopen`) and by the suggestions (accepting one on an approved document):
+  does the project ask for a request, and which one opens this phase. **New code that reopens a phase for a person must ask
+  it too.** `finishRequestsOf` marks a request as done when an approval completes its phases.
+- `outside.ts` is the guest's side: the documents they were given by name, the others as a number. `places.ts` finds
+  requirements and documents by their words; `export.ts` writes the CSV; `notify.ts` tells the people whose turn it is and the
+  writer.
+
+Audit and activity: `specs.change_request.*` (keys, counts, field names; never a title, a reason or a name). Tests: `change-requests.integration.ts`, `effect.test.ts` and the web app's `specs-change-request.e2e.ts`.
+
 ### Parity plans
 
 `src/specs/parity/` (RPL-1, #1036; migration `0197_parity_plans.sql`; guide

@@ -81,6 +81,9 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // REG-1: an open point's notices without the actor's name, and one that was dismissed
   one('specs.open_point.assigned', { ...SAMPLE_PAYLOADS['specs.open_point.assigned'], actorName: null }, ctx)
   for (const outcome of ['decided', 'dismissed'] as const) one('specs.open_point.decided', { ...SAMPLE_PAYLOADS['specs.open_point.decided'], actorName: null, outcome }, ctx)
+  // SCP-3: a change request that waits, without the actor's name, and each decision on one
+  one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)
+  for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
   // SRC-5: a source's notices without its name (minimal email detail)
@@ -123,6 +126,7 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
   test('leads to their own page of it, and says neither the project, the spec nor a comment', () => {
     expect([...FOR_GUESTS].sort()).toEqual([
       'guest.document_added',
+      'specs.change_request.waiting',
       'specs.comment.mentioned',
       'specs.comment.replied',
       'specs.comment.resolved',
@@ -137,9 +141,10 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
     const { ctx } = ctxRecording({ guest: true, detail: 'minimal' })
     for (const type of FOR_GUESTS) {
       const e = renderEmail(type, SAMPLE_PAYLOADS[type], ctx)
-      const { documentId } = SAMPLE_PAYLOADS[type] as { documentId: string }
+      const { documentId, requestId } = SAMPLE_PAYLOADS[type] as { documentId: string; requestId?: string }
       const link = new URL(urlsOf(e.html)[0]!)
-      expect([type, `${link.origin}${link.pathname}`]).toEqual([type, `${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}/${documentId}`])
+      // SCP-3: a change request has a page of its own
+      expect([type, `${link.origin}${link.pathname}`]).toEqual([type, `${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}/${requestId ? `changes/${requestId}` : documentId}`])
       const text = `${e.subject}\n${e.text}\n${e.html}`
       expect([type, text.includes('/o/')]).toEqual([type, false])
       for (const [field, value] of Object.entries(SAMPLE_PAYLOADS[type])) {

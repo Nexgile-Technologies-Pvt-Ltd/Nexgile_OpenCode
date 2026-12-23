@@ -4,7 +4,7 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import type { ApprovedContract, RehearsalState, Spec, SpecApprovals, SpecApprovalStepStatus, SpecPhase, SpecPhaseApproval, SpecPhaseStatus, WithdrawReason } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, type ApprovedContract, type RehearsalState, type Spec, type SpecApprovals, type SpecApprovalStepStatus, type SpecPhase, type SpecPhaseApproval, type SpecPhaseReopen, type SpecPhaseStatus, type WithdrawReason } from '@nexgile/platform-client'
 import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
@@ -252,6 +252,9 @@ export interface HistoryEntry {
   contracts?: ApprovedContract[]
   /** SGN-1: the step an approval was given in, or that sent the phase back. */
   step?: string
+  /** SCP-3: the change request, or the urgent fix, a phase was reopened for. */
+  changeRequest?: { number: number; key: string; title: string }
+  urgentFix?: { id: string; text: string }
 }
 
 /** What a withdrawal says: the person's own, or why the system took the approval back. */
@@ -262,6 +265,12 @@ const WITHDRAWN_KINDS: Record<WithdrawReason, HistoryKind> = {
   policy_changed: 'policyChanged',
   text_changed: 'textChanged',
   sent_back: 'sentBackWithdrawn',
+}
+
+/** The reason a person gave. Without one the server keeps the name of what the reopen was for, which the entry links. */
+function reasonGiven(r: SpecPhaseReopen): string | null {
+  const name = r.changeRequest ? `${r.changeRequest.key}: ${r.changeRequest.title}` : r.urgentFix?.text
+  return name !== undefined && r.reason === Array.from(name).slice(0, APPROVAL_LIMITS.reasonChars).join('') ? null : r.reason
 }
 
 /** The Approvals panel's history, newest first: approvals, their withdrawals, reopens and review requests. */
@@ -290,9 +299,11 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
       phase: r.phase,
       file: SPEC_DOC_FILE_NAMES[r.phase],
       actor: nameOf(r.reopenedByName, someone),
-      text: r.reason,
+      text: reasonGiven(r),
       source: r.source,
       also: r.phases.map((p) => SPEC_DOC_FILE_NAMES[p]),
+      ...(r.changeRequest ? { changeRequest: r.changeRequest } : {}),
+      ...(r.urgentFix ? { urgentFix: r.urgentFix } : {}),
     })
   }
   for (const s of approvals.history.sendBacks ?? []) {
@@ -331,6 +342,8 @@ export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
   // RPL-2: a policy that asks for a rehearsal
   rehearsal_missing: 'specs.migration.errors.rehearsalMissing',
   rehearsal_no_checks: 'specs.migration.errors.policyNoChecks',
+  // SCP-3: a phase of a spec that is in a frozen version
+  change_request_required: 'specs.changes.errors.required',
 }
 
 /** Why a spec that moves data cannot have its last phase approved yet (RPL-2), by `SpecApprovals.rehearsal`. */

@@ -1351,6 +1351,20 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.demands`, then `set specs.demands --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/demands.md](../specs/demands.md).
 
+### specs.change_requests
+
+- **When**: change requests (SCP-3) misbehave: people cannot reopen a phase they must reopen, the effect of a request loads the
+  database or is wrong, or a decision is counted wrongly.
+- **What stops**: nobody writes, changes, sends, takes back, decides, copies or deletes a request or changes the settings (403
+  `feature_disabled`). The tab Changes is not shown. **Reopening an approved phase and accepting a suggestion on an
+  approved document need no request**, also in projects that ask for one: switch it off when that check itself stands in the
+  way, and tell those projects' Owners.
+- **What stays**: every request, its effect and its decisions can be read and exported at their address. An accepted request whose
+  phases are approved again is marked as done all the same.
+- **Command and back on**: `kill specs.change_requests` (or `set specs.change_requests --deny-org <slug>` for one organisation),
+  then `set specs.change_requests --enabled true`; requests that wait can be decided again. Guide:
+  [../specs/change-requests.md](../specs/change-requests.md).
+
 ### specs.parity
 
 - **When**: parity plans (RPL-1) misbehave: comparing the two sides loads the database, items or decisions are wrong after a

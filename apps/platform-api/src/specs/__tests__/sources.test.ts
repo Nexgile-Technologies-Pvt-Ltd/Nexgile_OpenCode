@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -60,6 +60,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_SUGGESTIONS_ROUTES),
       ...Object.keys(SPECS_SOURCES_ROUTES),
       ...Object.keys(SPECS_OPEN_POINT_ROUTES),
+      ...Object.keys(SPECS_CHANGE_REQUEST_ROUTES),
       ...Object.keys(SPECS_COMMENTS_ROUTES),
       ...Object.keys(SPECS_CONTRACT_ROUTES),
       ...Object.keys(SPECS_PROJECT_DOCS_ROUTES),
@@ -232,6 +233,22 @@ describe('the specs module sources', () => {
         'specs.orgTemplates.list org.read -',
         'specs.orgTemplates.put org.update -',
         'specs.orgTemplates.reset org.update -',
+        // SCP-3: a request is decided by the people of its own rule, checked in the service; an outside person's routes are those of a guest
+        'specs.changeRequests.copy specs.document.edit spec_project',
+        'specs.changeRequests.create specs.document.edit spec_project',
+        'specs.changeRequests.decide specs.project.view spec_project',
+        'specs.changeRequests.delete specs.document.edit spec_project',
+        'specs.changeRequests.effect specs.project.view spec_project',
+        'specs.changeRequests.export specs.project.view spec_project',
+        'specs.changeRequests.finish specs.project.manage spec_project',
+        'specs.changeRequests.get specs.project.view spec_project',
+        'specs.changeRequests.list specs.project.view spec_project',
+        'specs.changeRequests.places specs.project.view spec_project',
+        'specs.changeRequests.send specs.document.edit spec_project',
+        'specs.changeRequests.settings specs.project.manage spec_project',
+        'specs.changeRequests.takeBack specs.document.edit spec_project',
+        'specs.changeRequests.update specs.document.edit spec_project',
+        'specs.changeRequests.ofPhase specs.document.read spec',
         // REG-1: changing and unlinking ask for `specs.document.edit` in the service unless the point is the person's own
         'specs.openPoints.comment specs.document.comment spec_project',
         'specs.openPoints.create specs.document.comment spec_project',
@@ -323,6 +340,9 @@ describe('the specs module sources', () => {
         'specs.projectRequests.update specs.workItem.write spec_project',
         'specs.projectRequests.withdraw specs.workItem.write spec_project',
         // SGN-2: guests, for the Owners and Admins of a project, those of the organisation, and the guest
+        'guest.changeRequests.decide org.read -',
+        'guest.changeRequests.get org.read -',
+        'guest.changeRequests.list org.read -',
         'guest.documents.approve specs.document.read spec_document_shared',
         'guest.documents.get specs.document.read spec_document_shared',
         'guest.documents.list org.read -',

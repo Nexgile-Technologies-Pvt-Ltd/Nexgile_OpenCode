@@ -47,6 +47,8 @@ leads to the spec's work items.
   are told.
 - Accepting or rejecting a suggestion on an approved document reopens its phase first, if you may reopen it. The
   Suggestions tab asks before it does, naming the file.
+- A project can ask for more once a version is frozen: a phase of it is then reopened only for an accepted
+  [change request](change-requests.md#reopening-after-a-frozen-version) or an open urgent fix. The history names it.
 
 ## Who may approve
 

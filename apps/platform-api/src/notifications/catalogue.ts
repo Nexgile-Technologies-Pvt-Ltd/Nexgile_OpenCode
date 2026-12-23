@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -118,6 +118,8 @@ const HandoverPayload = z.strictObject({
   personName: Display.nullable(),
   count: z.number().int().min(1),
 })
+/** No document at all: somebody who is no member is not told. */
+const NO_DOCUMENT = '00000000-0000-0000-0000-000000000000'
 /** REG-1: an open point of a project (`OP-12`), for the link `/o/:orgSlug/specs/:projectKey/open-points/:pointKey`. */
 const OpenPointRef = z.strictObject({
   projectId: Id,
@@ -127,6 +129,19 @@ const OpenPointRef = z.strictObject({
 export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable() })
 export const OpenPointDecidedPayload = OpenPointAssignedPayload.extend({ outcome: z.enum(['decided', 'dismissed']) })
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date() })
+/**
+ * SCP-3: a change request of a project (`CR-4`), for the link `/o/:orgSlug/specs/:projectKey/changes/:requestKey`, or for
+ * an outside person `/shared/:orgSlug/changes/:requestId`, with a document they were given (null for a member).
+ */
+const ChangeRequestRef = z.strictObject({
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  requestId: Id,
+  requestKey: z.string().regex(CHANGE_REQUEST_KEY_PATTERN),
+  actorName: z.string().max(200).nullable(),
+})
+export const ChangeRequestWaitingPayload = ChangeRequestRef.extend({ documentId: Id.nullable() })
+export const ChangeRequestDecidedPayload = ChangeRequestRef.extend({ decision: z.enum(CHANGE_REQUEST_DECISIONS) })
 /** TST-1: a test case (its project and key, `TC-12`, for the link `/o/:orgSlug/specs/:projectKey/tests/cases/:number`) and who acted. */
 export const SpecsTestCasePayload = z.strictObject({
   projectId: Id,
@@ -603,6 +618,24 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'REG-1',
     payload: OpenPointDecidedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SCP-3: change requests. `waiting`: it is the recipient's turn to decide one (the people of an open step, or the one
+  // outside person who decides, a guest: only while they have a document of the project to approve); `decided`: accepted,
+  // refused or postponed, to who wrote it and who sent it. Never its title, its cost or a reason.
+  'specs.change_request.waiting': {
+    category: 'specs',
+    owner: 'SCP-3',
+    payload: ChangeRequestWaitingPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    guests: (p: { documentId: string | null }) => p.documentId ?? NO_DOCUMENT,
+  },
+  'specs.change_request.decided': {
+    category: 'specs',
+    owner: 'SCP-3',
+    payload: ChangeRequestDecidedPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },

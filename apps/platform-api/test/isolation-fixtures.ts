@@ -13,11 +13,13 @@
  * - or `exempt: '<reason>'` when the route holds no organisation data (public routes, the caller's own session).
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
+import type { OrgTx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
+import { createRequest, decideRequest, sendRequest, type ChangeRequestsEnv } from '../src/specs/change-requests/service.ts'
 import { addPoint, type OpenPointsEnv } from '../src/specs/open-points/service.ts'
 import { checkSourceTarget, insertSources } from '../src/specs/requirement-sources.ts'
 import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestions.ts'
@@ -559,6 +561,31 @@ async function anOpenPoint(ctx: TwoOrgContext): Promise<{ projectId: string; num
     links: [{ specId: p.specId }],
   })
   return { projectId: p.projectId, number: String(point.number), linkId: point.links[0]!.id, updatedAt: point.updatedAt, ids: [...p.ids, point.id, title, point.links[0]!.id] }
+}
+
+/** SCP-3: a change request of A's owner, not sent yet, waiting for its decision, or accepted. */
+async function aChangeRequest(ctx: TwoOrgContext, state: 'draft' | 'sent' | 'accepted'): Promise<{ projectId: string; specId: string; number: string; version: number; id: string; ids: string[] }> {
+  const p = await aSpecProject(ctx)
+  const actor = { userId: ctx.members.A.owner.userId, source: 'person' as const }
+  const env: ChangeRequestsEnv = { db: ctx.world.t.db, events: { audit: ctx.world.deps.auditSink }, now: () => ctx.world.clock.now }
+  const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => ctx.world.t.db.withOrg(ctx.orgA.id, run, { userId: actor.userId })
+  const title = `A secret change ${p.key}`
+  const places = [{ documentId: p.documentIds[0] as string, anchor: null, change: 'changed' as const, words: null }]
+  let { request } = await inOrg((tx) => createRequest(tx, env, actor, p.projectId, { title, askedBy: `A secret customer ${p.key}`, why: 'A secret law', what: 'A secret term', places, effortDays: 3, dateStays: true }))
+  if (state !== 'draft') ({ request } = await sendRequest(env, actor, ctx.orgA.id, p.projectId, request.number, { version: request.version, outsideUserId: null }))
+  if (state === 'accepted') ({ request } = await inOrg((tx) => decideRequest(tx, env, actor, p.projectId, request.number, { decision: 'accepted', reason: 'A secret reason', version: request.version })))
+  return { projectId: p.projectId, specId: p.specId, number: String(request.number), version: request.version, id: request.id, ids: [...p.ids, request.id, title, 'A secret law', 'A secret term'] }
+}
+
+/** A fixture of a route about A's change request. */
+function changeRequestFixture(state: 'draft' | 'sent' | 'accepted', make: (request: Awaited<ReturnType<typeof aChangeRequest>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await aChangeRequest(ctx, state)
+      const input = make(r, ctx)
+      return { input, ids: r.ids, mixed: underB(ctx, input) }
+    },
+  }
 }
 
 /** A fixture of a route about A's open point. */
@@ -2966,6 +2993,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sources.toCheck': changedSourceFixture,
   'specs.sources.codeFiles': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
   'specs.sources.version': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), versionId: s.versionId } })),
+  // SCP-3: the change requests of A's project, by B's members: 404, nothing written, sent, decided or told
+  'specs.changeRequests.list': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
+  'specs.changeRequests.create': changeRequestFixture('draft', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { title: 'Asked by B' } })),
+  'specs.changeRequests.get': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number } })),
+  'specs.changeRequests.update': changeRequestFixture('draft', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number }, body: { title: 'Renamed by B', version: r.version } })),
+  'specs.changeRequests.delete': changeRequestFixture('draft', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number } })),
+  'specs.changeRequests.effect': changeRequestFixture('draft', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number } })),
+  'specs.changeRequests.send': changeRequestFixture('draft', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number }, body: { version: r.version } })),
+  'specs.changeRequests.takeBack': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number }, body: { version: r.version } })),
+  'specs.changeRequests.decide': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number }, body: { decision: 'accepted', reason: 'Decided by B', version: r.version } })),
+  'specs.changeRequests.finish': changeRequestFixture('accepted', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number } })),
+  'specs.changeRequests.copy': changeRequestFixture('accepted', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId, number: r.number } })),
+  'specs.changeRequests.export': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
+  'specs.changeRequests.places': changeRequestFixture('draft', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, query: { q: 'secret' } })),
+  'specs.changeRequests.settings': changeRequestFixture('draft', (r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { required: true, templateId: null } })),
+  'specs.changeRequests.ofPhase': changeRequestFixture('accepted', (r, ctx) => ({ params: { orgId: A(ctx), specId: r.specId, phase: 'requirements' } })),
+  'guest.changeRequests.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'guest.changeRequests.get': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), requestId: r.id } })),
+  'guest.changeRequests.decide': changeRequestFixture('sent', (r, ctx) => ({ params: { orgId: A(ctx), requestId: r.id }, body: { decision: 'accepted', reason: 'Decided by B', version: r.version } })),
   // REG-1: the open points of A's project, by B's members: 404, nothing added, decided or commented
   'specs.openPoints.list': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { state: 'all' } })),
   'specs.openPoints.get': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number } })),
