@@ -48,6 +48,7 @@ export function PastVersionItem({ orgId, entry, onRemove }: { orgId: string; ent
           {t('specs.pastVersions.entry.quote')} <q dir="auto">{entry.quote}</q>
         </p>
       )}
+      {proof.removedAt && <p className="text-foreground/70" data-past-version-removed="">{t('specs.sources.passageRemoved', { date: date(proof.removedAt) })}</p>}
       <span className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
         {proof.fileId && proof.fileVersion !== null && (
           <a href={knowledgeDownloadPath(orgId, proof.fileId, proof.fileVersion)} className={LINK} aria-label={t('specs.pastVersions.entry.proofFileOf', { name: proof.fileName, entry: name })} data-past-version-proof="file">

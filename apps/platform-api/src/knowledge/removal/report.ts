@@ -1,0 +1,215 @@
+/**
+ * SRC-19: the report of the files that were removed (`knowledge_removals`), for the organisation's Owners and Admins: which,
+ * when, why, how much was stored, and where words of each still stood when it went. Nothing of a file is in it, not even
+ * its name. What a place is called and where it opens is read when the report is, so a document that was renamed or
+ * deleted since shows as it is now. Whose conversation it is stands there instead of its title, and a restricted finding
+ * has none either: an Admin may not see what is in them.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { feedbackKey, openPointKey, type KnowledgeRemoval, type KnowledgeRemovalDetail, type KnowledgeRemovalPlace, type KnowledgeRemovalPlaceKind, type SpecsSearchResult } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
+import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
+import { documentPath } from '../../specs/search/query.ts'
+
+interface RemovalRow {
+  id: string
+  us: string
+  fileId: string
+  projectId: string | null
+  projectKey: string | null
+  projectName: string | null
+  reason: string
+  sourceId: string | null
+  sourceName: string | null
+  sourceKind: string | null
+  withFileId: string | null
+  goneAt: Date | null
+  afterDays: number | null
+  askedBy: string | null
+  askedByName: string | null
+  askedAt: Date
+  state: KnowledgeRemoval['state']
+  removedAt: Date | null
+  versions: number
+  bytes: number
+  quotesCleared: number
+  placesState: KnowledgeRemoval['placesState']
+  placeCount: number
+}
+
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+const removalJson = (r: RemovalRow): KnowledgeRemoval => ({
+  id: r.id,
+  fileId: r.fileId,
+  project: r.projectId && r.projectKey ? { id: r.projectId, key: r.projectKey, name: r.projectName ?? '' } : null,
+  reason: r.reason,
+  source: r.sourceId && r.sourceName !== null ? { id: r.sourceId, name: r.sourceName } : null,
+  sourceKind: r.sourceKind,
+  withFileId: r.withFileId,
+  goneAt: iso(r.goneAt),
+  afterDays: r.afterDays === null ? null : Number(r.afterDays),
+  askedBy: r.askedBy ? { id: r.askedBy, name: r.askedByName ?? '' } : null,
+  askedAt: r.askedAt.toISOString(),
+  state: r.state,
+  removedAt: iso(r.removedAt),
+  versions: Number(r.versions),
+  bytes: Number(r.bytes),
+  quotesCleared: Number(r.quotesCleared),
+  placesState: r.placesState,
+  placeCount: Number(r.placeCount),
+})
+
+async function readRemovals(tx: OrgTx, where: { id: string } | { after: { us: string; id: string } | null; limit: number }): Promise<RemovalRow[]> {
+  const id = 'id' in where ? where.id : null
+  const after = 'id' in where ? null : where.after
+  return tx.named('knowledge.removals.list')<RemovalRow>`
+    select r.id, (extract(epoch from r.asked_at) * 1000000)::bigint::text as us, r.file_id as "fileId", r.project_id as "projectId", p.key as "projectKey", p.name as "projectName", r.reason,
+      r.source_id as "sourceId", s.name as "sourceName", r.source_kind as "sourceKind", r.with_file_id as "withFileId", r.gone_at as "goneAt", r.after_days as "afterDays",
+      r.asked_by as "askedBy", u.display_name as "askedByName", r.asked_at as "askedAt", r.state, r.removed_at as "removedAt", r.versions, r.bytes::float8 as bytes,
+      r.quotes_cleared as "quotesCleared", r.places_state as "placesState",
+      (select count(*)::int from knowledge_removal_places x where x.org_id = r.org_id and x.removal_id = r.id) as "placeCount"
+    from knowledge_removals r
+      left join spec_projects p on p.id = r.project_id and p.org_id = r.org_id
+      left join knowledge_sources s on s.id = r.source_id and s.org_id = r.org_id
+      left join users u on u.id = r.asked_by
+    where r.org_id = ${tx.orgId} and (${id}::uuid is null or r.id = ${id}::uuid)
+      and (${after?.us ?? null}::text is null or (r.asked_at, r.id) < (to_timestamp(0) + ${after?.us ?? '0'}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by r.asked_at desc, r.id desc limit ${'id' in where ? 1 : where.limit + 1}`
+}
+
+/** The files that were removed, the last first. */
+export async function listRemovals(tx: OrgTx, q: { limit: number; cursor?: string }): Promise<{ items: KnowledgeRemoval[]; nextCursor: string | null }> {
+  const rows = await readRemovals(tx, { after: decodeCursor(q.cursor), limit: q.limit })
+  const page = rows.slice(0, q.limit)
+  const last = page[page.length - 1]
+  return { items: page.map(removalJson), nextCursor: rows.length > q.limit && last ? encodeCursor(last.us, last.id) : null }
+}
+
+interface PlaceRow {
+  kind: KnowledgeRemovalPlaceKind
+  objectId: string
+  documentId: string | null
+  projectName: string | null
+  projectKey: string | null
+  passages: number
+  chars: number
+  current: boolean
+}
+
+/** What a place is now: `path` below its project's address, or below `/o/<slug>/` when it starts with `/`. */
+interface Named {
+  id: string
+  title: string | null
+  path: string | null
+  gone?: boolean
+  person?: string | null
+}
+
+const uuids = (ids: readonly string[]) => `{${ids.join(',')}}`
+type NamesOf = (tx: OrgTx, ids: readonly string[], viewerId: string) => Promise<Named[]>
+
+/** How each kind is called and where it opens. A row that is not found is gone. The document's own kinds are below. */
+const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
+  spec: (tx, ids) => tx.named('knowledge.removals.specs')<Named>`select id::text as id, title, 's/' || slug as path, deleted_at is not null as gone from specs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  // only its own person may open a conversation
+  chat: (tx, ids, viewerId) => tx.named('knowledge.removals.chats')<Named>`
+    select c.id::text as id, case when c.user_id = ${viewerId} then c.title end as title, case when c.user_id = ${viewerId} then 'ask?chat=' || c.id end as path, c.deleted_at is not null as gone, u.display_name as person
+    from spec_agent_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])`,
+  work_item: (tx, ids) => tx.named('knowledge.removals.items')<Named>`
+    select w.id::text as id, w.title, 'items/' || p.key || '-' || w.number as path from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id where w.org_id = ${tx.orgId} and w.id = any(${uuids(ids)}::uuid[])`,
+  test_case: (tx, ids) => tx.named('knowledge.removals.cases')<Named>`select id::text as id, title, 'tests/cases/' || number as path, deleted_at is not null as gone from test_cases where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  test_run: (tx, ids) => tx.named('knowledge.removals.runs')<Named>`select id::text as id, name as title, 'tests/runs/' || id as path, deleted_at is not null as gone from test_runs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  test_bug: (tx, ids) => tx.named('knowledge.removals.bugs')<Named>`select id::text as id, title, 'tests/bugs/' || number as path, deleted_at is not null as gone from test_bugs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  demand_list: (tx, ids) => tx.named('knowledge.removals.demands')<Named>`select id::text as id, name as title, 'demands?list=' || id as path from demand_lists where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  open_point: async (tx, ids) =>
+    (await tx.named('knowledge.removals.points')<{ id: string; title: string; number: number }>`select id::text as id, title, number from open_points where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `open-points/${openPointKey(Number(r.number))}` })),
+  feedback_item: async (tx, ids) =>
+    (await tx.named('knowledge.removals.feedback')<{ id: string; title: string; number: number }>`select id::text as id, title, number from feedback_items where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `feedback/${feedbackKey(Number(r.number))}` })),
+  feedback_theme: (tx, ids) => tx.named('knowledge.removals.themes')<Named>`select id::text as id, title, 'feedback/themes/THM-' || number as path from feedback_themes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  // a ticket is read in the tracker itself: its key and title find it there
+  ticket: (tx, ids) => tx.named('knowledge.removals.tickets')<Named>`select id::text as id, left(key || ' ' || title, 300) as title, 'settings/tickets' as path from tracker_items where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  term: (tx, ids) => tx.named('knowledge.removals.terms')<Named>`select id::text as id, term as title, case when project_id is not null then 'settings/terms' end as path from spec_terms where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  template: (tx, ids) => tx.named('knowledge.removals.templates')<Named>`select id::text as id, null as title, case when project_id is not null then 'settings/templates' end as path from spec_templates where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  parity_plan: (tx, ids) => tx.named('knowledge.removals.parity')<Named>`select id::text as id, name as title, 'parity?plan=' || id as path from parity_plans where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  cutover_plan: (tx, ids) => tx.named('knowledge.removals.cutover')<Named>`select id::text as id, name as title, 'switch-over?plan=' || id as path from cutover_plans where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  release: (tx, ids) => tx.named('knowledge.removals.releases')<Named>`select id::text as id, name as title, 'releases/' || id as path, deleted_at is not null as gone from spec_releases where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  automation: (tx, ids) => tx.named('knowledge.removals.automations')<Named>`select id::text as id, name as title, 'automations/' || id as path from automations where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  project: (tx, ids) => tx.named('knowledge.removals.projects')<Named>`select id::text as id, name as title, 'settings/general' as path from spec_projects where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  project_request: (tx, ids) => tx.named('knowledge.removals.requests')<Named>`select id::text as id, title, 'requests/' || id as path from project_requests where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  urgent_fix: (tx, ids) => tx.named('knowledge.removals.fixes')<Named>`select id::text as id, null as title, 'urgent-fixes/' || id as path from urgent_fixes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  // its page opens for the people on its list only
+  finding: (tx, ids) => tx.named('knowledge.removals.findings')<Named>`select id::text as id, null as title, 'security/' || id as path from restricted_findings where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  skill: (tx, ids) => tx.named('knowledge.removals.skills')<Named>`select id::text as id, name as title, '/specs/skills-library/' || id as path from library_skills where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  quality_question: (tx, ids) => tx.named('knowledge.removals.quality')<Named>`select entry_id as id, null as title, '/specs/quality-questions' as path from quality_entries where org_id = ${tx.orgId} and entry_id in (select jsonb_array_elements_text((${{ ids }}::jsonb) -> 'ids'))`,
+  knowledge_file: (tx, ids) => tx.named('knowledge.removals.files')<Named>`
+    select id::text as id, case when status <> 'deleted' then name end as title, case when project_id is null then '/settings/knowledge' else 'knowledge' end as path, status = 'deleted' as gone from knowledge_files where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+}
+
+interface DocumentPlace {
+  id: string
+  kind: NonNullable<SpecsSearchResult['documentKind']>
+  name: string | null
+  title: string
+  specId: string | null
+  specSlug: string | null
+  gone: boolean
+}
+
+/** One removed file with its places, those with the most of it first. 404 without it. */
+export async function getRemoval(tx: OrgTx, removalId: string, viewerId: string): Promise<KnowledgeRemovalDetail> {
+  const [row] = await readRemovals(tx, { id: removalId })
+  if (!row) throw new ApiError('not_found')
+  const rows = await tx.named('knowledge.removals.places')<PlaceRow>`
+    select x.kind, x.object_id as "objectId", x.document_id as "documentId", p.name as "projectName", p.key as "projectKey", x.passages, x.chars, x.current_text as current
+    from knowledge_removal_places x left join spec_projects p on p.id = x.project_id and p.org_id = x.org_id
+    where x.org_id = ${tx.orgId} and x.removal_id = ${removalId} order by x.current_text desc, x.chars desc, x.passages desc, x.kind, x.object_id`
+  const [org] = await tx.named('knowledge.removals.org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
+  const base = `/o/${encodeURIComponent(org?.slug ?? '')}`
+  const documentIds = [...new Set(rows.flatMap((r) => (r.documentId ? [r.documentId] : [])))]
+  const documents = new Map(
+    (
+      await tx.named('knowledge.removals.documents')<DocumentPlace>`
+        select d.id, d.kind, d.name, d.title, d.spec_id as "specId", s.slug as "specSlug", d.deleted_at is not null or s.deleted_at is not null as gone
+        from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id where d.org_id = ${tx.orgId} and d.id = any(${uuids(documentIds)}::uuid[])`
+    ).map((d) => [d.id, d]),
+  )
+  const named = new Map<string, Named>()
+  for (const [kind, names] of Object.entries(NAMES)) {
+    const ids = rows.filter((r) => r.kind === kind).map((r) => r.objectId)
+    if (ids.length > 0) for (const n of await names(tx, ids, viewerId)) named.set(`${kind}:${n.id}`, n)
+  }
+  const ofDocument = (r: PlaceRow): Named | undefined => {
+    const doc = r.documentId ? documents.get(r.documentId) : undefined
+    if (!doc) return undefined
+    const path =
+      doc.kind === 'knowledge'
+        ? `${base}/specs/knowledge/${doc.id}`
+        : doc.kind === 'contract' && doc.specSlug && r.projectKey
+          ? `${base}/specs/${encodeURIComponent(r.projectKey)}/s/${encodeURIComponent(doc.specSlug)}/contract/${doc.id}`
+          : r.projectKey
+            ? documentPath(org?.slug ?? '', r.projectKey, doc, doc.specSlug ?? undefined)
+            : null
+    return { id: r.objectId, title: doc.title, path: path && r.kind === 'comment' ? `${path}?thread=${r.objectId}` : path, gone: doc.gone }
+  }
+  const places = rows.map((r): KnowledgeRemovalPlace => {
+    const direct = named.get(`${r.kind}:${r.objectId}`)
+    // a suggestion, a comment and an agent's job are found through their document
+    const it = direct ?? (r.kind in NAMES ? undefined : ofDocument(r))
+    const gone = it ? it.gone === true : r.kind !== 'agent_job'
+    const url = !it?.path || gone ? null : direct ? (it.path.startsWith('/') ? `${base}${it.path}` : r.projectKey ? `${base}/specs/${encodeURIComponent(r.projectKey)}/${it.path}` : null) : it.path
+    return {
+      kind: r.kind,
+      objectId: r.objectId,
+      title: it?.title?.slice(0, 300) ?? null,
+      url: url !== null && url.length <= 500 ? url : null,
+      projectName: r.projectName,
+      person: it?.person ?? null,
+      passages: Number(r.passages),
+      chars: Number(r.chars),
+      current: r.current,
+      gone,
+    }
+  })
+  return { removal: removalJson(row), places }
+}

@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import type { OpenPoint, OpenPointLink, OpenPointSide, OpenPointState, SpecProjectMember } from '@nexgile/platform-client'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
+import { formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
@@ -103,6 +104,7 @@ export function SideCard({ side, n, at, chosen = false, short = false }: SideCar
             </p>
           )}
           {side.fileState === 'deleted' && <p className="text-foreground/70" data-side-file="deleted">{t('specs.sources.fileDeleted')}</p>}
+          {side.passageRemovedAt && <p className="text-foreground/70" data-side-file="removed">{t('specs.sources.passageRemoved', { date: formatDate(side.passageRemovedAt) })}</p>}
           {!short && side.headingPath && side.headingPath.length > 0 && <p className="min-w-0 wrap-anywhere text-foreground/70" dir="auto">{side.headingPath.join(' › ')}</p>}
           {side.says && <blockquote className={`min-w-0 border-l-2 border-border pl-2 whitespace-pre-wrap wrap-anywhere ${short ? 'line-clamp-3' : ''}`} dir="auto" data-side-says="">{side.says}</blockquote>}
           {!short && side.kind === 'knowledge' && side.fileId && side.fileVersion !== null && side.fileState === 'here' && (

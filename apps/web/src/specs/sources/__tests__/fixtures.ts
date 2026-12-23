@@ -70,6 +70,7 @@ export function source(over: Partial<RequirementSource> = {}): RequirementSource
     headingPath: ['Refunds', 'Periods'],
     quote: 'A refund is paid within 14 days.',
     fileState: 'here',
+    passageRemovedAt: null,
     documentState: null,
     code: null,
     change: null,

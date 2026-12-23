@@ -110,6 +110,7 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
         </p>
       )}
       {source.fileState === 'deleted' && <p className="text-foreground/70" data-source-file="deleted">{t('specs.sources.fileDeleted')}</p>}
+      {source.passageRemovedAt && <p className="text-foreground/70" data-source-file="removed">{t('specs.sources.passageRemoved', { date: formatDate(source.passageRemovedAt) })}</p>}
       {source.fileState === 'not_in_project' && source.name !== null && <p className="text-foreground/70" data-source-file="not_in_project">{t('specs.sources.fileNotHere')}</p>}
       {source.headingPath && source.headingPath.length > 0 && (
         <p className="min-w-0 break-words text-foreground/70" dir="auto" data-source-headings="">

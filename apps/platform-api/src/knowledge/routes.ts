@@ -75,6 +75,7 @@ import { pageHandlers } from './page-routes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
 import { SOURCE_PREVIEW } from './sync-preview.ts'
+import { setDeleteAfter } from './removal/gone.ts'
 import { askSync, setSyncEvery } from './sync.ts'
 import { removeSource } from './connections/choose.ts'
 import { knowledgeFilePassages } from './text.ts'
@@ -655,6 +656,11 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         let source = body.name === undefined ? null : await renameSource(tx, context(ctx), knowledgeActor(ctx), params.sourceId, { name: body.name })
         if (body.syncEveryMinutes !== undefined) source = await setSyncEvery(tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.syncEveryMinutes, clock())
+        if (body.deleteAfterDays !== undefined) {
+          // SRC-19: files go for good by this rule, so it is the place's Owners and Admins who set it, and no token
+          if (!(await authorize(ctx, 'knowledge.decide', { orgId: params.orgId, resource: oneSource({ params }) })).allow) throw new ApiError('forbidden', 'Only an Owner or Admin sets whether files are deleted that are gone at the source.')
+          source = await setDeleteAfter(tx, context(ctx), knowledgeActor(ctx), params.sourceId, body.deleteAfterDays)
+        }
         return { source: source! }
       },
     },

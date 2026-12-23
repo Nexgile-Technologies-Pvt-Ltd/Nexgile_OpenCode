@@ -153,13 +153,14 @@ export interface SideRow {
   sentences: string[]
   datedOn: string | null
   fileDate: string | null
+  passageRemovedAt: Date | null
 }
 
 export async function sideRowsOf(tx: OrgTx, pointIds: readonly string[]): Promise<SideRow[]> {
   if (pointIds.length === 0) return []
   return tx.named('specs.open_points.sides')<SideRow>`
     select s.id, s.point_id as "pointId", s.kind, s.file_id as "fileId", s.file_version as "fileVersion", s.document_id as "documentId", s.ref_id as "refId", s.url, s.label,
-      s.heading_path as "headingPath", s.quote, s.passage_keys as sentences, to_char(s.dated_on, 'YYYY-MM-DD') as "datedOn",
+      s.heading_path as "headingPath", s.quote, s.passage_keys as sentences, s.passage_removed_at as "passageRemovedAt", to_char(s.dated_on, 'YYYY-MM-DD') as "datedOn",
       (select to_char(v.uploaded_at at time zone 'UTC', 'YYYY-MM-DD') from knowledge_versions v where v.org_id = s.org_id and v.file_id = s.file_id and v.version = s.file_version) as "fileDate"
     from open_point_sides s where s.org_id = ${tx.orgId} and s.point_id = any(${uuidArray(pointIds)}::uuid[]) order by s.point_id, s.position`
 }
@@ -201,7 +202,7 @@ export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: strin
   const sources = await sourcesFor(tx, reader, projectId, projectId, named.map((r) => asSource(r, projectId)))
   const sourceOf = new Map(sources.map((s) => [s.id, s]))
   for (const r of rows) {
-    const nothing: Omit<OpenPointSide, 'id' | 'kind' | 'readable'> = { says: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, refId: null, url: null, headingPath: null, document: null, date: null }
+    const nothing: Omit<OpenPointSide, 'id' | 'kind' | 'readable'> = { says: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, fileState: null, passageRemovedAt: null, refId: null, url: null, headingPath: null, document: null, date: null }
     let side: OpenPointSide = { id: r.id, kind: r.kind, readable: false, ...nothing }
     if (r.kind === 'document') {
       const document = r.documentId ? documents.get(r.documentId) : undefined
@@ -219,6 +220,7 @@ export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: strin
           fileVersion: s.fileVersion,
           fileCurrentVersion: s.fileCurrentVersion,
           fileState: s.fileState,
+          passageRemovedAt: s.passageRemovedAt,
           refId: s.refId,
           url: s.url,
           headingPath: s.headingPath,
@@ -264,6 +266,7 @@ function asSource(r: SideRow & { kind: Exclude<OpenPointSideKind, 'document'> },
     confirmedBy: null,
     confirmedByName: null,
     confirmNote: null,
+    passageRemovedAt: r.passageRemovedAt,
   }
 }
 

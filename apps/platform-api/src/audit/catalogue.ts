@@ -3523,6 +3523,13 @@ export const AUDIT_ACTIONS = {
     description: 'A knowledge file left search and its links at once; the `knowledge.purge` job deletes its stored versions within minutes.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', versions: 2 },
   },
+  'specs.knowledge.file_removed': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), reason: z.enum(['source', 'legal']), removal_id: Uuid, versions: Count, quotes_cleared: Count, never_copied: z.boolean() }),
+    description:
+      'SRC-19: a knowledge file was removed because its original had to go: by the rule of its source for files that are gone there (`source`, by the system), or by an Owner or Admin for legal reasons (`legal`; `never_copied`: no sync and no script brings its original back). One row for each file, also for the files attached to it and the other copies of its original. `quotes_cleared`: the quotes in links to it that went with it. The report (`removal_id`) says where its words still stand.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', reason: 'legal', removal_id: '01a2273d-97a2-7000-9e62-918f72541c91', versions: 3, quotes_cleared: 2, never_copied: true },
+  },
   'specs.knowledge.ingest_retried': {
     targetType: 'knowledge_file',
     details: z.strictObject({ version: Count }),
@@ -3747,6 +3754,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid.nullable(), every_minutes: Count }),
     description: 'SRC-5: how often a connected source is synced was changed, to every `every_minutes`.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', every_minutes: 60 },
+  },
+  'specs.knowledge.source_deletion_set': {
+    targetType: 'knowledge_source',
+    details: z.strictObject({ project_id: Uuid.nullable(), delete_after_days: Count.nullable() }),
+    description: 'SRC-19: an Owner or Admin set after how many days the copy of a file is deleted that is gone at the source, or that the copies stay (null).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', delete_after_days: 30 },
   },
   'specs.knowledge.source_synced': {
     targetType: 'knowledge_source',

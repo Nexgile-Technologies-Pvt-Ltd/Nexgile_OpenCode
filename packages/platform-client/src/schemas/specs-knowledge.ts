@@ -528,8 +528,10 @@ export const KnowledgeFileSource = z.strictObject({
   externalId: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS),
   /** The original's address (`https`), or null when the source gave none. */
   url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
-  /** `withdrawn`: the last full run did not name it; the copy here stays. */
+  /** `withdrawn`: the last full run did not name it; the copy here stays, or goes at `deletesAt`. */
   state: z.enum(['current', 'withdrawn']),
+  /** SRC-19: when the source's rule deletes this withdrawn copy; null while no rule does. */
+  deletesAt: Timestamp.nullable(),
   /** SRC-2: the connection it came through; null for a script's file, and once the connection is removed. */
   connectionName: z.string().max(100).nullable(),
   /** SRC-2: its connection was removed: the copy stays as it is. */
@@ -604,6 +606,8 @@ export const KnowledgeFile = z.strictObject({
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
+/** SRC-19: the longest a source's rule may keep the copy of a file that is gone there. */
+export const KNOWLEDGE_DELETE_AFTER_DAYS_MAX = 90
 /** SRC-5: how often a connected source is synced, in minutes. */
 export const KNOWLEDGE_SYNC_MINUTES = { min: 15, default: 60, max: 1440 } as const
 /** SRC-5: Sync now starts a run of a source at most this often (429 `rate_limited`). */
@@ -689,6 +693,8 @@ export const KnowledgeSource = z.strictObject({
   connectionName: z.string().max(100).nullable(),
   /** Null for a source a script pushes to. */
   sync: KnowledgeSync.nullable(),
+  /** SRC-19: a file that is gone at the source is deleted here that many days later; null: the copy stays, marked as withdrawn. */
+  deleteAfterDays: z.number().int().min(0).max(KNOWLEDGE_DELETE_AFTER_DAYS_MAX).nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -700,10 +706,18 @@ export type KnowledgeSourceList = z.infer<typeof KnowledgeSourceList>
 /** A source made through the API is of kind `api`; a name is one source's in its place, in any case (409 `name_taken`). */
 export const KnowledgeSourceBody = z.strictObject({ name: KnowledgeSourceName })
 export type KnowledgeSourceBody = z.infer<typeof KnowledgeSourceBody>
-/** A script's source is renamed; a connected one is not, but how often it is synced is set (409 `conflict` for the other way round). */
+/**
+ * A script's source is renamed; a connected one is not, but how often it is synced is set, and (SRC-19, for the Owners and
+ * Admins of its place with a session) after how many days a file goes that is gone there (409 `conflict` for the other way
+ * round).
+ */
 export const KnowledgeSourceUpdateBody = z
-  .strictObject({ name: KnowledgeSourceName.optional(), syncEveryMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max).optional() })
-  .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined, { message: 'must change something' })
+  .strictObject({
+    name: KnowledgeSourceName.optional(),
+    syncEveryMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max).optional(),
+    deleteAfterDays: z.number().int().min(0).max(KNOWLEDGE_DELETE_AFTER_DAYS_MAX).nullable().optional(),
+  })
+  .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined || b.deleteAfterDays !== undefined, { message: 'must change something' })
 export type KnowledgeSourceUpdateBody = z.infer<typeof KnowledgeSourceUpdateBody>
 export const KnowledgeSourceResult = z.strictObject({ source: KnowledgeSource })
 /** Without `copies`: `keep`. `delete` is only for a source a connection keeps. */
