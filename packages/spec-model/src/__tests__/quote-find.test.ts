@@ -64,6 +64,23 @@ describe('findQuote (TRC-1)', () => {
     expect((findQuote(f, 'Refund within 14 days') as FoundQuote).count).toBe(2)
   })
 
+  test('TRC-6: where it stands: over line breaks, a hyphen at a line end, marks, and from one piece into the next', () => {
+    const f = file('Refunds are **paid** within 14 days\nby the original pay-\nment method. Nothing else.', 'The clerk checks the form', 'and signs it.')
+    const marked = (quote: string, section?: string) => {
+      const place = quoteIndex(f).place(quote, section)
+      if (typeof place === 'string') return place
+      const { start, end } = place
+      return f.slice(start.passage, end.passage + 1).map((p, i) => p.text.slice(i === 0 ? start.at : 0, i === end.passage - start.passage ? end.at : undefined))
+    }
+    expect(marked('paid within 14 days by the original payment method')).toEqual(['paid** within 14 days\nby the original pay-\nment method'])
+    expect(marked('the form and signs it.')).toEqual(['the form', 'and signs it.'])
+    expect(marked('paid within 15 days')).toBe('not_found')
+    expect(marked('it')).toBe('too_short')
+    const twice = file('Valid for one year.', 'Valid for one year.')
+    expect(quoteIndex(twice).place('Valid for one year')).toMatchObject({ start: { passage: 0, at: 0 } })
+    expect(quoteIndex(twice).place('Valid for one year', 'Section 2')).toEqual({ start: { passage: 1, at: 0 }, end: { passage: 1, at: 18 } })
+  })
+
   test('empty, short and long quotes', () => {
     const f = file('A few words.')
     expect(findQuote(f, '  ')).toBe('empty')

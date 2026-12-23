@@ -69,6 +69,7 @@ describe('the registry', () => {
       'specs.sources.without': 'specs.source_coverage',
       'specs.knowledge.copies.decide': 'specs.knowledge_copies',
       'specs.knowledge.state.set': 'specs.knowledge_states',
+      'specs.knowledge.text': 'specs.knowledge_passages',
       'specs.knowledge.withdrawal.set': 'specs.knowledge_withdrawals',
       'specs.knowledgeConnections.states.get': 'specs.knowledge_states',
       'specs.knowledgeConnections.states.set': 'specs.knowledge_states',

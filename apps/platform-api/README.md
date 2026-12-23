@@ -960,7 +960,7 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs/__tests__/rule-confirmations.test.ts`, `specs/__tests__/feature-rules.integration.ts` and
   `repo-sync/__tests__/sources-file.integration.ts`.
 
-**"Why?" beside a rule (DBR-3.2, `src/specs/rule-why/`, migrations `0255_rule_why.sql`, `0256_rule_why_index.sql`).** What
+**"Why?" beside a rule (DBR-3.2, `src/specs/rule-why/`, migrations `0256_rule_why.sql`, `0257_rule_why_index.sql`).** What
 people read about it: [docs/specs/rule-evidence.md](../../docs/specs/rule-evidence.md#why-a-rule-is-as-it-is).
 
 | Method and path | Route id | Action |
@@ -3899,6 +3899,12 @@ anyone else gets 404, signed out 401.
   transaction and writes only while `sources_due_at` is what it was, so a version that comes meanwhile wins. `tellChanged` records
   `specs.knowledge.file_changed` once for each new version of a project's file, when its text was read: the automation trigger
   `knowledge_file_changed`. Kill switch: `specs.source_changes`.
+- **The text of a file and its passages** (TRC-6, `passages/`, migration `0255_knowledge_passages.sql`). `GET /knowledge/:fileId/text`
+  (`specs.knowledge.text`, `knowledge.read`) answers the text of a version as agents read it: 40 parts from the passage that is asked for,
+  and the headings. `read.ts` looks a passage up by its words (`findQuote` over the parts that hold its rarest words, numbers first), under the
+  headings it was named with. `cite.ts` turns what an answer of a chat cites (`[kb:<file>#<section> :: <words>]`) into a row of
+  `knowledge_passages`, with the whole sentence as the file has it. `chunk-pages.ts` gives each passage of a PDF the page it starts on. Hiding
+  values masks these rows and refusing or deleting the file removes them. Kill switch: `specs.knowledge_passages`.
 - **Sources to check** (TRC-2, `../specs/source-changes/to-check.ts`, `rows.ts`, `tell.ts` and `note.ts`, migration `0232_sources_to_check.sql`).
   `rows.ts` is the one place that says which sources wait for a person: a passage that changed or is gone, and lines of code that a
   push changed. The list of a project (`specs.sources.toCheck`) reads it with the reader's rights on each file and each document, the

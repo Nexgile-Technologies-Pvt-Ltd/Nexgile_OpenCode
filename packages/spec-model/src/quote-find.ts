@@ -34,6 +34,13 @@ export interface FoundQuote {
   passage: number;
 }
 
+/** Where a quote stands in the pieces: from a place in one to a place in the same one or a later one (TRC-6). */
+export interface QuotePlace {
+  start: { passage: number; at: number };
+  /** After its last sign. */
+  end: { passage: number; at: number };
+}
+
 export type QuoteProblem = 'empty' | 'too_short' | 'too_long' | 'not_found';
 
 const DIGIT = /\p{N}/u;
@@ -112,6 +119,8 @@ function readableQuote(text: string): string {
 /** The text of a file prepared for several quotes: `find` looks one up. */
 export interface QuoteIndex {
   find(quote: string, section?: string | null): FoundQuote | QuoteProblem;
+  /** Where `find` finds it. */
+  place(quote: string, section?: string | null): QuotePlace | QuoteProblem;
 }
 
 /** Whether `text` goes on over the edge at `at` in direction `step` (-1: what stands before it, 1: after it): the quote would cut a word or a number. */
@@ -167,34 +176,42 @@ export function quoteProblem(quote: string, maxChars = SOURCE_QUOTE_MAX_CHARS): 
 /** `maxChars`: the longest quote (a demand of a tender, SCP-1, is longer than a source may be). */
 export function quoteIndex(passages: readonly QuotePassage[], maxChars = SOURCE_QUOTE_MAX_CHARS): QuoteIndex {
   const signs = signsOf(passages.map((p) => p.text));
+  const placed = (quote: string, section: string | null | undefined): (QuotePlace & { count: number }) | QuoteProblem => {
+    const problem = quoteProblem(quote, maxChars);
+    if (problem) return problem;
+    const want = signsOf([trimQuote(quote)]).text;
+    const whole = (at: number) => {
+      const last = at + want.length - 1;
+      return !cutsWord(passages[signs.piece[at]!]!.text, signs.from[at]!, -1) && !cutsWord(passages[signs.piece[last]!]!.text, signs.to[last]!, 1);
+    };
+    let first = -1;
+    let inSection = -1;
+    let count = 0;
+    for (let at = signs.text.indexOf(want); at !== -1 && count < 20; at = signs.text.indexOf(want, at + 1)) {
+      if (!whole(at)) continue;
+      count++;
+      if (first === -1) first = at;
+      if (inSection === -1 && section && under(passages[signs.piece[at]!]!.headingPath, section)) inSection = at;
+    }
+    const at = inSection !== -1 ? inSection : first;
+    if (at === -1) return 'not_found';
+    const last = at + want.length - 1;
+    return { start: { passage: signs.piece[at]!, at: signs.from[at]! }, end: { passage: signs.piece[last]!, at: signs.to[last]! }, count };
+  };
   return {
     find(quote, section) {
-      const problem = quoteProblem(quote, maxChars);
-      if (problem) return problem;
-      const want = signsOf([trimQuote(quote)]).text;
-      const whole = (at: number) => {
-        const last = at + want.length - 1;
-        return !cutsWord(passages[signs.piece[at]!]!.text, signs.from[at]!, -1) && !cutsWord(passages[signs.piece[last]!]!.text, signs.to[last]!, 1);
-      };
-      let first = -1;
-      let inSection = -1;
-      let count = 0;
-      for (let at = signs.text.indexOf(want); at !== -1 && count < 20; at = signs.text.indexOf(want, at + 1)) {
-        if (!whole(at)) continue;
-        count++;
-        if (first === -1) first = at;
-        if (inSection === -1 && section && under(passages[signs.piece[at]!]!.headingPath, section)) inSection = at;
-      }
-      const at = inSection !== -1 ? inSection : first;
-      if (at === -1) return 'not_found';
-      const last = at + want.length - 1;
-      const start = signs.piece[at]!;
-      const end = signs.piece[last]!;
+      const found = placed(quote, section);
+      if (typeof found === 'string') return found;
+      const { start, end, count } = found;
       const parts: string[] = [];
-      for (let p = start; p <= end; p++) {
-        parts.push(passages[p]!.text.slice(p === start ? signs.from[at]! : 0, p === end ? signs.to[last]! : undefined));
+      for (let p = start.passage; p <= end.passage; p++) {
+        parts.push(passages[p]!.text.slice(p === start.passage ? start.at : 0, p === end.passage ? end.at : undefined));
       }
-      return { exact: Array.from(readableQuote(parts.join('\n'))).slice(0, maxChars).join(''), headingPath: [...passages[start]!.headingPath], count, passage: start };
+      return { exact: Array.from(readableQuote(parts.join('\n'))).slice(0, maxChars).join(''), headingPath: [...passages[start.passage]!.headingPath], count, passage: start.passage };
+    },
+    place(quote, section) {
+      const found = placed(quote, section);
+      return typeof found === 'string' ? found : { start: found.start, end: found.end };
     },
   };
 }

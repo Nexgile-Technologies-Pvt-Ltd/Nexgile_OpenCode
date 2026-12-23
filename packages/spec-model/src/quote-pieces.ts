@@ -72,6 +72,22 @@ export function sentencePieces(text: string): string[] {
   return textBlocks(text).flatMap((block) => sentencesOf(block, segmenter).map((piece) => piece.trim()));
 }
 
+/** TRC-6: the whole sentences, list items or table rows of `text` that the words from `from` to `to` stand in. */
+export function wholeSentences(text: string, from: number, to: number): { from: number; to: number } {
+  let start = from;
+  let end = to;
+  let at = 0;
+  for (const piece of sentencePieces(text)) {
+    const begins = text.indexOf(piece, at);
+    if (begins === -1) continue;
+    at = begins + piece.length;
+    if (begins <= from && from < at) start = begins;
+    if (begins < to && to <= at) end = at;
+    if (begins >= to) break;
+  }
+  return { from: start, to: end };
+}
+
 /** A text no longer than a source may be, cut between two words where it is. */
 function cut(text: string): string[] {
   const out: string[] = [];

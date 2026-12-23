@@ -73,7 +73,8 @@ Each source shows the file with its version, the headings and the quote, who nam
   ([rule-evidence.md](rule-evidence.md#sources-to-check));
 - the reader may not open it: "A source you cannot open", with its kind and its date only.
 
-The file's name downloads the version it was read from, while that version is kept. Sources that wait with a suggestion
+The file's name opens the version it was read from with the quote marked, on its page in a PDF
+([knowledge.md](knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)). Sources that wait with a suggestion
 stand below, under "Waiting with a suggestion". While an old version is shown in place of the text, the marks and the
 tab are those of that version.
 

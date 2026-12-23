@@ -72,6 +72,7 @@ import { beginUnlock, createUnlocker } from './passwords.ts'
 import { copyHandlers } from './copies/routes.ts'
 import { stateHandlers } from './states/routes.ts'
 import { withdrawalHandlers } from './withdrawals/routes.ts'
+import { knowledgeText } from './passages/read.ts'
 import { pageHandlers } from './page-routes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
@@ -403,6 +404,12 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
         const text = await knowledgeFilePassages(orgScope(ctx).tx, params.fileId)
         return { version: text?.version ?? null, ...quotePieces(text?.passages ?? [], { query: query.q, limit: KNOWLEDGE_QUOTES_MAX }) }
       },
+    },
+    'specs.knowledge.text': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: oneFile },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx, { params, query }) => knowledgeText(orgScope(ctx).tx, params.fileId, query),
     },
     ...pictureHandlers(deps),
     ...pageHandlers(deps),

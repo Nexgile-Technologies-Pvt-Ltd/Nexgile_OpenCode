@@ -94,12 +94,12 @@ describe('citations', () => {
     expect(parts.some((p) => p.type === 'citation')).toBe(false)
   })
 
-  test('a doc chip leads to the document at the heading; a project document by its name; a kb chip to the knowledge page', () => {
+  test('a doc chip leads to the document at the heading; a project document by its name; a kb chip to the text of the file', () => {
     expect(citationHref(doc(), place)).toBe('/o/acme/specs/AGT/s/sign-in/requirements#requirement-1-two-steps')
     expect(citationHref(doc({ specId: null, specName: null, specSlug: null, documentKind: 'product', documentName: 'product', title: 'Product' }), place)).toBe('/o/acme/specs/AGT/product/product#requirement-1-two-steps')
     expect(citationHref(doc({ specSlug: null, documentName: null }), place)).toBeNull()
     expect(citationHref(doc(), null)).toBeNull()
-    expect(citationHref(kb, place)).toBe('/o/acme/specs/AGT/knowledge')
+    expect(citationHref(kb, place)).toBe(`/o/acme/specs/AGT/knowledge/${FILE}`)
     expect(citationLabel(doc())).toBe('Sign-in › Requirements › requirement-1-two-steps')
     expect(citationLabel(kb)).toBe('Security handbook › Lockout')
   })

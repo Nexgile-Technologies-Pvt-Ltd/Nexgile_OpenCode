@@ -1087,9 +1087,13 @@ The base tables:
   to that repository (`submodule_repository_id`, set to null with it) and the path there (`submodule_path`, empty for the
   whole repository). The link check writes both. `0254_specs_submodule_links_index.sql` builds the index concurrently.
   Expand only.
-- `0255_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
+- `0255_knowledge_passages.sql` (TRC-6, [../specs/knowledge.md](../specs/knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)) adds
+  `knowledge_chunks.page`, the page a passage of a PDF starts on (null for files read before), and `knowledge_passages` on the tenant
+  convention: the sentences of a file that answers of the agent cite, found again by their words in every version. They go with the
+  file. Expand only.
+- `0256_rule_why.sql` (DBR-3.2, [../specs/rule-evidence.md](../specs/rule-evidence.md#why-a-rule-is-as-it-is)) lets
   `requirement_sources.kind` be `change`: what somebody wrote about a change of a rule's code. Its `ref_id` is the connection of
-  the repository. The answers to **Why?** are in `agent_jobs.result`; `0256_rule_why_index.sql` builds the index
+  the repository. The answers to **Why?** are in `agent_jobs.result`; `0257_rule_why_index.sql` builds the index
   that finds them by the rule, concurrently. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:

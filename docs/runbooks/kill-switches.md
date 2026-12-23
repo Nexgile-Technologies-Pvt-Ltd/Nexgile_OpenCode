@@ -1145,6 +1145,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_withdrawals`, then `set specs.knowledge_withdrawals --enabled true`. Everything that was withdrawn
   meanwhile counts as withdrawn at once, and the people concerned are told then. Runbook: [specs-knowledge.md](specs-knowledge.md#withdrawn-files).
 
+### specs.knowledge_passages
+
+- **When**: the text of knowledge files or the addresses of passages (TRC-6) misbehave: a wrong sentence is marked, the page of a
+  long file is slow or takes the database's time, or a text shows what it should not.
+- **What people see**: the citations of chats, the sources of requirements and the results of the search lead to the list of files, as before
+  this release, and so does an address that was kept; **Read the text** is gone; `GET …/knowledge/:fileId/text` answers 403
+  `feature_disabled`, and nothing new is kept of what answers cite. **Keeps working**: the files, their previews and downloads, the
+  search, and the chips, with the name of the file and its section.
+- **Command and back on**: `kill specs.knowledge_passages`, then `set specs.knowledge_passages --enabled true`. Chips of answers from
+  meanwhile lead to the file only. Runbook: [specs-knowledge.md](specs-knowledge.md#the-text-of-a-file-and-its-passages).
+
 ### specs.source_changes
 
 - **When**: comparing changed knowledge files with what requirements quote (TRC-2) misbehaves: requirements are said to rest on a

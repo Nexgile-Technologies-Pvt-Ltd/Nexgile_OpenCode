@@ -130,6 +130,7 @@ describe('bun run db:migrate', () => {
       'knowledge_removal_places',
       'knowledge_removals',
       'knowledge_similar_files',
+      'knowledge_passages',
       'knowledge_source_folders',
       'knowledge_source_nodes',
       'knowledge_sources',

@@ -81,6 +81,7 @@ const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
+const KnowledgeFilePage = lazy(() => import('./knowledge/KnowledgeFilePage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
 
@@ -169,6 +170,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':
       return <KnowledgePage key={route.key} projectKey={route.key} />
+    case 'knowledgeFile':
+      return <Suspense fallback={null}><KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} /></Suspense>
+    case 'orgKnowledgeFile':
+      return <Suspense fallback={null}><KnowledgeFilePage key={route.fileId} projectKey={null} fileId={route.fileId} /></Suspense>
     case 'ask':
       return <AskAgentPage key={`${route.key}/ask`} projectKey={route.key} />
     case 'automations':

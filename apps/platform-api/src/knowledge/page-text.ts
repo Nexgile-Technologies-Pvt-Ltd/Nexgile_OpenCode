@@ -5,8 +5,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeReadingNote } from '@nexgile/platform-client'
+import { withChunkPages } from './chunk-pages.ts'
 import { chunkMarkdown } from './chunker.ts'
-import { hiddenOfPages, reportOfPages, textOfPages, type KnowledgePage } from './file-pages.ts'
+import { hiddenOfPages, reportOfPages, textOfPages, textsOfPages, type KnowledgePage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
 import { imageText, replaceChunks, type CheckedImage } from './ingest.ts'
 import { isKnowledgeImageType } from './limits.ts'
@@ -44,6 +45,8 @@ export async function fileNow(tx: OrgTx, at: VersionRef, opts: { lock: boolean }
 
 export interface PagesNow {
   pages: KnowledgePage[]
+  /** What each page gives to the text; none for an image. */
+  texts: string[]
   /** Null for an image whose bytes were not looked at: its text begins with its size. */
   text: string | null
   report: KnowledgeReadingNote[]
@@ -59,6 +62,7 @@ export async function pagesNow(tx: OrgTx, at: VersionRef, file: FileNow, image: 
   const own = isImage ? (image ? imageText(image, file.name, file.description) : null) : shown.map((p) => p.text).join('')
   return {
     pages,
+    texts: isImage ? [] : textsOfPages(shown),
     text: own === null ? null : textOfPages(own, file.contentType, shown),
     hidden: hiddenOfPages(pages),
     report: reportOfPages(parseReadingReport(file.report), file.contentType, shown, await droppedCorrections(tx, at)),
@@ -66,7 +70,7 @@ export async function pagesNow(tx: OrgTx, at: VersionRef, file: FileNow, image: 
 }
 
 /** Makes it what the file says: its chunks and its reading notes. */
-export async function storePages(tx: OrgTx, at: VersionRef, file: FileNow, { text, report }: PagesNow): Promise<void> {
-  if (text !== null) await replaceChunks(tx, { ...at, projectId: file.projectId, chunks: chunkMarkdown(text) })
+export async function storePages(tx: OrgTx, at: VersionRef, file: FileNow, { text, texts, report }: PagesNow): Promise<void> {
+  if (text !== null) await replaceChunks(tx, { ...at, projectId: file.projectId, chunks: withChunkPages(chunkMarkdown(text), texts) })
   await replaceReadingReport(tx, { ...at, report })
 }

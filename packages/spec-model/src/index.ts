@@ -97,12 +97,13 @@ export {
   quoteProblem,
   textKey,
   type FoundQuote,
+  type QuotePlace,
   type QuoteIndex,
   type QuotePassage,
   type QuoteProblem,
 } from './quote-find.ts';
 export { documentPassages, sectionsOf, type MarkdownSection } from './markdown-sections.ts';
-export { quotePieces, sentencePieces, textBlocks, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
+export { quotePieces, sentencePieces, textBlocks, wholeSentences, type QuotePiece, type QuotePieces } from './quote-pieces.ts';
 export { samePassages, sentenceKey, sentencesTouched, type Passage } from './open-points.ts';
 export {
   BUGFIX_SECTIONS,
