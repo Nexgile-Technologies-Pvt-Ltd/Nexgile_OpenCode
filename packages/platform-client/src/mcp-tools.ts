@@ -37,6 +37,7 @@ import {
   KnowledgeOriginFields,
 } from './schemas/specs-knowledge.ts'
 import { CODE_INDEX_STATES, CodeIndexRepository } from './schemas/code-index.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './schemas/git.ts'
 import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-docs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
@@ -2519,7 +2520,7 @@ const GetCodeIndexStatusOutput = z.strictObject({
       z.strictObject({
         repositoryId: Id,
         fullName: z.string().min(3).max(512),
-        provider: z.enum(['github', 'gitlab', 'generic', 'import']),
+        provider: z.enum(SPECS_REPOSITORY_PROVIDERS),
         /** Removed from the organisation's GitHub App installation: reconnect it. */
         removed: z.boolean(),
         state: z.enum(CODE_INDEX_TOOL_STATES),

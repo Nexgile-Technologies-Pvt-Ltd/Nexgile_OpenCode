@@ -78,7 +78,7 @@ describe('a repository that Git accepts', () => {
     const r = readUpload(input(utf8(exportText('postgresql', [table('заказы'), table('注文'), table('a b'), table('a.b'), table('a-b'), table('a/b'), table('..'), { kind: 'view', schema: 'sales.x', name: 'v', text: 'create view v as select 1' }, { kind: 'view', schema: 'sales-x', name: 'v', text: 'create view v as select 2' }]))))
     const { files, fsck } = throughGit(r.objects, r.commitSha)
     expect(fsck).toBe('')
-    expect(Object.keys(files).length).toBe(11)
+    expect(Object.keys(files).length).toBe(9 + OWN_FILES.size)
   })
 
   test('the second version keeps what did not change and has the first as its parent', () => {

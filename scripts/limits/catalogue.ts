@@ -92,6 +92,7 @@ import {
   THEME_CASE_LIMITS,
   URGENT_FIX_LIMITS,
   WORKSPACE_REPOSITORIES_MAX,
+  CODE_IMPORT_LIMITS,
 } from '@nexgile/platform-client'
 import { DESCRIBE_DRAWINGS_MAX_PICTURES } from '../../packages/shared/src/specs/describe-drawings.ts'
 import { RECONVERT_BATCH, RECONVERT_RUN_MS } from '../../apps/platform-api/src/knowledge/reconvert.ts'
@@ -134,6 +135,8 @@ import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/module
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
 import { CHECKS_RETRY_AFTER_SECONDS } from '../../apps/platform-api/src/specs/checks/handlers.ts'
 import { CHECKS_MAX_QUEUED, CHECKS_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/checks/runner.ts'
+import { COMPARED_FILE_BYTES } from '../../apps/platform-api/src/specs/code-imports/comparison.ts'
+import { READING_TIMEOUT_MS } from '../../apps/platform-api/src/specs/code-imports/thread.ts'
 import { CONTRACT_MAX_QUEUED, CONTRACT_RUN_TIMEOUT_MS } from '../../apps/platform-api/src/specs/contracts/runner.ts'
 import { MAX_REACHED_BYTES, MAX_REACHED_FILES } from '../../apps/platform-api/src/specs/contracts/texts.ts'
 import { DIAGRAM_LIMITS } from '../../apps/platform-api/src/doc-files/diagrams.ts'
@@ -306,6 +309,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.themes.*', 'SAG-05'],
   ['specs.feedbackLinks.*', 'SAG-05'],
   ['specs.themeProposals.*', 'SAG-05'],
+  ['specs.codeImports.*', 'DBR-1.2'],
   ['specs.themeCases.*', 'SCP-8'],
   ['specs.automations.*', 'SAG-04'],
   ['specs.templates.*', 'DOC-5'],
@@ -868,6 +872,7 @@ function specsArea(c: PlatformConfig): LimitArea {
       ...feedbackRows(c),
       ...automationRows(c),
       ...contractRows(),
+      ...codeImportRows(),
       ...releaseRows(),
       ...testCaseRows(),
       ...testRunRows(),
@@ -1262,6 +1267,21 @@ function testCaseRows(): Limit[] {
     { what: 'Comments on a test case', key: 'test case', limit: num(t.commentsPerCase), window: '—', over: reached('comments_per_case'), owner: 'TST-1' },
     { what: 'One test case comment', key: 'comment', limit: `${num(t.commentChars)} characters, ${num(t.mentionsPerComment)} mentions`, window: '—', over: '400 `validation_failed` (characters), 422 `too_many_mentions`', owner: 'TST-1' },
     { what: 'Test cases one bulk change names', key: 'request', limit: num(t.bulkIds), window: '—', over: '400 `validation_failed`', owner: 'TST-1' },
+  ]
+}
+
+/** DBR-1.2's imported databases: how many a project has, what one file may be, how long it is read, and what a comparison reads. */
+function codeImportRows(): Limit[] {
+  const c = CODE_IMPORT_LIMITS
+  const failed = (reason: string) => `the version is marked \`failed\` (${code(reason)}); the version before stays`
+  return [
+    { what: 'Imported databases', key: 'spec project', limit: num(c.perProject), window: '—', over: '422 `limit_reached` (`details.limit`: `code_imports_per_project`)', owner: 'DBR-1.2' },
+    { what: 'Versions of an imported database', key: 'import', limit: num(c.versions), window: '—', over: '422 `limit_reached` (`details.limit`: `code_import_versions`)', owner: 'DBR-1.2' },
+    { what: "An export's text, unpacked", key: 'upload', limit: bytes(c.textBytes), window: '—', over: failed('too_large'), owner: 'DBR-1.2' },
+    { what: 'Reading an export', key: 'upload', limit: duration(READING_TIMEOUT_MS / 1000), window: '—', over: failed('too_slow'), owner: 'DBR-1.2' },
+    { what: 'SQL files read of each other repository of the project for a comparison, and the size of one', key: 'comparison', limit: `${num(c.comparedFiles)}, ${bytes(COMPARED_FILE_BYTES)}`, window: '—', over: 'the rest are left out; the comparison says so', owner: 'DBR-1.2' },
+    { what: 'Entries of each list of an import or a comparison (changed files, hidden places, routines)', key: 'answer', limit: num(c.listed), window: '—', over: 'the rest are counted', owner: 'DBR-1.2' },
+    { what: 'A file of an imported database shown in the web app', key: 'file', limit: bytes(c.shownBytes), window: '—', over: 'cut there; the page says so', owner: 'DBR-1.2' },
   ]
 }
 

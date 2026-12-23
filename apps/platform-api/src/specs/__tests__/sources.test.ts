@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPO_ROUTES, SPECS_PARITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPO_ROUTES, SPECS_PARITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_WORKFLOW_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -97,10 +97,15 @@ describe('the specs module sources', () => {
       // SCP-9: templates of repositories, and repositories started from them
       ...Object.keys(SPECS_REPOSITORY_TEMPLATE_ROUTES),
       ...Object.keys(SPECS_PARITY_ROUTES),
+      // DBR-1.2: databases whose definitions were imported
+      ...Object.keys(SPECS_CODE_IMPORT_ROUTES),
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
+    // Git on a runner signs in with a token for one workspace, which the handler reads: no person, so no action of one
+    const forGit = ['specs.codeImports.git.fetch', 'specs.codeImports.git.refs']
+    for (const id of forGit) expect(handlers[id]!.authz).toEqual({ public: expect.any(String) })
     const decl: string[] = []
-    for (const [id, h] of Object.entries(handlers)) {
+    for (const [id, h] of Object.entries(handlers).filter(([id]) => !forGit.includes(id))) {
       expect(isOrgAuthz(h.authz)).toBe(true)
       const authz = h.authz as { action: string | ((i: unknown) => string); resource?: (i: unknown) => { type: string } }
       const params = { orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', key: 'K', attachmentId: 'a', suggestionId: 'g', jobId: 'j', versionId: 'v', exportId: 'x', importId: 'i', proposalId: 'q', driftCheckId: 'c', chatId: 'h', messageId: 'm' }
@@ -243,6 +248,15 @@ describe('the specs module sources', () => {
         'specs.designDocs.coverage specs.project.view spec_project',
         'specs.designDocs.coverageLeftOut specs.project.view spec_project',
         'specs.designDocs.elsewhere specs.document.suggest spec_project',
+        'specs.codeImports.addVersion specs.repositories.manage spec_code_import',
+        'specs.codeImports.compare specs.document.read spec_code_import',
+        'specs.codeImports.comparison specs.document.read spec_code_import',
+        'specs.codeImports.create specs.repositories.manage spec_project',
+        'specs.codeImports.delete specs.repositories.manage spec_code_import',
+        'specs.codeImports.file specs.document.read spec_code_import',
+        'specs.codeImports.get specs.document.read spec_code_import',
+        'specs.codeImports.list specs.project.view spec_project',
+        'specs.codeImports.version specs.document.read spec_code_import',
         'specs.codeRules.get specs.project.view spec_project',
         'specs.codeRules.noteSeen specs.repositories.manage spec_project',
         'specs.codeRules.set specs.repositories.manage spec_project',

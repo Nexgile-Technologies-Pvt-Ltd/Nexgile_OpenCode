@@ -31,7 +31,7 @@ const WAIT_MS = 60_000
 /** A Git host whose list of files is still being read. */
 const READING_WAIT_MS = 30_000
 /** Files larger than this are data, not routines. */
-const MAX_FILE_BYTES = 2 * 1024 * 1024
+export const COMPARED_FILE_BYTES = 2 * 1024 * 1024
 /** Files asked of a host at a time. */
 const AT_ONCE = 5
 /** Files whose routines are kept together, so that a job that stops goes on from there. */
@@ -198,7 +198,7 @@ async function readFiles(
     const file = tree.files.get(path)!
     // a GitLab list that was brought up to date does not know every blob
     const known = file.sha === '' ? await knownBlob(host, ref, tree, path) : file
-    if (!known || known.sha === '' || (known.size ?? 0) > MAX_FILE_BYTES) left++
+    if (!known || known.sha === '' || (known.size ?? 0) > COMPARED_FILE_BYTES) left++
     else blobs.push({ path, sha: known.sha })
   }
   const kept = new Map<string, RepositoryRoutine[]>()
@@ -216,7 +216,7 @@ async function readFiles(
   const work = async () => {
     for (let sha = wanted.shift(); sha !== undefined && failed === undefined; sha = wanted.shift()) {
       try {
-        const bytes = await blobUpTo(host, ref, sha, MAX_FILE_BYTES)
+        const bytes = await blobUpTo(host, ref, sha, COMPARED_FILE_BYTES)
         if (!bytes) continue
         read.set(sha, (await threads.run({ task: 'routines', text: textOf(bytes), schemas } as Omit<CompareRequest, 'id'>)) as RepositoryRoutine[])
       } catch (error) {

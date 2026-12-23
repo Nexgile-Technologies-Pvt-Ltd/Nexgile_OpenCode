@@ -848,6 +848,15 @@ The base tables:
   (and for each new one that nothing old is paired with), with its last words, the decision, what it was made on, and the
   proof. `parity_targets`: what stands for an item in the new system. `parity_events`: the history. A purged document,
   rule or test sets its id to null and leaves the names; a person whose account is gone too. Expand only.
+- `0198_code_imports.sql` (DBR-1.2, [database-export.md](database-export.md#import-it)) adds the repositories that the platform
+  keeps itself: the definitions of a database, uploaded as one file. `git_installations.provider` and
+  `repositories.provider` accept `import`, and an import is a row of `repositories` like every other, under one
+  `git_installations` row of its organisation. Five tables on the tenant convention: `code_imports` (a project's import),
+  `code_import_versions` (one for each upload: its state, what was in it, which files changed, the places where a secret was
+  hidden), `code_import_objects` (the Git objects, compressed as Git compresses them; a later version adds only what is
+  new), `code_import_comparisons` (what differs from the project's other repositories) and `code_import_files` (the
+  routines a file of such a repository defines: names, lines and signs, never a text). Everything goes with the import,
+  its project and its organisation; the people are set to null once they are deleted. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

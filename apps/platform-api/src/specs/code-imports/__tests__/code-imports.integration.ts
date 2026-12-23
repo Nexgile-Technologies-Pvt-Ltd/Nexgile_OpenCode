@@ -32,8 +32,10 @@ import { InMemoryGitEventBus } from '../../../modules/git/event-bus.ts'
 import { createRunnerDeliveries } from '../../../modules/runners/deliveries.ts'
 import { workspaceRecord } from '../../../modules/runners/control.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { WebSocketRouteRegistry } from '../../../server.ts'
 import { exportText, type ExportedObject } from '../../../testing/db-export.ts'
 import { resolveCitations } from '../../agent-chat/citations.ts'
+import { startCollab, type CollabService } from '../../collab/index.ts'
 import { materializeInTx } from '../../collab/materialize.ts'
 import { checkDocumentLinks, sharedTrees } from '../../design-docs/link-check.ts'
 import { linkCheckEnv } from '../../design-docs/routes.ts'
@@ -54,6 +56,7 @@ const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issue
 const SECRET = `sk-ant-${'api03'}-${'Zq8Rt2Lm'.repeat(6)}`
 
 let gh: FakeGitHub
+let collab: CollabService | undefined
 let w: OrgsWorld
 let c: TwoOrgContext
 let off: WorldApp
@@ -136,6 +139,17 @@ beforeAll(async () => {
   await flags.start()
   off = w.app({ deps: { flags } })
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
+  // evidence is placed in a document's live text
+  collab = await startCollab({
+    db: w.t.db,
+    config: { ...w.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 20, materializeMaxMs: 100 },
+    logger: w.deps.logger,
+    authenticator: w.deps.authenticator,
+    audit: w.deps.auditSink,
+    now: () => w.clock.now,
+    webSockets: new WebSocketRouteRegistry(),
+    flags: w.deps.flags,
+  })
   registerCodeImportJobs(registry, () => codeImportsEnv(w.deps), () => comparisonEnv(w.deps))
   const now = new Date()
   const installation = Bun.randomUUIDv7()
@@ -166,6 +180,7 @@ afterAll(async () => {
   expect(audit).not.toContain(SECRET)
   expect(audit).not.toMatch(/close_day|no_weekend/)
   http?.stop(true)
+  await collab?.close()
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
   await w?.close()
   await gh?.stop()
@@ -375,9 +390,9 @@ describe('the database against the repository', () => {
   })
 })
 
-/** A system design document with this text, its links stored as after an edit. */
-async function aDesign(projectId: string, name: string, markdown: string): Promise<string> {
-  const made = await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'system_design', scope: 'service', name, title: name })
+/** A document with this text, its links stored as after an edit. */
+async function aDesign(projectId: string, name: string, markdown: string, kind: Record<string, string> = { kind: 'system_design', scope: 'service' }): Promise<string> {
+  const made = await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/documents`, { ...kind, name, title: name })
   expect(made.status).toBe(201)
   const out = await w.t.db.withOrg(A, (tx) => materializeInTx(tx, { audit: w.deps.auditSink }, { documentId: made.body.id, markdown, actorUserId: P.owner.userId, maxBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes }), { userId: P.owner.userId })
   if (out.status !== 'changed') throw new Error(`not written: ${out.status}`)
@@ -419,6 +434,30 @@ describe('links into the database', () => {
       resolveCitations(tx, { userId: P.viewer.userId, projectId }, [{ kind: 'code', marker: '[code:x]', repository: name, path: 'sales/triggers/no_weekend.sql', line: 2 }] as never, { commits: new Map([[name, commit]]) }),
     )
     expect(cited.citations).toMatchObject([{ kind: 'code', url: `${BASE}/o/${c.orgA.slug}/specs/${key}/database/${importId}/blob/${commit}/sales/triggers/no_weekend.sql#L2` }])
+  })
+
+  test('a rule that is only in a trigger has its lines as evidence; words that are not there are refused', async () => {
+    const { projectId, key } = await aProject([alpha])
+    const { importId } = await imported(projectId)
+    const name = (await detail(importId)).fullName!
+    const commit = (await detail(importId)).current!.ready!.commitSha
+    const documentId = await aDesign(projectId, `rules-${n}`, '# Orders\n\n## Behaviour and rules\n\n- REQ-ORD-001: No order is taken at the weekend.\n', { kind: 'feature' })
+    const source = (over: Record<string, unknown>) =>
+      w.call(P.owner, 'POST', `${org()}/documents/${documentId}/sources`, {
+        anchor: 'REQ-ORD-001',
+        target: { kind: 'code', repository: name, path: 'sales/triggers/no_weekend.sql', lineFrom: 1, lineTo: 2, quote: 'for each row execute function sales.refuse_weekend()', routine: 'no_weekend', part: 'the check', ...over },
+      })
+    const made = await source({})
+    expect([made.status, made.body]).toMatchObject([
+      201,
+      { kind: 'code', code: { repository: name, commit, state: 'checked', text: NO_WEEKEND, url: `${BASE}/o/${c.orgA.slug}/specs/${key}/database/${importId}/blob/${commit}/sales/triggers/no_weekend.sql#L1-L2` } },
+    ])
+    expect((await source({ lineFrom: 1, lineTo: 1 })).body.error).toMatchObject({ code: 'source_refused', details: { problem: 'lines_wrong' } })
+    expect((await source({ quote: 'no order above 5000 euros is taken' })).body.error.details).toMatchObject({ problem: 'quote_not_found' })
+    expect((await source({ path: 'sales/triggers/none.sql' })).body.error.details).toMatchObject({ problem: 'file_not_found' })
+    expect((await source({ commit: '0'.repeat(40) })).body.error.details).toMatchObject({ problem: 'commit_not_found' })
+    // no repository named: the first one is the one of the Git host, never the import
+    expect((await source({ repository: undefined })).body.error.details).toMatchObject({ problem: 'file_not_found' })
   })
 })
 

@@ -51,6 +51,14 @@ export function importHost(db: Db, orgId: string, gitRepositoryId: string): GitH
         if (!content) throw gone('file')
         return content
       }),
+    readFileAt: (_repo, sha, path, maxBytes) =>
+      inImport(async (tx, id) => {
+        const version = (await versions(tx, id)).find((v) => v.commitSha === sha)
+        const blob = version && (await filesOf(tx, id, version.treeSha)).get(path)
+        const content = blob ? await objectContent(tx, id, blob, 'blob') : null
+        if (!blob || !content) return null
+        return content.byteLength > maxBytes ? { sha: blob, bytes: null } : { sha: blob, bytes: content }
+      }),
     compareCommits: (_repo, base, head) =>
       inImport(async (tx, id): Promise<CommitChanges | null> => {
         const all = await versions(tx, id)
