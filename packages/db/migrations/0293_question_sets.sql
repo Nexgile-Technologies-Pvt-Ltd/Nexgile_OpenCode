@@ -17,7 +17,8 @@
 -- finished_at: when they had answered everything they were asked by then.
 --
 -- question_asks: one row for each question and person, with the newest answer. value_key stands for the answer: two with
--- the same key say the same. passed_to: in words, who would know (a guest is shown no names of the organisation).
+-- the same key say the same. passed_to: in words, who would know (a guest is shown no names of the organisation);
+-- passed_to_user: the member who was asked it instead.
 --
 -- question_outcomes: what became of the answers to a question: a requirement that was suggested, an open point, or
 -- settled by a person. answers_key stands for the answers it was made from, so that one that came later is seen.
@@ -124,6 +125,7 @@ create table question_asks (
   note text check (char_length(note) between 1 and 2000),
   value_key text check (value_key ~ '^[0-9a-f]{64}$'),
   passed_to text check (char_length(passed_to) between 1 and 200),
+  passed_to_user uuid references users(id) on delete set null,
   answered_at timestamptz,
   created_at timestamptz not null default now(),
   unique (org_id, id),
@@ -136,6 +138,7 @@ create table question_asks (
 );
 create index question_asks_set_idx on question_asks (org_id, set_id);
 create index question_asks_person_idx on question_asks (org_id, person_id);
+create index question_asks_passed_to_user_idx on question_asks (passed_to_user) where passed_to_user is not null;
 
 create table question_outcomes (
   id uuid primary key,

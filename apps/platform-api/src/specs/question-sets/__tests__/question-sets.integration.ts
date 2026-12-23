@@ -327,6 +327,9 @@ describe('answering', () => {
     const set = await sent(p, [change, free], [first])
     await says(first, set.id, { answer: 'unknown', note: 'Not my table' })
     await says(first, set.id, { answer: 'passed', to: second.userId }, 1)
+    // whoever hands it on reads whom they chose; there is nothing left for the sender to do
+    expect((await mySet(first, set.id)).items[1]).toMatchObject({ state: 'passed', who: 'Warehouse Person' })
+    expect((await get(p, set.id)).passed).toEqual([])
     const theirs = await mySet(second, set.id)
     expect(theirs.items.map((q) => q.text)).toEqual([free.text!])
     expect((await told(second, 'specs.question_set.sent')).at(-1)).toMatchObject({ setId: set.id, count: 1, actorName: 'Accounting Person' })
@@ -335,7 +338,7 @@ describe('answering', () => {
     expect((await told(second, 'specs.question_set.sent')).filter((n) => n.setId === set.id).length).toBe(1)
     const now = await get(p, set.id)
     expect(now.asks.map((a) => [a.name, a.state, a.passedByName, a.questions])).toEqual([['Accounting Person', 'done', null, 2], ['Warehouse Person', 'waiting', 'Accounting Person', 1]])
-    expect(now.passed.map((x) => [x.questionId, x.who])).toEqual([[set.items[1]!.id, null]])
+    expect(now.passed).toEqual([])
     // the set waits for the second person, so nobody is told that it is done
     expect(await told(P.lead, 'specs.question_set.done').then((n) => n.some((x) => x.setId === set.id))).toBe(false)
     const ask = (await mySet(first, set.id)).items[1]!.askId
@@ -343,7 +346,7 @@ describe('answering', () => {
     expect((await answer(first, ask, { answer: 'passed', to: P.outsider.userId })).status).toBe(400)
     // in words, for the person who sent it to find them
     await says(first, set.id, { answer: 'passed', who: 'The night shift' }, 1)
-    expect((await get(p, set.id)).passed.map((x) => x.who)).toEqual(['The night shift'])
+    expect((await get(p, set.id)).passed.map((x) => [x.questionId, x.who])).toEqual([[set.items[1]!.id, 'The night shift']])
     ok(await call(P.ed, 'POST', setsUrl(p, `/${set.id}/people`), { userId: people[4]!.userId, questionIds: [set.items[1]!.id] }))
     expect((await mySet(people[4]!, set.id)).items.length).toBe(1)
     await says(second, set.id, { answer: 'given', words: 'It is sent again.' })
@@ -495,10 +498,12 @@ describe('somebody outside the organisation', () => {
   test('gets a link to their questions, and nothing of the project but the introduction', async () => {
     const p = await aProject()
     const dana = await outsidePerson('Dana Client')
-    const set = await sent(p, [change, free], [dana.email, people[0]!], { title: 'Questions for the carrier', intro: 'We build a shop.', forRole: 'Carrier' })
+    const set = await sent(p, [change, free], [dana.email, people[0]!], { title: 'Questions for the carrier', intro: 'We build a shop.', forRole: 'Carrier', dueOn: dayFrom(3) })
     expect(set.asks.map((a) => [a.name ?? a.email, a.outside, a.state])).toEqual([[dana.email, true, 'invited'], ['Dispatch Person', false, 'waiting']])
     const [got] = (await mail()).filter((m) => m.to === dana.email)
     expect(got!.subject).toBe('Lena Lead has 2 questions for you')
+    // the link says no later end than the questions have
+    expect(/link works until (.+?) \(UTC\)/.exec(got!.text)![1]).toBe(/answer until (.+?)\./.exec(got!.text)![1]!)
     for (const word of ['Zarquon', CHANGE, 'Questions for the carrier', 'We build a shop', p.key]) expect(got!.text).not.toContain(word)
     // whoever opens the link and is somebody else reads neither the title nor a question
     const token = linkIn(got!.text)

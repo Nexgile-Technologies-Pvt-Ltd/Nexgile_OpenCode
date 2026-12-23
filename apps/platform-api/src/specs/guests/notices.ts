@@ -47,7 +47,8 @@ export async function sendInvitation(env: GuestNotices, tx: OrgTx, invitation: {
       role: row.role,
       endsOn: lastDayOf(row.endsAt),
       acceptUrl: guestAcceptUrl(env.publicUrl, invitation.token),
-      expiresAt: invitation.expiresAt.toISOString(),
+      // a link to an access that ends earlier is worth nothing after that
+      expiresAt: new Date(Math.min(invitation.expiresAt.getTime(), row.endsAt.getTime() - 1)).toISOString(),
       ...(row.questions > 0 ? { questions: row.questions } : {}),
     },
     ...(row.invitedBy ? { actorId: row.invitedBy } : {}),

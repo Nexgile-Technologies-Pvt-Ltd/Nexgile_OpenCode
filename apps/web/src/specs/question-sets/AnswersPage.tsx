@@ -28,7 +28,7 @@ import { openPointPath, questionAnswersPath, questionSetPath, questionSetsPath, 
 import { projectAllows } from '../permissions'
 import { BADGE } from '../standards/parts'
 import { SUGGESTION_WORDS } from '../what-changed/model'
-import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, givenWords, questionSetsProblem, settleActions, VERDICT_WORDS, type SettleAction } from './model'
+import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, givenWords, questionSetsProblem, settleActions, verdictWords, type SettleAction } from './model'
 import { LINK, useWords, type SetsClient } from './parts'
 import type { Place } from './SetFields'
 import { NothingMoreDialog, RequirementDialog } from './settle-dialogs'
@@ -124,7 +124,7 @@ export function QuestionAnswers({ question: q, at, documents, points, busy, prob
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-answers-of={q.key} data-verdict={q.verdict} data-to-settle={q.toSettle || undefined}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
         <h3 id={`${id}-q`} tabIndex={-1} className="min-w-0 text-label font-semibold outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent" dir="auto">{q.text}</h3>
-        <span className={`${BADGE} ${TONES[q.verdict]}`}>{t(VERDICT_WORDS[q.verdict])}</span>
+        <span className={`${BADGE} ${TONES[q.verdict]}`}>{t(verdictWords(q))}</span>
       </div>
       {groups.length > 0 && (
         <ul className="grid min-w-0 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]" aria-labelledby={`${id}-q`} data-answer-groups={groups.length}>

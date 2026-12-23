@@ -38,6 +38,7 @@ import {
   SET_STATE_WORDS,
   settleActions,
   VERDICT_WORDS,
+  verdictWords,
   type AnswerForm,
   type SetForm,
 } from '../model'
@@ -66,6 +67,8 @@ const SET = QuestionSet.parse({
 describe('the words', () => {
   test('every kind, state, gap and verdict has English words, and the skill is the one of the catalogue', () => {
     for (const words of [KIND_WORDS, SET_STATE_WORDS, GAP_WORDS, ASKED_WORDS, VERDICT_WORDS]) for (const key of Object.values(words)) expect(en(key)).not.toContain('specs.')
+    expect(en(verdictWords({ verdict: 'same', answers: [{ group: 1 }, { group: null }] as PersonsAnswer[] }))).toBe('One answer')
+    expect(en(verdictWords({ verdict: 'same', answers: [{ group: 1 }, { group: 1 }] as PersonsAnswer[] }))).toBe('Everybody agrees')
     expect(QUESTIONS_SKILL_SOURCE).toBe(QUESTIONS_FOR_ROLES_SOURCE)
   })
 
@@ -80,7 +83,8 @@ describe('the words', () => {
 
 describe('the form of a set', () => {
   const good = (over: Partial<SetForm> = {}): SetForm => emptyForm({ title: 'T', questions: [newQuestion({ kind: 'text', text: 'What?' })], ...over })
-  const faultKeys = (form: SetForm) => {
+  type Keys = Record<string, string | undefined>
+  const faultKeys = (form: SetForm): Partial<Record<'title' | 'forRole' | 'intro' | 'dueOn', string | undefined>> & { questions: Keys[] } => {
     const { questions, ...own } = faultsOf(form, NOW)
     return { ...Object.fromEntries(Object.entries(own).map(([k, f]) => [k, f!.key.split('.').at(-1)])), questions: [...questions.values()].map((q) => Object.fromEntries(Object.entries(q).map(([k, f]) => [k, f!.key.split('.').at(-1)]))) }
   }
@@ -127,8 +131,9 @@ describe('the form of a set', () => {
     expect(of({ kind: 'number', text: 'x', unit: long(L.unitChars + 1) })).toEqual({ unit: 'tooLong' })
     expect(of({ kind: 'text', text: long(L.questionChars + 1), help: long(L.helpChars + 1), becomes: 'no place' })).toEqual({ text: 'tooLong', help: 'tooLong', becomes: 'becomesPlace' })
     // the same words are the same question; other answers to choose from are another one
-    const twice = (a: string, b: string) => faultKeys(good({ questions: [newQuestion({ text: 'How long?', options: a }), newQuestion({ text: ' how  LONG? ', options: b })] })).questions
+    const twice = (a: string, b: string) => faultKeys(good({ questions: [newQuestion({ text: 'How long?', options: a }), newQuestion({ text: ' how  LONG ', options: b })] })).questions
     expect(twice('a\nb', 'A\nb')).toEqual([{ text: 'askedTwice' }])
+    expect(QuestionSetBody.safeParse({ title: 'x', questions: [{ kind: 'text', text: 'Why?' }, { kind: 'text', text: ' why ' }] }).success).toBe(false)
     expect(twice('a\nb', 'a\nc')).toEqual([])
   })
 
@@ -247,11 +252,12 @@ describe('the answers side by side', () => {
     expect(groups.map((g) => [g.group, g.answers.map((x) => x.askId)])).toEqual([[1, [ID(2)]], [2, [ID(1), ID(3)]], [null, [ID(4)]]])
   })
 
-  test('the requirement has the answer in its place once everybody agrees, and keeps the place while they do not', () => {
-    const q = { becomes: `After ${ANSWER_PLACE}, not before ${ANSWER_PLACE}.`, options: ['one day'], unit: null, answers: [a(1, { state: 'unknown', given: null }), a(2)], verdict: 'same' as const }
-    const words = (g: NonNullable<PersonsAnswer['given']>) => givenWords(q, g, number, list)!
+  test('the requirement has the answer in its place while nobody said something else, and keeps the place when they differ', () => {
+    const q = { becomes: `After ${ANSWER_PLACE}, not before ${ANSWER_PLACE}.`, answers: [a(1, { state: 'unknown', given: null, group: null }), a(2), a(4), a(5, { state: 'waiting', given: null, group: null })] }
+    const words = (g: NonNullable<PersonsAnswer['given']>) => givenWords({ options: ['one day'], unit: null }, g, number, list)!
     expect(requirementText(q, words)).toBe('After one day, not before one day.')
-    expect(requirementText({ ...q, verdict: 'differ' }, words)).toBe(q.becomes)
+    expect(requirementText({ ...q, answers: [...q.answers, a(3, { group: 2 })] }, words)).toBe(q.becomes)
+    expect(requirementText({ ...q, answers: [q.answers[0]!] }, words)).toBe(q.becomes)
     expect(requirementText({ ...q, becomes: null }, words)).toBe('')
   })
 
@@ -290,6 +296,10 @@ test('each refusal has a sentence of its own, and says when the page is older th
   expect(of(409, 'version_conflict')).toEqual({ key: 'specs.questionSets.errors.changed', stale: true })
   expect(of(409, 'stale_revision')).toEqual({ key: 'specs.questionSets.errors.newAnswers', stale: true })
   expect(of(403, 'feature_disabled')).toEqual({ key: 'specs.questionSets.errors.off' })
+  expect(of(403, 'feature_disabled', { flag: 'specs.guests' })).toEqual({ key: 'specs.questionSets.people.off' })
+  expect(of(403, 'feature_disabled', { flag: 'specs.open_points' }).key).not.toStartWith('specs.questionSets.')
+  expect(of(403, 'forbidden', { reason: 'outside' })).toEqual({ key: 'specs.questionSets.people.notYou' })
+  expect(of(403, 'forbidden').key).not.toStartWith('specs.questionSets.')
   expect(of(422, 'limit_reached', { limit: 'question_sets', max: 500 })).toEqual({ key: 'specs.questionSets.errors.limit', values: { max: 500 } })
   expect(of(400, 'validation_failed', { issues: [] }).stale).toBeUndefined()
   expect(of(404, 'not_found').gone).toBe(true)

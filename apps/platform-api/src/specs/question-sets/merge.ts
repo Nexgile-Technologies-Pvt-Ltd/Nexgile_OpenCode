@@ -11,7 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import { QUESTION_SET_LIMITS, type AnswerVerdict, type AskState, type MergedQuestion, type OpenPointState, type QuestionKind, type QuestionOutcomeKind, type SuggestionStatus } from '@nexgile/platform-client'
 import { givenOf } from './answers.ts'
 import { comparable, sha256Hex, type Said } from './same.ts'
-import { mayAnswer } from './store.ts'
+import { mayAnswer, WHO_KNOWS } from './store.ts'
 
 export interface AnswerRow extends Said {
   key: string
@@ -118,7 +118,7 @@ export async function readMerged(tx: OrgTx, projectId: string, which: WhichQuest
   const rows = await tx.named('specs.question_answers.rows')<AnswerRow>`
     select q.same_key as key, q.id as "questionId", q.kind, q.body as text, to_jsonb(q.options) as options, q.unit, q.becomes, d.id as "documentId", d.title as "documentTitle", o.id as "openPointId", o.number as "openPoint",
       s.id as "setId", s.title as "setTitle", s.for_role as "forRole", s.state = 'open' as "setOpen", s.sent_by as "sentBy", s.created_by as "createdBy",
-      a.id as "askId", a.state, to_jsonb(a.chosen) as chosen, a.other, a.number::float8 as number, a.words, a.note, a.passed_to as who, a.value_key as "valueKey", a.answered_at as at,
+      a.id as "askId", a.state, to_jsonb(a.chosen) as chosen, a.other, a.number::float8 as number, a.words, a.note, ${WHO_KNOWS(tx)} as who, a.value_key as "valueKey", a.answered_at as at,
       p.id as "personId", p.user_id as "userId", left(u.display_name, 200) as "personName", case when p.outside then coalesce(p.email::text, u.primary_email::text) end as email, p.outside,
       (a.state = 'waiting' and s.state = 'open' and ${mayAnswer(tx, now)}) as waits
     from question_set_questions q join question_sets s on s.org_id = q.org_id and s.id = q.set_id and s.project_id = ${projectId} and s.sent_at is not null

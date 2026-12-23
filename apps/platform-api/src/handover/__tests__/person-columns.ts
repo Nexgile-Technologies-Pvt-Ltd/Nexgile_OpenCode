@@ -264,6 +264,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'work_items.blocked_by',
     'work_items.created_by',
     'workspace_access.added_by',
+    'question_asks.passed_to_user',
     'question_outcomes.created_by',
     'question_set_people.asked_by',
     'question_set_people.passed_by',

@@ -10,6 +10,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { useSession } from '../../shell/session'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -36,6 +37,7 @@ type State = { status: 'loading' } | { status: 'error'; error: unknown } | Ready
 function Screen({ org, project, setId, client }: { org: CurrentOrg; project: SpecProjectDetail; setId: string | null; client: SpecsClient }) {
   const { t } = useTranslation()
   const { orgId } = org
+  const me = useSession().session?.user.id ?? null
   const [state, setState] = useState<State>({ status: 'loading' })
   const [said, setSaid] = useState('')
   const reads = useRef(0)
@@ -100,7 +102,7 @@ function Screen({ org, project, setId, client }: { org: CurrentOrg; project: Spe
         {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.questionSets.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={questionSetsProblem(state.error)} onRetry={() => void load(false)} />}
         {state.status === 'ready' && (state.set && isSent(state.set.state) ? (
-          <SentSet key={state.set.id} set={state.set} around={state.around} at={at} orgId={orgId} projectId={project.id} client={client} onSet={put} onSaid={setSaid} onStale={() => void load(true)} />
+          <SentSet key={state.set.id} set={state.set} me={me} around={state.around} at={at} orgId={orgId} projectId={project.id} client={client} onSet={put} onSaid={setSaid} onStale={() => void load(true)} />
         ) : (
           <SetEditor
             key={state.opened}

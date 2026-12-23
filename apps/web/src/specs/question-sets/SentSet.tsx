@@ -7,6 +7,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AskedPerson, QuestionSet, QuestionSetList } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
+import { memberQuestionsPath } from '../../guest/paths'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
@@ -30,6 +31,8 @@ type Dialog = { kind: 'ask'; questionIds: string[] } | { kind: 'until' } | { kin
 
 export interface SentSetProps {
   set: QuestionSet
+  /** Who looks at it: they may be among those who are asked. */
+  me: string | null
   around: QuestionSetList
   at: Place
   orgId: string
@@ -40,7 +43,7 @@ export interface SentSetProps {
   onStale(): void
 }
 
-export function SentSet({ set, around, at, orgId, projectId, client, onSet, onSaid, onStale }: SentSetProps) {
+export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, onSaid, onStale }: SentSetProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const locale = i18n.language || 'en'
@@ -105,40 +108,43 @@ export function SentSet({ set, around, at, orgId, projectId, client, onSet, onSa
         </div>
         <ProgressBar done={set.answers} of={set.asked} label={t('specs.questionSets.progress')} text={t('specs.questionSets.counts.answers', { count: set.asked, done: set.answers })} />
         <p className="text-label-sm text-foreground/70" data-set-answered={set.answers}>{t('specs.questionSets.counts.answers', { count: set.asked, done: set.answers })}</p>
-        <table className={`${SPECS_PANEL} w-full border-collapse text-label-sm max-md:block max-md:px-3`} data-set-people={set.asks.length}>
-          <thead className="max-md:sr-only">
-            <tr>
-              <th scope="col" className={HEAD}>{t('specs.questionSets.table.person')}</th>
-              <th scope="col" className={HEAD}>{t('specs.questionSets.table.state')}</th>
-              <th scope="col" className={HEAD}>{t('specs.questionSets.table.answered')}</th>
-              <th scope="col" className={HEAD}><span className="sr-only">{t('specs.questionSets.table.actions')}</span></th>
-            </tr>
-          </thead>
-          <tbody className="max-md:block">
-            {set.asks.map((p) => (
-              <tr key={p.id} className="border-t border-border max-md:block max-md:py-3 max-md:first:border-t-0" data-asked={p.userId ?? p.email ?? p.id} data-asked-state={p.state}>
-                <th scope="row" className={`${CELL} text-start font-medium wrap-anywhere`}>
-                  <span dir="auto">{nameOf(p)}</span>
-                  {p.outside && <span className="block font-normal text-foreground/70 break-all">{p.name && p.email ? t('specs.questionSets.people.outsideAt', { email: p.email }) : t('specs.questionSets.people.outside')}</span>}
-                  {p.passedByName && <span className="block font-normal text-foreground/70">{t('specs.questionSets.passedBy', { name: p.passedByName })}</span>}
-                </th>
-                <td className={CELL}>
-                  {t(ASKED_WORDS[p.state])}
-                  {p.remindedAt && p.state !== 'done' && <span className="block text-foreground/70">{t('specs.questionSets.remindedOn', { date: formatDate(p.remindedAt, { locale }) })}</span>}
-                </td>
-                <td className={CELL}><span className="text-foreground/70 md:hidden">{t('specs.questionSets.table.answered')}: </span>{t('specs.questionSets.counts.of', { done: p.answered, all: p.questions })}</td>
-                <td className={`${CELL} md:text-end`}>
-                  {open && p.state !== 'gone' && (
-                    <span className="flex flex-wrap gap-2 md:justify-end">
-                      {p.state !== 'done' && (p.remindedAt === null || dayOf(Date.parse(p.remindedAt)) !== dayOf(Date.now())) && <SecondaryButton className="px-3" disabled={action.busy} aria-label={t('specs.questionSets.remind.of', { name: nameOf(p) })} onClick={() => remind(p)} data-asked-remind="">{t('specs.questionSets.remind.open')}</SecondaryButton>}
-                      <SecondaryButton className="px-3" disabled={action.busy} aria-label={t('specs.questionSets.takeOut.of', { name: nameOf(p) })} onClick={() => setDialog({ kind: 'remove', person: p })} data-asked-remove="">{t('specs.questionSets.takeOut.open')}</SecondaryButton>
-                    </span>
-                  )}
-                </td>
+        <div className={`${SPECS_PANEL} min-w-0 overflow-hidden`}>
+          <table className="w-full border-collapse text-label-sm max-md:block max-md:px-3" data-set-people={set.asks.length}>
+            <thead className="max-md:sr-only">
+              <tr>
+                <th scope="col" className={HEAD}>{t('specs.questionSets.table.person')}</th>
+                <th scope="col" className={HEAD}>{t('specs.questionSets.table.state')}</th>
+                <th scope="col" className={HEAD}>{t('specs.questionSets.table.answered')}</th>
+                <th scope="col" className={HEAD}><span className="sr-only">{t('specs.questionSets.table.actions')}</span></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="max-md:block">
+              {set.asks.map((p) => (
+                <tr key={p.id} className="border-t border-border max-md:block max-md:py-3 max-md:first:border-t-0" data-asked={p.userId ?? p.email ?? p.id} data-asked-state={p.state}>
+                  <th scope="row" className={`${CELL} text-start font-medium wrap-anywhere`}>
+                    <span dir="auto">{nameOf(p)}</span>
+                    {p.outside && <span className="block font-normal text-foreground/70 break-all">{p.name && p.email ? t('specs.questionSets.people.outsideAt', { email: p.email }) : t('specs.questionSets.people.outside')}</span>}
+                    {p.passedByName && <span className="block font-normal text-foreground/70">{t('specs.questionSets.passedBy', { name: p.passedByName })}</span>}
+                    {open && p.state !== 'gone' && me !== null && p.userId === me && <ShellLink href={memberQuestionsPath(at.orgSlug, set.id)} className="block w-fit font-normal underline underline-offset-2" data-set-mine="">{t('specs.questionSets.mine.open')}</ShellLink>}
+                  </th>
+                  <td className={CELL}>
+                    {t(ASKED_WORDS[p.state])}
+                    {p.remindedAt && p.state !== 'done' && <span className="block text-foreground/70">{t('specs.questionSets.remindedOn', { date: formatDate(p.remindedAt, { locale }) })}</span>}
+                  </td>
+                  <td className={CELL}><span className="text-foreground/70 md:hidden">{t('specs.questionSets.table.answered')}: </span>{t('specs.questionSets.counts.of', { done: p.answered, all: p.questions })}</td>
+                  <td className={`${CELL} md:text-end`}>
+                    {open && p.state !== 'gone' && (
+                      <span className="flex flex-wrap gap-2 md:justify-end">
+                        {p.state !== 'done' && (p.remindedAt === null || dayOf(Date.parse(p.remindedAt)) !== dayOf(Date.now())) && <SecondaryButton className="px-3" disabled={action.busy} aria-label={t('specs.questionSets.remind.of', { name: nameOf(p) })} onClick={() => remind(p)} data-asked-remind="">{t('specs.questionSets.remind.open')}</SecondaryButton>}
+                        <SecondaryButton className="px-3" disabled={action.busy} aria-label={t('specs.questionSets.takeOut.of', { name: nameOf(p) })} onClick={() => setDialog({ kind: 'remove', person: p })} data-asked-remove="">{t('specs.questionSets.takeOut.open')}</SecondaryButton>
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
       {set.passed.length > 0 && (
         <section aria-labelledby={`${id}-passed`} className="flex min-w-0 flex-col gap-2">

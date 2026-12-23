@@ -391,7 +391,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [{ key: `${P}.specs.question_set.done.body` }, ...(data.missing > 0 ? [{ key: `${P}.specs.question_set.done.missing`, params }] : [])],
-      action: { label: { key: `${P}.specs.question_set.done.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/question-sets/${enc(data.setId)}` },
+      action: { label: { key: `${P}.specs.question_set.done.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/question-sets/answers?set=${enc(data.setId)}` },
       reason: reason(ctx),
     }
   },

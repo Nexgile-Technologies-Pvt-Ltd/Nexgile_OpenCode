@@ -52,6 +52,9 @@ export const mayAnswer = (tx: OrgTx, now: Date) => tx.fragment`(p.ended_at is nu
   or exists (select 1 from org_guest_grants gr left join org_guests g on g.org_id = gr.org_id and g.id = gr.guest_id
     where gr.org_id = p.org_id and gr.question_person_id = p.id and gr.ended_at is null and gr.ends_at > ${now} and (g.id is null or (g.user_id = p.user_id and g.ended_at is null)))))`
 
+/** Who would know instead, of an answer `a`: in the words of the person who was asked, or the name of the member they chose. */
+export const WHO_KNOWS = (tx: OrgTx) => tx.fragment`coalesce(a.passed_to, (select left(k.display_name, 200) from users k where k.id = a.passed_to_user))`
+
 interface Counts {
   id: string
   questions: number
@@ -202,9 +205,10 @@ export async function setDetail(tx: OrgTx, projectId: string, setId: string, now
   const counts = (await countsOf(tx, [setId])).get(setId)!
   const questions = await questionsOfSet(tx, setId)
   const people = await peopleOfSet(tx, setId, now)
+  // a member somebody chose was asked at once: only what nobody was asked is left for the sender to do
   const passed = await tx.named('specs.question_sets.passed')<QuestionSet['passed'][number]>`
     select a.question_id as "questionId", a.person_id as "personId", a.passed_to as who, a.note from question_asks a join question_set_questions q on q.org_id = a.org_id and q.id = a.question_id
-    where a.org_id = ${tx.orgId} and a.set_id = ${setId} and a.state = 'passed' order by q.position, a.answered_at, a.id`
+    where a.org_id = ${tx.orgId} and a.set_id = ${setId} and a.state = 'passed' and a.passed_to_user is null order by q.position, a.answered_at, a.id`
   return {
     ...summaryOf(set, counts, now),
     intro: set.intro,

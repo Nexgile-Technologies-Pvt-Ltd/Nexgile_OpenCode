@@ -6,6 +6,7 @@ import {
   ANSWER_PLACE,
   QUESTION_KINDS,
   QUESTION_SET_LIMITS,
+  openQuestionKey,
   type AnswerQuestionBody,
   type AnswerVerdict,
   type AskedState,
@@ -182,7 +183,7 @@ export function faultsOf(form: SetForm, now: number): FormFaults {
     if (q.kind === 'number') put('unit', tooLong(q.unit, L.unitChars))
     put('becomes', tooLong(q.becomes, L.becomesChars))
     if (q.becomes.trim() !== '' && !q.becomes.includes(ANSWER_PLACE)) put('becomes', { key: 'specs.questionSets.form.becomesPlace', values: { place: ANSWER_PLACE } })
-    const same = JSON.stringify([q.kind, alike(q.text), q.kind === 'choice' || q.kind === 'choices' ? optionLines(q.options).map(alike) : [], q.kind === 'number' ? alike(q.unit) : ''])
+    const same = JSON.stringify([q.kind, openQuestionKey(q.text), q.kind === 'choice' || q.kind === 'choices' ? optionLines(q.options).map(openQuestionKey) : [], q.kind === 'number' ? openQuestionKey(q.unit) : ''])
     if (q.text.trim() !== '' && seen.has(same)) put('text', { key: 'specs.questionSets.form.askedTwice' })
     seen.add(same)
     if (Object.keys(own).length > 0) questions.set(q.key, own)
@@ -307,6 +308,10 @@ export function givenWords(q: Pick<MergedQuestion, 'options' | 'unit'>, given: G
   return list([...given.chosen.flatMap((n) => (q.options[n] === undefined ? [] : [q.options[n]])), ...(given.other === null ? [] : [given.other])])
 }
 
+/** What the answers say together. One answer alone agrees with nobody. */
+export const verdictWords = (q: Pick<MergedQuestion, 'verdict' | 'answers'>): string =>
+  q.verdict === 'same' && q.answers.filter((a) => a.group !== null).length === 1 ? 'specs.questionSets.verdicts.one' : VERDICT_WORDS[q.verdict]
+
 /** The people's answers, those that say the same beside each other, and who gave none last. */
 export function answerGroups(answers: readonly PersonsAnswer[]): Array<{ group: number | null; answers: PersonsAnswer[] }> {
   const groups = new Map<number | null, PersonsAnswer[]>()
@@ -314,11 +319,13 @@ export function answerGroups(answers: readonly PersonsAnswer[]): Array<{ group: 
   return [...groups].sort(([a], [b]) => (a ?? Number.MAX_SAFE_INTEGER) - (b ?? Number.MAX_SAFE_INTEGER)).map(([group, items]) => ({ group, answers: items }))
 }
 
-/** The requirement that the answer everybody gave makes, or what the question itself offers. */
-export function requirementText(q: Pick<MergedQuestion, 'becomes' | 'answers' | 'options' | 'unit' | 'verdict'>, words: (given: GivenAnswer) => string): string {
-  const said = q.answers.find((a) => a.state === 'answered' && a.given !== null)?.given
-  const answer = q.verdict === 'same' && said ? words(said) : null
+/** The requirement that the one answer that was given makes, or what the question itself offers. */
+export function requirementText(q: Pick<MergedQuestion, 'becomes' | 'answers'>, words: (given: GivenAnswer) => string): string {
   if (!q.becomes) return ''
+  const groups = answerGroups(q.answers.filter((a) => a.state === 'answered'))
+  // also while somebody is still to answer, as long as nobody said something else
+  const said = groups.length === 1 ? groups[0]!.answers[0]!.given : null
+  const answer = said ? words(said) : null
   return answer === null ? q.becomes : q.becomes.split(ANSWER_PLACE).join(answer)
 }
 
@@ -381,7 +388,12 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
 
 export function questionSetsProblem(error: unknown): QuestionSetsProblem {
   const code = codeOf(error)
-  if (code === 'feature_disabled') return { key: 'specs.questionSets.errors.off' }
+  if (code === 'feature_disabled') {
+    const { flag } = detailsOf(error)
+    if (flag === 'specs.guests') return { key: 'specs.questionSets.people.off' }
+    return flag === undefined || flag === 'specs.question_sets' ? { key: 'specs.questionSets.errors.off' } : specsProblem(error)
+  }
+  if (code === 'forbidden' && reasonOf(error) === 'outside') return { key: 'specs.questionSets.people.notYou' }
   if (code === 'version_conflict') return { key: 'specs.questionSets.errors.changed', stale: true }
   if (code === 'stale_revision') return { key: 'specs.questionSets.errors.newAnswers', stale: true }
   // somebody outside the organisation cannot be asked: its rules for guests, or how many it may have

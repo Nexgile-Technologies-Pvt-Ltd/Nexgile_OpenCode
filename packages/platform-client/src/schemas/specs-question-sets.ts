@@ -43,6 +43,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
+import { openQuestionKey } from './specs-open-points.ts'
 import { SUGGESTION_STATUSES } from './specs-suggestions.ts'
 
 export const QUESTION_SET_LIMITS = {
@@ -136,7 +137,8 @@ export const QuestionInput = z
   .refine((q) => (q.options !== undefined) === (q.kind === 'choice' || q.kind === 'choices'), { message: 'belongs to a question with a choice', path: ['options'] })
   .refine((q) => q.unit === undefined || q.kind === 'number', { message: 'belongs to a question for a number', path: ['unit'] })
 export type QuestionInput = z.infer<typeof QuestionInput>
-const questionKey = (q: QuestionInput) => JSON.stringify([q.kind, alike(q.text), (q.options ?? []).map(alike), alike(q.unit ?? '')])
+/** The same question, as its answers are put side by side later: without capitals, spaces and the mark at its end. */
+const questionKey = (q: QuestionInput) => JSON.stringify([q.kind, openQuestionKey(q.text), (q.options ?? []).map(openQuestionKey), openQuestionKey(q.unit ?? '')])
 
 /** A set as an agent proposes it: for a role in words, never for a person. */
 export const ProposedQuestionSet = z.strictObject({
@@ -262,7 +264,7 @@ export const QuestionSet = QuestionSetSummary.extend({
   intro: z.string().max(L.introChars).nullable(),
   items: z.array(Question).max(L.questions),
   asks: z.array(AskedPerson),
-  /** Questions somebody gave back, with who would know in their words. */
+  /** Questions somebody gave back, with who would know in their words. One that went to a member they chose is not here: that person was asked. */
   passed: z.array(z.strictObject({ questionId: Id, personId: Id, who: z.string().max(L.whoChars).nullable(), note: z.string().max(L.noteChars).nullable() })),
 })
 export type QuestionSet = z.infer<typeof QuestionSet>

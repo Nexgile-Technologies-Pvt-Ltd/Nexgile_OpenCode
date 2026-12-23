@@ -18,7 +18,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { recordSet, type QuestionSetsEnv } from './env.ts'
 import { answerKey, saidOf, type Said } from './same.ts'
 import { addToSet, conflict, noteWhenDone } from './sets.ts'
-import { lockSet } from './store.ts'
+import { lockSet, WHO_KNOWS } from './store.ts'
 
 const L = QUESTION_SET_LIMITS
 
@@ -43,10 +43,12 @@ interface AskRow extends Said {
   unit: string | null
   state: AskState
   note: string | null
+  /** Who would know: in their words, or the name of the member they chose (`toUser`). */
   who: string | null
+  toUser: string | null
 }
 
-const ASK = (tx: OrgTx) => tx.fragment`a.id as "askId", q.kind, q.body as text, q.help, to_jsonb(q.options) as options, q.unit, a.state, to_jsonb(a.chosen) as chosen, a.other, a.number::float8 as number, a.words, a.note, a.passed_to as who`
+const ASK = (tx: OrgTx) => tx.fragment`a.id as "askId", q.kind, q.body as text, q.help, to_jsonb(q.options) as options, q.unit, a.state, to_jsonb(a.chosen) as chosen, a.other, a.number::float8 as number, a.words, a.note, ${WHO_KNOWS(tx)} as who, a.passed_to_user as "toUser"`
 
 export const givenOf = (a: Said & { state: AskState }) => (a.state === 'answered' ? { chosen: a.chosen, other: a.other, number: a.number, words: a.words } : null)
 const questionJson = (a: AskRow): MyQuestion => ({ askId: a.askId, kind: a.kind, text: a.text, help: a.help, options: a.options, unit: a.unit, state: a.state, given: givenOf(a), note: a.note, who: a.who })
@@ -83,22 +85,23 @@ export interface Answered {
 }
 
 const isSame = (a: AskRow, next: Answer) =>
-  a.state === next.state && a.other === next.other && a.number === next.number && a.words === next.words && a.note === next.note && a.who === next.who && a.chosen.join() === next.chosen.join()
+  a.state === next.state && a.other === next.other && a.number === next.number && a.words === next.words && a.note === next.note && a.toUser === next.toUser && (a.toUser !== null || a.who === next.who) && a.chosen.join() === next.chosen.join()
 
 interface Answer extends Said {
   state: Exclude<AskState, 'waiting'>
   note: string | null
   who: string | null
+  toUser: string | null
 }
 
 const NOTHING: Said = { chosen: [], other: null, number: null, words: null }
 
 async function readAnswer(tx: OrgTx, ask: AskRow, body: AnswerQuestionBody, guest: boolean): Promise<Answer> {
   const note = body.note ? await enforceText(tx, body.note, L.noteChars) : null
-  if (body.answer === 'unknown') return { ...NOTHING, state: 'unknown', note, who: null }
+  if (body.answer === 'unknown') return { ...NOTHING, state: 'unknown', note, who: null, toUser: null }
   if (body.answer === 'passed') {
     if (body.to && guest) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.to', message: 'is for members of the organisation' }] })
-    return { ...NOTHING, state: 'passed', note, who: body.who ? await enforceText(tx, body.who, L.whoChars) : null }
+    return { ...NOTHING, state: 'passed', note, who: body.who ? await enforceText(tx, body.who, L.whoChars) : null, toUser: body.to ?? null }
   }
   const said = saidOf(ask, body)
   return {
@@ -108,6 +111,7 @@ async function readAnswer(tx: OrgTx, ask: AskRow, body: AnswerQuestionBody, gues
     state: 'answered',
     note,
     who: null,
+    toUser: null,
   }
 }
 
@@ -130,13 +134,12 @@ export async function answerQuestion(tx: OrgTx, env: QuestionSetsEnv, actor: Spe
     where a.org_id = ${tx.orgId} and a.id = ${askId} and ${isMine(tx, who, now)} for no key update of a, p`
   if (!ask) throw new ApiError('not_found')
   const answer = await readAnswer(tx, ask, body, guest)
-  const done = { question: questionJson({ ...ask, ...answer }), projectId: set.projectId, sameKey: ask.sameKey }
-  const to = body.answer === 'passed' ? body.to : undefined
-  if (to) await passTo(tx, env, actor, set, ask.questionId, to, now)
+  const name = answer.toUser ? await passTo(tx, env, actor, set, ask.questionId, answer.toUser, now) : null
+  const done = { question: questionJson({ ...ask, ...answer, who: answer.who ?? name }), projectId: set.projectId, sameKey: ask.sameKey }
   if (isSame(ask, answer)) return done
   await tx.named('specs.question_answers.keep')`
     update question_asks set state = ${answer.state}, chosen = (select coalesce(array_agg(x.v::smallint order by x.n), '{}') from jsonb_array_elements_text((${{ v: answer.chosen }}::jsonb) -> 'v') with ordinality x(v, n)),
-      other = ${answer.other}, number = ${answer.number}, words = ${answer.words}, note = ${answer.note}, passed_to = ${answer.who}, value_key = ${answer.state === 'answered' ? answerKey(ask.kind, answer) : null}, answered_at = ${now}
+      other = ${answer.other}, number = ${answer.number}, words = ${answer.words}, note = ${answer.note}, passed_to = ${answer.who}, passed_to_user = ${answer.toUser}, value_key = ${answer.state === 'answered' ? answerKey(ask.kind, answer) : null}, answered_at = ${now}
     where org_id = ${tx.orgId} and id = ${askId}`
   if (ask.waiting === 1 && ask.state === 'waiting') {
     await tx.named('specs.question_answers.finished')`update question_set_people set finished_at = ${now} where org_id = ${tx.orgId} and id = ${ask.personId}`
@@ -146,11 +149,12 @@ export async function answerQuestion(tx: OrgTx, env: QuestionSetsEnv, actor: Spe
   return done
 }
 
-/** The question goes to a member of the organisation, who is asked it in the same set. */
-async function passTo(tx: OrgTx, env: QuestionSetsEnv, actor: SpecsChangeActor, set: Parameters<typeof addToSet>[3], questionId: string, to: string, now: Date): Promise<void> {
+/** The question goes to a member of the organisation, who is asked it in the same set. Answers their name. */
+async function passTo(tx: OrgTx, env: QuestionSetsEnv, actor: SpecsChangeActor, set: Parameters<typeof addToSet>[3], questionId: string, to: string, now: Date): Promise<string | null> {
   const bad = (message: string) => new ApiError('validation_failed', undefined, { details: [{ path: 'body.to', message }] })
   if (to === actor.userId) throw bad('must be somebody else')
-  const [member] = await tx.named('specs.question_answers.pass_to')`select 1 from memberships m join users u on u.id = m.user_id and u.deleted_at is null where m.org_id = ${tx.orgId} and m.user_id = ${to}`
+  const [member] = await tx.named('specs.question_answers.pass_to')<{ name: string | null }>`select left(u.display_name, 200) as name from memberships m join users u on u.id = m.user_id and u.deleted_at is null where m.org_id = ${tx.orgId} and m.user_id = ${to}`
   if (!member) throw bad('must be a member of the organisation')
   await addToSet(tx, env, actor, set, { userId: to, email: null }, { askedBy: set.sentBy, passedBy: actor.userId }, [questionId], now)
+  return member.name
 }
