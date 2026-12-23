@@ -6,6 +6,8 @@
  *   words that were decided as right, as a suggestion on the rule's own line (`correctRule`) in the name of the person who
  *   asked for it, with the decision as its source. Until then the feature keeps saying what the product does. Nothing is
  *   suggested by itself: a person looks at the code first.
+ *
+ * IMP-7: an oddity has a bug as well, but no wording: nothing says it. **Hold it with a test** (`holdPoint`) is for what is kept.
  */
 import type { OrgTx } from '@nexgile/db'
 import { openPointKey, type OpenPointDetail, type SuggestedWording } from '@nexgile/platform-client'
@@ -17,8 +19,10 @@ import { correctRule, rightWords } from '../rule-checks/correction.ts'
 import { checkableRules } from '../rule-certainty.ts'
 import { touchProject, type SpecsChangeActor } from '../store.ts'
 import { createWrittenSuggestion, withdrawSuggestion, type SuggestionsEnv } from '../suggestions.ts'
+import type { WorkItemsContext } from '../work-items/service.ts'
 import { bugsOf, stageOf } from './behaviour-rows.ts'
-import { fileNewBug, mayFileBugs, noteBug, requireRuleDecisions, ruleConflict, ruleWithCode, type RuleWithCode } from './behaviour.ts'
+import { bugText, fileNewBug, mayFileBugs, noteBug, requireRuleDecisions, ruleConflict, ruleWithCode, type BugText, type RuleWithCode } from './behaviour.ts'
+import { makeTestItem, oddityBugText, requireOddities } from './oddities.ts'
 import { lockedPoint, nextUpdate, pointDetail, record, requireOpenPoints, rightsOn, statementOf, type OpenPointsEnv } from './service.ts'
 import { insertEvent, readPoint, type OpenPointRow } from './store.ts'
 
@@ -34,23 +38,44 @@ const tooEarly = (reason: keyof typeof TOO_EARLY) => new ApiError('conflict', TO
 
 export async function fileBugOfPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, seen: string): Promise<OpenPointDetail> {
   requireOpenPoints(env, tx.orgId, reader.userId)
-  requireRuleDecisions(env, tx.orgId, reader.userId)
   if (!(await rightsOn(tx, reader, projectId)).edit) throw new ApiError('forbidden')
   const point = await lockedPoint(tx, reader, projectId, number, seen)
+  if (point.kind === 'oddity') requireOddities(env, tx.orgId, reader.userId)
+  else requireRuleDecisions(env, tx.orgId, reader.userId)
   if (point.state !== 'decided' || point.verdict !== 'fix') throw notAFix()
   // there already: somebody else pressed first
   if (point.bugId && (await bugsOf(tx, [point.bugId])).size > 0) return pointDetail(tx, reader, point)
   if (!env.bugs?.enabled({ orgId: tx.orgId, userId: reader.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.tests' } })
   if (!(await mayFileBugs(tx, env, reader.userId, projectId))) throw new ApiError('forbidden')
   const now = new Date(env.now())
-  const rule = point.ruleId ? await ruleWithCode(tx, projectId, point.ruleId, now) : null
-  if (!rule) throw ruleConflict('not_in_text')
-  await noteBug(tx, point, actor, await fileNewBug(tx, env.bugs.env(), actor, point, rule), now)
+  await noteBug(tx, point, actor, await fileNewBug(tx, env.bugs.env(), actor, point, await textOfBug(tx, point, now)), now)
   await touch(tx, env, actor, point, 'bug', now)
   return pointDetail(tx, reader, (await readPoint(tx, projectId, number))!)
 }
 
-async function touch(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeActor, point: OpenPointRow, field: 'bug' | 'wording', now: Date): Promise<void> {
+async function textOfBug(tx: OrgTx, point: OpenPointRow, now: Date): Promise<BugText> {
+  if (point.kind === 'oddity') return oddityBugText(tx, point)
+  const rule = point.ruleId ? await ruleWithCode(tx, point.projectId, point.ruleId, now) : null
+  if (!rule) throw ruleConflict('not_in_text')
+  return bugText(tx, point, rule)
+}
+
+/**
+ * IMP-7: makes the work item that asks for a test of what is kept, once: a second press, and a rule that IMP-2 holds
+ * already, make none. The route checked that the person may write work items.
+ */
+export async function holdPoint(tx: OrgTx, env: OpenPointsEnv, items: WorkItemsContext, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, seen: string): Promise<OpenPointDetail> {
+  requireOpenPoints(env, tx.orgId, reader.userId)
+  requireOddities(env, tx.orgId, reader.userId)
+  await rightsOn(tx, reader, projectId)
+  const point = await lockedPoint(tx, reader, projectId, number, seen)
+  const now = new Date(env.now())
+  if ((await makeTestItem(tx, items, actor, point, now)) === null) return pointDetail(tx, reader, point)
+  await touch(tx, env, actor, point, 'test', now)
+  return pointDetail(tx, reader, (await readPoint(tx, projectId, number))!)
+}
+
+async function touch(tx: OrgTx, env: OpenPointsEnv, actor: SpecsChangeActor, point: OpenPointRow, field: 'bug' | 'wording' | 'test', now: Date): Promise<void> {
   await tx.named('specs.open_points.touch')`update open_points set ${nextUpdate(tx, now)} where org_id = ${tx.orgId} and id = ${point.id}`
   await record(tx, env, actor, point, { verb: 'specs.open_point.updated', data: { fields: [field] } })
   await touchProject(tx, point.projectId, now)

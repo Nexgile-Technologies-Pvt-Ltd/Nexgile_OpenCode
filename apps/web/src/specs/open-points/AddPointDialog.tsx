@@ -252,7 +252,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
             )}
           </Field>}
         </div>
-        <PointProblemNotice aboutRule={aboutRule !== null} problem={problem} at={at} busy={busy} onAddAnyway={() => void submit(true)} />
+        <PointProblemNotice {...(aboutRule ? { about: 'rule' as const } : {})} problem={problem} at={at} busy={busy} onAddAnyway={() => void submit(true)} />
       </div>
     </SettingsDialog>
   )

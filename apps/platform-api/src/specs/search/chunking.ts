@@ -203,9 +203,9 @@ export function testCaseChunk(c: { key: string; title: string }): SearchChunk {
   return chunk(0, null, { key: c.key }, text)
 }
 
-/** An open point (REG-1): its key, title, note, what an assumption says (REG-4) and the decision; never what a side says, which not everyone may read. */
-export function openPointChunk(p: { key: string; title: string; note: string | null; decision: string | null; reason: string | null; assumed?: string | null; howToCheck?: string | null; ifWrong?: string | null }): SearchChunk {
-  const text = cleanSearchText([`${p.key} ${p.title}`, p.assumed, p.note, p.decision, p.reason, p.howToCheck, p.ifWrong].map((t) => t?.trim()).filter(Boolean).join('\n\n')).slice(0, SEARCH_RECORD_CHARS)
+/** An open point (REG-1): its key, title, note, what an assumption says (REG-4), who relies on what looks wrong (IMP-7) and the decision; never what a side says, which not everyone may read. */
+export function openPointChunk(p: { key: string; title: string; note: string | null; decision: string | null; reason: string | null; assumed?: string | null; howToCheck?: string | null; ifWrong?: string | null; reliedOnBy?: string | null }): SearchChunk {
+  const text = cleanSearchText([`${p.key} ${p.title}`, p.assumed, p.note, p.reliedOnBy, p.decision, p.reason, p.howToCheck, p.ifWrong].map((t) => t?.trim()).filter(Boolean).join('\n\n')).slice(0, SEARCH_RECORD_CHARS)
   return chunk(0, null, { key: p.key }, text)
 }
 

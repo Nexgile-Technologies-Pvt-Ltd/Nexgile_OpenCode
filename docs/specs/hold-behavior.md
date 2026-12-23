@@ -46,6 +46,9 @@ already.
   it too.
 - A rule of another project can be held only from a spec of that project.
 
+An **oddity** that is kept on purpose is held the same way, one work item for one oddity: **Plan a test that holds it** on
+its page ([oddities.md](oddities.md#keep-or-fix)).
+
 ### By hand
 
 Some rules cannot be tested by a program, such as what a printed page looks like. Choose **By hand** for them. The rule gets a

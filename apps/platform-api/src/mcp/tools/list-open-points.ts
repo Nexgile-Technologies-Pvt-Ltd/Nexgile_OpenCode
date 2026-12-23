@@ -2,7 +2,8 @@
  * `list_open_points` (REG-1): what is not settled in a project, so that an agent does not write as settled what is not.
  * Contradictions with their sides beside each other and assumptions with what the team goes on with (REG-4), owner, due date, what they concern and, once made, the decision;
  * the next due date first, in pages. RUL-4: a rule that looks wrong (`behaviour`) has the rule with its lines of code, what a person said of it and its bug.
- * `state` asks for the proposed, settled or dismissed ones, `kind` for one of the three, `spec` and `document`
+ * IMP-7: what the code does and looks wrong (`oddity`) has its files and who relies on it; without `kind` one that waits is listed after 30 days.
+ * `state` asks for the proposed, settled or dismissed ones, `kind` for one of the four, `spec` and `document`
  * for those that concern one spec or document, `point` (`OP-12`) for one with its history.
  *
  * - What a side says is read with the rights the caller's person has now on its source, as in the web app: without
@@ -57,6 +58,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
       projectId,
       { state, limit: SPECS_MCP_LIMITS.openPointsPage, ...(input.kind ? { kind: input.kind } : {}), ...(spec ? { specId: spec.id } : {}), ...(input.document ? { documentId: input.document } : {}), ...(input.cursor ? { cursor: input.cursor } : {}) },
       [ctx.principal.userId],
+      new Date(deps.app.now()),
     ).catch((err: unknown) => {
       if (err instanceof ApiError && err.code === 'validation_failed') throw new McpToolFailure('invalid_input', 'cursor is not a nextCursor of this list.')
       throw err
@@ -84,6 +86,8 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
       code: p.rule.evidence.map((c) => ({ repository: c.repository, path: c.now?.path ?? c.path, lineFrom: c.now?.lineFrom ?? c.lineFrom, lineTo: c.now?.lineTo ?? c.lineTo })),
     },
     verdict: p.verdict,
+    reliedOnBy: p.reliedOnBy,
+    code: p.code.map((c) => ({ repository: c.repository, path: c.path, lineFrom: c.lineFrom, lineTo: c.lineTo })),
     bug: p.fix?.bug ? { key: p.fix.bug.key, status: p.fix.bug.status } : null,
     owner: p.ownerName,
     dueOn: p.dueOn,
@@ -107,6 +111,8 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
     ...(p.howToCheck ? [`  - How to check: ${oneLine(p.howToCheck)}`] : []),
     ...(p.ifWrong ? [`  - If it is wrong: ${oneLine(p.ifWrong)}`] : []),
     ...(p.rule ? [`  - The rule${p.rule.inText ? '' : ', which is no longer in its document'}: ${p.rule.id ? `${p.rule.id}: ` : ''}${oneLine(p.rule.text)}${p.rule.code.length > 0 ? ` (${p.rule.code.map((c) => `${c.repository} ${c.path}:${c.lineFrom}-${c.lineTo}`).join(', ')})` : ''}`] : []),
+    ...(p.code.length > 0 ? [`  - In the code: ${p.code.map((c) => `${c.repository} ${c.path}${c.lineFrom === null ? '' : `:${c.lineFrom}-${c.lineTo}`}`).join(', ')}`] : []),
+    ...(p.reliedOnBy ? [`  - Who relies on it: ${oneLine(p.reliedOnBy)}`] : []),
     ...p.sides.map((s) => (s.readable ? `  - ${oneLine(s.source ?? 'a source that is gone')}${s.section ? `, ${oneLine(s.section)}` : ''}${s.date ? `, ${s.date}` : ''}: “${oneLine(s.says ?? '')}”` : '  - A source that you cannot open.')),
     ...(p.decision ? [`  - ${p.state === 'dismissed' ? 'Dismissed' : `${(p.verdict && VERDICT_WORD[p.verdict]) ?? SETTLED_WORD[p.state] ?? 'Decided'}: ${oneLine(p.decision.decision ?? '')}`}${p.decision.reason ? ` Because: ${oneLine(p.decision.reason)}` : ''}`] : []),
     ...(p.bug ? [`  - Bug: ${p.bug.key}, ${p.bug.status}`] : []),

@@ -1,5 +1,6 @@
 /**
- * What Nexgile has on the code a report touches (IMP-1 step 3), for the whole organisation: rules whose evidence is in
+ * What Nexgile has on the code a report touches (IMP-1 step 3), for the whole organisation: what looks wrong there and
+ * whether it is kept on purpose (IMP-7), rules whose evidence is in
  * the files, with whether a test holds them (IMP-2), their features and those that link the files, designs, open specs and their work items on the same features,
  * the test cases of the rules, and the other projects that are connected to the same repositories. Each entry keeps the
  * project it is in; who may see it is decided when the report is read (`read.ts`).
@@ -9,6 +10,7 @@ import { IMPACT_LIMITS, type ImpactTarget, type ImpactWay } from '@nexgile/platf
 import { linksCovering } from '../design-docs/linking.ts'
 import { openSpecs } from '../overlaps/store.ts'
 import { RULES, wordingKey } from '../rule-certainty.ts'
+import { placesInFiles, warnedOf, type Warned, type WarnedPlace } from '../open-points/warned.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { groupOf, inOrder, keyOf, nearness, type StoredEntry, type StoredGroup, type TouchedFiles } from './join.ts'
 import type { Starts } from './starts.ts'
@@ -16,7 +18,7 @@ import type { Starts } from './starts.ts'
 /** Connections of other projects to one of the repositories that are looked through. */
 const CONNECTIONS = 60
 
-export type NexgileGroups = Record<'rules' | 'features' | 'designs' | 'specs' | 'work_items' | 'test_cases' | 'projects', StoredGroup>
+export type NexgileGroups = Record<'oddities' | 'rules' | 'features' | 'designs' | 'specs' | 'work_items' | 'test_cases' | 'projects', StoredGroup>
 
 interface Project {
   id: string
@@ -56,8 +58,8 @@ export async function rulesTouched(tx: OrgTx, changedRules: ReadonlySet<string>,
   return near
 }
 
-/** `testsInCode`: how many pieces of test code reach the code of a rule; a rule that is not in it was not looked at. */
-export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: string }, starts: Pick<Starts, 'changedRules' | 'linkedFeatures'>, touched: TouchedFiles, testsInCode: ReadonlyMap<string, number>): Promise<{ groups: NexgileGroups; rulesWithoutTest: number; rulesTestUnknown: number }> {
+/** `oddities`: whether the organisation has them (`specs.oddities`). `testsInCode`: how many pieces of test code reach the code of a rule; a rule that is not in it was not looked at. */
+export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: string }, starts: Pick<Starts, 'changedRules' | 'linkedFeatures'>, touched: TouchedFiles, testsInCode: ReadonlyMap<string, number>, opts: { oddities: boolean } = { oddities: true }): Promise<{ groups: NexgileGroups; rulesWithoutTest: number; rulesTestUnknown: number }> {
   const connections = await tx.named('specs.impact.connections')<{ id: string; gitRepositoryId: string; fullName: string; project: Project }>`
     select c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", jsonb_build_object('id', p.id, 'key', p.key, 'name', p.name) as project
     from spec_project_repositories c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
@@ -92,6 +94,7 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
   const near = await rulesTouched(tx, starts.changedRules, touched)
   const tests = await testCasesOf(tx, [...near.keys()])
   const tested = new Set(tests.map((t) => t.ruleId))
+  const odd = opts.oddities ? await odditiesNear(tx, files, near, touched) : []
 
   // ── documents ─────────────────────────────────────────────────────────────
   /** How near a document is, and how that is known. */
@@ -135,7 +138,7 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
     where c.org_id = ${tx.orgId} and c.status = 'active' and c.criterion_gone_at is null and r.document_id = any(${uuidArray(featureIds)}::uuid[])`
   const open = await openSpecs(tx, [...working.map((w) => w.specId), ...naming.keys(), ...documentRows.flatMap((d) => (d.specId ? [d.specId] : []))].filter((id) => id !== spec.id))
   for (const s of open.values()) projects.set(s.projectId, { id: s.projectId, key: s.projectKey, name: s.projectName })
-  const missingProjects = [...new Set(documentRows.map((d) => d.projectId))].filter((id) => !projects.has(id))
+  const missingProjects = [...new Set([...documentRows, ...odd.map((o) => o.point)].map((d) => d.projectId))].filter((id) => !projects.has(id))
   for (const p of await tx.named('specs.impact.projects')<Project>`select id, key, name from spec_projects where org_id = ${tx.orgId} and archived_at is null and id = any(${uuidArray(missingProjects)}::uuid[])`) projects.set(p.id, p)
 
   const documentOf = new Map(documentRows.map((d) => [d.id, d]))
@@ -153,6 +156,13 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
     const place = row.path === null ? {} : { repository: connections.find((c) => c.gitRepositoryId === row.gitRepositoryId)?.fullName ?? null, gitRepositoryId: row.gitRepositoryId, file: row.path, line: row.from }
     const inCode = testsInCode.get(row.id) ?? null
     return [entry(project, row.id, wordingKey(row.text), { name: row.text, what: row.ref ?? '', how, steps, in: cut(feature.title), tested: tested.has(row.id) ? true : inCode === null ? null : inCode > 0, testsInCode: inCode, ...place }, { kind: 'document', id: feature.id, documentKind: 'feature', name: feature.name, spec: null, number: null })]
+  })
+  const oddities = odd.flatMap(({ point, how, steps, place }): StoredEntry[] => {
+    const project = projects.get(point.projectId)
+    if (!project) return []
+    const at = place ? { repository: place.repository, gitRepositoryId: place.gitRepositoryId, file: place.path, line: place.lineFrom } : {}
+    const said = [point.title, point.note, point.verdict, point.decision, point.reason, point.reliedOnBy, point.dueOn]
+    return [entry(project, point.id, wordingKey(said.map((s) => s ?? '').join('\n')), { name: point.title, what: point.verdict ?? '', how, steps, in: point.reliedOnBy ? cut(point.reliedOnBy) : null, ...at }, { kind: 'open_point', id: point.id, documentKind: null, name: null, spec: null, number: point.number })]
   })
   const stepsOf = (documentId: string) => documents.get(documentId)?.steps ?? 0
   const specs = best([...open.values()].flatMap((s): StoredEntry[] => {
@@ -181,6 +191,7 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
   const designs = documentRows.filter((d) => d.kind !== 'feature' && d.specId !== spec.id).flatMap((d) => documentEntry(d, documents.get(d.id) ?? { how: 'links', steps: naming.get(d.specId!)! }))
   return {
     groups: {
+      oddities: group(oddities),
       rules: group(rules),
       features: group(features.flatMap((d) => documentEntry(d, documents.get(d.id)!))),
       designs: group(designs),
@@ -192,6 +203,35 @@ export async function nexgileGroups(tx: OrgTx, spec: { id: string; projectId: st
     rulesWithoutTest: rules.filter((r) => r.tested === false).length,
     rulesTestUnknown: rules.filter((r) => r.tested === null).length,
   }
+}
+
+interface NearOddity {
+  point: Warned
+  how: ImpactWay
+  steps: number
+  place: Pick<WarnedPlace, 'repository' | 'gitRepositoryId' | 'path' | 'lineFrom'> | null
+}
+
+/** IMP-7: what looks wrong in the files that are touched: an oddity by its nearest place, a rule as the rule itself is near. */
+async function odditiesNear(tx: OrgTx, files: ReadonlyArray<{ repository: string; path: string }>, rules: NearRules, touched: TouchedFiles): Promise<NearOddity[]> {
+  const places = Map.groupBy(await placesInFiles(tx, files), (p) => p.pointId)
+  const points = await warnedOf(tx, { ids: [...places.keys()], ruleIds: [...rules.keys()] })
+  const names = await tx.named('specs.impact.repository_names')<{ id: string; fullName: string }>`
+    select id, full_name as "fullName" from repositories where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set([...rules.values()].flatMap((r) => r.row.gitRepositoryId ?? []))])}::uuid[])`
+  return points.flatMap((point): NearOddity[] => {
+    const rule = point.ruleId ? rules.get(point.ruleId) : undefined
+    if (rule) {
+      const { path, gitRepositoryId, from } = rule.row
+      const repository = names.find((n) => n.id === gitRepositoryId)?.fullName
+      return [{ point, how: rule.how, steps: rule.steps, place: path !== null && repository ? { repository, gitRepositoryId, path, lineFrom: from } : null }]
+    }
+    const found = (places.get(point.id) ?? []).flatMap((place) => {
+      const at = nearness(touched, place.gitRepositoryId!, place.path, { from: place.lineFrom ?? 1, to: place.lineTo ?? Number.MAX_SAFE_INTEGER })
+      return at ? [{ point, how: at.inside ? ('evidence' as const) : ('same_file' as const), steps: at.steps, place }] : []
+    })
+    // in touched code before beside it, then the nearest
+    return found.sort((a, b) => Number(a.how === 'same_file') - Number(b.how === 'same_file') || a.steps - b.steps).slice(0, 1)
+  })
 }
 
 interface RuleRow {

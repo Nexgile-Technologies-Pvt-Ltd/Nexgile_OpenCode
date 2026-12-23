@@ -7,7 +7,7 @@
  * lists earlier runs.
  */
 import { describe, expect, test } from 'bun:test'
-import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, type CloudRun, type CloudRunOptions, type WorkItemAssumption } from '@nexgile/platform-client'
+import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, type CloudRun, type CloudRunOptions, type WorkItemAssumption, type WorkItemOddity } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { afterCreatePath, newWorkspaceRequest, requestedRepository } from '../../../cloud/agents/new-workspace'
 import { returnToFromQuery } from '../../../shell/return-to'
@@ -105,7 +105,7 @@ function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
   return { unlabelled: controls.filter(id => !fors.has(id)), dangling: [...fors].filter(id => !ids.has(id)) }
 }
 
-function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null; assumptions?: WorkItemAssumption[] } = {}): string {
+function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null; assumptions?: WorkItemAssumption[]; oddities?: WorkItemOddity[] } = {}): string {
   const opts = overrides.options ?? options()
   return render(
     <RunInCloudForm
@@ -117,6 +117,7 @@ function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields
       budgetProblem={overrides.budgetProblem ?? null}
       busy={false}
       {...(overrides.assumptions ? { assumptions: overrides.assumptions } : {})}
+      {...(overrides.oddities ? { oddities: overrides.oddities } : {})}
       onChange={noop}
     />,
   )
@@ -260,6 +261,18 @@ describe('the dialog', () => {
     expect(textOf(many)).toContain(en('specs.cloudRun.dialog.assumptionsMore', { count: 3 }))
     expect(many).not.toContain('OP-21')
     expect(form()).not.toContain('data-run-assumptions')
+  })
+
+  test('IMP-7: what looks wrong in its code and may be relied on is listed with a link each, also of another project', () => {
+    const html = form({ oddities: [{ number: 12, key: 'OP-12', title: '<b>The order export</b>', verdict: 'keep', project: null }, { number: 12, key: 'OP-12', title: 'Rounding', verdict: 'fix', project: 'PAY' }, { number: 3, key: 'OP-3', title: 'A case for one customer', verdict: null, project: null }] })
+    expect(html).toContain('data-run-oddities="3"')
+    expect(textOf(html)).toContain('The agent is told to leave them as they are:')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-12"')
+    // a key counts in its own project
+    expect(html).toContain('href="/o/acme-dev/specs/PAY/open-points/OP-12"')
+    for (const words of ['PAY OP-12', 'Kept on purpose', 'To be fixed', 'Not decided yet']) expect(textOf(html)).toContain(words)
+    expect(html).not.toContain('<b>The order')
+    expect(form()).not.toContain('data-run-oddities')
   })
 
   test('refusals read as words with the way on', () => {

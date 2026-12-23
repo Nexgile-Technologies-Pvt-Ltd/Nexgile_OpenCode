@@ -23,6 +23,9 @@ The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`);
   copied by the person. Each side has a day: the one the person gives, else the day the file's version was added.
 - **What it concerns**: specs, documents, and places in a document (a criterion, a requirement, a heading), at most 50.
 - **An owner**, who is to have it decided: a member of the project. A **due date**: today or later, at most five years.
+- **Its kind**: a contradiction, an [assumption](#assumptions), a [rule that looks wrong](#a-rule-that-looks-wrong), or an
+  [oddity](oddities.md): something the code does that looks wrong and that somebody may rely on (IMP-7). An oddity is on the
+  page **Oddities**, and here once it had no decision for 30 days.
 - **Its history**: every change and comment, with who and when, never changed or taken away; at most 1,000 lines.
 
 | State | |
@@ -147,6 +150,10 @@ while its lines of code are as they were (without any: its words): a person who 
 `open_point_exists`; here also a person cannot add it all the same), and an agent gets the point as its answer. Once a push
 changed the lines, the rule can be asked about again, and a rule that was to stay says "changed since".
 
+**Who relies on it** (IMP-7): **Keep the rule** and **Fix the code** also ask who relies on what looks wrong, and until when. The
+page [Oddities](oddities.md) lists these rules with the oddities of the code, and whoever changes their code later is
+[told](oddities.md#who-is-warned).
+
 A rule that looks wrong counts before an approval as a contradiction does. The kill switch is `specs.rule_decisions`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrule_decisions)).
 
@@ -178,7 +185,7 @@ proposals that wait.
 A spec cannot be approved while an open point concerns it: the spec itself, one of its documents or a place in one. The
 Approve dialog says how many there are and links to each, and the approval goes on as soon as they are decided or
 dismissed. Points in the state Proposed do not count until somebody accepts them, and assumptions block only where the
-policy says so. The setting **Open points about the
+policy says so; [oddities](oddities.md) never do. The setting **Open points about the
 spec block an approval** in the [approval settings](approvals.md#who-may-approve) turns this off for a spec or for the
 specs a template starts; specs from before it have it off. A [guest](guests.md) who is asked to approve reads how many
 questions are open, never what they are about.
@@ -244,7 +251,7 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/open-points`, for a brow
 
 | Route | |
 | --- | --- |
-| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`), `verdict` (of a rule: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
+| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`, `oddity`), `view` (`oddities`: [both kinds that look wrong](oddities.md#api)), `verdict` (of a rule or an oddity: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
 | `POST /` | `{ kind?, title, sides?, ruleId? (a rule that looks wrong), assumed?, howToCheck?, ifWrong?, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
 | `POST /from-questions` | `{ chatId }`: the questions of one's own chat that nobody answered, as assumptions; answers `{ created, existing }`; `Idempotency-Key` |
 | `GET /:number` | the point, its history, and `log`: the document of the decision log that has its decision |

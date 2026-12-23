@@ -58,7 +58,8 @@ export async function doneReport(tx: OrgTx, id: string): Promise<DoneReport | nu
   const [row] = await tx.named('specs.impact.report')<DoneReport>`
     select ${ASKED(tx)}, r.starts, r.groups, r.counts, r.missing, r.starts_key as "startsKey", r.design_sha256 as "designSha"
     from spec_impact_reports r where r.org_id = ${tx.orgId} and r.id = ${id} and r.status = 'done'`
-  return row ?? null
+  // a report of before IMP-7 has no oddities
+  return row ? { ...row, groups: { ...row.groups, oddities: row.groups.oddities ?? { total: 0, by: {}, entries: [] } } } : null
 }
 
 export async function repositoriesOf(tx: OrgTx, reportId: string): Promise<ReportRepository[]> {

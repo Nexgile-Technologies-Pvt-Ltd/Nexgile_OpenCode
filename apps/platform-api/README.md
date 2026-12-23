@@ -441,9 +441,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   a bug through `src/testing/bugs.ts`) and says whether a rule has a point already (`ruleThere`: by the rule and the hashes of
   its lines of code), `behaviour-rows.ts` reads them and works out how far a fix is (`RuleFixStage`), `wording.ts` files a
   bug later and suggests the new words. `GET …/documents/:id/rules` has each rule's decision; what is right is never the source of
-  today's rule (`isStatement`). Kill switch `specs.rule_decisions`. Tests:
+  today's rule (`isStatement`). Kill switch `specs.rule_decisions`. **Oddities** (IMP-7, migration `0300_oddities.sql`,
+  [oddities.md](../../docs/specs/oddities.md)): `oddities.ts` reads the files somebody names (`readPlaces`), finds one that is there
+  (`oddityThere`), decides it and makes the work item of its test (`makeTestItem`), `oddity-rows.ts` has their places,
+  `warned.ts` whom a change concerns (`placesInFiles` for the impact report, `placesAround` for a work item), `named-files.ts` the
+  files a text names, `oddity-brief.ts` the brief's section and the item's list. Kill switch `specs.oddities`. Tests:
   `src/specs/__tests__/open-points.integration.ts`, `open-points-assumptions.integration.ts`,
-  `open-points-behaviour.integration.ts`, `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
+  `open-points-behaviour.integration.ts`, `oddities.integration.ts`, `open-points-agent.integration.ts`,
+  `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,

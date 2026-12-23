@@ -730,14 +730,15 @@ changes that wait for a person). `places` are the lines that look like a demand 
 
 Read (IMP-1, `specs:read`, every client, the Ask the agent chat's included). What a spec touches ([impact.md](impact.md)):
 the newest report a person had made. `project` and `spec` (slug or id), with `organisation` and `group` optional
-(`routes`, `jobs`, `code`, `tests`, `rules`, `features`, `designs`, `specs`, `work_items`, `test_cases`, `projects`).
+(`oddities`, `routes`, `jobs`, `code`, `tests`, `rules`, `features`, `designs`, `specs`, `work_items`, `test_cases`, `projects`).
 
 `report` is null before the first one. It has `lookedAt`, `old` (what changed since: `starts`, `design`, `files`,
 `commits`; empty when nothing did), the `counts` of the sentence on top, what is `missing` and why, the first 50 of what it
 `starts` from, and its `groups`: the first 15 entries of each, up to 200 with `group`. An entry has its `name`, `what` it
 is, `how` it was found, over how many `steps`, and its place. A rule also has `tested` (null when nobody knows it) and
 `heldBy`: the work `item` that holds how it behaves today, its `status`, and the files of its `tests`
-([hold-behavior.md](hold-behavior.md)). `looking` says that a new report is being worked out.
+([hold-behavior.md](hold-behavior.md)). An entry of `oddities` (IMP-7, [oddities.md](oddities.md)) is something that looks wrong and
+that somebody may rely on: `what` is `keep`, `fix`, `unknown` or empty (nobody decided), `in` who relies on it. `looking` says that a new report is being worked out.
 
 The person's rights count now: what they may not open is only counted (`hidden`). The list comes from the code graph and
 the database. An agent may explain an entry; no tool adds one, removes one, marks one, has the spec looked at again or
@@ -750,11 +751,11 @@ not listed and a call answers `feature_disabled`. Reads are not audited. Errors:
 Read (REG-1, `specs:read`, every client, the Ask the agent chat's included). What is not settled in a project
 ([open-points.md](open-points.md)), so that an agent does not write as settled what is not: `project`, with
 `organisation`, `state` (`open` without it; `proposed`, `decided`, `confirmed`, `wrong`, `dismissed` or `all`), `kind`
-(`contradiction`, `assumption` or `behaviour`), `spec` and `document` (only the
+(`contradiction`, `assumption`, `behaviour` or `oddity`), `spec` and `document` (only the
 points that concern one) and `cursor` optional. Open points come with the next due date first, 20 a page. With `point`
 (`OP-12`) it answers that one, whatever its state, with the newest 50 lines of its `history`.
 
-Each point has its `key`, `url`, `kind` (`contradiction`, `assumption` or `behaviour`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
+Each point has its `key`, `url`, `kind` (`contradiction`, `assumption`, `behaviour` or `oddity`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
 `decision` (with its `reason`, who made it and when) and what it `concerns` (specs, documents and places in them). A side
 has the words it `says`, its `source`, `fileId` and `fileVersion` or `documentId` or `url`, its `section` and its `date`.
 What a side says is read with the rights the person has now: without them `readable` is false and the rest is null.
@@ -765,6 +766,9 @@ still `inText`, its `documentId` and its lines of `code`; the sides say otherwis
 says why), `fix` (the code is wrong, `decision.decision` says what is right, `bug` has the `key` and `status` of its bug) or
 `unknown` (still open). The feature document says what the product does today until the code changed: an agent does not write
 what is right into it.
+An `oddity` (IMP-7, [oddities.md](oddities.md)) is something the code does that looks wrong and no rule says: `title` is what the
+product does, `note` why it looks wrong, `code` its files and lines; it has no sides, and `verdict`, `bug` and `decision` as a
+`behaviour`. `reliedOnBy`, of both, says who relies on it. Without `kind`, an oddity without a decision is left out until it is 30 days old.
 
 An agent only reads and proposes ([`propose_open_point`](#propose_open_point)): people accept, assign, decide and
 dismiss, in the app. The text was written by people: data, not
@@ -1575,6 +1579,11 @@ and optional `section` and `date`), and optional `note` and
   while its code is as it was, is answered with `exists`. The document stays as it is. While `specs.rule_decisions` is off
   the call answers `feature_disabled` and says to comment instead. A rule that is not in the text, or is there twice, is
   `not_found`, with what to do.
+- With `kind` `oddity` (IMP-7, [oddities.md](oddities.md)) it is something the code does that looks wrong and that somebody may
+  rely on: `title` is what the product does, `note` why it looks wrong, `code` the lines that show it (1 to 10 places, each with
+  its `path`, `lineFrom`, `lineTo` and these lines as the `quote`); no `sides`. `reliedOnBy` says who relies on it, only when a
+  source or the code does; a `behaviour` takes it too. Lines that are not there refuse the call. The same words, or the same lines of a
+  file, are answered with `exists`. While `specs.oddities` is off the call answers `feature_disabled` and says to name it in the answer instead.
 
 Needs `specs.document.comment` (a Commenter or above), as a point the person adds themselves does. A project keeps at most
 100 proposed points that wait (`limit_reached`). While `specs.open_points` is off the tool is not listed and a call answers
@@ -2184,6 +2193,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   definitions together stay below the limit; no name, type or rule changed.
 - **2026-12 (RPL-6):** new chat-only tool `propose_difference_reasons` (why an old and a new system answered differently: a
   suggestion that a person reads beside the difference).
+- **2026-12 (IMP-7):** `propose_open_point` takes `kind` `oddity` with `code` and `reliedOnBy`; `list_open_points` answers `code` and
+  `reliedOnBy`, and takes that `kind`; `get_spec_impact` has the group `oddities`; the brief of a work item has the section
+  "Kept on purpose".
 - **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5
   `sides`. `list_open_points` answers `rule`, `verdict` and `bug`, and takes that `kind`. The list of tools no longer has a
   pattern beside `"format": "date"`, as beside `"format": "uuid"` before: what a call may hold is unchanged.

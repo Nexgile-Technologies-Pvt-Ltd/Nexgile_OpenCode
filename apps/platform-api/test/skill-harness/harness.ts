@@ -118,7 +118,8 @@ import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
 import type { FrameBeside } from '../../src/specs/frames/agent.ts'
-import { sidesRefusedText, type NamedSide } from '../../src/specs/open-points/agent.ts'
+import { placesRefusedText, sidesRefusedText, type NamedSide } from '../../src/specs/open-points/agent.ts'
+import { isSamePlace } from '../../src/specs/open-points/oddities.ts'
 import { pickRule } from '../../src/specs/open-points/behaviour.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
 import { wordingKey } from '../../src/specs/rule-certainty.ts'
@@ -147,7 +148,7 @@ import { CONFIG_TABLES_OFF } from '../../src/mcp/tools/read-config-tables.ts'
 import { rowsShown, tableFacts, tablesShown } from '../../src/specs/config-tables/agent.ts'
 import { cellIn } from '../../src/specs/config-tables/service.ts'
 import { tablesNamed, type TableRow } from '../../src/specs/config-tables/store.ts'
-import { RULE_POINTS_OFF, RULE_PROBLEMS } from '../../src/mcp/tools/propose-open-point.ts'
+import { ODDITIES_OFF, RULE_POINTS_OFF, RULE_PROBLEMS } from '../../src/mcp/tools/propose-open-point.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
@@ -253,6 +254,8 @@ export interface SkillChatSwitches {
   points?: boolean
   /** RUL-4: `specs.rule_decisions`: off, `propose_open_point` refuses a rule that looks wrong. */
   ruleDecisions?: boolean
+  /** IMP-7: the kill switch `specs.oddities` (on unless a test turns it off). */
+  oddities?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -348,6 +351,9 @@ export interface SkillProgramme {
 const PROGRAMME_TOOLS: readonly string[] = ['read_programme_state', 'write_programme_week']
 const programmeHref = { projectHref: (id: string) => `../../programme#project-${id}`, releaseHref: (id: string) => `../releases/${id}` }
 
+/** Lines of code as a tool names them. */
+type NamedLines = Pick<NamedEvidence, 'repository' | 'path' | 'lineFrom' | 'lineTo' | 'quote'>
+
 /** REG-1.2: an open point as `list_open_points` answers it, with the passages of its sides. */
 export interface SkillOpenPoint {
   number: number
@@ -363,6 +369,9 @@ export interface SkillOpenPoint {
   concerns: Array<{ title: string; spec: string | null; documentId: string | null; place: string | null }>
   /** RUL-4: the rule that looks wrong, as its feature document has it. */
   rule: { documentId: string; ref: string | null; text: string; key: string } | null
+  /** IMP-7: who relies on it, and the lines of the fixture's repositories that show an oddity. */
+  reliedOnBy: string | null
+  code: Array<{ repository: string; path: string; lineFrom: number; lineTo: number; text: string }>
 }
 
 /** SCP-12: what a project keeps of its topics: the kinds of system, what the chats recorded, and what a person took out. */
@@ -1591,6 +1600,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           rule: p.rule && { id: p.rule.ref, text: p.rule.text, inText: true, documentId: p.rule.documentId, code: [] },
           verdict: null,
           bug: null,
+          reliedOnBy: p.reliedOnBy,
+          code: p.code.map(({ text: _, ...at }) => at),
           sides: p.sides.map((s) => ({ kind: s.kind, readable: true, says: s.quote, source: s.name, fileId: s.fileId, fileVersion: s.kind === 'knowledge' ? 1 : null, documentId: s.documentId, url: null, section: s.section.join(' > ') || null, date: s.date })),
           decision: p.state === 'decided' || p.state === 'dismissed' ? { decision: p.state === 'decided' ? 'A person decided it.' : null, reason: 'A person said why.', by: 'Olivia Owner', at: STAMP } : null,
           concerns: p.concerns.map((c) => ({ ...c, url: `https://app.test/documents/${c.documentId ?? c.spec}` })),
@@ -1601,8 +1612,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // REG-1.2 (mcp/tools/propose-open-point.ts): each side's words looked for as the platform does; the same
         // passages once
         if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
-        const kind: OpenPointKind = str('kind') === 'assumption' ? 'assumption' : str('kind') === 'behaviour' ? 'behaviour' : 'contradiction'
+        const kind = (str('kind') ?? 'contradiction') as OpenPointKind
         if (kind === 'behaviour' && switches.ruleDecisions === false) throw new Refusal('feature_disabled', RULE_POINTS_OFF)
+        if ((kind === 'oddity' || input.reliedOnBy) && switches.oddities === false) throw new Refusal('feature_disabled', ODDITIES_OFF)
         const rule = kind === 'behaviour' ? ruleOfFeature(input.rule as { documentId: string; rule: string }) : null
         const named = (input.sides ?? []) as NamedSide[]
         const refused: Array<{ index: number; problem: RefusedSource['problem'] }> = []
@@ -1638,12 +1650,25 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           if (c.place !== undefined && !resolveSourceAnchor(c.place, sourceAnchorsOf(d.markdown, d.kind))) throw new Refusal('source_refused', `Nothing was written: a place in concerns was refused.`)
           return { title: d.title, spec: d.spec?.slug ?? null, documentId: d.id, place: c.place ?? null }
         })
+        // IMP-7 (specs/open-points/oddities.ts): the lines of an oddity, compared with their file
+        const places = (input.code ?? []) as NamedLines[]
+        const wrong = places.flatMap((c, index) => {
+          const why = linesRefused(c)
+          return why ? [{ index, ...why }] : []
+        })
+        if (wrong.length > 0) throw new Refusal('source_refused', `${placesRefusedText(places, wrong)}\nRead the file again and copy the lines as they are, or leave the place out; then call again.`)
+        const code = places.map((c) => {
+          const repository = connectedNamed(c.repository ?? repositories[0]!.fullName).fullName
+          const lineTo = c.lineTo ?? c.lineFrom
+          return { repository, path: c.path, lineFrom: c.lineFrom, lineTo, text: codeLinesOf(repositoryFileText(fixture, repository, c.path)!).slice(c.lineFrom - 1, lineTo).join('\n') }
+        })
         const url = (n: number) => `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/open-points/OP-${n}`
-        // REG-4: an assumption is the same when it asks the same question
-        const there = store.points.findLast((p) => p.kind === kind && (kind === 'assumption' ? openQuestionKey(p.title) === openQuestionKey(String(input.title)) : rule ? p.rule!.documentId === rule.documentId && p.rule!.ref === rule.ref && p.rule!.key === rule.key : samePassages(sides.map((s) => s.passage), p.sides.map((s) => s.passage))))
+        const sameTitle = (p: SkillOpenPoint) => openQuestionKey(p.title) === openQuestionKey(String(input.title))
+        // REG-4: an assumption is the same when it asks the same question; IMP-7: an oddity also when it is in the same lines
+        const there = store.points.findLast((p) => p.kind === kind && (kind === 'assumption' ? sameTitle(p) : kind === 'oddity' ? sameTitle(p) || p.code.some((x) => code.some((y) => isSamePlace(x, y))) : rule ? p.rule!.documentId === rule.documentId && p.rule!.ref === rule.ref && p.rule!.key === rule.key : samePassages(sides.map((s) => s.passage), p.sides.map((s) => s.passage))))
         if (there) return { result: 'exists', key: `OP-${there.number}`, url: url(there.number), state: there.state }
         const number = store.points.length + 1
-        store.points.push({ number, kind, state: 'proposed', title: String(input.title), note: str('note') ?? null, assumed: str('assumed') ?? null, howToCheck: str('howToCheck') ?? null, ifWrong: str('ifWrong') ?? null, sides, concerns, rule })
+        store.points.push({ number, kind, state: 'proposed', title: String(input.title), note: str('note') ?? null, assumed: str('assumed') ?? null, howToCheck: str('howToCheck') ?? null, ifWrong: str('ifWrong') ?? null, sides, concerns, rule, reliedOnBy: str('reliedOnBy') ?? null, code })
         return { result: 'proposed', key: `OP-${number}`, url: url(number), state: 'proposed' }
       }
       case 'read_demand_section': {
@@ -3035,6 +3060,20 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     })
   }
 
+  /** Named lines compared with the file of the fixture's repository, as `specs/rule-evidence/check.ts` does; null when they are there. */
+  function linesRefused(e: NamedLines): Omit<RefusedSource, 'index'> | null {
+    const range = { from: Math.min(e.lineFrom, e.lineTo ?? e.lineFrom), to: Math.max(e.lineFrom, e.lineTo ?? e.lineFrom) }
+    const quote = withoutLineNumbers(e.quote)
+    const atOnce = refusedAtOnce(range, quote)
+    if (atOnce) return atOnce
+    const repository = e.repository === undefined ? repositories[0] : repositories.find((r) => r.fullName.toLowerCase() === e.repository!.toLowerCase())
+    if (!repository) return { problem: 'repository_not_connected' }
+    const text = repositoryFileText(fixture, repository.fullName, e.path)
+    if (text === null) return { problem: 'file_not_found' }
+    const found = checkQuote({ lines: codeLinesOf(text), inWords: () => rulesInWords(e.path, text) }, range, quote)
+    return found.ok ? null : { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines, ...(exportLanguageOf(text) === undefined ? {} : { export: true as const }) }
+  }
+
   /**
    * RUL-1.3: a call's evidence checked as `named-sources.ts` and `specs/rule-evidence/check.ts` do: the lines each piece
    * names compared with the file of the fixture's repository, then its rule with the text. One wrong piece refuses the call.
@@ -3048,18 +3087,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       })
       if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: [], evidence: named, concluded: [] }, refused))
     }
-    refuse((e) => {
-      const range = { from: Math.min(e.lineFrom, e.lineTo ?? e.lineFrom), to: Math.max(e.lineFrom, e.lineTo ?? e.lineFrom) }
-      const quote = withoutLineNumbers(e.quote)
-      const atOnce = refusedAtOnce(range, quote)
-      if (atOnce) return atOnce
-      const repository = e.repository === undefined ? repositories[0] : repositories.find((r) => r.fullName.toLowerCase() === e.repository!.toLowerCase())
-      if (!repository) return { problem: 'repository_not_connected' }
-      const text = repositoryFileText(fixture, repository.fullName, e.path)
-      if (text === null) return { problem: 'file_not_found' }
-      const found = checkQuote({ lines: codeLinesOf(text), inWords: () => rulesInWords(e.path, text) }, range, quote)
-      return found.ok ? null : { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines, ...(exportLanguageOf(text) === undefined ? {} : { export: true as const }) }
-    })
+    refuse(linesRefused)
     const places = sourceAnchorsOf(markdown, kind)
     refuse((e) => {
       const place = resolveSourceAnchor(e.rule, places)

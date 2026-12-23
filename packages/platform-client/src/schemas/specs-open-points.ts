@@ -16,6 +16,7 @@
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/follow-ups         specs.openPoints.followUp       specs.workItem.write (201)
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/bug                specs.openPoints.fileBug        specs.document.edit (and tests.write)
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/wording            specs.openPoints.suggestWording specs.document.suggest
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/test               specs.openPoints.holdTest       specs.workItem.write (201)
  *
  * A contradiction has two to six sides: what each says, and the source that says it (TRC-1's fields, or a document of
  * the project). What a side says is shown only to people who may open its source, checked at each read; the point
@@ -28,22 +29,28 @@
  * to five sides that say otherwise. It is decided as `keep` (this is how it stays), `fix` (the code is wrong: a bug is
  * filed with what is right) or `unknown` (it stays open, with an owner and a date).
  *
+ * An oddity (`oddity`, IMP-7) is something the product does that looks wrong and that no rule of a feature says: it has no
+ * sides, `code` names its files and lines, `reliedOnBy` who relies on it (of a `behaviour` too), and the note says why it
+ * looks wrong. It is decided like a rule that looks wrong; `dueOn` of the decision says until when it is kept, or by when it
+ * is fixed. `view=oddities` lists both kinds. A list without a kind and a view has an oddity without a decision once it is
+ * 30 days old. `test` makes the work item that holds a kept one with a test.
+ *
  * `proposed` (an agent named it) becomes `open` when a person accepts it. A decision says who, when and why. A point
  * that is decided or dismissed can be opened again; nothing of its history is ever changed or taken away.
  *
  * Refusals: 422 `source_refused` (`details.sides`: which side, by its place in the list, and why, as TRC-1 says it), 409
  * `open_point_exists` (`details.number`), 409 `version_conflict` and `already_decided` (`details.current`: the point as
  * it is now), 422 `limit_reached`, 403 `feature_disabled` while `specs.open_points` is off (for a rule that looks wrong
- * also while `specs.rule_decisions` is). 409 `conflict` with `details.reason`: `not_in_text` and `reworded` (the rule is
+ * also while `specs.rule_decisions` is, for an oddity while `specs.oddities` is). 409 `conflict` with `details.reason`: `not_in_text` and `reworded` (the rule is
  * gone, or has other words than the person saw), `bug_open` and `code_unchanged` (it is too early for new words).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
-import { OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
-import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
-import { REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementSourceCode, WordsTarget } from './specs-sources.ts'
+import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
+import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
+import { CodePath, REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementSourceCode, WordsTarget } from './specs-sources.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
 import { TEST_BUG_STATUSES } from './specs-tests.ts'
 
@@ -52,7 +59,7 @@ export const OPEN_POINT_SIDE_KINDS = ['knowledge', 'web', 'attachment', 'work_it
 export type OpenPointSideKind = (typeof OPEN_POINT_SIDE_KINDS)[number]
 
 /** A line of a point's history. */
-export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened', 'keep', 'fix', 'unknown', 'bug', 'wording'] as const
+export const OPEN_POINT_EVENTS = ['created', 'accepted', 'edited', 'assigned', 'due', 'linked', 'unlinked', 'comment', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened', 'keep', 'fix', 'unknown', 'bug', 'wording', 'test'] as const
 export type OpenPointEventKind = (typeof OPEN_POINT_EVENTS)[number]
 
 export const OPEN_POINT_LIMITS = {
@@ -72,6 +79,12 @@ export const OPEN_POINT_LIMITS = {
   ruleSidesMax: 5,
   /** RUL-4: pieces of code shown of a rule that looks wrong. */
   ruleEvidence: 20,
+  /** IMP-7: files and lines one oddity names. */
+  codePlaces: 10,
+  /** IMP-7: who relies on it. */
+  reliedOnByChars: 1000,
+  /** IMP-7: days after which an oddity without a decision is on the list of open points. */
+  oddityDays: 30,
   /** Specs, documents and places one point concerns. */
   links: 50,
   /** Points of one project, whatever their state (422 `limit_reached`, `open_points`). */
@@ -147,6 +160,28 @@ const assumptionFields = {
 const ASSUMPTION_FIELDS = ['assumed', 'howToCheck', 'ifWrong'] as const
 const ONLY_ASSUMPTION = 'belongs to an assumption only'
 
+const CodeLine = z.number().int().min(1).max(10_000_000)
+/** IMP-7: a file of a connected repository that an oddity is in, and the lines when they are known. The server reads them. */
+export const OpenPointCodeBody = z
+  .strictObject({
+    /** `owner/name`; without it, the project's first connected repository. */
+    repository: z.string().trim().min(1).max(REQUIREMENT_SOURCE_LIMITS.codeRepositoryChars).optional(),
+    path: CodePath,
+    lineFrom: CodeLine.optional(),
+    /** Without it, the one line `lineFrom`. */
+    lineTo: CodeLine.optional(),
+    /** Words of these lines, copied: with others there, the place is refused. */
+    quote: z.string().min(1).max(REQUIREMENT_SOURCE_LIMITS.codeChars).optional(),
+  })
+  .refine((c) => c.lineFrom !== undefined || (c.lineTo === undefined && c.quote === undefined), { message: 'must be named with the lines', path: ['lineFrom'] })
+  .refine((c) => c.lineTo === undefined || c.lineFrom === undefined || c.lineTo >= c.lineFrom, { message: 'must not be before lineFrom', path: ['lineTo'] })
+export type OpenPointCodeBody = z.infer<typeof OpenPointCodeBody>
+
+/** What the page Oddities asks for (IMP-7), of a rule that looks wrong and of an oddity. */
+const ReliedOnBy = textOrNull(L.reliedOnByChars)
+const CodePlaces = z.array(OpenPointCodeBody).max(L.codePlaces)
+const NOT_AN_ODDITY = 'belongs to what looks wrong only'
+
 export const CreateOpenPointBody = z
   .strictObject({
     kind: z.enum(OPEN_POINT_KINDS).default('contradiction'),
@@ -158,6 +193,10 @@ export const CreateOpenPointBody = z
     sides: z.array(OpenPointSideBody).max(L.sidesMax).default([]),
     /** RUL-4: the rule of a feature that looks wrong. The point concerns its line by itself. */
     ruleId: Id.optional(),
+    /** IMP-7: who relies on what looks wrong, in the team's words. */
+    reliedOnBy: ReliedOnBy.optional(),
+    /** IMP-7: where an oddity is in the code; of a rule its own lines of code count. */
+    code: CodePlaces.optional(),
     ...assumptionFields,
     /** Without it, an assumption about a spec goes to the spec's author, else to who adds it. */
     ownerId: Id.nullable().optional(),
@@ -168,6 +207,8 @@ export const CreateOpenPointBody = z
   })
   .superRefine((b, ctx) => {
     if (b.kind !== 'behaviour' && b.ruleId !== undefined) ctx.addIssue({ code: 'custom', path: ['ruleId'], message: 'belongs to a rule that looks wrong only' })
+    if (!isOddityKind(b.kind) && b.reliedOnBy) ctx.addIssue({ code: 'custom', path: ['reliedOnBy'], message: NOT_AN_ODDITY })
+    if (b.kind !== 'oddity' && (b.code?.length ?? 0) > 0) ctx.addIssue({ code: 'custom', path: ['code'], message: 'belongs to an oddity only' })
     if (b.kind === 'assumption') {
       if (b.sides.length > 0) ctx.addIssue({ code: 'custom', path: ['sides'], message: 'an assumption has no sides' })
       return
@@ -175,6 +216,8 @@ export const CreateOpenPointBody = z
     if (b.kind === 'behaviour') {
       if (b.ruleId === undefined) ctx.addIssue({ code: 'custom', path: ['ruleId'], message: 'must name the rule' })
       if (b.sides.length < L.ruleSidesMin || b.sides.length > L.ruleSidesMax) ctx.addIssue({ code: 'custom', path: ['sides'], message: `needs ${L.ruleSidesMin} to ${L.ruleSidesMax} sides` })
+    } else if (b.kind === 'oddity') {
+      if (b.sides.length > 0) ctx.addIssue({ code: 'custom', path: ['sides'], message: 'an oddity has no sides' })
     } else if (b.sides.length < L.sidesMin) ctx.addIssue({ code: 'custom', path: ['sides'], message: `needs at least ${L.sidesMin} sides` })
     for (const field of ASSUMPTION_FIELDS) if (b[field]) ctx.addIssue({ code: 'custom', path: [field], message: ONLY_ASSUMPTION })
   })
@@ -190,15 +233,18 @@ export type KeepQuestionsBody = z.infer<typeof KeepQuestionsBody>
 /** The version the writer saw (`updatedAt`): another one answers 409 `version_conflict` with the point as it is. */
 const seen = { updatedAt: Timestamp } as const
 
+/** `reliedOnBy`, `code` and `dueOn` of what looks wrong can be changed after its decision too; the rest is opened again first. */
 export const UpdateOpenPointBody = z
-  .strictObject({ title: Title.optional(), note: textOrNull(L.noteChars).optional(), ...assumptionFields, ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen })
-  .refine((b) => b.title !== undefined || b.note !== undefined || ASSUMPTION_FIELDS.some((f) => b[f] !== undefined) || b.ownerId !== undefined || b.dueOn !== undefined, { message: 'must change something' })
+  .strictObject({ title: Title.optional(), note: textOrNull(L.noteChars).optional(), ...assumptionFields, reliedOnBy: ReliedOnBy.optional(), code: CodePlaces.optional(), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen })
+  .refine((b) => b.title !== undefined || b.note !== undefined || b.reliedOnBy !== undefined || b.code !== undefined || ASSUMPTION_FIELDS.some((f) => b[f] !== undefined) || b.ownerId !== undefined || b.dueOn !== undefined, { message: 'must change something' })
 export type UpdateOpenPointBody = z.input<typeof UpdateOpenPointBody>
 
 /** The reason that everyone who can view the project reads beside the outcome. */
 const Reason = text(L.reasonChars)
 /** RUL-4: the rule's words as the person read them: with other ones by now, 409 `conflict` (`reworded`). */
 const SeenRule = z.string().max(FEATURE_RULE_LIMITS.ruleChars)
+/** IMP-7: who relies on it, when that is said with the decision, and until when it is kept, or by when it is fixed. */
+const oddityFields = { reliedOnBy: ReliedOnBy.optional(), dueOn: Day.nullable().optional() } as const
 export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
   /** A person takes over what an agent proposed. */
   z.strictObject({ outcome: z.literal('accepted'), ownerId: Id.nullable().optional(), dueOn: Day.nullable().optional(), ...seen }),
@@ -208,10 +254,10 @@ export const DecideOpenPointBody = z.discriminatedUnion('outcome', [
   z.strictObject({ outcome: z.literal('confirmed'), decision: text(L.decisionChars).optional(), reason: Reason, ...seen }),
   /** Of an assumption: it does not hold; `decision` says what does. */
   z.strictObject({ outcome: z.literal('wrong'), decision: text(L.decisionChars), reason: Reason, ...seen }),
-  /** RUL-4, of a rule that looks wrong: this is how it stays. */
-  z.strictObject({ outcome: z.literal('keep'), rule: SeenRule, reason: Reason, ...seen }),
-  /** RUL-4: the code is wrong and is to be changed; `right` is the rule as it should be. A bug is filed with it. */
-  z.strictObject({ outcome: z.literal('fix'), rule: SeenRule, right: text(L.decisionChars), reason: Reason, ...seen }),
+  /** RUL-4, of a rule that looks wrong, IMP-7, of an oddity: this is how it stays. `rule` is needed of a rule, and only there. */
+  z.strictObject({ outcome: z.literal('keep'), rule: SeenRule.optional(), reason: Reason, ...oddityFields, ...seen }),
+  /** RUL-4, IMP-7: the code is wrong and is to be changed; `right` is the rule as it should be, or what the product should do. A bug is filed with it. */
+  z.strictObject({ outcome: z.literal('fix'), rule: SeenRule.optional(), right: text(L.decisionChars), reason: Reason, ...oddityFields, ...seen }),
   /** RUL-4: nobody can say yet. The point stays open; `ownerId` finds out until `dueOn`. */
   z.strictObject({ outcome: z.literal('unknown'), ownerId: Id, dueOn: Day, reason: Reason.optional(), ...seen }),
   /** There is nothing to decide. A proposal needs no reason. */
@@ -224,6 +270,10 @@ export type DecideOpenPointBody = z.infer<typeof DecideOpenPointBody>
 /** Writes the decision of a decided point to the project's decision log. */
 export const LogOpenPointBody = z.strictObject({ ...seen })
 export type LogOpenPointBody = z.infer<typeof LogOpenPointBody>
+
+/** IMP-7: makes the work item that holds a kept oddity with a test, once. */
+export const HoldOpenPointBody = z.strictObject({ ...seen })
+export type HoldOpenPointBody = z.infer<typeof HoldOpenPointBody>
 
 export const CommentOpenPointBody = z.strictObject({ body: text(L.commentChars) })
 export type CommentOpenPointBody = z.infer<typeof CommentOpenPointBody>
@@ -322,6 +372,23 @@ export const OpenPointRule = z.strictObject({
 })
 export type OpenPointRule = z.infer<typeof OpenPointRule>
 
+/** IMP-7: where an oddity is in the code, as it was read when somebody named it. */
+export const OpenPointCode = z.strictObject({
+  repository: z.string().max(REQUIREMENT_SOURCE_LIMITS.codeRepositoryChars),
+  /** Whether the project is connected to it: without that nobody can be warned. */
+  isConnected: z.boolean(),
+  path: z.string().max(REQUIREMENT_SOURCE_LIMITS.codePathChars),
+  /** Null for the whole file. */
+  lineFrom: z.number().int().min(1).nullable(),
+  lineTo: z.number().int().min(1).nullable(),
+  /** Null while the host has not answered. */
+  commit: z.string().max(64).nullable(),
+  /** The file's own lines, credentials masked; null for a whole file, and when nobody could read them. */
+  text: z.string().max(REQUIREMENT_SOURCE_LIMITS.codeChars + 1000).nullable(),
+  url: z.string().max(2048).nullable(),
+})
+export type OpenPointCode = z.infer<typeof OpenPointCode>
+
 export const OpenPoint = z.strictObject({
   id: Id,
   projectId: Id,
@@ -339,6 +406,12 @@ export const OpenPoint = z.strictObject({
   rule: OpenPointRule.nullable(),
   verdict: z.enum(RULE_VERDICTS).nullable(),
   fix: z.strictObject({ stage: z.enum(RULE_FIX_STAGES), bug: OpenPointBug.nullable() }).nullable(),
+  /** IMP-7, of a rule that looks wrong and of an oddity: who relies on it. */
+  reliedOnBy: z.string().max(L.reliedOnByChars * 4).nullable(),
+  /** IMP-7, of an oddity: its files and lines; empty for the other kinds (a rule has its own, `rule.evidence`). */
+  code: z.array(OpenPointCode).max(L.codePlaces),
+  /** IMP-7: the work item that holds it with a test, unless that was canceled. */
+  test: z.strictObject({ item: z.string().regex(WORK_ITEM_KEY_PATTERN), status: z.enum(WORK_ITEM_STATUSES) }).nullable(),
   ownerId: Id.nullable(),
   ownerName: PersonName,
   dueOn: Day.nullable(),
@@ -384,10 +457,12 @@ export type OpenPointDetail = z.infer<typeof OpenPointDetail>
 
 export const ListOpenPointsQuery = z.strictObject({
   kind: z.enum(OPEN_POINT_KINDS).optional(),
+  /** IMP-7: rules that look wrong and oddities together. Without it and without a kind, an oddity without a decision is left out until it is 30 days old. */
+  view: z.enum(['oddities']).optional(),
   state: z.enum([...OPEN_POINT_STATES, 'all']).default('open'),
   /** `me`, `none`, or a person's id. */
   owner: z.union([z.enum(['me', 'none']), Id]).optional(),
-  /** RUL-4: of the rules that look wrong, those with this answer: `keep` lists the oddities that stay. */
+  /** RUL-4, IMP-7: of what looks wrong, that with this answer: `keep` is what stays. */
   verdict: z.enum(RULE_VERDICTS).optional(),
   /** Points that concern this spec, one of its documents or a place in one. */
   specId: Id.optional(),
@@ -551,6 +626,18 @@ export const SPECS_OPEN_POINT_ROUTES = {
     path: `${BASE}/:number/decision-log`,
     params: PointParams,
     body: LogOpenPointBody,
+    response: OpenPointDetail,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.openPoints.holdTest': defineRoute({
+    id: 'specs.openPoints.holdTest',
+    method: 'POST',
+    path: `${BASE}/:number/test`,
+    params: PointParams,
+    body: HoldOpenPointBody,
     response: OpenPointDetail,
     status: 201,
     idempotency: 'supported',

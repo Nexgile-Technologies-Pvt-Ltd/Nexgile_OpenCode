@@ -17,14 +17,16 @@ import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { AGENT_JOB_CREATES } from '../agent-jobs/handlers.ts'
 import { readerOf } from '../requirement-sources.ts'
 import { deputiesNow, standsInFor } from '../deputies/store.ts'
+import { codeCheckEnv } from '../rule-evidence/env.ts'
 import { suggestionsEnv } from '../suggestions.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { createFollowUp, registerPointChangesKind, restsOnPoint, startChanges } from './changes.ts'
 import { keepQuestions } from './questions.ts'
 import { RULE_DECISIONS_FLAG } from './behaviour.ts'
-import { fileBugOfPoint, suggestWording } from './wording.ts'
-import { addPoint, commentPoint, decidePoint, linkPoint, logDecision, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, updatePoint, type OpenPointsEnv } from './service.ts'
+import { ODDITIES_FLAG, requireOddities } from './oddities.ts'
+import { fileBugOfPoint, holdPoint, suggestWording } from './wording.ts'
+import { addPoint, changePoint, commentPoint, decidePoint, linkPoint, logDecision, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, type OpenPointsEnv } from './service.ts'
 import { documentsOfRules, listPointRows, pointsFor, readPoint } from './store.ts'
 
 export function openPointsEnv(deps: AppDeps): OpenPointsEnv {
@@ -36,6 +38,8 @@ export function openPointsEnv(deps: AppDeps): OpenPointsEnv {
     flagEnabled: (who) => deps.flags.isEnabled(OPEN_POINTS_FLAG, who),
     deputies: (orgId) => deputiesNow(deps, orgId),
     ruleDecisionsEnabled: (who) => deps.flags.isEnabled(RULE_DECISIONS_FLAG, who),
+    odditiesEnabled: (who) => deps.flags.isEnabled(ODDITIES_FLAG, who),
+    code: codeCheckEnv(deps),
     bugs: {
       enabled: (who) => deps.flags.isEnabled('specs.tests', who),
       env: () => ({
@@ -67,16 +71,17 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
   }
   const read = { authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource }, rateLimit: READS, audit: null } as const
   const write = { rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
-  // finding a place reads the live document first, outside the transaction that writes
+  // finding a place reads the live document first, and the files of an oddity their host, outside the transaction that writes
   const comment = { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: projectResource } as const
   return {
     'specs.openPoints.list': {
       ...read,
       async handle(ctx, { params, query }) {
         const reader = readerIn(ctx, params)
+        if (query.view === 'oddities') requireOddities(env(), params.orgId, reader.userId)
         const { tx } = orgScope(ctx)
         const away = query.owner === 'me' ? await standsInFor(tx, reader.userId, params.projectId, deputiesNow(deps, params.orgId)) : []
-        const page = await listPointRows(tx, params.projectId, query, [reader.userId, ...away.map((p) => p.userId)])
+        const page = await listPointRows(tx, params.projectId, query, [reader.userId, ...away.map((p) => p.userId)], new Date(deps.now()))
         return { items: await pointsFor(tx, reader, params.projectId, page.rows), nextCursor: page.nextCursor, counts: page.counts }
       },
     },
@@ -104,9 +109,9 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
 
     'specs.openPoints.update': {
       ...write,
-      authz: comment,
+      authz: { ...comment, transaction: 'authz-only' },
       async handle(ctx, { params, body }) {
-        return updatePoint(orgScope(ctx).tx, env(), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body)
+        return changePoint(env(), readerIn(ctx, params), actorOf(ctx), params.orgId, params.projectId, params.number, body)
       },
     },
 
@@ -193,6 +198,15 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
       async handle(ctx, { params, body }) {
         return fileBugOfPoint(orgScope(ctx).tx, env(), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body.updatedAt)
+      },
+    },
+
+    // IMP-7: what is kept on purpose
+    'specs.openPoints.holdTest': {
+      ...write,
+      authz: { action: 'specs.workItem.write', orgFrom: 'params.orgId', resource: projectResource },
+      async handle(ctx, { params, body }) {
+        return holdPoint(orgScope(ctx).tx, env(), workItemsContext(deps, ctx), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body.updatedAt)
       },
     },
 

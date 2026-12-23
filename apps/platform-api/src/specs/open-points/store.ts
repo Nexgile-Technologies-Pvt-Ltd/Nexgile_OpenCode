@@ -7,12 +7,16 @@
  * - A place of a document that a point concerns is a `requirement_sources` row (`kind` `open_point`, `ref_id` the
  *   point), so it follows the text like every source; once the point is decided the decision takes its place there
  *   (a `statement` with the same `ref_id`). Specs and whole documents are `open_point_links`.
+ * - The files of an oddity (IMP-7) and the item that holds it with a test are read by oddity-rows.ts.
  * - Numbers (`OP-<n>`) are given under the project's lock (`lockProjectPoints`), which the limit and the "not twice"
  *   check use too. Points are never deleted while their project is there.
  */
 import type { OrgTx } from '@nexgile/db'
 import {
+  isOddityKind,
   isSettledPoint,
+  ODDITY_KINDS,
+  OPEN_POINT_KINDS,
   OPEN_POINT_LIMITS,
   OPEN_POINT_STATES,
   openPointKey,
@@ -35,8 +39,10 @@ import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { sourcesFor, type SourceReader, type SourceRow } from '../requirement-sources.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
 import { bugsOf, evidenceKeys, evidenceOf, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
+import { oddityStage, placeJson, placesOfPoints, testsOfPoints } from './oddity-rows.ts'
 
 const L = OPEN_POINT_LIMITS
+const DAY_MS = 86_400_000
 
 const nameOf = (name: string | null) => (name ? name.slice(0, 200) : null)
 const iso = (d: Date) => new Date(d).toISOString()
@@ -71,11 +77,14 @@ export interface OpenPointRow extends RuleOfPoint {
   changesJobId: string | null
   /** RUL-4: the suggestion of the rule's new words, once the fix is in the code. */
   wordingSuggestionId: string | null
+  /** IMP-7: who relies on what looks wrong, and the work item that was made to hold it with a test. */
+  reliedOnBy: string | null
+  testItemId: string | null
 }
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   p.id, p.project_id as "projectId", p.number, p.kind, p.state, p.title, p.note, p.assumed, p.how_to_check as "howToCheck", p.if_wrong as "ifWrong", p.changes_job_id as "changesJobId",
-  p.rule_id as "ruleId", p.rule_ref as "ruleRef", p.rule_text as "ruleText", p.rule_key as "ruleKey", p.evidence_keys as "evidenceKeys", p.verdict, p.bug_id as "bugId", p.wording_suggestion_id as "wordingSuggestionId",
+  p.rule_id as "ruleId", p.rule_ref as "ruleRef", p.rule_text as "ruleText", p.rule_key as "ruleKey", p.evidence_keys as "evidenceKeys", p.verdict, p.bug_id as "bugId", p.wording_suggestion_id as "wordingSuggestionId", p.relied_on_by as "reliedOnBy", p.test_item_id as "testItemId",
   (select w.status from spec_suggestions w where w.org_id = p.org_id and w.id = p.wording_suggestion_id) as "wordingStatus", p.owner_user_id as "ownerId",
   (select u.display_name from users u where u.id = p.owner_user_id) as "ownerName", to_char(p.due_on, 'YYYY-MM-DD') as "dueOn",
   p.chosen_side as "chosenSide", p.decision, p.reason, p.decided_by as "decidedBy", (select u.display_name from users u where u.id = p.decided_by) as "decidedByName", p.decided_at as "decidedAt",
@@ -86,6 +95,11 @@ export async function readPoint(tx: OrgTx, projectId: string, number: number, op
   const rows = await tx.named('specs.open_points.one')<OpenPointRow>`
     select ${COLUMNS(tx)} from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.number = ${number} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
   return rows[0] ?? null
+}
+
+/** The points that `which` picks (`p` is a row of `open_points`), oldest first. */
+export async function pointRows(tx: OrgTx, which: ReturnType<OrgTx['fragment']>): Promise<OpenPointRow[]> {
+  return tx.named('specs.open_points.rows')<OpenPointRow>`select ${COLUMNS(tx)} from open_points p where p.org_id = ${tx.orgId} and ${which} order by p.project_id, p.number`
 }
 
 /** Serializes what counts a project's points: their numbers, their limit and whether a pair is there already. */
@@ -126,12 +140,18 @@ export type OpenPointFilter = z.output<typeof ListOpenPointsQuery>
 
 /**
  * A page of the project's points. Open ones: the next due date first; any others: the newest first. `me`: whose points
- * `owner=me` asks for, the reader's and those of the people they stand in for (SGN-8).
+ * `owner=me` asks for, the reader's and those of the people they stand in for (SGN-8). IMP-7: an oddity that waits has a
+ * page of its own; the list of all points has it once it is `oddityDays` old, and before that where somebody asks for its
+ * kind, for a person's points or for those of a spec or a document.
  */
-export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPointFilter, me: readonly string[]): Promise<{ rows: OpenPointRow[]; nextCursor: string | null; counts: Record<OpenPointState, number> }> {
+export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPointFilter, me: readonly string[], now: Date): Promise<{ rows: OpenPointRow[]; nextCursor: string | null; counts: Record<OpenPointState, number> }> {
   const after = decodeCursor(query.cursor)
   const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
-  const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and (${query.kind ?? null}::text is null or p.kind = ${query.kind ?? null}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
+  const kinds = query.kind ? [query.kind] : query.view === 'oddities' ? [...ODDITY_KINDS] : [...OPEN_POINT_KINDS]
+  const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId)
+  const waitedLong = new Date(now.getTime() - L.oddityDays * DAY_MS)
+  const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind in (select value from jsonb_array_elements_text((${{ v: kinds }}::jsonb) -> 'v'))
+    and (${isAskedFor}::boolean or p.kind <> 'oddity' or p.state not in ('open', 'proposed') or p.created_at <= ${waitedLong}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
     and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}`
   const byDate = query.state === 'open'
   // the last page row's place in the order: the day it is due (`infinity` for none), then the newest first
@@ -355,6 +375,8 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
   const sides = await sidesFor(tx, reader, projectId, await sideRowsOf(tx, ids))
   const links = await linksFor(tx, ids)
   const rules = await rulesFor(tx, rows)
+  const places = await placesOfPoints(tx, rows.flatMap((r) => (r.kind === 'oddity' ? [r.id] : [])))
+  const tests = await testsOfPoints(tx, rows.filter((r) => isOddityKind(r.kind)))
   return rows.map((r) => ({
     id: r.id,
     projectId: r.projectId,
@@ -368,6 +390,9 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
     howToCheck: r.howToCheck,
     ifWrong: r.ifWrong,
     ...(rules.get(r.id) ?? { rule: null, verdict: null, fix: null }),
+    reliedOnBy: r.reliedOnBy,
+    code: (places.get(r.id) ?? []).map(placeJson),
+    test: tests.get(r.id) ?? null,
     ownerId: r.ownerId,
     ownerName: nameOf(r.ownerName),
     dueOn: r.dueOn,
@@ -387,16 +412,21 @@ export async function documentsOfRules(tx: OrgTx, rows: ReadonlyArray<Pick<OpenP
   return [...new Set([...(await rulesOfNow(tx, rows.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))).values()].map((r) => r.documentId))]
 }
 
-/** RUL-4: the rule of each point that has one, as its document has it now, what was said of it and what a fix waits for. */
-async function rulesFor(tx: OrgTx, rows: readonly OpenPointRow[]): Promise<Map<string, Pick<OpenPoint, 'rule' | 'verdict' | 'fix'>>> {
+/** RUL-4: the rule of each point that has one, as its document has it now, what was said of it and what a fix waits for (of an oddity as well, IMP-7). */
+export async function rulesFor(tx: OrgTx, rows: ReadonlyArray<RuleOfPoint & Pick<OpenPointRow, 'id' | 'kind'>>): Promise<Map<string, Pick<OpenPoint, 'rule' | 'verdict' | 'fix'>>> {
   const out = new Map<string, Pick<OpenPoint, 'rule' | 'verdict' | 'fix'>>()
-  const mine = rows.filter((r) => r.kind === 'behaviour')
+  const mine = rows.filter((r) => isOddityKind(r.kind))
   if (mine.length === 0) return out
   const rules = await rulesOfNow(tx, mine.flatMap((r) => (r.ruleId ? [r.ruleId] : [])))
   const evidence = await evidenceOf(tx, [...rules.values()])
   const documents = await pointDocuments(tx, [...rules.values()].map((r) => r.documentId))
   const bugs = await bugsOf(tx, mine.flatMap((r) => (r.verdict === 'fix' && r.bugId ? [r.bugId] : [])))
   for (const r of mine) {
+    if (r.kind === 'oddity') {
+      const bug = (r.verdict === 'fix' && r.bugId && bugs.get(r.bugId)) || null
+      out.set(r.id, { rule: null, verdict: r.verdict, fix: r.verdict === 'fix' ? { stage: oddityStage(bug), bug } : null })
+      continue
+    }
     const rule = (r.ruleId && rules.get(r.ruleId)) || null
     const code = rule ? evidence.get(rule.id) : undefined
     const keys = evidenceKeys(code ?? [])

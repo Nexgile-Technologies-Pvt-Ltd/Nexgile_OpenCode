@@ -300,6 +300,7 @@ describe('the specs module sources', () => {
         'specs.openPoints.fileBug specs.document.edit spec_project',
         'specs.openPoints.followUp specs.workItem.write spec_project',
         'specs.openPoints.get specs.project.view spec_project',
+        'specs.openPoints.holdTest specs.workItem.write spec_project',
         'specs.openPoints.keepQuestions specs.document.comment spec_project',
         'specs.openPoints.link specs.document.comment spec_project',
         'specs.openPoints.list specs.project.view spec_project',

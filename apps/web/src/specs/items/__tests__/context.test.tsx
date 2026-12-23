@@ -119,6 +119,18 @@ function section(extra: Partial<ItemContextViewProps> = {}): string {
 }
 
 describe('the Context section', () => {
+  test('IMP-7: above the links stands what looks wrong in its code and may be relied on, for everyone who reads the item', () => {
+    const oddities = [{ number: 12, key: 'OP-12', title: 'The order export has the customer number after the total.', verdict: 'keep' as const, project: null }]
+    for (const canWrite of [true, false]) {
+      const html = section({ oddities, canWrite })
+      expect(textOf(html)).toContain('Looks wrong in its code, and somebody may rely on it OP-12 The order export has the customer number after the total. Kept on purpose')
+      expect(html).toContain('href="/o/acme/specs/NEX/open-points/OP-12"')
+      expect(html.indexOf('data-item-oddities')).toBeLessThan(html.indexOf('card-rules.md'))
+    }
+    expect(section()).not.toContain('data-item-oddities')
+    expect(section({ oddities: [] })).not.toContain('data-item-oddities')
+  })
+
   test('lists each link under its kind with its heading, and Unlink and Add for people who may change the item', () => {
     const html = section()
     const text = textOf(html)

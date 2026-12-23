@@ -1025,8 +1025,19 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.openPoints.fileBug', 'specs.openPoints.suggestWording'] },
+    gates: { routes: ['specs.openPoints.suggestWording'] },
     enforcedIn: 'the route gates above, specs/open-points/behaviour.ts (requireRuleDecisions), specs/feature-rules.ts (the marks), specs/rule-checks/service.ts and the Specs MCP tools, per organisation',
+  },
+  {
+    key: 'specs.oddities',
+    description:
+      'Oddities that somebody relies on (IMP-7): what a product does that looks wrong, who relies on it, and whether it stays or is fixed. While off, the page Oddities is gone, none can be added, proposed by an agent, decided or held by a test, who relies on one cannot be changed, and nobody who changes the code is told: the group in the impact report and the part in the brief of a work item are left out. The points there are stay in the list of open points and can be dismissed. Also off while specs.open_points is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.openPoints.holdTest'] },
+    enforcedIn: 'the route gate above, specs/open-points/oddities.ts (requireOddities), oddity-brief.ts (the brief and the item), specs/impact/job.ts (the group) and the Specs MCP tools, per organisation',
   },
   {
     key: 'specs.new_code',
@@ -1266,7 +1277,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
+    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.fileBug', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
     enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
   },
   {

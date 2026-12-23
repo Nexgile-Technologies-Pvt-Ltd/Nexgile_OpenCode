@@ -3,6 +3,9 @@
  * **Fix the code**: the code is wrong; what is right goes into a bug, and the document keeps what the product does today.
  * **Not known yet**: somebody finds out until a date. Each shows the rule as its document has it now, and the first two
  * send those words along: when they changed meanwhile, the dialog says so and shows the new ones.
+ *
+ * IMP-7: the same three answers about an oddity, which is no rule: they show what the product does. While `specs.oddities`
+ * is on, the first two also ask who relies on it, and until when it stays or by when it is fixed.
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,23 +18,58 @@ import { RuleWords } from './RuleOfPoint'
 
 const L = OPEN_POINT_LIMITS
 
-/** The rule in the words of now, which the answer is about. */
+/** The rule in the words of now, or what an oddity is: what the answer is about. */
 function TodayRule({ point }: { point: OpenPoint }) {
   const { t } = useTranslation()
   const { rule } = point
-  if (!rule) return null
+  if (!rule && point.kind !== 'oddity') return null
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-sunken p-3" data-decide-rule="">
       <span className="text-label-sm font-medium">{t('specs.openPoints.rule.today')}</span>
-      <RuleWords rule={{ ref: rule.ref, text: rule.now ?? rule.text }} />
+      <RuleWords rule={rule ? { ref: rule.ref, text: rule.now ?? rule.text } : { ref: null, text: point.title }} />
     </div>
   )
 }
 
 const wordsOfNow = (point: OpenPoint): string => point.rule?.now ?? point.rule?.text ?? ''
+/** The words the server compares with the rule's own; an oddity has none. */
+const ruleSent = (point: OpenPoint): { rule?: string } => (point.kind === 'oddity' ? {} : { rule: wordsOfNow(point) })
 
-export function KeepRuleDialog({ point, onClose, onSend, onDone }: DialogProps<Outcome>) {
+/** IMP-7: who relies on it and the date, in both dialogs that decide. What the point has already stands in the first field. */
+function useRelied(point: OpenPoint, asks: boolean) {
   const { t } = useTranslation()
+  const [reliedOnBy, setReliedOnBy] = useState(point.reliedOnBy ?? '')
+  const [until, setUntil] = useState('')
+  const who = reliedOnBy.trim()
+  return {
+    values: { reliedOnBy, until, setReliedOnBy, setUntil },
+    faults: asks ? { who: tooLong(who, L.reliedOnByChars) ? t('specs.sources.add.tooLong', { max: L.reliedOnByChars }) : null, until: until !== '' && until < today(Date.now()) ? t('specs.openPoints.add.dueOver') : null } : { who: null, until: null },
+    body: asks ? { ...(who !== (point.reliedOnBy ?? '') ? { reliedOnBy: who || null } : {}), ...(until ? { dueOn: until } : {}) } : {},
+  }
+}
+
+function ReliedFields({ relied, label, tried, busy }: { relied: ReturnType<typeof useRelied>; label: string; tried: boolean; busy: boolean }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { values, faults } = relied
+  const wrong = tried && faults.until !== null
+  return (
+    <>
+      <TextArea name="relied-on-by" rows={2} label={t('specs.oddities.reliedOnBy.label')} hint={t('specs.oddities.reliedOnBy.hint')} value={values.reliedOnBy} fault={tried ? faults.who : null} busy={busy} onChange={values.setReliedOnBy} />
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
+        <input id={id} type="date" min={today(Date.now())} value={values.until} disabled={busy} aria-invalid={wrong ? true : undefined} aria-describedby={`${wrong ? `${id}-fault ` : ''}${id}-hint`} onChange={(e) => values.setUntil(e.target.value)} className={`${FIELD} sm:max-w-60`} data-decide-until="" />
+        {wrong && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive">{faults.until}</p>}
+        <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.sources.add.optional')}</p>
+      </div>
+    </>
+  )
+}
+
+export function KeepRuleDialog({ point, odditiesOn = false, onClose, onSend, onDone }: DialogProps<Outcome> & { odditiesOn?: boolean }) {
+  const { t } = useTranslation()
+  const oddity = point.kind === 'oddity'
+  const relied = useRelied(point, odditiesOn)
   const { busy, problem, send } = useSend({ onSend, onDone })
   const [reason, setReason] = useState('')
   const [tried, setTried] = useState(false)
@@ -39,54 +77,59 @@ export function KeepRuleDialog({ point, onClose, onSend, onDone }: DialogProps<O
   return (
     <Shell
       name="keep-rule"
-      title={t('specs.openPoints.keep.title', { key: point.key })}
-      intro={t('specs.openPoints.keep.intro')}
-      submit={t('specs.openPoints.keep.submit')}
+      title={t(oddity ? 'specs.oddities.keep.title' : 'specs.openPoints.keep.title', { key: point.key })}
+      intro={t(oddity ? 'specs.oddities.keep.intro' : 'specs.openPoints.keep.intro')}
+      submit={t(oddity ? 'specs.oddities.keep.submit' : 'specs.openPoints.keep.submit')}
       busy={busy}
       problem={problem}
       onClose={onClose}
       onSubmit={() => {
         setTried(true)
-        if (!fault) void send({ outcome: 'keep', rule: wordsOfNow(point), reason: reason.trim() })
+        if (!fault && !relied.faults.who && !relied.faults.until) void send({ outcome: 'keep', ...ruleSent(point), reason: reason.trim(), ...relied.body })
       }}
     >
       <TodayRule point={point} />
-      <TextArea name="reason" label={t('specs.openPoints.reason')} hint={t('specs.openPoints.keep.reasonHint')} value={reason} fault={tried ? fault : null} busy={busy} autoFocus onChange={setReason} />
+      <TextArea name="reason" label={t('specs.openPoints.reason')} hint={t(oddity ? 'specs.oddities.keep.reasonHint' : 'specs.openPoints.keep.reasonHint')} value={reason} fault={tried ? fault : null} busy={busy} autoFocus onChange={setReason} />
+      {odditiesOn && <ReliedFields relied={relied} label={t('specs.oddities.until.keepLabel')} tried={tried} busy={busy} />}
     </Shell>
   )
 }
 
-export function FixRuleDialog({ point, bugsOn, onClose, onSend, onDone }: DialogProps<Outcome> & { bugsOn: boolean }) {
+export function FixRuleDialog({ point, bugsOn, odditiesOn = false, onClose, onSend, onDone }: DialogProps<Outcome> & { bugsOn: boolean; odditiesOn?: boolean }) {
   const { t } = useTranslation()
+  const oddity = point.kind === 'oddity'
+  const relied = useRelied(point, odditiesOn)
   const { busy, problem, send } = useSend({ onSend, onDone })
-  const now = wordsOfNow(point)
+  // what is right starts with the words of a rule; an oddity's say what the product does, never what it should do
+  const now = oddity ? '' : wordsOfNow(point)
   /** Null while nobody typed: the field follows the rule's words, also when they change meanwhile. */
   const [typed, setTyped] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [tried, setTried] = useState(false)
   const right = typed ?? now
   const faults = {
-    right: right.trim() === '' ? t('specs.openPoints.fixRule.rightMissing') : ruleKey(right) === ruleKey(now) ? t('specs.openPoints.fixRule.same') : tooLong(right, L.decisionChars) ? t('specs.sources.add.tooLong', { max: L.decisionChars }) : null,
+    right: right.trim() === '' ? t('specs.openPoints.fixRule.rightMissing') : ruleKey(right) === ruleKey(oddity ? point.title : now) ? t(oddity ? 'specs.oddities.fix.same' : 'specs.openPoints.fixRule.same') : tooLong(right, L.decisionChars) ? t('specs.sources.add.tooLong', { max: L.decisionChars }) : null,
     reason: reason.trim() === '' ? t('specs.openPoints.reasonMissing') : tooLong(reason, L.reasonChars) ? t('specs.sources.add.tooLong', { max: L.reasonChars }) : null,
   }
   const open = point.fix?.bug && (point.fix.bug.status === 'unresolved' || point.fix.bug.status === 'planned') ? point.fix.bug : null
   return (
     <Shell
       name="fix-rule"
-      title={t('specs.openPoints.fixRule.title', { key: point.key })}
-      intro={open ? t('specs.openPoints.fixRule.introBug', { bug: open.key }) : t(bugsOn ? 'specs.openPoints.fixRule.intro' : 'specs.openPoints.fixRule.introNoBugs')}
+      title={t(oddity ? 'specs.oddities.fix.title' : 'specs.openPoints.fixRule.title', { key: point.key })}
+      intro={open ? t(oddity ? 'specs.oddities.fix.introBug' : 'specs.openPoints.fixRule.introBug', { bug: open.key }) : t(oddity ? (bugsOn ? 'specs.oddities.fix.intro' : 'specs.oddities.fix.introNoBugs') : bugsOn ? 'specs.openPoints.fixRule.intro' : 'specs.openPoints.fixRule.introNoBugs')}
       submit={t('specs.openPoints.fixRule.submit')}
       busy={busy}
       problem={problem}
       onClose={onClose}
       onSubmit={() => {
         setTried(true)
-        if (!faults.right && !faults.reason) void send({ outcome: 'fix', rule: now, right: right.trim(), reason: reason.trim() })
+        if (!faults.right && !faults.reason && !relied.faults.who && !relied.faults.until) void send({ outcome: 'fix', ...ruleSent(point), right: right.trim(), reason: reason.trim(), ...relied.body })
       }}
     >
       <TodayRule point={point} />
-      <TextArea name="right" label={t('specs.openPoints.fixRule.right')} hint={t('specs.openPoints.fixRule.rightHint')} value={right} fault={tried ? faults.right : null} busy={busy} autoFocus onChange={setTyped} />
+      <TextArea name="right" label={t('specs.openPoints.fixRule.right')} hint={t(oddity ? 'specs.oddities.fix.rightHint' : 'specs.openPoints.fixRule.rightHint')} value={right} fault={tried ? faults.right : null} busy={busy} autoFocus onChange={setTyped} />
       <TextArea name="reason" label={t('specs.openPoints.reason')} hint={t('specs.openPoints.reasonHint')} value={reason} fault={tried ? faults.reason : null} busy={busy} onChange={setReason} />
+      {odditiesOn && <ReliedFields relied={relied} label={t('specs.oddities.until.fixLabel')} tried={tried} busy={busy} />}
     </Shell>
   )
 }

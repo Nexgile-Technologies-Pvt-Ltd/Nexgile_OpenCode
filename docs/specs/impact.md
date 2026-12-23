@@ -50,6 +50,10 @@ sentence says that nobody knows it: "It is not known whether 2 of these rules ha
 Below the starting points, **Rules without a test** lists these rules, and **Hold today's behaviour** makes the work items that
 write tests for them before the spec changes anything: see [hold-behavior.md](hold-behavior.md).
 
+**On top of the list, before the code: Looks wrong, and somebody may rely on it** (IMP-7). These are the
+[oddities](oddities.md) in a file that is touched, and the rules that look wrong which the spec changes or whose code is touched.
+Each says whether it is kept on purpose, to be fixed or not decided yet, and who relies on it. A place counts by its file.
+
 ## What could not be looked at
 
 The report names every part that is missing, and shows the rest:

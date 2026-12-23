@@ -71,6 +71,7 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
+ *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
  *   '<KEY>/scope'                        what a planned release or a spec takes, and what fits (SCP-11), `?release=<id>` or `?spec=<id>`
  *   '<KEY>/demands'                      the demands of tenders, contracts and regulations (SCP-1), one list of them with `?list=`
@@ -211,6 +212,7 @@ export type SpecsRoute =
   | { page: 'securityFinding'; key: string; findingId: string }
   /** REG-1: the project's open points, and one of them by its number. */
   | { page: 'openPoints'; key: string }
+  | { page: 'oddities'; key: string }
   /** TRC-2: the sources whose file or code changed since somebody looked. */
   | { page: 'sourcesToCheck'; key: string }
   | { page: 'sourceQuestions'; key: string }
@@ -424,6 +426,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'checks') {
     if (third === undefined) return { page: 'ruleChecks', key }
@@ -815,6 +818,11 @@ export function securityFindingPath(orgSlug: string, key: string, findingId: str
 /** The project's open points (REG-1); `search` is the filters' (`?state=decided`). */
 export function openPointsPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/open-points${search}`
+}
+
+/** IMP-7: what looks wrong in the project's product and somebody relies on; `search` is the filters'. */
+export function odditiesPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/oddities${search}`
 }
 
 /** RUL-3: the rules that wait for the reader's word, one at a time. */

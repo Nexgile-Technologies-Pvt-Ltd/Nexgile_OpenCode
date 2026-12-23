@@ -218,3 +218,51 @@ export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
   ];
   return { title, purpose: out.join('\n'), acceptance };
 }
+
+// ── what looks wrong and stays ──────────────────────────────────────────────
+
+/** IMP-7: something the product does that looks wrong and is kept on purpose. */
+export interface HeldOddity {
+  /** `OP-12`: where the decision is, and who relies on it. */
+  key: string;
+  /** What the product does, in the team's words, or the rule that says it. */
+  what: string;
+  /** Why it stays. */
+  reason: string | null;
+  /** Null lines: the whole file. */
+  places: ReadonlyArray<{ repository: string; path: string; from: number | null; to: number | null }>;
+}
+
+const oddityPlace = (p: HeldOddity['places'][number]) =>
+  p.from === null ? `${code(p.path)} in ${code(p.repository)}` : placeOf({ repository: p.repository, path: p.path, from: p.from, to: p.to ?? p.from, routine: null });
+
+/**
+ * The item that asks for a test of a kept oddity. Who relies on it is not said here, only where it stands: an item can go
+ * to a tracker outside, and the names of customers must not.
+ */
+export function holdOddityItem({ key, what, reason, places }: HeldOddity): HoldItemText {
+  const said = cut(oneLine(what), RULE_CHARS);
+  const values = limitsOfRule(what).map((l) => `${list(l.values)} (${code(l.words)})`);
+  const purpose = [
+    `This looks wrong and stays as it is: somebody relies on it. ${key} has the decision, and says who. A test holds it, so that nobody tidies it up by accident.`,
+    '',
+    `> ${said}`,
+    '',
+    ...(reason ? ['Why it stays:', '', `> ${cut(oneLine(reason), RULE_CHARS)}`, ''] : []),
+    '- Assert what the code does today, exactly: names, order, format and values as they come out, also where they look wrong.',
+    '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',
+    `- Name the test after the decision, with ${key} in the name, so that whoever sees it fail finds out why it is so.`,
+    ...(values.length > 0 ? [`- Values to test: ${values.join('; ')}`] : []),
+    '',
+    ...(places.length > 0 ? ['Where it is:', '', ...places.map((p) => `- Code: ${oddityPlace(p)}`)] : [`No code is named for it. Find it first, and name it in ${key}.`]),
+  ];
+  return {
+    title: cut(oneLine(`Hold ${key} with a test: ${what}`), 200),
+    purpose: purpose.join('\n'),
+    acceptance: [
+      `A test with ${key} in its name holds what the product does today, and fails when that is changed.`,
+      'It passes on the code as it is.',
+      'No file of the product is changed: only tests, and what tests read.',
+    ],
+  };
+}

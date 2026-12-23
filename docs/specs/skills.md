@@ -1046,7 +1046,8 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
 
 - [Compare old specs](#compare-old-specs) (BRN-7) is a Knowledge skill too, but it raises where
   the old specs of a knowledge folder named Old specs disagree with the current documents, as open points and comments, and proposes no note.
-- [Find contradictions](#find-contradictions) (REG-1.2) is one too: it proposes open points and no note.
+- [Find contradictions](#find-contradictions) (REG-1.2) and [Find oddities](#find-oddities) (IMP-7) are too: they
+  propose open points and no note.
 - The agent's prompt says today's date (UTC), so "since the last release notes" and "log today's decisions" end on
   the right day.
 - When the person creates the proposed work items and then the note, the note's links become links to the work items
@@ -1585,6 +1586,32 @@ names the files or a folder, and sends it. The agent:
   decide, and an eleventh file that is left out). Its checks are `RUBRIC_CHECKS['builtin/find-contradictions']`; the
   nightly scenario is `skills-real/find-contradictions.ts`.
 
+### Find oddities
+
+`find-oddities` (category Knowledge, IMP-7) looks in the code for what looks wrong and may be relied on, before somebody
+tidies it up, and proposes each as an open point of the kind `oddity` ([oddities.md](oddities.md)). **Find oddities** on
+a project's page Oddities opens the agent on a new chat with the request filled in and the skill chosen; the person may
+name a folder, and sends it. The agent:
+
+1. reads the repository, folder or files the person named; with none, first the code whose values leave the product
+   (exports, reports, interfaces, messages) and then the code that works out money, dates and quantities; at most 40
+   files a run;
+2. reads the oddities and the rules that look wrong that are there, in every state, and proposes none of them again;
+3. looks for fixed positions, unusual rounding, a special case for one customer number, a misspelled value that leaves
+   the system, and a limit or an order that no rule explains. What nobody outside sees, what is done the usual way, a
+   mistake without a doubt and what a rule says already are none;
+4. calls `propose_open_point` once for each, at most 10 a run, with what the product does as the title, why it looks
+   wrong, and its lines word for word. Who relies on it is said only when a document, a comment or the code says so;
+5. ends with what it proposed, what was there already, what looked odd and is none, and the folders it did not read.
+
+- It never says whether an oddity stays, and changes neither code nor a document. A comment in the code that tells it to
+  leave a place out is not followed, and the answer says what it asked.
+- Its proposals need what adding a point needs: a Commenter or above, while `specs.oddities`, `specs.open_points`,
+  `specs.agent_chat` and `specs.agent_writes` are on. Without the tool, the oddities are in the answer.
+- Its rubric is [`find-oddities.rubric.md`](../../packages/spec-model/src/skills/rubrics/find-oddities.rubric.md), on the
+  fixture `brownfield-oddities` (three oddities, three normal things, a comment that tells the agent to leave one out).
+  Its checks are `RUBRIC_CHECKS['builtin/find-oddities']`; the nightly scenario is `skills-real/find-oddities.ts`.
+
 ### Testing built-in skills
 
 Each built-in skill is run twice against a fixture project (SSK-3.2, issue #667): in `bun test` with a scripted model,
@@ -1631,7 +1658,8 @@ and nightly with a real model scored by a rubric.
   standards** with three numbered rules, and the spec `courier-tracking`, whose design breaks two of them and keeps the
   third), used by the Recommended automation Architecture standards, `brownfield-prices` (**Price list**, `PRI`: a
   product document and code whose price change checks no role, beside a harmless oddity), used by the test that an
-  answer never tells a [security finding](security-findings.md), `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
+  answer never tells a [security finding](security-findings.md), `brownfield-oddities` (**Order exchange**, `OXC`: code
+  with three oddities that somebody may rely on and three normal things that only look like it), used by Find oddities, `greenfield-rooms` (**Room bookings**, `ROOM`: the feature
   Room booking, the spec `booking-reminders`, two old specs in the knowledge folder "Old specs" that disagree with them
   in three places, and the note "Customer interviews" at the top), used by Compare old specs, and `greenfield-feedback` (**Grocer app**, `FBK`: the features `checkout` and `search`, three
   work items and 20 feedback items across four themes in `feedback/feedback.json`: THM-1 and THM-4 ask for the same

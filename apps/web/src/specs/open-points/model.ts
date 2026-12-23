@@ -3,6 +3,8 @@
  * states, sides and refusals, what a form still needs, and the bodies that are sent.
  */
 import {
+  isOddityKind,
+  ODDITY_KINDS,
   OPEN_POINT_KINDS,
   OPEN_POINT_LIMITS,
   OPEN_POINT_STATES,
@@ -33,8 +35,13 @@ export type PointStateFilter = OpenPointState | 'all'
 /** The order of the page's tabs: what waits first. */
 export const POINT_STATE_FILTERS: readonly PointStateFilter[] = ['open', 'proposed', 'decided', 'confirmed', 'wrong', 'dismissed', 'all']
 /** The states a kind of point never has: their tabs go while only that kind is asked for. */
-const NEVER: Record<OpenPointKind, readonly PointStateFilter[]> = { contradiction: ['confirmed', 'wrong'], assumption: ['decided'], behaviour: ['confirmed', 'wrong'] }
-export const statesOf = (kind: OpenPointKind | null): PointStateFilter[] => POINT_STATE_FILTERS.filter((s) => !kind || !NEVER[kind].includes(s))
+const NEVER: Record<OpenPointKind, readonly PointStateFilter[]> = { contradiction: ['confirmed', 'wrong'], assumption: ['decided'], behaviour: ['confirmed', 'wrong'], oddity: ['confirmed', 'wrong'] }
+/** IMP-7: the page Oddities lists what looks wrong, and nothing else; null is the list of all points. */
+export type PointView = 'oddities' | null
+export const kindsOf = (view: PointView): readonly OpenPointKind[] => (view === 'oddities' ? ODDITY_KINDS : OPEN_POINT_KINDS)
+export const statesOf = (kind: OpenPointKind | null, view: PointView = null): PointStateFilter[] => POINT_STATE_FILTERS.filter((s) => (kind ? [kind] : kindsOf(view)).some((k) => !NEVER[k].includes(s)))
+/** Whether an answer can be asked for: only what looks wrong has one (keep, fix, not known). */
+export const hasVerdict = (kind: OpenPointKind | null, view: PointView = null): boolean => (kind ? isOddityKind(kind) : view === 'oddities')
 
 export interface PointFilters {
   state: PointStateFilter
@@ -43,19 +50,20 @@ export interface PointFilters {
   owner: string | null
   /** A spec's id. */
   spec: string | null
-  /** RUL-4: what was said of a rule that looks wrong; only with that kind. */
+  /** RUL-4, IMP-7: what was said of what looks wrong; only where `hasVerdict`. */
   verdict: RuleVerdict | null
 }
 
 export const NO_FILTERS: PointFilters = { state: 'open', kind: null, owner: null, spec: null, verdict: null }
 
-export function pointFiltersOf(search: string): PointFilters {
+export function pointFiltersOf(search: string, view: PointView = null): PointFilters {
   const p = new URLSearchParams(search)
-  const [state, kind, owner, spec] = [p.get('state'), p.get('kind'), p.get('owner'), p.get('spec')]
+  const [state, owner, spec] = [p.get('state'), p.get('owner'), p.get('spec')]
+  const kind = kindsOf(view).find((k) => k === p.get('kind')) ?? null
   return {
     state: POINT_STATE_FILTERS.find((s) => s === state) ?? 'open',
-    kind: OPEN_POINT_KINDS.find((k) => k === kind) ?? null,
-    verdict: kind === 'behaviour' ? (RULE_VERDICTS.find((v) => v === p.get('verdict')) ?? null) : null,
+    kind,
+    verdict: hasVerdict(kind, view) ? (RULE_VERDICTS.find((v) => v === p.get('verdict')) ?? null) : null,
     owner: owner === 'me' || owner === 'none' || (owner && UUID.test(owner)) ? owner : null,
     spec: spec && UUID.test(spec) ? spec : null,
   }
@@ -72,9 +80,10 @@ export function pointFiltersSearch(f: PointFilters): string {
 /** Whether more than the state is asked for: an empty list then says that nothing matches. */
 export const hasPointFilters = (f: PointFilters): boolean => f.kind !== null || f.owner !== null || f.spec !== null || f.verdict !== null
 
-export const pointListQuery = (f: PointFilters, cursor?: string | null): ListOpenPointsQuery => ({
+export const pointListQuery = (f: PointFilters, cursor?: string | null, view: PointView = null): ListOpenPointsQuery => ({
   state: f.state,
   limit: 25,
+  ...(view ? { view } : {}),
   ...(f.kind ? { kind: f.kind } : {}),
   ...(f.verdict ? { verdict: f.verdict } : {}),
   ...(f.owner ? { owner: f.owner } : {}),
@@ -82,8 +91,8 @@ export const pointListQuery = (f: PointFilters, cursor?: string | null): ListOpe
   ...(cursor ? { cursor } : {}),
 })
 
-/** The filters with another kind: its states are others, and only a rule that looks wrong has an answer to ask for. */
-export const withKind = (f: PointFilters, kind: OpenPointKind | null): PointFilters => ({ ...f, kind, verdict: kind === 'behaviour' ? f.verdict : null, state: statesOf(kind).includes(f.state) ? f.state : 'open' })
+/** The filters with another kind: its states are others, and only what looks wrong has an answer to ask for. */
+export const withKind = (f: PointFilters, kind: OpenPointKind | null, view: PointView = null): PointFilters => ({ ...f, kind, verdict: hasVerdict(kind, view) ? f.verdict : null, state: statesOf(kind, view).includes(f.state) ? f.state : 'open' })
 /** With another answer: a rule that stays or is to be fixed is decided, one that nobody can judge is open. */
 export const withVerdict = (f: PointFilters, verdict: RuleVerdict | null): PointFilters => ({ ...f, verdict, state: verdict === null || f.state === 'all' ? f.state : verdict === 'unknown' ? 'open' : 'decided' })
 
@@ -101,8 +110,8 @@ export const POINT_STATE_KEYS: Record<PointStateFilter, string> = {
   dismissed: 'specs.openPoints.state.dismissed',
   all: 'specs.openPoints.state.all',
 }
-export const POINT_KIND_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.kind.contradiction', assumption: 'specs.openPoints.kind.assumption', behaviour: 'specs.openPoints.kind.behaviour' }
-/** RUL-4: what was said of a rule that looks wrong. */
+export const POINT_KIND_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.kind.contradiction', assumption: 'specs.openPoints.kind.assumption', behaviour: 'specs.openPoints.kind.behaviour', oddity: 'specs.oddities.kind' }
+/** RUL-4, IMP-7: what was said of what looks wrong. */
 export const VERDICT_KEYS: Record<RuleVerdict, string> = { keep: 'specs.openPoints.verdict.keep', fix: 'specs.openPoints.verdict.fix', unknown: 'specs.openPoints.verdict.unknown' }
 
 /** Today where the reader is, as `YYYY-MM-DD`. */
@@ -137,8 +146,11 @@ const EVENT_KEYS = {
   wording: 'specs.openPoints.history.wording',
 } as const
 
+/** IMP-7: the same of an oddity, which is no rule. */
+const ODDITY_EVENT_KEYS = { keep: 'specs.oddities.history.keep', fix: 'specs.oddities.history.fix' } as const
+
 /** One line of a point's history: its sentence and what it needs. */
-export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t: Translate, day: (ymd: string) => string): string {
+export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t: Translate, day: (ymd: string) => string, kind?: OpenPointKind): string {
   const who = e.source === 'agent' ? t('specs.openPoints.history.agent') : (e.byName ?? t('specs.project.activity.someone'))
   const side = e.sideId ? sides.findIndex((s) => s.id === e.sideId) : -1
   switch (e.event) {
@@ -154,6 +166,11 @@ export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t
       return t('specs.openPoints.history.unknown', { who, person: e.personName ?? t('specs.project.activity.someone'), day: e.dueOn ? day(e.dueOn) : '' })
     case 'bug':
       return t('specs.openPoints.history.bug', { who, bug: e.body ?? '' })
+    case 'test':
+      return t('specs.oddities.history.test', { who, item: e.body ?? '' })
+    case 'keep':
+    case 'fix':
+      return t((kind === 'oddity' ? ODDITY_EVENT_KEYS : EVENT_KEYS)[e.event], { who })
     case 'linked':
       return t('specs.openPoints.history.linked', { who, what: e.body ?? '' })
     case 'unlinked':
@@ -179,6 +196,9 @@ export interface PointRights {
 export const pointRights = (allowed: readonly string[]): PointRights => ({ comment: allowed.includes('document.comment'), edit: allowed.includes('document.edit') })
 /** Whether the person may change this point's title, note, owner and date; the server checks it again. */
 export const mayChangePoint = (rights: PointRights, me: string, p: Pick<OpenPoint, 'createdBy' | 'source' | 'state'>): boolean => (p.state === 'open' || p.state === 'proposed') && (rights.edit || (rights.comment && p.createdBy === me && p.source === 'person'))
+
+/** IMP-7: who relies on it, where it is and until when stay open to editors after the decision. */
+export const mayChangeAfter = (rights: PointRights, p: Pick<OpenPoint, 'kind' | 'state'>): boolean => p.state === 'decided' && isOddityKind(p.kind) && rights.edit
 
 // ---- the form ----
 
@@ -296,6 +316,8 @@ export const pointBody = (values: PointValues, evenIfThere = false): CreateOpenP
 export interface PointProblem extends SpecsProblem {
   /** Which sides were refused, and why, by their place in the form. */
   sides?: ReadonlyArray<{ index: number; key: string }>
+  /** IMP-7: which places in the code were refused, and why, by their place in the form. */
+  places?: ReadonlyArray<{ index: number; key: string }>
   /** The point about the same passages that is there already. */
   exists?: number
   /** Someone else changed or decided the point: how it is now. */
@@ -315,12 +337,17 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   overlap: 'specs.openPoints.errors.overlap',
 }
 
+/** What is said of each switch that is off; without one, open points are. */
+const OFF_KEYS: Readonly<Record<string, string>> = { 'specs.rule_decisions': 'specs.openPoints.errors.rulesOff', 'specs.tests': 'specs.openPoints.errors.bugsOff', 'specs.oddities': 'specs.oddities.errors.off' }
+
 export function pointProblem(error: unknown): PointProblem {
   const code = codeOf(error)
   const details = detailsOf(error)
   if (code === 'source_refused') {
     const refused = Array.isArray(details.sides) ? (details.sides as Array<{ index: number; problem: string }>) : []
+    const places = Array.isArray(details.places) ? (details.places as Array<{ index: number; problem: string }>) : []
     const keyOf = (problem: unknown) => SOURCE_PROBLEM_KEYS[problem as RequirementSourceProblem] ?? 'specs.sources.errors.refused'
+    if (places.length > 0) return { key: 'specs.oddities.errors.places', values: { count: places.length }, places: places.map((p) => ({ index: p.index, key: keyOf(p.problem) })) }
     return refused.length > 0 ? { key: 'specs.openPoints.errors.sides', values: { count: refused.length }, sides: refused.map((r) => ({ index: r.index, key: keyOf(r.problem) })) } : { key: keyOf(details.problem) }
   }
   if (code === 'open_point_exists') {
@@ -334,7 +361,7 @@ export function pointProblem(error: unknown): PointProblem {
   }
   if (code === 'conflict') return { key: CONFLICT_KEYS[reasonOf(error) ?? ''] ?? 'specs.openPoints.errors.changed', stale: true }
   if (code === 'limit_reached') return { key: LIMIT_KEYS[String(details.limit)] ?? 'specs.project.errors.limitReached', values: { max: detailNumber(error, 'max') ?? 0 } }
-  if (code === 'feature_disabled') return { key: details.flag === 'specs.rule_decisions' ? 'specs.openPoints.errors.rulesOff' : details.flag === 'specs.tests' ? 'specs.openPoints.errors.bugsOff' : 'specs.openPoints.errors.off' }
+  if (code === 'feature_disabled') return { key: OFF_KEYS[String(details.flag)] ?? 'specs.openPoints.errors.off' }
   if (code === 'validation_failed') return { key: 'specs.openPoints.errors.invalid' }
   return specsProblem(error)
 }

@@ -1,0 +1,114 @@
+# Oddities that somebody relies on
+
+"The export has its columns in a strange order, and 40 customers read it by position. Someone will tidy it up." (IMP-7.)
+
+An **oddity** is something the product does that looks wrong, and that somebody outside may rely on. The page
+**Oddities** (`/o/<org>/specs/<KEY>/oddities`, beside **Open points**) lists them: what the product does, why it looks
+wrong, who relies on it, where the code does it, and whether it **stays** or is **fixed**, until when. Whoever changes
+that code later is told, before the change is approved and while it is built.
+
+Nobody searches for who relies on something. A person says it, in the team's own words.
+
+## What is on the list
+
+It is a view of the [open points](open-points.md), with two of their kinds. Each has a key (`OP-12`), an owner, a date, a
+history and a page of its own, and is decided, dismissed and opened again as any point.
+
+| Kind | What it is |
+| --- | --- |
+| **Oddity** | Something the code does and no rule of a feature says. It names up to ten **places** in the code: a file, whole or with one to 20 of its lines |
+| **Rule that looks wrong** | A rule of a feature document that something speaks against ([RUL-4](open-points.md#a-rule-that-looks-wrong)). Its places are its own lines of code |
+
+Both have **Who relies on it** (at most 1,000 characters): a group, a system, a partner. Everyone who can open the
+project reads it, so it is the wrong place for a person's name.
+
+**The places** are read from the repository's host when somebody names them. A file or lines that are not there refuse the
+entry (422 `source_refused`, `details.places` says which and why); a host that does not answer does not, and the place then
+says that it could not be read. The lines are shown as they were then, with credentials masked. They are not followed after
+a push: **an entry counts for its whole file**, wherever its lines stand by now. An entry without a place warns nobody, and
+its page says so.
+
+**Not twice.** The same words, or the same lines of the same file, are named with a way to the entry that is there,
+whatever became of it (409 `open_point_exists`). A person can add it all the same; an agent gets that entry as its answer.
+
+## Where they come from
+
+- **By hand**: **Add an oddity**, for everyone who may comment (`document.comment`). A rule that looks wrong is added from
+  the **Rules** tab of its feature.
+- **From the agent**: **Find oddities** opens a chat with the skill of that name ([skills.md](skills.md#find-oddities)). It
+  looks for fixed positions in files and messages, unusual rounding, special cases for one customer number, and misspelled
+  values that leave the system. Each is a **proposal** with the lines that show it; a person accepts or dismisses it.
+  An agent never decides, and does not guess who relies on something: it says so only when a source or the code does.
+
+## Keep or fix
+
+For people who may edit the project's documents (`document.edit`). Both answers also ask who relies on it and until when.
+
+| | |
+| --- | --- |
+| **Keep it** | It stays on purpose, and why. With **It stays until**, the entry says when that day is over |
+| **Fix the code** | What is right, and why. A [bug](tests.md#bugs) is filed with what the product does today, its files, what is right and the way back. The entry is done when the bug is resolved; when it is declined, the entry says so. **Fixed by** is the day by which it is to be fixed |
+| **Not known yet** | It stays open; who finds out and until when are needed |
+
+The bug says *that* somebody relies on it and names the entry, never who. After the decision an editor can still change who
+relies on it, the places and the date (**Change who relies on it, and where it is**); the rest is opened again first. The date of a decided
+entry sends no reminder: the list and the page show it.
+
+**A test that holds it.** Under what is kept stands **Plan a test that holds it**, for people who may write work items. It
+makes one work item, once: a test of what the product does today, on the lines of the entry, as
+[Hold today's behaviour](hold-behavior.md) asks for one of a rule. A coding agent or a person then writes it.
+
+**After 30 days without a decision** an oddity is also on the list of open points, until somebody decides it. Before that
+it is only on the page Oddities, so that a search which finds twenty candidates does not bury the questions that wait.
+Oddities never keep a document from being approved.
+
+## Who is warned
+
+Whoever changes the code is told of every entry that a person accepted: kept, to be fixed, or not decided yet. Not of a
+proposal nobody looked at, of one that was dismissed, or of a fix that is done.
+
+- **The person who writes or approves the spec.** The [impact report](impact.md) has the group **Looks wrong, and somebody
+  may rely on it** above all others: the entries in a file that the change touches, or whose rule it changes, each with
+  what was decided and who relies on it. They are marked as looked at or not affected as any entry, and an entry that says something else since is open again.
+- **The person who takes up a work item.** Its **Context** lists them, and so does the dialog that starts a cloud run.
+- **The coding agent.** What it is handed has a section "Kept on purpose" with one line for each: "Kept on purpose: OP-12,
+  The order export has the customer number after the total. In `src/export/orders.ts`, lines 2 to 4. Who relies on it: …", with
+  the instruction to leave them as they are, and to stop and ask when the work cannot be done without changing one. It
+  is part of the item's brief, so every way of handing an item over has it: a [cloud run](run-in-cloud.md), the MCP server, a copied brief.
+
+For a work item these are the entries in files that the item's text or its spec's design names, those of rules the spec
+changes, those in the spec's newest impact report, and the one whose test the item is. At most 20, the nearest first. An entry of
+another project on the same repository counts too, for people who may open that project.
+
+## Who may do what
+
+| | Needs |
+| --- | --- |
+| Read the list, who relies on what, and the warnings | a role on the project (`project.view`) |
+| Add an oddity, change one's own until it is decided, comment | `document.comment` |
+| Accept, decide, dismiss, open again; change who relies on it later | `document.edit` |
+| Plan the test | `workItem.write` |
+
+Somebody with a role on [a part of the project](areas.md) only sees no open points, so no oddities and
+no warning either.
+
+## API
+
+The routes are those of the [open points](open-points.md#api), with these additions:
+
+| Route | |
+| --- | --- |
+| `GET /?view=oddities` | both kinds. Without `view` and `kind`, an oddity without a decision is left out until it is 30 days old |
+| `POST /` | `kind: "oddity"`, `title`, `note?`, `reliedOnBy?`, `code?` (`{ repository?, path, lineFrom?, lineTo? }`, at most 10), no `sides` |
+| `PATCH /:number` | `reliedOnBy`, `code` |
+| `POST /:number/decisions` | `keep` and `fix` take `reliedOnBy` and `dueOn` |
+| `POST /:number/test` | `{ updatedAt }`: the work item of the test, once; `Idempotency-Key` |
+
+Agents read them with `list_open_points` (`kind: "oddity"`), propose them with `propose_open_point`, and see them in
+`get_spec_impact` and `get_work_item` ([mcp.md](mcp.md)). Who relies on something, the reason and the words of an entry are
+never in a log, an audit entry or a metric.
+
+The kill switch is `specs.oddities` ([kill-switches.md](../runbooks/kill-switches.md#specsoddities)); `specs.open_points`
+turns the page off too. The columns are in `open_points`, the places in `open_point_code`
+([database.md](../cloud/database.md)). The code is `apps/platform-api/src/specs/open-points/` (`oddities.ts`,
+`oddity-rows.ts`, `oddity-brief.ts`, `warned.ts`) and `apps/web/src/specs/open-points/`.

@@ -825,6 +825,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   then `set specs.rule_decisions --enabled true`; every decision is as it was. Docs:
   [open-points.md](../specs/open-points.md#a-rule-that-looks-wrong).
 
+### specs.oddities
+
+- **When**: oddities that somebody relies on (IMP-7) misbehave: people who change the code are warned of the wrong files or
+  of what was decided otherwise, an agent proposes the same ones again and again, or a test is asked for more than once.
+- **What people see**: the page **Oddities** and its link are gone, **Keep it**, **Fix the code**, **Not known yet** and **Plan
+  a test that holds it** are gone for them, their routes answer `feature_disabled`, and the agent is told that it can propose none. The impact report
+  has no **Looks wrong, and somebody may rely on it** on top, and the brief and the page of a work item no longer say what is kept on purpose: **a coding agent is
+  not warned while this is off**. **Keeps working**: the points that are there are read, commented on and dismissed on
+  the page **Open points**, their bugs and test items go on, and decisions about rules (`specs.rule_decisions`).
+  `specs.open_points` turns this off too.
+- **Command and back on**: `kill specs.oddities` (or `set specs.oddities --deny-org <slug>` for one organisation), then
+  `set specs.oddities --enabled true`; every decision is as it was. A report of before shows the group again; one that
+  was worked out meanwhile gets it when the spec is looked at again. Docs: [oddities.md](../specs/oddities.md).
+
 ### specs.approval_steps
 
 - **When**: approval steps (SGN-1) misbehave: people are told that it is their turn when it is not, or reminders go to

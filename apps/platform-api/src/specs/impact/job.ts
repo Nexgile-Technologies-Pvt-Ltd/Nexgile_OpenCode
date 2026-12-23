@@ -45,6 +45,8 @@ export interface ImpactEnv {
   logger: Logger
   now: () => number
   enabled: (orgId: string) => boolean
+  /** IMP-7: whether what looks wrong on purpose is named (`specs.oddities`). */
+  odditiesEnabled?: (orgId: string) => boolean
   /** Whether repositories past the first ones are opened on demand (`onDemandFor`). */
   onDemand: (orgId: string) => boolean
 }
@@ -174,7 +176,7 @@ export async function makeReport(env: ImpactEnv, orgId: string, reportId: string
     orgId,
     async (tx) => {
       if (!(await openReport(tx, reportId))) return null
-      const { groups: known, rulesWithoutTest, rulesTestUnknown } = await nexgileGroups(tx, spec, starts, code.touched, testsInCode)
+      const { groups: known, rulesWithoutTest, rulesTestUnknown } = await nexgileGroups(tx, spec, starts, code.touched, testsInCode, { oddities: env.odditiesEnabled?.(orgId) ?? true })
       const groups = { ...code.groups, ...known }
       const counts = { ...filesTouched(code.touched), routes: groups.routes.total, jobs: groups.jobs.total, rules: groups.rules.total, rulesWithoutTest, rulesTestUnknown, specs: groups.specs.total }
       await writeReport(tx, report, { starts: code.starts, groups, counts, missing: [...missing, ...code.missing], startsKey: starts.key, designSha: read.design, at: new Date(env.now()), repositories: looked, touched: code.touched })

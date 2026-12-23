@@ -14,6 +14,9 @@
  *   its places still name it until they are changed (changes.ts).
  * - **A rule that looks wrong** (RUL-4, `behaviour`) has the rule of a feature with its lines of code and one to five sides
  *   that say otherwise. It is kept, to be fixed, or unknown for now (behaviour.ts).
+ * - **An oddity** (IMP-7, `oddity`) is something the product does that looks wrong and that no rule says. It has its files
+ *   instead of sides, read before the transaction that writes (oddities.ts), and is decided as a rule is. Who relies on it, its
+ *   files and its date can be changed after the decision as well.
  * - **Not twice**: a point about the same passages (`samePassages`), whatever its state, answers 409
  *   `open_point_exists`; a person may add it all the same, an agent never. A sentence that was changed is another one. An assumption is the
  *   same when it asks the same question (`openQuestionKey`).
@@ -29,6 +32,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
+  isOddityKind,
   isSettledPoint,
   OPEN_POINT_LIMITS,
   openQuestionKey,
@@ -65,6 +69,8 @@ import { lockSourceDocument } from '../source-rows.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { notifyAssigned, notifyDecided } from './notify.ts'
+import { decideOddity, oddityThere, readPlaces, requireOddities, type OdditiesEnv } from './oddities.ts'
+import { insertPlaces, placesOfPoints, placeWords, samePlaces, type OddityPlace } from './oddity-rows.ts'
 import { assumptionsByQuestion, decisionDocumentOf, historyOf, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
 
 const L = OPEN_POINT_LIMITS
@@ -72,7 +78,7 @@ const DAY_MS = 86_400_000
 
 export const OPEN_POINTS_FLAG = 'specs.open_points'
 
-export interface OpenPointsEnv extends Pick<RequirementSourcesEnv, 'db' | 'now' | 'readLiveDocument'>, RuleDecisionsEnv {
+export interface OpenPointsEnv extends Pick<RequirementSourcesEnv, 'db' | 'now' | 'readLiveDocument'>, RuleDecisionsEnv, OdditiesEnv {
   events: SpecsEventContext
   notifier?: SpecsNotifier | undefined
   flagEnabled?: (who: { orgId: string; userId?: string }) => boolean
@@ -343,7 +349,7 @@ async function placesFollowDecision(tx: OrgTx, env: OpenPointsEnv, actor: SpecsC
 
 // ---- events ----
 
-type PointField = 'title' | 'note' | 'assumed' | 'how_to_check' | 'if_wrong' | 'owner' | 'due' | 'bug' | 'wording'
+type PointField = 'title' | 'note' | 'assumed' | 'how_to_check' | 'if_wrong' | 'relied_on_by' | 'code' | 'owner' | 'due' | 'bug' | 'wording' | 'test'
 type PointEvent =
   | { verb: 'specs.open_point.created'; data: { state: 'proposed' | 'open'; sides: number; links: number } }
   | { verb: 'specs.open_point.updated'; data: { fields: PointField[] } }
@@ -406,13 +412,15 @@ export type NewPoint = z.output<typeof CreateOpenPointBody>
 export interface CreatePointInput {
   body: Omit<NewPoint, 'links' | 'evenIfThere'> & { evenIfThere?: boolean | undefined }
   links: readonly PlacedLink[]
+  /** IMP-7: the files of an oddity as they were read (`readPlaces`): `body.code` is what was named, and nothing reads it here. */
+  places?: readonly OddityPlace[] | undefined
   /** What an agent names waits for a person (`proposed`). */
   state: 'proposed' | 'open'
   sourceRef?: SuggestionSourceRef | undefined
 }
 
 export class OpenPointExists extends ApiError {
-  constructor(readonly point: { number: number; state: OpenPointState }, about: 'passages' | 'rule' = 'passages') {
+  constructor(readonly point: { number: number; state: OpenPointState }, about: 'passages' | 'rule' | 'oddity' = 'passages') {
     super('open_point_exists', `${openPointKey(point.number)} is about the same ${about}.`, { details: { number: point.number, state: point.state } })
   }
 }
@@ -424,15 +432,22 @@ export async function createPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   await requireOwner(tx, project, body.ownerId)
   requireDue(body.dueOn, env.now())
   const assumption = body.kind === 'assumption'
+  const oddity = body.kind === 'oddity'
   if (body.kind === 'behaviour') requireRuleDecisions(env, tx.orgId, reader.userId)
-  const sides = assumption ? [] : await checkSides(tx, reader, project.id, body.sides)
+  if (oddity || body.reliedOnBy) requireOddities(env, tx.orgId, reader.userId)
+  const places = oddity ? (input.places ?? []) : []
+  const sides = assumption || oddity ? [] : await checkSides(tx, reader, project.id, body.sides)
   const { count, next, proposed } = await lockProjectPoints(tx, project.id)
   if (count >= L.perProject) throw new ApiError('limit_reached', `A project has at most ${L.perProject} open points, decided ones included.`, { details: { limit: 'open_points', max: L.perProject } })
   const rule = body.kind === 'behaviour' ? await ruleWithCode(tx, project.id, body.ruleId!, now) : null
   if (body.kind === 'behaviour' && !rule?.text) throw invalid('body.ruleId', 'must be a rule in the text of a feature of this project')
   if (!body.evenIfThere) {
-    const there = assumption ? ((await assumptionsByQuestion(tx, project.id)).get(openQuestionKey(body.title)) ?? null) : rule ? await ruleThere(tx, rule) : await pointOfPassages(tx, project.id, sides)
-    if (there) throw new OpenPointExists(there, rule ? 'rule' : 'passages')
+    const there = assumption
+      ? ((await assumptionsByQuestion(tx, project.id)).get(openQuestionKey(body.title)) ?? null)
+      : oddity ? await oddityThere(tx, project.id, body.title, places)
+      : rule ? await ruleThere(tx, rule)
+      : await pointOfPassages(tx, project.id, sides)
+    if (there) throw new OpenPointExists(there, oddity ? 'oddity' : rule ? 'rule' : 'passages')
   }
   if (input.state === 'proposed' && proposed >= L.proposedPerProject) {
     throw new ApiError('limit_reached', `${L.proposedPerProject} proposed points wait for a person: somebody has to accept or dismiss some of them first.`, { details: { limit: 'open_points_proposed', max: L.proposedPerProject } })
@@ -440,11 +455,12 @@ export async function createPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   const id = Bun.randomUUIDv7()
   const note = body.note ? await enforceText(tx, body.note, L.noteChars) : null
   const says = async (text: string | null | undefined) => (assumption && text ? enforceText(tx, text, L.assumptionChars) : null)
+  const reliedOnBy = isOddityKind(body.kind) && body.reliedOnBy ? await enforceText(tx, body.reliedOnBy, L.reliedOnByChars) : null
   const about = rule ? ruleColumns(rule) : { ruleId: null, ref: null, text: null, key: null, keys: null }
   await tx.named('specs.open_points.insert')`
-    insert into open_points (id, org_id, project_id, number, kind, state, title, note, assumed, how_to_check, if_wrong, rule_id, rule_ref, rule_text, rule_key, evidence_keys, owner_user_id, due_on, source, source_ref, created_by, created_at, updated_at)
+    insert into open_points (id, org_id, project_id, number, kind, state, title, note, assumed, how_to_check, if_wrong, rule_id, rule_ref, rule_text, rule_key, evidence_keys, relied_on_by, owner_user_id, due_on, source, source_ref, created_by, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${project.id}, ${next}, ${body.kind}, ${input.state}, ${body.title}, ${note}, ${await says(body.assumed)}, ${await says(body.howToCheck)}, ${await says(body.ifWrong)},
-            ${about.ruleId}::uuid, ${about.ref}, ${about.text}, ${about.key}, ${about.keys}::text[], ${body.ownerId ?? null}::uuid, ${body.dueOn ?? null}::date, ${actor.source},
+            ${about.ruleId}::uuid, ${about.ref}, ${about.text}, ${about.key}, ${about.keys}::text[], ${reliedOnBy}, ${body.ownerId ?? null}::uuid, ${body.dueOn ?? null}::date, ${actor.source},
             ${(input.sourceRef ?? null) as Record<string, unknown> | null}::jsonb, ${actor.userId}, ${now}, ${now})`
   for (const [i, { side, datedOn, passage }] of sides.entries()) {
     await tx.named('specs.open_points.side')`
@@ -452,6 +468,7 @@ export async function createPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
       values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${project.id}, ${id}, ${i + 1}, ${side.kind}, ${side.fileId}, ${side.fileVersion}, ${side.documentId}, ${side.refId}, ${side.url}, ${side.label},
               ${textArray(side.headingPath)}::text[], ${side.quote}, ${side.quote === null ? null : sha256Hex(side.quote)}, ${textArray([...passage.sentences])}::text[], ${datedOn}::date, ${now})`
   }
+  if (places.length > 0) await insertPlaces(tx, { id, projectId: project.id }, places, now)
   let point = (await readPoint(tx, project.id, next))!
   const by = { userId: actor.userId, source: actor.source }
   await insertEvent(tx, point, by, { event: 'created' }, now)
@@ -498,27 +515,61 @@ export async function addPoint(env: OpenPointsEnv, reader: SourceReader, actor: 
   }
   await env.db.withOrg(orgId, authorize, run)
   const links = await placeLinks(env, orgId, body.links ?? [])
+  if (body.kind === 'oddity') requireOddities(env, orgId, reader.userId)
+  const places = await readPlaces(env, { orgId, projectId, userId: reader.userId }, body.code ?? [])
   return env.db.withOrg(
     orgId,
     async (tx) => {
       const { project } = await authorize(tx)
-      const point = await createPoint(tx, env, reader, actor, project, { body, links, state: 'open' })
+      const point = await createPoint(tx, env, reader, actor, project, { body, links, places, state: 'open' })
       return detailOf(tx, reader, projectId, point.number)
     },
     run,
   )
 }
 
-const TEXT_FIELDS = ['title', 'note', 'assumed', 'howToCheck', 'ifWrong'] as const
-const FIELD_CODES: Record<(typeof TEXT_FIELDS)[number], PointField> = { title: 'title', note: 'note', assumed: 'assumed', howToCheck: 'how_to_check', ifWrong: 'if_wrong' }
+const TEXT_FIELDS = ['title', 'note', 'assumed', 'howToCheck', 'ifWrong', 'reliedOnBy'] as const
+/** What may be changed of a kept or fixed one without taking the decision back. */
+const AFTER_DECISION = ['reliedOnBy', 'code', 'dueOn', 'updatedAt'] as const
+const FIELD_CODES: Record<(typeof TEXT_FIELDS)[number], PointField> = { title: 'title', note: 'note', assumed: 'assumed', howToCheck: 'how_to_check', ifWrong: 'if_wrong', reliedOnBy: 'relied_on_by' }
 
-/** The title, the note, what an assumption says, the owner and the date. */
-export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, body: z.output<typeof UpdateOpenPointBody>): Promise<OpenPointDetail> {
+type UpdateBody = z.output<typeof UpdateOpenPointBody>
+
+/** A person's change of a point: the files of an oddity are read first, outside of the transaction that writes. */
+export async function changePoint(env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, orgId: string, projectId: string, number: number, body: UpdateBody): Promise<OpenPointDetail> {
+  requireOpenPoints(env, orgId, reader.userId)
+  const run = { userId: actor.userId, name: 'specs.open_points.update' }
+  let places: OddityPlace[] | undefined
+  if (body.code !== undefined) {
+    requireOddities(env, orgId, reader.userId)
+    await env.db.withOrg(
+      orgId,
+      async (tx) => {
+        const rights = await rightsOn(tx, reader, projectId)
+        const point = await readPoint(tx, projectId, number)
+        if (!point) throw new ApiError('not_found')
+        if (!mayChange(rights, reader.userId, point)) throw new ApiError('forbidden')
+        if (point.kind !== 'oddity') throw invalid('body.code', 'belongs to an oddity only')
+      },
+      run,
+    )
+    places = await readPlaces(env, { orgId, projectId, userId: reader.userId }, body.code)
+  }
+  return env.db.withOrg(orgId, (tx) => updatePoint(tx, env, reader, actor, projectId, number, body, places), run)
+}
+
+/** The title, the note, what an assumption says, who relies on an oddity and where it is (`places`, as it was read), the owner and the date. */
+async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, body: UpdateBody, places: readonly OddityPlace[] | undefined): Promise<OpenPointDetail> {
   requireOpenPoints(env, tx.orgId, reader.userId)
   const rights = await rightsOn(tx, reader, projectId)
   const before = await lockedPoint(tx, reader, projectId, number, body.updatedAt)
   if (!mayChange(rights, reader.userId, before)) throw new ApiError('forbidden')
-  await requireUndecided(tx, reader, before)
+  const wrongLooking = isOddityKind(before.kind)
+  const staysDecided = wrongLooking && before.state === 'decided' && Object.keys(body).every((k) => (AFTER_DECISION as readonly string[]).includes(k))
+  if (!staysDecided) await requireUndecided(tx, reader, before)
+  else if (!rights.edit) throw new ApiError('forbidden')
+  if (body.reliedOnBy !== undefined || staysDecided) requireOddities(env, tx.orgId, reader.userId)
+  if (!wrongLooking && body.reliedOnBy) throw invalid('body.reliedOnBy', 'belongs to what looks wrong only')
   const assumption = before.kind === 'assumption'
   for (const field of ['assumed', 'howToCheck', 'ifWrong'] as const) if (!assumption && body[field]) throw invalid(`body.${field}`, 'belongs to an assumption only')
   const textOf = async (given: string | null | undefined, was: string | null, max: number) => (given === undefined ? was : given && given !== was ? enforceText(tx, given, max) : given)
@@ -528,6 +579,7 @@ export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
     assumed: await textOf(body.assumed, before.assumed, L.assumptionChars),
     howToCheck: await textOf(body.howToCheck, before.howToCheck, L.assumptionChars),
     ifWrong: await textOf(body.ifWrong, before.ifWrong, L.assumptionChars),
+    reliedOnBy: await textOf(body.reliedOnBy, before.reliedOnBy, L.reliedOnByChars),
     ownerId: body.ownerId === undefined ? before.ownerId : body.ownerId,
     dueOn: body.dueOn === undefined ? before.dueOn : body.dueOn,
   }
@@ -537,7 +589,9 @@ export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   const text = fields.length > 0
   const owner = next.ownerId !== before.ownerId
   const due = next.dueOn !== before.dueOn
-  if (!text && !owner && !due) return pointDetail(tx, reader, before)
+  const placesBefore = places === undefined ? [] : ((await placesOfPoints(tx, [before.id])).get(before.id) ?? [])
+  const code = places !== undefined && !samePlaces(placesBefore, places)
+  if (!text && !owner && !due && !code) return pointDetail(tx, reader, before)
   if (owner) {
     if (!rights.edit && body.ownerId && body.ownerId !== reader.userId) throw new ApiError('forbidden', 'You need to be an editor of the project to assign a point to somebody else.')
     await requireOwner(tx, rights.project, next.ownerId)
@@ -546,15 +600,16 @@ export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   await requireRoom(tx, before.id)
   const now = new Date(env.now())
   await tx.named('specs.open_points.update')`
-    update open_points set title = ${next.title}, note = ${next.note}, assumed = ${next.assumed}, how_to_check = ${next.howToCheck}, if_wrong = ${next.ifWrong}, owner_user_id = ${next.ownerId}::uuid, due_on = ${next.dueOn}::date, ${nextUpdate(tx, now)} where org_id = ${tx.orgId} and id = ${before.id}`
+    update open_points set title = ${next.title}, note = ${next.note}, assumed = ${next.assumed}, how_to_check = ${next.howToCheck}, if_wrong = ${next.ifWrong}, relied_on_by = ${next.reliedOnBy}, owner_user_id = ${next.ownerId}::uuid, due_on = ${next.dueOn}::date, ${nextUpdate(tx, now)} where org_id = ${tx.orgId} and id = ${before.id}`
+  if (code) await insertPlaces(tx, before, places!, now)
   const by = { userId: actor.userId, source: actor.source }
   const lines: NewEvent[] = []
   // the words before, so that nothing said is lost
-  if (text) lines.push({ event: 'edited', body: cut([before.title, before.note, before.assumed, before.howToCheck, before.ifWrong].filter(Boolean).join('\n\n'), L.noteChars) })
+  if (text || code) lines.push({ event: 'edited', body: cut([before.title, before.note, before.assumed, before.howToCheck, before.ifWrong, before.reliedOnBy, placesBefore.map(placeWords).join('\n')].filter(Boolean).join('\n\n'), L.noteChars) })
   if (owner) lines.push({ event: 'assigned', personId: next.ownerId })
   if (due) lines.push({ event: 'due', dueOn: next.dueOn })
   for (const line of lines) await insertEvent(tx, before, by, line, now)
-  await record(tx, env, actor, before, { verb: 'specs.open_point.updated', data: { fields: [...fields.map((f) => FIELD_CODES[f]), ...(owner ? (['owner'] as const) : []), ...(due ? (['due'] as const) : [])] } })
+  await record(tx, env, actor, before, { verb: 'specs.open_point.updated', data: { fields: [...fields.map((f) => FIELD_CODES[f]), ...(code ? (['code'] as const) : []), ...(owner ? (['owner'] as const) : []), ...(due ? (['due'] as const) : [])] } })
   await touchProject(tx, projectId, now)
   const after = (await readPoint(tx, projectId, number))!
   if (owner) await notifyAssigned(tx, env, actor.userId, after)
@@ -567,6 +622,7 @@ const OUTCOMES_OF: Readonly<Record<OpenPointKind, { outcomes: ReadonlyArray<Deci
   contradiction: { outcomes: [...ALWAYS, 'decided'], message: 'a contradiction is decided or dismissed' },
   assumption: { outcomes: [...ALWAYS, 'confirmed', 'wrong'], message: 'an assumption is confirmed or wrong' },
   behaviour: { outcomes: [...ALWAYS, 'keep', 'fix', 'unknown'], message: 'a rule that looks wrong is kept, fixed or unknown' },
+  oddity: { outcomes: [...ALWAYS, 'keep', 'fix', 'unknown'], message: 'an oddity is kept, fixed or unknown' },
 }
 
 /** Accepted, settled (decided, confirmed or wrong, kept or to be fixed), dismissed or opened again, by a person who may edit the project's documents. */
@@ -582,7 +638,10 @@ export async function decidePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   if (body.outcome === 'accepted' && before.state !== 'proposed') throw invalid('body.outcome', 'only a proposed point is accepted')
   const only = OUTCOMES_OF[before.kind]
   if (!only.outcomes.includes(body.outcome)) throw invalid('body.outcome', only.message)
-  if (body.outcome === 'keep' || body.outcome === 'fix' || body.outcome === 'unknown') requireRuleDecisions(env, tx.orgId, reader.userId)
+  if (body.outcome === 'keep' || body.outcome === 'fix' || body.outcome === 'unknown') {
+    if (before.kind === 'oddity' || ('reliedOnBy' in body && body.reliedOnBy) || (body.outcome !== 'unknown' && body.dueOn)) requireOddities(env, tx.orgId, reader.userId)
+    if (before.kind === 'behaviour') requireRuleDecisions(env, tx.orgId, reader.userId)
+  }
   if (body.outcome === 'dismissed' && before.state === 'open' && !body.reason) throw invalid('body.reason', 'say why there is nothing to decide')
   const reason = 'reason' in body && body.reason ? await enforceText(tx, body.reason, L.reasonChars) : null
   const now = new Date(env.now())
@@ -625,10 +684,18 @@ export async function decidePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
       break
     }
     case 'keep':
-    case 'fix':
-      lines.push(...(await decideRule(tx, env, actor, before, body, reason!, now)))
-      await tx.named('specs.open_points.rule_decided')`update open_points set ${nextUpdate(tx, now)} where org_id = ${tx.orgId} and id = ${before.id}`
+    case 'fix': {
+      // until when it stays, or by when it is fixed: the date until which it had to be decided is over
+      const dueOn = body.dueOn ?? null
+      requireDue(dueOn, env.now())
+      const reliedOnBy = body.reliedOnBy === undefined ? before.reliedOnBy : body.reliedOnBy && body.reliedOnBy !== before.reliedOnBy ? await enforceText(tx, body.reliedOnBy, L.reliedOnByChars) : body.reliedOnBy
+      if (before.reliedOnBy && before.reliedOnBy !== reliedOnBy) lines.push({ event: 'edited', body: before.reliedOnBy })
+      const decided = before.kind === 'oddity' ? await decideOddity(tx, env, actor, { ...before, reliedOnBy }, body, reason!, now) : await decideRule(tx, env, actor, before, body, reason!, now)
+      lines.push(...decided.map((line) => (line.event === body.outcome ? { ...line, dueOn } : line)))
+      await tx.named('specs.open_points.rule_decided')`
+        update open_points set relied_on_by = ${reliedOnBy}, due_on = ${dueOn}::date, ${nextUpdate(tx, now)} where org_id = ${tx.orgId} and id = ${before.id}`
       break
+    }
     case 'unknown': {
       await requireOwner(tx, rights.project, body.ownerId)
       if (body.dueOn !== before.dueOn) requireDue(body.dueOn, env.now())

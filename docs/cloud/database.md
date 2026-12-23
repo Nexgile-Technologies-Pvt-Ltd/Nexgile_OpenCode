@@ -1270,6 +1270,10 @@ The base tables:
   (`knowledge_principals.read_at`) and when a source's permissions are read next (`knowledge_sources.readers_next_at`, which is
   now for the sources that are there). `0299_knowledge_readers_checked_index.sql` builds two indexes concurrently: the files of a source
   with that moment, and the sources that are due. Expand only.
+- `0300_oddities.sql` (IMP-7, [../specs/oddities.md](../specs/oddities.md)) lets an open point be an oddity (`kind` `oddity`): something the
+  product does that looks wrong and that no rule of a feature says. `open_points.relied_on_by` says who relies on it, of a rule that
+  looks wrong too, and `test_item_id` is the work item that holds it with a test. `open_point_code`, on the tenant convention, has its
+  files and lines. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
