@@ -84,6 +84,8 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-ch
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { changedPlaces, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
+import { checkCode, codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
+import { repeatedRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -92,7 +94,7 @@ import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, Skil
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
-import { sourcesRefusedText } from '../../src/mcp/tools/named-sources.ts'
+import { sourcesRefusedText, type NamedEvidence } from '../../src/mcp/tools/named-sources.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
@@ -111,6 +113,7 @@ import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from 
 import { roleAllowsSpecs, type SpecsAction } from '../../src/specs/authz.ts'
 import { draftRefusal, knownRequirements, readContractDraft } from '../../src/specs/contracts/draft-reading.ts'
 import { QUOTE_PROBLEMS, type NamedSource, type RefusedSource } from '../../src/specs/requirement-sources.ts'
+import { CODE_PROBLEMS, refusedAtOnce } from '../../src/specs/rule-evidence/check.ts'
 import { titleKey } from '../../src/specs/work-items/extract.ts'
 import { relativePhaseIds } from '../../src/specs/work-items/phase-filters.ts'
 import { itemByRef, phaseByRef } from '../../src/specs/work-items/planning.ts'
@@ -142,7 +145,7 @@ import { coverageOf } from '../../src/specs/design-docs/coverage.ts'
 import { linksOfMarkdown, resolveLink } from '../../src/specs/design-docs/links.ts'
 import { newUnconnectedNames, unconnectedSentence } from '../../src/specs/design-docs/proposal-links.ts'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { FIXTURE_PERSON, fixtureId, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureRepository, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
+import { FIXTURE_PERSON, fixtureId, repositoryFileText, type FixtureAttachment, type FixtureDocument, type FixtureFeedbackItem, type FixtureNote, type FixtureRepository, type FixtureSkill, type FixtureSpec, type FixtureTheme, type SkillFixture } from './fixtures.ts'
 import { ticketKeyOf, type LinkedTicket } from '../../src/trackers/groups.ts'
 import type { z } from 'zod'
 import { feedbackActionsOf } from '../../src/feedback/authz.ts'
@@ -177,6 +180,8 @@ export interface SkillChatSwitches {
   demands?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
+  /** RUL-1: `specs.rule_evidence`: off, a call's evidence is neither checked nor kept. */
+  evidence?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -191,7 +196,7 @@ export interface SkillChatSwitches {
   trackerItems?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -1197,6 +1202,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const exact = (input.quote as QuotedPassage | undefined)?.exact
         // the document as it would be once the suggestion is accepted, near enough to find a place in it
         const accepted = exact !== undefined && doc.markdown.includes(exact) ? doc.markdown.replace(exact, () => (input.kind === 'insert' ? exact + text : text)) : `${doc.markdown}\n\n${text}`
+        checkEvidence(input.evidence as NamedEvidence[] | undefined, doc.kind, accepted, doc.markdown)
         checkSources(input.sources as NamedSource[] | undefined, doc.kind, accepted, doc.markdown)
         const id = fixtureId(fixture.folder, 'suggestion', String(turn.index), String(turn.suggestions.length))
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
@@ -1362,6 +1368,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           }
         }
         requireRulesRead(turn, DOCUMENT_TYPE_RULES[type] ?? null)
+        if (type === 'note' && input.evidence) throw new Refusal('invalid_input', 'evidence: a note has none. Name the files in its text.')
+        const twice = type === 'feature' ? repeatedRuleIds(str('markdown')!) : []
+        if (twice.length > 0) throw new Refusal('invalid_input', `markdown: ${twice.join(', ')} ${twice.length === 1 ? 'is the id' : 'are the ids'} of more than one rule. Give each rule an id of its own.`)
+        checkEvidence(input.evidence as NamedEvidence[] | undefined, type === 'spec' ? firstDocumentKind(input as Parameters<typeof firstDocumentKind>[0]) : type, str('markdown')!)
         if (type === 'note' && input.sources) throw new Refusal('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
         checkSources(input.sources as NamedSource[] | undefined, type === 'spec' ? firstDocumentKind(input as Parameters<typeof firstDocumentKind>[0]) : type, str('markdown')!)
         return propose(turn, 'propose_document', input, 'document')
@@ -2276,6 +2286,40 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (!place) return 'anchor_not_found'
       if (isAmbiguousAnchor(s.anchor, place)) return 'anchor_repeated'
       return changedPlaces(before, markdown, kind, [place]).has(place.id) ? null : 'anchor_unchanged'
+    })
+  }
+
+  /**
+   * RUL-1.3: a call's evidence checked as `named-sources.ts` and `specs/rule-evidence/check.ts` do: the lines each piece
+   * names compared with the file of the fixture's repository, then its rule with the text. One wrong piece refuses the call.
+   */
+  function checkEvidence(named: NamedEvidence[] | undefined, kind: string, markdown: string, before = ''): void {
+    if (!named?.length || switches.evidence === false) return
+    const refuse = (of: (e: NamedEvidence) => Omit<RefusedSource, 'index'> | null) => {
+      const refused = named.flatMap((e, index) => {
+        const why = of(e)
+        return why ? [{ index, ...why }] : []
+      })
+      if (refused.length > 0) throw new Refusal('source_refused', sourcesRefusedText({ sources: [], evidence: named }, refused))
+    }
+    refuse((e) => {
+      const range = { from: Math.min(e.lineFrom, e.lineTo ?? e.lineFrom), to: Math.max(e.lineFrom, e.lineTo ?? e.lineFrom) }
+      const quote = withoutLineNumbers(e.quote)
+      const atOnce = refusedAtOnce(range, quote)
+      if (atOnce) return atOnce
+      const repository = e.repository === undefined ? repositories[0] : repositories.find((r) => r.fullName.toLowerCase() === e.repository!.toLowerCase())
+      if (!repository) return { problem: 'repository_not_connected' }
+      const text = repositoryFileText(fixture, repository.fullName, e.path)
+      if (text === null) return { problem: 'file_not_found' }
+      const found = checkCode(codeLinesOf(text), range, quote)
+      return found.ok ? null : { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines }
+    })
+    const places = sourceAnchorsOf(markdown, kind)
+    refuse((e) => {
+      const place = resolveSourceAnchor(e.rule, places)
+      if (!place) return { problem: 'anchor_not_found' }
+      if (isAmbiguousAnchor(e.rule, place)) return { problem: 'anchor_repeated' }
+      return changedPlaces(before, markdown, kind, [place]).has(place.id) ? null : { problem: 'anchor_unchanged' }
     })
   }
 

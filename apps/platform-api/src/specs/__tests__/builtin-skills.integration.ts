@@ -236,6 +236,27 @@ describe('a newer version', () => {
     expect((await update(projectId, copy.id, (await phasePlanOf(projectId))!.revision)).body).toMatchObject({ error: { code: 'skill_up_to_date' } })
   })
 
+  test('RUL-1.3: a copy of Reverse engineering from before evidence, edited by its team, is offered the version that asks for it', async () => {
+    const shipped = BUILTIN_SKILLS.find((s) => s.source === 'builtin/reverse-engineering')!
+    // the text as version 10 had it: step 7 without its three paragraphs on ids and evidence
+    const before = shipped.markdown.replace(/^version: \d+$/m, 'version: 10').replace(/^ {3}- \*\*(?:An id for each rule|The code behind each rule|A rule without evidence)\.\*\*.*\n/gm, '')
+    expect([shipped.version > 10, shipped.markdown.includes('Name in `evidence`'), before.includes('Name in `evidence`')]).toEqual([true, true, false])
+    useCatalogueForTests([...BUILTIN_SKILLS.filter((s) => s !== shipped), { ...shipped, version: 10, markdown: before }])
+    const projectId = await aProject()
+    const copyOf = async () => (await skills(projectId)).find((s) => s.source === shipped.source)!
+    expect(await copyOf()).toMatchObject({ sourceVersion: 10, newerVersion: null })
+    useCatalogueForTests(BUILTIN_SKILLS)
+    const offered = await copyOf()
+    expect(offered).toMatchObject({ sourceVersion: 10, newerVersion: shipped.version })
+    expect(await textOf(offered.id)).not.toContain('Name in `evidence`')
+    const res = await update(projectId, offered.id, offered.revision)
+    expect([res.status, SkillSummary.parse(res.body)]).toMatchObject([200, { sourceVersion: shipped.version, newerVersion: null }])
+    const text = await textOf(offered.id)
+    expect(text).toContain('Name in `evidence`')
+    expect(text).toContain('**Rules without evidence**')
+    expect(await verbsOf(projectId)).toContain('specs.skill.builtin_updated')
+  })
+
   test('a writing rule: a newer version offers Update too, and the copy stays protected', async () => {
     const projectId = await aProject()
     const design = (await skills(projectId)).find((s) => s.source === 'writing-rules/design')!
