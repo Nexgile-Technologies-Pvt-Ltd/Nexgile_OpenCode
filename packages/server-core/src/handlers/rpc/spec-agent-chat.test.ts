@@ -9,7 +9,8 @@
  * - follow-ups in the kept session (the new token replaces the old one), the session replaced when the tools changed,
  *   idle cleanup removing the session, the source and the credential, leftovers of a restarted runner removed;
  * - cost (per turn), timeout and cancel stops, a failed turn, duplicate and concurrent sends, commits of real Git
- *   checkouts, and logs that carry no prompt, token or answer.
+ *   checkouts, and logs that carry no prompt, token or answer;
+ * - RPO-7.2: a session kept to the places of its turn, and what a stopped answer used.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'child_process'
@@ -23,7 +24,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-settings'
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
+import { getSessionReadScope, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
 import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -476,7 +477,7 @@ describe('specs:agentChatSend', () => {
 
     const canceled = ids()
     await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(canceled, { prompt: 'slow', idleMs }))
-    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, canceled.chatId.toUpperCase())).toEqual({ stopped: true })
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, canceled.chatId.toUpperCase())).toMatchObject({ stopped: true })
     expect(await h.ended(canceled.messageId)).toMatchObject({ kind: 'error', error: 'canceled' })
     expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, canceled.chatId)).toEqual({ stopped: false })
     expect(h.deleted).toEqual([])
@@ -608,6 +609,68 @@ describe('specs:agentChatSend', () => {
     expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId)]).toEqual([false, false])
   })
 
+  // RPO-7.2
+  it('says what a stopped answer used, also when its turn had ended already', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      t.setUsage({ inputTokens: 900, outputTokens: 100, costUsd: 0.04 })
+      if (t.message === FOLLOW_UP) setTimeout(() => { t.setUsage({ inputTokens: 1000, outputTokens: 110, costUsd: 0.05 }); t.finish('Second.') }, 5)
+    })
+    const cancel = (messageId?: string) => h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, ...(messageId ? [messageId] : []))
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    expect(await cancel(id.messageId2)).toEqual({ stopped: false })
+    const used = { inputTokens: 900, outputTokens: 100, costUsd: 0.04, model: 'deepseek-chat', toolCalls: 0 }
+    expect(await cancel(id.messageId.toUpperCase())).toEqual({ stopped: true, usage: used })
+    expect(await cancel(id.messageId)).toEqual({ stopped: false, usage: used })
+    // the next answer of the same session: its own use only, and the first one's is not said for it
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId: id.messageId2 }, { idleMs: SHORT_IDLE }))
+    await h.ended(id.messageId2)
+    const second = await cancel(id.messageId2) as { stopped: boolean; usage: { costUsd: number; inputTokens: number } }
+    expect(second).toMatchObject({ stopped: false, usage: { inputTokens: 100, outputTokens: 10 } })
+    expect(second.usage.costUsd).toBeCloseTo(0.01, 6)
+    expect(await cancel(id.messageId)).toEqual({ stopped: false })
+    expect(await cancel()).toEqual({ stopped: false })
+  })
+
+  it.skipIf(process.platform === 'win32')('keeps the session to the places of its turn, before the first message and until it is closed', async () => {
+    const id = ids()
+    const seen: unknown[] = []
+    const h = harness((t) => { seen.push(getSessionReadScope(t.id)); setTimeout(() => t.finish('Done.'), 5) })
+    const send = async (messageId: string, extra: Record<string, unknown>) => {
+      const start = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId }, { workingDirectory: checkouts, repositories: ['acme-dev/shop'], idleMs: SHORT_IDLE, ...extra })) as SpecAgentChatStart
+      await h.ended(messageId)
+      return start.sessionId
+    }
+    const sessionId = await send(id.messageId, { reads: { repository: 'acme-dev/shop', places: ['src/orders/', 'src/*'] } })
+    const own = [join(root, 'sessions', sessionId)]
+    const source = specAgentChatSourceSlug(id.chatId)
+    expect(seen).toEqual([{ folder: join(checkouts, 'acme-dev', 'shop'), places: ['src/orders/', 'src/*'], own, source }])
+    // no places: no code at all; a turn without `reads` reads as every chat does
+    expect(await send(id.messageId2, { reads: { places: [] } })).toBe(sessionId)
+    expect(seen[1]).toEqual({ folder: null, places: [], own, source })
+    const third = ids().messageId
+    await send(third, {})
+    expect(seen[2]).toBeUndefined()
+    await send(ids().messageId, { reads: { places: [] } })
+    expect(getSessionReadScope(sessionId)).toBeDefined()
+    await Bun.sleep(SHORT_IDLE + 200)
+    expect(h.deleted).toContain(sessionId)
+    expect(getSessionReadScope(sessionId)).toBeUndefined()
+  })
+
+  it('refuses places that lead out of the repository, or of one it was not given', async () => {
+    const id = ids()
+    const h = harness(() => {})
+    const send = (reads: unknown) => Promise.resolve().then(() => h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: '/data/workspace', repositories: ['acme-dev/shop'], reads }))).then(() => 'taken', (err: Error) => err.message)
+    for (const place of ['../other/', '/etc/', 'src/../../x', './src/', '', 'a\0b', 'x'.repeat(4_101), 7]) expect(await send({ repository: 'acme-dev/shop', places: [place] })).toContain('reads.places must be a list of at most')
+    expect(await send({ repository: 'acme-dev/shop', places: Array.from({ length: 1_001 }, (_, i) => `f${i}`) })).toContain('at most 1000 places')
+    expect(await send({ repository: 'acme-dev/other', places: ['src/'] })).toBe('reads.repository must be one of repositories')
+    expect(await send({ places: ['src/'] })).toBe('reads.places need a repository')
+    expect(await send({ places: [], more: 1 })).toBe('reads has an unknown field: more')
+    for (const reads of [null, [], 'all']) expect(await send(reads)).toBe('reads must be an object')
+    expect(h.created).toEqual([])
+  })
+
   it('cancels a turn still being set up: no turn runs', async () => {
     const id = ids()
     let release: (v: boolean) => void = () => {}
@@ -615,7 +678,7 @@ describe('specs:agentChatSend', () => {
     const sending = h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE })) as Promise<unknown>
     const outcome = sending.then(() => 'started', (err: Error) => err.message)
     await Bun.sleep(10)
-    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId)).toEqual({ stopped: true })
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId)).toEqual({ stopped: true, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0, toolCalls: 0 } })
     release(true)
     expect(await outcome).toBe('The chat turn was canceled before it started.')
     expect(h.sent).toEqual([])
@@ -735,7 +798,7 @@ describe('specs:agentChatCancel naming its answer (AGT-9)', () => {
     const earlier = crypto.randomUUID()
     expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, earlier)).toEqual({ stopped: false })
     expect(h.canceled).toEqual([])
-    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, id.messageId.toUpperCase())).toEqual({ stopped: true })
+    expect(await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, id.messageId.toUpperCase())).toMatchObject({ stopped: true })
     expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'canceled' })
     await expect(h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, 42)).rejects.toThrow('messageId must be a string')
     await Bun.sleep(SHORT_IDLE + 200)

@@ -3431,10 +3431,11 @@ record of a real run is written as a locked `system_design` document in the same
 (`specs.cutover.entered`), which is how the open pages learn of it. At most 20 plans a project, 200 steps and 50 runs a plan,
 2,000 entries a run (422 `limit_reached`). Kill switch `specs.cutover`.
 
-**Long recovery runs (RPO-7, #978; migration `0251_recovery_runs.sql`; guide
+**Long recovery runs (RPO-7, #978; migrations `0251_recovery_runs.sql` and `0264_recovery_work.sql`; guide
 [docs/specs/recovery-runs.md](../../docs/specs/recovery-runs.md)).** `src/specs/recovery/`: `plan.ts` (pure: the areas of a list of
 files), `estimate.ts` (pure: the range of the cost), `service.ts` (the run, its states and the changes of its areas), `jobs.ts`
-(what reads the Git hosts), `store.ts` (the rows).
+(what reads the Git hosts), `store.ts` (the rows), `work.ts` (the work on the areas), `work-store.ts` (its rows and the common
+list), `prompt.ts` (pure: what the agent is told, and the pairs the last answer named).
 
 | Route below `…/spec-projects/:projectId/recovery-runs` | Who | |
 | --- | --- | --- |
@@ -3449,6 +3450,16 @@ plan while the run is still `planning`; a list that is still being read makes it
 an answer: after the last try it fails. When a run ends, `specs.recovery.compare` counts how many files of each finished area
 changed since. A unique index keeps one run a project that has not ended; every change holds the run's row, and an area has a version.
 Each change is a project event (`specs.recovery_run.changed`). Kill switch `specs.recovery_runs`.
+
+The work is the job `specs.recovery.work`, which looks at one run: when it starts or goes on, when an answer of it ended, and every
+minute while it runs. A look settles what ended (its cost, the area done, tried again or failed), pauses the run, or starts
+the next areas, all under the run's row; the limit of the day holds under a lock of the organisation. An area is an answer of
+Ask the agent (`agent-chat/service.ts` `storeRecoveryTurn`) in a chat of its own, of the person who started the run, with
+its own prompt (`agent-chat/recovery-turn.ts`), a fixed set of tools (`mcp/agent-turn.ts`) and `reads`: the places its runner
+lets it read (`packages/shared/src/agent/core/read-scope.ts`). Whoever holds the answer moves its lease on; an answer whose lease
+is over is stopped on its runner and its area tried again. `propose_document` writes `recovery_documents` in the transaction of
+the proposal, whose unique indexes keep two areas from the same name or title. Such chats are not listed and do not count
+as answers of the person, nor in the organisation's daily agent cost, but on Nexgile's own model.
 
 **Where each feature is live (RPL-7, #1043; migration `0252_feature_places.sql`; guide
 [docs/specs/places.md](../../docs/specs/places.md)).** `src/specs/places/`: `store.ts` (the rows), `service.ts` (what a person sees and

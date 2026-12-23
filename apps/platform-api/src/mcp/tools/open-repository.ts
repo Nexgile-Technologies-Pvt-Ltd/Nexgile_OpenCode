@@ -12,6 +12,8 @@
  * calls again to wait on. Each step is written on the answer (`code_read`, code-read.ts), so the person sees it in the
  * chat. The runner holds at most 5 of them open per chat and closes the one used longest ago; an answer opens at most
  * `CODE_REPOSITORIES_OPENED_MAX`. The names go to the agent as code spans, never to a log.
+ *
+ * RPO-7.2: an answer that works on an area of a long recovery run opens the repository of its area and no other.
  */
 import type { OrgTx } from '@nexgile/db'
 import { CODE_REPOSITORIES_OPENED_MAX, type RepositoryNotReadReason } from '@nexgile/platform-client'
@@ -108,6 +110,8 @@ interface Asked extends Omit<TurnPlace, 'connected'> {
 async function asked(tx: OrgTx, turn: AgentTurnRef, userId: string, ref: string): Promise<Asked> {
   const { connected, ...place } = await turnPlace(tx, turn, userId)
   const { id, fullName } = repositoryNamed(connected, ref)
+  // RPO-7.2: an area of a long recovery run is in one repository, and another worker may be in the next one
+  if (turn.recovery && id !== turn.recovery.area?.repositoryId) throw new McpToolFailure('forbidden', 'You work on one area of a long run, which is in one repository: open that one only.')
   return { ...place, repository: { id, fullName }, main: readingSplit(connected).main.some((r) => r.id === id) }
 }
 

@@ -726,6 +726,11 @@
  * chain of a control, the proofs and the lists of an organisation) and what demands gained for them add 7,048 bytes
  * minified and 1,390 gzip (738,622 and 172,283 on Linux before them, with SGN-4.2; 745,670 and 173,673 with them). The
  * budget is now 729 KB minified and 170 KB gzip (723 and 169 before).
+ *
+ * RPO-7.2 (2026-12-23): the work on long recovery runs (the limits of areas at once, tries and features to put
+ * together, the questions and the chat of an area, the pairs a run proposes to put together), which the page of a run
+ * will read, add 268 bytes minified and 165 gzip (745,670 and 173,673 on Linux before them, with SCP-7.1; 745,938 and
+ * 173,838 with them). The budget of 729 KB minified and 170 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

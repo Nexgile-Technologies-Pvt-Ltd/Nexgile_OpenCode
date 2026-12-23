@@ -116,6 +116,7 @@ import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
 import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
+import { claimDocument } from '../../specs/recovery/work-store.ts'
 import { extractSourceOf, linkedTitles, titleKey } from '../../specs/work-items/extract.ts'
 import { ticketsAt, type LinkedTicket } from '../../trackers/groups.ts'
 import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
@@ -175,10 +176,10 @@ const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
 }
 
 /** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */
-export async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>, note: (tx: OrgTx) => Promise<string> = async () => '') {
+export async function propose(deps: McpToolDeps, ctx: McpToolContext, name: string, place: TurnPlace, check: (tx: OrgTx) => Promise<NewAgentChatProposal>, note: (tx: OrgTx, made: AgentChatProposal) => Promise<string> = async () => '') {
   const { made, extra } = await inOrg(deps, ctx, place.org, name, async (tx) => {
     const added = await addTurnProposal(tx, place.turn.messageId, await check(tx))
-    return { made: added, extra: await note(tx) }
+    return { made: added, extra: await note(tx, added) }
   })
   const confirm = made.kind === 'move' || made.kind === 'delete' ? ' They confirm it in a dialog before anything happens.' : ''
   return {
@@ -373,7 +374,11 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
       select deleted_at is not null as deleted from spec_documents where org_id = ${tx.orgId} and project_id = ${place.projectId} and spec_id is null and name = ${name}
         and (${!feature} or kind = 'feature')
       order by deleted_at is not null limit 1`
-    if (taken.length > 0) throw new McpToolFailure('invalid_input', nameTaken(feature ? 'feature' : 'document', name, taken[0]!.deleted))
+    if (taken.length > 0) {
+      const { deleted } = taken[0]!
+      const inRun = place.turn.recovery && !deleted && (input.type === 'feature' || input.type === 'system_design')
+      throw new McpToolFailure('invalid_input', inRun ? takenInRun(input.type as 'feature' | 'system_design', name, 'the project has') : nameTaken(feature ? 'feature' : 'document', name, deleted))
+    }
     return {
       ...base,
       documentType: input.type,
@@ -435,13 +440,50 @@ async function createDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnP
   }
 }
 
+/** RPO-7.2: the refusal of a name or a title in use, for an area of a long recovery run: it can neither read nor change the document it means. */
+function takenInRun(kind: 'feature' | 'system_design', name: string, whose: string): string {
+  const what = kind === 'feature' ? 'feature' : 'design'
+  const instead =
+    kind === 'feature'
+      ? `If you mean the same feature, do not propose it: propose what this area adds to it as a feature of its own, with a title that says what it is and \`parent\`: "${name}". If it is another feature, give it a name and a title that say how they differ.`
+      : 'Give the design the name and the title of its own feature.'
+  return `name: ${whose} the ${what} \`${name}\` already, with this name or this title. Nothing was proposed. ${instead}`
+}
+
+/**
+ * RPO-7.2: puts a document that an area of a long recovery run proposes in the run's common list, in the transaction of
+ * the proposal: a name or a title that another area (or the project) has is refused, and nothing was proposed then.
+ */
+async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef, made: AgentChatProposal): Promise<void> {
+  const area = turn.recovery?.area
+  if (!turn.recovery) return
+  if (!area || made.kind !== 'document' || (made.documentType !== 'feature' && made.documentType !== 'system_design') || made.name === null) throw new McpToolFailure('invalid_input', 'type: an area of a long recovery run proposes feature and system_design documents only.')
+  const kind = made.documentType
+  const taken = (name: string, whose: string) => new McpToolFailure('invalid_input', takenInRun(kind, name, whose))
+  if (kind === 'feature') {
+    const project = await tx.named('mcp.propose.features')<{ name: string; title: string }>`
+      select name, title from spec_documents where org_id = ${tx.orgId} and project_id = ${turn.recovery.projectId} and kind = 'feature' and spec_id is null and deleted_at is null`
+    const same = project.find((d) => titleKey(d.title) === titleKey(made.title))
+    if (same) throw taken(same.name, 'the project has')
+  }
+  const claim = await claimDocument(
+    tx,
+    { runId: turn.recovery.runId, areaId: area.id, kind, name: made.name, title: made.title, parent: made.parent ?? null, messageId: turn.messageId, proposalId: made.id },
+    new Date(deps.app.now()),
+  )
+  if (claim.taken) throw taken(claim.taken.name, claim.taken.areaId === area.id ? 'this area has' : 'another area of this run has')
+}
+
 export const proposeDocumentTool = defineSpecsTool(
   'propose_document',
   async (deps, input, ctx) => {
     const place = await turnPlace(deps, ctx, 'propose_document')
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
     const asked = await askedDocument(deps, ctx, place, input)
-    const proposed = await propose(deps, ctx, 'propose_document', place, asked.check, async () => asked.said())
+    const proposed = await propose(deps, ctx, 'propose_document', place, asked.check, async (tx, made) => {
+      await keepInCommonList(deps, tx, place.turn, made)
+      return asked.said()
+    })
     // the epic BRN (#615): links off the default branch, told at once
     const problems = await linksOfDesign(deps, ctx, place, input)
     // RPO-1: links into a repository the project does not connect, in any document but a knowledge note

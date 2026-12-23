@@ -586,10 +586,13 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: long recovery runs (RPO-7) misbehave: a plan is wrong or fills the job queue, areas cost more than they should, or
   a run does not stop.
 - **What stops**: nobody plans, starts, changes, pauses or stops a run or says what it may cost (403 `feature_disabled`), and a run
-  whose areas are still being listed ends as failed, with the reason `paused`.
+  whose areas are still being listed ends as failed, with the reason `paused`. A run that works is paused with the reason
+  `agent_unavailable` within a minute, and the answers that work on its areas are stopped. Turning off `specs.agent_chat`,
+  `specs.agent_writes` or `specs.mcp` pauses the runs too.
 - **What stays**: runs, their plans and what they made can be read. In the chat the agent goes on recovering a project area by
   area with the person.
-- **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Guide:
+- **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Paused runs do not go on by
+  themselves: a person of the project has each one go on. Guide:
   [../specs/recovery-runs.md](../specs/recovery-runs.md).
 
 ### specs.submodules

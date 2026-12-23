@@ -60,7 +60,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
-import { automationHidesTool } from '../agent-turn.ts'
+import { turnHidesTool } from '../agent-turn.ts'
 import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
@@ -234,7 +234,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
   // TST-4: a test agent turn's token gets its own three tools in place of its client's list
   const allowed = ctx.testTurn ? SPECS_TEST_AGENT_TOOLS : allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
-  // AUTO-1: an automation's turn does not list the tools its run denies; AGT-2.2: a chat-only tool is listed only for a
+  // AUTO-1: an automation's turn does not list the tools its run denies, nor an area of a long run (RPO-7.2) what its work
+  // does not need; AGT-2.2: a chat-only tool is listed only for a
   // turn; AGT-4.2: an agent-only tool only for the chat's own client
   // GRN-2: the Questions card only while its kill switch is on (a call then answers `feature_disabled`)
   const questionsOff = (name: string) => name === 'ask_questions' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_questions', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
@@ -265,7 +266,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     !(isChatOnlyTool(name) && !ctx.agentTurn) &&
     !openWithoutTurn(name) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
-    !automationHidesTool(ctx.agentTurn ?? null, name)
+    !turnHidesTool(ctx.agentTurn ?? null, name)
   // KB-4: the items done in a range of dates only while its kill switch is on (for the turn's organisation when there is a turn)
   const doneOff = (name: string) => name === 'list_done_work_items' && !doneWorkItemsOn(deps, ctx, ctx.agentTurn?.orgId)
   // FB-3: the agent's feedback writes only while their kill switch is on

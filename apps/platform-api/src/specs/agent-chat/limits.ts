@@ -45,7 +45,8 @@ export async function personTurnsToday(tx: OrgTx, userId: string, nowMs: number)
   const rows = await tx.named('specs.agent_chat.person_turns_today')<{ n: number }>`
     select count(*)::int as n
     from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
-    where m.org_id = ${tx.orgId} and c.user_id = ${userId} and m.role = 'agent' and m.created_at >= ${start}`
+    where m.org_id = ${tx.orgId} and c.user_id = ${userId} and m.role = 'agent' and m.created_at >= ${start}
+      and not exists (select 1 from recovery_jobs j where j.org_id = m.org_id and j.message_id = m.id)`
   return rows[0]?.n ?? 0
 }
 

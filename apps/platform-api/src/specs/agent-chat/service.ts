@@ -117,6 +117,7 @@ import { checkedAnswers } from './questions.ts'
 import { deliverSteer, enqueueQueueStart, startQueuedIn, storeWaiting, type QueuedStart } from './queue.ts'
 import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
+import { recoveryAnswerEnded, recoveryTurnOf } from '../recovery/work-store.ts'
 import { finalCodeRead } from './code-read.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
@@ -162,7 +163,12 @@ export interface AgentChatTurnStart {
   /** BRN-1.1: the turn's wall time when it is not `SPECS_AGENT_CHAT_TIMEOUT_MS` (a workflow skill's turn, workflow-caps.ts). */
   timeoutMs?: number
   startedAt: number
+  /** RPO-7.2: it works on a long recovery run (recovery/work.ts): its worker keeps a lease, and it reads and proposes only what its area is about. */
+  recovery?: true
 }
+
+/** What a turn used, as its runner says. */
+export type TurnUsage = { model?: string | null; costUsd: number; toolCalls?: number | null }
 
 export interface AgentChatEnv {
   db: Db
@@ -226,8 +232,8 @@ export interface AgentChatEnv {
    * `runner_unavailable`; with it the answer's watchdog job is enqueued with the answer.
    */
   startTurn?: (turn: AgentChatTurnStart) => void
-  /** Tells the runner to stop a chat's turn (cancel, delete). Best effort. */
-  stopTurn?: (turn: { orgId: string; chatId: string; messageId: string; userId: string }) => Promise<void>
+  /** Tells the runner to stop a chat's turn (cancel, delete). Best effort. RPO-7.2: answers what the turn used, when the runner says it. */
+  stopTurn?: (turn: { orgId: string; chatId: string; messageId: string; userId: string }) => Promise<TurnUsage | null | undefined>
   /**
    * AGT-9: gives a steer to the running turn of the answer `messageId` (turns.ts → `specs:agentChatSteer`); true once
    * the turn took it. Without it a steer waits as a queued message does.
@@ -386,7 +392,7 @@ export async function turnRoom(
   const workflowsOn = env.flagEnabled('specs.agent_chat_skills', { orgId: tx.orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId: tx.orgId, userId })
   const workflow = workflowsOn ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId) : null
   const limits = { ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }
-  const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, tx.orgId, nowMs), nowMs)
+  const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
@@ -595,7 +601,7 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const ready = await refuseWhenNotReady(tx, input.projectId, env.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), input.maxCostUsd, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), input.maxCostUsd, dailyCostLimitUsd(env, ready.hostedModel), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
@@ -660,7 +666,7 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
   const hosted = await turnOnHostedModel(env, tx, chat, input.userId, ready.hostedModel)
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs), input.maxCostUsd, dailyCostLimitUsd(env, hosted), nowMs)
+  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), input.maxCostUsd, dailyCostLimitUsd(env, hosted), nowMs)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw new ApiError('quota_exceeded', "The organisation's agents reached today's cost limit.", {
@@ -688,6 +694,67 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
     )
   }
   return { orgId: tx.orgId, projectId: input.projectId, chatId: chat.id, userId: input.userId, questionId, messageId: answerId, maxCostUsd: input.maxCostUsd, startedAt: nowMs }
+}
+
+// ── the work on a long recovery run (RPO-7.2) ────────────────────────────────
+
+/** What recovery/work.ts asks of the project agent: to work on an area, or to look for features to put together. */
+export interface RecoveryTurnInput {
+  projectId: string
+  /** The person the agent works as: the chat is theirs. */
+  userId: string
+  /** The chat of the area until now, while it is this person's; null: a new one. */
+  chatId: string | null
+  /** A new chat's title. */
+  title: string
+  /** What the chat shows as asked; the area's places and the common list are in the prompt only (recovery/prompt.ts). */
+  text: string
+  maxCostUsd: number
+  timeoutMs: number
+}
+
+/**
+ * RPO-7.2: an answer that works on a long recovery run, in the transaction that keeps its job (recovery/work.ts, which
+ * checked the kill switches, the AI connection, the person's rights, the run's budget and the day's limit of long runs:
+ * it counts neither as a turn of the person nor towards the day's limit of the other agent work). An area's chat takes
+ * its further answers too; one that was deleted, that is full or that is not this person's gives way to a new one, and
+ * null says that the person's own answer streams in it now. Start it with `startStoredTurn` once the transaction committed.
+ */
+export async function storeRecoveryTurn(env: AgentChatEnv, tx: OrgTx, input: RecoveryTurnInput): Promise<AgentChatTurnStart | null> {
+  const nowMs = env.now()
+  const at = new Date(nowMs)
+  const before = input.chatId === null ? null : await readChat(tx, input.chatId, { lock: true })
+  if (before && !before.deletedAt && before.streaming) return null
+  const kept = before && !before.deletedAt && before.userId === input.userId && before.projectId === input.projectId && chatRoomDecision(before.messageCount) ? before : null
+  const chatId = kept?.id ?? Bun.randomUUIDv7()
+  if (kept) await touchAsked(tx, chatId, at)
+  else
+    await tx.named('specs.agent_chat.insert')`
+      insert into spec_agent_chats (id, org_id, project_id, user_id, title, context, created_at, updated_at, last_read_at)
+      values (${chatId}, ${tx.orgId}, ${input.projectId}, ${input.userId}, ${fitText(oneLine(input.title), AGENT_CHAT_LIMITS.titleChars)}, '{}'::jsonb, ${at}, ${at}, ${at})`
+  const questionId = Bun.randomUUIDv7()
+  const answerId = Bun.randomUUIDv7()
+  await tx.named('specs.agent_chat.insert_question')`
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, created_at, finished_at)
+    values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${fitText(input.text, AGENT_CHAT_LIMITS.textChars)}, 'done', '{}'::jsonb, ${at}, ${at})`
+  await storeAnswer(env, tx, chatId, answerId, { maxCostUsd: input.maxCostUsd, timeoutMs: input.timeoutMs, workflow: null }, nowMs)
+  return { orgId: tx.orgId, projectId: input.projectId, chatId, userId: input.userId, questionId, messageId: answerId, maxCostUsd: input.maxCostUsd, timeoutMs: input.timeoutMs, startedAt: nowMs, recovery: true }
+}
+
+/** RPO-7.2: stops an answer on its runner and then ends it, so that what it used until now is known. False when it had ended. */
+export async function stopAnswer(env: AgentChatEnv, orgId: string, messageId: string, end: { status: 'canceled' } | { status: 'failed'; errorCode: AgentChatErrorCode }): Promise<boolean> {
+  const turn = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const message = await readMessage(tx, messageId)
+      const chat = message?.status === 'streaming' ? await readChat(tx, message.chatId) : null
+      return chat ? { orgId, chatId: chat.id, messageId, userId: chat.userId } : null
+    },
+    { name: 'specs.agent_chat.stop_answer' },
+  )
+  if (!turn) return false
+  const usage = await stopRunner(env, turn)
+  return (await finishTurn(env, { orgId, messageId, ...end, usage })) !== null
 }
 
 /** Hands a stored turn to the runner after its commit; without a runner the answer ends `failed` / `runner_unavailable`. */
@@ -723,7 +790,7 @@ export interface FinishTurnInput {
   /** The whole answer as the runner ended it; the stored text when absent. */
   text?: string
   errorCode?: AgentChatErrorCode | null
-  usage?: { model?: string | null; costUsd: number; toolCalls?: number | null } | null
+  usage?: TurnUsage | null
   toolsUnreachable?: boolean
   /** The commit the turn read, per repository (`owner/name` in lower case), for code links. */
   commits?: ReadonlyMap<string, string>
@@ -802,7 +869,9 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   if (!chat) return null
   let text = (input.text ?? message.text).replace(/\r\n?/g, '\n')
   let raw: AgentChatRawProposal[] = []
-  if (input.status === 'done') {
+  // RPO-7.2: an area's answer proposes with its tools only
+  const recovery = await recoveryTurnOf(tx, message.id)
+  if (input.status === 'done' && !recovery) {
     const found = extractAgentChatProposals(text)
     text = found.text
     raw = found.proposals
@@ -811,7 +880,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
   // AGT-2.2: the proposals the turn's tools added stay first; an answer that did not finish carries none
-  const proposals = input.status === 'done' ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals.length))] : []
+  // (RPO-7.2: but an area's, whose next answer goes on from them)
+  const proposals = input.status === 'done' || recovery ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals.length))] : []
   // a canceled answer has no code, except the kill switch's `feature_disabled`
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
   // RPO-5.1: with the repositories an earlier question opened and this answer read too
@@ -837,6 +907,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   await tx.named('specs.agent_chat.touch_finished')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
   // AUTO-1: an automation's turn ended: its run ends with it now, not at the run's next 30-second look
   if (chat.automationRunId && chat.automationMessageId === message.id) await enqueueRunEndCheck(tx, chat.automationRunId, message.id)
+  // RPO-7.2: the long run this answer worked on goes on now
+  if (recovery) await recoveryAnswerEnded(tx, recovery, message.id, input.commits)
   const durationMs = Math.max(0, at.getTime() - message.createdAt.getTime())
   await env.audit.record(
     {
@@ -1000,13 +1072,13 @@ export async function deleteChat(env: AgentChatEnv, orgId: string, actor: ChatAc
   }
 }
 
-async function stopRunner(env: AgentChatEnv, turn: { orgId: string; chatId: string; messageId: string; userId: string }): Promise<void> {
-  if (!env.stopTurn) return
+async function stopRunner(env: AgentChatEnv, turn: { orgId: string; chatId: string; messageId: string; userId: string }): Promise<TurnUsage | null> {
   try {
-    await env.stopTurn(turn)
+    return (await env.stopTurn?.(turn)) ?? null
   } catch (err) {
     env.logger.info('Ask the agent: the runner was not told to stop', { event: 'specs.agent_chat.cancel_unsent', org_id: turn.orgId, chat_id: turn.chatId, reason: (err as { reason?: string }).reason ?? 'error' })
   }
+  return null
 }
 
 export const metaOf = (meta: SpecsRequestMeta | undefined) => (meta ? { requestId: meta.requestId ?? null, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null } : {})
@@ -1041,8 +1113,8 @@ async function lockedProposal(tx: OrgTx, input: ApplyInput): Promise<{ chat: Age
   if (!message || message.chatId !== chat.id || message.role !== 'agent') throw new ApiError('not_found')
   const proposal = message.proposals.find((p) => p.id === input.proposalId)
   if (!proposal) throw new ApiError('not_found', 'This answer has no such proposal.')
-  // AGT-2.2: the tools' proposals are on the answer while it streams; they are applied once it is done
-  if (message.status !== 'done') throw new ApiError('turn_in_progress', 'Wait for the answer to finish before you apply its proposals.')
+  // AGT-2.2: the tools' proposals are on the answer while it streams; they are applied once it ended
+  if (message.status === 'streaming') throw new ApiError('turn_in_progress', 'Wait for the answer to finish before you apply its proposals.')
   return { chat, message, proposal }
 }
 

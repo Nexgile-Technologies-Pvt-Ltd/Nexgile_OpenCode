@@ -33,9 +33,14 @@
  * the run-as person through the same tool with `approved` on the run (mcp/approved-call.ts): the turn's answer has
  * ended by then, so `checkTurnWrite` does not ask for it to stream, and the run may be `waiting`. It counts against the
  * limits of the answer that asked, like the answer's other writes.
+ *
+ * RPO-7.2: an answer that works on a long recovery run (`recovery` on the turn) has the few tools its work needs: the
+ * others are neither listed nor answered (`recoveryToolRefusal`), so that it reads nothing of the project beyond its
+ * area and the common list in its prompt.
  */
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
 import { releaseTurnWrite, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
+import type { RecoveryTurn } from '../specs/recovery/work-store.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
 import { isChatOnlyTool, isConfirmOnlyTool, isWebTool, isWorkflowTool, REPORT_SECURITY_FINDING } from './client-tools.ts'
 import { McpToolFailure } from './errors.ts'
@@ -63,6 +68,24 @@ export interface AgentTurnRef {
   chatId: string
   messageId: string
   automation?: AutomationTurnRef | null
+  recovery?: RecoveryTurn | null
+}
+
+/** RPO-7.2: the tools of an answer that works on an area, and of the one that only compares the list of features in its prompt. */
+const RECOVERY_TOOLS: Record<RecoveryTurn['kind'], ReadonlySet<string>> = {
+  area: new Set(['propose_document', 'ask_questions', 'open_repository', 'read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
+  merge: new Set(['read_skill', 'list_skills', REPORT_SECURITY_FINDING]),
+}
+
+/** RPO-7.2: why an answer that works on a long recovery run may not call `tool` (null: it may, or it is another answer). */
+export function recoveryToolRefusal(turn: AgentTurnRef | null, tool: string): string | null {
+  const work = turn?.recovery
+  if (!work) return null
+  if (work.runState !== 'running' && work.runState !== 'paused') return 'This recovery run has ended; nothing more can be done from it.'
+  if (RECOVERY_TOOLS[work.kind].has(tool)) return null
+  return work.kind === 'area'
+    ? `${tool} is not there for an area of a long recovery run: it reads the code of its area and the list in your instructions, and proposes features and designs. Go on without it.`
+    : `${tool} is not needed here: judge by the list in your instructions and end your answer with the JSON block.`
 }
 
 /** A tool's policy in an automation's turn: what the run set, `deny` for anything else and once the run is gone. */
@@ -86,8 +109,14 @@ export function automationHidesTool(turn: AgentTurnRef | null, tool: string): bo
   return Boolean(a && a.runStatus !== null && automationToolPolicy(turn, tool) === 'deny')
 }
 
+/** Whether a turn leaves `tool` out of its list: an automation's (above), or one of a long recovery run (RPO-7.2). */
+export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => automationHidesTool(turn, tool) || Boolean(turn?.recovery && !RECOVERY_TOOLS[turn.recovery.kind].has(tool))
+
+/** Why a turn may not call `tool` now; null: it may. */
+export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool)
+
 /** Where a refused call of an automation's turn is recorded: the turn's organisation (null for any other caller). */
-export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation ? turn.orgId : null, projectId: null })
+export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation || turn?.recovery ? turn.orgId : null, projectId: null })
 
 /**
  * The refusal of a tool an automation's turn may not call now (null: it may, a Confirm tool as a pending call): Deny,

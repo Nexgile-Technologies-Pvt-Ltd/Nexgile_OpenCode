@@ -54,6 +54,10 @@ An answer ends `done`, `canceled` (the person pressed Stop, deleted the chat, or
   no code), and the answer says so ("The Specs tools were not reachable for this answer"). People get answers with
   fewer citations.
 
+An answer that works on an area of a long recovery run ([../specs/recovery-runs.md](../specs/recovery-runs.md)) is an answer of this
+kind too, without a person who waits: it counts in the same metrics, and its area is tried again. Turn off
+[`specs.recovery_runs`](kill-switches.md#specsrecovery_runs) when only those fail.
+
 Refusals before a turn starts are not outages: 409 `turn_in_progress` (one answer streams per chat; AGT-9's Queue and
 Steer send with a `delivery` instead), 422 `limit_reached` with `queued_messages` (3 messages already wait), 409
 `chat_full` (200 messages), 429 `rate_limited` at the person's daily answers (`SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY`, 60),

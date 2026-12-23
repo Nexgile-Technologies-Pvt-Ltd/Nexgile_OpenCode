@@ -1,0 +1,317 @@
+/**
+ * RPO-7.2: the work on a long recovery run (docs/specs/recovery-runs.md), without a person who says "continue". The job
+ * `specs.recovery.work` looks at one run: when it starts or goes on, when an answer of it ended, when it is stopped, and
+ * every minute while it runs. Each look, under the run's row:
+ *
+ * - **An answer whose worker is gone** (its lease is over: the service was started again, or an instance died) is stopped on
+ *   its runner and ends `lost`.
+ * - **What ended is settled:** what it cost, also of a try that failed; the area is done, goes on in another answer (it ran
+ *   out of time with something written), waits for its next try, or failed after three.
+ * - **The run pauses** when the agent cannot work (`agent_unavailable`), after five tries that failed one after another
+ *   (`failures`), when its budget is spent (`budget`) and when the organisation's long runs reached their limit of the day
+ *   (`daily_limit`: it goes on the next day by itself). What works then still ends, but for the first.
+ * - **Areas start** in the order of the plan, those that failed before after the others, at most two at a time and each in
+ *   another repository, so that no worker opens or closes a repository under another. What works counts with its limit, so a
+ *   run spends at most its budget and one area's limit, and two workers never take the same last dollar.
+ * - **At the end** one answer reads the list of all features and names those that describe the same thing; then the run is done.
+ *
+ * An area is an answer of Ask the agent in a chat of its own, of the person who started the run (agent-chat/service.ts
+ * `storeRecoveryTurn`): the agent proposes with that person's rights, as in any chat, and nothing is created before
+ * a person does. Nothing here reads a repository or an answer's text but the list of features to put together. Logs hold
+ * ids, codes and counts.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { RECOVERY_LIMITS, type FlagKey, type RecoveryMerge, type RecoveryPause } from '@nexgile/platform-client'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { SpecsRecoveryConfig } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { JobRegistry } from '../../jobs/registry.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { mergeCandidates } from '../agent-chat/recovery-turn.ts'
+import { startStoredTurn, stopAnswer, storeRecoveryTurn, type AgentChatEnv, type AgentChatTurnStart } from '../agent-chat/service.ts'
+import { readChat, readMessage } from '../agent-chat/store.ts'
+import { agentSpendToday, refusePastHostedPlanCap, utcDay } from '../agent-jobs/limits.ts'
+import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
+import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import { AREA_GOES_ON_TEXT, AREA_TEXT, MERGE_CHAT_TITLE, MERGE_TEXT, mergesOf } from './prompt.ts'
+import { endRun, RECOVERY_FLAG, said } from './service.ts'
+import { readArea, readAreas, readRun, writeArea, writeRun, type AreaRow, type RunRow } from './store.ts'
+import { endJob, enqueueWork, insertJob, lockOrgRecovery, readDocuments, readJobs, RECOVERY_WORK_JOB, recoverySpendToday, type JobRow } from './work-store.ts'
+
+export interface RecoveryWorkEnv {
+  db: Db
+  now: () => number
+  logger: Logger
+  audit: AuditSink
+  config: SpecsRecoveryConfig
+  flagEnabled: (key: FlagKey, ctx: { orgId: string; userId?: string }) => boolean
+  /** Ask the agent, with the runner side. */
+  chat: AgentChatEnv
+}
+
+/** How often a run that works is looked at when nothing happens. */
+export const WORK_EVERY_MS = 60_000
+/** How often a run that waits for the next day is: another run may leave it room today. */
+const WAITING_EVERY_MS = 900_000
+/** After a failed try nothing starts for this long, for two in a row twice as long, and so on: a fault that passes costs a run few tries. */
+export const FAILED_WAIT_MS = 60_000
+/** The longest an answer may take: the life of its token for the Specs tools. */
+export const AREA_TIMEOUT_MS = 900_000
+/** Answers of one try: one that ran out of time goes on in the next while there is money left for it. */
+export const ROUNDS_PER_TRY = 6
+/** A try goes on only with at least this part of the area's limit left. */
+const ROUND_LEAST = 0.1
+export const MERGE_TRIES = 2
+
+/** What must be on for the agent to write an area's documents. */
+const SWITCHES = [RECOVERY_FLAG, 'specs.agent_chat', 'specs.mcp', 'specs.agent_writes'] as const satisfies readonly FlagKey[]
+
+const usd = (n: number) => Math.round(n * 1e6) / 1e6
+
+interface Plan {
+  starts: AgentChatTurnStart[]
+  /** Answers to stop, since nobody waits for them any more. */
+  stops: string[]
+}
+
+export async function workRun(env: RecoveryWorkEnv, orgId: string, runId: string): Promise<void> {
+  const inOrg = <T>(name: string, work: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, work, { name: `specs.recovery.work_${name}` })
+  // the next look first, in a transaction of its own: whatever goes wrong below, the run is looked at again
+  const going = await inOrg('next', async (tx) => {
+    const run = await readRun(tx, runId)
+    if (!run) return false
+    if (run.state === 'running') await lookAgain(tx, run.id, env.now() + WORK_EVERY_MS)
+    else if (run.pause === 'daily_limit') await lookAgain(tx, run.id, Math.min(utcDay(env.now()).end.getTime(), env.now() + WAITING_EVERY_MS))
+    return true
+  })
+  if (!going) return
+  for (const job of await inOrg('lost', (tx) => readJobs(tx, runId, { state: 'running' }))) {
+    if (job.leaseUntil.getTime() > env.now()) continue
+    env.logger.warn('Recovery run: the worker of an area is gone', { event: 'specs.recovery.worker_lost', run_id: runId, job_id: job.id })
+    await stopAnswer(env.chat, orgId, job.messageId, { status: 'failed', errorCode: 'lost' })
+  }
+  const { starts, stops } = await inOrg('look', (tx) => look(env, tx, runId))
+  for (const messageId of stops) await stopAnswer(env.chat, orgId, messageId, { status: 'canceled' })
+  // each start hands its turn to the runner and comes back; the answer's end has the run looked at again
+  for (const turn of starts) await startStoredTurn(env.chat, turn)
+  if (stops.length > 0) await inOrg('settle', async (tx) => void (await look(env, tx, runId)))
+}
+
+const lookAgain = (tx: OrgTx, runId: string, at: number) => enqueueWork(tx, runId, `at:${Math.ceil(at / WORK_EVERY_MS)}`, new Date(at))
+
+async function look(env: RecoveryWorkEnv, tx: OrgTx, runId: string): Promise<Plan> {
+  const at = new Date(env.now())
+  const plan: Plan = { starts: [], stops: [] }
+  let run = await readRun(tx, runId, { lock: true })
+  if (!run) return plan
+  await lockOrgRecovery(tx)
+  const running: JobRow[] = []
+  for (const job of await readJobs(tx, run.id, { state: 'running' })) {
+    const message = await readMessage(tx, job.messageId)
+    if (message?.status === 'streaming') running.push(job)
+    // the answer may have ended between these two reads: what its end wrote on the job is read again
+    else run = await settle(tx, run, (await readJobs(tx, run.id, { id: job.id }))[0]!, message, at)
+  }
+  if (run.state === 'paused' && run.pause === 'daily_limit') {
+    if (!(await dayHasRoom(env, tx, run, at)).room) return plan
+    run = { ...run, state: 'running', pause: null }
+    await writeRun(tx, run, at)
+    await said(tx, env, null, run, 'continued')
+  }
+  if (run.state !== 'running') {
+    // paused: what works now ends by itself; stopped, or the agent was turned off: it ends at once
+    if (run.state !== 'paused' || run.pause === 'agent_unavailable') plan.stops = running.map((j) => j.messageId)
+    return plan
+  }
+
+  const areas = await readAreas(tx, run.id)
+  // its repository was disconnected: there is nothing to read any more
+  for (const area of areas.filter((a) => a.state === 'waiting' && a.repositoryId === null)) {
+    Object.assign(area, { state: 'failed', lastError: 'repository_removed', finishedAt: at } satisfies Partial<AreaRow>)
+    await writeArea(tx, area, at)
+  }
+  const waiting = areas.filter((a) => a.state === 'waiting')
+  const merge = waiting.length === 0 && running.length === 0 && (await wantsMerge(tx, run, areas))
+  if (waiting.length === 0 && running.length === 0 && !merge) {
+    await endRun(env.db, tx, env, null, run, 'done', at)
+    return plan
+  }
+
+  const pause = async (why: RecoveryPause): Promise<Plan> => {
+    await writeRun(tx, { ...run!, state: 'paused', pause: why }, at)
+    await said(tx, env, null, run!, 'paused')
+    env.logger.info('Recovery run paused', { event: 'specs.recovery.paused', run_id: run!.id, reason: why })
+    if (why === 'agent_unavailable') plan.stops = running.map((j) => j.messageId)
+    if (why === 'daily_limit') await lookAgain(tx, run!.id, Math.min(utcDay(at.getTime()).end.getTime(), at.getTime() + WAITING_EVERY_MS))
+    return plan
+  }
+  const agent = await agentOf(env, tx, run)
+  if (!agent) return pause('agent_unavailable')
+  if (run.failures >= RECOVERY_LIMITS.failuresInARow) return pause('failures')
+  if (run.spentUsd >= run.budgetUsd!) return pause('budget')
+
+  const jobs = await readJobs(tx, run.id)
+  const failedAt = Math.max(0, ...jobs.filter((j) => j.state === 'failed').map((j) => j.finishedAt!.getTime()))
+  if (run.failures > 0 && at.getTime() < failedAt + run.failures * FAILED_WAIT_MS) return plan
+  let reserved = running.reduce((n, j) => n + j.maxCostUsd, 0)
+  const busy = new Set(running.map((j) => areas.find((a) => a.id === j.areaId)?.repositoryId))
+  const next = merge ? [null] : waiting.toSorted((a, b) => goesOn(jobs, b) - goesOn(jobs, a) || a.tries - b.tries || a.position - b.position)
+  for (const area of next) {
+    if (running.length + plan.starts.length >= RECOVERY_LIMITS.areasAtOnce || usd(run.spentUsd + reserved) >= run.budgetUsd!) break
+    if (area && busy.has(area.repositoryId)) continue
+    const day = await dayHasRoom(env, tx, run, at)
+    // what works now holds money of the day that it may not need: it is looked at again when that ended
+    if (!day.room) return day.later ? plan : pause('daily_limit')
+    const limit = Math.min(env.config.areaMaxCostUsd, day.limitUsd)
+    const cap = usd(Math.max(limit * ROUND_LEAST, limit - (area ? spentIn(tryOf(jobs, area)) : 0)))
+    if (agent.hostedModel && !(await planHasRoom(env, tx, cap))) return pause('agent_unavailable')
+    const turn = await storeRecoveryTurn(env.chat, tx, {
+      projectId: run.projectId,
+      userId: run.startedBy!,
+      chatId: area ? (jobs.findLast((j) => j.areaId === area.id && j.chatId !== null)?.chatId ?? null) : null,
+      title: area ? area.name : MERGE_CHAT_TITLE,
+      text: area ? (jobs.some((j) => j.areaId === area.id) ? AREA_GOES_ON_TEXT : AREA_TEXT) : MERGE_TEXT,
+      maxCostUsd: cap,
+      timeoutMs: AREA_TIMEOUT_MS,
+    })
+    // the person asks something in the chat of this area right now
+    if (!turn) continue
+    await insertJob(tx, { id: Bun.randomUUIDv7(), projectId: run.projectId, runId: run.id, kind: area ? 'area' : 'merge', areaId: area?.id ?? null, chatId: turn.chatId, messageId: turn.messageId, maxCostUsd: cap }, at)
+    if (area) {
+      await writeArea(tx, { ...area, state: 'running', startedAt: area.startedAt ?? at, finishedAt: null }, at)
+      busy.add(area.repositoryId)
+    }
+    reserved += cap
+    plan.starts.push(turn)
+  }
+  return plan
+}
+
+// ---- what ended ----
+
+/** The answers of the try that an area is in: the last ones, each of which goes on in the next. */
+function tryOf(jobs: readonly JobRow[], area: AreaRow): JobRow[] {
+  const own = jobs.filter((j) => j.areaId === area.id && j.state !== 'running')
+  return own.slice(own.findLastIndex((j) => !j.goesOn) + 1)
+}
+const spentIn = (jobs: readonly JobRow[]) => jobs.reduce((n, j) => n + (j.costUsd ?? 0), 0)
+/** 1: a try of it is not over. */
+const goesOn = (jobs: readonly JobRow[], area: AreaRow) => (tryOf(jobs, area).length > 0 ? 1 : 0)
+
+type Ended = Awaited<ReturnType<typeof readMessage>>
+
+/** Counts what an answer cost, and says what becomes of its area. */
+async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: Date): Promise<RunRow> {
+  const canceled = message?.status === 'canceled'
+  // a runner that went away with the work says nothing about its cost: then its limit counts, never nothing
+  const costUsd = usd(message?.costUsd ?? (job.began ? job.maxCostUsd : 0))
+  const next: RunRow = { ...run, spentUsd: usd(run.spentUsd + costUsd) }
+  const area = job.areaId ? await readArea(tx, run.id, job.areaId) : null
+  // nobody but the run ended it: stopped, paused by a switch, or turned off
+  const calledOff = canceled && (run.state !== 'running' || message.errorCode === 'feature_disabled')
+  let error = calledOff ? null : message === null ? 'lost' : canceled ? 'canceled' : message.status === 'failed' ? (message.errorCode ?? 'turn_failed') : null
+  let merges: RecoveryMerge[] | null = null
+  let goesOn = false
+
+  if (job.kind === 'merge') {
+    if (!error && !calledOff) {
+      merges = mergesOf(message!.text, await mergeCandidates(tx, run.id))
+      if (!merges) error = 'no_answer'
+    }
+  } else if (area) {
+    const own = (await readDocuments(tx, run.id)).filter((d) => d.areaId === area.id)
+    if (!error && !calledOff && own.length === 0 && !run.withCovered) error = message!.toolsUnreachable ? 'tools_unreachable' : 'no_documents'
+    const changed: AreaRow = { ...area, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
+    if (calledOff) changed.state = 'waiting'
+    else if (!error) {
+      Object.assign(changed, { state: 'done', tries: area.tries + 1, lastError: null, finishedAt: at } satisfies Partial<AreaRow>)
+      next.failures = 0
+    } else if ((error === 'timeout' || error === 'lost') && own.some((d) => d.messageId === job.messageId) && (await tryHasRoom(tx, run, area, job, costUsd))) {
+      goesOn = true
+      // it wrote something and only ran out of time: that is no failure, and it goes on from there
+      Object.assign(changed, { state: 'waiting', lastError: error } satisfies Partial<AreaRow>)
+    } else {
+      const tries = area.tries + 1
+      const over = tries >= RECOVERY_LIMITS.tries
+      Object.assign(changed, { state: over ? 'failed' : 'waiting', tries, lastError: error, finishedAt: over ? at : null } satisfies Partial<AreaRow>)
+      // the service that was started again says nothing about the areas
+      if (error !== 'lost') next.failures += 1
+    }
+    await writeArea(tx, changed, at)
+  }
+  await endJob(tx, job.id, { state: calledOff ? 'canceled' : error ? 'failed' : 'done', error, goesOn, costUsd, merges }, at)
+  await writeRun(tx, next, at)
+  return next
+}
+
+async function tryHasRoom(tx: OrgTx, run: RunRow, area: AreaRow, job: JobRow, costUsd: number): Promise<boolean> {
+  const before = tryOf(await readJobs(tx, run.id, { areaId: area.id }), area)
+  const spent = spentIn(before) + costUsd
+  // the first answer of a try had the whole limit
+  const limit = (before[0] ?? job).maxCostUsd
+  return before.length + 1 < ROUNDS_PER_TRY && limit - spent >= limit * ROUND_LEAST
+}
+
+/** Two areas proposed a feature each, and nobody has compared the features yet. */
+async function wantsMerge(tx: OrgTx, run: RunRow, areas: readonly AreaRow[]): Promise<boolean> {
+  if (areas.length < 2 || run.spentUsd >= run.budgetUsd!) return false
+  const jobs = await readJobs(tx, run.id, { kind: 'merge' })
+  if (jobs.some((j) => j.state === 'done') || jobs.filter((j) => j.state === 'failed').length >= MERGE_TRIES) return false
+  return new Set((await readDocuments(tx, run.id)).filter((d) => d.kind === 'feature').map((d) => d.areaId)).size > 1
+}
+
+// ---- what may start ----
+
+/** Whether the agent can work for this run now: the switches, the project, its AI connection, and the rights of the person it works as. */
+async function agentOf(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow): Promise<{ hostedModel: boolean } | null> {
+  const userId = run.startedBy
+  if (!userId || !SWITCHES.every((key) => env.flagEnabled(key, { orgId: tx.orgId, userId }))) return null
+  const project = await findLiveProject(tx, run.projectId)
+  if (!project || !(await allowedSpecsActions(tx, { userId }, project)).allowed.includes('document.edit')) return null
+  try {
+    return await refuseWhenNotReady(tx, run.projectId, env.chat.hostedModel)
+  } catch (err) {
+    if (err instanceof ApiError) return null
+    throw err
+  }
+}
+
+/**
+ * Whether one more area fits into what the organisation's long runs may cost today. On Nexgile's own model the lower
+ * limit of all of the organisation's agent work holds too. `later`: there is no room only because of what works now.
+ */
+async function dayHasRoom(env: RecoveryWorkEnv, tx: OrgTx, run: RunRow, at: Date): Promise<{ room: boolean; later: boolean; limitUsd: number }> {
+  const { spentUsd, reservedUsd } = await recoverySpendToday(tx, at.getTime())
+  const hosted = env.chat.hostedModel?.config && (await agentOf(env, tx, run))?.hostedModel ? env.chat.hostedModel.config.dailyCostUsd : null
+  const others = hosted === null ? 0 : await agentSpendToday(tx, tx.orgId, at.getTime())
+  const limitUsd = Math.min(env.config.orgDailyCostUsd, hosted ?? Infinity)
+  const area = Math.min(env.config.areaMaxCostUsd, limitUsd)
+  const fits = (spent: number) => usd(spent + area) <= Math.min(env.config.orgDailyCostUsd, hosted === null ? Infinity : hosted - others)
+  return { room: fits(spentUsd + reservedUsd), later: fits(spentUsd), limitUsd: area }
+}
+
+/** ACC-5: the monthly cap of the plan on Nexgile's own model. */
+async function planHasRoom(env: RecoveryWorkEnv, tx: OrgTx, capUsd: number): Promise<boolean> {
+  try {
+    await refusePastHostedPlanCap(env.chat, tx, capUsd, null)
+    return true
+  } catch (err) {
+    if (err instanceof ApiError) return false
+    throw err
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** `env` is asked for each job, since Ask the agent is configured after the jobs are registered. */
+export function registerRecoveryWork(registry: JobRegistry, env: () => RecoveryWorkEnv): void {
+  registry.register(RECOVERY_WORK_JOB, {
+    samplePayload: { runId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+    maxAttempts: 5,
+    async handler(payload, ctx) {
+      const runId = String(payload.runId ?? '')
+      if (!ctx.orgId || !UUID.test(runId)) return
+      await workRun(env(), ctx.orgId, runId)
+    },
+  })
+}

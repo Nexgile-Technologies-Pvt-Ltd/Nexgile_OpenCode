@@ -50,7 +50,7 @@ import { artifactSessionFacts } from '../../artifacts/session-facts'
 import { artifactPromptPlace } from '../../artifacts/provenance'
 import { getArtifactsPolicy, getArtifactsPolicyState } from '@nexgile/shared/config/storage'
 import { artifactTypeRefusal } from '@nexgile/shared/artifacts/policy'
-import { isThreadSession } from '@nexgile/shared/agent'
+import { getSessionReadScope, isThreadSession } from '@nexgile/shared/agent'
 import { buildPrWatchToolCallbacks } from '../../pr-watch/tool-callbacks'
 import { getPrAutoFixMonitor, getPrWatchRegistry } from '../../handlers/rpc/pr-watch'
 import { buildDecisionToolCallbacks } from '../../decisions/tool-callbacks'
@@ -1377,13 +1377,13 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       codeGraphFn: async (tool, args) => {
         const access = getCodeGraphAccess()
         if (!access || !isCodeGraphOffered()) return 'The code graph is turned off. Use the search and read tools for this.'
-        return await answerCodeGraph(access, { tool, args, folder: managed.workingDirectory, workspaceRootPath: managed.workspace.rootPath })
+        return await answerCodeGraph(access, { tool, args, folder: managed.workingDirectory, workspaceRootPath: managed.workspace.rootPath, only: getSessionReadScope(managed.id) })
       },
       // code_history (DBR-3): the commits that changed some lines, less what the agent may not read
       codeHistoryFn: async (args) => {
         const access = getCodeHistoryAccess()
         if (!access || !isCodeHistoryOffered()) return 'The history of lines is turned off here. Say that you cannot look up why the code is as it is.'
-        return await answerCodeHistory(access, { args, folder: managed.workingDirectory, workspaceRootPath: managed.workspace.rootPath })
+        return await answerCodeHistory(access, { args, folder: managed.workingDirectory, workspaceRootPath: managed.workspace.rootPath, only: getSessionReadScope(managed.id) })
       },
       // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
       fetchLargeFileFn: async (path) => {

@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { isSecretsExempt, isSensitiveFile } from '@nexgile/shared/agent/sensitive-files'
 import { maskSecretLines } from '@nexgile/shared/artifacts/secret-check'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
-import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
+import { getAgentIgnoreChecker, type AgentReadScope } from '@nexgile/shared/ignore'
 import { eventTextRedactor, redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { CodeRange } from '@nexgile/spec-model/code-evidence'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model/untrusted'
@@ -44,6 +44,8 @@ export interface CodeHistoryAsked {
   folder: string | undefined
   /** The workspace's folder, for its ignore rules. */
   workspaceRootPath: string
+  /** RPO-7.2: all that the chat may read; absent for every other chat. */
+  only?: AgentReadScope
   signal?: AbortSignal
 }
 
@@ -236,7 +238,7 @@ export function answerCodeHistory(access: CodeHistoryAccess, asked: CodeHistoryA
   return mine
 }
 
-async function answer(access: CodeHistoryAccess, { args, folder, workspaceRootPath, signal }: CodeHistoryAsked): Promise<string> {
+async function answer(access: CodeHistoryAccess, { args, folder, workspaceRootPath, only, signal }: CodeHistoryAsked): Promise<string> {
   const file = text(args.file)
   const from = line(args.from)
   const to = args.to === undefined || args.to === null ? from : line(args.to)
@@ -252,7 +254,7 @@ async function answer(access: CodeHistoryAccess, { args, folder, workspaceRootPa
   if (!path) return `${file} is outside the repository: only its own files have a history here.`
 
   // The rules of the chat's folder and, for a chat above its repositories, those of the repository too
-  const checkers = [folder, ...(isPathInside(real(root), real(folder)) ? [] : [root])].map(workingDirectory => getAgentIgnoreChecker({ workspaceRootPath, workingDirectory }))
+  const checkers = [folder, ...(isPathInside(real(root), real(folder)) ? [] : [root])].map(workingDirectory => getAgentIgnoreChecker({ workspaceRootPath, workingDirectory, only }))
   const mayRead = (name: string) => !checkers.some(checker => checker.isIgnored(name, { cwd: root })) && !isSensitiveFile(name, root, { exempt: isSecretsExempt })
   const started = Date.now()
   const history = await codeHistory({ root, file: path, range: { from, to }, now: mayRead(path) ? presentText(join(real(root), path)) : null, mayRead, fetchSettings: access.fetchSettings?.(), signal })

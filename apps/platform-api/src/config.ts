@@ -273,6 +273,7 @@ export interface PlatformConfig {
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   specsAgent: SpecsAgentConfig
+  specsRecovery: SpecsRecoveryConfig
   /** Run with agent (TST-4.2): the time and cost limits of the test agent's turns and runs. */
   specsTestAgent: SpecsTestAgentConfig
   drift: DriftConfig
@@ -879,6 +880,14 @@ export interface SpecsAgentConfig {
   webSearchUrl: string
 }
 
+/** Long recovery runs (RPO-7.2, specs/recovery/work.ts): what the agent's work on them may cost, apart from its other work. */
+export interface SpecsRecoveryConfig {
+  /** SPECS_RECOVERY_ORG_DAILY_COST_USD: what the long runs of an organisation may cost in a UTC day (an area that is worked on reserves its limit). Default 25.00. */
+  orgDailyCostUsd: number
+  /** SPECS_RECOVERY_AREA_MAX_COST_USD: what one try of an area may cost; the runner stops at it. Default 5.00. */
+  areaMaxCostUsd: number
+}
+
 /**
  * Run with agent (TST-4.2, testing/agent-run.ts): one turn per execution of a test run in the project's agent workspace.
  * The defaults are `TEST_AGENT_LIMITS` of `@nexgile/platform-client`.
@@ -1410,6 +1419,8 @@ const EnvSchema = z.object({
   SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: usd(100).default(5),
   SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS: int(10_000, 900_000).default(900_000),
   SPECS_AGENT_CHAT_TURNS_PER_PERSON_PER_DAY: int(1, 100_000).default(60),
+  SPECS_RECOVERY_ORG_DAILY_COST_USD: usd(100_000).default(25),
+  SPECS_RECOVERY_AREA_MAX_COST_USD: usd(100).default(5),
   SPECS_AGENT_CHAT_RETENTION_DAYS: int(1, 3650).default(180),
   SPECS_AGENT_CHAT_SUGGESTIONS_PER_TURN: int(1, 2000).default(200),
   SPECS_AGENT_CHAT_DOCUMENTS_PER_TURN: int(1, 500).default(30),
@@ -2919,6 +2930,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const notifications = parseNotifications(e, problems)
   // BRN-1.1: a workflow skill's turn gets more than a turn, never less
   if (e.SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD < e.SPECS_AGENT_CHAT_MAX_COST_USD) problems.push('SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD: must be at least SPECS_AGENT_CHAT_MAX_COST_USD')
+  // RPO-7.2: else no area of a long recovery run would ever fit into a day
+  if (e.SPECS_RECOVERY_ORG_DAILY_COST_USD < e.SPECS_RECOVERY_AREA_MAX_COST_USD) problems.push('SPECS_RECOVERY_ORG_DAILY_COST_USD: must be at least SPECS_RECOVERY_AREA_MAX_COST_USD')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === 'fly-machines') {
     problems.push('BACKUP_VOLUME_SNAPSHOTS: the fly-machines provider has no named volume snapshots (Fly.io keeps its own daily snapshot of every volume for 5 days; docs/cloud/fly.md)')
@@ -3002,6 +3015,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       chatCommentsPerTurn: e.SPECS_AGENT_CHAT_COMMENTS_PER_TURN,
       webSearchUrl,
     },
+    specsRecovery: { orgDailyCostUsd: e.SPECS_RECOVERY_ORG_DAILY_COST_USD, areaMaxCostUsd: e.SPECS_RECOVERY_AREA_MAX_COST_USD },
     specsTestAgent: {
       executionTimeoutMs: e.SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS,
       executionMaxCostUsd: e.SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD,
@@ -3152,6 +3166,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_agent_org_daily_cost_usd: config.specsAgent.orgDailyCostUsd,
     specs_agent_org_concurrent_jobs: config.specsAgent.orgConcurrentJobs,
     specs_agent_person_jobs_per_hour: config.specsAgent.personJobsPerHour,
+    specs_recovery_org_daily_cost_usd: config.specsRecovery.orgDailyCostUsd,
+    specs_recovery_area_max_cost_usd: config.specsRecovery.areaMaxCostUsd,
     specs_test_agent_execution_timeout_ms: config.specsTestAgent.executionTimeoutMs,
     specs_test_agent_execution_max_cost_usd: config.specsTestAgent.executionMaxCostUsd,
     specs_test_agent_run_max_executions: config.specsTestAgent.runMaxExecutions,

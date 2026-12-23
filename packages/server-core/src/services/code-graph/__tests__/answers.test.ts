@@ -167,6 +167,21 @@ describe('an answer', () => {
     expect(text).toContain(`Paths are relative to ${shop}.`)
   })
 
+  it('leaves out what is outside the places a chat is kept to (RPO-7.2)', async () => {
+    const reply: CodeGraphReply = { state: 'answered', text: EXPLORE, manifest: manifest({ file: 'g4.db' }), updating: false }
+    const kept = (places: string[]) => answerCodeGraph(access(reply), { tool: 'nxgraph_explore', args: { query: 'place' }, folder: dir, workspaceRootPath: join(dir, 'ws'), only: { folder: dir, places, own: [] } }, 1000)
+    const pay = await kept(['src/pay.ts'])
+    expect(pay).toContain('export function charge()')
+    expect(pay).not.toContain('src/order.ts')
+    expect(pay).not.toContain('src/api.ts')
+    expect(pay).toContain('left out: outside the places this work may read, ignored for the agent, or may hold secrets.')
+    const order = await kept(['src/order.ts'])
+    expect(order).not.toContain('export function charge()')
+    expect(order).toContain('src/order.ts')
+    // the same question of a chat that is not kept to places
+    expect(await ask(access(reply))).toContain('export function charge()')
+  })
+
   it('asks which repository is meant in a folder above several, and passes the answer on', async () => {
     const asked: Array<string | undefined> = []
     const several: CodeGraphAccess = { ...access({ state: 'failed', code: 'memory' }), locate: (_, repository) => { asked.push(repository); return { choose: ['acme/billing', 'acme/shop'] } } }
