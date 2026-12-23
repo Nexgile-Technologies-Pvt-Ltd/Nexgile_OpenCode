@@ -1227,6 +1227,8 @@ The base tables:
   old products, each with a parity plan of its own against that project. `product_merge_rows`: what the products do, with the choice for
   it, its reason, the difference between the products and its feature in the target. `product_merge_features`: the old features of a row,
   each an item of its side's plan, with what people typed about them. Expand only.
+- `0287_release_record_sections.sql` lets a frozen release record `controlLists` and `controls` again: the check of
+  `spec_release_records` that `0284_requirement_scope.sql` set had left out the two sections of `0276_control_matrix.sql`.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
