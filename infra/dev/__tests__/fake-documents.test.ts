@@ -2,13 +2,13 @@
  * The document systems of the local stack (SRC-2.2, #895): what they start with, the commands that change it over HTTP,
  * and that the server runs alone, on 127.0.0.1, without the network. The fakes have their own tests
  * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`, `fake-jira.test.ts`); the made-up Figma is
- * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`), and so is the made-up Google
- * (`apps/platform-api/src/knowledge/`).
+ * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`), and so are the made-up Google
+ * and Notion (`apps/platform-api/src/knowledge/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { join } from 'node:path'
-import { DEV_CONFLUENCE, DEV_FIGMA, DEV_JIRA, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_FIGMA, DEV_JIRA, DEV_NOTION, DEV_SHAREPOINT, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -49,13 +49,17 @@ async function drive(path: string, query: Record<string, string>, keyFile: strin
   const answer = await docs.server.ask(`https://www.googleapis.com/drive/v3${path}?${new URLSearchParams({ supportsAllDrives: 'true', ...query })}`, { headers: { authorization: `Bearer ${signedIn.access_token}` } })
   return { status: answer.status, body: await answer.json() }
 }
+async function notion(path: string, body?: object, token: string = DEV_NOTION.token): Promise<{ status: number; body: any }> {
+  const answer = await docs.server.ask(`https://api.notion.com/v1${path}`, { headers: { authorization: `Bearer ${token}`, 'notion-version': '2026-03-11', 'content-type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
+  return { status: answer.status, body: await answer.json() }
+}
 const handbook = () => `/sites/${docs.graph.host}:/sites/handbook`
 
 describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft
     const { id } = (await graph(handbook())).body
@@ -147,6 +151,42 @@ describe('Google Drive', () => {
     expect((await drive('/drives', {}, keyFile)).status).toBe(401)
     // the same name gets another key afterwards
     expect((await own('/_dev/google', { account: 'e2e' })).body.keyFile).not.toBe(keyFile)
+  })
+})
+
+describe('Notion', () => {
+  const titles = async (token?: string) => (await notion('/search', { filter: { property: 'object', value: 'page' }, page_size: 100 }, token)).body.results.map((p: any) => (Object.values(p.properties) as any[]).find(v => v.type === 'title').title.map((t: any) => t.plain_text).join('')).sort()
+  const textOf = async (id: string, token?: string) => (await notion(`/pages/${id}/markdown?markdown_version=v2`, undefined, token)).body.markdown
+
+  it('starts with a handbook, its pages and a table, and with what the connection does not see', async () => {
+    const { body } = await own('/_dev')
+    expect(body.notion).toEqual({ ...DEV_NOTION, page: 'Shop handbook' })
+    const all = await titles()
+    for (const title of ['Shop handbook', 'Customer service', 'Refunds', 'Free shipping', 'Supplier 01', 'Supplier 15']) expect(all).toContain(title)
+    for (const title of ['Salaries', 'Private notes']) expect(all).not.toContain(title)
+  })
+
+  it('a connection of its own: pages made, changed, moved, closed and in the trash; a table; a token that is replaced', async () => {
+    const { body: { token } } = await own('/_dev/notion', { connection: 'e2e' })
+    const { body: { id, address } } = await own('/_dev/notionpage', { page: 'Mine', text: 'One', share: 'e2e' })
+    expect(address).toStartWith('https://app.notion.com/p/Mine-')
+    await own('/_dev/notionpage', { page: 'Inside', in: 'Mine', nested: true })
+    await own('/_dev/notionpage', { page: 'Closed', in: 'Mine', close: true })
+    await own('/_dev/notiontable', { table: 'My table', in: 'Mine', rows: 2 })
+    await own('/_dev/notiontable', { table: 'My table', add: { Name: 'Third' }, change: { row: 'My table 1', Name: 'First' } })
+    expect(await titles(token)).toEqual(['First', 'Inside', 'Mine', 'My table 2', 'Third'])
+    await own('/_dev/notionpage', { page: 'Mine', text: 'Two', rename: 'Ours' })
+    expect(await textOf(id, token)).toStartWith('Two')
+    await own('/_dev/notionpage', { page: 'Inside', trash: true })
+    await own('/_dev/notionpage', { page: 'Closed', moveTo: null, share: 'e2e' })
+    expect(await titles(token)).toEqual(['Closed', 'First', 'My table 2', 'Ours', 'Third'])
+    await own('/_dev/notionpage', { page: 'Closed', unshare: 'e2e' })
+    expect(await titles(token)).not.toContain('Closed')
+    for (const [command, wrong] of [['notionpage', { page: 'x', in: 'nowhere' }], ['notionpage', { page: 'Ours', share: 'nobody' }], ['notiontable', { table: 'My table', change: { row: 'nothing' } }], ['notion', {}]] as const) expect((await own(`/_dev/${command}`, wrong)).status).toBe(400)
+    const { body: { token: other } } = await own('/_dev/notion', { connection: 'e2e', refresh: true })
+    expect([(await notion('/users/me', undefined, token)).status, (await notion('/users/me', undefined, other)).status]).toEqual([401, 200])
+    // a person's token says whose it is
+    expect((await notion('/users/me', undefined, (await own('/_dev/notion', { person: 'Mia Member' })).body.token)).body.bot.owner.type).toBe('user')
   })
 })
 

@@ -174,8 +174,8 @@ const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
 const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length)
-/** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All`. */
-const RightNames = z.array(z.string().max(100).regex(/^[\w.:-]+$/)).max(50)
+/** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All` or, in Notion, `Insert content`. */
+const RightNames = z.array(z.string().max(100).regex(/^[\w.:-]+(?: [\w.:-]+)*$/)).max(50)
 /** SRC-2: the kinds of connection to a document system. */
 const ConnectionKind = z.enum(KNOWLEDGE_CONNECTION_KINDS)
 /** DSI-6: kinds of personal data and how many of each. */

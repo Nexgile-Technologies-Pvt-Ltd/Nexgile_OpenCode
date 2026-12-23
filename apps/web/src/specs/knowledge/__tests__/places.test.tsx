@@ -165,7 +165,7 @@ describe('the numbers before anything is copied', () => {
     expect(left('unsupported_type', 'constructor')).toBe(left('unsupported_type', 'other'))
     expect(left('too_large')).toBe('2 that are too large')
     expect(left('empty_file', null, null, 1)).toBe('1 empty file')
-    expect(left('too_many_rows', null, null, 1)).toBe('1 list with more than 20,000 rows')
+    expect(left('too_many_rows', null, null, 1)).toBe('1 list or table with more than 20,000 rows')
   })
 
   test('what is copied is added up by group, the most files first', () => {
@@ -224,7 +224,7 @@ describe('the numbers before anything is copied', () => {
     expect(shown({ ...pages, leftOut: [], files: [{ ...pages.files[0]!, files: 1 }], sizeUnknown: 1 })).toMatch(/^1 file 1 file will be copied/)
     const tooLong = shown({ ...pages, files: [], leftOut: [{ reason: 'too_many_rows', kind: null, maxBytes: null, files: 1, bytes: 0 }], sizeUnknown: 0 })
     expect(tooLong).toMatch(/^1 file, 1 left out 0 files will be copied There is nothing to copy now\./)
-    expect(tooLong).toContain('1 list with more than 20,000 rows')
+    expect(tooLong).toContain('1 list or table with more than 20,000 rows')
     const over = (which: 'files' | 'bytes') => shown({ ...pages, wouldHold: { files: 60_000, bytes: 31 * GB }, limits: { files: 50_000, bytes: 20 * GB, over: which } })
     expect(over('files')).toContain('One source can have 50,000 files here, and this has 60,000. Choose another place.')
     expect(over('bytes')).toContain('One source can take 20 GB here, and this has 31 GB. Choose another place.')
