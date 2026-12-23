@@ -224,6 +224,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   left out on purpose: undo and cancel, export, printing, support, reports.
 - `greenfield-rates/`: **Rate service** (`RATE`, no repository), for Missing topics on an API: its product document and the
   spec `rates`. Undo, printing and accessibility are no topics of an API.
+- `greenfield-clinics/`: **Clinic orders** (`CLIN`, no repository), for **Link requirements to goals** (SCP-14): **Problem and
+  goals** with five goals that have IDs, and the specs `ordering`, `delivery` and `invoices` with 20 requirements that nobody
+  linked. A dark theme and a map for visitors serve no goal, and nothing serves the last goal.
 
 ## Layout
 
