@@ -93,7 +93,7 @@ export interface FakeServerRepository {
   readonly git: FakeGitRepository
   /** One commit with these files on a branch, which is made when it is not there (from the main branch); the commit. */
   write(branch: string, files: Record<string, FileContent>, options?: { message?: string; at?: Date; from?: string }): string
-  /** Branches that take changes from pull requests only: a push is refused by a hook, with its words. */
+  /** Branches that take changes from pull requests only, `*` at the end for any: a push is refused by a hook, with its words. */
   readonly guarded: Set<string>
   /** What vetoes every merge. */
   readonly vetoes: Array<{ summaryMessage: string; detailedMessage: string }>
@@ -437,7 +437,8 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       if (!writes(token, r)) return plain(403, 'You do not have permission to push to this repository')
       // as a hook does, whose words come beside the report
       const [, , ref] = /^[0-9a-f]{4}([0-9a-f]{40}) [0-9a-f]{40} ([^\0\n]+)/.exec(Buffer.from(request.body.subarray(0, 600)).toString('latin1')) ?? []
-      if (ref && r.guarded.has(ref.replace(/^refs\/heads\//, ''))) {
+      const name = ref?.replace(/^refs\/heads\//, '')
+      if (name !== undefined && [...r.guarded].some((g) => (g.endsWith('*') ? name.startsWith(g.slice(0, -1)) : name === g))) {
         const pkt = (bytes: Uint8Array) => Buffer.concat([Buffer.from((bytes.byteLength + 4).toString(16).padStart(4, '0')), bytes])
         const band = (n: number, text: string) => pkt(Buffer.concat([Buffer.from([n]), Buffer.from(text)]))
         const report = Buffer.concat([pkt(Buffer.from('unpack ok\n')), pkt(Buffer.from(`ng ${ref} pre-receive hook declined\n`)), Buffer.from('0000')]).toString('latin1')

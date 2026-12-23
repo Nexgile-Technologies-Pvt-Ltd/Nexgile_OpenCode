@@ -170,7 +170,7 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     }
     if (answer.done) return { commitSha: made.sha }
     if ((await this.branchHead(branch)) !== current) throw new GitHostBranchMovedError(branch)
-    throw new BitbucketHostRequestError('git.push', null, answer.said, false)
+    throw new BitbucketHostRequestError('git.push', 200, answer.said, false)
   }
 
   /** Whose token it is; a server can ask that commits have the address of who pushes them. */
