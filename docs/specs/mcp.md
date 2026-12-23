@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -239,6 +239,14 @@ or test is planned for them. Absent when there is none, and while `specs.scope` 
 Figma: how many `places`, on how many `frames`, and how many of the places were written from a frame that `changed` since or
 is gone. `read_frames` says what they show. Absent when there is none, and while `specs.figma_frames` or
 `specs.requirement_sources` is off.
+
+`variants` (SCP-10, [variants.md](variants.md)) says on the first page of a document with marks which countries, customers or
+editions its project writes one text for (`code` and `name`), and the text says how the marks are read. With `variant`
+(`DE`, or `DE,PRO` for one of each kind) the answer is what holds for that one, with its values in place: `variant` has its
+`codes`, its `name`, how many parts are `leftOut`, and `missing`, the places where nobody gave a value for it (`rule`, `name`).
+Such a text is for reading: a suggestion is made in the whole one. A variant that the project does not have answers
+`invalid_input` with those there are; while `specs.variants` is off `variants` is absent and `variant` answers
+`feature_disabled`.
 
 With `release`, the name (in any case) of a frozen release or baseline of the document's project (SCP-4,
 [releases.md](releases.md)), the answer is the document as that release holds it, also when it was renamed or deleted
@@ -1697,6 +1705,23 @@ the document, another one is refused (`needs_person`). Rights, writing rules, li
 Errors: `not_found`, `forbidden`, `invalid_input`, `needs_person`, `rules_not_read`, `limit_reached`, `too_large`,
 `feature_disabled`, `request_id_reused`.
 
+### `suggest_from_copy`
+
+Write, Ask the agent turns only (SCP-10, [variants.md](variants.md#bring-copies-together)). Compares a copy of a document that
+was made for one variant (a country, a customer) with the common `document` of the chat's project: `copy` is a document of the
+same kind, also of another project of the organisation that the person can open, and `variant` the code it was made for. It
+is never changed. Without `suggest` the answer has how many parts are the `same`, and `differences`, at most 100, each with
+its `id`, its `kind` (`value`, `wording`, `missing`, `added`, `also`, or `other` when no mark can say it), the `rule` of the
+document and the `copyRule`, both texts, at most 1,000 characters of each, and the `values` that differ; `more` counts those left out.
+
+With `suggest`, 1 to 50 differences by their ids, each optionally with `names` for its values (`[]` makes the wording a rule of
+its own instead), these become suggestions in the document, with the marks that make the variant's text what the copy says
+and leave the others' as it was. The answer has `suggestions` (`id`, `status`, `url`, `differences`) and `notSuggested`, each
+with the reason: it is suggested already, a person rejected it, another suggestion waits at the same place, no mark can say
+it, or the texts changed. Rights, writing rules, limits and record are those of `suggest_spec_change`. While `specs.variants`
+is off the tool is not listed and a call answers `feature_disabled`. Errors: `not_found`, `forbidden`, `invalid_input`,
+`rules_not_read`, `limit_reached`, `too_large`, `feature_disabled`, `request_id_reused`.
+
 ### `record_topics`
 
 Write, Ask the agent turns only (SCP-12, [missing-topics.md](missing-topics.md)): how the topics of `list_topics` stand.
@@ -2219,6 +2244,7 @@ retries; pass `organisation` when asked.
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another; `read_tracker_item`: pages of 50 comments or 50,000 characters, 20,000 characters of one; the newest 500 comments and 100 files of a ticket are known |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Measured values | `list_measurements`: 100 names; `suggest_measured_targets`: 20 targets a call |
+| Variants | `read_spec_document`: 100 missing values; `suggest_from_copy`: 100 differences a call, 1,000 characters of each text, 50 to suggest |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
@@ -2266,6 +2292,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (SCP-10):** `suggest_from_copy`, a write tool of the Ask the agent chat: what a copy of a document for one country or
+  customer says otherwise, and these differences as suggestions with marks in the common document. `read_spec_document` takes an
+  optional `variant` and answers `variants` and `variant`: the text that holds for one of them.
 - **2026-12 (SRC-16):** each hit of `search_knowledge` and the answer of `read_knowledge_file` have `trust`: `approved`, `working` or
   `conversation`, how much the file counts when another one says something else. Their descriptions say so. Words of a file that
   speak to an AI, or that nobody who opens it sees, are no longer in the text: `[left out 1: …]` stands in their place.

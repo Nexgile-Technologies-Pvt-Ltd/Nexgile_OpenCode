@@ -2,7 +2,7 @@
  * The Tests tab of a project (TST-1 step 7), the web app's side without React: what the list, the create dialog and the
  * case page share.
  *
- * - The list's filters live in the address (`?q=&status=&result=&assignee=&label=&workItem=&criterion=&group=`), so a filtered
+ * - The list's filters live in the address (`?q=&status=&result=&assignee=&label=&workItem=&criterion=&variant=&group=`), so a filtered
  *   list can be shared and the requirements page links to the cases of one criterion (`?criterion=cart:2.3`).
  * - The steps editor works on a list of drafts with a local id each, so React keeps a step's fields when a step above it
  *   moves or goes; `stepsOf` gives the API its `{ action, expected }` list back.
@@ -13,10 +13,12 @@
  */
 import {
   checkTestCaseFields,
+  SpecVariantParam,
   TEST_CASE_GROUPS,
   TEST_CASE_STATUSES,
   TEST_LIMITS,
   TEST_RESULTS,
+  type SpecVariantMark,
   type TestCase,
   type TestCaseEvent,
   type TestEventSource,
@@ -85,10 +87,12 @@ export interface CaseFilters {
   criterion: string | null
   /** DBR-7: only the cases that no rule and no criterion is linked to or proposed for. */
   noRule: boolean
+  /** SCP-10: `DE` or `DE,PRO`: the cases that are for this variant. */
+  variant: string | null
   group: TestCaseGroup
 }
 
-export const NO_FILTERS: CaseFilters = { q: '', status: null, result: null, assignee: null, label: null, workItem: null, criterion: null, noRule: false, group: 'none' }
+export const NO_FILTERS: CaseFilters = { q: '', status: null, result: null, assignee: null, label: null, workItem: null, criterion: null, noRule: false, variant: null, group: 'none' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/
@@ -103,6 +107,7 @@ export function filtersOf(search: string): CaseFilters {
   const label = p.get('label')
   const workItem = p.get('workItem')
   const criterion = p.get('criterion')
+  const variant = SpecVariantParam.safeParse(p.get('variant'))
   const group = p.get('group')
   return {
     q: [...(p.get('q') ?? '')].slice(0, TEST_LIMITS.queryChars).join(''),
@@ -113,6 +118,7 @@ export function filtersOf(search: string): CaseFilters {
     workItem: workItem && ITEM_KEY.test(workItem) ? workItem : null,
     criterion: criterion && CRITERION.test(criterion) ? criterion : null,
     noRule: p.get('rule') === 'none',
+    variant: variant.success ? variant.data.join(',') : null,
     group: group && (TEST_CASE_GROUPS as readonly string[]).includes(group) ? (group as TestCaseGroup) : 'none',
   }
 }
@@ -128,6 +134,7 @@ export function filtersSearch(f: CaseFilters): string {
   if (f.workItem) p.set('workItem', f.workItem)
   if (f.criterion) p.set('criterion', f.criterion)
   if (f.noRule) p.set('rule', 'none')
+  if (f.variant) p.set('variant', f.variant)
   if (f.group !== 'none') p.set('group', f.group)
   const s = p.toString()
   return s ? `?${s}` : ''
@@ -145,13 +152,14 @@ export function listQuery(f: CaseFilters, cursor?: string | null): Record<string
     ...(f.workItem ? { workItem: f.workItem } : {}),
     ...(f.criterion ? { criterion: f.criterion } : {}),
     ...(f.noRule ? { noRule: 'true' } : {}),
+    ...(f.variant ? { variant: f.variant } : {}),
     ...(f.group !== 'none' ? { groupBy: f.group } : {}),
     ...(cursor ? { cursor } : {}),
   }
 }
 
 export function hasFilters(f: CaseFilters): boolean {
-  return f.q.trim() !== '' || f.status !== null || f.result !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null || f.noRule
+  return f.q.trim() !== '' || f.status !== null || f.result !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null || f.noRule || f.variant !== null
 }
 
 // ---- grouping ----
@@ -320,6 +328,7 @@ export type CaseChange = Partial<{
   labels: string[]
   workItems: string[]
   criteria: string[]
+  variants: SpecVariantMark | null
 }>
 
 /** The change sent again on top of the case as it is now (after a `version_conflict`). */
@@ -340,6 +349,7 @@ const FIELD_KEYS: Readonly<Record<string, string>> = {
   labels: 'specs.tests.history.labels',
   workItems: 'specs.tests.history.workItems',
   criteria: 'specs.tests.history.criteria',
+  variants: 'specs.tests.history.variants',
   deleted: 'specs.tests.history.deleted',
 }
 
@@ -347,9 +357,11 @@ const FIELD_KEYS: Readonly<Record<string, string>> = {
 export interface HistoryWords {
   status(status: string): string
   person(userId: string): string
+  /** SCP-10: for which variants a case is, as the history keeps it. */
+  variants(written: string): string
 }
 
-const PLAIN_WORDS: HistoryWords = { status: (s) => s, person: (id) => id }
+const PLAIN_WORDS: HistoryWords = { status: (s) => s, person: (id) => id, variants: (written) => written || '—' }
 
 /**
  * A history row as a sentence: its i18n key and values. Markdown fields are named, never quoted (the API keeps their
@@ -377,6 +389,8 @@ export function historyLine(e: Pick<TestCaseEvent, 'field' | 'old' | 'new'>, wor
   // DBR-7: one rule at a time, by its id or its first words
   if (e.field === 'rules') return text(e.new) ? { key: 'specs.tests.history.ruleLinked', values: { rule: text(e.new) } } : { key: 'specs.tests.history.ruleUnlinked', values: { rule: text(e.old) } }
   if (e.field === 'labels' || e.field === 'workItems' || e.field === 'criteria') return { key, values: { from: list(e.old) || '—', to: list(e.new) || '—' } }
+  // for whom it is, as the history keeps it: `DE, AT` or `not DE`; nothing for everybody
+  if (e.field === 'variants') return { key, values: { from: words.variants(text(e.old)), to: words.variants(text(e.new)) } }
   return { key, values: { field: e.field } }
 }
 

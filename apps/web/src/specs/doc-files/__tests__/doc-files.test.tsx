@@ -12,7 +12,7 @@ import { refusedFile, templateProblem, WordTemplateFacts } from '../../templates
 import { documentFileShown } from '..'
 import { FileChoices } from '../DocumentFileDialog'
 import { FileProgress } from '../FileProgress'
-import { askForFile, failureKey, fileDownloadPath, fileProblem, partsFor, refusedAtOnce, type FileTarget } from '../model'
+import { askForFile, failureKey, fileDownloadPath, fileProblem, partsFor, refusedAtOnce, variantsOf, type FileTarget } from '../model'
 import { SLOWEST_LOOK_MS, waitBefore } from '../useDocumentFile'
 
 const DOCUMENT_ID = '00000000-0000-4000-8000-000000000701'
@@ -104,6 +104,18 @@ describe('the request', () => {
       { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'docx', include: [], timeZone, of: { cutoverPlanId: CUTOVER.planId } } },
       { path: `/api/v1/orgs/${ORG_ID}/spec-projects/${PROJECT_ID}/document-files`, body: { format: 'pdf', include: [], timeZone, of: { cutoverPlanId: CUTOVER.planId, runId: SPEC_ID } } },
     ])
+  })
+
+  test('SCP-10: the file of one variant is without comments and suggestions, which are about the common text', async () => {
+    const { client: c, sent } = client(json(file(), 202))
+    await askForFile(c, ORG_ID, SPEC, { format: 'docx', include: ['comments', 'suggestions', 'sources'], variant: ['DE', 'PRO'] }, KEY)
+    await askForFile(c, ORG_ID, SPEC, { format: 'docx', include: ['comments'], variant: [] }, KEY)
+    expect(sent.map((s) => s.body)).toEqual([
+      { format: 'docx', include: ['sources'], timeZone: expect.any(String), variant: ['DE', 'PRO'], of: { specId: SPEC_ID } },
+      { format: 'docx', include: ['comments'], timeZone: expect.any(String), of: { specId: SPEC_ID } },
+    ])
+    // which project's variants the dialog offers; none for a list, and none for a document whose reader may not know them
+    expect([SPEC, SPECS_PAGE, { ...document('design'), variants: true } as FileTarget, document('design'), PARITY, CUTOVER].map(variantsOf)).toEqual([PROJECT_ID, PROJECT_ID, PROJECT_ID, null, null, null])
   })
 
   test('more specs than a file holds are refused without a request', () => {

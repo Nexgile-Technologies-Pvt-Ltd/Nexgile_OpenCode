@@ -2,7 +2,7 @@
  * A project's test cases, `/o/:orgSlug/specs/:projectKey/tests` (TST-1.2): the **Test cases** sub-tab of the Tests tab.
  *
  * - Search (words of the title, or a key such as `TC-12`), filters by status, default assignee (me, no one or a
- *   member), label and the work item or criterion a case checks, and grouping by status, assignee or label. They live in
+ *   member), label, the variant a case is for (SCP-10) and the work item or criterion it checks, and grouping by status, assignee or label. They live in
  *   the address, so a copied link shows the same list and the requirements page links to one criterion's cases.
  * - Each group's heading folds it (a button with `aria-expanded`); **Expand all** and **Collapse all** fold them all.
  *   A group's count is the API's count over every page, so "Show more" never changes a heading.
@@ -17,8 +17,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListQuery, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
+import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListFilters, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton, DangerButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -33,7 +34,10 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
-import { onPartsOnly } from '../permissions'
+import { onPartsOnly, seesLess } from '../permissions'
+import { VariantSelects } from '../variants/fields'
+import { markWords } from '../variants/model'
+import { useProjectVariants } from '../variants/project-variants'
 import { testsProblem, type TestsProblem } from './errors'
 import { filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
 import { ImportCasesDialog } from './ImportCasesDialog'
@@ -83,6 +87,8 @@ export interface TestCasesViewProps {
   people: readonly Person[]
   /** Label names by id (every label of a case read so far). */
   labelNames: ReadonlyMap<string, string>
+  /** SCP-10: the variants of the project; none in a project without them. */
+  variants?: ProjectVariants
   selected: ReadonlySet<string>
   /** Folded groups, by `groupKey`. */
   collapsed: ReadonlySet<string>
@@ -113,7 +119,7 @@ export interface TestCasesViewProps {
 /** A group's key for folding (`none` for no value). */
 export const groupKey = (value: string | null) => value ?? 'none'
 
-function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'onFilters'>) {
+function Filters({ filters, people, labelNames, variants = [], onFilters }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'variants' | 'onFilters'>) {
   const { t } = useTranslation()
   const id = useId()
   const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
@@ -164,6 +170,14 @@ function Filters({ filters, people, labelNames, onFilters }: Pick<TestCasesViewP
           {filters.label && !labelNames.has(filters.label) && <option value={filters.label}>{t('specs.tests.filters.oneLabel')}</option>}
         </select>
       </div>
+      <VariantSelects
+        variants={variants}
+        codes={filters.variant?.split(',') ?? []}
+        onChange={(codes) => onFilters({ ...filters, variant: codes.join(',') || null })}
+        none={t('specs.tests.filters.any')}
+        label={t('specs.variants.tests.filter')}
+        isStacked
+      />
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-group`} className="text-label-sm font-medium">{t('specs.tests.filters.groupBy')}</label>
         <select id={`${id}-group`} className={SELECT} value={filters.group} onChange={(event) => onFilters({ ...filters, group: event.target.value as CaseFilters['group'] })} data-filter="group">
@@ -266,7 +280,7 @@ function BulkBar({ count, people, labels, rights, busy, onBulk, onDelete }: { co
   )
 }
 
-function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle, people }: Pick<TestCasesViewProps, 'orgSlug' | 'projectKey' | 'rights' | 'selected' | 'now' | 'onToggle' | 'people'> & { items: readonly TestCaseSummary[] }) {
+function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle, people, variants = [] }: Pick<TestCasesViewProps, 'orgSlug' | 'projectKey' | 'rights' | 'selected' | 'now' | 'onToggle' | 'people' | 'variants'> & { items: readonly TestCaseSummary[] }) {
   const { t, i18n } = useTranslation()
   const tick = rights.write || rights.manage
   const names = new Map(people.map((p) => [p.userId, p.displayName]))
@@ -310,6 +324,7 @@ function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle,
                       {c.origin.folder && <> · <bdi>{c.origin.folder}</bdi></>}
                     </p>
                   )}
+                  {c.variants && <p className="text-foreground/70 wrap-anywhere" dir="auto" data-case-row-variants="">{markWords(c.variants, variants, t)}</p>}
                 </td>
                 <td className="py-2 pr-3"><CaseStatusBadge status={c.status} /></td>
                 <td className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/60">{t('specs.tests.assignee.none')}</span>}</td>
@@ -359,7 +374,7 @@ export function TestCasesView(props: TestCasesViewProps) {
           </span>
         </Notice>
       )}
-      <Filters filters={filters} people={people} labelNames={labelNames} onFilters={props.onFilters} />
+      <Filters filters={filters} people={people} labelNames={labelNames} variants={props.variants} onFilters={props.onFilters} />
       {tick && selected.size > 0 && <BulkBar count={selected.size} people={people} labels={selectedLabels} rights={rights} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onDelete={props.onDelete} />}
       <div aria-live="polite" data-tests-bulk-result="">
         {props.bulkDone && (
@@ -420,7 +435,7 @@ export function TestCasesView(props: TestCasesViewProps) {
                   </h2>
                   <div id={bodyId} hidden={folded}>
                     {g.items.length > 0 ? (
-                      <CaseRows orgSlug={orgSlug} projectKey={projectKey} items={g.items} rights={rights} selected={selected} now={props.now} onToggle={props.onToggle} people={people} />
+                      <CaseRows orgSlug={orgSlug} projectKey={projectKey} items={g.items} rights={rights} selected={selected} now={props.now} onToggle={props.onToggle} people={people} variants={props.variants} />
                     ) : (
                       <p className="text-label-sm text-foreground/70">{t('specs.tests.list.groupNotLoaded')}</p>
                     )}
@@ -429,7 +444,7 @@ export function TestCasesView(props: TestCasesViewProps) {
               )
             })
           ) : (
-            <CaseRows orgSlug={orgSlug} projectKey={projectKey} items={list.items} rights={rights} selected={selected} now={props.now} onToggle={props.onToggle} people={people} />
+            <CaseRows orgSlug={orgSlug} projectKey={projectKey} items={list.items} rights={rights} selected={selected} now={props.now} onToggle={props.onToggle} people={people} variants={props.variants} />
           )}
         </>
       )}
@@ -470,6 +485,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
   const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   // the list's answer says what the person may do (nothing to change before it, or when it failed)
   const rights = testsRights(list.allowed)
@@ -497,7 +513,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
-        const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(f) as unknown as TestCaseListQuery })
+        const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(f) as unknown as TestCaseListFilters })
         if (n !== read.current) return
         remember(page.items)
         setList({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, groups: page.groups, allowed: page.allowed, problem: null, more: false })
@@ -531,7 +547,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     const n = read.current
     setList((current) => ({ ...current, more: true }))
     try {
-      const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(filters, list.next) as unknown as TestCaseListQuery })
+      const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(filters, list.next) as unknown as TestCaseListFilters })
       if (n !== read.current) return
       remember(page.items)
       setList((current) => ({ ...current, status: 'ready', items: [...current.items, ...page.items.filter((c) => !current.items.some((x) => x.id === c.id))], next: page.nextCursor, total: page.total, groups: page.groups, problem: null, more: false }))
@@ -575,6 +591,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
         rights={rights}
         people={people}
         labelNames={labels.current}
+        variants={variants}
         selected={selected}
         collapsed={collapsed}
         now={now}
@@ -635,6 +652,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
           projectId={project.id}
           client={client}
           people={people}
+          variants={variants}
           onClose={() => {
             setCreating(false)
             newButton.current?.focus()

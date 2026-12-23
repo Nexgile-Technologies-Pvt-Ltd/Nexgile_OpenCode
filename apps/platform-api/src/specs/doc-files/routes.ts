@@ -16,6 +16,7 @@ import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { specsCheckOf } from '../authz.ts'
 import { storageOrigins } from '../attachments.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from '../http.ts'
+import { requireVariants } from '../variants/flag.ts'
 import type { DocumentFileRequest } from './collect.ts'
 import { DOCUMENT_FILES_FLAG, documentProject, fileToDownload, MAKE_ATTEMPTS, MAKE_JOB, makeFile, readFile, requestFile, SWEEP_EVERY_SECONDS, SWEEP_JOB, sweepFiles, type DocumentFilesEnv } from './files.ts'
 import { putWordTemplate, readWordTemplate, removeWordTemplate, type TemplateEnv } from './template.ts'
@@ -48,6 +49,7 @@ export function documentFileHandlers(deps: AppDeps): Handlers<typeof SPECS_DOCUM
       audit: { none: NOT_AUDITED },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
+        if (body.variant) requireVariants(deps.flags, params.orgId, actorOf(ctx).userId)
         const projectId = await documentProject(tx, params.documentId)
         traceProject(ctx, projectId)
         return requestFile(tx, env, actorOf(ctx).userId, projectId, { ...body, of: { documentId: params.documentId } })
@@ -59,6 +61,7 @@ export function documentFileHandlers(deps: AppDeps): Handlers<typeof SPECS_DOCUM
       rateLimit: FILES,
       audit: { none: NOT_AUDITED },
       async handle(ctx, { params, body }) {
+        if (body.variant) requireVariants(deps.flags, params.orgId, actorOf(ctx).userId)
         return requestFile(orgScope(ctx).tx, env, actorOf(ctx).userId, params.projectId, body as DocumentFileRequest)
       },
     },

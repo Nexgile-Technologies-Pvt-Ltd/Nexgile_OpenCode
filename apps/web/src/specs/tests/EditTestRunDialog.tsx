@@ -10,6 +10,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type AddTestRunCasesAnswer, type TestExecutionPage, type TestRun, type TestRunAnswer } from '@nexgile/platform-client'
+import { VariantIndex, type ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -57,6 +58,8 @@ export interface EditTestRunDialogProps {
   mayManage: boolean
   client: SpecsClient
   people: People
+  /** SCP-10: the variants of the project: a run for one of them takes the cases for it. */
+  variants?: ProjectVariants
   onClose(): void
   /** The run changed (details saved or cases added): the page reads it again. */
   onSaved(result: { added: number; skipped: AddTestRunCasesAnswer['skipped'] } | null): void
@@ -64,7 +67,7 @@ export interface EditTestRunDialogProps {
   onReload(): void
 }
 
-export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, people, onClose, onSaved, onReload }: EditTestRunDialogProps) {
+export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, people, variants = [], onClose, onSaved, onReload }: EditTestRunDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [values, setValues] = useState<EditRunValues>(() => ({ name: run.name, environment: run.environment, ownerId: run.owner?.id ?? '', cases: new Map(), tester: '' }))
@@ -190,7 +193,7 @@ export function EditTestRunDialog({ orgId, projectId, run, mayManage, client, pe
       {inRun === null ? (
         <p className="text-label-sm text-foreground/70" role="status">{t('specs.tests.picker.loading')}</p>
       ) : (
-        <CasePicker orgId={orgId} projectId={projectId} client={client} selected={values.cases} inRun={inRun} busy={busy} onSelected={(cases) => setValues((v) => ({ ...v, cases }))} />
+        <CasePicker orgId={orgId} projectId={projectId} client={client} variant={new VariantIndex(variants).chosen(run.variant) ? run.variant : []} selected={values.cases} inRun={inRun} busy={busy} onSelected={(cases) => setValues((v) => ({ ...v, cases }))} />
       )}
       {values.cases.size > 0 && (
         <div className="flex flex-col gap-1">

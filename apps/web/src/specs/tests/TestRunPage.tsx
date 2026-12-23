@@ -25,6 +25,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRunAnswer } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -46,6 +47,9 @@ import { bugFiltersOf, bugFiltersSearch, bugNumberOf, NO_BUG_FILTERS, type BugFi
 import { testsProblem, type TestsProblem } from './errors'
 import { EditTestRunDialog } from './EditTestRunDialog'
 import { ExecutionPanel, type Recorded } from './ExecutionPanel'
+import { seesLess } from '../permissions'
+import { oneName } from '../variants/model'
+import { useProjectVariants } from '../variants/project-variants'
 import { testsRights, type TestsRights } from './model'
 import { AgentMark, FIELD, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import {
@@ -189,6 +193,8 @@ export interface TestRunViewProps {
   orgSlug: string
   projectKey: string
   answer: TestRunAnswer
+  /** SCP-10: the variants of the project, for the name of the one the run is for. */
+  variants?: ProjectVariants
   people: People
   filters: ExecutionFilters
   list: ExecutionsList
@@ -400,6 +406,12 @@ export function TestRunView(props: TestRunViewProps) {
                 <dd className="break-words" data-run-environment=""><span {...nameProps(run.environment, 200)} /></dd>
               </>
             )}
+            {run.variant.length > 0 && (
+              <>
+                <dt className="font-medium text-foreground/70">{t('specs.variants.tests.run')}</dt>
+                <dd className="break-words" dir="auto" data-run-variant={run.variant.join(',')}>{oneName(run.variant, props.variants ?? [])}</dd>
+              </>
+            )}
             <dt className="font-medium text-foreground/70">{t('specs.tests.run.owner')}</dt>
             <dd data-run-owner="">{run.owner ? <span {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.run.noOwner')}</dd>
             <dt className="font-medium text-foreground/70">{t('specs.tests.run.made')}</dt>
@@ -525,6 +537,20 @@ function FiledBug({ orgSlug, projectKey, bugKey }: { orgSlug: string; projectKey
   )
 }
 
+/** The cases that a run left out: those that are not Active any more, and those that are not for its variant (SCP-10). */
+function SkippedCases({ skipped }: { skipped: readonly SkippedTestCase[] }) {
+  const { t } = useTranslation()
+  const other = skipped.filter((s) => s.reason === 'other_variant')
+  const inactive = skipped.filter((s) => s.reason !== 'other_variant')
+  const said = (key: string, cases: readonly SkippedTestCase[]) => cases.length > 0 && <> {t(key, { count: cases.length, keys: cases.map((s) => s.key ?? '—').join(', ') })}</>
+  return (
+    <>
+      {said('specs.tests.run.skipped', inactive)}
+      {said('specs.variants.tests.skipped', other)}
+    </>
+  )
+}
+
 function FlashNotice({ flash, orgSlug, projectKey }: { flash: Flash | null; orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
   if (!flash) return null
@@ -534,7 +560,7 @@ function FlashNotice({ flash, orgSlug, projectKey }: { flash: Flash | null; orgS
       <Notice tone="info">
         <span data-run-created={flash.skipped.length}>
           {t('specs.tests.run.created')}
-          {flash.skipped.length > 0 && <> {t('specs.tests.run.skipped', { count: flash.skipped.length, keys: flash.skipped.map((s) => s.key ?? '—').join(', ') })}</>}
+          <SkippedCases skipped={flash.skipped} />
         </span>
       </Notice>
     )
@@ -559,7 +585,7 @@ function FlashNotice({ flash, orgSlug, projectKey }: { flash: Flash | null; orgS
     <Notice tone="info">
       <span data-run-saved={flash.added}>
         {flash.added > 0 ? t('specs.tests.run.added', { count: flash.added }) : t('specs.tests.run.savedDetails')}
-        {flash.skipped.length > 0 && <> {t('specs.tests.run.skipped', { count: flash.skipped.length, keys: flash.skipped.map((s) => s.key ?? '—').join(', ') })}</>}
+        <SkippedCases skipped={flash.skipped} />
       </span>
     </Notice>
   )
@@ -599,6 +625,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
   const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   const everyone = useMemo(() => members.items.map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   const bugs = useBugList({ client, orgId: org.orgId, projectId: project.id, filters: bugFilters, scope: { run: runId }, enabled: view === 'bugs' })
@@ -860,6 +887,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           orgSlug={org.slug}
           projectKey={project.key}
           answer={answer}
+          variants={variants}
           people={people}
           filters={filters}
           list={list}
@@ -1021,6 +1049,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           mayManage={answer.mayManage}
           client={client}
           people={people}
+          variants={variants}
           onClose={() => setDialog(null)}
           onReload={() => void loadRun()}
           onSaved={(result) => {

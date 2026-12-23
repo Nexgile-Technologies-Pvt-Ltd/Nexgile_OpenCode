@@ -679,6 +679,34 @@ describe('a run of three executions, one turn each', () => {
     await w.t.admin`update spec_documents set deleted_at = null, markdown = ${own!.markdown} where id = ${own!.id}`
   })
 
+  test('SCP-10: the agent is told which variant the test run is for, by its name now, and by its code once the project has it no more', async () => {
+    const list = (codes: string[], version: number) =>
+      call(P.editor, 'PUT', `${org()}/spec-projects/${main.id}/variants`, { version, dimensions: [{ name: 'Country', variants: codes.map((code) => ({ code, name: `Land ${code}` })) }] })
+    expect((await list(['DE', 'AT'], 0)).status).toBe(200)
+    plan = () => ({ record: { result: 'pass' }, files: [screenshot()], finish: { kind: 'done' } })
+    const germany = async (): Promise<string> => {
+      const made = await cases(main, 1)
+      const { status, body } = await call(P.editor, 'POST', `${org()}/spec-projects/${main.id}/test-runs`, { name: 'Germany', caseIds: made.map((x) => x.id), variant: ['DE'] })
+      expect(status).toBe(201)
+      expect((await call(P.editor, 'POST', `${runPath(body.run.id)}/start`)).status).toBe(200)
+      return body.run.id
+    }
+    const promptFor = async (runId: string): Promise<string> => {
+      const agent = await started(P.editor, runId)
+      await drive()
+      return requests.find((r) => r.runId === agent.id)!.prompt
+    }
+    const [now, later] = [await germany(), await germany()]
+    expect(await promptFor(now)).toContain('for one variant of the product: "Land DE (DE)"')
+    expect((await list(['AT'], 1)).status).toBe(200)
+    expect(await promptFor(later)).toContain('for one variant of the product: "DE"')
+    // and a run that is for none is as it was
+    const { run } = await aRun(1)
+    const plain = await started(P.editor, run.id)
+    await drive()
+    expect(requests.find((r) => r.runId === plain.id)!.prompt).not.toContain('one variant of the product')
+  })
+
   test('an execution recorded by a person meanwhile is passed over without a turn', async () => {
     const { run, executions } = await aRun(2)
     const agent = await started(P.editor, run.id)

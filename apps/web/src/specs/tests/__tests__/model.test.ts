@@ -42,6 +42,7 @@ function summary(n: number, overrides: Partial<TestCaseSummary> = {}): TestCaseS
     labels: [],
     stepCount: 2,
     origin: null,
+    variants: null,
     version: 1,
     createdAt: '2026-12-19T00:00:00.000Z',
     updatedAt: '2026-12-19T00:00:00.000Z',
@@ -82,6 +83,11 @@ describe('filters in the address', () => {
     const noRule = filtersOf('?rule=none&status=draft')
     expect([noRule.noRule, filtersSearch(noRule), hasFilters(filtersOf('?rule=none')), listQuery(noRule)]).toEqual([true, '?status=draft&rule=none', true, { limit: CASES_PAGE, status: 'draft', noRule: 'true' }])
     expect([filtersOf('?rule=REQ-1'), listQuery(NO_FILTERS)]).toEqual([NO_FILTERS, { limit: CASES_PAGE }])
+    // SCP-10: the cases for one variant; too many codes are no filter
+    expect(listQuery(filtersOf('?variant=DE,PRO'))).toMatchObject({ variant: 'DE,PRO' })
+    expect(filtersSearch(filtersOf('?variant=DE'))).toBe('?variant=DE')
+    expect(hasFilters(filtersOf('?variant=DE'))).toBe(true)
+    expect(filtersOf(`?variant=${'A,'.repeat(20)}B`)).toEqual(NO_FILTERS)
   })
 
   test('the list query: limit 100, groupBy only when grouped, the cursor of a next page', () => {
@@ -191,13 +197,15 @@ describe('the case page', () => {
     expect(historyLine({ field: 'rules', old: 'REQ-1', new: null })).toEqual({ key: 'specs.tests.history.ruleUnlinked', values: { rule: 'REQ-1' } })
     expect(historyLine({ field: 'something_new', old: null, new: null }).key).toBe('specs.tests.history.other')
     // the page's words for a status and a person; an assignee taken off has its own sentence
-    const words = { status: (s: string) => s.toUpperCase(), person: (id: string) => (id === ID(7) ? 'Eddie' : 'someone') }
+    const words = { status: (s: string) => s.toUpperCase(), person: (id: string) => (id === ID(7) ? 'Eddie' : 'someone'), variants: (written: string) => (written === '' ? 'all' : `[${written}]`) }
     expect(historyLine({ field: 'status', old: 'draft', new: 'active' }, words).values).toEqual({ from: 'DRAFT', to: 'ACTIVE' })
     expect(historyLine({ field: 'created', old: null, new: { status: 'draft', fields: ['title', 'steps'] } }, words)).toEqual({ key: 'specs.tests.history.created', values: { status: 'DRAFT' } })
     // DBR-7: from a file of another tool
     expect(historyLine({ field: 'created', old: null, new: { status: 'draft', fields: ['title', 'steps'], importedFrom: 'qTest' } }, words)).toEqual({ key: 'specs.tests.history.imported', values: { status: 'DRAFT', tool: 'qTest' } })
     expect(historyLine({ field: 'defaultAssignee', old: null, new: ID(7) }, words)).toEqual({ key: 'specs.tests.history.defaultAssignee', values: { to: 'Eddie' } })
     expect(historyLine({ field: 'defaultAssignee', old: ID(7), new: null }, words)).toEqual({ key: 'specs.tests.history.defaultAssigneeNone', values: {} })
+    // SCP-10: for which variants, in the page's words; nothing written is everybody
+    expect(historyLine({ field: 'variants', old: null, new: 'not DE' }, words)).toEqual({ key: 'specs.tests.history.variants', values: { from: 'all', to: '[not DE]' } })
   })
 
   test("a mention in SPC-05's form, brackets and parentheses of a name left out", () => {

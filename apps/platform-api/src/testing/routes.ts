@@ -45,6 +45,7 @@ import { createSpecsNotifier } from '../notifications/producers.ts'
 import { attachmentsOfTestBug, attachmentsOfTestCase, attachmentsOfTestExecution } from '../specs/attachments.ts'
 import { OWN_AUDIT, READS, traceProject, WRITES } from '../specs/http.ts'
 import { EXPORTS } from '../specs/work-items/view-routes.ts'
+import { requireVariants } from '../specs/variants/flag.ts'
 import { agentRunAnswer, startTestAgentRun, stopTestAgentRun, type AgentRunRouteDeps } from './agent-run.ts'
 import { approveTestAccounts, deleteTestAccountSecret, readTestAccountsFile, revokeTestAccounts, setTestAccountSecret, testAccountsAnswer } from './test-accounts.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
@@ -231,6 +232,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
+        if (body.variants) requireVariants(deps.flags, params.orgId, viewerOf(ctx))
         const row = await createTestCase(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, body)
         return answer(ctx, tx, row)
       },
@@ -286,6 +288,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         await located(ctx, tx, params.caseId)
+        if (body.variants) requireVariants(deps.flags, params.orgId, viewerOf(ctx))
         const { row } = await updateTestCase(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.caseId, body)
         return answer(ctx, tx, row)
       },
@@ -382,6 +385,7 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
+        if (body.variant) requireVariants(deps.flags, params.orgId, viewerOf(ctx))
         const { run, skipped } = await createTestRun(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, body)
         return { ...(await runAnswer(ctx, tx, run)), skipped }
       },

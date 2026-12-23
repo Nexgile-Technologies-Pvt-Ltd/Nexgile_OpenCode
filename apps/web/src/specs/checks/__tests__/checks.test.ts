@@ -6,7 +6,7 @@
  * the error's name; Retry shows the findings again) and the Checks tab's view. No DOM test library: the plugin runs on
  * `EditorState` and the views render with `react-dom/server`.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
@@ -26,6 +26,7 @@ import { requirement } from '../../scope/__tests__/fixtures'
 import { resetSourcesStores, sourcesStoreFor } from '../../sources/store'
 import { forgetProjectTerms } from '../../terms/project-terms'
 import { specTerm } from '../../terms/__tests__/fixtures'
+import { resetProjectVariants } from '../../variants/project-variants'
 import { ChecksFailed, createChecksClient, type ChecksReply, type ChecksRequest, type ChecksWorkerLike } from '../worker-client'
 
 const schema = specSchema('requirements')
@@ -804,6 +805,41 @@ describe('SCP-5: quality targets', () => {
     // a finding of another document of the spec has no place here
     checksStore.update('quality-doc', { kind: 'design' })
     expect(shown()).not.toContain('data-check-set-target')
+  })
+})
+
+describe('SCP-10: the variants of the project', () => {
+  const MARKED = DOC.replace(/^(1\. .*)$/m, '$1\n   _Variants: DE, IT_\n   _Value: Days: 14; DE: 30_')
+  beforeEach(resetProjectVariants)
+  afterEach(resetProjectVariants)
+  const start = (dimensions: unknown[]) => {
+    const asked: string[] = []
+    const api = {
+      call: async (route: string) => {
+        asked.push(route)
+        if (route === 'specs.variants.get') return { enabled: true, version: 1, dimensions }
+        throw Object.assign(new Error(route), { status: 404, code: 'not_found' })
+      },
+    } as never
+    const editor = standIn(MARKED)
+    const stop = startSpecChecks(editor as never, { orgId: 'o', projectId: 'p', specId: null, documentId: DOCUMENT_ID, kind: 'requirements' }, { client: createChecksClient({ createWorker: fakeWorker().create }), api, t, report: () => {}, debounceMs: 5 })
+    return { stop, asked }
+  }
+  const found = () => checksStore.get(DOCUMENT_ID).findings.filter((f) => f.source === 'variants')
+
+  test('go with each run: a mark that names none of them is an error in its own group', async () => {
+    const { stop } = start([{ name: 'Country', variants: [{ code: 'DE', name: 'Germany' }, { code: 'AT', name: 'Austria' }] }])
+    await until(() => found().length > 0)
+    expect(found().map((f) => [f.code, f.severity, f.text, f.underlined])).toEqual([['SPEC_VARIANT_UNKNOWN', 'error', en('specs.variants.checks.unknown', { code: 'IT' }), true]])
+    expect(textOf(render(createElement(ChecksPanel, { ctx: { documentId: DOCUMENT_ID } })))).toContain(en('specs.productDocs.checks.source.variants'))
+    stop()
+  })
+  test('a project without variants has nothing to say about a line that looks like a mark', async () => {
+    const { stop, asked } = start([])
+    await until(() => checksStore.get(DOCUMENT_ID).status === 'ready')
+    await wait(30)
+    expect([found(), asked.filter((route) => route === 'specs.variants.get').length]).toEqual([[], 1])
+    stop()
   })
 })
 

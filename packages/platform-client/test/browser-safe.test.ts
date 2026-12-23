@@ -944,6 +944,11 @@
  * changes are open and until when, their source on suggestions and comments, and the kill switch's key), which the line
  * about the published pages and the two panels read, add 165 bytes minified and 55 gzip (907,300 and 212,215 on Linux
  * before them, with SRC-11; 907,465 and 212,270 with them). The budget of 887 KB minified and 208 KB gzip holds.
+ *
+ * SCP-10 (2026-12-23): the variants of a project (schemas/specs-variants.ts and schemas/specs-variant-codes.ts: the
+ * list, its state, a mark), and the variant of a test case, a run, a download and a check, which the project's settings,
+ * the documents, the downloads and the test pages read, add 4,705 bytes minified and 1,457 gzip (907,465 and 212,270 on Linux before them, with SRC-18; 912,170 and
+ * 213,727 with them). The budget is now 892 KB minified and 209 KB gzip (887 and 208 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -959,7 +964,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 887 * 1024, gzipBytes: 208 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 892 * 1024, gzipBytes: 209 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
