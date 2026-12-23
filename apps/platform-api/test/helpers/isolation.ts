@@ -14,7 +14,7 @@
  * Each call must answer the expected status, its body must hold none of A's values (ids, names, slugs, emails,
  * display names) and no row of A may change (an md5 of A's rows before and after).
  */
-import { ORG_ROLES, pathParamNames, responseKind, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
+import { ORG_ROLES, pathParamNames, responseKind, SpecDocumentKindSchema, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
 import { isAction, type Action } from '../../src/authz/actions.ts'
 import type { Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
@@ -112,6 +112,10 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'pc2' || row_to_json(t)::text from parity_closing_points t where org_id = ${a}
       union all select 'pc3' || row_to_json(t)::text from parity_closing_dates t where org_id = ${a}
       union all select 'pc4' || row_to_json(t)::text from parity_closing_checks t where org_id = ${a}
+      union all select 'pm1' || row_to_json(t)::text from product_merges t where org_id = ${a}
+      union all select 'pm2' || row_to_json(t)::text from product_merge_sides t where org_id = ${a}
+      union all select 'pm3' || row_to_json(t)::text from product_merge_rows t where org_id = ${a}
+      union all select 'pm4' || row_to_json(t)::text from product_merge_features t where org_id = ${a}
       union all select 'pr1' || row_to_json(t)::text from parity_runs t where org_id = ${a}
       union all select 'pr2' || row_to_json(t)::text from parity_run_rules t where org_id = ${a}
       union all select 'pr3' || row_to_json(t)::text from parity_run_groups t where org_id = ${a}
@@ -120,6 +124,14 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'fr1' || row_to_json(t)::text from feature_rechecks t where org_id = ${a}
       union all select 'fr2' || row_to_json(t)::text from feature_recheck_items t where org_id = ${a}
       union all select 'fr3' || row_to_json(t)::text from feature_code_commits t where org_id = ${a}
+      union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
+      union all select 'fc2' || row_to_json(t)::text from feature_looks t where org_id = ${a}
+      union all select 'fc3' || row_to_json(t)::text from feature_look_pairs t where org_id = ${a}
+      union all select 'fc4' || row_to_json(t)::text from feature_pair_refusals t where org_id = ${a}
+      union all select 'fc5' || row_to_json(t)::text from feature_comparisons t where org_id = ${a}
+      union all select 'fc6' || row_to_json(t)::text from feature_comparison_features t where org_id = ${a}
+      union all select 'fc7' || row_to_json(t)::text from feature_comparison_rows t where org_id = ${a}
+      union all select 'fc8' || row_to_json(t)::text from feature_comparison_cells t where org_id = ${a}
       union all select 'pl1' || row_to_json(t)::text from project_places t where org_id = ${a}
       union all select 'pl2' || row_to_json(t)::text from feature_place_states t where org_id = ${a}
       union all select 'pl3' || row_to_json(t)::text from feature_place_changes t where org_id = ${a}
@@ -422,4 +434,71 @@ export async function guestPass(input: PassInput, guest: Person, give: () => Pro
     calls++
   }
   return { problems, calls }
+}
+
+/** Tables whose rows are no trace of what is outside somebody's part of a project: the part itself, who works there, and the project's states. */
+const NOT_OUTSIDE = new Set(['spec_project_area_members', 'spec_project_area_features', 'spec_project_members', 'spec_work_item_statuses', 'org_guest_grants', 'guest_invitations'])
+/** Columns that say what a row is about. */
+const TELLING = ['id', 'title', 'name', 'slug', 'body', 'markdown', 'quote', 'question', 'reason', 'instruction']
+
+/** What the projects of A hold of which `supplierId` sees a part, beside `own` (that part): ids, and the first words of what each row says. */
+export async function outsideValuesOfA(ctx: TwoOrgContext, supplierId: string, own: ReadonlySet<string>): Promise<string[]> {
+  const { admin } = ctx.world.t
+  const columns = (await admin`
+    select c.table_name as "table", c.column_name as "column" from information_schema.columns c
+    where c.table_schema = 'public' and c.column_name in (select jsonb_array_elements_text(${TELLING}::jsonb))
+      and exists (select 1 from information_schema.columns p where p.table_schema = 'public' and p.table_name = c.table_name and p.column_name = 'project_id')
+      and exists (select 1 from information_schema.columns o where o.table_schema = 'public' and o.table_name = c.table_name and o.column_name = 'org_id')`) as Array<{ table: string; column: string }>
+  const parts = columns
+    .filter((c) => !NOT_OUTSIDE.has(c.table))
+    .map((c) => `select left(split_part(t.${c.column}::text, E'\\n', 1), 80) as v from ${c.table} t where t.org_id = '${ctx.orgA.id}' and t.project_id in (select a.project_id from spec_project_area_members a where a.user_id = '${supplierId}')`)
+  const rows = (await admin.unsafe(`select distinct lower(v) as v from (${parts.join(' union all ')}) x where v is not null and length(v) >= 8`)) as Array<{ v: string }>
+  // "Requirements" is what most such documents are called, and a kind of document besides
+  return rows.map((r) => r.v).filter((v) => !own.has(v) && !(SpecDocumentKindSchema.options as readonly string[]).includes(v))
+}
+
+/** The type of the resource a route of an organisation asks about, for this request; null when it asks about none. */
+function resourceTypeOf(handler: unknown, req: FixtureRequest): string | null {
+  const authz = (handler as HandlerDef | undefined)?.authz
+  if (!isOrgAuthz(authz) || !authz.resource) return null
+  return authz.resource({ params: req.params ?? {}, query: req.query ?? {}, body: req.body } as never)?.type ?? null
+}
+
+/** Resources that are not of a project: a role on a part of one says nothing about them. */
+const NOT_OF_A_PROJECT = new Set(['workspace', 'knowledge_org', 'knowledge_connection'])
+
+/**
+ * SGN-7: a supplier, who has a role on one new feature of each project of A, calls every route of the organisation with A's ids.
+ * `give` runs before each call. A route of a project that is not in `open` answers 404, as to a member without a role; an open one
+ * answers whatever it likes that says nothing of the rest of the project. No answer is an error of the service.
+ */
+export async function areaPass(input: PassInput, supplier: Person, give: () => Promise<ReadonlySet<string>>, open: ReadonlySet<string>): Promise<PassResult & { closed: number; answered: string[] }> {
+  const problems: string[] = []
+  const answered: string[] = []
+  let calls = 0
+  let closed = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    if (route.scope !== 'org') continue
+    const s = await setupOf(input.fixtures[id], input.ctx)
+    if (!s) continue
+    const own = await give()
+    const outside = await outsideValuesOfA(input.ctx, supplier.userId, own)
+    const before = await snapshotA(input.ctx)
+    const { method, path, body } = requestFor(route, s.input)
+    const answer = await input.app.call(supplier, method, path, body)
+    calls++
+    const type = resourceTypeOf(input.handlers[id], s.input)
+    // what the request itself said is no news to them
+    const said = `${path}\n${JSON.stringify(body ?? null)}`.toLowerCase()
+    const found = leaked(answer, outside).filter((v) => !said.includes(v))
+    const at = `${id}: ${method} ${path}`
+    if (answer.status >= 500 && answer.body?.error?.code === 'internal') problems.push(`${at} answered ${answer.status} (${answer.text.slice(0, 160)})`)
+    if (found.length > 0) problems.push(`${at} tells of ${found.slice(0, 3).join(', ')}`)
+    if (type !== null && !NOT_OF_A_PROJECT.has(type) && !open.has(id)) {
+      closed++
+      if (answer.status !== 404) problems.push(`${at} [${type}] answered ${answer.status}, expected 404 (${answer.text.slice(0, 160)})`)
+      if ((await snapshotA(input.ctx)) !== before) problems.push(`${at}: a row of A changed`)
+    } else if (answer.status < 300) answered.push(id)
+  }
+  return { problems, calls, closed, answered }
 }

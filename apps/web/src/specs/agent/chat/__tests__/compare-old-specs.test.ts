@@ -89,8 +89,9 @@ describe('the skill, the request and the chips', () => {
     const skills = BUILTIN_SKILLS.map((s, i) => chatSkillOf({ id: ID(i + 1), name: s.name, title: s.title, description: s.description, category: s.category, source: s.source } as SkillSummary))
     const titles = (categories: ReturnType<typeof documentSkillCategories>) => suggestedSkills(skills, categories).map((s) => s.title)
     // the knowledge skills by title, the first four (more knowledge skills ship than there are chips: UX-3's Design system
-    // took Meeting notes' chip); Compare old specs is second, after Agent operating guide
-    const knowledge = skills.filter((s) => s.category === 'knowledge').map((s) => s.title).sort((a, b) => a.localeCompare(b))
+    // took Meeting notes' chip; Compare releases has none, but a button on the page Releases); Compare old specs is second,
+    // after Agent operating guide
+    const knowledge = skills.filter((s) => s.category === 'knowledge' && s.source !== 'builtin/compare-releases').map((s) => s.title).sort((a, b) => a.localeCompare(b))
     expect(knowledge.slice(0, 2)).toEqual(['Agent operating guide', 'Compare old specs'])
     for (const categories of [contextSkillCategories({ kind: 'page', page: 'knowledge' } as never), contextSkillCategories({ kind: 'knowledgeFile' } as never), documentSkillCategories('knowledge')]) {
       expect(titles(categories)).toEqual(knowledge.slice(0, 4))

@@ -37,6 +37,7 @@
  *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
  *   '<KEY>/features'                     the project's living feature documents (DOC-1)
  *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
+ *   '<KEY>/features/<name>/second-look'  what an agent finds that reads the feature's code once more (RUL-6)
  *   '<KEY>/design/components/<Name>'     a component or model of the registry (DOC-3)
  *   '<KEY>/database/<id>'                an imported database (DBR-1.2), one of its versions with `?version=…`, and one of
  *                                        its files with `?file=…&commit=…#L5-L9`: in the query and not in the path, as
@@ -82,6 +83,7 @@
  *   '<KEY>/changes/CR-<n>'               one change request
  *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
+ *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
@@ -102,7 +104,7 @@ import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PROJECT_DOC_NAME_PATTE
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
-export const SETTINGS_TABS = ['general', 'members', 'guests', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'programmes', 'tickets', 'figma', 'publishing'] as const
+export const SETTINGS_TABS = ['general', 'members', 'parts', 'guests', 'repositories', 'pull-requests', 'drift-checks', 'feedback-form', 'templates', 'terms', 'approvals', 'statuses', 'design-categories', 'test-accounts', 'security-contacts', 'standards', 'urgent-fixes', 'requests', 'programmes', 'tickets', 'figma', 'publishing'] as const
 export type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 /** The documents of a spec, as the spec page names them in its address. */
@@ -134,6 +136,8 @@ export type SpecsRoute =
   /** SCP-12: the topics projects are checked for. */
   | { page: 'orgTopics' }
   | { page: 'orgControls' }
+  | { page: 'compareSystems' }
+  | { page: 'comparison'; comparisonId: string }
   | { page: 'librarySkill'; skillId: string }
   /** A document shared with the person (EDT-7), by its id (a UUID). */
   | { page: 'sharedDocument'; documentId: string }
@@ -157,11 +161,16 @@ export type SpecsRoute =
   /** DOC-1: the project's feature documents, and one feature by its name. */
   | { page: 'features'; key: string }
   | { page: 'feature'; key: string; name: string }
+  /** RUL-6: the rules of a feature beside those of an agent that read its code once more. */
+  | { page: 'secondLook'; key: string; name: string }
   | { page: 'designComponent'; key: string; name: string }
   /** DBR-1.2: an imported database, by its id (a UUID). */
   | { page: 'databaseImport'; key: string; importId: string }
   /** DBR-4: what uses a table or a routine; the question is in the query. */
   | { page: 'codeUses'; key: string }
+  /** DBR-2: the project's configuration tables, and one of them by its id (a UUID). */
+  | { page: 'configTables'; key: string }
+  | { page: 'configTable'; key: string; tableId: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -227,6 +236,8 @@ export type SpecsRoute =
   | { page: 'parity'; key: string }
   /** RPL-5: the plans for a switch-over. */
   | { page: 'cutover'; key: string }
+  /** RPL-8: the products that become this one. */
+  | { page: 'merge'; key: string }
   | { page: 'recovery'; key: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
@@ -270,6 +281,8 @@ const NOT_FOUND: SpecsRoute = { page: 'notFound' }
 
 /** The Skills Library's part of the address (SAG-03); a project key is upper case, so it can never be one. */
 const SKILLS_LIBRARY_SEGMENT = 'skills-library'
+/** Comparing systems (RPO-16). */
+const COMPARE_SEGMENT = 'compare'
 /** A shared document's part of the address (EDT-7); lower case, so never a project key either. */
 const SHARED_SEGMENT = 'shared'
 /** A knowledge note's part of the address (KB-3); lower case, so never a project key either. */
@@ -311,6 +324,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (first === 'quality-questions' && parts.length === 1) return { page: 'qualityQuestions' }
   if (first === 'topics' && parts.length === 1) return { page: 'orgTopics' }
   if (first === 'regulations' && parts.length === 1) return { page: 'orgControls' }
+  if (first === COMPARE_SEGMENT) {
+    if (second === undefined) return { page: 'compareSystems' }
+    return third === undefined && UUID.test(second) ? { page: 'comparison', comparisonId: second.toLowerCase() } : NOT_FOUND
+  }
   if (first === SKILLS_LIBRARY_SEGMENT) {
     if (second === undefined) return { page: 'skillsLibrary' }
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
@@ -359,6 +376,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'database') return third !== undefined && fourth === undefined && UUID.test(third) ? { page: 'databaseImport', key, importId: third.toLowerCase() } : NOT_FOUND
   if (second === 'uses') return third === undefined ? { page: 'codeUses', key } : NOT_FOUND
+  if (second === 'config-tables') {
+    if (third === undefined) return { page: 'configTables', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'configTable', key, tableId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'skills') {
     if (third === undefined) return { page: 'skills', key }
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
@@ -366,7 +387,9 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'features') {
     if (third === undefined) return { page: 'features', key }
-    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    if (!isProjectDocName(third)) return NOT_FOUND
+    if (fourth === 'second-look') return { page: 'secondLook', key, name: third }
+    if (fourth !== undefined) return NOT_FOUND
     return { page: 'feature', key, name: third }
   }
   if (second === 'items') {
@@ -406,6 +429,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
   if (second === 'questions') return third === undefined ? { page: 'sourceQuestions', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
+  if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
@@ -491,6 +515,17 @@ export function orgTopicsPath(orgSlug: string): string {
 /** The organisation's lists of controls (SCP-7). */
 export function orgControlsPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/regulations`
+}
+
+/** The same capability in several systems (RPO-16), with these projects chosen; '' leaves a place empty. */
+export function compareSystemsPath(orgSlug: string, projectKeys: readonly string[] = []): string {
+  const named = projectKeys.map(enc).join(',').replace(/,+$/, '')
+  return `${specsHomePath(orgSlug)}/${COMPARE_SEGMENT}${named ? `?projects=${named}` : ''}`
+}
+
+/** One comparison: its table (RPO-16). */
+export function comparisonPath(orgSlug: string, comparisonId: string): string {
+  return `${specsHomePath(orgSlug)}/${COMPARE_SEGMENT}/${enc(comparisonId)}`
 }
 
 /** The organisation's own knowledge files, a page of its settings (SAG-02). */
@@ -580,6 +615,11 @@ export function databaseFilePath(orgSlug: string, key: string, importId: string,
   const query = new URLSearchParams({ file: path, ...(at.commit ? { commit: at.commit } : {}), ...(at.before ? { before: at.before } : {}) })
   const lines = at.lines ? `#L${at.lines.from}${at.lines.to > at.lines.from ? `-L${at.lines.to}` : ''}` : ''
   return `${databaseImportPath(orgSlug, key, importId)}?${query}${lines}`
+}
+
+/** DBR-2: the project's configuration tables, or one of them. */
+export function configTablesPath(orgSlug: string, key: string, tableId?: string): string {
+  return `${projectPath(orgSlug, key)}/config-tables${tableId ? `/${enc(tableId)}` : ''}`
 }
 
 /** DBR-4: what the Uses page is asked. Without a name it shows the form alone. */
@@ -687,6 +727,11 @@ export function featuresPath(orgSlug: string, key: string): string {
 /** A feature document of the project (DOC-1). */
 export function featurePath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/features/${enc(name)}`
+}
+
+/** A second look at the code of a feature (RUL-6). */
+export function secondLookPath(orgSlug: string, key: string, name: string): string {
+  return `${featurePath(orgSlug, key, name)}/second-look`
 }
 
 /** A component or model of the project's registry: its definitions and the documents that mention it (DOC-3). */
@@ -818,6 +863,11 @@ export function parityPath(orgSlug: string, key: string): string {
 /** The project's plans for a switch-over (RPL-5); the agent's tool names the same address. */
 export function cutoverPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/switch-over`
+}
+
+/** The products that become this project (RPL-8); the agent's tool names the same address. */
+export function mergePath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/merge`
 }
 
 /** The project's long recovery runs, or one of them (RPO-7.3); the emails and the agent's tool name the same address. */

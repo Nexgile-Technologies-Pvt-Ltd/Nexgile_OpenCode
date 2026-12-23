@@ -211,6 +211,12 @@ document or approves anything.
   answers wrongly or is down. What the code does not say stays open on the sheet, for the team to answer. Its evidence is
   a link to each place that calls the system, with its line, as `#[[file:<owner>/<name>//<path>#L<line>]]`. A system the
   project already has a sheet of is not proposed again.
+- **Numbers that stand in a table** (DBR-2, skill version 21). Code that reads a limit from `T_LIMITS` says half of the rule.
+  When the agent plans the work, it names the tables that look like settings and asks for their export, with the query to
+  run; you import them on the page [Configuration tables](config-tables.md). A rule then says the number, the table, the row
+  and the day of the export, and rests on the lines of code and on the row. For a table nobody imported, the rule says
+  which table holds the number and leaves the number open. A script in the repository that once filled the table is no
+  source for the number of today.
 - **On SAP and Salesforce, the rules of the configuration too** (CIX-7, skill version 16). Most of such a product comes
   with the platform, and what a team added is more often configured than coded. A validation rule, a flow's decision,
   the values of a list and the texts of messages are read as rules, each with its lines as evidence, and each design
@@ -337,6 +343,27 @@ times more.
 Evidence (version 11) makes the skill's text 8 % longer and adds an id and about 1.4 pieces of evidence to a rule, some
 70 tokens. Set against the runs above that is 3 to 10 % of the cost, for 40 to 100 rules: an estimate from the scripted
 runs, not measured with a real model yet. The nightly test prints the numbers of a run with it.
+
+## How alike two runs are
+
+The same agent on the same code does not write the same rules twice. `scripts/rule-runs.ts` measures by how much: it runs
+the nightly test with a real model several times over the same repository, pairs the rules of the runs, and counts those that
+every run has, those that only some have, and those where two runs say something else (RUL-6):
+
+```sh
+NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_MODEL_API_KEY=<key> bun scripts/rule-runs.ts run --runs 3 [--repository <folder>]
+bun scripts/rule-runs.ts compare <run.json> <run.json> <run.json>
+```
+
+It prints a table in Markdown for this place, and below it every rule that is not in all runs or not the same, to be read
+by hand. Without `--repository` it takes the test's own fixture projects. Three runs cost three times what one does ([above](#cost-and-limits)).
+
+**Not measured yet**: this needs a model key and the local stack with runner containers. Until then, count on it that a run
+misses rules, and use the two ways to find them: [**Second look**](second-look.md) for one feature, and the people who
+know the software ([rule-checks.md](rule-checks.md)).
+
+A rule that a person confirmed is not touched by any run: it is changed by a person, or by a suggestion that a person
+accepts.
 
 ## How it is tested
 

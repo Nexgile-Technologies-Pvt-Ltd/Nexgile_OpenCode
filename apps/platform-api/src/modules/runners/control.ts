@@ -90,14 +90,17 @@ export const REPOSITORY_MOUNT_ROOT = '/data/workspace'
 const SAFE_FULL_NAME = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
 /** GitLab's `group/sub/project` (up to 20 levels of subgroups) and a generic server's path, at most 200 characters. */
 const SAFE_PATH_NAME = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/
+/** RPO-3.3: Azure DevOps' `organisation/project/repository`; a project's or repository's name may have spaces and letters of any script. */
+const AZURE_FULL_NAME = /^[A-Za-z0-9-]{1,100}(?:\/[^/\\\u0000-\u001f\u007f]{1,100}){2}$/
 
 /**
  * Whether a repository's name may reach a runner (RUN-03 checks it again): GitHub's `owner/name`; GitLab's and generic
- * servers' paths of one or more segments (RUN-19). No segment is `.` or `..`.
+ * servers' paths of one or more segments (RUN-19); Azure DevOps' three parts (RPO-3.3). No segment is `.` or `..`.
  */
 export function runnerRepositoryName(provider: string, fullName: string): boolean {
   if (fullName.length > 200 || fullName.split('/').some((part) => part === '.' || part === '..')) return false
   if (provider === 'github') return SAFE_FULL_NAME.test(fullName)
+  if (provider === 'azure_devops') return AZURE_FULL_NAME.test(fullName)
   return SAFE_PATH_NAME.test(fullName) && (provider === 'generic' || fullName.includes('/'))
 }
 
@@ -114,7 +117,7 @@ const hostFolder = (cloneUrl: string): string => {
  * Where a runner checks each repository out: `/data/workspace/<full name>` (RUN-03; GitLab's and generic servers' paths
  * too, so the features that name `<REPOSITORY_MOUNT_ROOT>/<full name>` reach them). A GitLab or generic repository whose
  * folder would be, contain or sit inside another repository's (GitHub's `acme/api` and GitLab's `acme/api`, or GitLab's
- * `acme/platform/api` beside GitHub's `acme/platform`) goes to `/data/workspace/<host>/<path>` instead (RUN-19; GitHub's
+ * `acme/platform/api` beside GitHub's `acme/platform`; Azure DevOps' likewise) goes to `/data/workspace/<host>/<path>` instead (RUN-19; GitHub's
  * owners have no dot, and a host's `:port` becomes `_port`). GitHub's repositories keep theirs.
  */
 export function repositoryMountPaths(repos: ReadonlyArray<{ provider: string; fullName: string; cloneUrl: string }>): string[] {
@@ -224,7 +227,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
     .map((r, i) => ({
       id: r.id,
       // RUN-19: absent means github for runners before it, so GitHub entries stay as they were
-      ...(r.provider === 'github' ? {} : { provider: r.provider === 'gitlab' ? ('gitlab' as const) : ('generic' as const) }),
+      ...(r.provider === 'github' ? {} : { provider: r.provider === 'gitlab' || r.provider === 'azure_devops' ? (r.provider as 'gitlab' | 'azure_devops') : ('generic' as const) }),
       fullName: r.full_name,
       cloneUrl: reachable(r.clone_url),
       // An empty repository has no default branch yet; RUN-03 creates `main` there.

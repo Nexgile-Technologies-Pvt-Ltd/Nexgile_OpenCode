@@ -44,8 +44,10 @@ import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
+import { SPECS_PRODUCT_MERGE_ROUTES } from './schemas/specs-product-merges.ts'
 import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
 import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
+import { SPECS_COMPARISON_ROUTES } from './schemas/specs-comparisons.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
 import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
 import { SPECS_PARITY_RUN_ROUTES } from './schemas/specs-parity-runs.ts'
@@ -103,12 +105,15 @@ import { SKILLS_LIBRARY_ROUTES } from './skills-library.ts'
 import { SPECS_SEARCH_ROUTES } from './schemas/specs-search.ts'
 import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
+import { SPECS_AREA_ROUTES } from './schemas/specs-areas.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
 import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
 import { SPECS_FIGMA_ROUTES } from './schemas/specs-figma.ts'
 import { SPECS_PUBLISHING_ROUTES } from './schemas/specs-publishing.ts'
+import { SPECS_CONFIG_TABLE_ROUTES } from './schemas/specs-config-tables.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
+import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
 import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
@@ -172,9 +177,11 @@ export const ROUTES = {
   ...SPECS_CUTOVER_ROUTES,
   ...SPECS_RECOVERY_ROUTES,
   ...SPECS_RECHECK_ROUTES,
+  ...SPECS_COMPARISON_ROUTES,
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
   ...SPECS_CLOSING_ROUTES,
+  ...SPECS_PRODUCT_MERGE_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
@@ -185,9 +192,11 @@ export const ROUTES = {
   ...SPECS_FEATURE_ROUTES,
   ...SPECS_CONTRACT_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
+  ...SPECS_CONFIG_TABLE_ROUTES,
   ...SPECS_RULE_ID_ROUTES,
   ...SPECS_RULE_CHECK_ROUTES,
   ...SPECS_RULE_WHY_ROUTES,
+  ...SPECS_SECOND_LOOK_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,
@@ -230,6 +239,7 @@ export const ROUTES = {
   ...SKILLS_LIBRARY_ROUTES,
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,
+  ...SPECS_AREA_ROUTES,
   ...SPECS_MIGRATION_ROUTES,
   ...SPECS_THEME_CASES_ROUTES,
   ...SPECS_FINDING_ROUTES,

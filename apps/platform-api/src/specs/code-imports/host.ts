@@ -42,6 +42,8 @@ export function importHost(db: Db, orgId: string, gitRepositoryId: string): GitH
 
   return {
     getBranchHead: (_repo: RepoRef, branch: string) => (branch === IMPORT_BRANCH ? inImport(async (tx, id) => commit((await versions(tx, id))[0])) : Promise.resolve(null)),
+    // RPO-10: a release names a branch, tag or commit of a Git host; an import has none
+    getReleaseCommit: () => Promise.resolve(null),
     getCommit: (_repo, sha) => inImport(async (tx, id) => commit((await versions(tx, id)).find((v) => v.commitSha === sha))),
     readTree: (_repo, treeSha) => readTree(treeSha),
     readTreeListing: async (_repo, treeSha) => ({ entries: await readTree(treeSha), truncated: false }),

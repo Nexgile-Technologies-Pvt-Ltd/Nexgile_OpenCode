@@ -5,7 +5,8 @@
  * and what was decided differently about a requirement's importance, value and effort (SCP-11). A document opens in the compare view of two versions (`CompareView.tsx`).
  *
  * The choice of the other side and the open document live in the address, so a copied link, a reload and Back show the
- * same comparison. The counts are always the whole numbers; a list that was cut says so.
+ * same comparison. The counts are always the whole numbers; a list that was cut says so. **Compare the code** asks the
+ * agent for the same of the code the two sides name (RPO-10).
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,6 +27,7 @@ import { isDocumentId, releaseComparePath, releaseDocumentPath, releasePath } fr
 import { ScopeChangeRow } from '../scope/frozen'
 import { CompareBody } from '../versions/CompareView'
 import { useVersionTimes } from '../versions/parts'
+import { CompareCode } from './AskAgentButtons'
 import { changeKeys, releaseProblem, REQUIREMENT_CHANGE_KEYS, requirementGroups, retryUnlessGone, sameEverywhere } from './model'
 import { ReleaseKindBadge, type ReleasesClient } from './parts'
 import { BackToReleases, useDocumentName, usePhaseWords } from './ReleasePage'
@@ -83,7 +85,8 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
   if (release.status === 'ready' && release.value.release.projectId !== project.id) return <NotFoundPage />
   const name = release.status === 'ready' ? release.value.release.name : ''
   const go = (nextTo: string | null, nextDocument: string | null) => navigateShell(releaseComparePath(org.slug, project.key, releaseId, nextTo, nextDocument))
-  const otherName = to === null ? null : (others.status === 'ready' ? others.value.find((r) => r.id === to)?.name : undefined) ?? (compare.status === 'ready' ? compare.value.to.name : null) ?? (compare.status === 'loading' ? '…' : t('specs.releases.compare.unknown'))
+  const other = others.status === 'ready' ? others.value.find((r) => r.id === to) : undefined
+  const otherName = to === null ? null : other?.name ?? (compare.status === 'ready' ? compare.value.to.name : null) ?? (compare.status === 'loading' ? '…' : t('specs.releases.compare.unknown'))
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="releases" title={t('specs.releases.compare.title')}>
       <BackToReleases orgSlug={org.slug} projectKey={project.key} />
@@ -109,6 +112,7 @@ function Compare({ org, project, releaseId, client }: { org: CurrentOrg; project
               </select>
               {others.status === 'error' && <SpecsProblemNotice problem={releaseProblem(others.error)} />}
             </div>
+            {(to === null || other) && <CompareCode orgId={org.orgId} from={release.value.release} to={other ?? null} />}
           </div>
           {documentId !== null ? (
             <DocumentCompare key={`${to ?? ''}:${documentId}`} org={org} projectKey={project.key} releaseId={releaseId} to={to} documentId={documentId} client={client} names={{ from: name, to: sideName(otherName) }} change={compare.status === 'ready' ? compare.value.documents.find((d) => d.documentId === documentId) : undefined} onBack={() => go(to, null)} />

@@ -20,6 +20,9 @@ export const ATLASSIAN_MEDIA_HOST = 'api.media.atlassian.com'
 export const GOOGLE_LOGIN_HOST = 'oauth2.googleapis.com'
 export const GOOGLE_API_HOST = 'www.googleapis.com'
 export const FIGMA_API_HOST = 'api.figma.com'
+export const NOTION_API_HOST = 'api.notion.com'
+/** Notion's answers for this version have every property of a row; the one after it gives only the title unless each is asked for. */
+export const NOTION_VERSION = '2026-03-11'
 /**
  * Where Figma's answer to `GET /v1/images/:key` says that the made pictures are: its own hosts, or its storage at Amazon.
  * Figma does not document the address, so each form that is known is let through; the token is never sent there.
@@ -46,7 +49,7 @@ interface NamedApp {
 }
 export type ConnectionCredential = ({ secret: string } & NamedApp) | ({ certificate: string; privateKey: string } & NamedApp) | { token: string; email?: string } | ServiceAccount
 
-/** A chosen site, space or project of a tracker: what the person gave, and what the last check found there. Of Google Drive, a shared drive that the check found. */
+/** A chosen site, space or project of a tracker: what the person gave, and what the last check found there. Of Google Drive a shared drive, and of Notion a page or a database, that the check found. */
 export interface StoredPlace extends KnowledgeConnectionPlace {
   /** Its id there; null until it was read once. */
   id: string | null
@@ -103,7 +106,7 @@ export class BusyProblem extends ConnectionProblem {
 export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
 
 /** The kinds whose places nobody types: a check finds the ones the account was let into, and they replace the ones before. */
-export const findsPlaces = (kind: KnowledgeConnectionKind): boolean => kind === 'google_drive'
+export const findsPlaces = (kind: KnowledgeConnectionKind): boolean => kind === 'google_drive' || kind === 'notion'
 
 // ── keys ─────────────────────────────────────────────────────────────────────
 
@@ -225,8 +228,8 @@ export function organisationAddressOf(text: string): string {
   return found.baseUrl.toLowerCase()
 }
 
-export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'figma' | 'azure_devops'>
-export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'figma' && kind !== 'azure_devops'
+export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma' | 'azure_devops'>
+export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma' && kind !== 'azure_devops'
 export const isCloud = (kind: KnowledgeConnectionKind): kind is 'confluence_cloud' | 'jira_cloud' => kind === 'confluence_cloud' || kind === 'jira_cloud'
 export const productOf = (kind: AtlassianKind): 'Confluence' | 'Jira' => (kind.startsWith('jira_') ? 'Jira' : 'Confluence')
 
@@ -255,9 +258,10 @@ export function baseAddressOf(kind: AtlassianKind, text: string): string {
   return base.baseUrl
 }
 
-const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'figma' | 'azure_devops' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
+const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'figma' | 'azure_devops' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
   sharepoint: { read: siteOf, refused: 'This is not the address of a SharePoint site, such as https://contoso.sharepoint.com/sites/handbook.' },
   google_drive: { read: () => null, refused: 'The shared drives are those that have the service account as a member.' },
+  notion: { read: () => null, refused: 'The pages are those that were shared with the connection in Notion.' },
   figma: { read: () => null, refused: 'The files in Figma are chosen in each project.' },
   azure_devops: { read: azureProjectOf, refused: 'This is not the name of a project in Azure DevOps, such as Shop, or an address in it.' },
   Confluence: { read: spaceKeyOf, refused: 'This is not the key of a space, such as HANDBOOK.' },
@@ -281,6 +285,7 @@ export function placesOf(kind: KnowledgeConnectionKind, given: readonly string[]
 export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionConfig, 'address' | 'places'>, host: string): boolean {
   if (kind === 'sharepoint') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || config.places.some((p) => new URL(p.ref).hostname === host)
   if (kind === 'google_drive') return host === GOOGLE_LOGIN_HOST || host === GOOGLE_API_HOST
+  if (kind === 'notion') return host === NOTION_API_HOST
   if (kind === 'azure_devops') return host === MICROSOFT_LOGIN_HOST || host === AZURE_DEVOPS_HOST
   if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)
   const own = new URL(config.address!).hostname.replace(/^\[|\]$/g, '')

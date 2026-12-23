@@ -19,6 +19,8 @@ import {
   threadPrLabelKeys,
   threadPrStatusKeys,
   threadPullRequestRules,
+  requestHostOf,
+  requestName,
 } from '../pull-requests.ts'
 import { buildThreadFirstMessage } from '../thread-prompt.ts'
 import type { ThreadPr } from '../types.ts'
@@ -240,6 +242,33 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
     for (const url of ['https://dev.azure.com/contoso/Shop/_git/web/pullrequest/x', 'https://dev.azure.com/contoso/Shop/_git/web', 'https://example.com/contoso/Shop/_git/web/pullrequest/12', 'https://dev.azure.com.example.com/contoso/Shop/_git/web/pullrequest/12', 'https://github.com/acme/shop/pull/12', 'javascript:dev.azure.com/contoso/_git/web/pullrequest/12']) expect(isAzurePullRequestUrl(url)).toBe(false)
   })
 
+  it('RPO-3.3: an Azure DevOps pull request opens from its card over https, and names its repository as people do', () => {
+    const PR = 'https://dev.azure.com/contoso/Order%20shop/_git/Web%20Shop/pullrequest/12'
+    expect([isPrAddress(PR), prRepoOf(PR), prRepoOf(`${PR}?_a=files`), prRepoOf(`${PR}/files`)]).toEqual([true, 'contoso/Order shop/Web Shop', 'contoso/Order shop/Web Shop', 'contoso/Order shop/Web Shop'])
+    expect(prRepoOf('https://contoso.visualstudio.com/DefaultCollection/Shop/_git/web/pullrequest/3')).toBe('contoso/Shop/web')
+    expect(prRepoOf('https://dev.azure.com/contoso/_git/web/pullrequest/3')).toBe('contoso/web/web')
+    for (const url of [PR.replace('https:', 'http:'), 'https://dev.azure.com/contoso/Shop%2F..%2Fx/_git/web/pullrequest/1', 'https://dev.azure.com/contoso/%E0%A4%A/_git/web/pullrequest/1', 'https://dev.azure.com/contoso/Shop/_git/web/pullrequest/0']) expect({ url, is: isPrAddress(url) }).toEqual({ url, is: false })
+    expect([requestHostOf(PR), requestHostOf(MR), requestHostOf('https://github.com/acme/shop/pull/7')]).toEqual(['azure_devops', 'gitlab', undefined])
+    expect([requestName(PR, 12), requestName(MR, 12), requestName('https://github.com/acme/shop/pull/7', 7)]).toEqual(['pull request !12', 'merge request !12', 'pull request #7'])
+  })
+
+  it('RPO-3.3: the rules, the reminder and the buttons for Azure DevOps say pull request, and never GitLab, gh or a pipeline', () => {
+    const where = { branch, base: 'origin/main', requests: 'host_pr' as const }
+    const rules = threadPullRequestRules({ ...where, landing: 'pr' })
+    expect(rules).toContain(`Your work lands through a pull request from \`${branch}\` into \`main\` on this repository's Azure DevOps.`)
+    expect(rules).toContain('there is no `gh` or `az` for it here')
+    expect(rules).toContain('the pull request is opened from it, titled after your task')
+    const all = [
+      rules,
+      ...(['push_branch', 'pr_when_asked', 'custom'] as const).map(landing => threadPullRequestRules({ ...where, landing, landingPrompt: 'Push it.' })),
+      threadLandingReminder({ landing: 'pr', requests: 'host_pr' })!,
+      ...(['resolve_conflicts', 'fix_ci', 'address_comments'] as const).map(action => threadPrInstruction(action, { number: 12 }, 'origin/main', 'host_pr')!),
+    ].join('\n')
+    expect(all).not.toMatch(/merge request|GitLab|glab|pipeline|gh pr/i)
+    expect(all).toContain('Fix the failing checks of pull request !12')
+    expect(threadPrInstruction('merge_it', { number: 12 }, 'origin/main', 'host_pr')).toBeUndefined()
+  })
+
   it('a merge request\'s address: its project path, opened from a card only over https without dot segments', () => {
     expect(isMergeRequestUrl(MR)).toBe(true)
     expect(isMergeRequestUrl(`${MR}#note_4`)).toBe(true)
@@ -264,6 +293,7 @@ describe('RUN-19: merge requests the app opens and merges (GitLab on the cloud r
     expect(named(MR)).toEqual({ badge: '!12 Checks failing', title: 'Merge request !12' })
     expect(named('https://gitlab.example.com/gitlab/acme/api/-/merge_requests/12/diffs')).toEqual({ badge: '!12 Checks failing', title: 'Merge request !12' })
     expect(named('https://github.com/acme/shop/pull/12')).toEqual({ badge: '#12 Checks failing', title: 'Pull request #12' })
+    expect(named('https://dev.azure.com/contoso/Order%20shop/_git/web/pullrequest/12')).toEqual({ badge: '!12 Checks failing', title: 'Pull request !12' })
     expect(named(undefined)).toEqual({ badge: '#12 Checks failing', title: 'Pull request #12' })
     // A GitLab issue is not a merge request
     expect(named('https://gitlab.example.com/acme/api/-/issues/12').title).toBe('Pull request #12')

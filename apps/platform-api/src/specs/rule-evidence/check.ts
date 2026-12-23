@@ -6,7 +6,9 @@
  *
  * - Which repository: the one named (`owner/name`), else the project's first connected one. One that is not connected,
  *   and one the agent may not read for the person (BRN-4), are both `repository_not_connected`.
- * - Which commit: the one named, else the head of the default branch, asked once per repository.
+ * - Which commit: the one named, else the head of the default branch, asked once per repository. RPO-10: for a document
+ *   about a release (`documentId`) what the release names in the repository; `commit_not_found` when it names nothing there
+ *   or that is gone. While `specs.code_releases` is off such a piece stays `unchecked`.
  * - Each file is read once per repository and commit, whatever number of pieces name it, `READS_AT_ONCE` at a time.
  * - The host has `budgetMs` in all. What it did not answer by then, or cannot answer (rate limit, 5xx, no access, no
  *   token), is no refusal: the piece is kept as `unchecked` with what was copied, and `later` says when it is worth
@@ -27,6 +29,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { PersonAccessDeps } from '../../modules/git/person-access.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
+import { releaseOfDocument, type ReleaseOfDocument } from '../design-docs/document-release.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
@@ -72,6 +75,8 @@ export interface CodeCheckEnv {
   host: (orgId: string, repo: ConnectedRepository) => GitHostClient
   /** BRN-4: whether the agent may read a repository for the person; null where nobody is asked for (the job). */
   access: PersonAccessDeps | null
+  /** RPO-10: the kill switch `specs.code_releases` for an organisation. */
+  releasesOn: (orgId: string) => boolean
   now: () => number
   logger: Logger
   budgetMs?: number
@@ -160,6 +165,7 @@ class CodeFiles {
   constructor(
     private readonly env: CodeCheckEnv,
     private readonly orgId: string,
+    private readonly release: ReleaseOfDocument | null,
   ) {
     let ring: (v: { silent: TryLater }) => void = () => {}
     this.late = new Promise((resolve) => (ring = resolve))
@@ -202,12 +208,15 @@ class CodeFiles {
     return value
   }
 
-  /** The commit at the head of the repository's default branch, or that the host is silent; null when it has none. */
+  /** The commit at the head of the repository's default branch, or at what the release names; or that the host is silent; null when it has none. */
   head(repo: CodeRepository): Promise<string | TryLater | null> {
     return Promise.race([
       this.late.then((l) => l.silent),
       this.kept(this.heads, repo.id, async () => {
-        const got = await this.ask(repo, (host, ref) => host.getBranchHead(ref, repo.defaultBranch ?? 'main'))
+        if (this.release && !this.env.releasesOn(this.orgId)) return 'no'
+        const at = this.release?.refs.get(repo.id)
+        if (this.release && !at) return null
+        const got = await this.ask(repo, (host, ref) => (at ? host.getReleaseCommit(ref, at) : host.getBranchHead(ref, repo.defaultBranch ?? 'main')))
         return 'silent' in got ? got.silent : (got.value?.commitSha ?? null)
       }),
     ])
@@ -264,12 +273,16 @@ export function checkQuote(file: { lines: readonly string[]; inWords: () => Rule
 
 /**
  * Checks pieces of evidence for documents of a project (see the file comment), an outcome for each in their order.
- * `userId`: the person they are written for. Reads the database in a transaction of its own; nothing is written.
+ * `userId`: the person they are written for; `documentId`: the document, for the release it may be about. Reads the database in a transaction of its own; nothing is written.
  */
-export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
+export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string; projectId: string; userId: string | null; documentId?: string }, named: readonly NamedCode[]): Promise<CodeOutcome[]> {
   if (named.length === 0) return []
-  const { orgId, projectId, userId } = input
-  const repositories = await env.db.withOrg(orgId, (tx) => codeRepositories(tx, projectId), { name: 'specs.rule_evidence.repositories' })
+  const { orgId, projectId, userId, documentId } = input
+  const { repositories, release } = await env.db.withOrg(
+    orgId,
+    async (tx) => ({ repositories: await codeRepositories(tx, projectId), release: documentId === undefined ? null : await releaseOfDocument(tx, documentId) }),
+    { name: 'specs.rule_evidence.repositories' },
+  )
   const byName = new Map<string, CodeRepository>()
   // the first connected one wins, should two hosts have a repository of the same name
   for (const r of repositories) if (!byName.has(r.fullName.toLowerCase())) byName.set(r.fullName.toLowerCase(), r)
@@ -280,7 +293,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     if (!answer) hidden.set(repo.id, (answer = repositoryNotRead(env.access, { orgId, userId, repositoryId: repo.gitRepositoryId }).then((n) => n !== null)))
     return answer
   }
-  const files = new CodeFiles(env, orgId)
+  const files = new CodeFiles(env, orgId, release)
 
   const one = async (n: NamedCode): Promise<CodeOutcome> => {
     const range = { from: Math.min(n.lineFrom, n.lineTo), to: Math.max(n.lineFrom, n.lineTo) }
@@ -295,7 +308,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
       later,
     })
     const head = n.commit ? n.commit : await files.head(repo)
-    if (head === null) return { refused: { problem: 'file_not_found' } }
+    if (head === null) return { refused: { problem: release ? 'commit_not_found' : 'file_not_found' } }
     if (!isHead(head)) return unchecked(null, head)
     const file = await files.read(repo, head, n.path)
     if ('silent' in file) return unchecked(head, file.silent)
@@ -303,7 +316,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     const found = checkQuote(file, range, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
     if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines } }
-    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit } }
+    return { code: { ...code, commit: head, blob: file.sha, text: redactSecretsInText(text!), state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit && !release } }
   }
 
   try {

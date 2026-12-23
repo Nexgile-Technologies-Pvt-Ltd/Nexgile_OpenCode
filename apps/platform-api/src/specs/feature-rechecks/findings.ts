@@ -16,15 +16,15 @@ import { FEATURE_RULE_LIMITS, SUGGESTION_LIMITS } from '@nexgile/platform-client
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RecheckCode, RecheckFinding } from '@nexgile/spec-model/feature-recheck'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
-import type { FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
+import type { FeatureRule, FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { applyUrgentFixChanges } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
 import { diffBlocks, placeHunk, planSuggestions, textBlocks } from '../agent-jobs/block-diff.ts'
 import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { findLiveProject, projectPeople } from '../authz.ts'
-import { codeSource, type SuggestedSources } from '../requirement-sources.ts'
-import { wordingKey } from '../rule-certainty.ts'
+import { codeSource, conclusionSource, type SuggestedSources } from '../requirement-sources.ts'
+import { RULES, wordingKey } from '../rule-certainty.ts'
 import { correctRule, takeRuleOut, type RuleInText } from '../rule-checks/correction.ts'
 import { notifySent } from '../rule-checks/notify.ts'
 import { confirmersOf, mayAnswer, propose, type NewProposal } from '../rule-checks/store.ts'
@@ -55,15 +55,18 @@ export interface KnownRule extends RuleInText {
   pieces: RulePiece[]
 }
 
+/** What an agent found of a rule. `more`: other lines that show it; `concluded`: what it was concluded from, for one that stands in no line. */
+export type Finding = RecheckFinding & { more?: readonly RecheckCode[]; concluded?: string | null }
+
 export interface FindingsInput {
-  job: AgentJobRow
+  job: Pick<AgentJobRow, 'id' | 'orgId' | 'projectId'>
   /** The person the agent works for. */
   requestedBy: string
   model: string | undefined
   document: { id: string; title: string; markdown: string; approved: boolean }
   /** By the line of the rule in the document's text. */
   rules: ReadonlyMap<number, KnownRule>
-  findings: readonly RecheckFinding[]
+  findings: readonly Finding[]
   /** The commit of now, by the repository's name. */
   commits: ReadonlyMap<string, string>
 }
@@ -113,7 +116,7 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
   const { orgId, projectId } = job
   const user = { userId: requestedBy }
   const evidenceOn = env.evidenceOn({ orgId, userId: requestedBy })
-  const ruleOf = (f: RecheckFinding) => (f.verdict === 'new' ? undefined : rules.get(f.rule.line))
+  const ruleOf = (f: Finding) => (f.verdict === 'new' ? undefined : rules.get(f.rule.line))
   const confirmers = new Map<string, Awaited<ReturnType<typeof confirmersOf>>>()
   const named = await env.suggestions.db.withOrg(
     orgId,
@@ -127,13 +130,16 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
     { ...user, name: 'specs.feature_rechecks.findings_read' },
   )
 
-  const withCode = input.findings.map((f) => (f.verdict !== 'gone' && f.code && evidenceOn && !isThere(ruleOf(f), f.code) ? f.code : null))
-  const asked = withCode.flatMap((c) => (c ? [{ repository: c.repository, path: c.path, lineFrom: c.from, lineTo: c.to, commit: commits.get(c.repository) ?? null }] : []))
+  const withCode = input.findings.map((f) => (f.verdict === 'gone' || !evidenceOn ? [] : [...(f.code ? [f.code] : []), ...(f.more ?? [])].filter((c) => !isThere(ruleOf(f), c))))
+  const asked = withCode.flat().map((c) => ({ repository: c.repository, path: c.path, lineFrom: c.from, lineTo: c.to, commit: commits.get(c.repository) ?? null }))
   const outcomes = document.approved ? [] : await checkCodeSources(env.evidence, { orgId, projectId, userId: requestedBy }, asked)
   const sourceFor = (index: number, ref: string | null): SuggestedSources | undefined => {
-    if (!withCode[index] || ref === null) return undefined
-    const outcome = outcomes[withCode.slice(0, index).filter((c) => c !== null).length]
-    return outcome && 'code' in outcome ? { items: [{ anchor: ref, checked: codeSource(outcome.code) }], strict: false } : undefined
+    if (ref === null || !evidenceOn) return undefined
+    const from = withCode.slice(0, index).flat().length
+    const checked = outcomes.slice(from, from + withCode[index]!.length).flatMap((o) => ('code' in o ? [codeSource(o.code)] : []))
+    const concluded = input.findings[index]!.concluded
+    if (concluded && checked.length === 0) checked.push(conclusionSource(concluded))
+    return checked.length > 0 ? { items: checked.map((c) => ({ anchor: ref, checked: c })), strict: false } : undefined
   }
 
   const actor: SuggestionActor = { userId: requestedBy, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id, ...(input.model ? { model: input.model.slice(0, 100) } : {}) } }
@@ -220,6 +226,28 @@ async function askConfirmers(env: FindingsEnv, input: FindingsInput, findings: S
     },
     { name: 'specs.feature_rechecks.ask' },
   )
+}
+
+interface PieceRow extends RulePiece {
+  ruleId: string
+}
+
+/** The evidence of the rules in a feature's text, as RUL-2 counts it. */
+const piecesOf = (tx: OrgTx, documentId: string) => tx.named('specs.feature_rechecks.pieces')<PieceRow>`
+  select r.id as "ruleId", s.id as "sourceId", x.state, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", coalesce(x.lines, '') as lines,
+         x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_lines as "nowLines", x.changed_at as "changedAt"
+  from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r
+    join requirement_sources s on s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
+    join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id and x.state in ('checked', 'changed', 'gone')
+  order by r.position, s.created_at, s.id`
+
+/** The first rules of a feature's text (`parseFeatureRules`, its rows read up to the text by the caller), by their line. */
+export async function knownRules(tx: OrgTx, documentId: string, rules: readonly FeatureRule[]): Promise<Map<number, KnownRule>> {
+  const rows = await tx.named('specs.feature_rechecks.rules')<{ id: string; ref: string | null; text: string }>`
+    select id, ref, text from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and gone_at is null order by position, id`
+  const byRule = new Map<string, RulePiece[]>()
+  for (const { ruleId, ...p } of await piecesOf(tx, documentId)) byRule.set(ruleId, [...(byRule.get(ruleId) ?? []), p])
+  return new Map(rules.map((r, i): [number, KnownRule] => [r.line, { ...ruleInText(rows, i), ruleId: rows[i]!.id, pieces: byRule.get(rows[i]!.id) ?? [] }]))
 }
 
 /** The rule of a finding by the words it had: which of those with the same id and words it is. */

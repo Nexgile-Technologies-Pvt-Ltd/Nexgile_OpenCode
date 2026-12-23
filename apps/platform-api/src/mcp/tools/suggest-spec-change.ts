@@ -75,7 +75,7 @@ export const suggestSpecChangeTool = defineSpecsTool(
     // RUL-1: and the lines of its evidence, compared with their files
     const evidence = input.evidence ?? []
     const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, found.org.id)
-    const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, evidence) : { checked: [], unchecked: 0 }
+    const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, documentId: found.hit.id }, evidence) : { checked: [], unchecked: 0 }
     const kept = { sources: sourcesKept ? named : [], evidence: evidenceKept ? evidence : [], concluded: states.concluded }
     const items = namedItems(kept, checked, lines.checked)
     const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
@@ -136,7 +136,7 @@ export const suggestSpecChangeTool = defineSpecsTool(
         await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
         const named = input.sources ?? []
         if (named.length > 0 && namedSourcesOn(deps, ctx, found.org.id)) await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => checkedNamedSources(tx, ctx, found.hit.projectId, named))
-        if (evidenceOn(deps, ctx, found.org.id)) await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId }, input.evidence ?? [])
+        if (evidenceOn(deps, ctx, found.org.id)) await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, documentId: found.hit.id }, input.evidence ?? [])
       } catch (err) {
         if (!(err instanceof McpToolFailure) || err.code === 'rules_not_read' || err.code === 'source_refused') throw err
       }

@@ -80,6 +80,15 @@
   "code_imports": {
     "optional": true
   },
+  "config_table_rows": {
+    "optional": true
+  },
+  "config_table_versions": {
+    "optional": true
+  },
+  "config_tables": {
+    "optional": true
+  },
   "contract_scope_marks": {
     "optional": true
   },
@@ -179,6 +188,30 @@
     "optional": true
   },
   "feature_code_commits": {
+    "optional": true
+  },
+  "feature_comparison_cells": {
+    "optional": true
+  },
+  "feature_comparison_features": {
+    "optional": true
+  },
+  "feature_comparison_rows": {
+    "optional": true
+  },
+  "feature_comparisons": {
+    "optional": true
+  },
+  "feature_look_pairs": {
+    "optional": true
+  },
+  "feature_looks": {
+    "optional": true
+  },
+  "feature_pair_refusals": {
+    "optional": true
+  },
+  "feature_vectors": {
     "optional": true
   },
   "feature_recheck_items": {
@@ -512,6 +545,18 @@
   "platform_settings": {
     "optional": true
   },
+  "product_merge_features": {
+    "optional": true
+  },
+  "product_merge_rows": {
+    "optional": true
+  },
+  "product_merge_sides": {
+    "optional": true
+  },
+  "product_merges": {
+    "optional": true
+  },
   "programme_projects": {
     "optional": true
   },
@@ -586,6 +631,9 @@
     "optional": true
   },
   "requirement_source_code": {
+    "optional": true
+  },
+  "requirement_source_config_rows": {
     "optional": true
   },
   "requirement_source_files": {
@@ -759,6 +807,12 @@
     "optional": true
   },
   "spec_phase_reopens": {
+    "optional": true
+  },
+  "spec_project_area_features": {
+    "optional": true
+  },
+  "spec_project_area_members": {
     "optional": true
   },
   "spec_project_copies": {

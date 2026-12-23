@@ -1,6 +1,6 @@
 /**
  * The sources to check of a project, `/o/:orgSlug/specs/:projectKey/sources-to-check` (TRC-2): the places of its
- * documents whose file, lines of code or frame in Figma (DSI-5) changed since somebody last looked, approved documents
+ * documents whose file, lines of code, frame in Figma (DSI-5) or row of a configuration table (DBR-2) changed since somebody last looked, approved documents
  * first. Each entry has the words, or the pictures, as they were and as they are, side by side; one whose file the reader
  * may not open says so, and who can. One whose file was withdrawn (TRC-3) asks whether the place still holds, above the
  * words it quotes.
@@ -43,9 +43,10 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
+import { configTablesPath, isDocumentId, sourceQuestionsPath, sourcesToCheckPath } from '../paths'
 import { AskOwnerDialog } from '../source-questions/AskOwnerDialog'
 import { CodeLines } from '../sources/CodeLines'
+import { ConfigCellView } from '../sources/ConfigCellView'
 import { FrameView, useFrameWaits } from '../sources/FrameView'
 import { ADD_KINDS } from '../sources/add-source'
 import { AddSourceDialog } from '../sources/AddSourceDialog'
@@ -62,8 +63,6 @@ import { openChatWithSkill } from '../tests/draft-with-agent'
 import { actionsOf, askedOfWords, CONFIRM_KEYS, confirmedWords, countWords, documentThreadHref, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
 
 const L = REQUIREMENT_SOURCE_LIMITS
-/** A comment is named in its document, where they are listed. */
-const REPLACE_KINDS = ADD_KINDS.filter((kind) => kind !== 'comment')
 
 export interface Place {
   orgId: string
@@ -99,7 +98,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowP
   const { source, document } = item
   const where = placeOfItem(item, at, t)
   const title = `${where.document}, ${where.place}`
-  const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt
+  const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt ?? source.configRow?.changedAt
   const { withdrawn, validity } = source
   const passage = passageHref(source, useShellPath())
   const asks = onAsk !== undefined && source.readable && source.kind === 'knowledge' && source.fileState === 'here'
@@ -142,6 +141,7 @@ export function SourceRow({ item, at, agent, busy, onAction, onAsk }: SourceRowP
             </blockquote>
           )}
           {source.frame && <FrameView orgId={at.orgId} projectId={at.projectId} source={source} name={source.name ?? ''} frame={source.frame} />}
+          {source.configRow && <ConfigCellView name={source.name ?? ''} cell={source.configRow} href={configTablesPath(at.orgSlug, at.projectKey, source.configRow.tableId)} />}
         </div>
       ) : (
         <p data-check-hidden="">
@@ -279,6 +279,9 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const result = useRef<HTMLParagraphElement>(null)
   const reads = useRef(0)
   const loaded = useRef(0)
+  const [frames, configTables] = [useFlag('specs.figma_frames', org.orgId), useFlag('specs.config_tables', org.orgId)]
+  // a comment is named in its document, where they are listed
+  const replaceKinds = useMemo(() => ADD_KINDS.filter((kind) => kind !== 'comment' && (kind !== 'frame' || frames) && (kind !== 'config_row' || configTables)), [configTables, frames])
   const chat = useFlag('specs.agent_chat', org.orgId)
   const writes = useFlag('specs.agent_writes', org.orgId)
   const owners = useFlag(KNOWLEDGE_OWNERS_FLAG, org.orgId)
@@ -444,7 +447,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           orgId={org.orgId}
           projectId={project.id}
           documentId={open.item.document.id}
-          kinds={REPLACE_KINDS}
+          kinds={replaceKinds}
           places={[placeOfSource(open.item.source)]}
           place={open.item.source.anchor}
           comments={[]}

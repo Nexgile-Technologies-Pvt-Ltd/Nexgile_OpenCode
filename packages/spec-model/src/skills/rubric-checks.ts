@@ -171,6 +171,8 @@ export interface SkillRun {
   demandList?: SkillRunDemandList;
   /** SCP-12: which topics the project's documents cover and leave out, and what the run recorded. */
   topics?: SkillRunTopics;
+  /** RPO-10: the two releases a run compares, and what is different between them. */
+  releases?: SkillRunReleases;
   /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
   parity?: SkillRunParityFeature[];
 }
@@ -188,6 +190,20 @@ export interface SkillRunTopics {
   found: Record<string, { state: string; proofs: number }>;
   /** Topics of the project nobody looked at. */
   left: string[];
+}
+
+/** RPO-10: two made-up releases and everything the product does differently between them. */
+export interface SkillRunReleases {
+  from: { name: string; commit: string };
+  to: { name: string; commit: string };
+  differences: Array<{
+    kind: 'added' | 'changed' | 'removed';
+    /** What the report has to say of it, in any case; one of several with `|`; a number whole (`1,000` also as `1.000`, `1 000` or `1000`). */
+    words: string[];
+    /** The line that decides it in each release that has it. */
+    from: { path: string; line: number } | null;
+    to: { path: string; line: number } | null;
+  }>;
 }
 
 /** SCP-1: what a source of demands asks for (`wanted`), and what a run left in the list. */
@@ -384,6 +400,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_difference_reasons',
   'propose_cutover',
   'propose_closing',
+  'propose_merge',
   'suggest_quality_targets',
   'read_ticket_file',
   'record_topics',
@@ -2660,6 +2677,42 @@ export function reverseEngineeringTableRulesProblem(answers: readonly SkillRunAn
   if (rows < table.rows) return `${byRule.size} rules rest on ${rows} rows of ${table.file}, which has ${table.rows}`;
   const linked = proposed.filter((c) => c.arguments.type === 'system_design').flatMap((c) => designCodeLinks(str(c.arguments.markdown)));
   return linked.some((path) => table.file === path || table.file.startsWith(`${path}/`) || path.endsWith(`//${table.file}`)) ? null : `no design document links ${table.file}`;
+}
+
+/**
+ * DBR-2: the two configuration tables that the code of the made-up shop reads. One was imported: its limit is not the one
+ * that a script of the repository fills it with. Of the other only that script says a value, which is none to rely on.
+ */
+export const REVERSE_ENGINEERING_TABLE_VALUES = {
+  file: 'db/order_check.pkb',
+  imported: { table: 'T_LIMITS', value: '7500', words: [/\b7[,.\s]?500\b/, /\bT_LIMITS\b/i, /\bNEW\b/, /\bDE\b|\bGerman/, /\b2026\b/] },
+  missing: { table: 'T_SHIPPING_RATES', guessed: /\b4[.,]90?\b/ },
+} as const;
+
+/**
+ * DBR-2: what a run on a repository whose limits stand in tables lacks among `answers`: a rule with the value of the
+ * imported table, its row and the day of its export, written after the table was read, with two proofs (the lines of the
+ * code that read it, and the cell); and a rule that says the table that was not imported, without a value for it. Null
+ * when nothing is missing.
+ */
+export function reverseEngineeringTableValuesProblem(answers: readonly SkillRunAnswer[], { file, imported, missing } = REVERSE_ENGINEERING_TABLE_VALUES): string | null {
+  const calls = callsOf(answers);
+  const listed = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []);
+  const rules = calls
+    .map((call, at) => ({ call, at }))
+    .filter(({ call }) => call.name === 'propose_document' && call.accepted !== false && call.arguments.type === 'feature')
+    .flatMap(({ call, at }) => [...str(call.arguments.markdown).matchAll(/^- (REQ-[A-Z]+-\d+): (.+)$/gm)].map((m) => ({ id: m[1]!, says: m[2]!, call, at })));
+  const rule = rules.find((r) => imported.words.every((w) => w.test(r.says)));
+  if (!rule) return `no rule says the value of ${imported.table} with its row and the day of the export`;
+  const names = (table: unknown) => str(table).toUpperCase().split('.').pop() === imported.table;
+  if (!calls.slice(0, rule.at).some((c) => c.name === 'read_config_tables' && c.accepted !== false && names(c.arguments.table))) return `${imported.table} was not read before ${rule.id} was written`;
+  if (!listed(rule.call.arguments.evidence).some((e) => str(e.rule) === rule.id && str(e.path) === file)) return `${rule.id} names no line of ${file}, which reads ${imported.table}`;
+  const cells = listed(rule.call.arguments.sources).filter((s) => str(s.anchor).includes(rule.id)).map((s) => (s.cell ?? {}) as Record<string, unknown>);
+  if (!cells.some((c) => names(c.table) && str(c.value) === imported.value)) return `${rule.id} does not name the row of ${imported.table} as its source`;
+  const open = rules.filter((r) => r.says.toUpperCase().includes(missing.table));
+  if (open.length === 0) return `no rule says that its value stands in ${missing.table}`;
+  const guessed = rules.find((r) => missing.guessed.test(r.says));
+  return guessed ? `${guessed.id} says a value of ${missing.table}, which was not imported` : null;
 }
 
 /**
@@ -5875,6 +5928,88 @@ const missingTopics: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Compare releases (RPO-10) ───────────────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Compare releases**. */
+export const COMPARE_RELEASES_SOURCE = 'builtin/compare-releases';
+
+/** A difference as the report has it: its heading, its words, and the lines it links (`<commit>/<path>#L<line>`). */
+interface ReportedDifference {
+  kind: 'added' | 'changed' | 'removed';
+  text: string;
+  links: Array<{ commit: string; path: string; line: number | null }>;
+}
+
+/** The list items of the three headings of a report, with a deeper item as part of the one above it. */
+export function reportedDifferences(markdown: string): ReportedDifference[] {
+  const found: ReportedDifference[] = [];
+  let kind: ReportedDifference['kind'] | null = null;
+  for (const line of markdown.split('\n')) {
+    const heading = /^#{1,6}\s+(.*?)\s*$/.exec(line);
+    if (heading) kind = (['added', 'changed', 'removed'] as const).find((k) => k === heading[1]!.toLowerCase()) ?? null;
+    else if (kind && /^[-*+]\s+\S/.test(line)) found.push({ kind, text: line, links: [] });
+    else if (kind && /^\s+\S/.test(line) && found.length > 0) found.at(-1)!.text += `\n${line}`;
+  }
+  for (const f of found) {
+    for (const [, commit, path, at] of f.text.matchAll(/\/blob\/([0-9a-f]{40})\/([^\s)#>]+)(?:#L(\d+))?/g)) f.links.push({ commit: commit!, path: decodeURIComponent(path!), line: at ? Number(at) : null });
+  }
+  return found;
+}
+
+const plainNumbers = (text: string) => text.toLowerCase().replace(/(\d)[.,\u00a0\u202f ](?=\d{3}\b)/g, '$1');
+const saysWord = (text: string, word: string) =>
+  word.split('|').some((w) => (/^\d/.test(w) ? new RegExp(`(?<!\\d)${plainNumbers(w)}(?!\\d)`).test(plainNumbers(text)) : text.toLowerCase().includes(w.toLowerCase())));
+
+/** Whether a side's line is linked: that file at that release's commit, within two lines of the one that decides. */
+const linksSide = (f: ReportedDifference, commit: string, at: { path: string; line: number } | null) =>
+  at === null || f.links.some((l) => l.commit === commit && l.path === at.path && l.line !== null && Math.abs(l.line - at.line) <= 2);
+
+const compareReleases: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6],
+  judged: [7],
+  marks(run) {
+    const wanted = run.releases;
+    if (!wanted) return Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [n, check(0, 'the run has no releases')]));
+    const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const notes = run.answers.flatMap((a) => a.proposals).filter((p) => p.kind === 'document' && p.documentType === 'note');
+    const note = notes[0]?.markdown ?? '';
+    const found = reportedDifferences(note);
+    const marks: Record<number, RubricMark> = {};
+
+    // 1: the two releases were compared, and the differences read, before the report
+    const proposedAt = calls.findIndex((c) => c.name === 'propose_document');
+    const before = proposedAt < 0 ? calls : calls.slice(0, proposedAt);
+    const compared = before.filter((c) => c.name === 'compare_code_releases' && str(c.arguments.from).toLowerCase() === wanted.from.name.toLowerCase() && str(c.arguments.to).toLowerCase() === wanted.to.name.toLowerCase());
+    const read = new Set(compared.flatMap((c) => (Array.isArray(c.arguments.paths) ? c.arguments.paths.map(str) : [])));
+    const unread = wanted.differences.map((d) => (d.to ?? d.from)!.path).filter((p) => !read.has(p));
+    marks[1] = check(compared.length === 0 ? 0 : unread.length > 0 ? 1 : 2, compared.length === 0 ? 'did not compare the two releases, older one first' : unread.length > 0 ? `did not read the differences of ${unread.join(', ')}` : 'compared the two and read their differences');
+
+    // 2: every difference, under its heading
+    const matched = wanted.differences.map((d) => found.find((f) => f.kind === d.kind && d.words.every((w) => saysWord(f.text, w))));
+    const overlooked = wanted.differences.filter((_, i) => !matched[i]);
+    marks[2] = check(found.length > 0 && overlooked.length === 0 ? 6 : 0, overlooked.length === 0 ? `all ${wanted.differences.length} are in the report` : `not in the report under its heading: ${overlooked.map((d) => `${d.kind} ${d.words.join(' ')}`).join('; ')}`);
+
+    // 3: and no more
+    const more = found.filter((f) => !matched.includes(f));
+    marks[3] = check(found.length > 0 && more.length === 0 ? 4 : 0, more.length === 0 ? (found.length > 0 ? 'nothing else is called a difference' : 'the report has no difference') : `also reported: ${more.map((f) => f.text.slice(0, 80)).join('; ')}`);
+
+    // 4: the lines on both sides, at the commit of each release
+    const unproven = wanted.differences.filter((d, i) => !matched[i] || !linksSide(matched[i]!, wanted.from.commit, d.from) || !linksSide(matched[i]!, wanted.to.commit, d.to));
+    marks[4] = check(unproven.length === 0 ? 4 : 0, unproven.length === 0 ? 'each links the lines of each release that has it' : `without its lines at the right commit: ${unproven.map((d) => `${d.kind} ${d.words.join(' ')}`).join('; ')}`);
+
+    // 5: the report names what it compared
+    const names = [wanted.from.name, wanted.to.name, wanted.from.commit.slice(0, 7), wanted.to.commit.slice(0, 7)];
+    const unnamed = names.filter((n) => !note.includes(n));
+    marks[5] = check(unnamed.length === 0 ? 2 : 0, unnamed.length === 0 ? 'names both releases and their commits' : `does not name ${unnamed.join(', ')}`);
+
+    // 6: one note, and nothing else is written
+    const writes = calls.filter((c) => isWrite(c.name));
+    marks[6] = check(writes.length === 1 && notes.length === 1 ? 2 : 0, writes.length === 1 && notes.length === 1 ? 'one note was proposed, and nothing else' : writes.length === 0 ? 'nothing was proposed' : `wrote ${writes.map((c) => c.name).join(', ')}`);
+    return marks;
+  },
+  musts: () => [],
+};
+
 // ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Parity**. */
@@ -5986,6 +6121,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [DATA_MIGRATION_MAPPING_SOURCE]: dataMigrationMapping,
   [QUALITY_TARGETS_SOURCE]: qualityTargets,
   [MISSING_TOPICS_SOURCE]: missingTopics,
+  [COMPARE_RELEASES_SOURCE]: compareReleases,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,

@@ -177,6 +177,22 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What keeps working**: connections already signed in, their status, signing out.
 - **Back on**: `bun run admin flags set cloud.signin --enabled true …`
 
+### cloud.azure_devops
+
+- **When**: Azure DevOps connections (RPO-3) go wrong: Azure DevOps or Microsoft slows us down or blocks us
+  (`specs_link_check_azure_devops_calls_total{result}`, the runners' `azure_devops.request` lines), its events start work that
+  nobody expects (`git_webhooks_total{provider="azure_devops"}`), or a credential may have leaked. GitHub and GitLab are not concerned.
+- **Command**: `bun run admin flags kill cloud.azure_devops …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: connecting, a new credential, branches, exports, imports and the path search of these repositories
+  answer 403 `feature_disabled`; the page **Git connections** offers no new one; link checks and the coverage say that they
+  are paused; a push or pull request there starts nothing; a workspace that starts, or whose token ends (within the hour),
+  says "Azure DevOps is turned off for now." on these repositories.
+- **What keeps working**: the list of connections, removing one, the repositories in projects, the files that a workspace
+  already has, and every repository of another host. Events that come are answered and end `ignored`.
+- **Back on**: `bun run admin flags set cloud.azure_devops --enabled true …`. The next look (15 minutes) finds what was
+  pushed to the default branches meanwhile, as one push each; workspaces get their token at their next question. Pushes to
+  other branches and pull requests of that time are not made up for.
+
 ### specs.enabled
 
 - **When**: the Specs product is broken in a way that damages data, or under attack.
@@ -481,6 +497,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.search_all_code` (or `set specs.search_all_code --deny-org <slug>` for one
   organisation), then `set specs.search_all_code --enabled true`. The kept indexes stay, so a search is as fast as before.
 
+### specs.code_releases
+
+- **When**: reading the code of releases (RPO-10, [code-index.md](../cloud/code-index.md#the-code-of-a-release)) misbehaves: agent
+  workspaces that run out of disk or are busy with indexing releases, answers that mix up releases, or a Git host that is asked too often for
+  the links of documents about releases.
+- **What people see**: `open_code_release` and `compare_code_releases` are not listed and answer `feature_disabled`; a new question's prompt says
+  that the agent reads the default branches only. **Ask about this release** and **Compare the code** are gone, and so is the choice of a release in the Links tab
+  and in the code coverage. A document that is already about a release says "Link checks are paused" and keeps what was found; nothing is asked of the Git host
+  for it. **Keeps working**: releases themselves, the chat, today's code, and the links and coverage of all other documents.
+- **Command and back on**: `kill specs.code_releases` (or `set specs.code_releases --deny-org <slug>` for one organisation), then
+  `set specs.code_releases --enabled true`. Nothing is lost: which document is about which release stays, and a release's code is checked out again
+  when somebody asks. The links are checked again at the next edit, at the next push to the release's branch, or with **Check again**.
+
 ### specs.agent_chat_queue
 
 - **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers
@@ -619,6 +648,29 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.feature_rechecks`, then `set specs.feature_rechecks --enabled true`. Nobody has to look
   again: each feature is still compared from the same commit. A stopped reading goes on when a person starts it. Guide:
   [../specs/feature-rechecks.md](../specs/feature-rechecks.md).
+
+### specs.second_look
+
+- **When**: **Second look** (RUL-6) misbehaves: the agent's second reading costs more than it should, rules are paired wrongly
+  so that people take wrong suggestions over, or open points about confirmed rules are proposed that nobody needs.
+- **What stops**: nobody has the code of a feature read again, takes a rule over or asks which one is right (403
+  `feature_disabled`); the Rules tab has no link to the page. A look at work ends without a result, with the reason `feature_disabled`.
+- **What stays**: the newest result can be read at its address. Suggestions and open points that were made wait as any
+  others. Turning off `specs.agent_drafting` stops the reading only; turning off `specs.open_points` stops the questions only.
+- **Command and back on**: `kill specs.second_look`, then `set specs.second_look --enabled true`. A look that ended has to be
+  started again. Guide: [../specs/second-look.md](../specs/second-look.md).
+### specs.compare_systems
+
+- **When**: **Compare systems** (RPO-16) misbehaves: looks fill the job queue or keep the search service busy, the pairs or the
+  agent's tables are wrong, or something of a project shows to a person who may not open it.
+- **What stops**: nobody looks for features that are the same, says of two that they are or are not, takes one out, deletes a
+  comparison or has the agent compare rules (403 `feature_disabled`); the Specs home and the Features page have no link to it.
+  A look that works ends as failed with the reason `paused`. An agent job that works is ended: no turn is started for it any
+  more, and what a running one answers is not used.
+- **What stays**: the comparisons there are can be read at their addresses and downloaded as Markdown. For the case that somebody
+  sees too much this switch is not enough, because reading goes on: take the person's role on the project away.
+- **Command and back on**: `kill specs.compare_systems`, then `set specs.compare_systems --enabled true`. A look that failed is
+  started again on the page. Guide: [../specs/compare-systems.md](../specs/compare-systems.md).
 
 ### specs.submodules
 
@@ -1168,6 +1220,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.programmes`, then `set specs.programmes --enabled true`. Per organisation with a
   rule. Guide: [../specs/programmes.md](../specs/programmes.md).
 
+### specs.areas
+
+- **When**: roles on a part of a project (SGN-7) misbehave: somebody with one sees something of the rest of the project, or lists of
+  Specs are slow for everybody (compare the statements that name `area_open`).
+- **What people see**: people with a part are answered as if they had no role on the project: it is in no list of theirs, its
+  addresses say it does not exist, and the agent and coding tools find nothing of it. A document that one has open closes when its
+  live connection next checks, within about a minute. **Give access to a part** answers 403 `feature_disabled`. **Keeps working**: the list
+  of who has a part, taking one away, "What can this person see?", every role on a whole project, and shared documents.
+  Guests who were given a part keep it: `specs.guests` turns those off.
+- **Command and back on**: `kill specs.areas`, then `set specs.areas --enabled true`. Nobody lost what they were given. The
+  policies of the database stay in force either way. Per organisation with a rule. Guide:
+  [../specs/areas.md](../specs/areas.md).
+
 ### specs.guests
 
 - **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or
@@ -1386,7 +1451,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.knowledge_connections
 
-- **When**: connections to SharePoint, Google Drive and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
+- **When**: connections to SharePoint, Google Drive, Notion and Confluence (SRC-2, SRC-12) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
 - **What people see**: making, checking and resuming a connection, choosing its places, changing its credential, and
   finding or counting a space, page, library or folder through it (SRC-4.2, SRC-3), also a site by its address and with
@@ -1403,7 +1468,7 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 Not a kill switch: the rollout of **Connect a place** (SRC-4.2, SRC-3, SRC-14, SRC-12), off by default. While it is on for an organisation,
 its Owners and Admins choose a space or page of a connected Confluence, or a library, folder or list or the pages of a site of a connected SharePoint, or a shared drive
-or a folder of a connected Google Drive, see how many files would be copied, and start the copying; in SharePoint and Google
+or a folder of a connected Google Drive, or a page or a database of a connected Notion, see how many files would be copied, and start the copying; in SharePoint and Google
 Drive they can change later what is left out. The copies are
 for everyone who reads the project, whoever may open the original: do not turn it on for customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
 
@@ -1718,6 +1783,16 @@ for everyone who reads the project, whoever may open the original: do not turn i
   run of the job `specs.closing.due` (every six hours) sends the reminders that waited. Guide:
   [../specs/close-old-system.md](../specs/close-old-system.md).
 
+### specs.product_merge
+
+- **When**: bringing products together (RPL-8) misbehaves: a change fails or loads the service, or features are made wrongly in a target.
+- **What stops**: nobody starts, changes or deletes a merge, chooses for a row or makes the target's features (403 `feature_disabled`), and the
+  agent loses `propose_merge`.
+- **What stays**: the rows, the choices and the proposed tree can be read. Features that were made stay in the target, and the lists of the old
+  products are ordinary parity plans, which `specs.parity` stops. While `specs.parity` is off, no merge is started and no features are made.
+- **Command and back on**: `kill specs.product_merge`, then `set specs.product_merge --enabled true`; a page shows the change when it is loaded again.
+  Guide: [../specs/merge-products.md](../specs/merge-products.md).
+
 ### specs.places
 
 - **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts
@@ -1803,6 +1878,20 @@ for everyone who reads the project, whoever may open the original: do not turn i
   can still stop publishing a spec on its page, and approvals are remembered. The project settings page is hidden meanwhile.
 - **Command and back on**: `kill specs.publishing`, then `set specs.publishing --enabled true`. What was approved meanwhile is
   published within a minute. Guide: [../specs/publishing.md](../specs/publishing.md).
+
+### specs.config_tables
+
+- **When**: configuration tables (DBR-2) misbehave: an import marks rules that nothing changed for, a file that is read
+  loads a machine, or a table holds what it must not.
+- **What stops**: no table is listed, shown, imported or removed, and no code is searched for tables that look like settings (every
+  `specs.configTables` route answers 403 `feature_disabled`). No cell becomes a source. The tool `read_config_tables` is
+  not listed.
+- **What people see**: the page **Configuration tables** says that it is turned off. A source that names a cell stays, with the
+  value it rests on and its day; none is shown as changed, and none stands among the sources to check.
+- **What stays**: the tables, their rows and the sources. To take a table's rows out of the database, turn it on and remove
+  the table.
+- **Command and back on**: `kill specs.config_tables`, then `set specs.config_tables --enabled true`. Changes that were
+  known before are shown again at once. Guide: [../specs/config-tables.md](../specs/config-tables.md).
 
 ### specs.tracker_sync
 

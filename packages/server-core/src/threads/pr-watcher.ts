@@ -58,7 +58,7 @@ import {
   summarizePr,
   type PrWatchEntry,
 } from '@nexgile/shared/threads/pr-watch'
-import { prBaseBranch, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
+import { prBaseBranch, requestHostOf, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@nexgile/shared/threads/types'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
 import type { ThreadGitHub } from './github'
@@ -316,9 +316,9 @@ export class ThreadPrWatcher {
       const watching = pr.watch !== false
       const freshChecks = failedChecks(view).filter(check => !seen.has(check.key))
       const onBase = watching && freshChecks.length > 0 ? await this.baseFailures(cwd, pr, view.baseRefName, project) : undefined
-      this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase)))
+      this.tell(workspaceId, projectId, thread.id, watching, seen, freshChecks, fresh => where(prChecksMessage(pr.number, fresh, onBase, requestHostOf(pr.url))))
       const freshFeedback = prFeedback(view, inline, person).filter(item => !seen.has(item.key))
-      this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => where(prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE)))
+      this.tell(workspaceId, projectId, thread.id, watching, seen, freshFeedback, fresh => where(prFeedbackMessage(pr.number, fresh, THREAD_PR_SIGNATURE, requestHostOf(pr.url))))
 
       // A conflict: under Merge when ready the thread fixes it at once; otherwise the card asks.
       // Merge when ready is the thread's own PR card switch, for every one of its PRs.
@@ -328,7 +328,7 @@ export class ThreadPrWatcher {
       const conflict = conflictKey(view, summary)
       if (conflict) {
         const repairing = mergeWhenReadyOn && this.repairOnce(entry, seen, conflict, now, () => say('repair_stopped'), () => {
-          if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prConflictRepairMessage(pr.number, base, branch)))) return false
+          if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prConflictRepairMessage(pr.number, base, branch, requestHostOf(pr.url))))) return false
           say('repairing_conflict')
           return true
         })
@@ -338,7 +338,7 @@ export class ThreadPrWatcher {
       const behind = behindKey(view, summary)
       if (behind && mergeWhenReadyOn) {
         this.repairOnce(entry, seen, behind, now, () => say('repair_stopped'), () => {
-          if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prBehindRepairMessage(pr.number, base, branch)))) return false
+          if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prBehindRepairMessage(pr.number, base, branch, requestHostOf(pr.url))))) return false
           say('repairing_behind')
           return true
         })

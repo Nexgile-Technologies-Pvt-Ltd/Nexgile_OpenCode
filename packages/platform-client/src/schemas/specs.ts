@@ -153,6 +153,16 @@ export const SpecProjectDetail = SpecProject.extend({
    * the app shows them the page. Absent for anyone else, whether the project has findings or not.
    */
   securityFindings: z.literal(true).optional(),
+  /**
+   * SGN-7: the caller has a role on these parts of the project only: features, with everything under them and what belongs to
+   * those. Absent for everybody with a role on all of it. Empty when the features are gone.
+   */
+  areas: z.array(z.strictObject({ documentId: Id, title: z.string().max(200) })).max(20).optional(),
+  /**
+   * SGN-7: somebody else has a role on a part of this project only, so moving a feature can change who sees it. For people
+   * who may move one; absent when nobody has.
+   */
+  hasParts: z.literal(true).optional(),
 })
 
 export const SpecProjectsPage = Page(SpecProjectListItem)
@@ -251,7 +261,14 @@ export const SpecProjectMember = z.strictObject({
   updatedAt: Timestamp,
 })
 
-export const SpecProjectMembersPage = Page(SpecProjectMember)
+/** SGN-7: somebody with a role on a part of the project only, whom a comment there can mention and an item there be given to. */
+export const SpecProjectPartPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema })
+export type SpecProjectPartPerson = z.infer<typeof SpecProjectPartPerson>
+
+export const SpecProjectMembersPage = Page(SpecProjectMember).extend({
+  /** With the first page, when there are any: they are no members of the project. */
+  parts: z.array(SpecProjectPartPerson).max(500).optional(),
+})
 
 export const PutSpecProjectMemberBody = z.strictObject({ role: SpecsRoleSchema })
 

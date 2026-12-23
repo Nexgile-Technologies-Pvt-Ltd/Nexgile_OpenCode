@@ -282,6 +282,8 @@ export interface CreateFeatureDocInput {
    * sections as suggestions, so the document holds each once. Not a field of the create route.
    */
   titleOnly?: boolean
+  /** RPL-8: the text of the same feature in another project, whose rules have ids of this project. Not a field of the create route. */
+  markdown?: string
 }
 
 export type CreateProjectDocInput = CreateSteeringDocInput | CreateDesignDocInput | CreateSkillDocInput | CreateFeatureDocInput
@@ -309,6 +311,7 @@ function markdownOf(input: CreateProjectDocInput, at: Date, projectTemplate?: st
     return input.compose ? input.compose(start) : start
   }
   if (input.kind === 'skill') return skillMarkdownOf(input)
+  if (input.kind === 'feature' && input.markdown !== undefined) return input.markdown
   if (input.kind === 'feature') return input.titleOnly ? `# ${input.title.replace(/\s+/g, ' ').trim() || 'Untitled feature'}\n` : newFeatureMarkdown(input.title)
   return newProjectDocMarkdown(input.kind, input.title, input.template, projectTemplate)
 }
@@ -431,6 +434,7 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   // DOC-2.1: a new feature goes last at the top of the feature tree
   if (input.kind === 'feature') {
     await tx.named('specs.project_docs.feature_place')`update spec_documents set position = ${await firstPlace(tx, projectId)} where org_id = ${tx.orgId} and id = ${doc.id}`
+    if (input.markdown !== undefined) await rebuildDocumentLinks(tx, doc.id)
   }
   if (place) {
     await documentAtPath(tx, projectId, place.exportPath, doc.id)

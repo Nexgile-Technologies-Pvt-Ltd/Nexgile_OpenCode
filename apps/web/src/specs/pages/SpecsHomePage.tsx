@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ClipboardCheck, FolderOpen, Gauge, Library, ListChecks, ListTodo, Plug, Scale, Plus } from 'lucide-react'
+import { ClipboardCheck, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, Scale, Plus } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -33,7 +33,7 @@ import { SwitchedOffBadge } from '../components/SwitchedOff'
 import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { clearHomeNotice, peekHomeNotice } from '../home-notice'
-import { connectAgentPath, myWorkPath, newProjectPath, orgControlsPath, orgQualityPath, orgTopicsPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
+import { compareSystemsPath, connectAgentPath, myWorkPath, newProjectPath, orgControlsPath, orgQualityPath, orgTopicsPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { ProgrammesBlock } from '../programmes/ProgrammesBlock'
@@ -129,6 +129,8 @@ export interface SpecsHomeViewProps {
   shared?: ReactNode
   /** SCP-7: the organisation's lists of controls are turned on. */
   controlsOn?: boolean
+  /** RPO-16: whether systems can be compared here. */
+  compareOn?: boolean
 }
 
 function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; orgSlug: string; now: number }) {
@@ -163,7 +165,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false, compareOn = false }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
@@ -213,6 +215,12 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
                 <ShellLink href={orgControlsPath(orgSlug)} className={SHORTCUT} data-org-controls-link="">
                   <ClipboardCheck aria-hidden="true" className={SHORTCUT_ICON} />
                   {t('specs.controls.org.title')}
+                </ShellLink>
+              )}
+              {compareOn && (
+                <ShellLink href={compareSystemsPath(orgSlug)} className={SHORTCUT} data-compare-systems-link="">
+                  <GitCompare aria-hidden="true" className={SHORTCUT_ICON} />
+                  {t('specs.compareSystems.title')}
                 </ShellLink>
               )}
               {mayCreate && projects.length > 0 && newButton}
@@ -266,6 +274,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
   const { t } = useTranslation()
   const { snapshot, store } = useSpecsProjects(orgId, client)
   const controlsOn = useFlag('specs.controls', orgId)
+  const compareOn = useFlag('specs.compare_systems', orgId)
   const archived = useArchivedProjects(orgId, client)
   const [notice, setNotice] = useState<string | null>(() => peekHomeNotice(orgId))
   const [restoringId, setRestoringId] = useState<string | null>(null)
@@ -334,6 +343,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       search={<SpecsSearchBar embedded {...(client ? { client } : {})} />}
       programmes={<ProgrammesBlock orgId={orgId} orgSlug={orgSlug} mayCreate={mayCreate} {...(client ? { client } : {})} />}
       controlsOn={controlsOn}
+      compareOn={compareOn}
       shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />
   )

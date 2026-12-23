@@ -31,6 +31,7 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   google_drive: 'web.settings.connections.kind.googleDrive',
   confluence_cloud: 'web.settings.connections.kind.confluenceCloud',
   confluence_datacenter: 'web.settings.connections.kind.confluenceDataCenter',
+  notion: 'web.settings.connections.kind.notion',
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
   azure_devops: 'web.settings.connections.kind.azureDevOps',
@@ -38,23 +39,24 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'jira' | 'azure_devops' | 'figma'
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'jira' | 'azure_devops' | 'figma'
 const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
   sharepoint: 'sharepoint',
   google_drive: 'google_drive',
   confluence_cloud: 'confluence',
   confluence_datacenter: 'confluence',
+  notion: 'notion',
   jira_cloud: 'jira',
   jira_datacenter: 'jira',
   azure_devops: 'azure_devops',
   figma: 'figma',
 }
 export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => FAMILIES[kind]
-/** The kinds with an address of the customer's own; Google and Figma have one for everybody, and Microsoft a tenant. */
-type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'figma'>
-export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'figma'
-/** Whether its places are typed in. The shared drives of Google's account are found, and each project chooses its files of Figma. */
-export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'figma'
+/** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, and Microsoft a tenant. */
+type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma'>
+export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
+/** Whether its places are typed in. What Google's account and Notion's connection see is found, and each project chooses its files of Figma. */
+export const hasPlaces = (kind: KnowledgeConnectionKind): boolean => kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
 
 interface FamilyWords {
   /** Its places: sites, spaces or projects. */
@@ -126,6 +128,17 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
     writes: 'web.settings.connections.excess.accountWrites',
     ...COPIED_FILES,
   },
+  notion: {
+    places: 'web.settings.connections.notion.pages',
+    noPlaces: 'web.settings.connections.notion.noPages',
+    // nobody types a page in, and what the token may change is said by the names of its rights
+    placesHint: 'web.settings.connections.notion.editHelp',
+    placeInvalid: 'web.settings.connections.notion.editHelp',
+    writes: 'web.settings.connections.notion.editHelp',
+    noAccess: 'web.settings.connections.notion.noAccess',
+    ...COPIED_FILES,
+    editHelp: 'web.settings.connections.notion.editHelp',
+  },
   jira: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.jira.projectsHint', placeInvalid: 'web.settings.connections.jira.projectInvalid' },
   azure_devops: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.azureDevOps.projectsHint', placeInvalid: 'web.settings.connections.azureDevOps.projectInvalid' },
   figma: {
@@ -154,9 +167,10 @@ export const ADDRESS_WORDS: Readonly<Record<AddressedKind, { hint: string; examp
   jira_datacenter: { hint: 'web.settings.connections.jira.addressDataCenterHint', example: 'https://jira.contoso.com' },
   azure_devops: { hint: 'web.settings.connections.azureDevOps.addressHint', example: 'https://dev.azure.com/contoso' },
 }
-/** The token of a cloud is a service account's, the other one a person's own at the server; in Azure DevOps the person chooses its scopes. */
+/** The token of a cloud is a service account's, Notion's a connection's, and the other one a person's own at the server; in Azure DevOps the person chooses its scopes. */
 export const tokenHint = (kind: KnowledgeConnectionKind): string => {
   if (kind === 'azure_devops') return 'web.settings.connections.azureDevOps.tokenHint'
+  if (kind === 'notion') return 'web.settings.connections.notion.tokenHint'
   return kind === 'confluence_cloud' || kind === 'jira_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint'
 }
 /** A token of Figma always ends, at the latest after 90 days. */
@@ -185,6 +199,7 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'read:folder:confluence': 'web.settings.connections.right.folders',
   'read:label:confluence': 'web.settings.connections.right.labels',
   'read:attachment:confluence': 'web.settings.connections.right.attachments',
+  'Read content': 'web.settings.connections.right.notionRead',
   'read:jira-work': 'web.settings.connections.right.jiraWork',
   'read:jira-user': 'web.settings.connections.right.jiraUser',
   'vso.project': 'web.settings.connections.right.azureProject',
@@ -197,6 +212,7 @@ export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, st
   read: 'web.settings.connections.right.siteRead',
   Viewer: 'web.settings.connections.right.googleViewer',
   View: 'web.settings.connections.right.spaceView',
+  Connections: 'web.settings.connections.right.notionConnections',
   // Jira Cloud and Jira Data Center write the same permission differently
   'Browse projects': 'web.settings.connections.right.jiraBrowse',
   'Browse Projects': 'web.settings.connections.right.jiraBrowse',
@@ -224,6 +240,7 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   not_jira: 'web.settings.connections.problem.notJira',
   api_disabled: 'web.settings.connections.problem.apiDisabled',
   policy_blocked: 'web.settings.connections.problem.policyBlocked',
+  personal_token: 'web.settings.connections.problem.personalToken',
   unreachable: 'web.settings.connections.problem.unreachable',
   too_many_requests: 'web.settings.connections.problem.tooManyRequests',
 }
@@ -233,6 +250,10 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     key_invalid: 'web.settings.connections.google.keyInvalid',
     credential_refused: 'web.settings.connections.google.keyRefused',
     places_closed: 'web.settings.connections.google.drivesClosed',
+  },
+  notion: {
+    credential_refused: 'web.settings.connections.notion.tokenRefused',
+    places_closed: 'web.settings.connections.notion.nothingShared',
   },
   azure_devops: {
     app_unknown: 'web.settings.git.azure.problem.appUnknown',
@@ -456,7 +477,7 @@ export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeCo
   if (form.kind === 'google_drive') return { kind: form.kind, ...common, credential: { serviceAccountKey: form.keyFile.trim() } }
   if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, ...appOf(form), credential: appCredential(form) }
   if (form.kind === 'azure_devops') return { kind: form.kind, ...common, places, address, ...(isApp(form) ? { ...appOf(form), credential: appCredential(form) } : { credential: tokenOf(form) }) }
-  return form.kind === 'figma' ? { kind: form.kind, ...common, credential: tokenOf(form) } : { kind: form.kind, ...common, places, address, credential: tokenOf(form) }
+  return form.kind === 'figma' || form.kind === 'notion' ? { kind: form.kind, ...common, credential: tokenOf(form) } : { kind: form.kind, ...common, places, address, credential: tokenOf(form) }
 }
 
 export function credentialBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCredentialBody {

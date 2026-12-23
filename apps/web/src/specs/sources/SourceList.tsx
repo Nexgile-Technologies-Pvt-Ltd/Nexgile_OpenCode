@@ -5,7 +5,8 @@
  * come with their file, lines and commit, and open on the repository's host (`CodeLines.tsx`). A passage that a new
  * version of its file changed is shown as it was and as it is (TRC-2, `PassageChange.tsx`), and one in a file that was
  * withdrawn asks whether it still holds (TRC-3, `SourceWithdrawn.tsx`), a frame in Figma with its
- * pictures (DSI-5, `FrameView.tsx`). A ticket in Jira, or a comment of it, opens there; whose words they are and whether it
+ * pictures (DSI-5, `FrameView.tsx`), a cell of a configuration table with its value and its day (DBR-2,
+ * `ConfigCellView.tsx`). A ticket in Jira, or a comment of it, opens there; whose words they are and whether it
  * still says them stands below (JSY-3).
  * **Ask the owner** sends a question about a file's passage to who keeps the file (TRC-5, `source-questions/`); a reply that
  * became a source says who wrote it and when.
@@ -17,10 +18,11 @@ import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { knowledgeFileHref, openPointPath, workItemPath } from '../paths'
+import { configTablesPath, knowledgeFileHref, openPointPath, projectOfPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
+import { ConfigCellView } from './ConfigCellView'
 import { FrameView } from './FrameView'
 import { askedOf, ASSUMPTION_KEYS, assumptionOf, groupName, HIDDEN_KEYS, SOURCE_KIND_KEYS, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
 import { PassageChange, StillRight } from './PassageChange'
@@ -48,6 +50,12 @@ export function passageHref(source: Pick<RequirementSource, 'id' | 'kind' | 'fil
   return knowledgeFileHref(pathname, source.fileId, { version: source.fileVersion, passage: source.id })
 }
 
+/** DBR-2: the page of the configuration table that a source names a cell of; null outside its project. */
+export function configTableHref(source: Pick<RequirementSource, 'configRow'>, pathname: string): string | null {
+  const page = projectOfPath(pathname)
+  return page && source.configRow ? configTablesPath(page.orgSlug, page.key, source.configRow.tableId) : null
+}
+
 export interface SourceItemProps {
   orgId: string
   /** The project of the document, whose people see the pictures of frames; null on a document that is only shared. */
@@ -73,6 +81,8 @@ export interface SourceItemProps {
   codeOn?: boolean
   /** `specs.figma_frames`: off, nothing is said of frames. */
   framesOn?: boolean
+  /** `specs.config_tables`: off, nothing is said of configuration tables. */
+  configTablesOn?: boolean
   /** The source whose "still right" is on its way. */
   confirming?: string | null
   /** Why the last "still right" was refused, and of which source. */
@@ -83,7 +93,7 @@ export interface SourceItemProps {
 
 const LINK = 'min-w-0 break-words rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
+export function SourceItem({ orgId, projectId = null, source, pathname, onRemove, onOpenComment = null, onStillRight = null, onReplace = null, onAsk = null, onDays = null, dating = null, codeOn = true, framesOn = true, configTablesOn = true, confirming = null, confirmProblem = null, usesOf = null }: SourceItemProps) {
   const { t } = useTranslation()
   const name = nameOf(source, t)
   // a point is taken off its place on its own page
@@ -156,6 +166,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       {source.code && <CodeLines code={source.code} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.code && usesOf?.(source.code)}
       {source.frame && <FrameView orgId={orgId} projectId={projectId} source={source} name={name} frame={source.frame} onStillRight={onStillRight && framesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
+      {source.configRow && <ConfigCellView name={name} cell={source.configRow} href={configTablesOn ? configTableHref(source, pathname) : null} onStillRight={onStillRight && configTablesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {/* what was read of the frame is no longer kept: its address is */}
       {source.kind === 'frame' && !source.frame && source.url && (
         <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} w-fit`} data-frame-open="">
@@ -186,7 +197,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           {onStillRight && source.change.now && <StillRight name={name} busy={confirming === source.id} onStillRight={() => onStillRight(source)} />}
         </>
       )}
-      {source.quote && !source.change?.was && (
+      {source.quote && !source.change?.was && !source.configRow && (
         <blockquote className="min-w-0 whitespace-pre-wrap break-words border-l-2 border-border pl-2" dir="auto" data-source-quote="">
           {source.quote}
         </blockquote>

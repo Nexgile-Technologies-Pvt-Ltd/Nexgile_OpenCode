@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createIdempotencyKey, createPlatformClient, ERROR_CODES, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
+import { createClient, createIdempotencyKey, createPlatformClient, ERROR_CODES, PlatformApiError, type PlatformClient } from '@nexgile/platform-client'
 import { apiError, json, mockFetch, ORG, THING, TEST_ROUTES, type MockAnswer, type RecordedCall } from './helpers.ts'
 
 const BASE = 'https://api.example.test'
@@ -30,6 +30,40 @@ describe('the default route table', () => {
     expect(status).toBe('ready')
     expect(m.calls[0]?.url).toBe('http://localhost:8080/readyz')
     expect(m.calls[0]?.method).toBe('GET')
+  })
+})
+
+describe('a client that starts with a part of the routes', () => {
+  const partial = (moreRoutes: () => Promise<typeof TEST_ROUTES>) => {
+    const { fetch, calls } = mockFetch((call) => (call.method === 'DELETE' ? new Response(null, { status: 204 }) : json(THING)))
+    return { calls, client: createClient<typeof TEST_ROUTES>({ baseUrl: BASE, auth: { type: 'cookie' }, fetch, routes: { 'things.get': TEST_ROUTES['things.get'] }, moreRoutes }) }
+  }
+  const params = { orgId: ORG, thingId: 'one' }
+
+  test('a route it holds is called without loading the others; the first call of another loads the table, once', async () => {
+    let loads = 0
+    const { client: c, calls } = partial(async () => {
+      loads++
+      return TEST_ROUTES
+    })
+    expect(await c.call('things.get', { params })).toEqual(THING)
+    expect(loads).toBe(0)
+    expect(Object.keys(c.routes)).toEqual(['things.get'])
+    await Promise.all([c.call('things.delete', { params }), c.call('things.delete', { params })])
+    expect(loads).toBe(1)
+    expect(calls.map((call) => call.method)).toEqual(['GET', 'DELETE', 'DELETE'])
+    expect(c.routes).toBe(TEST_ROUTES)
+  })
+
+  test('a table that does not load fails the call as a network error, and the next call tries again', async () => {
+    let offline = true
+    const { client: c, calls } = partial(() => (offline ? Promise.reject(new Error('offline')) : Promise.resolve(TEST_ROUTES)))
+    const failed = await c.call('things.none' as never, {} as never).then(() => null, (error: unknown) => error as PlatformApiError)
+    expect([failed?.code, failed?.status, failed?.routeId]).toEqual(['network', 0, 'things.none'])
+    expect(calls).toHaveLength(0)
+    offline = false
+    const unknown = await c.call('things.none' as never, {} as never).then(() => null, (error: unknown) => error as PlatformApiError)
+    expect(unknown?.code).toBe('not_found')
   })
 })
 

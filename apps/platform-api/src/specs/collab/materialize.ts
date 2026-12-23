@@ -19,7 +19,7 @@
  * nothing is written (`behind`) and the room reads what it misses first, so an older state never overwrites a newer
  * copy when two instances hold the document.
  */
-import type { OrgTx } from '@nexgile/db'
+import { asPlatform, type OrgTx } from '@nexgile/db'
 import { documentMaxBytes, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { frontMatterChanges, frontMatterOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import type { Logger } from '../../observability/logger.ts'
@@ -60,12 +60,16 @@ export function offDocumentMaterialized(name: string): void {
   HANDLERS.delete(name)
 }
 
-/** Runs every handler for a new revision; a failure is logged (`specs.collab.materialize_handler_failed`) and the others still run. */
+/**
+ * Runs every handler for a new revision; a failure is logged (`specs.collab.materialize_handler_failed`) and the others still run.
+ * They keep things of the document for everybody (its links, its search index), so they read the whole project, also after a
+ * change by somebody who sees a part of it (SGN-7).
+ */
 export async function runMaterializedHandlers(e: DocumentMaterialized, log: Logger): Promise<void> {
   for (const [name, { handle, unchanged }] of HANDLERS) {
     if (e.markdownChanged === false && !unchanged) continue
     try {
-      await handle(e)
+      await asPlatform(() => handle(e))
     } catch (err) {
       log.warn('A materialized-document handler failed', { event: 'specs.collab.materialize_handler_failed', handler: name, document_id: e.documentId, revision: e.revision, err })
     }

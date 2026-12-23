@@ -34,6 +34,11 @@ export interface OrgTx extends Tx {
    * numbers reach nobody (the list in `scripts/__tests__/knowledge-file-readers.test.ts`).
    */
   readFilesAs<T>(reader: FileReader, fn: () => Promise<T>): Promise<T>
+  /**
+   * SGN-7: the person this transaction reads for, where the code is made for people who have a role on a part of a project only.
+   * Without it such a person has no role on the project (`OrgTxOptions.areas`, `asReader`).
+   */
+  readonly areasOf?: string
 }
 
 /** Cross-organisation tasks. Extended only by code review, with a line in SYSTEM_DB_USES.md (step 6 of PLT-02). */
@@ -59,6 +64,8 @@ export interface OrgTxOptions extends TxOptions {
   isServiceToken?: boolean
   /** Whose files it sees (SRC-6); without it those of `userId`. */
   files?: FileReader
+  /** With `userId`: what runs is made for people who have a role on a part of a project only (`OrgTx.areasOf`). */
+  areas?: boolean
 }
 
 export interface ListenOptions {

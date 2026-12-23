@@ -89,7 +89,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   hosts = { [ALPHA]: new InMemoryGitHostClient('main', { 'src/refund.ts': REFUND }), [BETA]: new InMemoryGitHostClient('main', { 'cobol/REFUND.cbl': '       IF WS-AMOUNT > 750\n          PERFORM ASK-MANAGER\n       END-IF.\n' }) }
-  env = { db: w.t.db, host: (_org, repo) => hosts[repo.fullName]!, access: null, now: () => w.clock.now, logger: w.deps.logger }
+  env = { db: w.t.db, host: (_org, repo) => hosts[repo.fullName]!, access: null, releasesOn: () => true, now: () => w.clock.now, logger: w.deps.logger }
 })
 
 const check = (named: NamedCode[], over: Partial<CodeCheckEnv> = {}, project = projectId) => checkCodeSources({ ...env, ...over }, { orgId: A, projectId: project, userId: owner.userId }, named)

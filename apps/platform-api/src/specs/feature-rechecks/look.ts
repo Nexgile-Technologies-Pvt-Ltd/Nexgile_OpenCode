@@ -25,6 +25,7 @@ import { codeLinesOf, codeSigns } from '@nexgile/spec-model/code-evidence'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import { exclusionsOf, headCode, isCodeFile, readProject, unreadable, type CoverageEnv, type ProjectLinks } from '../design-docs/coverage.ts'
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
+import { documentsAboutReleases } from '../design-docs/document-release.ts'
 import { arrangeFeatures, liveFeatures } from '../feature-tree.ts'
 import { changesOfTrees, renamesOf } from '../new-code/changes.ts'
 import { compare, earlierFiles } from '../new-code/look.ts'
@@ -307,7 +308,9 @@ export async function lookAtProject(env: RecheckLookEnv, orgId: string, recheckI
     async (tx) => {
       const recheck = await readRecheck(tx, recheckId)
       if (recheck?.state !== 'looking') return null
-      return { recheck, project: await readProject(tx, recheck.projectId, PROJECT_REPOSITORIES_MAX), features: arrangeFeatures(await liveFeatures(tx, recheck.projectId)).map((f) => f.id) }
+      // RPO-10: a feature about a release says what that release does, whatever the code of today does
+      const ofReleases = await documentsAboutReleases(tx, recheck.projectId)
+      return { recheck, project: await readProject(tx, recheck.projectId, PROJECT_REPOSITORIES_MAX), features: arrangeFeatures(await liveFeatures(tx, recheck.projectId)).flatMap((f) => (ofReleases.has(f.id) ? [] : [f.id])) }
     },
     { name: 'specs.feature_rechecks.look_read' },
   )

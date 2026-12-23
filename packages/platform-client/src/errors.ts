@@ -90,6 +90,9 @@ export const ERROR_CODES = {
   invalid_name: { status: 422, i18nKey: 'specs.project.errors.invalidName' },
   /** The person is not a member of the organisation, so they cannot join one of its projects. */
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
+  // SGN-7: a role on a part of a project for somebody who has one on all of it, or in a project the whole organisation reads
+  project_member: { status: 409, i18nKey: 'specs.areas.errors.projectMember' },
+  project_open: { status: 409, i18nKey: 'specs.areas.errors.projectOpen' },
   /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   /** SAG-05: a feedback field breaks its limit (`details.field`, `details.rule`, `details.max`): too long, not one line, not an email address. */
@@ -309,6 +312,7 @@ export const ERROR_CODES = {
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   word_template_refused: { status: 422, i18nKey: 'specs.docFiles.template.errors.refused' },
   /** SGN-3.3: `details.reason` is one of `RETURNED_FILE_REFUSALS`. */
+  config_table_refused: { status: 422, i18nKey: 'specs.configTables.errors.refused' },
   word_file_refused: { status: 422, i18nKey: 'specs.docFiles.returned.errors.refused' },
   /** SGN-1: an earlier approval step misses approvals, or the person's own has them all (`details.waitingFor`: the names of the open steps; `details.step`: theirs). */
   step_not_open: { status: 409, i18nKey: 'specs.approvals.errors.stepNotOpenAny' },

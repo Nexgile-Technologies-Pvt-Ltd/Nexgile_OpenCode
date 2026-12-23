@@ -901,8 +901,8 @@ export const RPC_CHANNELS = {
     SEARCH: 'codebaseIndex:search',
   },
   /**
-   * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts, IMP-1: protocol/code-reach.ts),
-   * answered only by a cloud runner and called only by platform-api's code-index service; the agent asks them with its
+   * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts, IMP-1: protocol/code-reach.ts,
+   * DBR-2: protocol/code-settings.ts), answered only by a cloud runner and called only by platform-api's code-index service; the agent asks them with its
    * `nxgraph_*` tools.
    */
   codeGraph: {
@@ -910,6 +910,8 @@ export const RPC_CHANNELS = {
     USES: 'codeGraph:uses',
     // (workspaceId, CodeReachRequest) → CodeReachAnswer
     REACH: 'codeGraph:reach',
+    // (workspaceId, CodeSettingsRequest) → CodeSettingsAnswer
+    SETTING_TABLES: 'codeGraph:settingTables',
   },
   /**
    * The repositories a project's agent opens on demand (RPO-5.1: protocol/code-reading.ts), answered only by a cloud
@@ -922,6 +924,20 @@ export const RPC_CHANNELS = {
     STATUS: 'codeReading:status',
     // (workspaceId, CodeReadingSearchRequest) → CodeReadingSearchResult
     SEARCH: 'codeReading:search',
+  },
+  /**
+   * RPO-10: the code of a release of the project (a branch, tag or commit) beside the default branches
+   * (protocol/code-releases.ts), answered only by a cloud runner and called only by platform-api's specs-agent service.
+   */
+  codeRelease: {
+    // (workspaceId, CodeReleaseRequest) → CodeReleaseOpened
+    OPEN: 'codeRelease:open',
+    // (workspaceId, { session }) → CodeReleaseStatus
+    STATUS: 'codeRelease:status',
+    // (workspaceId, CodeReleaseSearchRequest) → CodeReleaseSearchResult
+    SEARCH: 'codeRelease:search',
+    // (workspaceId, CodeReleaseCompareRequest) → CodeReleaseCompareResult
+    COMPARE: 'codeRelease:compare',
   },
   /**
    * Which commits changed some lines of a repository (DBR-3.2: protocol/code-history.ts), answered only by a cloud runner

@@ -41,7 +41,7 @@ Evidence is a [source](sources.md) of the kind `code`. It names:
 
 - the **repository** (`owner/name`, connected to the project; the project's first one when none is named), the **path**,
   the **first and last line** (at most 20 lines and 4,000 characters) and the **commit** (the newest of the default
-  branch when none is named);
+  branch when none is named, or of the [release](design-documents.md#a-document-about-a-release) the document is about);
 - the lines, copied from the file;
 - optionally the **routine** they are in, and a **part**: a word for what they show, when a rule rests on several places
   ("the limit", "the exception").
@@ -131,6 +131,9 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 **What changed since the rules were read**, over many pushes and in the whole code of each feature, says **What
 changed?** on the Features page ([feature-rechecks.md](feature-rechecks.md), RUL-7). It can also make the lines of now the
 evidence of rules that are still right, in one go.
+
+**Rules that were missed or read wrongly** are found by a [second look](second-look.md): an agent that does not see the
+document reads the code once more, and the two are compared (RUL-6).
 
 ### Sources to check
 

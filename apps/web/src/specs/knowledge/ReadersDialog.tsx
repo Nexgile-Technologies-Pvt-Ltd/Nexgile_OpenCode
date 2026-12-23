@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next'
 import type { KnowledgeSource, PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
-import { readersBody, readersFault, readersProblem, systemOf, type ReadersDraft } from './readers-model'
+import { readersBody, readersFault, readersProblem, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from './readers-model'
 import { ReadersChoice } from './ReadersChoice'
 import { isLetGo, type ConnectedSource } from './sources-model'
 
@@ -31,17 +32,20 @@ export function ReadersDialog({ source, orgId, client, onSaved, onClose }: Reade
   const content = useRef<HTMLDivElement>(null)
   const params = { orgId, sourceId: source.id }
   const letGo = isLetGo(source)
+  const notTold = !tellsReaders(source.kind)
+  const alone = useOptionalCurrentOrg()?.personal === true
 
   const read = useCallback(async () => {
     setProblem(null)
     try {
       const now = await client.call('specs.knowledgeConnections.readers.get', { params: { orgId, sourceId: source.id } })
       // Nobody can be asked at the source any more: the answers that are left start with the narrower one
-      setDraft({ rule: letGo && now.rule === 'source' ? 'people' : now.rule, people: now.people, sure: false })
+      const draft: ReadersDraft = { rule: now.rule, people: now.people, sure: false }
+      setDraft(letGo || notTold ? withoutSourceRule(draft, alone) : draft)
     } catch (error) {
       setProblem(readersProblem(error))
     }
-  }, [client, orgId, source.id, letGo])
+  }, [client, orgId, source.id, letGo, notTold, alone])
   useEffect(() => void read(), [read])
   // While the answers are read only the buttons below them are there: the focus waits above, so the answers come next
   useEffect(() => content.current?.focus(), [])
@@ -90,7 +94,7 @@ export function ReadersDialog({ source, orgId, client, onSaved, onClose }: Reade
       <div ref={content} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none">
         {!draft && !problem && <SkeletonRows rows={3} label={t('specs.knowledge.loading')} />}
         {draft && (
-          <ReadersChoice draft={draft} orgId={orgId} projectId={source.projectId} system={systemOf(source.kind) ?? source.name} client={client} busy={busy} asked={asked} withoutSource={letGo} onChange={setDraft} />
+          <ReadersChoice draft={draft} orgId={orgId} projectId={source.projectId} system={systemOf(source.kind) ?? source.name} client={client} busy={busy} asked={asked} withoutSource={letGo} notTold={notTold} onChange={setDraft} />
         )}
         <SpecsProblemNotice problem={problem} {...(draft ? {} : { onRetry: () => void read() })} />
       </div>

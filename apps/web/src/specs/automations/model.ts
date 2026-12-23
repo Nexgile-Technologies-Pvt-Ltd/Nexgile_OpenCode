@@ -56,6 +56,7 @@ import {
   type AutomationTestRecordType,
   type AutomationTriggerType,
   type AutomationsPause,
+  type GitProvider,
   type RecommendedAutomation,
   type SpecsRole,
   type PlatformClient,
@@ -87,6 +88,10 @@ export const AUTOMATABLE_JOB_KINDS = ['refine', 'analyze_requirements', 'check_a
 
 /** The documents an agent job may work on (SAG-01's targets). */
 export const JOB_TARGETS = ['requirements', 'bugfix', 'design', 'tasks', 'steering-product', 'steering-tech', 'steering-structure'] as const
+
+/** What stands under the branches of Code is pushed: only GitHub always tells of every push. */
+export const branchesHintKey = (provider: GitProvider | undefined): string =>
+  provider === 'gitlab' ? 'specs.automations.editor.branchesHintGitLab' : provider === 'azure_devops' ? 'specs.automations.editor.branchesHintAzureDevOps' : 'specs.automations.editor.branchesHint'
 
 export const TRIGGER_TYPE_KEYS: Readonly<Record<AutomationTriggerType, string>> = {
   schedule: 'specs.automations.triggerType.schedule',
@@ -177,8 +182,11 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   get_code_coverage: 'specs.automations.tool.getCodeCoverage',
   get_code_index_status: 'specs.automations.tool.getCodeIndexStatus',
   read_code_file_as_rules: 'specs.automations.tool.readCodeFileAsRules',
+  read_config_tables: 'specs.automations.tool.readConfigTables',
   open_repository: 'specs.automations.tool.openRepository',
   search_code_all: 'specs.automations.tool.searchCodeAll',
+  open_code_release: 'specs.automations.tool.openCodeRelease',
+  compare_code_releases: 'specs.automations.tool.compareCodeReleases',
   get_push_changes: 'specs.automations.tool.getPushChanges',
   list_linked_documents: 'specs.automations.tool.listLinkedDocuments',
   get_document_changes: 'specs.automations.tool.getDocumentChanges',

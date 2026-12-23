@@ -17,7 +17,8 @@ code the rules were read from, and only what does something else is read again (
 | **The code is gone** | it had code, and none of it is left | a person decides. The document stays as it is |
 | **Not compared**, **No code to compare**, **Compared from now on** | with the reason: the repository cannot be read, too many files changed, no code is linked | what the reason says |
 
-When nothing changed at all, the page says so.
+When nothing changed at all, the page says so. A feature about a [release](design-documents.md#a-document-about-a-release) is
+not compared: it says what that release does, whatever the code of today does.
 
 ### From where it compares
 
@@ -82,6 +83,9 @@ each other, "The software has changed. Which is right now?"
 Somebody who read the code themselves presses **The rules are right as they are** at a feature. The next look compares from the commit
 of this one. It can be pressed for a feature that may do something else, before or after the agent read it, and for one whose
 code is gone.
+
+To have an agent look for rules that were missed, in code that did not change, there is the
+[second look](second-look.md).
 
 ## Limits
 

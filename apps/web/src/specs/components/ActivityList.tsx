@@ -40,6 +40,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.member.added': 'specs.project.activity.memberAdded',
   'specs.member.role_changed': 'specs.project.activity.memberRoleChanged',
   'specs.member.removed': 'specs.project.activity.memberRemoved',
+  'specs.area_member.changed': 'specs.project.activity.partChanged',
+  'specs.area_member.removed': 'specs.project.activity.partRemoved',
   'specs.repository.connected': 'specs.project.activity.repositoryConnected',
   // RPL-1: what the new system keeps from the old one
   'specs.parity_plan.created': 'specs.project.activity.parityPlanCreated',
@@ -65,6 +67,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
   'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
   'specs.cutover.run_ended': 'specs.project.activity.cutoverRunEnded',
+  // RPL-8: the products that become this one, their rows and the choices
+  'specs.product_merge.changed': 'specs.project.activity.productMergeChanged',
   'specs.recovery_run.changed': 'specs.project.activity.recoveryRunChanged',
   // RUL-7: somebody looked what changed in the code, or had the agent read it
   'specs.feature_recheck.changed': 'specs.project.activity.featureRecheckChanged',
@@ -74,6 +78,9 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',
   'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
+  // DBR-2: a configuration table (the entry names no table)
+  'specs.config_table.imported': 'specs.project.activity.configTableImported',
+  'specs.config_table.removed': 'specs.project.activity.configTableRemoved',
   // SCP-9: a repository a person makes on the host from one of the organisation's templates
   'specs.repository.creation_started': 'specs.project.activity.repositoryCreationStarted',
   'specs.repository.created_from_template': 'specs.project.activity.repositoryCreatedFromTemplate',
@@ -328,6 +335,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
+  if (entry.verb === 'specs.area_member.changed' && entry.data.added === true && values.role) return { key: 'specs.project.activity.partGiven', values }
   if (entry.verb === 'specs.handover.passed_on') {
     const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null
     return from ? { key, values: { ...values, person: shortName(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }

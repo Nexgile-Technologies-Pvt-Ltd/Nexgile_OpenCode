@@ -7,7 +7,7 @@
  *   to something the release does not hold says so and offers it as it is now.
  * - **Approvals**, **Work items**, **Test cases** and **Open points** (`?view=…`): the states it recorded.
  * - **Scope** (SCP-11): what was decided about its requirements, when something was.
- * - **Compare** and **Download**.
+ * - **Compare**, **Download** and, for a release that names code, **Ask about this release** (RPO-10).
  *
  * Nothing on this page writes: there is no editor bound to a document, no suggestion, no comment and no status to change.
  * A planned release has nothing to show yet, and one that was deleted is the not-found page.
@@ -32,6 +32,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { RELEASE_VIEWS, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, type ReleaseView } from '../paths'
 import { FrozenScope } from '../scope/frozen'
 import { useVersionTimes } from '../versions/parts'
+import { AskAboutRelease } from './AskAgentButtons'
 import { FrozenDocument } from './FrozenDocument'
 import type { FrozenLink, FrozenPlace } from './links'
 import { DOCUMENT_KIND_KEYS, documentGroups, filterGroups, releaseProblem, retryUnlessGone } from './model'
@@ -116,6 +117,7 @@ export function FrozenBanner({ orgSlug, projectKey, orgId, contents, client }: {
       <div className="flex min-w-0 flex-wrap gap-2">
         <ShellLink href={releaseComparePath(orgSlug, projectKey, r.id)} className={SECONDARY_BUTTON_CLASS} data-release-compare="">{t('specs.releases.compare.button')}</ShellLink>
         <DownloadRelease orgId={orgId} release={r} client={client} />
+        <AskAboutRelease orgId={orgId} release={r} />
       </div>
     </section>
   )

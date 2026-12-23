@@ -22,6 +22,7 @@
  *
  * Pure, browser-safe. Tokens and texts are never logged by either side.
  */
+import { isAzureFullName } from '../threads/azure-devops.ts';
 
 /** A turn stops at this cost (US dollars) at the most. */
 export const SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT = 100;
@@ -142,7 +143,9 @@ export interface SpecAgentChatSteered {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A full name as the runner checks repositories out (cloud-runner's `PATH_NAME`): GitLab's groups nest up to 20 deep, a generic server may have one part. */
-const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/;
+const PATH_REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}$/;
+/** RPO-3.3: or `organisation/project/repository` of Azure DevOps, whose names hold spaces and letters of any script. */
+const isRepository = (name: string): boolean => (PATH_REPOSITORY.test(name) && !name.split('/').some((p) => p === '.' || p === '..')) || isAzureFullName(name);
 const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs']);
 
 function text(v: unknown, name: string, max: number): string {
@@ -216,7 +219,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
   if (v.repositories !== undefined) {
     if (!Array.isArray(v.repositories) || v.repositories.length > SPEC_AGENT_CHAT_REPOSITORIES_MAX) throw new TypeError(`repositories must be a list of at most ${SPEC_AGENT_CHAT_REPOSITORIES_MAX}`);
     repositories = v.repositories.map((r) => {
-      if (typeof r !== 'string' || !REPOSITORY.test(r) || r.split('/').some((p) => p === '.' || p === '..')) throw new TypeError('repositories must be owner/name or a path such as group/sub/name');
+      if (typeof r !== 'string' || !isRepository(r)) throw new TypeError('repositories must be owner/name or a path such as group/sub/name');
       return r;
     });
     if (repositories.length > 0 && v.workingDirectory === undefined) throw new TypeError('repositories need a workingDirectory');
@@ -316,6 +319,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'read_ticket_file',
   // RPL-9: what has to be done to close the old system, on the parity page
   'propose_closing',
+  // RPL-8: how products that become one differ, on their page
+  'propose_merge',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)
@@ -330,12 +335,13 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
 /**
  * The read tools of the Specs MCP server as `permissions.json` `allowedMcpPatterns` (scoped by the app to
  * `mcp__<slug>__`): tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`). KB-1.2's
- * Draft and Refine jobs get these alone: a job only proposes its document as suggestions the person reviews.
+ * Draft and Refine jobs get these alone: a job only proposes its document as suggestions the person reviews. JSY-3's
+ * `read_ticket_file` starts with one and writes a knowledge file, so it is left out here; a chat has it by its name.
  */
 export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
   '(?<=__)list_[a-z_]+$',
   '(?<=__)get_[a-z_]+$',
-  '(?<=__)read_[a-z_]+$',
+  '(?<=__)read_(?!ticket_file$)[a-z_]+$',
   '(?<=__)search_[a-z_]+$',
   '(?<=__)view_[a-z_]+$',
 ];
@@ -364,6 +370,9 @@ export const SPEC_AGENT_CHAT_REPORT_TOOL = 'report_security_finding';
 /** RPO-5.1: the tool that opens a connected repository which is not in the working folder yet. It changes nothing of the project. */
 export const SPEC_AGENT_CHAT_OPEN_TOOL = 'open_repository';
 
+/** RPO-10: the tools that open and compare the code of the project's releases. They change nothing either. */
+export const SPEC_AGENT_CHAT_RELEASE_TOOLS = ['open_code_release', 'compare_code_releases'] as const;
+
 /**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
  * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), the write and proposal tools of AGT-2 and
@@ -376,4 +385,5 @@ export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   `(?<=__)${SPEC_AGENT_CHAT_ASK_TOOL}$`,
   `(?<=__)${SPEC_AGENT_CHAT_REPORT_TOOL}$`,
   `(?<=__)${SPEC_AGENT_CHAT_OPEN_TOOL}$`,
+  ...SPEC_AGENT_CHAT_RELEASE_TOOLS.map((name) => `(?<=__)${name}$`),
 ];

@@ -63,8 +63,10 @@ export interface BundleReport {
    * outside the totals above. WEB-12 splits the strings (build/locale-split.ts): this is the shell's part.
    */
   locales: BundleSizes
-  /** The other locale chunks: the shared app's strings, which the workspace page loads before it mounts the app (WEB-12). */
+  /** The shared app's strings, which the workspace page loads before it mounts the app (WEB-12). */
   appLocales: BundleSizes
+  /** The Specs area's strings, which load with the area's page and with no other. */
+  specsLocales: BundleSizes
 }
 
 function sizesOf(bundle: OutputBundle, fileNames: Iterable<string>): BundleSizes {
@@ -83,6 +85,8 @@ function sizesOf(bundle: OutputBundle, fileNames: Iterable<string>): BundleSizes
 }
 
 const isLocaleChunk = (fileName: string) => /(?:^|\/)locale-[a-z-]+-[\w-]+\.js$/.test(fileName)
+
+const isSpecsLocale = (fileName: string) => /(?:^|\/)locale-en-specs-/.test(fileName)
 
 /** A chunk and everything it imports statically, as file names (locale chunks left out). */
 function staticClosure(bundle: OutputBundle, start: OutputChunk): Set<string> {
@@ -128,7 +132,8 @@ export function bundleReport(bundle: OutputBundle, appModule = '/packages/app-ui
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
     locales: sizesOf(bundle, localeChunks.filter(name => startLocales.has(name))),
-    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name))),
+    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name))),
+    specsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSpecsLocale(name))),
   }
 }
 

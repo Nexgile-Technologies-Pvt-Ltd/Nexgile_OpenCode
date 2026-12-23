@@ -88,7 +88,8 @@ the file it rests on is reviewed and kept with the requirement:
   and hash and without its name, headings and quote; so is a file attached to somebody's chat. No person is named.
 - Sources that wait with a suggestion are not written, as the suggestion's text is not.
 - A reason that was kept from **Why?** beside a rule ([rule-evidence.md](rule-evidence.md)) is not written: it has the words of
-  commits, pull requests and tickets, and others may read the repository.
+  commits, pull requests and tickets, and others may read the repository. Nor is a value of a configuration table
+  ([config-tables.md](config-tables.md)).
 - Only specs have this file: product, steering and system design documents are exported without their sources.
 
 Edit it by hand only to take an entry out before an import. An import adds and never takes away, so an entry removed

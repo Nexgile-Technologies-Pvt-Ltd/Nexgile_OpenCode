@@ -99,7 +99,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, parity: true, cutover: true, closing: true, places: true, programmes: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, parity: true, cutover: true, closing: true, productMerge: true, places: true, programmes: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -256,6 +256,8 @@ beforeAll(async () => {
                                     ? flags.cutover
                                     : key === 'specs.closing'
                                       ? flags.closing
+                                    : key === 'specs.product_merge'
+                                      ? flags.productMerge
                                     : key === 'specs.places'
                                       ? flags.places
                                     : key === 'specs.programmes'
@@ -643,8 +645,9 @@ describe('the Specs tools', () => {
       const tools = (await client.listTools()).tools.map((t) => t.name).sort()
       expect(tools.length).toBeGreaterThan(0)
       // (GRN-2's ask_questions is a read tool too: it changes nothing of the project, it ends the turn with a card; so is
-      // IMP-10's report_security_finding: only the people named for it see the finding, findings.integration.ts)
-      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$|report_security_finding$|open_repository$)/)
+      // IMP-10's report_security_finding: only the people named for it see the finding, findings.integration.ts; RPO-5.1's and
+      // RPO-10's put code into the agent's own workspace)
+      for (const name of tools) expect(name).toMatch(/^(whoami|list_|get_|read_|search_|view_|ask_questions$|report_security_finding$|open_repository$|open_code_release$|compare_code_releases$)/)
       expect(tools).not.toContain('add_comment')
       // the agent may read the poisoned document (it is data to it) ...
       const read = await client.callTool({ name: 'read_spec_document', arguments: { document: poisonDocId } })
@@ -2574,6 +2577,31 @@ describe('TST-2.1: the agent drafts test cases', () => {
     }
   })
 
+  test('RPL-8: a turn that may write is told of propose_merge while products become one and a row has no choice, and not with specs.product_merge off', async () => {
+    const told = async () => (await draftTurn(P.editor, [], 'Compare the two shops')).req.prompt.includes('- propose_merge:')
+    const [mergeId, rowId] = [crypto.randomUUID(), crypto.randomUUID()]
+    try {
+      flags.writes = true
+      expect(await told()).toBe(false)
+      await w.t.admin`insert into product_merges (id, org_id, project_id, name) values (${mergeId}, ${A}, ${projectId}, 'One shop')`
+      await w.t.admin`insert into product_merge_rows (id, org_id, project_id, merge_id) values (${rowId}, ${A}, ${projectId}, ${mergeId})`
+      expect(await told()).toBe(true)
+      flags.writes = false
+      expect(await told()).toBe(false)
+      flags.writes = true
+      flags.productMerge = false
+      expect(await told()).toBe(false)
+      flags.productMerge = true
+      // every row has its choice
+      await w.t.admin`update product_merge_rows set choice = 'new', reason = 'x', decided_at = now() where id = ${rowId}`
+      expect(await told()).toBe(false)
+    } finally {
+      flags.writes = true
+      flags.productMerge = true
+      await w.t.admin`delete from product_merges where id = ${mergeId}`
+    }
+  })
+
   test('RPL-5: a turn that may write is told of propose_cutover once the project has a plan for a switch-over, and not with specs.cutover off', async () => {
     const told = async () => (await draftTurn(P.editor, [], 'Propose the steps of the switch-over')).req.prompt.includes('- propose_cutover:')
     const planId = crypto.randomUUID()
@@ -3058,6 +3086,7 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
   test.each([
     ['SCP-1: Demand list', 'builtin/demand-list', 'Find the demands of the tender', 'demand_list'],
     ['SCP-12: Missing topics', 'builtin/missing-topics', 'Which topics are missing altogether?', 'missing_topics'],
+    ['RPO-10: Compare releases', 'builtin/compare-releases', 'What changed between release 4 and release 5?', 'compare_releases'],
   ])('%s has the same caps, as long as its chat runs it, and is no guided workflow', async (_name, source, question, caps) => {
     const [copy] = (await w.t.admin`select id from spec_documents where project_id = ${projectId} and skill_source = ${source} and deleted_at is null`) as Array<{ id: string }>
     const chatId = await newChat(P.editor)

@@ -13,6 +13,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
+import { DeletedReadersNote, SpecReadersNote } from '../areas/PartReaders'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
@@ -221,7 +222,7 @@ export function RenameFeatureDialog({ orgId, client, feature, onClose, onRenamed
   )
 }
 
-export function DeleteFeatureDialog({ orgId, client, feature, onClose, onDeleted }: FeatureDialogBase & { feature: Pick<ProjectDocumentSummary, 'id' | 'name' | 'title'>; onDeleted(): void }) {
+export function DeleteFeatureDialog({ orgId, projectId, client, feature, onClose, onDeleted }: FeatureDialogBase & { projectId: string; feature: Pick<ProjectDocumentSummary, 'id' | 'name' | 'title'>; onDeleted(): void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -268,6 +269,7 @@ export function DeleteFeatureDialog({ orgId, client, feature, onClose, onDeleted
       <p className="text-label-sm text-foreground/70">
         <span className="font-mono" {...nameProps(featureFile(feature.name), 120)} />
       </p>
+      <DeletedReadersNote client={client} orgId={orgId} projectId={projectId} featureId={feature.id} />
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void remove() : undefined} retrying={busy} />
     </SettingsDialog>
   )
@@ -422,6 +424,7 @@ export function SpecFeaturesDialog({ orgId, projectId, specId, client, current, 
       {features.status === 'error' && <SpecsProblemNotice problem={featureProblem(features.error)} onRetry={() => setRound((n) => n + 1)} />}
       {features.status === 'ready' && features.items.length === 0 && <p className="text-label-sm text-foreground/70" data-spec-features-none="">{t('specs.features.spec.noFeatures')}</p>}
       {features.status === 'ready' && features.items.length > 0 && <FeaturePicker features={features.items} selected={selected} onChange={setSelected} busy={busy} legend={t('specs.features.spec.legend')} />}
+      <SpecReadersNote client={client} orgId={orgId} projectId={projectId} current={current.map((f) => f.id)} selected={selected} />
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void save() : undefined} retrying={busy} />
     </SettingsDialog>
   )

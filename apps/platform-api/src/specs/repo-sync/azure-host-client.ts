@@ -16,7 +16,8 @@
  * - `readFolder` and `readFileAt`: `GET items?path=&versionDescriptor.version=<sha>` tells what is at a path of a commit
  *   (a folder's tree, a file's blob), `GET blobs/<sha>?$format=octetstream` gives the bytes, up to a size.
  * - `compareCommits`: `GET diffs/commits?diffCommonCommit=true`, from the common commit as GitHub's, in pages. Azure DevOps
- *   gives no diffs: for the first `diffs` files they are made from the two blobs (unified-diff.ts).
+ *   gives no diffs: for the first `diffs` files they are made from the two blobs (unified-diff.ts). `changedPaths` is the same
+ *   call with `diffCommonCommit=false`: what differs between the two commits themselves, as after a forced push.
  * - `createCommit`: one `POST pushes` with every file, `add` for a path that is not at the parent and `edit` for one that
  *   is. The push says where the branch is (`oldObjectId`); a branch that moved is `GitHostBranchMovedError` and nothing is
  *   written. A new branch starts at the parent.
@@ -34,6 +35,7 @@
  * a `HostRequestError` that may be tried again, any other answer one that may not, with Azure DevOps' own message (at most
  * 300 characters).
  */
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AzureBusyError, AzureRefusedError, errorCodeOf, itemsOf, objectOf, type AzureDevOpsApi, type AzureRequest } from '../../modules/git/azure-devops/api.ts'
 import { AzureSignInError } from '../../modules/git/azure-devops/entra.ts'
@@ -352,14 +354,14 @@ export class AzureDevOpsHostClient implements GitHostClient {
     if (missing) throw new AzureHostScopeError('permissions.get', missing.name, true)
   }
 
-  /** The commit a branch is at. */
-  private async refOf(branch: string): Promise<string | null> {
+  /** The commit a branch or a tag is at; an annotated tag's own object is not a commit, so its `peeledObjectId` is taken. */
+  private async refOf(name: string, kind: 'heads' | 'tags' = 'heads'): Promise<string | null> {
     let next: string | null = null
     for (let page = 0; page < REFS_PAGES_MAX; page++) {
-      const res = await this.send('refs.list', `/refs?filter=${enc(`heads/${branch}`)}&$top=${REFS_PAGE}${next ? `&continuationToken=${enc(next)}` : ''}`)
+      const res = await this.send('refs.list', `/refs?filter=${enc(`${kind}/${name}`)}${kind === 'tags' ? '&peelTags=true' : ''}&$top=${REFS_PAGE}${next ? `&continuationToken=${enc(next)}` : ''}`)
       if (res.status === 404) return null
-      const found = itemsOf(this.ok('refs.list', res)).find((r) => r.name === `${HEADS}${branch}`)
-      if (found) return sha(found.objectId)
+      const found = itemsOf(this.ok('refs.list', res)).find((r) => r.name === `refs/${kind}/${name}`)
+      if (found) return sha(found.peeledObjectId) ?? sha(found.objectId)
       next = res.headers.get('x-ms-continuationtoken')
       if (!next) return null
     }
@@ -377,6 +379,12 @@ export class AzureDevOpsHostClient implements GitHostClient {
     const [commitSha, treeSha] = [sha(c.commitId), sha(c.treeId)]
     if (!commitSha || !treeSha) throw new AzureHostRequestError('commits.get', 200, 'Azure DevOps gave the commit no tree.', false)
     return { commitSha, treeSha }
+  }
+
+  /** RPO-10. Azure DevOps finds a commit by its whole id only. */
+  async getReleaseCommit(repo: RepoRef, { type, name }: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null> {
+    const commit = type === 'commit' ? sha(name.toLowerCase()) : await this.refOf(name, type === 'tag' ? 'tags' : 'heads')
+    return commit ? this.getCommit(repo, commit) : null
   }
 
   private async listTree(treeSha: string, recursive: boolean): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
@@ -464,14 +472,15 @@ export class AzureDevOpsHostClient implements GitHostClient {
 
   // ── comparisons ──────────────────────────────────────────────────────────
 
-  async compareCommits(repo: RepoRef, base: string, head: string, opts: { diffs?: number } = {}): Promise<CommitChanges | null> {
-    if (!SHA.test(base) || !SHA.test(head)) throw new TypeError('compareCommits takes two commit ids')
+  /** What differs between two commits, or between the later one and what both have in common; null when one is not there. */
+  private async comparison(base: string, head: string, from: 'base' | 'common'): Promise<{ first: Record<string, unknown>; files: Change[]; truncated: boolean } | null> {
+    if (!SHA.test(base) || !SHA.test(head)) throw new TypeError('A comparison takes two commit ids')
     const changes: unknown[] = []
     let files: Change[] = []
     let first: Record<string, unknown> | null = null
     let truncated = false
     for (;;) {
-      const page = await this.find('diffs.commits', `/diffs/commits?diffCommonCommit=true&$top=${CHANGES_PAGE}&$skip=${changes.length}&baseVersion=${base}&baseVersionType=commit&targetVersion=${head}&targetVersionType=commit`, { timeoutMs: LONG_TIMEOUT_MS })
+      const page = await this.find('diffs.commits', `/diffs/commits?diffCommonCommit=${from === 'common'}&$top=${CHANGES_PAGE}&$skip=${changes.length}&baseVersion=${base}&baseVersionType=commit&targetVersion=${head}&targetVersionType=commit`, { timeoutMs: LONG_TIMEOUT_MS })
       if (!page) return null
       if (!Array.isArray(page.changes)) throw new AzureHostRequestError('diffs.commits', 200, 'Azure DevOps gave the comparison no list of files.', false)
       first ??= page
@@ -483,9 +492,20 @@ export class AzureDevOpsHostClient implements GitHostClient {
         break
       }
     }
-    const common = sha(first.commonCommit)
+    return { first, files: files.slice(0, AZURE_COMPARE_MAX_FILES), truncated: truncated || files.length > AZURE_COMPARE_MAX_FILES }
+  }
+
+  async compareCommits(repo: RepoRef, base: string, head: string, opts: { diffs?: number } = {}): Promise<CommitChanges | null> {
+    const c = await this.comparison(base, head, 'common')
+    if (!c) return null
+    const common = sha(c.first.commonCommit)
     const status = base === head ? 'identical' : common === base ? 'ahead' : common === head ? 'behind' : 'diverged'
-    return { status, files: await this.withDiffs(repo, files.slice(0, AZURE_COMPARE_MAX_FILES), opts.diffs ?? 0), truncated: truncated || files.length > AZURE_COMPARE_MAX_FILES, totalCommits: count(first.aheadCount) }
+    return { status, files: await this.withDiffs(repo, c.files, opts.diffs ?? 0), truncated: c.truncated, totalCommits: count(c.first.aheadCount) }
+  }
+
+  async changedPaths(_repo: RepoRef, from: string, to: string): Promise<{ paths: string[]; truncated: boolean } | null> {
+    const c = await this.comparison(from, to, 'base')
+    return c && { paths: [...new Set(c.files.flatMap((f) => (f.previousPath ? [f.previousPath, f.path] : [f.path])))], truncated: c.truncated }
   }
 
   /** The files with the diffs of the first `diffs` of them. */

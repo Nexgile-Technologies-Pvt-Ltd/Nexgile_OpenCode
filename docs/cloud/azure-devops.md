@@ -82,6 +82,32 @@ An Owner or Admin opens **Settings**, **Git**, **Connect Azure DevOps** and ente
 Nexgile tries it at once and says what does not work yet. Then delete `nexgile-key.pem`, or keep it where your company keeps
 such keys.
 
+### 5. Let Azure DevOps tell Nexgile what happens
+
+Without this step, Nexgile looks every 15 minutes whether somebody pushed to a default branch. With it, Nexgile knows at once,
+for every branch, and it can check pull requests against the specs. It needs a member of the group **Project Administrators**
+in each project.
+
+1. In Nexgile, an Owner or Admin opens **Settings**, **Git**, chooses **Service hooks** at the connection and then
+   **Make a password**. Nexgile shows an address, a user name and a password. The password is shown only this once.
+2. In Azure DevOps, open the project, then **Project settings**, **Service hooks**, **Create subscription**, and choose
+   **Web Hooks**.
+3. Choose the event **Code pushed**. Leave the filters at **[Any]**, so that it is for all repositories of the project.
+4. On the next page, enter the **URL**, the **Basic authentication username** and the **Basic authentication password** that
+   Nexgile shows, leave **Resource details to send** at **All**, and select **Finish**.
+5. Do the same for the events **Pull request created** and **Pull request updated**.
+6. Repeat steps 2 to 5 in each project whose repositories you use in Nexgile.
+
+Azure DevOps sends a test when you select **Test** in that form. The test is about a repository that does not exist, so Nexgile
+takes it and does nothing else.
+
+Enter the password only as the **Basic authentication password**, not as an HTTP header: everybody who may see the
+subscription can read its headers, but not this password. When you lose it, choose **Service hooks** in Nexgile again and make
+a new one. The old one stops working at once, so enter the new one in every subscription.
+
+Microsoft describes the form in
+[Create a service hook for Azure DevOps with Web Hooks](https://learn.microsoft.com/en-us/azure/devops/service-hooks/services/webhooks).
+
 ## With a client secret
 
 It is one step less, but the secret is a kind of password that also travels to Microsoft at each sign-in. Do the steps above
@@ -110,19 +136,27 @@ with the same day.
 - Links from design documents to code are checked against the default branch, with the lines they name. When a file moved, its
   new place is suggested. The path search, the code coverage and the evidence of rules work as well.
 - An urgent fix can be recorded with the address of its pull request, and the spec's draft is written after the merge.
+- A workspace opens these repositories: the agent and the people in it clone, pull, commit and push. The thread shows its pull
+  request with its state, its checks and its reviews. It opens one, and completes it when a person selects **Merge it**. Branch
+  policies always count: Nexgile never overrides one, and says which one is not met. Git works over HTTPS there, not over SSH;
+  submodules whose address is one for SSH are read as well, when their repository is in this connection too.
+- A push refreshes the code search, checks the links to code again and starts the automations that wait for it: at once with
+  the [service hooks](#5-let-azure-devops-tell-nexgile-what-happens), and within 15 minutes without them, then only for the
+  default branch.
+- Drift checks compare a pull request with the specs that it is linked to. The result is a status on the pull request with the
+  name **Nexgile drift check** and one comment. To make it a condition for completing a pull request, add a **Status check** in
+  the branch policies and choose that status. It needs the service hooks. Pull requests from forks are not checked.
 
 Names may have spaces and letters of any language, as in `contoso/Rückgaben & Zahlung/Order service`. Nexgile writes a
 repository as organisation, project and repository, with a slash between them.
-
-Not yet: opening these repositories in a workspace, and what starts by itself when somebody pushes or opens a pull request
-(new checks of the links, automations, and checks of pull requests against the specs). It follows in the next version.
 
 ### What each part needs
 
 | Part | The application needs |
 | --- | --- |
 | Links to code, the path search, coverage, imports | **Read** (Readers have it) |
-| Exports | **Contribute**, **Create branch** and **Contribute to pull requests** (Contributors have them) |
+| Exports, and workspaces that push and open pull requests | **Contribute**, **Create branch** and **Contribute to pull requests** (Contributors have them) |
+| Drift checks on pull requests | **Contribute to pull requests**, and the service hooks |
 
 When one is missing, Nexgile names it as Azure DevOps does. An export never pushes to an existing branch of yours: branch
 policies on `main` stay as they are, and a person completes the pull request.
@@ -178,6 +212,10 @@ Entra ID.
   removed.
 - **The list of the repositories**: the names of the projects and repositories, the default branch, whether a project is
   public, and whether the application may push.
+- **The password of the service hooks**, only as a fingerprint that it cannot be read from.
+- **What a service hook sends** (who pushed what, the pull request with its title and description), until it is processed, at
+  most 7 days.
+- **The repositories that a workspace has open**, on its own disk, until the workspace is deleted.
 - Backups hold what was deleted for 35 days more.
 
 Everybody in your organisation in Nexgile sees the list of the repositories, also people who cannot open them in Azure DevOps.
@@ -195,8 +233,17 @@ application stays in your Microsoft Entra ID until you delete it.
 
 ## For your firewall and your logs
 
-- Nexgile calls `login.microsoftonline.com`, `dev.azure.com` and `vsaex.dev.azure.com`, all with HTTPS. Azure DevOps calls
-  nothing at Nexgile.
+Nexgile calls three hosts, all with HTTPS on port 443:
+
+| Host | Who calls it | What for |
+| --- | --- | --- |
+| `login.microsoftonline.com` | The Nexgile service | The sign-in of the application |
+| `vsaex.dev.azure.com` | The Nexgile service | The access level of the application |
+| `dev.azure.com` | The Nexgile service, and workspaces that have a repository of Azure DevOps | Git, files, pull requests, branch policies |
+
+- With the service hooks, Azure DevOps calls Nexgile, at the address that Nexgile showed for them. Nothing else in Azure DevOps
+  calls Nexgile.
 - In Microsoft Entra ID you find its sign-ins under **Sign-in logs**, **Service principal sign-ins**, and in Azure DevOps what it
   did under **Auditing**, with the name of the application.
-- Its requests carry the `User-Agent` `nexgile-platform`.
+- The requests of the service carry the `User-Agent` `nexgile-platform`. Those of a workspace carry `nexgile-runner`, or `git/` with
+  its version when they come from Git.

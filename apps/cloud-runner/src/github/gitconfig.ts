@@ -12,6 +12,8 @@
  * - RUN-19: per GitLab or generic host of the workspace's connections, `[credential "<its URL>"]` with the same helper
  *   lines, and `[url "<its URL>/"] insteadOf = git@<host>:` and `ssh://git@<host>/` (a GitLab under a sub-path
  *   serves SSH without it, so `git@git.example.com:group/project.git` becomes `https://git.example.com/gitlab/...`).
+ *   RPO-3.3: Azure DevOps' SSH addresses (`git@ssh.dev.azure.com:v3/<organisation>/<project>/<repository>`) lack the
+ *   `_git` of its HTTPS ones, so no prefix can rewrite them: its hosts get the helper lines alone (`sshHost` null).
  * - `[user]`: the App's bot (PLT-05's `botIdentity()`, from the token answer).
  * - RUN-19, development and test only: `[http "https://<NEXGILE_DEV_GITLAB_HOST>/"] sslCAInfo`, the fake GitLab's
  *   certificate for its address only (`gitlab/dev-ca.ts`).
@@ -34,8 +36,8 @@ export interface GitConfigOptions {
   helpersDir: string
   allowHttp: boolean
   identity?: { name: string; email: string } | null
-  /** RUN-19: the GitLab and generic hosts (`webBase` with its sub-path, and the host name SSH remotes use). */
-  extraHosts?: ReadonlyArray<{ webBase: string; sshHost: string }>
+  /** RUN-19: the other hosts (`webBase` with its sub-path, and the host name SSH remotes use; null: no rewrite). */
+  extraHosts?: ReadonlyArray<{ webBase: string; sshHost: string | null }>
   /** RUN-19, development and test only: the fake GitLab's certificate for its address. */
   devGitLabCa?: DevGitLabCa | null
 }
@@ -92,9 +94,9 @@ function extraHostLines(opts: GitConfigOptions, q: (v: string) => string, helper
     if (!/^https?:\/\/[^\s"\\]+$/.test(web) || seen.has(web.toLowerCase())) continue
     seen.add(web.toLowerCase())
     lines.push(`[credential ${q(web)}]`, '\thelper =', `\thelper = ${q(helper)}`, '\tuseHttpPath = true')
-    const sshHost = h.sshHost.toLowerCase()
+    const sshHost = h.sshHost?.toLowerCase()
     // one SSH rewrite per host name (two sub-paths on one host cannot both take `git@host:`)
-    if (!/^[a-z0-9.-]+$/.test(sshHost) || ssh.has(sshHost)) continue
+    if (!sshHost || !/^[a-z0-9.-]+$/.test(sshHost) || ssh.has(sshHost)) continue
     ssh.add(sshHost)
     lines.push(`[url ${q(`${web}/`)}]`, `\tinsteadOf = ${q(`git@${sshHost}:`)}`, `\tinsteadOf = ${q(`ssh://git@${sshHost}/`)}`)
   }

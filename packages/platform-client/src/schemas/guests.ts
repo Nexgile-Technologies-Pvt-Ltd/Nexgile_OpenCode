@@ -87,6 +87,8 @@ export const GuestGrant = z.strictObject({
   /** Exactly one of the two. */
   spec: z.strictObject({ id: Id, title: z.string().max(800) }).nullable(),
   document: z.strictObject({ id: Id, title: z.string().max(800), kind: SpecDocumentKindSchema, specTitle: z.string().max(800).nullable() }).nullable(),
+  /** SGN-7: the document is a feature, given with the features under it and the documents of the specs that change one of them. */
+  withArea: z.literal(true).optional(),
   role: GuestRoleSchema,
   /** The last day of the access. */
   endsOn: Day,
@@ -146,12 +148,15 @@ export const InviteGuestBody = z
       .max(GUEST_LIMITS.documentsPerInvitation)
       .refine((a) => new Set(a).size === a.length, { message: 'must not repeat a document' })
       .optional(),
+    /** SGN-7: the documents are features, each given with the features under it and the documents of the specs that change one of them. */
+    withArea: z.literal(true).optional(),
     role: GuestRoleSchema,
     /** The last day of the access (default: `GUEST_LIMITS.defaultDays` from today). */
     endsOn: Day.optional(),
     message: Line(GUEST_LIMITS.messageChars).optional(),
   })
   .refine((b) => (b.specId === undefined) !== (b.documentIds === undefined), { message: 'give a spec or documents, not both' })
+  .refine((b) => !b.withArea || (b.documentIds !== undefined && b.role !== 'approver'), { path: ['withArea'], message: 'is for features, to read or to comment' })
 export type InviteGuestBody = z.infer<typeof InviteGuestBody>
 
 /** `added`: the person is a guest already and sees it now. `invited`: `acceptUrl` is the link the email carries too. */

@@ -14,6 +14,7 @@
  * leaves the rules of the text that no person has confirmed. **Send for checking** (RUL-3) asks the people who know, and
  * **Why?** beside a rule that rests on lines of code (DBR-3.2) why these are as they are (RuleWhy.tsx).
  * RUL-4: a rule that looks wrong becomes an open point, and says what was decided about it (RuleDecision.tsx).
+ * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,6 +32,7 @@ import { projectKeyOfPage } from '../features/ChangesPanel'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specPath } from '../paths'
 import { SendRules } from '../rule-checks/SendRules'
+import { SecondLookLink } from '../second-look/SecondLookLink'
 import { specsProblem } from '../specs-errors'
 import { countsWords, markedCounts, notConfirmed } from './certainty'
 import { changeStateKey, FILTER_KEYS, filterCounts, filterRules, ruleLabel, RULE_FILTERS, type RuleFilter } from './model'
@@ -310,6 +312,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
     <div ref={box} className="flex min-w-0 flex-col gap-3">
       {state.status === 'ready' && <NumberRules ctx={ctx} client={client} rules={state.value.items} />}
       {state.status === 'ready' && <SendRules ctx={ctx} client={client} rules={state.value.items} />}
+      {state.status === 'ready' && <SecondLookLink ctx={ctx} />}
       <RulesList
         state={state}
         filter={filter}

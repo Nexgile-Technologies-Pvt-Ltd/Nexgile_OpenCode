@@ -19,19 +19,13 @@
 import type { CommandRunner, PrAddress, ThreadGitHost } from '@nexgile/server-core/github-host-hooks'
 import type { BaseFailures, PrInlineComment, PrView } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
+import { HostRequestError } from '../host-rest.ts'
 import { GitLabApiError, type GitLabApprovals, type GitLabClient, type GitLabNote, type GitLabProjectRef } from './client.ts'
 import { inlineCommentsOf, prViewOf, threadPrOfMr } from './map.ts'
 
 export const NOTES_FRESH_MS = 15_000
 export const PROJECT_FRESH_MS = 10 * 60_000
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
-
-export class GitLabRequestError extends Error {
-  constructor(message: string, readonly status: number | null = null) {
-    super(message)
-    this.name = 'GitLabRequestError'
-  }
-}
 
 export interface ThreadGitLabOptions {
   client: GitLabClient
@@ -48,10 +42,10 @@ export interface ThreadGitLabOptions {
 export const GITLAB_API_SCOPE_MISSING = 'This GitLab token cannot open merge requests (needs the api scope).'
 
 /** What a failed call says on the card: `what`, then GitLab's words (never a token); a missing scope in plain words. */
-function said(error: unknown, what: string): GitLabRequestError {
-  if (error instanceof GitLabRequestError) return error
-  if (error instanceof GitLabApiError) return new GitLabRequestError(`${what}: ${error.code === 'insufficient_scope' ? GITLAB_API_SCOPE_MISSING : error.message}`, error.status)
-  return new GitLabRequestError(`${what}: ${error instanceof Error ? error.message : String(error)}`)
+function said(error: unknown, what: string): HostRequestError {
+  if (error instanceof HostRequestError) return error
+  if (error instanceof GitLabApiError) return new HostRequestError(`${what}: ${error.code === 'insufficient_scope' ? GITLAB_API_SCOPE_MISSING : error.message}`, error.status)
+  return new HostRequestError(`${what}: ${error instanceof Error ? error.message : String(error)}`)
 }
 
 export class ThreadGitLab implements ThreadGitHost {
@@ -69,14 +63,14 @@ export class ThreadGitLab implements ThreadGitHost {
   async projectAt(cwd: string): Promise<GitLabProjectRef> {
     const r = await this.o.run('git', ['remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 })
     const project = r.code === 0 ? this.o.projectOf(r.stdout.trim()) : null
-    if (!project) throw new GitLabRequestError('Merge requests are not available for this Git host.')
+    if (!project) throw new HostRequestError('Merge requests are not available for this Git host.')
     return project
   }
 
   /** The project of a merge request's address. */
   private projectOfPr(pr: PrAddress): GitLabProjectRef {
     const project = this.o.projectOf(pr.url)
-    if (!project || !Number.isInteger(pr.number) || pr.number <= 0) throw new GitLabRequestError(`"${pr.url}" is not a merge request the runner can read.`)
+    if (!project || !Number.isInteger(pr.number) || pr.number <= 0) throw new HostRequestError(`"${pr.url}" is not a merge request the runner can read.`)
     return project
   }
 
@@ -104,7 +98,7 @@ export class ThreadGitLab implements ThreadGitHost {
 
   async prCreate(cwd: string, options: { head: string; base?: string; title: string; body: string }): Promise<ThreadPr> {
     const head = options.head
-    if (!head || head.startsWith('-') || /\s/.test(head)) throw new GitLabRequestError(`"${head}" is not a branch name.`)
+    if (!head || head.startsWith('-') || /\s/.test(head)) throw new HostRequestError(`"${head}" is not a branch name.`)
     const existing = await this.prForBranch(cwd, head)
     if (existing && (existing.state === 'open' || existing.state === 'draft')) return existing
     const p = await this.projectAt(cwd)
@@ -190,7 +184,7 @@ export class ThreadGitLab implements ThreadGitHost {
   async prMerge(_cwd: string, pr: PrAddress, options: { method: ThreadMergeMethod; head: string }): Promise<void> {
     const p = this.projectOfPr(pr)
     if (!['merge', 'squash'].includes(options.method) || !SHA.test(options.head)) {
-      throw new GitLabRequestError(`!${pr.number} cannot be merged at "${options.head}" with "${options.method}".`)
+      throw new HostRequestError(`!${pr.number} cannot be merged at "${options.head}" with "${options.method}".`)
     }
     try {
       await this.o.client.merge(p, pr.number, { sha: options.head, squash: options.method === 'squash' })

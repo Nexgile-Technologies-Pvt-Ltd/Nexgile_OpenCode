@@ -136,12 +136,14 @@ export const readerOfJob = (job: Pick<AgentJobRow, 'requestedBy'>): FileReader =
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
+const READ_ELSEWHERE: ReadonlySet<unknown> = new Set(['explain_rule', 'feature_second_look'])
+
 /**
- * A report as the job routes answer it. What an `explain_rule` job read (DBR-3.2) stays out: its own route checks first
- * that the person may read the repository it is from.
+ * A report as the job routes answer it. What an `explain_rule` (DBR-3.2) or a `feature_second_look` job (RUL-6) read stays
+ * out: its own route checks first that the person may read the repository it is from.
  */
 function reportJson(result: Record<string, unknown> | null): Record<string, unknown> | null {
-  if (result?.kind !== 'explain_rule') return result
+  if (!result || !READ_ELSEWHERE.has(result.kind)) return result
   return { kind: result.kind, counts: result.counts, ...(result.cleared ? { cleared: true } : {}) }
 }
 

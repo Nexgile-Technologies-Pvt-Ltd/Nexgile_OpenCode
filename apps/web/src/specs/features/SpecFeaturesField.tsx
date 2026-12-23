@@ -11,7 +11,7 @@ import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { featurePath } from '../paths'
-import { projectAllows } from '../permissions'
+import { mayChangeFeatures } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { SpecFeaturesDialog } from './FeatureDialogs'
 
@@ -97,7 +97,7 @@ export function SpecFeaturesField({ client, orgId, orgSlug, project, specId, ref
     <div className="flex min-w-0 gap-1.5" data-spec-features-field="">
       <dt className="shrink-0 text-foreground/70">{t('specs.features.spec.label')}</dt>
       <dd className="min-w-0">
-        <SpecFeaturesValue state={state} orgSlug={orgSlug} projectKey={project.key} mayEdit={projectAllows(project, 'document.edit')} onEdit={() => setEditing(true)} onRetry={() => void load(false)} />
+        <SpecFeaturesValue state={state} orgSlug={orgSlug} projectKey={project.key} mayEdit={mayChangeFeatures(project)} onEdit={() => setEditing(true)} onRetry={() => void load(false)} />
       </dd>
       {editing && state.status === 'ready' && (
         <SpecFeaturesDialog

@@ -34,8 +34,11 @@
  * route's document, and 404 for anything else. A reading route (GET) then runs in the guest's own transaction
  * (`Db.withGuest`), where row-level security shows only their documents; any other route runs in the organisation's, as
  * for a member, after the same check there.
+ *
+ * A role on a part of a project (SGN-7, docs/adr/0027-project-areas.md) counts only on the routes of `area-routes.ts`:
+ * the resolver of a project's object gives it there (`OrgTx.areasOf`) and answers 404 anywhere else.
  */
-import type { Db, FileReader, OrgTx } from '@nexgile/db'
+import { sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
 import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -142,7 +145,12 @@ export function memberIdOf(principal: Principal): string | null {
  */
 export function fileReaderOf(principal: Principal): FileReader {
   const userId = memberIdOf(principal)
-  return userId === null || (principal.kind === 'api_token' && principal.tokenKind === 'service') ? 'nobody' : { userId }
+  return userId === null || isServiceToken(principal) ? 'nobody' : { userId }
+}
+
+/** A service token acts with its own role in the organisation, never as the person who made it (PLT-14). */
+export function isServiceToken(principal: Principal): boolean {
+  return principal.kind === 'api_token' && principal.tokenKind === 'service'
 }
 
 /** The scopes of an API token (PLT-14) or an OAuth token (HND-06); null for callers without scopes (a session has its role's rights). */
@@ -220,11 +228,11 @@ export async function decide(
   // other action a deleted organisation is not found.
   const deletedToo = action === 'org.restore'
   let breakGlass: BreakGlass | undefined
-  if (principal.kind === 'api_token' && principal.tokenKind === 'service') {
+  if (isServiceToken(principal)) {
     // A service token acts with its own role, whether or not its creator is still a member (PLT-14 step 3).
     const org = await tx.named('authz.service_token_org')<{ id: string; suspended: boolean; personal: boolean }>`
       select id, suspended_at is not null as suspended, personal from organizations where id = ${target.orgId} and (deleted_at is null or ${deletedToo})`
-    role = org[0] && principal.serviceRole ? principal.serviceRole : undefined
+    role = org[0] && principal.kind === 'api_token' && principal.serviceRole ? principal.serviceRole : undefined
     suspended = org[0]?.suspended === true
     personal = org[0]?.personal === true
   } else {
@@ -317,6 +325,8 @@ export interface InOrgOptions {
    * their documents; `write` in the organisation's.
    */
   guests?: 'read' | 'write'
+  /** The route is made for people who have a role on a part of a project only (SGN-7, `AREA_ROUTES`). */
+  areas?: boolean
 }
 
 /** A guest let in: who, and the object the route is about (a document, a thread, a comment or a file of one; null: their own page). */
@@ -377,9 +387,15 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
             refusal = decision
             return undefined
           }
-          return fn({ orgId: target.orgId, role: decision.role, tx, ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
+          try {
+            return await fn({ orgId: target.orgId, role: decision.role, tx, ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
+          } catch (err) {
+            // SGN-7: the database keeps somebody with a role on a part from writing what belongs to none of their parts
+            if (tx.areasOf !== undefined && sqlState(err) === '42501' && err instanceof Error && err.message.includes('"area_limit"')) throw outsideArea(action)
+            throw err
+          }
         },
-        { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: principal.kind === 'api_token' && principal.tokenKind === 'service' },
+        { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: isServiceToken(principal), areas: opts?.areas === true },
       )
       if (!refusal) return { allowed: true, value: value as Awaited<ReturnType<typeof fn>> }
       const guests = opts?.guests
@@ -432,6 +448,13 @@ export class AuthzRefusal extends ApiError {
   /** Ids for the audit row (the organisation's `org_id` is added on organisation routes). */
   readonly auditTarget: Record<string, string> | undefined
 }
+
+/** SGN-7: what somebody with a role on a part of a project would make belongs to none of their parts. */
+export const outsideArea = (action: string): AuthzRefusal =>
+  new AuthzRefusal(action, 'outside_area', 'forbidden', {
+    message: 'You have a role on a part of this project, and this would belong to none of it.',
+    details: { reason: 'outside_area' },
+  })
 
 const AUTHORIZERS = new WeakMap<RequestContext, Authorizer>()
 

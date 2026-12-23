@@ -12,6 +12,8 @@ export interface ReRule {
   concluded?: string
   /** `quote`: a line of the file in words (CIX-8); without it, the lines as the file has them. */
   code: Array<{ file: string; from: number; to?: number; part?: string; quote?: string }>
+  /** DBR-2: values of configuration tables that it says. */
+  cells?: Array<{ table: string; system?: string; row: Array<{ column: string; value: string }>; column: string; value: string }>
 }
 
 /** A feature of a fixture's tree as the scripted model writes it: its documents' text, links and what it saves. */
@@ -190,6 +192,9 @@ export const evidenceFor = (fixture: SkillFixture, f: ReFeature, repository?: st
       quote: c.quote ?? repositoryFileText(fixture, repository ?? fixture.repository!, c.file)!.split('\n').slice(c.from - 1, c.to ?? c.from).join('\n'),
     })),
   )
+
+/** DBR-2: the values of configuration tables that its rules name as their sources. */
+export const cellSourcesFor = (f: ReFeature) => ruleIdsFor(f).flatMap(({ rule, id }) => (rule.cells ?? []).map((cell) => ({ anchor: id, cell })))
 
 /** RUL-2: the state of each rule that was only concluded. */
 export const statesFor = (f: ReFeature) => ruleIdsFor(f).flatMap(({ rule, id }) => (rule.concluded ? [{ rule: id, state: 'concluded' as const, reason: rule.concluded }] : []))

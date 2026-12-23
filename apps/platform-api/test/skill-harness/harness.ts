@@ -38,7 +38,8 @@
  *   facts, shown unless it is larger than a model is shown, UX-2),
  *   `list_done_work_items` (the fixture's work items done in the range, with their pull requests, at the chat's
  *   `now`: KB-4), `get_push_changes` (a push of the fixture's `pushes.json`) and `list_linked_documents` (the
- *   documents' Markdown links into the repository, SYNC-1.2). `comment_on_document` holds back a review finding an
+ *   documents' Markdown links into the repository, SYNC-1.2), `open_code_release` and `compare_code_releases` (RPO-10:
+ *   the releases of the fixture, releases.ts). `comment_on_document` holds back a review finding an
  *   open thread already makes (GRN-4.1's `sameFinding`, as the server does) and answers that thread with `existing`.
  *   A note's document (`read_knowledge_file`'s `documentId`) is read and suggested on like any document (KB-4's
  *   decision log, with `suggest_spec_change` `at: 'end'`), and a proposed note's links to proposed work items are
@@ -75,7 +76,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, type DemandListKind, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -125,6 +126,7 @@ import { nameTaken, takenInRun, ticketTwice } from '../../src/mcp/tools/propose.
 import { turnHidesTool, type AgentTurnRef } from '../../src/mcp/agent-turn.ts'
 import { areaPromptLines, type ListedDocument } from '../../src/specs/recovery/prompt.ts'
 import { RECOVERY_SKILL_SOURCE, recoveryTurnPrompts } from '../../src/specs/agent-chat/recovery-turn.ts'
+import { releaseNamed, repositoryOf, withLinks } from '../../src/mcp/tools/code-releases.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
 import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswer, namedDemands, NO_LIST as NO_DEMAND_LIST, NO_LISTS as NO_DEMAND_LISTS, noListOf, proposedAnswer, sectionAnswer } from '../../src/mcp/tools/demands.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
@@ -138,11 +140,15 @@ import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
+import { CONFIG_TABLES_OFF } from '../../src/mcp/tools/read-config-tables.ts'
+import { rowsShown, tableFacts, tablesShown } from '../../src/specs/config-tables/agent.ts'
+import { cellIn } from '../../src/specs/config-tables/service.ts'
+import { tablesNamed, type TableRow } from '../../src/specs/config-tables/store.ts'
 import { RULE_POINTS_OFF, RULE_PROBLEMS } from '../../src/mcp/tools/propose-open-point.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
-import { CODE_READING_LIMITS } from '@nexgile/shared/protocol'
+import { CODE_READING_LIMITS, CODE_RELEASES_FOLDER } from '@nexgile/shared/protocol'
 import { rulesNotRead } from '../../src/mcp/turn-rules.ts'
 import { repositoryNamed } from '../../src/mcp/tools/open-repository.ts'
 import { searchCodeAllResult } from '../../src/mcp/tools/search-code-all.ts'
@@ -168,9 +174,11 @@ import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
 import { checkPoints } from '../../src/specs/parity/closing/fill.ts'
 import type { PointRow } from '../../src/specs/parity/closing/store.ts'
+import { checkSaid, mergePage, type CheckedSaying, type ComparedRow, type SaidOfRow } from '../../src/specs/product-merges/compare.ts'
 import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
 import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
+import { compareTexts, releaseCode, type FixtureRelease } from './releases.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
 import { specSchema } from '@nexgile/spec-editor/schema'
 import { compareWords, meaningKey, terminologyEntries, termKey, termsPromptLines, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
@@ -231,6 +239,8 @@ export interface SkillChatSwitches {
   parity?: boolean
   /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
   closing?: boolean
+  /** RPL-8: `specs.product_merge`, `propose_merge`. Absent: off, as in a project where no products become one (`SkillProjectStore.merge`). */
+  merge?: boolean
   /** RUL-1: `specs.rule_evidence`: off, a call's evidence is neither checked nor kept. */
   evidence?: boolean
   /** REG-1: `specs.open_points`, `list_open_points` and `propose_open_point`. */
@@ -253,6 +263,21 @@ export interface SkillChatSwitches {
   ticketComments?: boolean
   /** DSI-5: `specs.figma_frames`, `read_frames` (absent: on). */
   frames?: boolean
+  /** DBR-2: `specs.config_tables`, `read_config_tables` (absent: on). */
+  configTables?: boolean
+  /** RPO-10: `specs.code_releases`, `open_code_release` and `compare_code_releases` (absent: on). */
+  codeReleases?: boolean
+}
+
+/** DBR-2: a configuration table that somebody imported in the fixture's project. */
+export interface SkillConfigTable {
+  name: string
+  system?: string
+  /** The day of its export. */
+  takenOn: string
+  key: string[]
+  columns: string[]
+  rows: string[][]
 }
 
 export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, points: true, ruleDecisions: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
@@ -292,6 +317,8 @@ export interface SkillProjectStore {
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
   parity?: SkillParityPlan
+  /** RPL-8: absent, no products become one here. */
+  merge?: SkillMerge
   /** RPL-7: where its features are live, for questions such as "What can a customer in France do today?" (a test sets it). */
   places?: SkillPlaces
   /** REG-1.2: the project's open points: those the chats proposed, and what a person did with them since (`state`). */
@@ -421,6 +448,15 @@ export interface SkillParityPlan {
   closing?: { points: PointRow[]; proposed: ClosingProposedPoint[] }
 }
 
+/** RPL-8: products that become one in the project, and what was proposed for their rows. */
+export interface SkillMerge {
+  id: string
+  name: string
+  products: Array<{ side: MergeSide; name: string }>
+  rows: ComparedRow[]
+  said: CheckedSaying[]
+}
+
 export const newSkillParityPlan = (shop: ParityShop): SkillParityPlan => ({ id: fixtureId('parity-plan', 'shop'), name: 'Old shop to new shop', oldProject: 'Old shop', shop, proposals: new Map() })
 
 /** RPL-1.2: what is right for each old feature of a plan, for the rubric's checks. */
@@ -529,6 +565,8 @@ export interface SkillChatOptions {
   wireframes?: readonly SkillDocumentWireframe[]
   /** DSI-5: the frames in Figma that places of the project's documents rest on, which `read_frames` reads; default none. */
   frames?: ReadonlyArray<FrameBeside & { documentId: string }>
+  /** DBR-2: the project's configuration tables with their rows, and what the code graph says of the tables of its repository; default none. */
+  configTables?: { imported?: readonly SkillConfigTable[]; candidates?: ConfigTableCandidates }
   /** DSI-4: the project's agreed terms (`spec_terms`); default none. */
   terms?: readonly Term[]
   /** DBR-4.2: the code graph of the fixture's repository; without one the turn has no `nxgraph_*` tool. */
@@ -921,7 +959,22 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const onDemand = (r: FixtureRepository) => reading.some((x) => x.id === r.id)
   const opened: FixtureRepository[] = []
   const connectedNamed = (ref: string) => repositoryNamed(repositories.map((r) => ({ ...r, agentReads: null })), ref)
+  /** RPO-10: the release `ref` names, as the platform finds it, in the repository named or its only one. */
+  const releaseAt = (ref: string, repository: string | undefined) => {
+    const releases = (fixture.releases ?? []).map((r) => ({ release: r, id: r.id, name: r.name, state: 'frozen' as const, code: [releaseCode(r)] }))
+    const found = releases.find((r) => r.id === releaseNamed(releases, ref).id)!
+    repositoryOf({ connected: repositories.map((r) => ({ ...r, agentReads: null })) } as unknown as Parameters<typeof repositoryOf>[0], [found], repository)
+    return { release: found.release, code: found.code[0]! }
+  }
+  const releaseOut = (r: FixtureRelease, code: ReturnType<typeof releaseCode>) => ({ release: { id: r.id, name: r.name }, repository: { id: code.repositoryId, fullName: code.fullName }, ref: code.ref, name: code.name, state: 'open' as const, folder: `${CODE_RELEASES_FOLDER}/${code.name}`, commit: r.commit, error: null })
   const allNotes = () => [...fixture.knowledge, ...store.notes]
+  const configTables = (options.configTables?.imported ?? []).map((t) => ({
+    rows: t.rows,
+    table: {
+      id: fixtureId(fixture.folder, 'config-table', t.system ?? '', t.name), name: t.name, system: t.system ?? null, key: t.key, version: 1, takenOn: t.takenOn, columns: t.columns, leftOut: [], kept: [], keepReason: null,
+      rowCount: t.rows.length, importedAt: new Date(SKILL_CHAT_NOW), importedBy: FIXTURE_PERSON.id, importedByName: FIXTURE_PERSON.name, removedAt: null, sources: 0, toCheck: 0,
+    } satisfies TableRow,
+  }))
   /** BRN-7: a fixture's knowledge folder, by name (one level). */
   const noteFolderId = (name: string) => fixtureId(fixture.folder, 'knowledge-folder', name)
   // KB-4's fixture items (`todo` as Ready), then those given, then those made here; WI-2: with their plan
@@ -1082,9 +1135,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // RPL-1: a project with a parity plan (turns.ts)
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
         ...(switches.tools && switches.closing === true && store.parity?.closing ? { closingAvailable: true } : {}),
+        ...(switches.tools && switches.merge === true && store.merge?.rows.some((r) => r.toLookAt) ? { mergeAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
         ...(switches.tools && store.places ? { placesAvailable: true } : {}),
         ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
+        // RPO-10: the releases whose code can be opened (turns.ts)
+        ...(switches.codeReleases !== false && fixture.releases?.length ? { codeReleases: fixture.releases.map((r) => ({ name: r.name, repositories: [releaseCode(r).fullName] })) } : {}),
       },
       writes: switches.tools && switches.writes,
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
@@ -2184,6 +2240,25 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (switches.frames === false) throw new Refusal('feature_disabled', FRAMES_OFF)
         return framesAnswer((options.frames ?? []).flatMap(({ documentId, ...f }) => (documentId === doc.id ? [f] : [])), { place: str('place'), cursor: str('cursor') }).result
       }
+      case 'read_config_tables': {
+        // DBR-2 (mcp/tools/read-config-tables.ts): the project's configuration tables, the rows of one, or what looks like one in the code
+        project(str('project'))
+        if (switches.configTables === false) throw new Refusal('feature_disabled', CONFIG_TABLES_OFF)
+        const head = { project: fixture.key, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/config-tables` }
+        const from = Number(str('cursor') ?? 0)
+        if (input.candidates === true) {
+          const candidates = options.configTables?.candidates ?? { state: 'no_graph' as const, reason: 'not_available' as const }
+          return { ...head, candidates, total: candidates.state === 'answered' ? candidates.items.length + candidates.more : 0, next: null }
+        }
+        if (str('table') === undefined) return { ...head, ...tablesShown(configTables.map((t) => t.table), from), total: configTables.length }
+        const [table, second] = tablesNamed(configTables.map((t) => t.table), str('table')!, str('system'))
+        if (!table) throw new Refusal('not_found', `No table \`${str('table')}\` was imported in ${fixture.key}. What stands in it is not known: say so, never guess a value, and ask the person to export and import it (${head.url}).`)
+        if (second) throw new Refusal('invalid_input', `Tables of several systems have the name \`${str('table')}\`.`)
+        const words = str('search')?.toLowerCase()
+        const rows = configTables.find((t) => t.table === table)!.rows.filter((r) => words === undefined || r.some((c) => c.toLowerCase().includes(words)))
+        const { page, next } = rowsShown(rows.slice(from), from, rows.length)
+        return { ...head, table: { ...tableFacts(table), page }, total: rows.length, next }
+      }
       case 'read_chat_attachment': {
         // AGT-4.2: a file a question of this chat attached
         const file = messages.flatMap((m) => (m.role === 'person' ? m.attachments : [])).find((a) => a.id === str('attachmentId'))
@@ -2343,25 +2418,31 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // RPO-5.2's tool over the text of the fixture's files: a passage is a file, its line the first with the most words
         const named = input.repositories ? new Set((input.repositories as string[]).map((ref) => connectedNamed(ref).id)) : null
         const asked = repositories.filter((r) => named === null || named.has(r.id))
-        const words = [...new Set(str('query')!.toLowerCase().match(/[\p{L}\p{N}._/-]*[\p{L}\p{N}][\p{L}\p{N}._/-]*/gu) ?? [])]
-        const hits = asked.flatMap((r) => {
-          const inRepository = r.files.flatMap((path) => {
-            const lines = (repositoryFileText(fixture, r.fullName, path) ?? '').split('\n')
-            const has = (text: string) => words.filter((w) => text.toLowerCase().includes(w)).length
-            const matched = has(lines.join('\n'))
-            if (matched === 0) return []
-            const best = Math.max(...lines.map(has))
-            const line = lines.findIndex((l) => has(l) === best) + 1
-            return [{ repositoryId: r.id, path, startLine: 1, endLine: lines.length, line, symbols: [], matched, text: lines.slice(Math.max(0, line - 2), line + 3).join('\n') }]
-          })
-          return inRepository.sort((a, b) => b.matched - a.matched).slice(0, named && named.size <= 3 ? CODE_READING_LIMITS.searchHitsFew : CODE_READING_LIMITS.searchHitsPerRepository)
-        })
+        const words = searchWords(str('query')!)
+        const perRepository = named && named.size <= 3 ? CODE_READING_LIMITS.searchHitsFew : CODE_READING_LIMITS.searchHitsPerRepository
+        const hits = asked.flatMap((r) => searchTexts(r.files.map((path) => [path, repositoryFileText(fixture, r.fullName, path) ?? '']), words).slice(0, perRepository).map((h) => ({ repositoryId: r.id, ...h })))
         const at = { state: 'searched' as const, commit: FIXTURE_COMMIT, indexedAt: new Date(STAMP), partly: false, reason: null }
         return searchCodeAllResult(asked, [], {
           words: words.length,
           hits: hits.sort((a, b) => b.matched - a.matched).slice(0, CODE_READING_LIMITS.searchHits),
           repositories: new Map(asked.map((r) => [r.id.toLowerCase(), { ...at, open: !onDemand(r) || opened.includes(r) }])),
         })
+      }
+      case 'open_code_release': {
+        // RPO-10's tool, without its waits; the search is over the text of the release's files
+        const { release, code } = releaseAt(str('release')!, str('repository'))
+        const hits = str('query') === undefined ? null : searchTexts(Object.entries(release.texts), searchWords(str('query')!)).map(({ matched: _matched, ...h }) => h)
+        return { ...releaseOut(release, code), files: Object.keys(release.texts).length, closed: null, hits }
+      }
+      case 'compare_code_releases': {
+        const from = releaseAt(str('from')!, str('repository'))
+        const to = str('to') === undefined ? null : releaseAt(str('to')!, str('repository'))
+        if (to?.release === from.release) throw new Refusal('invalid_input', 'from and to are the same release.')
+        const today = { commit: FIXTURE_COMMIT, texts: Object.fromEntries(fixture.repositoryFiles.map((f) => [f, repositoryFileText(fixture, fixture.repository!, f) ?? ''])) }
+        const found = compareTexts(from.release, to?.release ?? today, str('area'), input.paths as string[] | undefined)
+        const { folder: _folder, ...total } = found.total
+        const links = withLinks({ provider: 'github', fullName: from.code.fullName, htmlUrl: `https://github.com/${from.code.fullName}`, defaultBranch: 'main' }, found.from, found)
+        return { state: 'compared', from: releaseOut(from.release, from.code), to: to && releaseOut(to.release, to.code), toCommit: found.to, total, files: found.files.map((f) => ({ was: null, ...f })), areas: found.areas, hidden: 0, differences: links }
       }
       case 'get_code_index_status': {
         // BRN-1.1's tool: the fixture's repositories (ready, or still indexing), or none connected
@@ -2621,6 +2702,29 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
         }
       }
+      case 'propose_merge': {
+        // RPL-8 (mcp/tools/propose-merge.ts): the pages and the checks are the service's own
+        const { merge } = store
+        if (!merge) throw new Refusal('not_found', 'No products become one in this project.')
+        const said = input.rows as SaidOfRow[] | undefined
+        if (said) {
+          const checked = checkSaid(merge.rows, said)
+          if (checked.issues.length > 0) throw new Refusal('invalid_input', `Nothing was proposed. ${checked.issues.slice(0, 10).join(' ')}`)
+          merge.said.push(...checked.said)
+          const by = new Set(checked.said.map((x) => x.row))
+          merge.rows = merge.rows.map((r) => (by.has(r.id) ? { ...r, toLookAt: false } : r))
+        }
+        const page = mergePage(merge.rows, said || !input.after ? {} : { after: input.after as string })
+        if (!page) throw new Refusal('not_found', 'after: there is no such row any more. Leave it out to begin with the first.')
+        return {
+          merge: { id: merge.id, name: merge.name, products: merge.products },
+          rows: said ? [] : page.rows,
+          next: said ? null : page.next,
+          left: said ? page.left + page.rows.length : page.left,
+          proposed: said?.length ?? null,
+          url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/merge?merge=${merge.id}`,
+        }
+      }
       default:
         return NOT_SIMULATED
     }
@@ -2866,6 +2970,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     }
     refusedAs((s) => {
       // REG-4: an assumption the agent proposed or read
+      if (s.cell) {
+        // DBR-2: a value of a configuration table
+        const found = switches.configTables === false ? [] : tablesNamed(configTables.map((t) => t.table), s.cell.table, s.cell.system)
+        const cell = found.length === 1 ? cellIn(found[0]!, configTables.find((t) => t.table === found[0])!.rows, s.cell) : { refused: 'config_table_not_found' as const }
+        return 'refused' in cell ? cell.refused : null
+      }
       if (s.point !== undefined) return store.points.some((p) => `OP-${p.number}` === s.point && p.state !== 'wrong' && p.state !== 'dismissed') ? null : 'not_found'
       if (s.ticket !== undefined) {
         const said = switches.ticketComments === false ? undefined : copiedWords(fixture, s.ticket, s.comment)
@@ -3168,6 +3278,23 @@ async function askGraph(graph: SkillCodeGraph, turn: SkillTurn, step: number, to
 /** SSK-2.2: the kind of writing each type of new document is (propose.ts). */
 const DOCUMENT_TYPE_RULES: Record<string, SkillRuleAction | null> = { spec: 'requirements.write', system_design: 'design.write', note: 'knowledge.write', product: null, steering: null, feature: null }
 
+const searchWords = (query: string): string[] => [...new Set(query.toLowerCase().match(/[\p{L}\p{N}._/-]*[\p{L}\p{N}][\p{L}\p{N}._/-]*/gu) ?? [])]
+
+/** The files with one of `words`, those with the most first: a passage is a file, its line the first with the most words. */
+function searchTexts(files: ReadonlyArray<readonly [path: string, text: string]>, words: readonly string[]) {
+  const has = (text: string) => words.filter((w) => text.toLowerCase().includes(w)).length
+  return files
+    .flatMap(([path, text]) => {
+      const lines = text.split('\n')
+      const matched = has(text)
+      if (matched === 0) return []
+      const best = Math.max(...lines.map(has))
+      const line = lines.findIndex((l) => has(l) === best) + 1
+      return [{ path, startLine: 1, endLine: lines.length, line, symbols: [], matched, text: lines.slice(Math.max(0, line - 2), line + 3).join('\n') }]
+    })
+    .sort((x, y) => y.matched - x.matched)
+}
+
 /** The tools a turn offers with these switches: the chat's client's (writes with `specs:write`), less those switched off. */
 export function offeredTools(switches: SkillChatSwitches): string[] {
   if (!switches.tools) return []
@@ -3191,6 +3318,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       // RPL-5: the harness's project has no plan for a switch-over
       t !== 'propose_cutover' &&
       (switches.closing === true || t !== 'propose_closing') &&
+      (switches.merge === true || t !== 'propose_merge') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&
@@ -3199,7 +3327,9 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.security !== false || t !== 'report_security_finding') &&
       (switches.trackerItems !== false || t !== 'list_tracker_items') &&
       ((switches.trackerItems !== false && switches.ticketComments !== false) || (t !== 'read_tracker_item' && t !== 'read_ticket_file')) &&
-      (switches.frames !== false || t !== 'read_frames'),
+      (switches.frames !== false || t !== 'read_frames') &&
+      (switches.configTables !== false || t !== 'read_config_tables') &&
+      (switches.codeReleases !== false || (t !== 'open_code_release' && t !== 'compare_code_releases')),
   )
 }
 

@@ -43,6 +43,8 @@ export interface CoverageTarget {
   projectId?: string | undefined
   documentId: string
   kind: string
+  /** SGN-7: a person with a role on a part of the project, to whom the sources are closed. */
+  part?: boolean
 }
 
 /**
@@ -51,7 +53,7 @@ export interface CoverageTarget {
  */
 export function followCoverage(client: SpecsClient & SourcesClient, target: CoverageTarget, changed: () => void): { sourced(): string[] | undefined; stop(): void } | null {
   const { orgId, projectId, documentId, kind } = target
-  if (kind !== 'requirements' || !projectId || !switchedOn(orgId)) return null
+  if (kind !== 'requirements' || !projectId || target.part || !switchedOn(orgId)) return null
   const store = sourcesStoreFor(client, orgId, documentId)
   const sourced = () => (switchedOn(orgId) && knownStandard(projectId)?.sourceRequired ? sourcedPlaces(store.snapshot()) : undefined)
   let last = JSON.stringify(sourced())

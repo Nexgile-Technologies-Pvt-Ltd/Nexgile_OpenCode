@@ -58,6 +58,8 @@ export type SpecsLimitName =
   | 'projects_per_programme'
   | 'programme_releases_per_programme'
   | 'members_per_project'
+  // SGN-7: the people with a role on parts of a project (`SPECS_AREA_LIMITS.membersPerProject`)
+  | 'area_members_per_project'
   | 'specs_per_project'
   | 'documents_per_project'
   | 'document_bytes'
@@ -78,6 +80,9 @@ export type SpecsLimitName =
   // SCP-11: the requirements one Scope board holds, and those one requirement needs (`SCOPE_LIMITS`)
   | 'requirements_per_scope'
   | 'needs_per_requirement'
+  // RPO-16: comparisons of features of several projects, and the rules of one (`COMPARISON_LIMITS`)
+  | 'feature_comparisons_per_org'
+  | 'rules_per_feature_comparison'
   | 'repository_templates_per_org'
   | 'repository_creations_per_project'
   | 'parity_plans_per_project'
@@ -95,6 +100,8 @@ export type SpecsLimitName =
   // RPL-9: what has to be done to close the old system of a plan, and its later dates (`CLOSING_LIMITS`)
   | 'closing_points'
   | 'closing_dates'
+  // RPL-8: merges of products in one project (`PRODUCT_MERGE_LIMITS`)
+  | 'product_merges_per_project'
   // RPL-6: the expected differences of a plan (`PARITY_RUN_LIMITS`)
   | 'parity_run_rules'
   | 'transition_records'
@@ -332,6 +339,8 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
       values (${tx.orgId}, ${projectId}, ${userId}, ${role}, ${actor.userId}, ${at}, ${at})
       returning ${MEMBER_COLUMNS(tx)}`
     member = rows[0]
+    // SGN-7: a role on the whole project takes the place of one on a part of it
+    await tx.named('specs.member.insert')`delete from spec_project_area_members where org_id = ${tx.orgId} and project_id = ${projectId} and user_id = ${userId}`
   } else {
     const rows = await tx.named('specs.member.update')<SpecProjectMemberRow>`
       update spec_project_members set role = ${role}, updated_at = ${at} where project_id = ${projectId} and user_id = ${userId}

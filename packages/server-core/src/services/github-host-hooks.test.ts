@@ -221,6 +221,33 @@ describe('setGitHubRepoLister: GitLab projects (RUN-19)', () => {
     }
   })
 
+  it('RPO-3.3: a repository of Azure DevOps by its three names: its checkout, a clone of it found again, and nothing of another', async () => {
+    const name = 'contoso/Rückgaben & Zahlung/Web Shop'
+    const listed = { kind: 'github' as const, provider: 'azure_devops' as const, host: 'dev.azure.com', nameWithOwner: name, isPrivate: true }
+    const cloneUrl = 'https://dev.azure.com/contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop'
+    expect(listedRepoKey(listed)).toBe(`dev.azure.com/${name.toLowerCase()}`)
+    expect(sameRepository(`${cloneUrl}/`, name, 'dev.azure.com')).toBe(true)
+    expect(sameRepository('https://contoso@dev.azure.com/contoso/_git/Tools', 'contoso/Tools/Tools', 'dev.azure.com')).toBe(true)
+    for (const url of [cloneUrl.replace('Web%20Shop', 'Web'), cloneUrl.replace('/contoso/', '/fabrikam/'), cloneUrl.replace('dev.azure.com', 'example.com'), 'https://dev.azure.com/contoso/%E0%A4%A/_git/x']) expect({ url, same: sameRepository(url, name, 'dev.azure.com') }).toEqual({ url, same: false })
+
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'hooks-azure-')))
+    try {
+      Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${bareRepo(root, 'web')}.insteadOf`, GIT_CONFIG_VALUE_0: cloneUrl })
+      setGitHubRepoLister(async () => ({ repos: [listed], cloneUrls: { [listedRepoKey(listed)]: cloneUrl } }))
+      const request = { cloneNameWithOwner: name, cloneHost: 'dev.azure.com' }
+      const clones = join(root, 'clones')
+      expect((await createWorktree({ ...request, branch: 'feature/one' }, { cloneRoot: clones })).cloned).toBe(true)
+      expect((await createWorktree({ ...request, branch: 'feature/two' }, { cloneRoot: clones })).cloned).toBe(false)
+      const code = async (r: Parameters<typeof createWorktree>[0]) => ((await createWorktree(r, { cloneRoot: clones }).catch(e => e)) as WorktreeError).code
+      expect(await code({ ...request, cloneNameWithOwner: 'contoso/Rückgaben & Zahlung/other', branch: 'x' })).toBe('not-connected')
+      expect(await code({ ...request, cloneNameWithOwner: 'contoso/../Web Shop', branch: 'x' })).toBe('invalid-repo')
+      // without its host it is asked for as GitHub's
+      expect(await code({ cloneNameWithOwner: name, branch: 'x' })).toBe('invalid-repo')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('sameRepository: GitLab\'s host and whole path, GitHub\'s owner/name', () => {
     expect(sameRepository(`https://${HOST}/acme/platform/api.git`, PATH, HOST)).toBe(true)
     expect(sameRepository(`https://${HOST}/gitlab/acme/platform/api/`, PATH, HOST)).toBe(true)

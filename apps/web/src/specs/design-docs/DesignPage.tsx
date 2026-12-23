@@ -32,7 +32,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { codeUsesPath, designComponentPath, designDocPath } from '../paths'
+import { codeUsesPath, configTablesPath, designComponentPath, designDocPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
@@ -44,6 +44,7 @@ import { INTEGRATION_LABEL_KEYS } from './integration-model'
 import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
 import { LinkAddress, linkStatusText } from './LinksPanel'
+import { linkCodeOf } from './links-model'
 import { MissingHereNote } from './MissingHereNote'
 import { NewCodeSection } from './NewCodeSection'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
@@ -239,6 +240,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
         <span {...nameProps(doc.title, 200)} />
       </ShellLink>
       <span className="break-all font-mono text-label-sm text-foreground/70">{doc.exportPath}</span>
+      {doc.release && <span className="text-label-sm wrap-anywhere" data-design-doc-release={doc.release.id}>{t(doc.release.deleted ? 'specs.designDocs.release.aboutDeleted' : 'specs.designDocs.release.about', { release: doc.release.name })}</span>}
       <span className="text-label-sm" data-design-doc-counts={`${c.ok}/${c.missing}/${c.unchecked}`}>
         {t('specs.designDocs.page.counts', { ok: c.ok, missing: c.missing, unchecked: c.unchecked, documents: c.document })}
       </span>
@@ -255,7 +257,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
           {links.list.items.map(l => (
             <li key={l.id} className="flex flex-wrap items-baseline gap-2" data-link-row={l.status}>
               <LinkAddress link={l} />
-              {l.kind === 'code' && <span className="text-label-sm text-foreground/70">{linkStatusText(t, l)}</span>}
+              {l.kind === 'code' && <span className="text-label-sm text-foreground/70">{linkStatusText(t, l, linkCodeOf(links.list))}</span>}
             </li>
           ))}
         </ul>
@@ -272,7 +274,9 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const mayCreate = projectAllows(project, 'spec.create')
   const hasDocuments = state.status === 'ready' && state.items.length > 0
   const usesOn = useFlag('cloud.code_graph', org.orgId)
+  const configTablesOn = useFlag('specs.config_tables', org.orgId)
   const recoveryOn = useFlag('specs.recovery_runs', org.orgId)
+  const releasesOn = useFlag('specs.code_releases', org.orgId)
   const registry = useDesignRegistry(org.orgId, project.id, client)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
@@ -368,8 +372,17 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
           <ShellLink href={codeUsesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.codeUses.link.open')}</ShellLink>
         </section>
       )}
+      {configTablesOn && (
+        <section aria-labelledby="design-config-tables" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5`} data-design-config-tables="">
+          <div className="min-w-0">
+            <h2 id="design-config-tables" className="text-label-lg font-semibold">{t('specs.configTables.link.title')}</h2>
+            <p className="text-label-sm text-foreground/70">{t('specs.configTables.link.intro')}</p>
+          </div>
+          <ShellLink href={configTablesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.configTables.link.open')}</ShellLink>
+        </section>
+      )}
       <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
-      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} client={client} />
+      <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} releasesOn={releasesOn} client={client} />
       {creating && (
         <NewDesignDocDialog
           orgId={org.orgId}

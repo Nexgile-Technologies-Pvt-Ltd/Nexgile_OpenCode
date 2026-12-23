@@ -60,12 +60,12 @@ export async function checkWaitingEvidence(env: CodeCheckEnv, orgId: string, doc
   // nobody is asked for: whoever named it could read the repository then. What was kept has its credentials masked
   const job: CodeCheckEnv = { ...env, access: null, budgetMs: JOB_BUDGET_MS }
   const named = found.map((r) => ({ ...r, masked: true }))
-  const outcomes: CodeOutcome[] = await checkCodeSources(job, { orgId, projectId, userId: null }, named)
+  const outcomes: CodeOutcome[] = await checkCodeSources(job, { orgId, projectId, userId: null, documentId }, named)
   const moved = outcomes.flatMap((o, i) => {
     const place = 'refused' in o && o.refused.problem === 'lines_wrong' && o.refused.places?.length === 1 ? o.refused.places[0]! : null
     return place && sizeOf(place) <= REQUIREMENT_SOURCE_LIMITS.codeLines ? [{ i, place }] : []
   })
-  const again = await checkCodeSources(job, { orgId, projectId, userId: null }, moved.map(({ i, place }) => ({ ...named[i]!, lineFrom: place.from, lineTo: place.to })))
+  const again = await checkCodeSources(job, { orgId, projectId, userId: null, documentId }, moved.map(({ i, place }) => ({ ...named[i]!, lineFrom: place.from, lineTo: place.to })))
   moved.forEach(({ i }, n) => (outcomes[i] = again[n]!))
 
   const at = new Date(env.now())

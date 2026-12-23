@@ -25,10 +25,9 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied) and cloud.azure_devops (RPO-3.1, off until its repositories can be worked with)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
-      ['cloud.azure_devops', false, '2027-06-20'],
       ['specs.hosted_model', false, '2027-06-17'],
       ['specs.knowledge_connected_sources', false, '2027-06-20'],
     ])
@@ -146,6 +145,8 @@ describe('the registry', () => {
       'specs.deputies.set': 'specs.deputies',
       'specs.deputies.change': 'specs.deputies',
       'specs.deputies.end': 'specs.deputies',
+      // SGN-7: giving a part or changing it (taking it away works without the switch)
+      'specs.areas.put': 'specs.areas',
       'specs.programmes.list': 'specs.programmes',
       'specs.programmes.create': 'specs.programmes',
       'specs.programmes.get': 'specs.programmes',
@@ -372,6 +373,15 @@ describe('the registry', () => {
       'specs.closing.deleteDate': 'specs.closing',
       'specs.closing.doneDate': 'specs.closing',
       'specs.closing.confirmDate': 'specs.closing',
+      'specs.productMerges.create': 'specs.product_merge',
+      'specs.productMerges.update': 'specs.product_merge',
+      'specs.productMerges.delete': 'specs.product_merge',
+      'specs.productMerges.updateRow': 'specs.product_merge',
+      'specs.productMerges.choose': 'specs.product_merge',
+      'specs.productMerges.join': 'specs.product_merge',
+      'specs.productMerges.split': 'specs.product_merge',
+      'specs.productMerges.answer': 'specs.product_merge',
+      'specs.productMerges.make': 'specs.product_merge',
       'specs.places.add': 'specs.places',
       'specs.places.change': 'specs.places',
       'specs.places.rename': 'specs.places',
@@ -468,6 +478,7 @@ describe('the registry', () => {
       // DBR-4: the uses of a table or a routine come from the graphs that the switch deletes
       'specs.codeUses.get': 'cloud.code_graph',
       'specs.codeUses.start': 'cloud.code_graph',
+      ...Object.fromEntries(['list', 'check', 'create', 'candidates', 'get', 'import', 'remove'].map((id) => [`specs.configTables.${id}`, 'specs.config_tables'])),
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
       'specs.codeAreas.set': 'specs.code_areas',
@@ -486,6 +497,14 @@ describe('the registry', () => {
       'specs.rechecks.stop': 'specs.feature_rechecks',
       'specs.rechecks.settle': 'specs.feature_rechecks',
       'specs.rechecks.takeLines': 'specs.feature_rechecks',
+      'specs.secondLook.start': 'specs.second_look',
+      'specs.secondLook.take': 'specs.second_look',
+      // RPO-16: what there is can be read and downloaded without it
+      'specs.comparisons.look': 'specs.compare_systems',
+      'specs.comparisons.answer': 'specs.compare_systems',
+      'specs.comparisons.delete': 'specs.compare_systems',
+      'specs.comparisons.removeFeature': 'specs.compare_systems',
+      'specs.comparisons.compare': 'specs.compare_systems',
       // SGN-3: new files and templates (a made file can be downloaded and a template taken away without it)
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',

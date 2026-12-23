@@ -8,6 +8,9 @@
  * push takes the place of its branch and answers 409 with `TF401028` when it moved, and 400 for a file that is `add`ed and there
  * or `edit`ed and not; a branch that was not made is an answer with status 200 and `success: false`; a description over 4,000
  * characters and a second pull request for the same branches are refused.
+ *
+ * Votes, branch policies (`policy`) with their evaluations, and completing a pull request (`status: completed`, at the commit
+ * that `lastMergeSourceCommit` names) are there for the threads of a workspace (RPO-3.3, #972).
  */
 import { createHash } from 'node:crypto'
 import { FakeGitRepository, type TreeChange, type TreeEntry } from './git-repository.ts'
@@ -40,6 +43,18 @@ export interface FakeThread {
   status: string
   comments: FakeComment[]
   deleted: boolean
+  /** The file and the line it is about. */
+  file?: { path: string; line: number }
+}
+export type FakeMergeStrategy = 'noFastForward' | 'squash' | 'rebase' | 'rebaseMerge'
+/** A branch policy; `status` is how it stands for every pull request into its branch. */
+export interface FakePolicy {
+  branch: string
+  type: string
+  status: 'queued' | 'running' | 'approved' | 'rejected' | 'notApplicable' | 'broken'
+  blocking?: boolean
+  settings?: Record<string, unknown>
+  buildId?: number
 }
 export interface FakeStatus {
   id: number
@@ -67,6 +82,11 @@ export interface FakePullRequest {
   iterations: Array<{ head: string; base: string }>
   statuses: FakeStatus[]
   threads: FakeThread[]
+  votes: Array<{ name: string; email: string; vote: 10 | 5 | 0 | -5 | -10 }>
+  /** Somebody pressed "Set auto-complete". */
+  autoComplete?: boolean
+  /** Azure DevOps still works at the merge for that many reads after it was completed. */
+  slowMerge?: number
 }
 
 /** What an identity may do in the repository, by the names of `GitRepositoryPermissions`. */
@@ -83,6 +103,7 @@ export interface GitContext {
   pulls: FakePullRequest[]
   /** Branches that take changes from pull requests only (a branch policy). */
   guarded: ReadonlySet<string>
+  policies: FakePolicy[]
   /** The address of the repository's REST API. */
   url: string
   nextId(): number
@@ -115,6 +136,7 @@ export function makePullRequest(c: GitContext, seed: AzurePullRequestSeed): Fake
     iterations: [],
     statuses: [],
     threads: [],
+    votes: [],
   }
   c.pulls.push(pr)
   look(c, pr)
@@ -134,6 +156,9 @@ function look(c: GitContext, pr: FakePullRequest): void {
   pr.iterations.push({ head, base: c.git.mergeBase(`${HEADS}${pr.target}`, head) ?? head })
 }
 
+/** The type of the policy "Limit merge types". */
+const MERGE_TYPES = 'fa4e907d-c16b-4a4c-9dfa-4916e5d171ab'
+const unmet = (c: GitContext, pr: FakePullRequest) => c.policies.filter((p) => p.branch === pr.target && p.blocking !== false && p.type !== MERGE_TYPES && p.status !== 'approved' && p.status !== 'notApplicable')
 /** Completes a pull request, as its button does; false when it conflicts. */
 export function completePullRequest(c: GitContext, pr: FakePullRequest, o: { squash?: boolean; message?: string; deleteSource?: boolean } = {}): boolean {
   look(c, pr)
@@ -310,8 +335,39 @@ function pullRequestJson(c: GitContext, pr: FakePullRequest): Record<string, unk
     ...(target ? { lastMergeTargetCommit: { commitId: target } } : {}),
     ...(pr.mergeCommit ? { lastMergeCommit: { commitId: pr.mergeCommit } } : {}),
     ...(pr.fork ? { forkSource: { name: `${HEADS}${pr.source}`, repository: { id: idOf('fork') } } } : {}),
-    reviewers: [], supportsIterations: true, url: `${c.url}/pullRequests/${pr.id}`,
+    ...(pr.autoComplete ? { autoCompleteSetBy: { id: pr.author.id, displayName: pr.author.name } } : {}),
+    reviewers: pr.votes.map((v) => ({ id: idOf(v.email), displayName: v.name, uniqueName: v.email, vote: v.vote })), supportsIterations: true, url: `${c.url}/pullRequests/${pr.id}`,
   }
+}
+
+/**
+ * `status: completed`, as a client that may not go around policies asks for it: the commit must be the branch's newest; a
+ * branch policy that isn't met and a conflict leave the pull request open, which the answer says.
+ */
+function complete(c: GitContext, pr: FakePullRequest, body: Record<string, any>): SourceAnswer {
+  if (pr.status !== 'active') return failed(409, `TF401181: The pull request cannot be edited due to its state.`, 'GitPullRequestNotEditableException')
+  const head = c.git.head(pr.source)
+  if (!body.lastMergeSourceCommit?.commitId) return failed(400, 'Invalid argument value. Parameter name: lastMergeSourceCommit', 'InvalidArgumentValueException')
+  if (body.lastMergeSourceCommit.commitId !== head) return failed(409, `TF401192: The pull request could not be updated: its source branch has a newer commit than ${body.lastMergeSourceCommit.commitId}.`, 'GitPullRequestStaleException')
+  const strategy = (body.completionOptions?.mergeStrategy ?? 'noFastForward') as FakeMergeStrategy
+  const allowed = c.policies.find((p) => p.branch === pr.target && p.type === MERGE_TYPES)?.settings
+  const key = `allow${strategy[0]!.toUpperCase()}${strategy.slice(1)}`
+  const waits = unmet(c, pr).length > 0 || (allowed && allowed[key] !== true)
+  if (waits) return { status: 200, body: { ...pullRequestJson(c, pr), mergeStatus: 'rejectedByPolicy' } }
+  if (!completePullRequest(c, pr, { squash: strategy !== 'noFastForward', deleteSource: body.completionOptions?.deleteSourceBranch === true })) return { status: 200, body: pullRequestJson(c, pr) }
+  return { status: 200, body: { ...pullRequestJson(c, pr), ...(pr.slowMerge ? { status: 'active', mergeStatus: 'queued' } : {}) } }
+}
+
+/** `_apis/policy/evaluations` for a pull request. */
+export function policyEvaluations(c: GitContext, pr: FakePullRequest): SourceAnswer {
+  return listOf(
+    c.policies.filter((p) => p.branch === pr.target).map((p, n) => ({
+      evaluationId: idOf(`evaluation:${pr.id}:${n}`),
+      status: p.status,
+      configuration: { id: n + 1, isEnabled: true, isBlocking: p.blocking !== false, isDeleted: false, type: { id: p.type }, settings: p.settings ?? {} },
+      ...(p.buildId === undefined ? {} : { context: { buildId: p.buildId } }),
+    })),
+  )
 }
 
 function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, parts: string[], input: () => Record<string, any>): SourceAnswer {
@@ -337,12 +393,17 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
   if (!pr) return failed(404, `TF401180: The requested pull request was not found.`, 'GitPullRequestNotFoundException')
   look(c, pr)
   if (!what) {
+    if (get && pr.slowMerge) {
+      pr.slowMerge--
+      return { status: 200, body: { ...json(pr), ...(pr.slowMerge ? { status: 'active', mergeStatus: 'queued' } : {}) } }
+    }
     if (get) return { status: 200, body: json(pr) }
     if (!who.may('PullRequestContribute')) return needs('PullRequestContribute', who)
     const b = input()
     if (typeof b.description === 'string' && b.description.length > 4_000) return failed(400, 'Invalid argument value. Parameter name: A maximum length of 4000 characters is allowed.', 'InvalidArgumentValueException')
     for (const key of ['title', 'description'] as const) if (typeof b[key] === 'string') pr[key] = b[key]
     if (b.status === 'abandoned') Object.assign(pr, { status: 'abandoned', closedAt: c.now() })
+    if (b.status === 'completed') return complete(c, pr, b)
     return { status: 200, body: json(pr) }
   }
   const sub = what.toLowerCase()
@@ -375,7 +436,7 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     return { status: 200, body: shown(status) }
   }
   if (sub === 'threads') {
-    const shown = (t: FakeThread) => ({ id: t.id, status: t.status, isDeleted: t.deleted, threadContext: null, comments: t.comments.map((m) => ({ id: m.id, parentCommentId: 0, content: m.content, commentType: m.type, ...(m.at ? { publishedDate: m.at } : {}), ...(m.deleted ? { isDeleted: true } : {}), author: { id: m.author, ...m.by } })) })
+    const shown = (t: FakeThread) => ({ id: t.id, status: t.status, isDeleted: t.deleted, threadContext: t.file ? { filePath: `/${t.file.path}`, rightFileStart: { line: t.file.line, offset: 1 }, rightFileEnd: { line: t.file.line, offset: 2 } } : null, comments: t.comments.map((m) => ({ id: m.id, parentCommentId: 0, content: m.content, commentType: m.type, ...(m.at ? { publishedDate: m.at } : {}), ...(m.deleted ? { isDeleted: true } : {}), author: { id: m.author, ...m.by } })) })
     if (get && !item) return listOf(pr.threads.map(shown))
     if (!get && !who.may('PullRequestContribute')) return needs('PullRequestContribute', who)
     if (!item) {

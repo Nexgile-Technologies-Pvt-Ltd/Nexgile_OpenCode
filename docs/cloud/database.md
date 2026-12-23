@@ -1222,6 +1222,43 @@ The base tables:
   published next and what came of the last time. `published_pages`: each page or file that we made there, by its id. Such a row
   stays when its spec, project or target goes (the references are set to null), because the sync of the same place leaves our own
   pages out by it. Expand only.
+- `0286_product_merges.sql` (RPL-8, [../specs/merge-products.md](../specs/merge-products.md)) adds four tables on the tenant
+  convention for two or three products that become one. `product_merges`: one in the project of the target. `product_merge_sides`: its
+  old products, each with a parity plan of its own against that project. `product_merge_rows`: what the products do, with the choice for
+  it, its reason, the difference between the products and its feature in the target. `product_merge_features`: the old features of a row,
+  each an item of its side's plan, with what people typed about them. Expand only.
+- `0287_release_record_sections.sql` lets a frozen release record `controlLists` and `controls` again: the check of
+  `spec_release_records` that `0284_requirement_scope.sql` set had left out the two sections of `0276_control_matrix.sql`.
+- `0288_second_look_index.sql` (RUL-6, [../specs/second-look.md](../specs/second-look.md)) builds, concurrently, the index that
+  finds the newest second look at a feature. What it found is in `agent_jobs.result`.
+- `0289_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+  convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
+  columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
+  and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.
+  `requirement_source_config_rows`: the cell a source rests on, and what is there since. `requirement_sources.kind` may be
+  `config_row`, whose digest names the cell, also of an empty one; both checks are added `not valid` and then validated.
+  Expand only.
+- `0290_feature_comparisons.sql` (RPO-16, [../specs/compare-systems.md](../specs/compare-systems.md)) adds eight tables on the
+  tenant convention. `feature_vectors`: what the language model of the search by meaning makes of a feature document.
+  `feature_looks` with `feature_look_pairs`: the newest look for features that may be the same in two or three projects, and the
+  pairs it found. `feature_pair_refusals`: pairs that somebody said are not the same. `feature_comparisons` with
+  `feature_comparison_features`: features that are the same capability. `feature_comparison_rows` with
+  `feature_comparison_cells`: the table that the agent made of their rules; a cell names the rule, never its words. Everything
+  goes with its project, document or rule. Expand only.
+- `0293_project_areas.sql` and `0294_project_area_policies.sql` (SGN-7, [../specs/areas.md](../specs/areas.md),
+  [ADR 0027](../adr/0027-project-areas.md)) let somebody have a role on a part of a project only. `spec_project_area_members` and
+  `spec_project_area_features` are on the tenant convention and say who, with which role, and which features with everything under
+  them; `org_guest_grants.with_area` gives a guest the same. What belongs to a part is worked out by `area_documents_of` and the
+  functions beside it, never stored. The restrictive policy `area_limit`, on every table that holds something of a project, shows the
+  person of the transaction (`app.user_id`, or `app.reader_id` for a job that reads for somebody) no more than that. A transaction
+  without a person is a job of the platform and sees every row. For somebody without a part it costs one look at an index a
+  statement. A new table of a project gets the policy too: `src/specs/areas/__tests__/tables.integration.ts` fails until then.
+  `hidden_knowledge_files()` and `spec_search_languages` leave out what the person does not see. Expand only.
+- `0295_spec_documents_code_release.sql` (RPO-10, [../specs/design-documents.md](../specs/design-documents.md#a-document-about-a-release)) adds
+  `spec_documents.code_release_id`: the release whose code a project document describes, null for the code as it is today. A check keeps it off a
+  spec's documents. A release is marked deleted, not removed, so the reference is only emptied when the project goes. Expand only.
+- `0296_spec_documents_code_release_idx.sql` builds the partial index of that column, concurrently: the documents of a release are looked up when
+  its branch is pushed to and when it changes. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

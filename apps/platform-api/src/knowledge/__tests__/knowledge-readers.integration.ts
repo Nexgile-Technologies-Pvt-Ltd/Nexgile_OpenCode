@@ -316,6 +316,7 @@ describe('in the database', () => {
     spec_past_versions: 'the entry is for everyone; specs/past-versions/store.ts leaves out the name of the proof',
     demand_sections: 'a heading and a hash; the text is read from the file again, by who may (specs/demands/source.ts)',
     demands: 'what people and agents wrote from a file: TRC-9 (#936)',
+    tracker_files: 'which file of a ticket is which file here, by id; trackers/comments.ts reads it with the file, which has the check',
     open_point_sides: 'the point is for everyone; specs/open-points leaves out the name and the words',
   }
 

@@ -8,7 +8,9 @@
  * `/o/<orgSlug>` (#367, "Web routes"). Anything else is the not-found page.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
+import { i18n } from '@nexgile/shared/i18n'
 import type { FlagKey } from '@nexgile/platform-client'
+import { loadSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 
@@ -92,6 +94,12 @@ const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
+/** The Specs area with its strings, which the build keeps out of the shell's (build/locale-split.ts). */
+const SpecsArea = lazy(async () => {
+  const [page] = await Promise.all([import('../specs/routes'), loadSpecsStrings(i18n)])
+  return page
+})
+
 /** The development runner (`/__dev/runner`): in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
   ? [
@@ -137,7 +145,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
   { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
   // SPC-16's Specs area: the rest of the address is the area's own (specs/routes.tsx)
-  { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: lazy(() => import('../specs/routes')), signIn: true, area: 'specs', flag: 'specs.enabled' },
+  { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: SpecsArea, signIn: true, area: 'specs', flag: 'specs.enabled' },
   // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
   { name: 'oauthError', pattern: '/oauth/error', page: lazy(() => import('../oauth/OAuthErrorPage')), signIn: false, area: 'auth' },

@@ -30,6 +30,7 @@ import { specFinished, type FinishItemStatus } from '@nexgile/spec-model/feature
 import { isOrderKey, keyBetween, spreadKeys } from '@nexgile/spec-model/order-key'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
+import { notifyRightsChanged } from './collab/rights.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 /** A key longer than this spreads the siblings' keys again (the column holds 64). */
@@ -322,6 +323,8 @@ export async function moveFeature(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
     meta: actor.meta,
   })
   await touchProject(tx, projectId, new Date(ctx.now()))
+  // SGN-7: another parent, another part of the project, and perhaps other people who see it
+  if (me.parentId !== parentId) await notifyRightsChanged(tx, projectId)
   return { projectId, place: { id: documentId, parentId, position: keys.get(documentId)!, level } }
 }
 
@@ -333,6 +336,21 @@ export async function firstPlace(tx: OrgTx, projectId: string): Promise<string> 
   const after = last?.position && isOrderKey(last.position) ? last.position : null
   const key = keyBetween(after, null)
   return key.length <= SPREAD_AFTER_CHARS ? key : keyBetween(null, null)
+}
+
+/**
+ * RPL-8: puts features that were just made below `parentId` (null: the top), after the ones that are there, in this order.
+ * The caller holds the project's lock and checked the levels; making a feature was recorded, and this is part of it.
+ */
+export async function placeNew(tx: OrgTx, projectId: string, parentId: string | null, ids: readonly string[]): Promise<void> {
+  const there = arrangeFeatures(await liveFeatures(tx, projectId)).filter((f) => f.treeParentId === parentId && !ids.includes(f.id))
+  const last = there.at(-1)?.position ?? null
+  const fitted = there.length === 0 || last !== null ? keysBetween(last, null, ids.length) : null
+  const keys = fitted ? new Map(ids.map((id, i) => [id, fitted[i]!])) : new Map([...there.map((f) => f.id), ...ids].map((id, i, all) => [id, spreadKeys(all.length)[i]!]))
+  for (const [id, key] of keys) {
+    await tx.named('specs.feature_tree.place_new')`
+      update spec_documents set position = ${key} ${ids.includes(id) ? tx.fragment`, parent_id = ${parentId}` : tx.fragment``} where org_id = ${tx.orgId} and id = ${id}`
+  }
 }
 
 /**

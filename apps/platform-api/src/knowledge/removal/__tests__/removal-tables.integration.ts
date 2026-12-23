@@ -67,6 +67,8 @@ const FROM_REPORTED = [
   'spec_imports',
   // the exact words of a proposal that a person has not taken yet; they come from feedback, which the report reads
   'theme_proposals',
+  // SRC-17: the title and the address of a page made from an approved spec, whose text the report reads
+  'published_pages',
 ]
 
 /** Names and answers that go by themselves within days (removed-files.md names them). */
@@ -76,12 +78,12 @@ const SHORT_LIVED = ['idempotency_keys', 'jobs', 'notifications', 'email_outbox'
 const HOLDS_NONE: Record<string, string> = {
   'who may do what, and how people sign in': `api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
     oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
-    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
+    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists`,
   'settings and names that people choose': `approval_policy_templates feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
-    project_places feature_place_states project_topic_checks`,
+    project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications`,
   'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events audit_anchors audit_chain_heads audit_events audit_export_locks data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events
@@ -89,11 +91,12 @@ const HOLDS_NONE: Record<string, string> = {
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states recovery_runs spec_impact_approvals`,
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
-    feature_rechecks feature_code_commits`,
+    feature_rechecks feature_code_commits feature_vectors feature_looks feature_look_pairs`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks source_questions
-    recovery_documents recovery_jobs`,
+    recovery_documents recovery_jobs product_merge_sides feature_comparison_cells`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
+  'configuration tables that people import, a source of their own that is no knowledge file': `config_tables config_table_versions config_table_rows requirement_source_config_rows`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
 }
 const NONE = Object.values(HOLDS_NONE).flatMap((tables) => tables.split(/\s+/).filter(Boolean))
@@ -245,6 +248,7 @@ describe('what the report reads', () => {
     rule_checks: 'state wording_key evidence_key right_key',
     rule_check_answers: 'state',
     feature_recheck_items: 'verdict reason commits pairs state error rights',
+    feature_comparison_rows: 'result',
     design_standard_exceptions: 'state',
     spec_suggestions: 'source source_ref source_key kind after_sha256 status',
     spec_comment_threads: 'status agent_rating rated_skill_ids',
@@ -301,6 +305,8 @@ describe('what the report reads', () => {
     parity_run_groups: 'field pattern key state again',
     parity_closing_points: 'kind made_by proof_kind',
     parity_closing_dates: 'kind made_by role',
+    product_merge_rows: 'choice side difference_rules difference_from',
+    product_merge_features: 'side risk',
     cutover_plans: 'time_zone starts_at ends_at',
     cutover_steps: 'kind owner_name deputy_name starts_at waits_for',
     cutover_runs: 'kind outcome',
@@ -329,8 +335,8 @@ describe('what the report reads', () => {
     project_topics: 'topic finding',
   }
 
-  /** Tables that a query needs for the project of a row; they hold none of the words. */
-  const ONLY_JOINED = ['demand_lists', 'tracker_projects']
+  /** Tables that a query needs for the project or the document of a row; they hold none of the words. */
+  const ONLY_JOINED = ['demand_lists', 'tracker_projects', 'feature_comparison_features', 'feature_comparison_cells']
 
   test('each query finds a sentence in every column of its tables that can hold one', async () => {
     const sql = w.t.admin

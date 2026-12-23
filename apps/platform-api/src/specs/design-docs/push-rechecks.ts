@@ -14,6 +14,9 @@
  *   link of a document whose own repository it is, as the check itself reads it), to run now, keyed
  *   `specs-links:<documentId>:p:<commit>`. Each document's check then retries on its own, and the links route's
  *   `nextCheckAt` shows the queued check, so an open page reads the statuses again once it has run.
+ * - **A document that describes a release** (RPO-10, document-release.ts) is not checked after a push to the default
+ *   branch: its links are read where the release is. A push to the branch or tag that its release names checks it again, and
+ *   so does the deletion of that branch or tag, while `specs.code_releases` is on.
  * - **Turned off.** While `specs.repo_sync` is off for the organisation, a push queues nothing (logged
  *   `specs.links.recheck_skipped`) and a recheck queued before it was turned off queues no checks.
  *
@@ -26,6 +29,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { checkDocumentsOfRef } from './document-release.ts'
 import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './jobs.ts'
 import { linkRepositorySql } from './link-repository.ts'
 
@@ -62,6 +66,9 @@ export interface LinkRecheckPushOptions {
   logger: Pick<Logger, 'info'>
   /** OPS-16's `specs.repo_sync` for the organisation. */
   enabled: (orgId: string) => boolean
+  /** `specs.code_releases` for the organisation (RPO-10); off when not given. */
+  releases?: (orgId: string) => boolean
+  now?: () => number
   /** The queue the jobs go to; `createJobQueue(db)` by default. */
   queue?: JobQueue
 }
@@ -78,17 +85,24 @@ async function connectionsOf(tx: OrgTx, gitRepositoryId: string): Promise<Array<
 /** Queues the rechecks of one push; returns the projects it queued one for now (none on a redelivery). Idempotent. */
 export async function linkRechecksForPush(o: LinkRecheckPushOptions, e: GitEvent): Promise<string[]> {
   const push = pushOf(e)
-  // The push is read before the switch, so a tag is never logged as skipped
-  if (!push || push.branch === null || !e.repositoryId) return []
+  if (!push || !e.repositoryId) return []
   if (!o.enabled(e.orgId)) {
-    o.logger.info('A push did not re-check code links: specs.repo_sync is off', { event: 'specs.links.recheck_skipped', org_id: e.orgId, repository_id: e.repositoryId, reason: 'disabled' })
+    // a tag checks nothing but the documents of a release: it is never logged as skipped
+    if (push.branch !== null)
+      o.logger.info('A push did not re-check code links: specs.repo_sync is off', { event: 'specs.links.recheck_skipped', org_id: e.orgId, repository_id: e.repositoryId, reason: 'disabled' })
     return []
   }
+  const releases = o.releases?.(e.orgId) ?? false
+  if (push.branch === null && !releases) return []
   const queue = o.queue ?? createJobQueue(o.db)
   const gitRepositoryId = e.repositoryId
   return o.db.withOrg(
     e.orgId,
     async (tx) => {
+      const ref = push.branch !== null ? { type: 'branch' as const, name: push.branch } : push.tag !== null ? { type: 'tag' as const, name: push.tag } : null
+      if (ref && releases)
+        await checkDocumentsOfRef(tx, { gitRepositoryId, ref, commit: push.after, at: new Date((o.now ?? Date.now)()), delivery: e.deliveryId })
+      if (push.branch === null) return []
       const repo = await repositoryOf(tx, gitRepositoryId)
       const commit = repo ? defaultBranchCommit(push, repo.defaultBranch) : null
       if (!commit) return []
@@ -118,13 +132,17 @@ export async function linkRechecksForPush(o: LinkRecheckPushOptions, e: GitEvent
   )
 }
 
-/** The live documents of the project with a code link into the connection `repositoryId` (link-repository.ts). */
-export async function documentsLinkingInto(tx: OrgTx, projectId: string, repositoryId: string): Promise<string[]> {
+/**
+ * The live documents of the project with a code link into the connection `repositoryId` (link-repository.ts).
+ * `ofReleases`: also those that describe a release, whose links are not into its default branch.
+ */
+export async function documentsLinkingInto(tx: OrgTx, projectId: string, repositoryId: string, opts: { ofReleases?: boolean } = {}): Promise<string[]> {
   const rows = await tx.named('specs.links.recheck_documents')<{ id: string }>`
     select d.id
     from spec_documents d
     left join specs s on s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
+      and (${opts.ofReleases ?? false} or d.code_release_id is null)
       and exists (select 1 from spec_document_links l where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null
                     and ${linkRepositorySql(tx)} = ${repositoryId}::uuid)
     order by d.id`

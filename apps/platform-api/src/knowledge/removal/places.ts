@@ -36,7 +36,7 @@ interface Scan {
 export const SCANS: readonly Scan[] = [
   {
     kind: 'document',
-    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'design_standard_exceptions', 'requirement_scope'],
+    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'feature_recheck_items', 'feature_comparison_rows', 'design_standard_exceptions', 'requirement_scope'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
       select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
@@ -46,6 +46,9 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(c.wording, c.right_text, c.proposal_text, c.proposal_why, (select jsonb_agg(jsonb_build_array(a.wording, a.right_text)) from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id)))
           from rule_checks c where c.org_id = d.org_id and c.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(i.findings, i.unsaid)) from feature_recheck_items i where i.org_id = d.org_id and i.document_id = d.id),
+        (select jsonb_agg(jsonb_build_array(o.about, o.note)) from feature_comparison_features m join feature_comparison_rows o on o.org_id = m.org_id and o.comparison_id = m.comparison_id
+          where m.org_id = d.org_id and m.document_id = d.id and (not exists (select 1 from feature_comparison_cells c where c.org_id = o.org_id and c.row_id = o.id)
+            or exists (select 1 from feature_comparison_cells c join feature_rules f on f.org_id = c.org_id and f.id = c.rule_id where c.org_id = o.org_id and c.row_id = o.id and f.document_id = d.id))),
         (select jsonb_agg(jsonb_build_array(e.reason, e.note)) from design_standard_exceptions e where e.org_id = d.org_id and e.document_id = d.id),
         (select jsonb_agg(jsonb_build_array(x.anchor_text, x.said_by)) from requirement_scope x where x.org_id = d.org_id and x.document_id = d.id)) as text,
         jsonb_build_array((select jsonb_agg(r.quote) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
@@ -263,6 +266,16 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(s.name, s.check_text, s.undo_text, s.conditions)) from cutover_steps s where s.org_id = p.org_id and s.plan_id = p.id)) as text,
         (select jsonb_agg(jsonb_build_array(r.plan, (select jsonb_agg(e.body) from cutover_entries e where e.org_id = r.org_id and e.run_id = r.id))) from cutover_runs r where r.org_id = p.org_id and r.plan_id = p.id) as old
       from cutover_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'product_merge',
+    tables: ['product_merges', 'product_merge_rows', 'product_merge_features'],
+    rows: 20,
+    read: (tx, after, limit) => tx.named('knowledge.places.product_merges')<ScanRow>`
+      select m.id::text as id, m.id::text as object, m.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(m.name,
+        (select jsonb_agg(jsonb_build_array(r.name, r.reason, r.difference, r.proposal)) from product_merge_rows r where r.org_id = m.org_id and r.merge_id = m.id),
+        (select jsonb_agg(f.cost) from product_merge_features f where f.org_id = m.org_id and f.merge_id = m.id and f.cost is not null)) as text
+      from product_merges m where m.org_id = ${tx.orgId} and m.id > ${after}::uuid order by m.id limit ${limit}`,
   },
   {
     kind: 'release',

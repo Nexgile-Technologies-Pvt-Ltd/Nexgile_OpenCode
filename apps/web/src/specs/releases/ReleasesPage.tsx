@@ -4,7 +4,8 @@
  * who, when and why.
  *
  * Every role reads them, opens a frozen one and downloads it. Owners and Admins plan, change and freeze, and set what
- * stops a freeze; only an Owner deletes. The buttons follow the API's `allowed`, which checks each request again.
+ * stops a freeze; only an Owner deletes. The buttons follow the API's `allowed`, which checks each request again. A
+ * release that names code has **Ask about this release** for everyone who may ask the agent (RPO-10).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,6 +24,7 @@ import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { releaseComparePath, releasePath, scopePath } from '../paths'
 import { useVersionTimes } from '../versions/parts'
+import { AskAboutRelease } from './AskAgentButtons'
 import { releaseProblem } from './model'
 import { DownloadRelease, ReleaseKindBadge, useHolds, type ReleasesClient } from './parts'
 import { DeleteReleaseDialog, FreezeDialog, PolicyDialog } from './ReleaseDialogs'
@@ -92,6 +94,7 @@ export function ReleaseRow({ orgSlug, projectKey, orgId, release: r, allowed, cl
         {frozen && <ShellLink href={releaseComparePath(orgSlug, projectKey, r.id)} className={SECONDARY_BUTTON_CLASS} aria-label={t('specs.releases.compare.of', { name: r.name })} data-release-compare="">{t('specs.releases.compare.button')}</ShellLink>}
         {frozen && <DownloadRelease orgId={orgId} release={r} client={client} />}
         {!frozen && scopeOn && <ShellLink href={scopePath(orgSlug, projectKey, { type: 'release', id: r.id })} className={SECONDARY_BUTTON_CLASS} aria-label={t('specs.scope.openOf', { name: r.name })} data-release-scope="">{t('specs.scope.title')}</ShellLink>}
+        <AskAboutRelease orgId={orgId} release={r} of />
         {!frozen && write && (
           <>
             <PrimaryButton className="gap-1.5" onClick={() => onDialog({ kind: 'freeze', release: r })} aria-label={t('specs.releases.freeze.of', { name: r.name })} data-release-freeze=""><Snowflake aria-hidden="true" className="size-4 shrink-0" />{t('specs.releases.freeze.button')}</PrimaryButton>

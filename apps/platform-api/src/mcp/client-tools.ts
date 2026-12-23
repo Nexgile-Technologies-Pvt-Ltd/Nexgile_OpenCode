@@ -90,17 +90,20 @@
  * SGN-4 adds `read_programme_state` (the numbers of a programme's projects) and `write_programme_week` (the page about the
  * week, which waits until a person sends it), for a chat of the programme and its automations.
  * RPL-9 adds the chat's `propose_closing` (what has to be done to close the old system, which waits on the parity page for a person), chat-only.
+ * RPL-8 adds the chat's `propose_merge` (how products that become one differ, which waits on their page for a person), chat-only.
  * RPL-6 adds the chat's `propose_difference_reasons` (why both systems of a parity plan answer differently: a person decides), chat-only.
  * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read), `propose_demands` (what it
  * asks for), `list_demands` (the demands that count) and `propose_demand_links` (the requirement that answers one), all
  * chat-only; what the two write waits for a person.
  * DSI-5 adds the read tool `read_frames` (coding agents have it too): what the frames beside a document's places show.
+ * DBR-2 adds the read tool `read_config_tables` (coding agents have it too): the values a system reads its limits and rates from.
  * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from a tracker, for an import.
  * JSY-3 adds the read tool `read_tracker_item` (one of them with its comments; coding agents have it too) and the write tool
  * `read_ticket_file`: a file attached to a ticket becomes a knowledge file, as the person could upload it.
  * RPO-5.1 adds `open_repository` (a connected repository the agent does not keep checked out), the chat's client's alone
  * (`agentOnly`) and only for a turn: it changes nothing of the project, so it is a read, and an automation's run has it too.
- * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), for the same callers.
+ * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), and RPO-10 `open_code_release`
+ * and `compare_code_releases` (the code of the project's releases), for the same callers.
  * CIX-8 adds the read tool `read_code_file_as_rules` (a process or a decision table of a repository in words; coding agents
  * have it too).
  */
@@ -111,7 +114,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1, JSY-3, RPO-5.1, DSI-5), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1, JSY-3, RPO-5.1, DSI-5, DBR-2), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -128,6 +131,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'view_knowledge_image',
   'read_wireframe',
   'read_frames',
+  'read_config_tables',
   'read_chat_attachment',
   'list_skills',
   'read_skill',
@@ -159,6 +163,8 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_code_file_as_rules',
   'open_repository',
   'search_code_all',
+  'open_code_release',
+  'compare_code_releases',
   'get_push_changes',
   'list_linked_documents',
   'get_document_changes',
@@ -199,6 +205,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_cutover',
   'read_ticket_file',
   'propose_closing',
+  'propose_merge',
   'set_workflow_state',
   'file_bug',
   'write_programme_week',
@@ -245,6 +252,9 @@ export const REPORT_SECURITY_FINDING = 'report_security_finding'
 /** AGT-8: the web tools, a person's chat turn's alone (never an automation's run: agent-turn.ts says why). */
 export const SPECS_AGENT_WEB_TOOLS = ['search_web', 'read_web_page'] as const
 export const isWebTool = (tool: string): boolean => (SPECS_AGENT_WEB_TOOLS as readonly string[]).includes(tool)
+
+/** RPO-5.1, RPO-5.2, RPO-10: tools that open or search code for an answer: only a token bound to a turn lists them. */
+export const OPENED_FOR_A_TURN: ReadonlySet<string> = new Set<SpecsMcpToolName>(['open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases'])
 
 /** AGT-4.2: a tool only the Ask the agent chat's client lists and calls, with or without a turn. */
 export const isAgentOnlyTool = (tool: string): boolean => (SPECS_MCP_AGENT_ONLY_TOOLS as readonly string[]).includes(tool)

@@ -89,9 +89,10 @@ export interface AskRequest {
    * `files`: the paths of every file in the graph as a JSON array, for leaving out those the asker may not see.
    * `uses`: what uses a thing, as data for people (`UsesArguments` → `UsesOfThing` as JSON, `../host/uses.cjs`).
    * `reach`: what a change reaches from all its starts (`ReachArguments` → `ReachOfChange` as JSON, `../host/reach.cjs`).
+   * `settings`: the tables that look like settings (`{ hidden }` → `SettingTables` as JSON, `../host/settings.cjs`).
    * `comments`: the reasons in the comments of one file (`{ file }` → `GraphComment[]` as JSON).
    */
-  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'comments'
+  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'settings' | 'comments'
   args: Record<string, unknown>
 }
 
@@ -179,6 +180,25 @@ export interface ReachOfChange {
   /** Nearest first, at most 5,000 (`more`: there are others). `from`: the first ten starts it uses, by their place. */
   rows: Array<UsesOfThing['rows'][number] & { start: number; end: number; print: string; from: number[] }>
   more: boolean
+}
+
+/** Tables that code reads and does not write, or whose names and columns look like settings; the likeliest first. */
+export interface SettingTables {
+  /** Tables that the repository declares or its code names. */
+  tables: number
+  /** At most 50; `more` says how many others there are. */
+  candidates: Array<{
+    name: string
+    why: Array<'never_written' | 'name' | 'columns'>
+    /** Where a script creates it; null when none does. */
+    file: string | null
+    line: number | null
+    columns: string[]
+    /** Pieces of code that read it, without tests, and the first three. */
+    readers: number
+    readBy: Array<{ name: string; file: string; line: number }>
+  }>
+  more: number
 }
 
 export type ServeMessage =

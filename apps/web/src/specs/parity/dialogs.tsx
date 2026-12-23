@@ -19,7 +19,7 @@ import { describedBy, Field, useAction } from './parts'
 const AREA = `${SPECS_FIELD} min-h-24 py-2`
 
 /** Reads something once for a dialog; `value` null while it is read. */
-function useOnce<T>(read: (() => Promise<T>) | null, key: string): { value: T | null; problem: ParityProblem | null } {
+export function useOnce<T>(read: (() => Promise<T>) | null, key: string): { value: T | null; problem: ParityProblem | null } {
   const [state, setState] = useState<{ key: string; value: T | null; problem: ParityProblem | null }>({ key: '', value: null, problem: null })
   useEffect(() => {
     if (!read) return
@@ -37,7 +37,7 @@ function useOnce<T>(read: (() => Promise<T>) | null, key: string): { value: T | 
   return state.key === key ? state : { value: null, problem: null }
 }
 
-async function every<T>(page: (cursor: string | undefined) => Promise<{ items: readonly T[]; nextCursor: string | null }>, pages = 10): Promise<T[]> {
+export async function every<T>(page: (cursor: string | undefined) => Promise<{ items: readonly T[]; nextCursor: string | null }>, pages = 10): Promise<T[]> {
   const out: T[] = []
   let cursor: string | undefined
   for (let n = 0; n < pages; n++) {
@@ -50,11 +50,11 @@ async function every<T>(page: (cursor: string | undefined) => Promise<{ items: r
 }
 
 /** The features of a side as options, each below its folder by its indent; it can take the focus while they are read. */
-function FolderSelect({ id, nodes, value, onChange, disabled, whole, fault }: { id: string; nodes: readonly FeatureTreeNode[] | null; value: string; onChange(id: string): void; disabled: boolean; whole: boolean; fault?: string | null }) {
+export function FolderSelect({ id, nodes, value, onChange, disabled, whole, wholeLabel, fault }: { id: string; nodes: readonly FeatureTreeNode[] | null; value: string; onChange(id: string): void; disabled: boolean; whole: boolean; wholeLabel?: string; fault?: string | null }) {
   const { t } = useTranslation()
   return (
     <select id={id} className={SPECS_FIELD} value={value} disabled={disabled} aria-busy={nodes === null} onChange={(event) => onChange(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, false, Boolean(fault))}>
-      {whole ? <option value="">{t('specs.parity.form.wholeProject')}</option> : <option value="">{nodes === null ? t('specs.parity.form.reading') : t('specs.parity.form.chooseFolder')}</option>}
+      {whole ? <option value="">{wholeLabel ?? t('specs.parity.form.wholeProject')}</option> : <option value="">{nodes === null ? t('specs.parity.form.reading') : t('specs.parity.form.chooseFolder')}</option>}
       {(nodes ?? []).map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${n.title}`}</option>)}
     </select>
   )

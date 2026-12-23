@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** Capture scroll on nested containers too. A wheel at the page boundary may not emit scroll. */
-function onOutsideScroll<T extends HTMLElement>(current: () => T | null, close: (menu: T) => void) {
+function onOutsideScroll<T extends HTMLElement>(current: (event: Event) => T | null, close: (menu: T) => void) {
   function dismiss(event: Event) {
-    const menu = current()
+    const menu = current(event)
     if (!menu || event.composedPath().includes(menu)) return
     close(menu)
   }
@@ -57,11 +57,31 @@ export function useScrollableMenu() {
   }
 }
 
+const SELECT = '[data-shell-frame] select'
+
 export function dismissSelectOnScroll() {
   if (!CSS.supports('selector(select:open)') || !CSS.supports('appearance: base-select')) return
-  return onOutsideScroll(() => {
-    const select = document.activeElement?.closest<HTMLSelectElement>('[data-shell-frame] select:open')
-    return select && getComputedStyle(select).appearance === 'base-select' ? select : null
+  // A scroll from just before the list opened (the focus brought its field into view) may be told after it, in WebKit
+  // some frames later. No event tells that a list opened: the press or the key that opens one notes where its field is.
+  let opened: { select: Element; top: number; left: number } | null = null
+  function noteField(event: Event) {
+    const select = event.target instanceof Element ? event.target.closest(SELECT) : null
+    if (!select || select.matches(':open')) return
+    const { top, left } = select.getBoundingClientRect()
+    opened = { select, top, left }
+  }
+  function inItsPlace(select: Element): boolean {
+    if (opened?.select !== select) return false
+    const { top, left } = select.getBoundingClientRect()
+    return Math.abs(top - opened.top) < 1 && Math.abs(left - opened.left) < 1
+  }
+  const capture = { capture: true, passive: true }
+  document.addEventListener('pointerdown', noteField, capture)
+  document.addEventListener('keydown', noteField, capture)
+  const stop = onOutsideScroll((event) => {
+    const select = document.activeElement?.closest<HTMLSelectElement>(`${SELECT}:open`)
+    if (!select || getComputedStyle(select).appearance !== 'base-select') return null
+    return event.type === 'scroll' && inItsPlace(select) ? null : select
   }, select => {
     // The browser owns ::picker(select). Blur alone doesn't close it, and selects have
     // no hidePicker(). Reset its appearance for one layout without changing the value.
@@ -70,4 +90,9 @@ export function dismissSelectOnScroll() {
     select.removeAttribute('data-dismiss-picker')
     select.focus({ preventScroll: true })
   })
+  return () => {
+    document.removeEventListener('pointerdown', noteField, true)
+    document.removeEventListener('keydown', noteField, true)
+    stop()
+  }
 }

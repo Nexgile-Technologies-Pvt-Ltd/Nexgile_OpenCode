@@ -51,7 +51,7 @@ export interface DialogProps {
 }
 
 /** One request at a time; its problem stays until the next. */
-export function useSave(onStale: () => void) {
+export function useSave(onStale: () => void, problemOf: (error: unknown) => ParityProblem = closingProblem) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ParityProblem | null>(null)
   const running = useRef(false)
@@ -63,7 +63,7 @@ export function useSave(onStale: () => void) {
     try {
       await action()
     } catch (error) {
-      const found = closingProblem(error)
+      const found = problemOf(error)
       setProblem(found)
       if (found.stale) onStale()
     } finally {
@@ -75,7 +75,7 @@ export function useSave(onStale: () => void) {
 }
 
 /** The same request keeps its key, so that one that got through although its answer was lost is not done twice; another gets a new one. */
-function useKey(): (body: unknown) => string {
+export function useKey(): (body: unknown) => string {
   const last = useRef<{ said: string; key: string } | null>(null)
   return (body) => {
     const said = JSON.stringify(body)
@@ -97,7 +97,7 @@ const focusOn = (id: string) => document.getElementById(id)?.focus()
 const chars = (text: string) => text.trim().length
 
 /** A text field with its hint and its fault; the faults show once somebody tried to save. */
-function Text({ id, label, hint, fault, value, busy, long = false, focus = false, onChange }: { id: string; label: string; hint?: string; fault?: string | null; value: string; busy: boolean; long?: boolean; focus?: boolean; onChange(value: string): void }) {
+export function Text({ id, label, hint, fault, value, busy, long = false, focus = false, onChange }: { id: string; label: string; hint?: string; fault?: string | null; value: string; busy: boolean; long?: boolean; focus?: boolean; onChange(value: string): void }) {
   const common = { id, value, disabled: busy, autoFocus: focus, 'aria-invalid': fault ? true : undefined, 'aria-describedby': describedBy(id, hint !== undefined, !!fault) } as const
   return (
     <Field id={id} label={label} hint={hint} fault={fault ?? null}>

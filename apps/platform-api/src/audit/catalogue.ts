@@ -71,6 +71,8 @@ import {
   OAUTH_SCOPES,
   ORG_ROLES,
   RECHECK_CHANGES,
+  COMPARISON_ANSWERS,
+  COMPARISON_CHANGES,
   RECOVERY_CHANGES,
   RELEASE_KINDS,
   PAST_VERSION_ORIGINS,
@@ -101,6 +103,7 @@ import {
   TEST_CASE_STATUSES,
   TEST_RESULTS,
   TEST_RESULT_SOURCES,
+  SPECS_AREA_ROLES,
   THEME_STATUSES,
   EMPTY_THEME_CASE,
   THEME_CASE_OPEN_STATES,
@@ -118,6 +121,7 @@ import {
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
+  PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
   GUEST_ROLES,
@@ -175,8 +179,8 @@ const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
 const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length)
-/** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All`. */
-const RightNames = z.array(z.string().max(100).regex(/^[\w.:-]+$/)).max(50)
+/** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All` or, in Notion, `Insert content`. */
+const RightNames = z.array(z.string().max(100).regex(/^[\w.:-]+(?: [\w.:-]+)*$/)).max(50)
 /** SRC-2: the kinds of connection to a document system. */
 const ConnectionKind = z.enum(KNOWLEDGE_CONNECTION_KINDS)
 const PublishKind = z.enum(PUBLISH_TARGET_KINDS)
@@ -412,7 +416,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'gitlab_event', 'azure_devops_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -437,6 +441,8 @@ const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, k
 const GitProvider = z.enum(GIT_PROVIDERS)
 /** The hosts connected with a credential of the customer's (PLT-06, RPO-3.1); GitHub is an App. */
 const TokenGitProvider = z.enum(['gitlab', 'generic', 'azure_devops'])
+/** The hosts whose connections have a webhook of their own; GitHub's is the App's. */
+const WebhookGitProvider = z.enum(['gitlab', 'azure_devops'])
 const GitSignInKind = z.enum(GIT_SIGN_INS)
 const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
 /** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
@@ -855,14 +861,14 @@ export const AUDIT_ACTIONS = {
   },
   'git.connection.webhook_enabled': {
     targetType: 'git_installation',
-    details: z.strictObject({ provider: z.enum(['gitlab']), host: GitHost, method: z.enum(['signing_token', 'secret_token']), replaced: z.boolean() }),
-    description: "An admin set up a GitLab connection's webhook with a signing token or a new secret token; a previous one stops working at once (PLT-06; never the token).",
+    details: z.strictObject({ provider: WebhookGitProvider, host: GitHost, method: z.enum(['signing_token', 'secret_token']), replaced: z.boolean() }),
+    description: "An admin set up the webhook of a GitLab connection with a signing token or a new secret token, or the service hooks of an Azure DevOps one with a new password; a previous one stops working at once (PLT-06, RPO-3.3; never the token).",
     sample: { provider: 'gitlab', host: 'gitlab.com', method: 'signing_token', replaced: false },
   },
   'git.webhook.rejected': {
     targetType: 'git_installation',
-    details: z.strictObject({ provider: z.enum(['gitlab']), reason: z.enum(['missing', 'stale', 'mismatch', 'not_set_up']) }),
-    description: "A GitLab webhook was refused with 401: no signature or secret token, a wrong one, or a timestamp more than 5 minutes off (PLT-06; at most one row per connection a minute).",
+    details: z.strictObject({ provider: WebhookGitProvider, reason: z.enum(['missing', 'stale', 'mismatch', 'not_set_up']) }),
+    description: "A webhook of GitLab or Azure DevOps was refused with 401: no signature, secret token or password, a wrong one, or a timestamp more than 5 minutes off (PLT-06, RPO-3.3; at most one row per connection a minute).",
     sample: { provider: 'gitlab', reason: 'mismatch' },
   },
   'git.installation.removed_on_github': {
@@ -918,7 +924,7 @@ export const AUDIT_ACTIONS = {
   'workspace.started': {
     targetType: 'workspace',
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
-    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, platform_call).',
+    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, platform_call).',
     sample: { reason: 'api_start', from_state: 'stopped' },
   },
   'workspace.stopped': {
@@ -1311,6 +1317,18 @@ export const AUDIT_ACTIONS = {
     description: 'An archived spec project was purged with its specs, documents, versions and activity.',
     sample: { specs: 3, documents: 9 },
   },
+  'specs.area_member.changed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, role: z.enum(SPECS_AREA_ROLES), areas: z.number().int().min(1), added: z.boolean() }),
+    description: 'A person was given a role on parts of a spec project only (SGN-7), or their role or their parts changed. `areas`: how many features they were given.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', role: 'editor', areas: 2, added: true },
+  },
+  'specs.area_member.removed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'The role of a person on parts of a spec project was taken away.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
   'specs.member.added': {
     targetType: 'user',
     details: z.strictObject({ project_id: Uuid, role: SpecRole }),
@@ -1436,6 +1454,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(CLOSING_CHANGES), points: Count.optional() }),
     description: 'What has to be done to close the old system of a parity plan was changed: points added, changed, deleted, proved or confirmed by a second person, work items made from them, a proposal of the agent, or a later date added, changed, deleted or ticked. The entry holds no name, no proof and nothing that was written.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'proved', points: 1 },
+  },
+  'specs.product_merge.changed': {
+    targetType: 'product_merge',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(PRODUCT_MERGE_CHANGES), rows: Count.optional() }),
+    description: 'Something changed where two or three products become one: it was started, renamed or deleted, rows were chosen for, changed, joined or split, a proposal of the agent came or was answered, or the choices were carried out in the target. The entry holds no name of a feature, no reason and nothing that was written.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'chosen', rows: 3 },
   },
   'specs.closing.closed': {
     targetType: 'parity_plan',
@@ -1746,6 +1770,8 @@ export const AUDIT_ACTIONS = {
       project_id: Uuid,
       spec_id: Uuid.optional(),
       documents: z.number().int().min(1).max(GUEST_LIMITS.documentsPerInvitation).optional(),
+      /** SGN-7: each a feature with everything of its area. */
+      with_area: z.literal(true).optional(),
       role: GuestRoleName,
       ends_on: z.iso.date(),
       added: z.boolean(),
@@ -2321,6 +2347,13 @@ export const AUDIT_ACTIONS = {
     description: 'A system design document was deleted; it is purged after 30 days and its name and export path stay taken until then.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', scope: 'module' },
   },
+  // RPO-10: the release a project document describes.
+  'specs.document.release_changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, release_id: Uuid.nullable(), previous_release_id: Uuid.nullable() }),
+    description: 'A project document was said to describe a release, whose code its links are then checked at, or the project as it is today again (the two releases).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', release_id: '01a2273d-97a2-7000-9e62-918f72541c93', previous_release_id: null },
+  },
   // DOC-5: document templates (the type and sizes; never the text).
   'specs.template.updated': {
     targetType: 'spec_template',
@@ -2425,6 +2458,21 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ of: z.enum(['product', 'organisation']) }),
     description: "The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted.",
     sample: { of: 'organisation' },
+  },
+
+  // RPO-16: the same capability in several projects (ids, answers and counts; never a title, a rule or a sentence of the agent).
+  'specs.feature_pair.answered': {
+    targetType: 'spec_document',
+    details: z.strictObject({ other_document_id: Uuid, answer: z.enum(COMPARISON_ANSWERS) }),
+    description: 'Somebody said that two features of different projects are not the same, or took that back (`open`; `same`: they are the same after all). The target is one of the two, `other_document_id` the other.',
+    sample: { other_document_id: '01a2273d-97a2-7000-9e62-918f72541c92', answer: 'different' },
+  },
+  'specs.feature_comparison.changed': {
+    targetType: 'feature_comparison',
+    details: z.strictObject({ change: z.enum(COMPARISON_CHANGES), features: Count.optional(), rows: Count.optional(), different: Count.optional() }),
+    description:
+      'A comparison of the same capability in several projects was made, got a feature or lost one, was given to an agent, got its table, was downloaded or deleted, by the person of the entry or by the service. `features`: those it is about, or that came or went; `rows`: those of its table; `different`: those where the systems differ.',
+    sample: { change: 'compared', rows: 24, different: 7 },
   },
 
   // SCP-12: the topics a project's documents should speak of (ids, states and counts; never a note, a reason or a topic's words).
@@ -3887,6 +3935,19 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, kind: PublishKind, documents: Count, made: Count, changed: Count }),
     description: 'SRC-17: the approved versions of a spec were written to the place its project publishes to: `made` new pages or files, `changed` ones that were there. Actor: the system.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', kind: 'confluence_cloud', documents: 3, made: 4, changed: 4 },
+  },
+  // DBR-2: configuration tables (ids and counts; never a table's name, a column or a value).
+  'specs.config_table.imported': {
+    targetType: 'config_table',
+    details: z.strictObject({ project_id: Uuid, table_id: Uuid, version: Count, rows: Count, columns_left_out: Count, columns_kept_with_reason: Count, sources_changed: Count }),
+    description: 'DBR-2: an export of a configuration table was imported (`version` counts the imports of the table). `columns_kept_with_reason`: columns that hold personal data and stay, for which the person gave a reason. `sources_changed`: sources of requirements whose cell has another value now, or is gone.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', version: 2, rows: 24, columns_left_out: 1, columns_kept_with_reason: 0, sources_changed: 1 },
+  },
+  'specs.config_table.removed': {
+    targetType: 'config_table',
+    details: z.strictObject({ project_id: Uuid, table_id: Uuid, sources: Count }),
+    description: 'DBR-2: a configuration table was taken off a project, with its rows. The `sources` that name a cell of it keep the value they rest on.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 3 },
   },
   // JSY-5: a document's history from before Nexgile (ids and counts; never a name, a day or a quote).
   'specs.past_version.taken_over': {

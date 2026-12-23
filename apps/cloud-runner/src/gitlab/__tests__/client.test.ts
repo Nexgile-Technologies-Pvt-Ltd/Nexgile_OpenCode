@@ -6,7 +6,8 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { clearSecretValues, registerSecretValue, setLogWriters } from '../../log.ts'
-import { GITLAB_MAX_RETRY_AFTER_MS, GitLabApiError, GitLabClient, projectPathOf, retryAfterMs } from '../client.ts'
+import { HOST_MAX_RETRY_AFTER_MS, retryAfterMs } from '../../host-rest.ts'
+import { GitLabApiError, GitLabClient, projectPathOf } from '../client.ts'
 
 const API = 'https://gitlab.example.com/api/v4'
 const TOKEN = `gl-client-token-${'q'.repeat(24)}`
@@ -208,7 +209,7 @@ describe('GitLabClient.currentUser and the helpers', () => {
     const now = Date.parse('2026-12-04T10:00:00Z')
     expect(retryAfterMs('12', now)).toBe(12_000)
     expect(retryAfterMs(' 3 ', now)).toBe(3_000)
-    expect(retryAfterMs('3600', now)).toBe(GITLAB_MAX_RETRY_AFTER_MS)
+    expect(retryAfterMs('3600', now)).toBe(HOST_MAX_RETRY_AFTER_MS)
     expect(retryAfterMs('Fri, 04 Dec 2026 10:00:10 GMT', now)).toBe(10_000)
     expect(retryAfterMs('Fri, 04 Dec 2026 09:00:00 GMT', now)).toBe(0)
     expect(retryAfterMs('soon', now)).toBeNull()

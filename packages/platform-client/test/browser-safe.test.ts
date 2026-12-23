@@ -815,6 +815,44 @@
  * published, with the ten routes that the settings and the spec's page call, add 5,623 bytes minified and 1,446 gzip
  * (798,343 and 186,401 on Linux before them, with SRC-12; 803,966 and 187,847 with them), past 780 KB by 5,246 bytes
  * and past 183 KB gzip by 455. The budget is now 786 KB minified and 184 KB gzip.
+ *
+ * RPL-8 (2026-12-23): the schemas and routes for products that become one (schemas/specs-product-merges.ts: a merge with
+ * its sides and sums, its rows with the choices, and the target's tree) and the flag `specs.product_merge` add 8,613
+ * minified, 2,078 gzip bytes: 812,579 minified, 189,925 gzip. The budget is 795 KiB minified, 186 KiB gzip (from 786 and 184).
+ *
+ * RUL-6 (2026-12-23): a second look at the code of a feature (schemas/specs-second-look.ts: three routes, the pairs of rules
+ * with what became of each), which the page Second look reads, adds 2,865 bytes minified and 706 gzip (812,579 and 189,925 on
+ * Linux before them, with RPL-8; 815,444 and 190,631 with them). The budget is now 798 KB minified and 188 KB gzip (795 and
+ * 186 before).
+ *
+ * DBR-2 (2026-12-23): configuration tables (schemas/specs-config-tables.ts: the routes, the limits, what a file holds
+ * and leaves out, the rows, the candidates), the source of the kind `config_row` and the switch `specs.config_tables`,
+ * which the web app reads, add 6,798 bytes minified and 1,711 gzip (815,449 and 190,672 on Linux before them, with
+ * RUL-6; 822,247 and 192,383 with them). The budget is now 804 KB minified (798 before); 188 KB gzip holds.
+ *
+ * RPO-16 (2026-12-23): the same capability in several systems (the features that may be the same, a person's answer,
+ * the comparison of their rules with its evidence, the limits and the words of the job), add 5,669 bytes minified and
+ * 1,399 gzip (822,247 and 192,383 on Linux before them, with DBR-2; 827,916 and 193,782 with them). The budget is now
+ * 811 KB minified and 190 KB gzip (804 and 188 before).
+ *
+ * RPO-3.3 (2026-12-23): the route of Azure DevOps' service hooks, the user name in the answer of `git.connections.webhook`, and
+ * how a runner sends an Azure DevOps token, add 577 bytes minified and 101 gzip (827,916 and 193,782 on Linux before them, with
+ * RPO-16; 828,493 and 193,883 with them), within the 811 KB minified and 190 KB gzip.
+ *
+ * SRC-12 (2026-12-23): Notion as a kind of connection, a page and a database among the places that can be chosen and
+ * searched for, and which document systems tell nobody who may read, add 283 bytes minified and 91 gzip (828,493 and
+ * 193,883 on Linux before them, with RPO-3.3; 828,776 and 193,974 with them), within the 811 KB minified and 190 KB
+ * gzip.
+ *
+ *
+ * SGN-7 (2026-12-23): the schemas and routes of a role on a part of a project (`specs-areas.ts`), its switch and two
+ * error codes adds 3,681 bytes minified and 855 gzip (828,776 and 193,974 on Linux before it; 832,457 and 194,829 with
+ * it). The budget is now 814 KB minified and 191 KB gzip (811 and 190 before).
+ *
+ * RPO-10 (2026-12-23): the release a project document is about (one route, the answers of its links and of the coverage), and
+ * the code of releases that an answer of the agent opened, which the Links tab, the Design page and the chat read, add 1,475
+ * bytes minified and 468 gzip (832,457 and 194,829 on Linux before them, with SGN-7; 833,932 and 195,297 with them). The budget is
+ * now 816 KB minified and 191 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -830,7 +868,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 786 * 1024, gzipBytes: 184 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 816 * 1024, gzipBytes: 191 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
@@ -986,6 +1024,8 @@ describe('browser build', () => {
       './connect-snippets': './src/connect-snippets.ts',
       './internal': './src/internal/index.ts',
       './mcp-tools': './src/mcp-tools.ts',
+      // the whole route table, which the web app loads after its first page (`createClient`'s `moreRoutes`)
+      './routes': './src/routes.ts',
       './schemas/*': './src/schemas/*.ts',
     })
     expect(Object.keys(pkg.dependencies ?? {})).toEqual(['zod'])

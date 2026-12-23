@@ -7,15 +7,17 @@
  *   the check sees every edit of that minute.
  * - "Check again" (`specs.designDocs.check`) queues one to run now, at most once a minute per document (dedupe key
  *   `specs-links:<documentId>:r:<minute>`).
+ * - RPO-10: a document that describes a release is checked when that release, or the branch or tag it names, changes
+ *   (document-release.ts).
  * - While the `specs.repo_sync` kill switch is off for the organisation, a queued check does nothing: the links keep
  *   their last status, and the links route says checks are paused.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { checkDocumentLinks, type LinkCheckEnv } from './link-check.ts'
+import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './link-job.ts'
 
-export const LINK_CHECK_JOB = 'specs.links.check'
-export const LINK_CHECK_MAX_ATTEMPTS = 5
+export { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS }
 /** A document's links are checked at most once in this window after its revisions. */
 export const LINK_CHECK_WINDOW_MS = 60_000
 

@@ -53,7 +53,7 @@ import {
   pickMergeMethod,
   pickPullRequest,
 } from './map-github'
-import type { RepoCoordinates } from './remote-url'
+import type { ExtraHostKind, RepoCoordinates } from './remote-url'
 import { nextPollDelay } from './schedule'
 import { TokenChain, type TokenCandidate } from './token-chain'
 
@@ -120,34 +120,38 @@ interface Watcher {
 type WatchableRepo = RepoInfo & { repo: RepoCoordinates; branch: string; remoteBranch: string }
 
 /**
- * RUN-19: a GitLab merge request as the chip shows it (the card's fields, without the local ones), and its head.
- * The cloud runner reads it with GitLab's API; the desktop never sets a reader, so GitLab remotes stay "not GitHub".
+ * RUN-19: a GitLab merge request (RPO-3.3: or a pull request of Azure DevOps) as the chip shows it (the card's fields,
+ * without the local ones), and its head. The cloud runner reads it with the host's API; the desktop never sets a reader,
+ * so their remotes stay "not GitHub".
  */
 export type WatchedPr = Omit<PrSummary, 'localAhead' | 'localDirty' | 'fetchedAt' | 'via' | 'autoMerge' | 'autoMergeBlocked'> & { headOid: string }
 
 export interface MergeRequestWatchClient {
-  /** The open merge request of `branch` (else the newest), or null for none. Throws when GitLab cannot be read. */
+  /** The open request of `branch` (else the newest), or null for none. Throws when the host cannot be read. */
   read(coords: RepoCoordinates, branch: string): Promise<WatchedPr | null>
 }
 
 let mergeRequests: MergeRequestWatchClient | null = null
 
-/** RUN-19: the reader of GitLab merge requests (`kind: 'gitlab'` coordinates), or null. The desktop never sets it. */
+/** RUN-19, RPO-3.3: the reader of the other hosts' requests (coordinates with a `kind`), or null. The desktop never sets it. */
 export function setMergeRequestWatchClient(client: MergeRequestWatchClient | null): void {
   mergeRequests = client
 }
 
 function isWatchable(repo: RepoInfo): repo is WatchableRepo {
-  return !!repo.branch && !!repo.remoteBranch && !!repo.repo && (repo.repo.kind !== 'gitlab' || mergeRequests !== null)
+  return !!repo.branch && !!repo.remoteBranch && !!repo.repo && (repo.repo.kind === undefined || mergeRequests !== null)
 }
 
-/** RUN-19: what the chip shows of a merge request, with the folder's local state. */
-function gitLabSummary(pr: WatchedPr, local: LocalStatus, fetchedAt: number): PrSummary {
+const EXTRA_HOST_NAMES: Record<ExtraHostKind, string> = { gitlab: 'GitLab', azure_devops: 'Azure DevOps' }
+const extraRequests = (kind: ExtraHostKind): string => (kind === 'gitlab' ? 'GitLab merge requests' : `${EXTRA_HOST_NAMES[kind]} pull requests`)
+
+/** RUN-19: what the chip shows of another host's request, with the folder's local state. */
+function extraHostSummary(pr: WatchedPr, kind: ExtraHostKind, local: LocalStatus, fetchedAt: number): PrSummary {
   const { headOid: _headOid, ...rest } = pr
-  return { ...rest, localAhead: local.localAhead, localDirty: local.localDirty, fetchedAt, via: 'GitLab' }
+  return { ...rest, localAhead: local.localAhead, localDirty: local.localDirty, fetchedAt, via: EXTRA_HOST_NAMES[kind] }
 }
 
-const GITLAB_ONLY_BRANCH = 'GitLab merge requests are watched from their branch only.'
+const onlyBranch = (kind: ExtraHostKind): string => `${extraRequests(kind)} are watched from their branch only.`
 
 function coordsKey(coords: RepoCoordinates): string {
   return `${coords.host}/${coords.owner}/${coords.repo}`
@@ -337,12 +341,12 @@ export class PrWatchRegistry {
     let branchUnavailable: PrWatchSessionState | null = null
     if (!repo) branchUnavailable = { kind: 'unavailable', reason: 'not-git' }
     else if (!isWatchable(repo)) branchUnavailable = !repo.branch ? { kind: 'none' } : { kind: 'unavailable', reason: 'not-github' }
-    else if (repo.repo.kind === 'gitlab') {
+    else if (repo.repo.kind) {
       const pr = await mergeRequests!.read(repo.repo, repo.remoteBranch).catch(() => null)
       if (pr) {
         const id = entryId(repo.repo, pr.number)
         seen.add(id)
-        entries.push({ id, origin: 'branch', summary: gitLabSummary(pr, await this.localStatus(repo.root, pr.headOid), this.now()) })
+        entries.push({ id, origin: 'branch', summary: extraHostSummary(pr, repo.repo.kind, await this.localStatus(repo.root, pr.headOid), this.now()) })
       } else branchUnavailable = { kind: 'none' }
     } else {
       const branch = await this.resolveBranchPr(repo, input.workspaceRootPath).catch(() => null)
@@ -383,7 +387,7 @@ export class PrWatchRegistry {
     method?: PrMergeMethod
   }): Promise<PrAutoMergeState> {
     const { coords, number, workspaceRootPath, enabled } = input
-    if (coords.kind === 'gitlab') throw new Error('Auto-merge is not available for GitLab merge requests here: use Merge when ready on the thread\'s card.')
+    if (coords.kind) throw new Error(`Auto-merge is not available for ${extraRequests(coords.kind)} here: use Merge when ready on the thread's card.`)
     const node = await this.fetchByNumber({ coords, number, workspaceRootPath })
     const prId = node.id
     const label = `${coords.owner}/${coords.repo} #${number}`
@@ -414,7 +418,7 @@ export class PrWatchRegistry {
    */
   async fetchReviewSignature(input: { coords: RepoCoordinates; number: number; workspaceRootPath: string }): Promise<string[] | null> {
     const { coords, number, workspaceRootPath } = input
-    if (coords.kind === 'gitlab') return null
+    if (coords.kind) return null
     const response = await this.runWithCredential(coords, workspaceRootPath, token =>
       this.deps.graphql<GqlReviewSignatureResponse>(coords.host, token, REVIEW_SIGNATURE_QUERY, { owner: coords.owner, name: coords.repo, number }))
     const pr = response?.result.repository?.pullRequest
@@ -428,8 +432,8 @@ export class PrWatchRegistry {
     if (watcher.details && this.now() - watcher.details.at < DETAILS_TTL_MS) return watcher.details.value
 
     const { coords, number, headOid } = watcher.pr
-    // RUN-19: GitLab's details are on the thread's card, not read here (no GitHub GraphQL, no token sent to GitLab)
-    if (coords.kind === 'gitlab') return null
+    // RUN-19: another host's details are on the thread's card, not read here (no GitHub GraphQL, no token sent to it)
+    if (coords.kind) return null
     const [response, local] = await Promise.all([
       this.withToken(watcher, coords, token => this.deps.graphql<GqlDetailsResponse>(coords.host, token, DETAILS_QUERY, { owner: coords.owner, name: coords.repo, number })).catch(() => null),
       watcher.target.kind === 'branch' ? this.localStatus(watcher.target.repo.root, headOid) : Promise.resolve(null),
@@ -676,8 +680,8 @@ export class PrWatchRegistry {
   }
 
   private async fetchSummary(watcher: Watcher): Promise<void> {
-    const gitlab = watcher.target.kind === 'branch' ? watcher.target.repo.repo.kind === 'gitlab' : watcher.target.coords.kind === 'gitlab'
-    if (gitlab) return this.fetchMergeRequest(watcher)
+    const kind = watcher.target.kind === 'branch' ? watcher.target.repo.repo.kind : watcher.target.coords.kind
+    if (kind) return this.fetchFromExtraHost(watcher, kind)
     try {
       const resolved = watcher.target.kind === 'branch'
         ? await this.resolveBranchPr(watcher.target.repo, watcher.workspaceRootPath, watcher)
@@ -709,10 +713,10 @@ export class PrWatchRegistry {
     }
   }
 
-  /** RUN-19: a GitLab branch's merge request, through the host's reader (never GitHub's GraphQL). */
-  private async fetchMergeRequest(watcher: Watcher): Promise<void> {
+  /** RUN-19: a branch's request on another host, through the runner's reader (never GitHub's GraphQL). */
+  private async fetchFromExtraHost(watcher: Watcher, kind: ExtraHostKind): Promise<void> {
     try {
-      if (watcher.target.kind !== 'branch') throw new Error(GITLAB_ONLY_BRANCH)
+      if (watcher.target.kind !== 'branch') throw new Error(onlyBranch(kind))
       if (!mergeRequests) {
         watcher.pr = null
         this.setState(watcher, { kind: 'unavailable', reason: 'not-github' })
@@ -729,7 +733,7 @@ export class PrWatchRegistry {
       const local = await this.localStatus(repo.root, pr.headOid)
       if (watcher.pr?.number !== pr.number || watcher.pr.headOid !== pr.headOid) watcher.details = null
       watcher.pr = { coords: repo.repo, number: pr.number, headOid: pr.headOid, nodeId: '' }
-      this.setState(watcher, { kind: 'pr', summary: gitLabSummary(pr, local, this.now()) })
+      this.setState(watcher, { kind: 'pr', summary: extraHostSummary(pr, kind, local, this.now()) })
     } catch (error) {
       watcher.consecutiveErrors++
       this.log(`[pr-watch] ${watcher.key}: ${(error as Error).message}`)
@@ -781,7 +785,7 @@ export class PrWatchRegistry {
   /** Fetch one PR by number for a standalone caller (verify / auto-merge / status). Throws on failure. */
   private async fetchByNumber(input: { coords: RepoCoordinates; number: number; workspaceRootPath: string }): Promise<GqlPullRequestSummary & { __via: string }> {
     const { coords, number, workspaceRootPath } = input
-    if (coords.kind === 'gitlab') throw new Error(GITLAB_ONLY_BRANCH)
+    if (coords.kind) throw new Error(onlyBranch(coords.kind))
     const response = await this.runWithCredential(coords, workspaceRootPath, token =>
       this.deps.graphql<GqlByNumberResponse>(coords.host, token, PR_BY_NUMBER_QUERY, { owner: coords.owner, name: coords.repo, number }))
     if (!response) throw new Error(`No GitHub credential can access ${coords.owner}/${coords.repo} (it may not exist or be private to you).`)

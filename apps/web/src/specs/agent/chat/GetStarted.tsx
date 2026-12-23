@@ -6,7 +6,7 @@
  * answer of the open chat ends (the agent saves the run while it answers) and when another chat opens: the block then
  * says the run is under way without waiting for the home's next refresh.
  */
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
 import { SPECS_CONTROL, SPECS_PANEL } from '../../components/SpecsScreen'
@@ -74,13 +74,16 @@ export function resetWorkflowViews(): void {
 }
 
 /** The project's Get started view (null until read, or when it cannot be), read when the view mounts; `refresh` reads it again. */
-export function useWorkflowView(client: WorkflowClient, orgId: string, projectId: string): { view: SpecWorkflowView | null; refresh(): Promise<void> } {
+export function useWorkflowView(client: WorkflowClient, orgId: string, projectId: string, on = true): { view: SpecWorkflowView | null; refresh(): Promise<void> } {
   const store = useMemo(() => workflowViewStoreFor(client, orgId, projectId), [client, orgId, projectId])
   const view = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  const refresh = useCallback(async () => {
+    if (on) await store.refresh()
+  }, [store, on])
   useEffect(() => {
-    void store.refresh()
-  }, [store])
-  return { view, refresh: store.refresh }
+    void refresh()
+  }, [refresh])
+  return { view: on ? view : null, refresh }
 }
 
 export interface GetStartedBlockProps {

@@ -1,0 +1,118 @@
+/**
+ * SGN-7: the database shows somebody with a role on a part of a project no more than the part, also when a read forgets to ask
+ * (docs/adr/0027-project-areas.md). Two things could go round that, and both are listed here by hand:
+ *
+ * - a table that holds something of a project and has no policy `area_limit`;
+ * - a function the platform's login may call that reads as its owner (`security definer`), whose reads no policy limits.
+ *
+ * A new one of either fails here until it has the policy, or a line that says why it needs none.
+ *
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { orgsWorld, type OrgsWorld } from '../../../../test/helpers/two-orgs.ts'
+
+setDefaultTimeout(60_000)
+
+let w: OrgsWorld
+beforeAll(async () => {
+  w = await orgsWorld()
+}, 120_000)
+afterAll(() => w?.close(), 60_000)
+
+/** Tables that name something of a project, or could, and are shown whole. */
+const WITHOUT: Record<string, string> = {
+  activity_events: 'about the organisation: people, workspaces, billing; what happens in a project is in spec_activity',
+  audit_events: 'read by the organisation\'s Owners and Admins, who have a role on every project',
+  data_exports: 'read by the person who asked for one, or by Owners and Admins',
+  deletion_requests: 'read by the operators, and by Owners for the organisation',
+  feature_comparison_features: 'ids only: the policy of feature_comparisons reads here which features it has, and hides the whole when one is hidden',
+  file_transfers: 'files of a workspace, which is of one person',
+  git_token_credentials: 'the organisation\'s connections to a Git host; Owners and Admins',
+  knowledge_never_copied: 'keys of files that must not come back from a source; read by jobs',
+  library_skill_versions: 'skills of the organisation\'s library',
+  org_word_templates: 'the organisation\'s Word template',
+  spec_projects: 'its name and key, which the person sees; `specs/reads.ts` leaves out its description for them',
+  spec_project_members: 'who works on the project, which every person with a role there sees',
+  spec_work_item_statuses: 'the names of the project\'s statuses, which every item of theirs has',
+}
+
+/** Functions that read as their owner and may be called by the platform's login. */
+const AS_OWNER: Record<string, string> = {
+  // what this issue decides with
+  area_open: 'whether the person has a part at all',
+  area_projects_of: 'the decision itself: the projects a person has a part of',
+  area_documents_of: 'the decision itself',
+  area_specs_of: 'the decision itself',
+  area_items_of: 'the decision itself',
+  area_cases_of: 'the decision itself',
+  area_files_of: 'the decision itself',
+  area_documents: 'the decision itself, for the person of the transaction',
+  area_labels: 'labels that items and tests of the part have',
+  area_phases: 'phases that items of the part are in',
+  area_readers_of: 'who reads a feature; called by the routes for people with a role on the whole project (`specs.areas.readers`)',
+  area_hidden_files_of: 'what searches leave out',
+  // searches: they leave out what the person of the transaction does not see
+  hidden_knowledge_files_of: 'files that searches leave out',
+  knowledge_search: 'an older form of the search, called by no code',
+  knowledge_search_languages: 'asks `hidden_knowledge_files()`',
+  knowledge_search_meaning: 'asks `hidden_knowledge_files()`',
+  spec_search: 'an older form of the search, called by no code',
+  spec_search_languages: 'asks the functions above for each hit',
+  // called only from routes and jobs that are not for people with a part
+  demand_list_heads: 'lists of demands: no route of them is in AREA_ROUTES',
+  demand_lists_beside: 'lists of demands: no route of them is in AREA_ROUTES',
+  hidden_demand_lists_of: 'lists of demands: no route of them is in AREA_ROUTES',
+  limit_demand_lists: 'lists of demands: no route of them is in AREA_ROUTES',
+  knowledge_similar: 'files alike, found by a job',
+  knowledge_file_matches: 'more places in one file, which the route reads first as the person',
+  knowledge_readable: 'the lists of readers the person is in (SRC-6), without a name; its own policy asks it',
+  knowledge_list_people: 'how many people may read a file, asked for a file that the route read first as the person',
+  // guests, who are decided by their own grants
+  guest_stay: 'a guest\'s own stay',
+  guest_orgs: 'a guest\'s own organisations',
+  guest_documents: 'what was given to one guest',
+  guest_own_documents: 'what was given to the guest who asks',
+  guest_people: 'the names on documents given to the guest who asks',
+}
+
+describe('the filter for people with a role on a part of a project', () => {
+  test('is on every table that holds something of a project, or the table says why not', async () => {
+    const rows = (await w.t.admin`
+      with limited as (select tablename as name from pg_policies where schemaname = 'public' and policyname = 'area_limit')
+      select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+      where c.relkind in ('r', 'p') and not c.relispartition and c.relname not in (select name from limited)
+        and (c.relname = 'spec_projects'
+          or exists (select 1 from pg_attribute a where a.attrelid = c.oid and not a.attisdropped
+            and a.attname in ('project_id', 'programme_id', 'spec_id', 'document_id', 'item_id', 'work_item_id', 'file_id', 'case_id', 'feature_id', 'target_id', 'object_id', 'subject_id'))
+          or exists (select 1 from pg_constraint k where k.conrelid = c.oid and k.contype = 'f' and (k.confrelid = 'spec_projects'::regclass or k.confrelid::regclass::text in (select name from limited))))
+      order by 1`) as Array<{ name: string }>
+    expect(rows.map((r) => r.name)).toEqual(Object.keys(WITHOUT).sort())
+  })
+
+  test('only takes away, for reads of the platform, and lets everybody without a part through first', async () => {
+    const rows = (await w.t.admin`
+      select tablename as name, permissive, cmd, roles::text as roles, qual from pg_policies where schemaname = 'public' and policyname = 'area_limit' order by 1`) as Array<{ name: string; permissive: string; cmd: string; roles: string; qual: string }>
+    expect(rows.length).toBeGreaterThan(150)
+    for (const { name, permissive, cmd, roles, qual } of rows) {
+      expect({ name, permissive, cmd, roles, open: /^\(+ SELECT area_open\(\) AS area_open\) OR /.test(qual) }).toEqual({ name, permissive: 'RESTRICTIVE', cmd: 'SELECT', roles: '{nexgile_app}', open: true })
+    }
+  })
+
+  test('every function that reads as its owner and may be called by the platform has a reason', async () => {
+    const rows = (await w.t.admin`
+      select distinct p.proname as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
+      where p.prosecdef and has_function_privilege('nexgile_app', p.oid, 'execute') order by 1`) as Array<{ name: string }>
+    expect(rows.map((r) => r.name)).toEqual(Object.keys(AS_OWNER).sort())
+  })
+
+  test('the newest form of each search asks what the person may see', async () => {
+    const rows = (await w.t.admin`
+      select p.proname as name, p.pronargs as args, pg_get_functiondef(p.oid) as text from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
+      where p.proname in ('knowledge_search_languages', 'knowledge_search_meaning', 'spec_search_languages')`) as Array<{ name: string; args: number; text: string }>
+    const newest = (name: string) => rows.filter((r) => r.name === name).sort((a, b) => b.args - a.args)[0]!.text
+    for (const name of ['knowledge_search_languages', 'knowledge_search_meaning']) expect({ name, asks: newest(name).includes('hidden_knowledge_files()') }).toEqual({ name, asks: true })
+    expect(newest('spec_search_languages')).toContain('area_')
+    expect(((await w.t.admin`select pg_get_functiondef('hidden_knowledge_files()'::regprocedure) as text`) as [{ text: string }])[0].text).toContain('area_hidden_files_of(')
+  })
+})

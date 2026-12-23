@@ -146,6 +146,7 @@ async function record<V extends Verb>(deps: Pick<ConnectionDeps, 'auditSink'>, c
 function fieldOf(kind: KnowledgeConnectionKind, problem: ConnectionProblem): string {
   // its form has a name and a key
   if (kind === 'google_drive') return 'credential.serviceAccountKey'
+  if (kind === 'notion') return 'credential'
   switch (problem.code) {
     case 'tenant_unknown':
       return 'tenant'
@@ -256,7 +257,7 @@ const saidBy = (credential: ConnectionCredential): Pick<ConnectionConfig, 'crede
 function targetOf(body: KnowledgeConnectionCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'sharepoint') return { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() }
   if (body.kind === 'azure_devops') return { address: organisationAddressOf(body.address), ...(body.tenant && body.clientId ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : {}) }
-  return body.kind === 'figma' || body.kind === 'google_drive' ? {} : { address: baseAddressOf(body.kind, body.address) }
+  return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' ? {} : { address: baseAddressOf(body.kind, body.address) }
 }
 
 /** The places of the connection once a check found these. */

@@ -158,13 +158,13 @@ export const FLAGS = [
   {
     key: 'cloud.azure_devops',
     description:
-      'Azure DevOps organisations as Git connections (RPO-3): while on for an organisation, its Owners and Admins connect one with a service principal, its repositories are listed and kept up to date, and Specs exports to them, imports from them and checks code links in them. Off by default until workspaces and events work with these repositories (RPO-3.3). Off again: nothing is asked of Azure DevOps (403 feature_disabled for connecting, for a new credential, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync and the daily check skip these connections); connections stay in the list and can be removed.',
+      'Azure DevOps organisations as Git connections (RPO-3): Owners and Admins connect one with a service principal, its repositories are listed and kept up to date, Specs exports to them, imports from them and checks code links in them, a push and a pull request there start what they start on GitHub, and workspaces clone them, push and open pull requests. While off, nothing is asked of Azure DevOps: 403 feature_disabled for connecting, for a new credential, for branches, exports, imports and the path search; link checks and the coverage are paused; the sync, the daily check and the look for pushes skip these connections; the events of its service hooks end ignored; and a workspace gets no credential for its repositories. Connections stay in the list and can be removed.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-23',
-    expires: '2027-06-20',
-    enforcedIn: 'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
+    enforcedIn:
+      'modules/git/azure-devops/connection.ts (requireAzure, through modules/git/connections.ts), modules/git/token-jobs.ts and token-validate.ts, modules/git/azure-devops/webhooks.ts (the azure_devops.webhook job), modules/git/push-look.ts, modules/git/azure-devops/runner-token.ts, and specs/repo-sync/hosts.ts (hostOn, assertHostOn)',
   },
   {
     key: 'specs.enabled',
@@ -407,6 +407,16 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-23',
     enforcedIn: 'specs/agent-jobs/project-repositories.ts (searchesAllCode), mcp/tools/search-code-all.ts, mcp/tools/index.ts (its listing) and specs/agent-chat/turns.ts (what the prompt says)',
+  },
+  {
+    key: 'specs.code_releases',
+    description:
+      "The code of a project's releases (RPO-10): while off, open_code_release and compare_code_releases are not listed and answer feature_disabled, the agent reads the default branches only, and the links and the coverage of a document that describes a release are not checked (what was found stays, and says since when). No agent workspace checks a release out; those on the disks go after 7 days.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/tools/code-releases.ts, mcp/tools/index.ts (their listing), specs/agent-chat/turns.ts (the prompt of a turn that starts) and specs/design-docs/link-check.ts',
   },
   {
     key: 'specs.agent_chat_queue',
@@ -817,6 +827,17 @@ export const FLAGS = [
     enforcedIn: "the two route gates above, specs/frames/routes.ts (both, and Figma's messages), specs/requirement-sources.ts (a new source of the kind frame), specs/frames/read.ts (the reading, per organisation) and specs/source-changes/switch.ts (what is shown as changed)",
   },
   {
+    key: 'specs.config_tables',
+    description:
+      'Configuration tables as evidence for rules (DBR-2): exports of small tables of a customer\'s database, whose cells rules rest on. While off, its routes answer 403 feature_disabled, no cell becomes a source, agents do not read the tables, and no source is shown as changed because its cell did. Tables, and sources that name a cell with the value it had, stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: SPECS_ROUTE_IDS.filter((id) => id.startsWith('specs.configTables.')) },
+    enforcedIn: 'the route gates above, specs/requirement-sources.ts (a new source of the kind config_row), mcp/tools/read-config-tables.ts and specs/source-changes/switch.ts (what is shown as changed), per organisation',
+  },
+  {
     key: 'specs.publishing',
     description:
       'Approved specs published as pages in Confluence or files in SharePoint (SRC-17): while off, nothing is written there, no place to publish to is added or checked, no project chooses one and no spec is published by hand (403 feature_disabled). The pages that are there stay as they are, a place can still be removed and a project can still turn publishing off. What is approved meanwhile is published when it is on again.',
@@ -1126,6 +1147,17 @@ export const FLAGS = [
     },
   },
   {
+    key: 'specs.areas',
+    description:
+      'Roles on a part of a project (SGN-7): a member of the organisation who sees chosen features with everything under them, and what belongs to those, and nothing else of the project. While off, nobody can be given such a role and the people who have one are answered as if they had none. Who has one can still be read and taken away. A guest who was given a part keeps it: guests have a switch of their own.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.areas.put'] },
+    enforcedIn: 'also http/bind-routes.ts (the routes of authz/area-routes.ts admit nobody because of a part), mcp and the agent chat likewise, per person',
+  },
+  {
     key: 'specs.guests',
     description:
       'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',
@@ -1383,6 +1415,29 @@ export const FLAGS = [
       ],
     },
     enforcedIn: 'the route gates above, specs/parity/closing/routes.ts (the answers say that nothing may be changed), specs/parity/closing/reminders.ts, specs/attachments.ts and mcp/tools/propose-closing.ts',
+  },
+  {
+    key: 'specs.product_merge',
+    description:
+      'Two or three products become one (RPL-8): their features side by side, what is chosen for each, and the feature tree of the target. While off, everything there is can be read and nothing changes (403 feature_disabled), and the agent describes no differences; the lists of the sides are parity plans, which have a switch of their own.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.productMerges.create',
+        'specs.productMerges.update',
+        'specs.productMerges.delete',
+        'specs.productMerges.updateRow',
+        'specs.productMerges.choose',
+        'specs.productMerges.join',
+        'specs.productMerges.split',
+        'specs.productMerges.answer',
+        'specs.productMerges.make',
+      ],
+    },
+    enforcedIn: 'the route gates above, specs/product-merges/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-merge.ts',
   },
   {
     key: 'specs.places',
@@ -1800,6 +1855,28 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/feature-rechecks/look.ts (the look) and specs/feature-rechecks/reading.ts (each feature the agent reads, and its answer)',
   },
   {
+    key: 'specs.second_look',
+    description:
+      'A second look at the code of a feature (RUL-6): while off, what was found can be read, nobody has the code read again and nothing of it is taken over (403 feature_disabled), and a look at work ends without a result (feature_disabled). Suggestions and open points that were made before stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.secondLook.start', 'specs.secondLook.take'] },
+    enforcedIn: 'the route gates above, specs/second-look/service.ts (what the answers let a person do) and specs/second-look/kind.ts (the agent job and its answer)',
+  },
+  {
+    key: 'specs.compare_systems',
+    description:
+      'The same capability in several systems (RPO-16): while off, the comparisons there are can be read and downloaded, nobody looks for features that are the same, says of two that they are or are not, takes one out, deletes a comparison or has the agent compare the rules (403 feature_disabled), a look at work ends as failed, and what an agent job answers then is not used.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.comparisons.look', 'specs.comparisons.answer', 'specs.comparisons.delete', 'specs.comparisons.removeFeature', 'specs.comparisons.compare'] },
+    enforcedIn: 'the route gates above, specs/comparisons/look.ts (the look) and specs/comparisons/compare.ts (the agent job)',
+  },
+  {
     key: 'specs.submodules',
     description:
       'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',
@@ -1827,7 +1904,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/gitlab-push-look.ts (the look and what it found)',
+    enforcedIn: 'modules/git/gitlab-webhooks.ts (the gitlab.webhook job) and modules/git/push-look.ts (the look and what it found)',
   },
   {
     key: 'specs.hosted_model',

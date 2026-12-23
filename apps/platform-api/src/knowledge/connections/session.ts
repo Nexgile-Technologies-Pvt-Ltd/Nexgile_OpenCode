@@ -21,6 +21,9 @@
  * - Figma: a personal access token in a header of its own (`X-Figma-Token`). A token that is wrong, has ended or lacks a
  *   scope is a 403 there, told apart by its words.
  *
+ * - Notion (SRC-12): the token of an internal connection of the customer's workspace, and the version of the interface that
+ *   our calls were written for. A 403 there is a capability that the connection lacks; what was not shared with it is a 404.
+ *
  * What goes wrong is a `ConnectionProblem`: a word and our own sentence, never the answer's text, which can hold names.
  * The credential is in no message, and nothing here logs.
  */
@@ -31,7 +34,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { safeFetch, SafeFetchError, type SafeFetchOptions, type SafeResponse } from '../../http/safe-fetch.ts'
 import { AZURE_DEVOPS_SCOPE } from '../../modules/git/azure-devops/names.ts'
 import { AzurePace } from '../../modules/git/azure-devops/pace.ts'
-import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, productOf, rsaKeyOf, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
+import { ATLASSIAN_API_HOST, BusyProblem, ConnectionProblem, FIGMA_API_HOST, GOOGLE_API_HOST, GOOGLE_LOGIN_HOST, GRAPH_HOST, GRAPH_SCOPE, isAtlassian, isCloud, mayCall, MICROSOFT_LOGIN_HOST, NOTION_API_HOST, NOTION_VERSION, productOf, rsaKeyOf, type ConnectionConfig, type ConnectionCredential, type ServiceAccount } from './kinds.ts'
 
 /** How calls leave: tests and the local stack send the made-up hosts to a fake. */
 export type FetchRules = Pick<SafeFetchOptions, 'resolve' | 'fetch' | 'timeoutMs'>
@@ -60,7 +63,7 @@ export interface ConnectionSession {
    */
   granted(): string[] | null
   /**
-   * The answer to a path below Graph's `/v1.0`, Drive's `/v3`, Figma's API or the base address of Confluence, Jira or Azure DevOps, or to a full address on a host of the
+   * The answer to a path below Graph's `/v1.0`, Drive's `/v3`, Figma's or Notion's API or the base address of Confluence, Jira or Azure DevOps, or to a full address on a host of the
    * connection. A refused sign-in, a host that cannot be reached and a server error are problems; any other status is the
    * caller's to read.
    */
@@ -219,7 +222,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
         ...opts.rules,
         ...init,
         // Azure DevOps then refuses a call that is not signed in, and shows no page to sign in on
-        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(azure ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}), ...(signature ? { [kind === 'figma' ? 'x-figma-token' : 'authorization']: signature } : {}) },
+        headers: { accept: 'application/json', ...init.headers, 'user-agent': agent, ...(kind === 'notion' ? { 'notion-version': NOTION_VERSION } : {}), ...(azure ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}), ...(signature ? { [kind === 'figma' ? 'x-figma-token' : 'authorization']: signature } : {}) },
         allowHost,
         ...(signals.length > 0 ? { signal: AbortSignal.any(signals) } : {}),
       })
@@ -241,7 +244,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', figma: 'Figma', azure_devops: 'Azure DevOps' }[kind]
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', figma: 'Figma', azure_devops: 'Azure DevOps' }[kind]
 
   async function microsoftToken(again: boolean): Promise<string> {
     if (token && !again && token.until > opts.now()) return token.value
@@ -292,7 +295,8 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   const statusProblem = (res: SafeResponse): ConnectionProblem => {
     if (res.status === 429) return new BusyProblem('too_many_requests', 'The document system asks us to wait.', retryAfterOf(res))
     const message = `The document system answered with an error (${res.status}).`
-    return res.status === 503 ? new BusyProblem('unreachable', message, retryAfterOf(res)) : new ConnectionProblem('unreachable', message)
+    // 529 is Notion's word for the same: it has too much to do, and says when to come again
+    return res.status === 503 || res.status === 529 ? new BusyProblem('unreachable', message, retryAfterOf(res)) : new ConnectionProblem('unreachable', message)
   }
 
   const tokenHeader = (): string => {
@@ -314,6 +318,13 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     if (/scope/i.test(words)) return new ConnectionProblem('rights_missing', 'The token lacks a right that is needed.')
     return /token/i.test(words) ? new ConnectionProblem('credential_refused', 'Figma refused the token.') : null
   }
+
+  /** Notion's 403: one of the connection's capabilities is off. What a page is about is a 404. */
+  const notionRefusal = (res: SafeResponse): ConnectionProblem | null =>
+    jsonOf(res).code === 'restricted_resource' ? new ConnectionProblem('rights_missing', 'The connection lacks a capability that is needed.', undefined, KNOWLEDGE_CONNECTION_RIGHTS.notion) : null
+
+  const API: Partial<Record<KnowledgeConnectionKind, string>> = { sharepoint: `https://${GRAPH_HOST}/v1.0`, google_drive: `https://${GOOGLE_API_HOST}/drive/v3`, figma: `https://${FIGMA_API_HOST}`, notion: `https://${NOTION_API_HOST}` }
+  const REFUSALS: Partial<Record<KnowledgeConnectionKind, (res: SafeResponse) => ConnectionProblem | null>> = { figma: figmaRefusal, google_drive: googleRefusal, notion: notionRefusal }
 
   /** Whose calls Azure DevOps counts together. */
   const identity = azure ? createHash('sha256').update(JSON.stringify([config.address, 'token' in credential ? credential.token : [config.clientId, credential]])).digest('hex') : ''
@@ -342,7 +353,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
     },
     granted: () => (kind === 'sharepoint' ? tokenSays() : null),
     async request(path, { unsigned = false, ...init } = {}) {
-      const base = kind === 'sharepoint' ? `https://${GRAPH_HOST}/v1.0` : isCloud(kind) ? await findGateway() : kind === 'google_drive' ? `https://${GOOGLE_API_HOST}/drive/v3` : kind === 'figma' ? `https://${FIGMA_API_HOST}` : config.address!
+      const base = API[kind] ?? (isCloud(kind) ? await findGateway() : config.address!)
       const address = path.startsWith('/') ? `${base}${path}` : path
       if (azure) await azureTurn(init.signal)
       let res = await send(address, init, unsigned ? null : signsIn ? `Bearer ${await signsIn(false)}` : tokenHeader())
@@ -353,7 +364,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
         if (res.status === 401 || res.status === 203) throw azureRefused()
       }
       if (res.status === 401 && !unsigned) throw signsIn ? new ConnectionProblem('credential_refused', kind === 'sharepoint' ? "Microsoft Graph refused the app's sign-in." : "Google Drive refused the service account's sign-in.") : tokenRefused(res)
-      const refused = res.status === 403 && !unsigned ? (kind === 'figma' ? figmaRefusal(res) : kind === 'google_drive' ? googleRefusal(res) : null) : null
+      const refused = res.status === 403 && !unsigned ? REFUSALS[kind]?.(res) : null
       if (refused) throw refused
       if (res.status === 429 || res.status >= 500) throw statusProblem(res)
       return res

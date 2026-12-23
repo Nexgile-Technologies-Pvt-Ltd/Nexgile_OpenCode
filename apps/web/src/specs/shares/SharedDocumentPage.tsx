@@ -26,13 +26,8 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsHomePath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { sharedFileName } from './model'
-// the panels and actions a shared document shows (each registered with `shared: true`)
-import '../comments'
-import '../suggestions'
-import '../sources'
-import '../versions'
-import '../repo'
-import '../doc-files'
+// every tab, button and bar of a document
+import '../editor/document-parts'
 
 /** `ended`: the share was taken back while the page was open; the heading keeps the document's title. */
 /** How often an open shared document reads what the person may do again. */

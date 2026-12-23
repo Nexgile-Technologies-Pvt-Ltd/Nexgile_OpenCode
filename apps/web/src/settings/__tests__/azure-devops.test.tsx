@@ -2,7 +2,8 @@
  * RPO-3.1 (#970): Azure DevOps on the Git settings page. The form finds what is wrong before it sends, takes an organisation
  * in every way the server does, and sends only the chosen way to sign in. Each reason of `AZURE_DEVOPS_PROBLEMS` has words
  * under the field it is about; the card says when a credential ends, ended, was refused, or could not be checked. The guide
- * has the same names as the form.
+ * has the same names as the form. RPO-3.3 (#972): what works with a connection by its right to push and its service hooks,
+ * and the values for the hooks.
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -13,7 +14,10 @@ import { GUIDE_FILES, readGuide } from '../../guides/guides'
 import { inlineText } from '../../legal/markdown'
 import { en, render } from '../../specs/__tests__/fixtures'
 import { AzureDevOpsConnection } from '../pages/AzureDevOpsConnection'
+import { HookValues } from '../pages/AzureDevOpsHooksDialog'
 import { azureForm, azureProblemKey, azureProblems, azureRefusal, azureState, connectBody, FIELD_LABELS, METHOD_KEYS, organisationName, SIGN_IN_METHODS, signInOf, withoutSignIn, type AzureForm } from '../pages/azure-devops-model'
+import { ConnectionFunctions } from '../pages/ConnectionFunctions'
+import { azureFunctions } from '../pages/git-model'
 
 const REPO = resolve(import.meta.dir, '../../../../..')
 const NOW = new Date(2026, 11, 23, 12)
@@ -170,10 +174,43 @@ describe('the card', () => {
   })
 })
 
+describe('RPO-3.3: what works with a connection', () => {
+  const states = (o: Partial<Parameters<typeof azureFunctions>[0]>) => Object.fromEntries(azureFunctions({ canPush: true, webhook: true, credentialState: 'valid', ...o }).map((f) => [f.key.split('.').at(-1)!, f.state]))
+
+  test('each part by the right to push and the service hooks; a sign-in that ended or was refused stops all of them', () => {
+    expect(states({})).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'works', export: 'works', drift: 'works' })
+    expect(states({ webhook: false })).toEqual({ clone: 'works', push: 'works', code: 'works', pushes: 'later', export: 'works', drift: 'webhook' })
+    expect(states({ canPush: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'works', export: 'scope', drift: 'scope' })
+    expect(states({ canPush: false, webhook: false })).toEqual({ clone: 'works', push: 'scope', code: 'works', pushes: 'later', export: 'scope', drift: 'both' })
+    for (const credentialState of ['invalid', 'expired'] as const) expect(new Set(Object.values(states({ credentialState })))).toEqual(new Set(['token']))
+  })
+
+  test('in the words of Azure DevOps: a permission and service hooks, no scope, token or merge request', () => {
+    const shown = (canPush: boolean, webhook: boolean, credentialState: 'valid' | 'expired' = 'valid') =>
+      render(createElement(ConnectionFunctions, { provider: 'azure_devops', connection: { scopes: [], canPush, webhook, credentialState } }))
+    const least = shown(false, false)
+    for (const key of ['title', 'push', 'export', 'drift', 'worksLater', 'needsPush', 'needsBoth']) expect(least).toContain(en(`web.settings.git.azure.functions.${key}`))
+    expect(shown(true, false)).toContain(en('web.settings.git.azure.functions.needsHooks'))
+    expect(shown(true, true, 'expired')).toContain(en('web.settings.git.azure.functions.needsSignIn'))
+    for (const html of [least, shown(true, false), shown(true, true), shown(true, true, 'expired')]) expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/\{\{|scope|token|merge request|GitLab|GitHub/i)
+  })
+
+  test('the values for the service hooks, each named as the form in Azure DevOps names it, as text', () => {
+    const html = render(createElement(HookValues, { made: { url: 'https://nexgile.example.test/api/v1/webhooks/azure-devops/1', username: 'nexgile', secretToken: 'made-up-<password>' } }))
+    expect([...html.matchAll(/data-told="(\w+)"/g)].map((m) => m[1])).toEqual(['url', 'username', 'password'])
+    expect(html).toContain('made-up-&lt;password&gt;')
+    for (const label of ['URL', 'Basic authentication username', 'Basic authentication password']) expect(html).toContain(`aria-label="Copy: ${label}"`)
+    for (const event of ['Code pushed', 'Pull request created', 'Pull request updated']) expect(html).toContain(event)
+    expect(html).toContain(en('web.settings.git.azure.hooks.once'))
+  })
+})
+
 test('the guide names what the form asks for, and the order of the ways is the form\'s', () => {
   const source = readFileSync(join(REPO, GUIDE_FILES['connect-azure-devops']), 'utf8')
   const headings = readGuide(source)!.blocks.flatMap((b) => (b.type === 'heading' ? [inlineText(b.content)] : []))
   expect(headings.filter((h) => h.startsWith('With '))).toEqual(['With a certificate', 'With a client secret', 'With a personal access token'])
   for (const label of ['Application (client) ID', 'Directory (tenant) ID', 'Settings', 'Git', en('web.settings.git.azure.connect'), en('web.settings.connections.replaceCredential'), 'Basic', 'Contributors', 'Stakeholder']) expect(source).toContain(label)
+  // the service hooks: the button here, and what the form in Azure DevOps asks for
+  for (const label of [en('web.settings.git.azure.hooks.open'), en('web.settings.git.azure.hooks.make'), en('web.settings.git.azure.hooks.url'), en('web.settings.git.azure.hooks.username'), en('web.settings.git.azure.hooks.password'), 'Code pushed', 'Pull request created', 'Pull request updated', 'Resource details to send']) expect(source).toContain(`**${label}**`)
   expect(Object.values(FIELD_LABELS).map((key) => en(key)).every((label) => !label.startsWith('web.'))).toBe(true)
 })

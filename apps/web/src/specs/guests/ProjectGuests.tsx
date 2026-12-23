@@ -11,7 +11,10 @@ import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
+import { AREAS_FLAG } from '../areas/model'
+import { SeesDialog } from '../areas/SeesDialog'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
@@ -20,7 +23,7 @@ import { InvitationLinkField, InviteGuestDialog, type InviteFrom } from './Invit
 import { BLOCKED_KEYS, grantsFor, grantTitle, guestName, guestsProblem, type GuestsProblem } from './model'
 
 type Loaded = { status: 'loading' } | { status: 'ready'; value: ProjectGuestsAnswer } | { status: 'error'; error: unknown }
-type Asked = { kind: 'invite' } | { kind: 'link'; email: string; acceptUrl: string } | { kind: 'revoke'; entry: GuestEntry } | { kind: 'end'; entry: GuestEntry; grantId: string; title: string }
+type Asked = { kind: 'invite' } | { kind: 'link'; email: string; acceptUrl: string } | { kind: 'revoke'; entry: GuestEntry } | { kind: 'end'; entry: GuestEntry; grantId: string; title: string } | { kind: 'sees'; person: { userId: string; name: string } }
 
 export interface ProjectGuestsProps {
   orgId: string
@@ -34,6 +37,8 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
   const { t, i18n } = useTranslation()
   const id = useId()
   const documentId = from === 'project' ? undefined : from.documentId
+  // SGN-7: for the project's guests, what each of them sees
+  const seesOn = useFlag(AREAS_FLAG, orgId) && from === 'project'
   const [guests, setGuests] = useState<Loaded>({ status: 'loading' })
   const [asked, setAsked] = useState<Asked | null>(null)
   const [busy, setBusy] = useState(false)
@@ -117,10 +122,12 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
             })
           }
           onRevoke={entry => setAsked({ kind: 'revoke', entry })}
+          onSees={seesOn ? entry => entry.userId && setAsked({ kind: 'sees', person: { userId: entry.userId, name: guestName(entry) } }) : undefined}
         />
       )}
       <p id={`${id}-said`} className="sr-only" aria-live="polite" data-guests-said="">{said}</p>
       {asked?.kind === 'invite' && value && <InviteGuestDialog orgId={orgId} projectId={projectId} from={from} allowedDomains={value.allowedDomains} client={client} onClose={close} onInvited={() => void load()} />}
+      {asked?.kind === 'sees' && <SeesDialog client={client} orgId={orgId} projectId={projectId} person={asked.person} onClose={close} />}
       {asked?.kind === 'link' && (
         <SettingsDialog name="guest-link" title={t('web.settings.invitations.resentTitle')} description={<p>{t('web.settings.invitations.resent', { email: asked.email })}</p>} wide onClose={close} onSubmit={close} actions={<SecondaryButton type="submit">{t('web.settings.members.done')}</SecondaryButton>}>
           <InvitationLinkField acceptUrl={asked.acceptUrl} />

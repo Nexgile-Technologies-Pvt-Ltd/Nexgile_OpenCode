@@ -79,6 +79,8 @@ export function specsProblem(error: unknown): SpecsProblem {
     if (fields.some(f => f === 'name' || f.endsWith('.name'))) return { key: 'specs.project.errors.invalidText', field: 'name' }
     return { key: 'specs.project.errors.invalidText' }
   }
+  // SGN-7: with a role on a part of the project: this would touch what is outside it
+  if (reasonOf(error) === 'outside_area') return { key: 'specs.areas.errors.outside' }
   if (status === 403 || code === 'forbidden') return { key: 'specs.project.errors.forbidden', notAllowed: true }
   if (status === 404 || code === 'not_found') return { key: 'specs.project.errors.notFound', gone: true }
   if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true }

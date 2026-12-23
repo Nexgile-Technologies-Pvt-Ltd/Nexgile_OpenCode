@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { createExtractService } from '../../extract-service.ts'
 import { processExtractor } from '../../extractor.ts'
 import { EmbedUnavailable, processEmbedder, type EmbedKind, type KnowledgeEmbedder, type ProcessEmbedderOptions } from '../embedder.ts'
-import { freeMemoryBytes } from '../memory.ts'
+import { freeMemoryBytes, macAvailableBytes } from '../memory.ts'
 import { EMBEDDING_MODEL, passageInput } from '../model.ts'
 import { embedderFor, EMBED_MAX_TEXTS, serviceEmbedder } from '../service.ts'
 import { decodeVector, encodeVector } from '../worker-protocol.ts'
@@ -245,4 +245,11 @@ test('free memory: what the machine has available, or what is left of the contai
   expect(freeMemoryBytes(files({ ...mem, '/sys/fs/cgroup/memory.max': 'max\n', '/sys/fs/cgroup/memory.current': '5000\n' }), never)).toBe(2_000_000 * 1024)
   expect(freeMemoryBytes(files({ ...mem, '/sys/fs/cgroup/memory.max': '1000000000\n', '/sys/fs/cgroup/memory.current': '900000000\n', '/sys/fs/cgroup/memory.stat': 'anon 1\ninactive_file 50000000\n' }), never)).toBe(150_000_000)
   expect(freeMemoryBytes(files({}), () => 7)).toBe(7)
+})
+
+test('on a Mac the pages the system gives back at once count as free', () => {
+  const vmStat = 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               10000.\nPages active:                            200000.\nPages inactive:                          150000.\nPages speculative:                         5000.\nPages throttled:                              0.\n'
+  expect(macAvailableBytes(vmStat)).toBe(165_000 * 16384)
+  expect(macAvailableBytes('')).toBeNull()
+  expect(macAvailableBytes('vm_stat: command not found')).toBeNull()
 })

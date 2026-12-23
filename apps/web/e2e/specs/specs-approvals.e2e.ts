@@ -112,8 +112,9 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await approveButton.click()
   // someone who read to the end of the document finds the bar again, with what comes next
   const size = owner.viewportSize()!
-  await owner.setViewportSize({ ...size, height: 420 })
-  await editorContent(owner).locator('li, p').last().evaluate((end) => end.scrollIntoView({ block: 'end' }))
+  await owner.setViewportSize({ ...size, height: 320 })
+  // as far as the page goes: how much of it is below the bar differs between browsers
+  await editorContent(owner).locator('li, p').last().evaluate((end) => end.scrollIntoView({ block: 'start' }))
   await expect(step(owner, 'requirements')).not.toBeInViewport()
   await dialog.locator('[data-approve-confirm]').click()
   await expect(dialog).toBeHidden()

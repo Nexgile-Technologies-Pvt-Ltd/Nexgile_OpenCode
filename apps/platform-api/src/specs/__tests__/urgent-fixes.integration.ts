@@ -24,6 +24,7 @@ import { addWorkingDays, plainDate, quarterOf } from '@nexgile/spec-model/urgent
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { createFakeGitLab, gitlabWebhook, newSigningToken, type FakeGitLab } from '../../../test/fakes/fake-gitlab.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
+import { azurePullRequestEvent } from '../../../test/fakes/azure-webhook.ts'
 import { azureDevOpsWorld, type AzureDevOpsWorld } from '../../../test/helpers/azure-devops.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
@@ -39,6 +40,7 @@ import { PULL_REQUEST_JOB as DRIFT_PULL_REQUEST_JOB } from '../../drift/pull-req
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts'
+import { AZURE_WEBHOOK_JOB, registerAzureWebhookJob } from '../../modules/git/azure-devops/webhooks.ts'
 import { GITLAB_WEBHOOK_JOB, registerGitLabWebhookJob } from '../../modules/git/gitlab-webhooks.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
@@ -146,6 +148,7 @@ beforeAll(async () => {
   app = w.app({ deps: { gitTokens, flags: azureOn } })
   registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, ctx) => runWebhookJob(w.deps.git, payload, ctx) })
   registerGitLabWebhookJob(registry, () => ({ ...gitTokens, pushesEnabled: () => true }), () => w.deps.git.bus)
+  registerAzureWebhookJob(registry, () => ({ ...gitTokens, enabled: () => true }), () => w.deps.git.bus)
 
   await shareAiConnection(app, P.owner, A)
   collab = await startCollab({ db: w.t.db, config: collabConfig(app.config.specsCollab), logger: w.deps.logger, authenticator: app.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now, webSockets: new WebSocketRouteRegistry(), flags: w.deps.flags })
@@ -287,7 +290,7 @@ async function run(kind: string): Promise<number> {
 }
 /** Everything the hosts' deliveries and the changes queued, in the order a worker would find it, until nothing is left. */
 async function settle(): Promise<void> {
-  const kinds = [WEBHOOK_JOB, GITLAB_WEBHOOK_JOB, DRIFT_PULL_REQUEST_JOB, PULL_REQUEST_JOB, GITHUB_WRITE_JOB, DRAFT_JOB, ...(script ? [DISPATCH_JOB] : [])]
+  const kinds = [WEBHOOK_JOB, GITLAB_WEBHOOK_JOB, AZURE_WEBHOOK_JOB, DRIFT_PULL_REQUEST_JOB, PULL_REQUEST_JOB, GITHUB_WRITE_JOB, DRAFT_JOB, ...(script ? [DISPATCH_JOB] : [])]
   for (let round = 0; round < 10; round++) {
     let ran = 0
     for (const kind of kinds) ran += await run(kind)
@@ -630,6 +633,35 @@ describe("GitLab's label does the same", () => {
 })
 
 describe('a pull request on Azure DevOps', () => {
+  test('recorded by its label from the events of the service hook, which name no labels; the merge brings the draft at once', async () => {
+    const repo = await az.connect(app, P.owner, A, { files: { 'README.md': '# Shop\n', 'src/limit.ts': 'export const LIMIT_EUR = 100\n' } })
+    const send = await az.hook(app, P.owner, A, repo.installationId)
+    const project = await aProject({ repositories: [repo.gitRepositoryId] })
+    await aFeature(project.id)
+    const change = (branch: string, labels: string[]) => {
+      repo.repository.write(branch, { 'src/limit.ts': 'export const LIMIT_EUR = 500\n', 'src/pay/limit.test.ts': `${branch}\n` }, { from: 'main' })
+      return repo.repository.pullRequest({ source: branch, title: `Take payments up to 500 euros (${branch})`, labels })
+    }
+    const [urgent, usual] = [change('night', ['Urgent-Fix']), change('day', ['shop'])]
+    for (const pr of [urgent, usual]) expect(await send(azurePullRequestEvent('created', repo.repository, pr))).toBe(202)
+    await settle()
+    const [fix, ...others] = (await list(project.id)).items
+    expect(others).toEqual([])
+    expect(fix).toMatchObject({ origin: 'label', pullRequest: { provider: 'azure_devops', number: urgent.id, url: `${repo.url}/pullrequest/${urgent.id}`, state: 'open' } })
+    expect(urgent.statuses.filter((s) => s.name === CHECK_NAME).at(-1)).toMatchObject({ state: 'notApplicable', description: `Urgent, spec owed by ${plainDate(fix!.dueOn)}` })
+    // the label comes later
+    usual.labels.push('urgent-fix')
+    expect(await send(azurePullRequestEvent('updated', repo.repository, usual))).toBe(202)
+    await settle()
+    expect((await list(project.id)).items.map((f) => f.pullRequest?.number).sort()).toEqual([urgent.id, usual.id].sort())
+
+    script = () => answer(NEW_LIMIT)
+    expect(repo.repository.complete(urgent.id)).toBe(true)
+    expect(await send(azurePullRequestEvent('updated', repo.repository, urgent))).toBe(202)
+    await settle()
+    expect(await get(fix!.id)).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready', pending: 1 }, report: { tests: ['src/pay/limit.test.ts'], changes: [{ ref: 'REQ-PAY-001' }] } })
+  })
+
   test('recorded by its address, its status says until when, and the merge brings the draft from its difference', async () => {
     const repo = await az.connect(app, P.owner, A, { files: { 'README.md': '# Shop\n', 'src/limit.ts': 'export const LIMIT_EUR = 100\n' } })
     const project = await aProject({ repositories: [repo.gitRepositoryId] })

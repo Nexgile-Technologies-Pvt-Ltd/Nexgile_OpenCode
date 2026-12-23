@@ -3,10 +3,10 @@
  * wrong is said under its own field, before anything is sent.
  */
 import { figmaPlaceOf, REQUIREMENT_SOURCE_LIMITS, RequirementSourceTarget, ticketPlaceOf, type CreateRequirementSourceBody, type OpenPointSideBody } from '@nexgile/platform-client'
-import type { Choice, FileChoice, QuoteChoice } from './choices'
+import type { Choice, FileChoice, QuoteChoice, RowChoice } from './choices'
 
 /** What a person can name; a file of a chat is the agent's to name. */
-export const ADD_KINDS = ['knowledge', 'web', 'frame', 'work_item', 'comment', 'statement', 'ticket'] as const
+export const ADD_KINDS = ['knowledge', 'web', 'frame', 'config_row', 'work_item', 'comment', 'statement', 'ticket'] as const
 export type AddKind = (typeof ADD_KINDS)[number]
 /** What a form can ask for: a side of an open point (REG-1) can also be a document of the project. */
 export type TargetKind = AddKind | 'document'
@@ -25,6 +25,10 @@ export interface AddValues {
   webQuote: string
   /** The link of a frame in Figma (DSI-5). */
   link: string
+  /** A cell of a configuration table (DBR-2): the table, the row and the name of the column. */
+  table: Choice | null
+  row: RowChoice | null
+  column: string
   /** The key of a ticket in Jira, or the address of a comment of it, and its words (JSY-3). */
   ticket: string
   ticketQuote: string
@@ -33,9 +37,9 @@ export interface AddValues {
   statement: string
 }
 
-export const emptyValues = (place: string | null, kind: TargetKind): AddValues => ({ place: place ?? '', kind, file: null, quote: null, document: null, url: '', title: '', webQuote: '', link: '', ticket: '', ticketQuote: '', item: null, comment: null, statement: '' })
+export const emptyValues = (place: string | null, kind: TargetKind): AddValues => ({ place: place ?? '', kind, file: null, quote: null, document: null, url: '', title: '', webQuote: '', link: '', table: null, row: null, column: '', ticket: '', ticketQuote: '', item: null, comment: null, statement: '' })
 
-export type AddField = 'place' | 'file' | 'document' | 'quote' | 'url' | 'title' | 'webQuote' | 'link' | 'ticket' | 'ticketQuote' | 'item' | 'comment' | 'statement'
+export type AddField = 'place' | 'file' | 'document' | 'quote' | 'url' | 'title' | 'webQuote' | 'link' | 'table' | 'row' | 'column' | 'ticket' | 'ticketQuote' | 'item' | 'comment' | 'statement'
 export type AddFaults = Partial<Record<AddField, { key: string; values?: Record<string, number> }>>
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -80,6 +84,11 @@ export function checkTarget(values: AddValues): AddFaults {
     case 'frame':
       if (!frameLinkOf(values.link)) put('link', { key: 'specs.sources.add.linkInvalid' })
       break
+    case 'config_row':
+      if (!values.table) put('table', { key: 'specs.sources.add.tableMissing' })
+      else if (!values.row) put('row', { key: 'specs.sources.add.rowMissing' })
+      else if (!values.column) put('column', { key: 'specs.sources.add.columnMissing' })
+      break
     case 'ticket':
       if (!ticketPlaceOf(values.ticket)) put('ticket', { key: 'specs.sources.add.ticketInvalid' })
       put('ticketQuote', values.ticketQuote.trim() ? tooLong(values.ticketQuote, L.quoteChars) : { key: 'specs.sources.add.ticketQuoteMissing' })
@@ -105,7 +114,7 @@ function sectionOf(path: readonly string[]): { section?: string } {
   return section ? { section } : {}
 }
 
-/** What the values name, once `checkTarget` finds nothing wrong with them. A frame is a source, never a side of an open point. */
+/** What the values name, once `checkTarget` finds nothing wrong with them. A frame and a cell are sources, never a side of an open point. */
 export function targetOf(values: AddValues): OpenPointSideBody['target'] {
   switch (values.kind) {
     case 'knowledge':
@@ -116,6 +125,8 @@ export function targetOf(values: AddValues): OpenPointSideBody['target'] {
       return { kind: 'web', url: webAddress(values.url), ...(values.title.trim() ? { title: values.title.trim() } : {}), ...(values.webQuote.trim() ? { quote: values.webQuote.trim() } : {}) }
     case 'frame':
       throw new Error('a frame in Figma is no side of an open point')
+    case 'config_row':
+      throw new Error('a cell of a configuration table is no side of an open point')
     case 'ticket':
       return { kind: 'ticket', ...ticketPlaceOf(values.ticket)!, quote: values.ticketQuote.trim() }
     case 'work_item':
@@ -127,5 +138,12 @@ export function targetOf(values: AddValues): OpenPointSideBody['target'] {
   }
 }
 
+/** What a source rests on: also what no side of an open point can. */
+function sourceTargetOf(values: AddValues) {
+  if (values.kind === 'frame') return { kind: 'frame', link: frameLinkOf(values.link) }
+  if (values.kind === 'config_row') return { kind: 'config_row', tableId: values.table!.id, key: values.row!.key, column: values.column }
+  return targetOf(values)
+}
+
 /** The request of values that `checkAdd` finds nothing wrong with. */
-export const bodyOf = (values: AddValues): CreateRequirementSourceBody => ({ anchor: values.place, target: RequirementSourceTarget.parse(values.kind === 'frame' ? { kind: 'frame', link: frameLinkOf(values.link) } : targetOf(values)) })
+export const bodyOf = (values: AddValues): CreateRequirementSourceBody => ({ anchor: values.place, target: RequirementSourceTarget.parse(sourceTargetOf(values)) })

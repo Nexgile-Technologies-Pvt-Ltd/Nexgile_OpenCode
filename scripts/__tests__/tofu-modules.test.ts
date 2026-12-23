@@ -167,6 +167,11 @@ describe('infra/tofu module contracts (static)', () => {
       expect({ path, passed }).toEqual({ path, passed: wanted })
       expect(passed.length).toBeLessThanOrEqual(10)
     }
+    // RPO-3.3: Azure DevOps sends its password in Authorization, which every path of the API passes: no list of its own
+    const azure = [...new Set([...read(join(git, 'azure-devops', 'webhooks.ts')).matchAll(/headers\.get\('([a-z0-9-]+)'\)/g)].map(m => m[1]!))]
+    expect(azure).toEqual(['authorization'])
+    expect(contract).toMatch(/api_forward_headers\s*=\s*\[[^\]]*"Authorization"/)
+    expect(contract).toContain('{ path_pattern = "/api/*", origin_url = var.api_origin_url, websocket = true, forward_headers = local.api_forward_headers')
   })
 
   it("runner-hosts keeps PLT-07's resource classes (RESOURCE_CLASSES in provider.ts)", () => {

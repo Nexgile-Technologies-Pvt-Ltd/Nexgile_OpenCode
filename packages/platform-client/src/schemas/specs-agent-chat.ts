@@ -312,6 +312,8 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     repository: z.string().max(200),
     path: z.string().max(400),
     line: z.number().int().min(1).max(10_000_000).nullable(),
+    /** RPO-10: the release whose code it is; absent: the default branch's. */
+    release: z.string().max(100).optional(),
     /** The file on GitHub at the commit the turn read (or the default branch when it is not known). */
     url: z.url({ protocol: /^https?$/ }).max(2048),
   }),

@@ -27,6 +27,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { isNotificationType, notificationTypeSpec, type NotificationType } from '../catalogue.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
 import { guestMayReceive } from '../guests.ts'
+import { partMayReceive } from '../parts.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
 import { EmailPermanentError, EmailTransientError, errorText, type EmailProvider } from './provider.ts'
@@ -221,7 +222,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       if (spec.resource && !guest) {
         const payload = spec.payload.parse(data)
         const decision = await o.authorizer.check(tx, { kind: 'user', userId: row.user_id, sessionId: 'notifier' }, spec.resource.action, { orgId: tx.orgId, resource: spec.resource.of(payload as never, tx.orgId) })
-        if (!decision.allow) return { ok: false, status: 'cancelled', reason: 'no_access' }
+        if (!decision.allow && !(await partMayReceive(tx, row.user_id, type, payload))) return { ok: false, status: 'cancelled', reason: 'no_access' }
       }
     }
     if (INVITATIONS.has(type)) {

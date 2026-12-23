@@ -12,6 +12,7 @@ import {
   isKnownHost,
   isSubmodulePath,
   lfsPointerOf,
+  locateSubmodule,
   parseGitmodules,
   SUBMODULE_LIMITS,
   submoduleAddress,
@@ -137,6 +138,17 @@ describe('the address of a submodule', () => {
     // what is connected and at no web address is never found
     expect(isConnectedAt(at('../core.git'), { fullName: 'acme/core', cloneUrl: 'nexgile:acme/core' })).toBe(false)
     expect([isKnownHost(at('../x.git'), [core.cloneUrl]), isKnownHost(at('git@github.com:a/b'), [core.cloneUrl]), isKnownHost(at('https://evil.test/a/b'), [core.cloneUrl])]).toEqual([true, true, false])
+  })
+
+  test('RPO-3.3: a repository of Azure DevOps by its web address, a relative one, the short one, the one for SSH, and those from before 2018', () => {
+    const core = { fullName: 'contoso/Order shop/Core lib', cloneUrl: 'https://dev.azure.com/contoso/Order%20shop/_git/Core%20lib' }
+    const tools = { fullName: 'contoso/Tools/Tools', cloneUrl: 'https://dev.azure.com/contoso/Tools/_git/Tools' }
+    const parent = 'https://dev.azure.com/contoso/Order%20shop/_git/web'
+    const found = (raw: string) => locateSubmodule(raw, { parent, depth: 1 }, [core, tools]).connected?.fullName ?? null
+    for (const raw of ['../Core%20lib', 'https://contoso@dev.azure.com/contoso/Order%20Shop/_git/core%20lib', 'git@ssh.dev.azure.com:v3/contoso/Order%20shop/Core%20lib', 'ssh://git@ssh.dev.azure.com/v3/contoso/Order%20shop/Core%20lib', 'https://contoso.visualstudio.com/Order%20shop/_git/Core%20lib', 'https://Contoso.visualstudio.com/DefaultCollection/Order%20shop/_git/Core%20lib', 'contoso@vs-ssh.visualstudio.com:v3/contoso/Order%20shop/Core%20lib']) expect({ raw, found: found(raw) }).toEqual({ raw, found: core.fullName })
+    for (const raw of ['https://dev.azure.com/contoso/_git/Tools', '../../../_git/Tools', 'https://contoso.visualstudio.com/_git/Tools']) expect({ raw, found: found(raw) }).toEqual({ raw, found: tools.fullName })
+    for (const raw of ['../other', 'https://dev.azure.com/fabrikam/Order%20shop/_git/Core%20lib', 'git@ssh.dev.azure.com:v3/fabrikam/Order%20shop/Core%20lib', 'git@ssh.dev.azure.com:v2/contoso/Order%20shop/Core%20lib', 'https://dev.azure.com.evil.test/contoso/_git/Tools', 'https://fabrikam.visualstudio.com/_git/Tools', 'https://contoso.visualstudio.com.evil.test/_git/Tools', '../../../../..']) expect({ raw, found: found(raw) }).toEqual({ raw, found: null })
+    expect(locateSubmodule('git@ssh.dev.azure.com:v3/contoso/Order%20shop/other', { parent, depth: 1 }, [core]).state).toBe('not_connected')
   })
 
   test('is named by its path, with the host only when it is another one, and never with what else it says', () => {

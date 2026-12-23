@@ -37,6 +37,8 @@ const CALL_TIMEOUT_MS = 5_000
 const STATES: ReadonlySet<string> = new Set<CodeReadingState>(['on_demand', 'kept', 'waiting', 'cloning', 'indexing', 'open', 'failed'])
 const ERRORS: ReadonlySet<string> = new Set(CODE_REPOSITORY_ERRORS)
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+/** A whole commit id, or null. */
+export const commitOf = (v: unknown): string | null => (typeof v === 'string' && COMMIT.test(v) ? v : null)
 
 /** What platform-api keeps of the runner's answer about one repository. */
 export interface KeptReading {
@@ -52,7 +54,7 @@ export interface KeptReading {
   error: CodeRepositoryError | null
 }
 
-const count = (v: unknown, max = Number.MAX_SAFE_INTEGER): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), max) : null)
+export const count = (v: unknown, max = Number.MAX_SAFE_INTEGER): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.round(v), max) : null)
 
 /** The runner's (or a row's) words about a repository, with only what they can be; null when there is no known state. */
 export function keptReading(raw: unknown): KeptReading | null {
@@ -65,7 +67,7 @@ export function keptReading(raw: unknown): KeptReading | null {
     state: r.state as CodeReadingState,
     percent: count(r.percent, 100),
     ms: count(r.ms),
-    commit: typeof r.commit === 'string' && COMMIT.test(r.commit) ? r.commit : null,
+    commit: commitOf(r.commit),
     files: count(r.files),
     ...(total !== null ? { filesTotal: total } : {}),
     bytes: count(r.bytes),
@@ -113,8 +115,8 @@ export interface ReadingEnv {
   runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
 }
 
-/** Calls a `codeReading:*` channel; a runner that no longer knows the kept workspace id is asked again once. */
-async function callReading<T>(env: Pick<ReadingEnv, 'runnerCalls'>, target: RunnerCallTarget, channel: 'codeReading:open' | 'codeReading:status' | 'codeReading:search', args: unknown, actingFor: PlatformCallActingFor, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
+/** Calls a channel about code the workspace reads; a runner that no longer knows the kept workspace id is asked again once. */
+export async function callReading<T>(env: Pick<ReadingEnv, 'runnerCalls'>, target: RunnerCallTarget, channel: `codeReading:${'open' | 'status' | 'search'}` | `codeRelease:${'open' | 'status' | 'search' | 'compare'}`, args: unknown, actingFor: PlatformCallActingFor, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
   const call = async () => {
     const ws = await runnerWorkspaceId(env.runnerCalls, target, { service: SERVICE, actingFor, wake: false, timeoutMs: CALL_TIMEOUT_MS })
     return env.runnerCalls.callRunner<T>(target, channel, [ws.id, args], { service: SERVICE, actingFor, wake: false, timeoutMs })
@@ -214,7 +216,7 @@ export interface SearchedCode {
   repositories: Map<string, SearchedRepository>
 }
 
-const PATH_CHARS = 1_024
+export const PATH_CHARS = 1_024
 const SYMBOL_CHARS = 200
 const TEXT_CHARS = 2_500
 
@@ -227,7 +229,7 @@ function searchedRepository(raw: Partial<Record<keyof CodeReadingSearched, unkno
   return {
     state,
     open: raw.open === true,
-    commit: typeof raw.commit === 'string' && COMMIT.test(raw.commit) ? raw.commit : null,
+    commit: commitOf(raw.commit),
     indexedAt: at === null ? null : new Date(at),
     partly: raw.partly === true,
     reason: state === 'not_searched' ? (typeof code === 'string' && Object.hasOwn(CODE_READING_SEARCH_ERROR_MESSAGES, code) ? CODE_READING_SEARCH_ERROR_MESSAGES[code as keyof typeof CODE_READING_SEARCH_ERROR_MESSAGES] : CODE_READING_SEARCH_ERROR_MESSAGES.no_index) : null,
@@ -250,10 +252,15 @@ export async function searchReading(env: Pick<ReadingEnv, 'runnerCalls'>, input:
     const id = String(r?.repositoryId).toLowerCase()
     if (asked.has(id)) repositories.set(id, searchedRepository(r))
   }
+  return { words: count(answer?.words) ?? 0, hits: searchHits(answer?.hits, (id) => asked.get(id)), repositories }
+}
+
+/** The runner's passages, with only what they can be; `known` gives the id of a repository that was asked about (from its lower case). */
+export function searchHits(raw: unknown, known: (id: string) => string | undefined): CodeReadingSearchHit[] {
   const hits: CodeReadingSearchHit[] = []
-  for (const h of Array.isArray(answer?.hits) ? answer.hits : []) {
-    const id = asked.get(String(h?.repositoryId).toLowerCase())
-    if (id === undefined || typeof h.path !== 'string' || !h.path || h.path.length > PATH_CHARS || hits.length >= CODE_READING_LIMITS.searchHits) continue
+  for (const h of (Array.isArray(raw) ? raw : []) as Array<Partial<Record<keyof CodeReadingSearchHit, unknown>> | null>) {
+    const id = known(String(h?.repositoryId).toLowerCase())
+    if (!h || id === undefined || typeof h.path !== 'string' || !h.path || h.path.length > PATH_CHARS || hits.length >= CODE_READING_LIMITS.searchHits) continue
     hits.push({
       repositoryId: id,
       path: h.path,
@@ -265,5 +272,5 @@ export async function searchReading(env: Pick<ReadingEnv, 'runnerCalls'>, input:
       text: typeof h.text === 'string' && h.text ? h.text.slice(0, TEXT_CHARS) : null,
     })
   }
-  return { words: count(answer?.words) ?? 0, hits, repositories }
+  return hits
 }

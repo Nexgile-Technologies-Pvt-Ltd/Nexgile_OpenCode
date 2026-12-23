@@ -8,8 +8,8 @@
  *   root, above the repositories, and says which one it means when there are several.
  * - **When.** Each time the code index brought the worktree to a commit: the first graph at once, later ones only while
  *   somebody asks (`CodeGraphs.follow`).
- * - **For people.** `codeGraph:uses` (DBR-4) and `codeGraph:reach` (IMP-1) answer from the same graphs as data, for
- *   platform-api's Uses page and impact reports.
+ * - **For people.** `codeGraph:uses` (DBR-4), `codeGraph:reach` (IMP-1) and `codeGraph:settingTables` (DBR-2) answer from
+ *   the same graphs as data, for platform-api's Uses page, impact reports and configuration tables.
  * - **Where.** `${NEXGILE_WORKSPACE_ROOT}/.code-graph` on the workspace's volume, so a runner that wakes answers at once.
  * - **Limits.** One build at a time, at low priority, with the memory the machine has free less a reserve for the
  *   agent. It waits up to 10 minutes for that memory, and is stopped when the agent needs it.
@@ -20,6 +20,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
   answerCodeReach,
+  answerCodeSettings,
   answerCodeUses,
   CODE_GRAPH_ENGINE,
   CodeGraphs,
@@ -36,7 +37,7 @@ import {
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
-import type { CodeReachAnswer, CodeReachRequest, CodeUsesAnswer } from '@nexgile/shared/protocol'
+import { CODE_RELEASE_LIMITS, type CodeReachAnswer, type CodeReachRequest, type CodeSettingsAnswer, type CodeSettingsRequest, type CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 
@@ -50,6 +51,8 @@ export interface RunnerCodeGraphOptions {
   /** The code index's roots, and the commit each worktree is at. */
   roots: () => CodeIndexRoot[]
   commitOf: (repository: string) => string
+  /** RPO-10: the releases whose code is on the disk. A graph of one is made when somebody asks, and goes after a week without a question. */
+  releases?: () => CodeIndexRoot[]
   /** Tests. */
   runtime?: CodeGraphRuntimeResult
   isEnabled?: () => boolean
@@ -66,6 +69,8 @@ export interface RunnerCodeGraphs {
   uses(request: CodeUsesQuestion['request'], workspaceRootPath: string): Promise<CodeUsesAnswer>
   /** What a change reaches, for the impact report of a spec (IMP-1, `codeGraph:reach`). */
   reach(request: CodeReachRequest, workspaceRootPath: string): Promise<CodeReachAnswer>
+  /** The tables that look like settings (DBR-2, `codeGraph:settingTables`). */
+  settings(request: CodeSettingsRequest, workspaceRootPath: string): Promise<CodeSettingsAnswer>
   dispose(): Promise<void>
 }
 
@@ -118,11 +123,15 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
   const graphOf = (index: CodeIndexRoot, view: string): ReturnType<CodeGraphAccess['locate']> => {
     if (!existsSync(join(index.path, '.git'))) return 'preparing'
     // No commit until the code index's first job of this process ended: a graph of an earlier run answers as it is
-    const commit = opts.commitOf(index.repository)
+    const commit = index.pinned ?? opts.commitOf(index.repository)
     return { root: { path: index.path, label: index.repository, ...(commit ? { commit } : {}) }, view }
   }
+  const releases = opts.releases ?? (() => [])
   const locate: CodeGraphAccess['locate'] = (folder, repository) => {
     const place = graphFolderOf(folder)
+    // A release is only ever meant by its whole name, as in `acme/shop@v5`: its code is not today's
+    const release = releases().find(root => (repository ? root.repository.toLowerCase() === repository.toLowerCase() && isPathInside(real(folder), real(root.path)) : place?.view === real(root.path)))
+    if (release) return graphOf(release, real(release.path))
     const index = place && opts.roots().find(root => real(root.mountPath) === place.root)
     if (index) return graphOf(index, place.view)
     const below = repositoryBelow(opts.roots(), folder, repository)
@@ -146,7 +155,7 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
   return {
     graphs,
     indexed,
-    synced: () => graphs.retain(opts.roots().map(root => root.path)),
+    synced: () => graphs.retain([...opts.roots().map(root => root.path), ...releases().map(root => root.path).filter(path => !graphs.isUnused(path, CODE_RELEASE_LIMITS.unusedMs))]),
     async uses(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }
       return await answerCodeUses({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
@@ -154,6 +163,10 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     async reach(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }
       return await answerCodeReach({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
+    },
+    async settings(request, workspaceRootPath) {
+      if (!isOn()) return { state: 'failed', code: 'off' }
+      return await answerCodeSettings({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
     },
     async dispose() {
       stopListening()

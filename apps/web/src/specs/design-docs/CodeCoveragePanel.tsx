@@ -8,11 +8,12 @@
  * because copied libraries and generated files are left out says once how much is no longer counted, with a link to the
  * project's setting, until someone who may change that setting puts the note away (CIX-5). One that the code search holds
  * in part says how much, with the folders that come first (RPO-6). A repository that cannot be read says why beside the others, and the
- * panel says when coverage is paused (`specs.repo_sync` off) or the project has no repository.
+ * panel says when coverage is paused (`specs.repo_sync` off) or the project has no repository. A project whose releases
+ * name code can have a release counted instead (RPO-10): its own documents against the code it names.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { coveredPercent, type CodeCoverage, type CodeCoverageError, type RepositoryCoverage } from '@nexgile/platform-client'
+import { coveredPercent, type CodeCoverage, type ReleaseCoverageError, type RepositoryCoverage } from '@nexgile/platform-client'
 import { ChartColumn, GitBranch, Info, RefreshCw } from 'lucide-react'
 import { formatNumber, formatPercent } from '../../format'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -25,12 +26,14 @@ import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeAreasPath, codeFoldersPath, projectSettingsPath, recoveryPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { ReleaseCodeSelect } from '../releases/ReleaseCodeSelect'
+import { useReleasesWithCode } from '../releases/with-code'
 import { LeftOutFiles, ManyUnknownNote, type ReadLeftOutFiles } from './LeftOutFiles'
 
 type State = { status: 'loading' } | { status: 'ready'; coverage: CodeCoverage } | { status: 'error'; error: unknown }
 
 /** The sentence of each reason a repository was not counted; `{{host}}` is its Git host's name. */
-export const COVERAGE_ERROR_KEYS: Record<CodeCoverageError, string> = {
+export const COVERAGE_ERROR_KEYS: Record<ReleaseCoverageError, string> = {
   paused: 'specs.designDocs.coverage.error.paused',
   not_supported: 'specs.designDocs.coverage.error.notSupported',
   github_unavailable: 'specs.designDocs.coverage.error.hostUnavailable',
@@ -42,6 +45,8 @@ export const COVERAGE_ERROR_KEYS: Record<CodeCoverageError, string> = {
   access_refused: 'specs.designDocs.coverage.error.accessRefused',
   missing_scope: 'specs.designDocs.coverage.error.missingScope',
   reading_files: 'specs.designDocs.coverage.error.readingFiles',
+  release_not_found: 'specs.designDocs.coverage.error.releaseNotFound',
+  release_without_code: 'specs.designDocs.coverage.error.releaseWithoutCode',
 }
 
 const counts = (covered: number, files: number) => ({ covered: formatNumber(covered), files: formatNumber(files), percent: formatPercent(coveredPercent(covered, files)) })
@@ -133,7 +138,7 @@ function RepositoryPanel({ repo, readLeftOut, note }: { repo: RepositoryCoverage
           {repo.files > 0 && <Bar covered={repo.covered} files={repo.files} />}
           {repo.leftOut && <LeftOutFiles key={repo.commitSha} leftOut={repo.leftOut} read={row => readLeftOut(repo.repositoryId, row)} />}
           {repo.commitSha && (
-            <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.commit', { branch: repo.defaultBranch ?? 'main', sha: repo.commitSha.slice(0, 7) })}</p>
+            <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.commit', { branch: repo.release?.name ?? repo.defaultBranch ?? 'main', sha: repo.commitSha.slice(0, 7) })}</p>
           )}
           {repo.truncated && <p className="text-label-sm">{t('specs.designDocs.coverage.truncated')}</p>}
           {repo.partlyIndexed && <PartlyIndexed part={repo.partlyIndexed} chooseHref={note?.areasHref ?? null} />}
@@ -229,10 +234,12 @@ export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut, n
   )
 }
 
-export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canManage = false, recoveryOn = false, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; canManage?: boolean; /** RPO-7.3: the project can have long recovery runs. */ recoveryOn?: boolean; client: Pick<SpecsClient, 'call'> }) {
+export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canManage = false, recoveryOn = false, releasesOn = false, client }: { orgId: string; orgSlug: string; projectId: string; projectKey: string; canManage?: boolean; /** RPO-7.3: the project can have long recovery runs. */ recoveryOn?: boolean; /** RPO-10: a release's code can be counted. */ releasesOn?: boolean; client: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [refreshing, setRefreshing] = useState(false)
+  const releases = useReleasesWithCode(client, orgId, projectId, releasesOn)
+  const [release, setRelease] = useState<string | null>(null)
   const round = useRef(0)
 
   const load = useCallback(
@@ -241,7 +248,7 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
       if (quiet) setRefreshing(true)
       else setState({ status: 'loading' })
       try {
-        const coverage = await client.call('specs.designDocs.coverage', { params: { orgId, projectId } })
+        const coverage = await client.call('specs.designDocs.coverage', { params: { orgId, projectId }, query: release ? { release } : {} })
         if (mine === round.current) setState({ status: 'ready', coverage })
       } catch (error) {
         if (mine === round.current) setState({ status: 'error', error })
@@ -249,15 +256,15 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
         if (mine === round.current) setRefreshing(false)
       }
     },
-    [client, orgId, projectId],
+    [client, orgId, projectId, release],
   )
   useEffect(() => {
     void load(false)
   }, [load])
   const readLeftOut = useCallback<ReadRepositoryLeftOut>(
     (repositoryId, row) =>
-      client.call('specs.designDocs.coverageLeftOut', { params: { orgId, projectId }, query: { repositoryId, reason: row.reason, ...(row.label === null ? {} : { label: row.label }) } }),
-    [client, orgId, projectId],
+      client.call('specs.designDocs.coverageLeftOut', { params: { orgId, projectId }, query: { repositoryId, reason: row.reason, ...(row.label === null ? {} : { label: row.label }), ...(release ? { release } : {}) } }),
+    [client, orgId, projectId, release],
   )
   const heading = useRef<HTMLHeadingElement>(null)
   const note = useMemo<NoteActions | null>(
@@ -298,10 +305,15 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
         )}
       </header>
       <div className="border-t border-border p-4 sm:px-5">
+        {releases.status === 'ready' && releases.value.length > 0 && (
+          <div className="mb-4 max-w-md" data-coverage-release={release ?? ''}>
+            <ReleaseCodeSelect label={t('specs.designDocs.coverage.release.label')} today={t('specs.designDocs.coverage.release.today')} value={release} releases={releases.value} onChange={setRelease} />
+          </div>
+        )}
         {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.coverage.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
         {state.status === 'ready' && <CodeCoverageView coverage={state.coverage} orgSlug={orgSlug} projectKey={projectKey} readLeftOut={readLeftOut} note={note} />}
-        {recoveryOn && state.status === 'ready' && state.coverage.repositories.length > 0 && (
+        {recoveryOn && release === null && state.status === 'ready' && state.coverage.repositories.length > 0 && (
           <p className="mt-3 text-label-sm" data-recovery-entry="">
             {t('specs.recovery.entry.text')}{' '}
             <ShellLink href={recoveryPath(orgSlug, projectKey)} className="font-medium text-accent underline underline-offset-4">{t('specs.recovery.entry.link')}</ShellLink>

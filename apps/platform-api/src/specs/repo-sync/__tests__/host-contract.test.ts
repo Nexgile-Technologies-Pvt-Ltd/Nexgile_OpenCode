@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import type { FileContent } from '../../../../test/fakes/git-repository.ts'
 import { azureUnderTest, githubUnderTest, gitlabUnderTest, type HostUnderTest } from '../../../../test/helpers/host-clients.ts'
 import { blobUpTo, gitBlobSha, GitHostBranchMovedError, type GitFileChange } from '../git-host.ts'
+import { pathsOfPush } from '../push-files.ts'
 
 setDefaultTimeout(60_000)
 
@@ -69,6 +70,30 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest]) {
       const sha = h.git.write(name, { 'a.md': 'a\n' }, { parent: first })
       expect((await h.host.getBranchHead(h.ref, name))?.commitSha).toBe(sha!)
       expect((await h.host.getBranchHead(h.ref, 'main'))?.commitSha).toBe(first)
+    })
+
+    test('RPO-10: what a release names: a branch, a tag of either kind, a commit; null for what is not there or is of another kind', async () => {
+      const head = (await h.host.getBranchHead(h.ref, 'main'))!
+      const at = (type: 'branch' | 'tag' | 'commit', name: string) => h.host.getReleaseCommit(h.ref, { type, name })
+      h.git.tag('v5.0.3', first)
+      h.git.tag('releases/v5&more#ü', first, 'The fifth release')
+      // a branch and a tag of one name are two things
+      const other = h.git.write('v5.0.3', { 'b.md': 'b\n' }, { parent: first })!
+      h.git.tag('only-a-tag', other)
+      expect(await at('branch', 'main')).toEqual(head)
+      expect(await at('tag', 'v5.0.3')).toEqual(head)
+      expect(await at('tag', 'releases/v5&more#ü')).toEqual(head)
+      expect((await at('branch', 'v5.0.3'))?.commitSha).toBe(other)
+      expect(await at('commit', first)).toEqual(head)
+      expect(await at('branch', 'only-a-tag')).toBeNull()
+      expect(await at('tag', 'main')).toBeNull()
+      // a tag whose name only begins so
+      expect(await at('tag', 'v5.0')).toBeNull()
+      expect(await at('commit', NOWHERE)).toBeNull()
+      expect(await at('commit', 'main')).toBeNull()
+      // the beginning of an id: Azure DevOps finds a commit by its whole id only
+      expect(await at('commit', first.slice(0, 10))).toEqual(h.name === 'Azure DevOps' ? null : head)
+      expect(await at('commit', NOWHERE.slice(0, 10))).toBeNull()
     })
 
     test('the whole tree with kinds, modes and blobs; the folders asked for, one below another and one that is not there', async () => {
@@ -135,6 +160,21 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest]) {
       expect((await h.host.compareCommits!(h.ref, head, head))!).toMatchObject({ status: 'identical', files: [] })
       expect(await h.host.compareCommits!(h.ref, NOWHERE, head)).toBeNull()
       expect(await h.host.compareCommits!(h.ref, head, NOWHERE)).toBeNull()
+    })
+
+    test('every path a push changed: a rename is its two paths, and a forced push counts what it dropped too', async () => {
+      const base = branch({ 'src/gone.ts': 'gone\n', 'src/old name.ts': 'the same\n' })
+      const other = h.git.write(base.name, { 'only/here.ts': 'x\n' })!
+      const head = h.git.write(`${base.name}-b`, { 'src/gone.ts': null, 'src/old name.ts': null, 'src/new name.ts': 'the same\n', 'src/app.ts': 'export const app = 1\n', [`${ODD}.new`]: 'new\n' }, { parent: base.sha })!
+      const moved = [`${ODD}.new`, 'src/app.ts', 'src/gone.ts', 'src/new name.ts', 'src/old name.ts']
+      const paths = async (from: string, to: string) => (await pathsOfPush(h.host, h.ref, from, to))?.sort() ?? null
+      // GitHub compares from the common commit only and lists the files in its event: it is not asked
+      if (!h.host.changedPaths && !h.host.changedFiles) return expect(await paths(base.sha, head)).toBeNull()
+      expect(await paths(base.sha, head)).toEqual([...moved].sort())
+      expect(await paths(head, base.sha)).toEqual([...moved].sort())
+      expect(await paths(other, head)).toEqual([...moved, 'only/here.ts'].sort())
+      expect(await paths(head, head)).toEqual([])
+      expect([await paths(NOWHERE, head), await paths(head, NOWHERE)]).toEqual([null, null])
     })
 
     test('when a file or a folder changed last, on a branch and at a commit', async () => {

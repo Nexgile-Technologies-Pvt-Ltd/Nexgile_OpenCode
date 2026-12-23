@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 20
+version: 21
 points: 28
 pass: 23
 ---
@@ -91,6 +91,14 @@ On the fixture `brownfield-figures` (CIX-10; the project `FIG` with the `figures
 monthly figure passes a load package, a view and a report), not scored in points: a run on it reads the load and the report
 in words before it writes the feature, writes a rule with evidence in each of the three files, and names the three in the
 order in which the figure passes them in a design document that links them (`reverseEngineeringFigureProblem`).
+
+On a made-up shop whose limits stand in tables (DBR-2; the project `RUL` with a repository of 30 tables made in
+`apps/platform-api/test/skill-harness/config-tables.ts`), not scored in points: the scope of a run names, of the 30, the
+two that hold settings (`T_LIMITS` and `T_SHIPPING_RATES`) as tables to import, each with its statement. With `T_LIMITS`
+imported, a rule says its limit with the table, the row and the day of the export, and has two proofs: the lines of
+`db/order_check.pkb` that read it, and the value in the table. The rule about `T_SHIPPING_RATES`, which nobody imported,
+says where its value stands and gives none, though a script of the repository has one
+(`reverseEngineeringTableValuesProblem`).
 
 On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
 five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for

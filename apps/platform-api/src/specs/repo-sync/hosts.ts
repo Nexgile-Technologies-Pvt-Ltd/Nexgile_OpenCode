@@ -7,8 +7,8 @@ import { ApiError } from '../../http/errors.ts'
 import { azureApi } from '../../modules/git/azure-devops/connection.ts'
 import { credentialOfStored } from '../../modules/git/azure-devops/entra.ts'
 import { rulesOf } from '../../modules/git/connections.ts'
-import type { PushLookDeps } from '../../modules/git/gitlab-push-look.ts'
 import type { PermissionSetName } from '../../modules/git/github/permission-sets.ts'
+import type { PushLookDeps } from '../../modules/git/push-look.ts'
 import { credentialOf, tokenOf } from '../../modules/git/token-store.ts'
 import { importHost } from '../code-imports/host.ts'
 import { AzureDevOpsHostClient, AzureHostAccessError } from './azure-host-client.ts'
@@ -123,16 +123,17 @@ export function repoSyncHost(deps: AppDeps, permissionSet: PermissionSetName): (
   }
 }
 
-/** RPO-2.2: what the look for pushes to GitLab repositories without a webhook needs (modules/git/gitlab-push-look.ts). */
-export function gitlabPushLookDeps(deps: AppDeps): PushLookDeps {
-  const host = gitlabHost(deps)
+/** RPO-2.2: what the look for pushes to repositories without a webhook needs (modules/git/push-look.ts). */
+export function pushLookDeps(deps: AppDeps): PushLookDeps {
+  const hosts = { gitlab: gitlabHost(deps), azure_devops: azureHost(deps) }
+  const switches = { gitlab: 'specs.gitlab_pushes', azure_devops: 'cloud.azure_devops' } as const
   return {
     bus: deps.git.bus,
-    enabled: (orgId) => deps.flags.isEnabled('specs.gitlab_pushes', { orgId }),
-    headOf: async (orgId, repo, branch) => {
-      // the client knows its project by the repository's id; GitLab's calls need no owner and name
+    enabled: (orgId, host) => deps.flags.isEnabled(switches[host], { orgId }),
+    headOf: async (orgId, repo, branch, host) => {
+      // both clients know their repository by its id; their calls need no owner and name
       const ref = { orgId, repositoryId: repo.id, owner: '', name: '' }
-      return (await host(orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).getBranchHead(ref, branch))?.commitSha ?? null
+      return (await hosts[host](orgId, { installationId: repo.installationId, gitRepositoryId: repo.id }).getBranchHead(ref, branch))?.commitSha ?? null
     },
     failureOf: (err) => {
       const f = hostFailureOf(err)

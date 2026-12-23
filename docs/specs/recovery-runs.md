@@ -24,6 +24,8 @@ A project has **one run at a time** that has not ended.
 
 The plan is made from the head of each connected repository's default branch, with the rules of the
 [code coverage](design-documents.md#code-coverage): what counts as code there is planned here, and the numbers are the same.
+A run reads the code of today: the code of a release is asked about in a chat
+([Ask about the code of a release](releases.md#ask-about-the-code-of-a-release)).
 Every code file is in **exactly one area**, or the plan says why it is in none:
 
 | Left out because | |

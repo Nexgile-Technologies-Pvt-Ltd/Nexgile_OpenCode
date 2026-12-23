@@ -12,7 +12,8 @@ import { createFakeAzureDevOps, DEVOPS_HOST, ENTITLEMENTS_HOST, LOGIN_HOST, type
 import type { FileContent } from '../fakes/git-repository.ts'
 import { createFakeNetwork, type FakeNetwork } from '../fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../fakes/source-server.ts'
-import type { OrgsWorld, Person, WorldApp } from './two-orgs.ts'
+import { azureDelivery } from '../fakes/azure-webhook.ts'
+import { BASE, type OrgsWorld, type Person, type WorldApp } from './two-orgs.ts'
 
 export const AZURE_PROJECT = 'Fabrikam Fiber'
 export const AZURE_REPOSITORY = 'Web & Shop Österreich'
@@ -44,6 +45,8 @@ export interface AzureDevOpsWorld {
   /** `METHOD /path` of the requests to Azure DevOps since the last call, without its sign-ins. */
   asked(): string[]
   connect(app: WorldApp, who: Person, orgId: string, options?: { visibility?: 'private' | 'public'; files?: Record<string, FileContent>; role?: 'reader' | 'contributor' }): Promise<ConnectedAzureRepository>
+  /** Makes the service hooks' password of a connection; the answer posts an event as Azure DevOps does and gives the status. */
+  hook(app: WorldApp, who: Person, orgId: string, installationId: string): Promise<(event: object) => Promise<number>>
   stop(): Promise<void>
 }
 
@@ -94,6 +97,17 @@ export async function azureDevOpsWorld(w: OrgsWorld, o: { auditSink: AuditSink; 
       if (created.status !== 201) throw new Error(`the connection answered ${created.status} ${created.text}`)
       const [listed] = created.body.repositories as Array<{ id: string; fullName: string; htmlUrl: string }>
       return { organisation, organisationName, repository, clientId, installationId: created.body.installation.id, gitRepositoryId: listed!.id, fullName: listed!.fullName, url: listed!.htmlUrl }
+    },
+    async hook(app, who, orgId, installationId) {
+      const made = await app.call(who, 'POST', `/api/v1/orgs/${orgId}/git/connections/${installationId}/webhook`, {})
+      if (made.status !== 200) throw new Error(`the service hook answered ${made.status} ${made.text}`)
+      secrets.push(made.body.secretToken)
+      return async (event) => {
+        const d = azureDelivery(made.body.secretToken, event)
+        const res = await app.fetch(`${BASE}/api/v1/webhooks/azure-devops/${installationId}`, { method: 'POST', headers: d.headers, body: d.body })
+        await res.body?.cancel()
+        return res.status
+      }
     },
     stop: () => server.stop(),
   }

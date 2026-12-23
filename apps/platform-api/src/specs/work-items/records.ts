@@ -238,7 +238,8 @@ export function itemJson(r: WorkItemRow): WorkItem {
     assigneeId: r.assigneeId,
     assigneeName: r.assigneeName ? r.assigneeName.slice(0, 200) : null,
     assigneeFormer: r.assigneeFormer,
-    parentId: r.parentId,
+    // a parent outside the part of the project that the reader sees is none (SGN-7)
+    parentId: r.parentNumber !== null ? r.parentId : null,
     parentKey: r.parentNumber !== null && r.parentId ? workItemKey(r.projectKey, r.parentNumber) : null,
     phaseId: r.phaseId,
     startDate: r.startDate,

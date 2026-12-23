@@ -77,7 +77,7 @@ export interface GitTokenDeps {
   /** Each token handed to a runner (`git_credentials_issued_total{provider}`). */
   onIssued?(provider: TokenProvider): void
   /** Each GitLab webhook received or processed (`git_webhooks_total{provider,result}`). */
-  onWebhook?(result: string): void
+  onWebhook?(result: string, provider?: 'gitlab' | 'azure_devops'): void
 }
 
 const validationCounters = new WeakMap<MetricsRegistry, { validations: Counter; issued: Counter; webhooks: Counter }>()
@@ -101,7 +101,7 @@ export function createGitTokenDeps(base: {
       issued: base.registry.counter('git_credentials_issued_total', 'Tokens of GitLab, generic and Azure DevOps connections handed to runners (git-credentials), by provider.', ['provider']),
       webhooks: base.registry.counter(
         'git_webhooks_total',
-        'GitLab webhooks, by provider and result (accepted, duplicate, requeued, rejected, bad_request, dropped when received; done, ignored, failed, dead when processed).',
+        'Webhooks of GitLab and Azure DevOps, by provider and result (accepted, duplicate, requeued, rejected, bad_request, dropped when received; done, ignored, failed, dead when processed).',
         ['provider', 'result'],
       ),
     }
@@ -122,7 +122,7 @@ export function createGitTokenDeps(base: {
     ...(base.azureEnabled ? { azureEnabled: base.azureEnabled } : {}),
     onValidation: (provider, result) => validations.inc({ provider, result }),
     onIssued: (provider) => issued.inc({ provider }),
-    onWebhook: (result) => webhooks.inc({ provider: 'gitlab', result }),
+    onWebhook: (result, provider = 'gitlab') => webhooks.inc({ provider, result }),
     ...(base.notifier ? { notifier: base.notifier } : {}),
   }
 }

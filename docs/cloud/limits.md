@@ -260,6 +260,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.archives.project` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-13 |
 | `specs.archives.spec` (GET /api/v1/orgs/:orgId/specs/:specId/archive.zip) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-13 |
+| `specs.areas.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/area-members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
+| `specs.areas.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/area-members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
+| `specs.areas.readers` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/area-readers) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
+| `specs.areas.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/area-members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
+| `specs.areas.sees` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/people/:userId/sees) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-7 |
 | `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/attachments) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.attachments.delete` (DELETE /api/v1/orgs/:orgId/attachments/:attachmentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -362,6 +367,22 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.comments.reopen` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.reply` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
 | `specs.comments.resolve` (POST /api/v1/orgs/:orgId/comment-threads/:threadId/resolve) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-05 |
+| `specs.comparisons.answer` (PUT /api/v1/orgs/:orgId/feature-comparisons/pairs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.candidates` (GET /api/v1/orgs/:orgId/feature-comparisons/candidates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.compare` (POST /api/v1/orgs/:orgId/feature-comparisons/:comparisonId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.delete` (DELETE /api/v1/orgs/:orgId/feature-comparisons/:comparisonId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.export` (GET /api/v1/orgs/:orgId/feature-comparisons/:comparisonId/export.md) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.get` (GET /api/v1/orgs/:orgId/feature-comparisons/:comparisonId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.list` (GET /api/v1/orgs/:orgId/feature-comparisons) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.look` (POST /api/v1/orgs/:orgId/feature-comparisons/look) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.comparisons.removeFeature` (DELETE /api/v1/orgs/:orgId/feature-comparisons/:comparisonId/features/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-16 |
+| `specs.configTables.candidates` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/candidates) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId/imports) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
+| `specs.configTables.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/config-tables/:tableId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-2 |
 | `specs.contractScope.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contractScope.mark` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/contract-scope/marks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.compare` (GET /api/v1/orgs/:orgId/contracts/:documentId/compare) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -438,6 +459,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.designDocs.mentionedIn` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/mentions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.mentions` (GET /api/v1/orgs/:orgId/documents/:documentId/mentions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designDocs.paths` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/paths) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.designDocs.setRelease` (PUT /api/v1/orgs/:orgId/documents/:documentId/release) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -691,6 +713,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.places.rename` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/places/:placeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.places.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/places/states) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
 | `specs.places.undo` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/places/changes/:changeId/undo) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-7 |
+| `specs.productMerges.answer` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/proposals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.choose` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/choices) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.join` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/join) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.make` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/tree) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.rows` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/rows) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.split` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/split) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.tree` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/tree) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
+| `specs.productMerges.updateRow` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/product-merges/:mergeId/rows/:rowId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-8 |
 | `specs.programmeReleases.create` (POST /api/v1/orgs/:orgId/programmes/:programmeId/releases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmeReleases.delete` (DELETE /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
 | `specs.programmeReleases.export` (GET /api/v1/orgs/:orgId/programmes/:programmeId/releases/:releaseId/export.csv) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-4 |
@@ -838,6 +873,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.scope.setPlan` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/scope/plan) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
 | `specs.scope.setSettings` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/scope/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-11 |
 | `specs.search.query` (GET /api/v1/orgs/:orgId/specs-search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
+| `specs.secondLook.get` (GET /api/v1/orgs/:orgId/documents/:documentId/second-look) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
+| `specs.secondLook.start` (POST /api/v1/orgs/:orgId/documents/:documentId/second-look) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
+| `specs.secondLook.take` (POST /api/v1/orgs/:orgId/documents/:documentId/second-look/take) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-6 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.securityContacts.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.shares.list` (GET /api/v1/orgs/:orgId/documents/:documentId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
@@ -1105,6 +1143,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `waitlist.join` (POST /api/v1/waitlist) | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `waitlist.join` (POST /api/v1/waitlist) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `webhooks.azureBoards` (POST /api/v1/webhooks/azure-boards/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-4 |
+| `webhooks.azure_devops` (POST /api/v1/webhooks/azure-devops/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.figma` (POST /api/v1/webhooks/figma/:hookId) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -1159,15 +1198,16 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `billing.portal`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `specs.repositories.rescan`: re-scans of a repository's pull requests (SPC-12), across every project connected to it | repository | 1 | 10 min | 429 `rescan_too_soon` with `Retry-After` | SPC-12 |
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `git.connections.create`: GitLab and generic connections created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.create`: connections to GitLab, Azure DevOps and generic servers created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `git.connections.webhook`: GitLab webhook setups (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation, GitLab connection, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |
+| `git.connections.webhook`: webhook setups of GitLab and Azure DevOps connections (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |
+| `webhooks.azure_devops`: events of one Azure DevOps connection | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 20 | 1 s | 202 and dropped, logged `azure_devops_webhook_dropped` (Azure DevOps turns off a service hook that keeps failing); counted once the password is good | PLT-05 |
 | `git.connections.repositories.add`: clone URLs added to generic connections (each request probes up to 50) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.github`: deliveries of one GitHub App installation | GitHub installation, GitLab connection, or webhook of Jira, Azure DevOps or Figma | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
-| `webhooks.jira`: messages of one Jira project's webhook | GitHub installation, GitLab connection, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-2 |
-| `webhooks.azureBoards`: messages of the service hooks of one project of Azure DevOps | GitHub installation, GitLab connection, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
-| `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, GitLab connection, or webhook of Jira, Azure DevOps or Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
+| `webhooks.github`: deliveries of one GitHub App installation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
+| `webhooks.jira`: messages of one Jira project's webhook | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the signature is good | JSY-2 |
+| `webhooks.azureBoards`: messages of the service hooks of one project of Azure DevOps | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 50 | 1 s | 202 and dropped, and the next reading finds the change; counted once the secret is good | JSY-4 |
+| `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1242,6 +1282,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
 | A request body of `specs.codeAreas.set` | request | 512 KiB | — | 413 `payload_too_large` | RPO-6 |
 | A request body of `specs.codeImports.git.fetch` | request | 1 MiB | — | 413 `payload_too_large` | DBR-1.2 |
+| A request body of `specs.configTables.check` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
+| A request body of `specs.configTables.create` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
+| A request body of `specs.configTables.import` | request | 7,252,652 bytes | — | 413 `payload_too_large` | DBR-2 |
 | A request body of `specs.contracts.create` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.contracts.replace` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
@@ -1273,6 +1316,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.azureBoards` | request | 5 MiB | — | 413 `payload_too_large` | JSY-4 |
+| A request body of `webhooks.azure_devops` | request | 5 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.figma` | request | 256 KiB | — | 413 `payload_too_large` | DSI-5 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
@@ -1437,6 +1481,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Invitations of guests, made or sent again | organisation | 50 an hour, 100 a day | 1 h, 1 day | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
 | Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |
+| People with a role on a part of a project | project | 200 | — | 422 `limit_reached` (`details.limit`: `area_members_per_project`) | SGN-7 |
+| Features of the part one person has a role on | person and project | 20 | — | 400 `validation_failed` | SGN-7 |
+| Documents asked about at once: who gains and who loses | request | 50 | — | 400 `validation_failed` | SGN-7 |
+| Names of each kind in "What can this person see?" | answer | 200 | — | the numbers count all of them | SGN-7 |
 | Programmes not archived | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `programmes_per_org`) | SGN-4 |
 | Projects of a programme | programme | 100 | — | 422 `limit_reached` (`details.limit`: `projects_per_programme`) | SGN-4 |
 | Releases of a programme, planned and frozen | programme | 200 | — | 422 `limit_reached` (`details.limit`: `programme_releases_per_programme`) | SGN-4 |
@@ -1473,7 +1521,18 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Looks at what changed since the rules were read, at work | project | 1 | — | 409 `conflict` (`details.reason`: `recheck_active`) | RUL-7 |
 | Changed files of one feature that are compared | feature document | 300 | — | the feature is not compared, and the page says so | RUL-7 |
 | Changed files one look compares | look | 2,000 | — | the features after that wait for the next look | RUL-7 |
+| Systems of one look for the same capability, and of one comparison | look, comparison | 3 | — | 400 `validation_failed`; a feature of a fourth project makes a comparison of its own | RPO-16 |
+| Features of one comparison of systems | comparison | 9 | — | the next pair makes a comparison of its own | RPO-16 |
+| Pairs of features that could be the same, the most alike first | look | 200 | — | the others are left out | RPO-16 |
+| Rules that one comparison of systems takes | comparison | 300, 120,000 characters | — | 422 `limit_reached` (`details.limit`: `rules_per_feature_comparison`) | RPO-16 |
+| Comparisons of systems | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `feature_comparisons_per_org`) | RPO-16 |
 | Features whose changes the agent reads at the same time | project | 3 | — | the others wait | RUL-7 |
+| Merges of products | project | 5 | — | 422 `limit_reached` (`details.limit`: `product_merges_per_project`) | RPL-8 |
+| Old products of a merge | merge | 3 | — | refused (400 `validation_failed`) | RPL-8 |
+| Rows of a merge that are chosen for, and rows that become one | request | 100 and 20 | — | refused (400 `validation_failed`) | RPL-8 |
+| Rows of a merge that the agent proposes for, and the sentences of a difference | call | 20 and 3 | — | refused (`invalid_input`) | RPL-8 |
+| Rules of each side that a second look compares | feature document | 500 | — | those after them are counted on the page | RUL-6 |
+| Rules of a second look that one press takes over | request | 50 | — | 400 `validation_failed` | RUL-6 |
 | Places of a project (countries, customers or sites) | project | 300 | — | 422 `limit_reached` (`details.limit`: `places`) | RPL-7 |
 | Changes of the states in places that can be taken back | project | 100 | — | the oldest one is no longer kept | RPL-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
@@ -1607,6 +1666,14 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Kept indexes of repositories that are not open | agent workspace | 10% of the volume, at most 2 GiB | — | the one used longest ago goes; the next search of all repositories reads it again | RPO-5 |
 | Search of all repositories: words, repositories named, passages, passages of one repository | search | 300 characters; 20; 30; 3 | — | search_code_all answers `invalid_input` for the first two; the passages with the most of the words come first | RPO-5 |
 | Repositories the question names to the agent, of each kind | answer | 100 | — | the rest are counted; `get_code_index_status` names them | RPO-5 |
+| Releases whose code an Ask the agent answer opens (one in two repositories counts twice) | answer | 20 | — | open_code_release answers `limit_reached`; the agent names what it could not read | RPO-10 |
+| Releases whose code is open at once | chat | 4 | at once | the one the chat used longest ago is closed | RPO-10 |
+| Releases whose code is on the disk | agent workspace | 8, with at least 2 GiB free | at once | the one used longest ago that nobody reads goes; without one: `cache_full` or `low_disk`, and the answer says so | RPO-10 |
+| A release's code nobody asked about | agent workspace | 7 days | — | it goes, with its index and its code graph; the next question opens it again | RPO-10 |
+| Files a comparison of two releases lists; files whose differences one call shows | call | 300; 10 | — | the folders are listed instead, to be asked for one by one | RPO-10 |
+| Differences of one file, and of all files of a call | call | 16,000; 48,000 characters | — | the rest is cut, and the answer says so | RPO-10 |
+| Releases with code the question names to the agent | answer | 30 | — | the rest are counted; a release named in the question is found all the same | RPO-10 |
+| Calls that read a release's list of files for its coverage (GitLab) | repository | 100 | — | only that part is counted, and the answer says so (`truncated`) | RPO-10 |
 | Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |
 | Drift checks a repository starts (a re-run on GitHub does not count again) | repository | 20 (`DRIFT_CHECKS_PER_REPOSITORY_PER_HOUR`) | 1 h | the check run completes `skipped`, "Hourly limit for drift checks reached"; no agent job starts | SAG-06 |
@@ -1694,11 +1761,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sections named of the passages of a file that a search did not show | file of an answer | 20 | — | the others are counted | TRC-8 |
 | Chapters of a long knowledge file that an agent describes in one sentence | agent job | 200, of a file above 100,000 characters, from at most 90,000 characters of it | 1 reading of the file | the others stand in the outline with their headings alone | TRC-8 |
 | Long files an answer names as read in part, and chapters it names of each | answer | 10, 12 | — | the other chapters are counted | TRC-8 |
-| Rows of a SharePoint list that is copied | list | 20,000 | — | the list is left out, with this as its reason; a copy that is here stays as it is | SRC-14 |
-| Rows of a SharePoint list in one file | file | 2,000 | — | the next rows, by their IDs, are another file | SRC-14 |
+| Rows of a SharePoint list, or pages of a Notion database, that is copied | list | 20,000 | — | the list is left out, with this as its reason; a copy that is here stays as it is | SRC-14 |
+| Rows of a SharePoint list, or of a Notion database, in one file | file | 2,000 | — | the next rows, by their IDs or the time they were made, are another file | SRC-14 |
 | Columns of a SharePoint list that are copied, and of them the ones that look up people, terms or other lists | list | 60 and 12 | — | the file names the ones that are missing | SRC-14 |
-| A value of a SharePoint list | row and column | 10,000 characters | — | the rest is cut, and the value says so | SRC-14 |
+| A value of a SharePoint list or a Notion database | row and column | 10,000 characters | — | the rest is cut, and the value says so | SRC-14 |
 | A Doc, a Sheet or Slides copied from Google Drive | file | 10 MB as an Office file | — | it is left out as `export_too_large`: Google hands over no more | SRC-12 |
+| Properties of a Notion database that are copied | database | 60 | — | the file names the ones that are missing | SRC-12 |
+| Calls to Notion at the same time | source | 4 | — | the next one waits; a 429 of Notion makes the run wait as long as it says | SRC-12 |
 | Passages ranked for one search of Knowledge, for each language it is read in | search | 10,000 | — | only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files | SRC-3.2 |
 | Changes that wait for a tracker, and what it refused, that the page lists | copied project of Jira or Azure DevOps | 100 each | — | the page says that there are more; all are sent | JSY-2 |
 | How often one field of a ticket is put right that something there changes back | field of a ticket | 5 | 1 hour | the value from there stays, and the work item says so | JSY-2 |
@@ -1709,6 +1778,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there | place to publish to | 500 | — | the credential is refused (`too_many_places`) | SRC-17 |
 | A page that is published in Confluence | document | 5 MiB | — | it is not published, and the spec says so (`too_large`) | SRC-17 |
 | A PDF that is published in SharePoint | document | 250 MiB | — | it is not published, and the spec says so (`too_large`) | SRC-17 |
+| Configuration tables of a project | project | 200 | — | 422 `limit_reached` (`details.limit`: `config_tables_per_project`) | DBR-2 |
+| Rows, columns and size of the file of a configuration table | file | 5,000 rows, 100 columns and 5 MiB | — | 422 `config_table_refused` with the reason and the counts (a larger body is 413) | DBR-2 |
+| Characters of one cell, and of all cells of a configuration table | file | 1,000 and 4,000,000 | — | 422 `config_table_refused` with the reason | DBR-2 |
+| Imports of a configuration table that are kept, and of them the ones that name their changed rows | table | 100 and 10 | — | the oldest are deleted; an import names at most 200 changed rows and counts all | DBR-2 |
 | Files in Figma that a project reads frames of | project | 20 | — | 422 `limit_reached` (`details.limit`: `figma_files_per_project`) | DSI-5 |
 | Frames of one file in Figma that sources name | file in Figma | 200 | — | 422 `limit_reached` (`details.limit`: `figma_frames_per_file`) | DSI-5 |
 | How often a file in Figma is asked for that no webhook tells of | file in Figma | 1 | 1 day | the next is due a day later; **Ask now** does not wait | DSI-5 |

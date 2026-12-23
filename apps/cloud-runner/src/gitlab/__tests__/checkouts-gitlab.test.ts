@@ -5,7 +5,8 @@
  * connection's bot as its commit identity, then fetched; the GitHub broker never asked for it; a connection PLT-06
  * marked invalid and a repository with no token fail without running Git; a token GitLab refuses is `auth_failed` and
  * makes the next lookup read the tokens again (a replaced token then works); the network gateway's refusal is named;
- * a GitLab and a GitHub repository with the same name are kept apart, also across a restart.
+ * a GitLab and a GitHub repository with the same name are kept apart, also across a restart. RPO-3.3: the entries of Azure
+ * DevOps, whose clone and push `test/azure-devops.integration.test.ts` runs.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
@@ -179,6 +180,39 @@ describe('validateRepository: GitLab and generic entries', () => {
     expect(validateRepository({ ...base, provider: 'generic', fullName: 'scm/Tools', cloneUrl: 'https://git.example.org/scm/tools.git' }, opts)).toContain('own URL')
   })
 
+  test("RPO-3.3: a repository of Azure DevOps: its three names with spaces and umlauts, its own clone address, in any case", () => {
+    const azure: RunnerRepository = { id: 'az', fullName: 'contoso/Rückgaben & Zahlung/Web Shop', cloneUrl: 'https://dev.azure.com/contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop', defaultBranch: 'main', mountPath: '/data/workspace/contoso/Rückgaben & Zahlung/Web Shop', provider: 'azure_devops' }
+    expect(validateRepository(azure, opts)).toBeNull()
+    expect(validateRepository({ ...azure, cloneUrl: azure.cloneUrl.replace('contoso', 'Contoso') }, opts)).toBeNull()
+    expect(validateRepository({ ...azure, fullName: 'contoso/Tools/Tools', cloneUrl: 'https://dev.azure.com/contoso/_git/Tools', mountPath: '/data/workspace/contoso/Tools/Tools' }, opts)).toBeNull()
+    expect(repositoryKey(azure)).toBe('azure_devops:dev.azure.com/contoso/rückgaben & zahlung/web shop')
+    const own = 'own URL'
+    const bad: Array<[Partial<RunnerRepository>, string]> = [
+      [{ fullName: 'contoso/web' }, 'Azure DevOps organisation, project and repository'],
+      [{ fullName: 'contoso/../web' }, 'Azure DevOps organisation, project and repository'],
+      [{ fullName: 'contoso/Shop\nx/web' }, 'Azure DevOps organisation, project and repository'],
+      [{ fullName: 'contoso/a\\b/web' }, 'Azure DevOps organisation, project and repository'],
+      [{ cloneUrl: azure.cloneUrl.replace('https:', 'http:') }, 'not HTTPS'],
+      [{ cloneUrl: azure.cloneUrl.replace('https://', 'https://u:p@') }, 'user name'],
+      [{ cloneUrl: 'git@ssh.dev.azure.com:v3/contoso/x/y' }, 'cloneUrl'],
+      [{ cloneUrl: azure.cloneUrl.replace('Web%20Shop', 'web') }, own],
+      [{ cloneUrl: azure.cloneUrl.replace('/contoso/', '/fabrikam/') }, own],
+      [{ cloneUrl: azure.cloneUrl.replace('/contoso/', '/x/../contoso/') }, own],
+      [{ cloneUrl: azure.cloneUrl.replace('/contoso/R', '/contoso%2FR') }, own],
+      [{ cloneUrl: `${azure.cloneUrl}/pullrequest/12` }, own],
+      [{ cloneUrl: 'https://dev.azure.com/contoso/%E0%A4%A/_git/web' }, own],
+      [{ mountPath: '/data/config/x' }, 'outside'],
+    ]
+    for (const [over, why] of bad) expect({ over, why: validateRepository({ ...azure, ...over }, opts) }).toEqual({ over, why: expect.stringContaining(why) })
+    // GitLab's and a plain server's names stay as strict as they were
+    for (const provider of ['gitlab', 'generic'] as const) expect(validateRepository({ ...azure, provider }, opts)).not.toBeNull()
+  })
+
+  test('RPO-3.3: what Azure DevOps and Microsoft Entra ID refuse, and what passes by itself', () => {
+    for (const said of ['Azure DevOps did not take the sign-in of the Git connection "contoso": an owner or admin must check it.', "remote: TF401019: The Git repository with name or identifier web does not exist or you do not have permissions for the operation you are attempting.\nfatal: repository not found", 'remote: TF400813: Resource not available for anonymous access. Client authentication required.\nfatal: Authentication failed']) expect({ said, code: classifyGitError(said, false) }).toEqual({ said, code: 'auth_failed' })
+    for (const said of ['Microsoft Entra ID did not answer. Try again in a minute.', 'Azure DevOps is turned off for this organisation.']) expect({ said, code: classifyGitError(`${said}\nfatal: could not read Username`, false) }).toEqual({ said, code: 'platform_unavailable' })
+  })
+
   test('PLT-06 texts and GitLab refusals are auth_failed; the host-token outage is platform_unavailable', () => {
     expect(classifyGitError(`${PLT06_INVALID('gitlab.example.com')}\nfatal: could not read Username`, false)).toBe('auth_failed')
     expect(classifyGitError('The access token of the Git connection to gitlab.example.com has expired: an owner or admin must replace it.', false)).toBe('auth_failed')
@@ -350,6 +384,20 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts: GitLab repositories against the fake 
     third.checkouts.setRepositories([kept], '4')
     expect(third.checkouts.removedCopies()).toEqual([])
   }, 60_000)
+
+  test('RPO-3.3: a repository of Azure DevOps that was removed is still shown as disconnected after a restart', () => {
+    const root = freshRoot('azure')
+    const name = 'contoso/Rückgaben & Zahlung/Web Shop'
+    const kept = glRepo('acme/hello-world', root)
+    const azure: RunnerRepository = { id: 'az', fullName: name, cloneUrl: 'https://dev.azure.com/contoso/R%C3%BCckgaben%20%26%20Zahlung/_git/Web%20Shop', defaultBranch: 'main', mountPath: join(root, name), provider: 'azure_devops' }
+    const first = make(root)
+    first.checkouts.setRepositories([azure, kept], '1')
+    expect(first.connectedHosts.at(-1)).toEqual([{ host: 'dev.azure.com', fullName: name }, { host: glHost(), fullName: 'acme/hello-world' }])
+    mkdirSync(join(root, name, '.git'), { recursive: true })
+    const second = make(root)
+    second.checkouts.setRepositories([kept], '2')
+    expect(second.checkouts.status().repositories.map(r => [r.nameWithOwner, r.path, r.state])).toContainEqual([name, join(root, name), 'disconnected'])
+  })
 
   test('DBR-1.2: a remembered path outside the workspace, or behind a link, is never deleted', () => {
     const root = freshRoot('copy-paths')

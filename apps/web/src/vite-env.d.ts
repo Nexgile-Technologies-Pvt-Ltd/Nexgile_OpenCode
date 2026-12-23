@@ -48,3 +48,7 @@ declare module 'virtual:nexgile-locale-en-app' {
   const messages: Record<string, string>
   export default messages
 }
+declare module 'virtual:nexgile-locale-en-specs' {
+  const messages: Record<string, string>
+  export default messages
+}

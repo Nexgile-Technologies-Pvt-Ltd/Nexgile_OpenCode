@@ -368,20 +368,35 @@ request over a budget fails with the table.
 | Shell initial CSS | 300 KB | ~110 KB |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,040 KB |
 
+The shell's JavaScript holds the definitions of the few API routes it calls
+before a page shows (`apps/web/src/shell/api-routes.ts`). The client loads the
+rest of the route table, with the schemas of their answers, at the first call
+that needs one (`createClient` of `@nexgile/platform-client`). A module that the
+entry imports statically must not import `ROUTES` or `createPlatformClient`:
+`shell/__tests__/api-routes.test.ts` fails then, and when the shell calls a route
+that is not in its part.
+
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
-app's and the web's strings: about 16,400 of them and 274 KB gzip on
-19 Dec 2026, a third of it the Specs pages' `specs.*` (#796). The web
-build splits it in two (WEB-12, `apps/web/build/locale-split.ts`):
+app's and the web's strings: about 27,400 of them and 452 KB gzip on
+23 Dec 2026, more than half of it the Specs pages' `specs.*`. The web
+build splits it in three (WEB-12, `apps/web/build/locale-split.ts`):
 
 - `locale-en-<hash>.js`, loaded at start: every key that a module of the
   shell names. The shell is what the entry reaches, by static or lazy imports,
-  before the shared app's mount modules. A key counts as named when a string
-  in the code equals it, or starts it in a template or a concatenation; then
-  every key under that prefix goes in.
-- `locale-en-app-<hash>.js`, the rest. The workspace page loads it before it
-  mounts the shared app (`apps/web/src/app-strings.ts`).
+  before the Specs area (`apps/web/src/specs/routes.tsx`) and the shared app's
+  mount modules. A key counts as named when a string in the code equals it, or
+  starts it in a template or a concatenation; then every key under that prefix
+  goes in.
+- `locale-en-specs-<hash>.js`, the other keys the Specs area names. It loads
+  together with the area's page (`apps/web/src/shell/routes.tsx`).
+- `locale-en-app-<hash>.js`, the rest, and what the shared app has in common
+  with the Specs area. The workspace page loads it before it mounts the shared
+  app (`apps/web/src/app-strings.ts`).
 
-A key the shell asks for and does not have loads the app's strings too, shows
+A page outside the Specs area that imports one of its modules puts that
+module's strings in the first chunk: import the smallest module that does.
+
+A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end
 tests' console guard. The development server does not split: it serves all
 of `en.json`. The desktop renderer is unchanged.

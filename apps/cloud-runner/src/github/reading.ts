@@ -310,6 +310,10 @@ export class ReadingRepositories {
     return this.view(entry, session)
   }
 
+  repositoryOf(repositoryId: string): RunnerRepository | undefined {
+    return this.entries.get(repositoryId)?.repo
+  }
+
   /** The repository whose clone is, or would be, at `path`. */
   idAt(path: string): string | null {
     const wanted = resolve(path)

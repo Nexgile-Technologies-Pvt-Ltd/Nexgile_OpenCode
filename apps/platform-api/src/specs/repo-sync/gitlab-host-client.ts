@@ -55,6 +55,7 @@
  * (and `retryAt` when a 5xx came with `Retry-After`: a busy Gitaly answers 503 so); any other answer is `GitLabHostRequestError` with GitLab's status and
  * message (at most 300 characters, never the token).
  */
+import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
@@ -365,6 +366,20 @@ export class GitLabHostClient implements GitHostClient {
     if (!c) return null
     if (typeof c.id !== 'string' || !SHA.test(c.id)) throw new GitLabHostRequestError('commits.get', 200, 'GitLab gave the commit no id.', false)
     return { commitSha: c.id, treeSha: c.id }
+  }
+
+  /** RPO-10: a tag by its own call (`/repository/commits/` would take a branch of that name too), a commit also by the beginning of its id. */
+  async getReleaseCommit(repo: RepoRef, { type, name }: CodeReleaseRef): Promise<{ commitSha: string; treeSha: string } | null> {
+    if (type === 'branch') return this.getBranchHead(repo, name)
+    if (type === 'commit') {
+      const found = await this.getCommit(repo, name)
+      return found?.commitSha.startsWith(name.toLowerCase()) ? found : null
+    }
+    const t = await this.call<{ commit?: { id?: unknown } }>({ op: 'tags.get', path: `/repository/tags/${enc(name)}` }, 'null')
+    if (!t) return null
+    const id = t.commit?.id
+    if (typeof id !== 'string' || !SHA.test(id)) throw new GitLabHostRequestError('tags.get', 200, 'GitLab gave the tag no commit.', false)
+    return { commitSha: id, treeSha: id }
   }
 
   async readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]> {

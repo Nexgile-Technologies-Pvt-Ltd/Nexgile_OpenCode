@@ -202,7 +202,18 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
     title: r.title,
     status: r.status,
     found: r.title !== null,
+    ...(tx.areasOf && r.title === null ? { closed: true as const } : {}),
   }))
+  if (tx.areasOf) {
+    // SGN-7: links to documents that are not in the reader's part
+    const closed = await tx.named('specs.mentions.closed')<{ href: string }>`
+      select l.href from spec_document_links l
+      where l.org_id = ${tx.orgId} and l.document_id = ${documentId} and l.kind = 'document' and l.target_document_id is not null
+        and not exists (select 1 from spec_documents t where t.org_id = l.org_id and t.id = l.target_document_id and t.deleted_at is null)
+      order by l.position limit ${MENTION_LIMITS.documentChips}`
+    for (const { href } of closed)
+      out.push({ href, target: 'document', ref: null, documentId: null, documentKind: null, documentName: null, specSlug: null, heading: null, title: null, status: null, found: false, closed: true })
+  }
   for (const d of documents) {
     const heading = headingOfHref(d.href)
     let found = true

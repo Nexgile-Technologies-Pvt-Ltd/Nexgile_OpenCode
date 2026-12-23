@@ -132,9 +132,13 @@ export function GraphFacts({ graph }: Pick<CodeUsesAnswered, 'graph'>) {
   )
 }
 
-/** Without an answer from a graph: what the agent's machine is doing, why there is no graph, and what can be done. */
-export function MachineState({ answer, starting, asking, onStart, onAsk }: { answer: Exclude<CodeUsesAnswer, CodeUsesAnswered>; starting: boolean; asking: boolean; onStart(): void; onAsk(): void }) {
-  const { t } = useTranslation()
+/**
+ * Without an answer from a graph: what the agent's machine is doing, why there is no graph, and what can be done. `words`:
+ * other words for a question that is not about uses.
+ */
+export function MachineState({ answer, starting, asking, words: other = {}, onStart, onAsk }: { answer: Exclude<CodeUsesAnswer, CodeUsesAnswered>; starting: boolean; asking: boolean; words?: Readonly<Record<string, string>>; onStart(): void; onAsk(): void }) {
+  const { t: translate } = useTranslation()
+  const t = (key: string, values?: Record<string, unknown>): string => translate(other[key] ?? key, values)
   const start = (label: string) => (
     <SecondaryButton className="self-start" onClick={onStart} disabled={starting} aria-disabled={starting} data-uses-start="">
       {starting ? t('specs.codeUses.starting') : label}

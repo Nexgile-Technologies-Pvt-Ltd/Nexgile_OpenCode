@@ -516,7 +516,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
     const p = projectOfPath(window.location.pathname)
     return p ? { orgSlug: p.orgSlug, projectKey: p.key } : null
   }, [])
-  const nextAllowed = !ctx.shared && place !== null
+  const nextAllowed = !ctx.shared && !ctx.part && place !== null
   const filtersKey = `${filters.author}|${filters.source}|${filters.chat}|${filters.drift}`
   const [next, setNext] = useState<(NextDocumentState & { under: string }) | null>(null)
   const [nextBusy, setNextBusy] = useState(false)
@@ -629,7 +629,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
   }
 
   // read again after the last decision: the workflow bar's read then says whether the person may approve
-  const { state: approvals } = useSpecApprovals(client, ctx.orgId, ctx.shared ? null : ctx.specId)
+  const { state: approvals } = useSpecApprovals(client, ctx.orgId, ctx.shared || ctx.part ? null : ctx.specId)
   const phase = approvals?.status === 'ready' ? approvals.value.phases.find((p) => p.documentId === ctx.documentId) : undefined
   const approvePhase = phase?.state === 'current' && phase.mayApprove && !phase.starter ? phase.phase : null
 

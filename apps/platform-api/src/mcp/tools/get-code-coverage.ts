@@ -24,7 +24,7 @@
  * Folder names come from the repositories (code): the description tells the client to treat them as data, and the
  * text writes each as a code span. While `specs.repo_sync` is off the answer is `paused` with no counts.
  */
-import { coveredPercent, type CodeCoverage, type CodeCoverageError, type NewCode, type RuleCertaintyCounts, type SpecsRepositoryProvider } from '@nexgile/platform-client'
+import { coveredPercent, type CodeCoverage, type ReleaseCoverageError, type NewCode, type RuleCertaintyCounts, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { submodulesText } from '@nexgile/shared/codebase-index/submodule-text'
 import { ruleCountsText } from '@nexgile/spec-model/rule-certainty'
@@ -48,7 +48,7 @@ import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requir
 const TEXT_FOLDERS = 100
 
 /** Why a repository was not counted, in the text answer; `{host}` is its Git host. */
-const NOT_COUNTED: Record<CodeCoverageError, string> = {
+const NOT_COUNTED: Record<ReleaseCoverageError, string> = {
   paused: 'reading it is switched off for the organisation',
   not_supported: 'only repositories on GitHub, GitLab and Azure DevOps are counted',
   github_unavailable: 'GitHub did not answer; try again later',
@@ -60,6 +60,8 @@ const NOT_COUNTED: Record<CodeCoverageError, string> = {
   access_refused: "{host} refuses the connection's token: an admin of the organisation enters a new one in Settings, Git",
   missing_scope: "the connection's credential may not read it (GitLab: the scope read_api or api; Azure DevOps: the permission Read)",
   reading_files: 'its list of files is being read for the first time, which takes some minutes; ask again then',
+  release_not_found: 'the branch, tag or commit of the release is not there any more',
+  release_without_code: 'the release names no code in it',
 }
 
 /** The words for a repository's Git host. */

@@ -103,6 +103,11 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.code_import.deleted', objectType: 'code_import' }))).toBe('Alice deleted the imported definitions of a database')
   })
 
+  test('configuration tables (DBR-2): the table is not named', () => {
+    expect(say(entry({ verb: 'specs.config_table.imported', objectType: 'config_table', data: { version: 2, rows: 3 } }))).toBe('Alice imported a configuration table')
+    expect(say(entry({ verb: 'specs.config_table.removed', objectType: 'config_table' }))).toBe('Alice removed a configuration table')
+  })
+
   test('urgent fixes (IMP-5), by a person and by the label of a pull request', () => {
     const fix = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.urgent_fix.${verb}`, objectType: 'urgent_fix', objectId: 'f', data: { project_id: 'p' }, ...over }))
     expect(['recorded', 'updated', 'draft_started', 'closed', 'reopened', 'settings_changed', 'exported'].map(v => fix(v))).toEqual([
@@ -200,6 +205,13 @@ describe('activityWords', () => {
       'Alice said that the release of this project is ready for a release of a programme',
     ])
     expect(['none', 'named', 'ready'].map(readiness => about('named', 'programme', { readiness }))).toEqual(['A project took back its release for a release of this programme', 'A project named its release for a release of this programme', 'A project is ready for a release of this programme'])
+  })
+
+  test('a role on a part of the project (SGN-7), without the names of its features', () => {
+    const about = (verb: string, data: Record<string, unknown>) => say(entry({ verb: `specs.area_member.${verb}`, objectType: 'user', objectId: BOB, data: { project_id: 'p', ...data } }))
+    expect(about('changed', { role: 'editor', areas: 2, added: true })).toBe('Alice gave Bob a part of the project as Editor')
+    expect(about('changed', { role: 'editor', areas: 1, added: false })).toBe('Alice changed the part of the project Bob works on')
+    expect(about('removed', {})).toBe('Alice took away the part of the project Bob worked on')
   })
 
   test('guests (SGN-2), without an address', () => {

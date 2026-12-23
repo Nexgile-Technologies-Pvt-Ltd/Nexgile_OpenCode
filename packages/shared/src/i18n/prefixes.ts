@@ -269,8 +269,10 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: SCP epic (a new repository made from one of the organisation's templates, SCP-9).
   newRepository: 'specs',
   // Specs product: RPL epic (does the new system do everything the old one did, RPL-1; the steps in which both run, RPL-3;
-  // what both answered differently on the same input, RPL-6; closing the old one, RPL-9).
+  // what both answered differently on the same input, RPL-6; closing the old one, RPL-9;
+  // two or three products that become one, RPL-8).
   closing: 'specs',
+  productMerge: 'specs',
   parity: 'specs',
   parityRuns: 'specs',
   cutover: 'specs',
@@ -285,6 +287,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   guests: 'specs',
   handover: 'specs',
   deputies: 'specs',
+  // SGN-7: access to a part of a project
+  areas: 'specs',
   programmes: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5; open
   // specs that change the same, IMP-6).
@@ -306,6 +310,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   submodules: 'specs',
   // DBR-4: what uses a table or a routine (the Uses page, a rule's evidence, a component's page).
   codeUses: 'specs',
+  configTables: 'specs',
   // CIX-9: the code page of a repository's mainframe files, in the project's settings
   codePage: 'specs',
   // Specs product: DSI-4 (a project's terms).
@@ -342,6 +347,9 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   ruleChecks: 'specs',
   // RUL-7: what changed in the code since the rules of the features were read.
   whatChanged: 'specs',
+  // RUL-6: the rules of a second look at the code beside those of a feature.
+  secondLook: 'specs',
+  compareSystems: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
   tests: 'specs',

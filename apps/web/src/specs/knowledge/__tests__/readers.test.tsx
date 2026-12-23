@@ -11,7 +11,7 @@ import { personalSpaceI18n } from '../../../shell/space-wording'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { FileReadersLine } from '../FileReaders'
 import { KnowledgeSourceRow, type KnowledgeSourceRowProps } from '../KnowledgeSourceRow'
-import { closedKey, fileReaders, isFull, NEW_READERS, readersBody, readersFault, readersProblem, rowReaders, standKey, systemOf, type ReadersDraft } from '../readers-model'
+import { closedKey, fileReaders, isFull, NEW_READERS, readersBody, readersFault, readersProblem, rowReaders, standKey, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from '../readers-model'
 import { ReadersChoice, type ReadersChoiceProps } from '../ReadersChoice'
 import type { ConnectedSource } from '../sources-model'
 
@@ -62,6 +62,21 @@ describe('what an Admin chooses', () => {
     expect(html).toMatch(/checked=""[^>]*data-choice="readers:source"|data-choice="readers:source"[^>]*checked=""/)
     expect(textOf(html)).toContain('The same people as in SharePoint')
     expect(offered(render(choice({ rule: 'people' }, { withoutSource: true })))).toEqual(['people', 'everyone'])
+  })
+
+  test('SRC-12: Notion tells nobody who may open a page: that is said, "the same people" is no answer, and a person has to choose', () => {
+    expect(['notion', 'sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'script', 'constructor'].filter((kind) => !tellsReaders(kind))).toEqual(['notion'])
+    const draft = withoutSourceRule(NEW_READERS, false)
+    expect([draft.rule, readersFault(draft)?.at]).toEqual(['people', 'people'])
+    // a personal space has nobody to choose
+    expect(readersFault(withoutSourceRule(NEW_READERS, true))?.at).toBe('sure')
+    // an answer that was given stays
+    expect(withoutSourceRule({ ...people, rule: 'everyone', sure: true }, false)).toEqual({ ...people, rule: 'everyone', sure: true })
+    const html = render(choice(draft, { notTold: true, system: 'Notion' }))
+    expect(offered(html)).toEqual(['people', 'everyone'])
+    expect(textOf(html)).toContain("Notion does not tell who can open a page there, so its permissions can't be copied. Say who can read the copies here.")
+    expect(render(choice({}))).not.toContain('data-readers-not-told')
+    expect(en(readersProblem(refused(409, 'conflict', { reason: 'readers_not_told' })).key)).toContain('Choose another one.')
   })
 
   test('everyone is of the project or of the organisation, with a warning and a box to tick', () => {
@@ -158,6 +173,7 @@ describe('the row of a source', () => {
   test('a kind of place this page does not know is called by its name', () => {
     expect(systemOf('sharepoint')).toBe('SharePoint')
     expect(systemOf('google_drive')).toBe('Google Drive')
+    expect(systemOf('notion')).toBe('Notion')
     expect(systemOf('confluence_datacenter')).toBe('Confluence')
     expect(systemOf('constructor')).toBeNull()
     expect(textOf(row(source({ rule: 'source', people: null, you: 'known', all: null }, { kind: 'new_place', name: SCRIPT })))).toContain(`as in ${SCRIPT}.`)

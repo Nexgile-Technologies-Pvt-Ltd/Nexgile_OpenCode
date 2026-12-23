@@ -22,7 +22,7 @@
  * Tickets of a tracker (JSY-2): a field that the item's ticket sets is changed by `applyFromTicket` only. Everybody else who
  * sends another value of it, a person, an agent, a client or a rule, is refused with one sentence (409 `set_in_tracker`).
  */
-import type { OrgTx } from '@nexgile/db'
+import { wholeProject, type OrgTx } from '@nexgile/db'
 import {
   COMMENT_LIMITS,
   normalizeExternalUrl,
@@ -43,12 +43,14 @@ import {
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { renderedTemplateBytes, renderTemplate } from '@nexgile/spec-model/template-render'
+import { outsideArea } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
-import { allowedSpecsActions, findLiveProject, type SpecsActor } from '../authz.ts'
+import { partRoleOn } from '../areas/reach.ts'
+import { allowedSpecsActions, findLiveProject, specsActionsOf, type SpecsActor } from '../authz.ts'
 import { lockCircles, refuseCircleOfDependency, requestsFollowItem, requestsLoseItem } from '../project-requests/links.ts'
 import { getProject, touchProject } from '../store.ts'
 import { projectTemplateText } from '../templates.ts'
@@ -196,10 +198,12 @@ interface ProjectRef {
   visibility: 'private' | 'organisation'
 }
 
-/** 400 unless `userId` may edit work items of the project (an editor or above). */
-async function checkAssignee(tx: OrgTx, project: ProjectRef, userId: string): Promise<void> {
+/** 400 unless `userId` may edit work items of the project (an editor or above), or this item in the part of it they have a role on (SGN-7). */
+async function checkAssignee(tx: OrgTx, project: ProjectRef, userId: string, item: { itemId: string } | { specId: string | null }): Promise<void> {
   const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-  if (!allowed.includes('workItem.write')) throw invalid('body.assigneeId', 'must be a member of the project who may edit work items')
+  if (allowed.includes('workItem.write')) return
+  const role = 'itemId' in item ? await partRoleOn(tx, userId, item) : item.specId ? await partRoleOn(tx, userId, { specId: item.specId }) : null
+  if (role === null || !specsActionsOf(role, null).includes('workItem.write')) throw invalid('body.assigneeId', 'must be a member of the project who may edit work items')
 }
 
 /** The item `ref` names in the project, or 400. */
@@ -230,6 +234,11 @@ async function checkPhase(tx: OrgTx, projectId: string, phaseId: string): Promis
 /** The ids of the project's labels with these names, made (with the next colours) when the project has none yet (TST-1's test cases use it too). */
 export async function labelIds(tx: OrgTx, c: WorkItemsContext, actor: { userId: string | null }, projectId: string, names: readonly string[]): Promise<string[]> {
   if (names.length === 0) return []
+  // a label has its name once in the project, also one that somebody with a part of it does not see (SGN-7)
+  return wholeProject(tx, () => labelsNamed(tx, c, actor, projectId, names))
+}
+
+async function labelsNamed(tx: OrgTx, c: WorkItemsContext, actor: { userId: string | null }, projectId: string, names: readonly string[]): Promise<string[]> {
   await tx.named('specs.work_items.label_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_item_labels:${projectId}`}, 0))`
   const lower = names.map((n) => n.toLowerCase())
   const existing = await tx.named('specs.work_items.labels_by_name')<{ id: string; lname: string }>`
@@ -307,7 +316,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
   // an item made from a line takes the status its checkbox says (generation), whoever runs it, and one of a ticket the ticket's
   const refusal = opts.source === 'tasks_md' || !actor || !asked ? null : statusRefusal({ source: actor.source, from: 'backlog', to: status, blockedReason, hasMergedPullRequest: false })
   if (refusal) throw refusal
-  if (body.assigneeId) await checkAssignee(tx, project, body.assigneeId)
+  if (body.assigneeId) await checkAssignee(tx, project, body.assigneeId, { specId: body.specId ?? null })
   const parentId = body.parent ? await itemOfProject(tx, projectId, body.parent, 'body.parent') : null
   if (body.phaseId) await checkPhase(tx, projectId, body.phaseId)
   if (body.startDate && body.dueDate && body.dueDate < body.startDate) throw invalid('body.dueDate', 'must not be before the start date')
@@ -320,7 +329,7 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
     returning next_item_number - 1 as number`
   const number = taken[0]?.number
   if (!number) throw new ApiError('not_found')
-  const [{ n }] = (await tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId}`) as [{ n: number }]
+  const [{ n }] = (await wholeProject(tx, () => tx.named('specs.work_items.count')<{ n: number }>`select count(*)::int as n from work_items where org_id = ${tx.orgId} and project_id = ${projectId}`)) as [{ n: number }]
   const max = limitsOf(c).itemsPerProject
   if (n >= max) throw limitReached(c, 'work_items_per_project', max)
 
@@ -347,7 +356,9 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
             ${blockedReason}, ${status === 'blocked' ? by.userId : null}::uuid, ${status === 'blocked' ? (actor?.source ?? 'system') : null},
             ${opts.taskRef ? JSON.stringify(opts.taskRef) : null}::text::jsonb, ${opts.pendingLink ?? false}, ${by.userId}::uuid, ${at}, ${at})`
   if (body.labels?.length) await setLabels(tx, id, await labelIds(tx, c, by, projectId, body.labels))
-  const row = (await readItem(tx, id)) as WorkItemRow
+  const row = await readItem(tx, id)
+  // SGN-7: an item of no spec, or of one that is not theirs, is one that somebody with a role on a part would not see again
+  if (!row) throw outsideArea('specs.workItem.write')
   const set = (Object.keys(body) as Array<keyof CreateWorkItemBody>).filter((k) => k !== 'title' && body[k] !== undefined && body[k] !== null && !(k === 'statusId' && body.status !== undefined))
   const fields = set.flatMap((k): WorkItemField[] => {
     if (k === 'specId') return ['spec']
@@ -441,7 +452,7 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (refusal) throw refusal
     if (to === 'blocked' && !blockedReason) throw new ApiError('blocked_reason_required')
   }
-  if (patch.assigneeId) await checkAssignee(tx, project, patch.assigneeId)
+  if (patch.assigneeId) await checkAssignee(tx, project, patch.assigneeId, { itemId: row.id })
   let parentId: string | null | undefined
   if (patch.parent !== undefined) {
     parentId = patch.parent === null ? null : await itemOfProject(tx, row.projectId, patch.parent, 'body.parent')
@@ -895,12 +906,16 @@ export async function addDependency(tx: OrgTx, c: WorkItemsContext, actor: WorkI
     select count(*)::int as n from work_item_dependencies where org_id = ${tx.orgId} and item_id = ${row.id}`) as [{ n: number }]
   const max = limitsOf(c).dependenciesPerItem
   if (n >= max) throw limitReached(c, 'dependencies_per_item', max)
-  const edges = await tx.named('specs.work_items.dependency_graph')<{ itemId: string; waitsForId: string }>`
-    select item_id as "itemId", waits_for_id as "waitsForId" from work_item_dependencies where org_id = ${tx.orgId} and project_id = ${row.projectId}`
+  const edges = await wholeProject(
+    tx,
+    () => tx.named('specs.work_items.dependency_graph')<{ itemId: string; waitsForId: string }>`
+      select item_id as "itemId", waits_for_id as "waitsForId" from work_item_dependencies where org_id = ${tx.orgId} and project_id = ${row.projectId}`,
+  )
   const loop = findCycle(graphOf(edges), row.id, otherId)
   if (loop) {
+    // the way round may lead through items outside the part of the project that the person sees (SGN-7): those are not named
     const keys = await keysOf(tx, loop)
-    throw new ApiError('dependency_cycle', undefined, { details: { path: [keyOf(row), ...loop.map((id) => keys.get(id) ?? id)] } })
+    throw new ApiError('dependency_cycle', undefined, { details: { path: [keyOf(row), ...loop.flatMap((id) => keys.get(id) ?? [])] } })
   }
   await refuseCircleOfDependency(tx, row.id, otherId, row.projectId)
   const at = new Date(c.now())
@@ -1136,14 +1151,16 @@ function limitReachedComments(c: WorkItemsContext): ApiError {
 
 /**
  * A person removed from the project (SPC-01's member route) is unassigned from their open items there, in the same
- * transaction: one history event of source `system` per item, an activity row, and no notification.
+ * transaction: one history event of source `system` per item, an activity row, and no notification. With `outside`, only from
+ * those that are not in the part of the project they have a role on (SGN-7: the part became smaller).
  */
-export async function unassignRemovedMember(tx: OrgTx, c: WorkItemsContext, projectId: string, userId: string): Promise<number> {
+export async function unassignRemovedMember(tx: OrgTx, c: WorkItemsContext, projectId: string, userId: string, opts: { outside?: boolean } = {}): Promise<number> {
   const at = new Date(c.now())
   const items = await tx.named('specs.work_items.unassign')<{ id: string; projectId: string }>`
     update work_items set assignee_user_id = null, version = version + 1, updated_at = ${at}
     where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_user_id = ${userId}
       and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])
+      ${opts.outside ? tx.fragment`and id not in (select item_id from area_items_of(${userId}))` : tx.fragment``}
     returning id, project_id as "projectId"`
   for (const it of items) {
     await writeEvents(tx, it, 'system', null, [{ field: 'assignee', old: userId, new: null }], at)

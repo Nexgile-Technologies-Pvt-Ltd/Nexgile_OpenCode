@@ -27,7 +27,7 @@ import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { allMessagesText, lastUserText, messageText, offeredToolName, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeToolCall, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
@@ -37,7 +37,7 @@ import { WORK_ITEM_SKILL_NAME, WORK_ITEM_STATE_FILES, workItemSkillDescription, 
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { FAKE_SPECS_CALLER, FAKE_SPECS_PROJECT, startFakeSpecsMcp, type FakeKnowledgeFile, type FakeSpecsMcp } from '../src/__tests__/helpers/fake-specs-mcp.ts'
-import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
+import { canDropRoot, giveToChild, isRoot, unprivilegedBun, unprivilegedPath } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
 
@@ -267,9 +267,6 @@ describe.skipIf(!!skipReason)('the work item skill on the desktop engine against
   const caFile = join(dirs.root, 'fake-github-ca.pem')
   const checkout = join(dirs.workspace, ...REPO.split('/'))
   const bunDir = dirname(unprivilegedBun())
-  // The runner's user (uid 65534 when the tests run as root) cannot open anything under root's home, such as a git
-  // wrapper a developer's shell puts first on PATH
-  const pathForRunner = (process.env.PATH ?? '').split(delimiter).filter(p => !(isRoot() && (p === homedir() || p.startsWith(`${homedir()}/`)))).join(delimiter)
   const step = storySteps()
   const enc = new TextEncoder()
 
@@ -349,7 +346,7 @@ describe.skipIf(!!skipReason)('the work item skill on the desktop engine against
       dirs,
       unprivileged: true,
       env: {
-        PATH: `${bunDir}${delimiter}${pathForRunner}`,
+        PATH: `${bunDir}${delimiter}${unprivilegedPath()}`,
         NEXGILE_WORKSPACE_ID: platform.workspaceId,
         NEXGILE_RUNNER_ID: platform.runnerId,
         NEXGILE_PLATFORM_URL: platform.url,

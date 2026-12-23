@@ -8,7 +8,8 @@
  *   the slug of the heading above it (`agentChatHeadingSlug`), or left out (`[doc:<documentId>]`);
  * - `[kb:<fileId>#<section> :: <words>]`: a sentence of a knowledge file by its first words (TRC-6), under the heading
  *   `<section>`; the words may be left out, and the section too;
- * - `[code:<owner>/<repo>/<path>:<line>]`: a line of a file in a connected repository (`:<line>` may be left out);
+ * - `[code:<owner>/<repo>/<path>:<line>]`: a line of a file in a connected repository (`:<line>` may be left out), and
+ *   `[code:<owner>/<repo>@<release>/…]` of the code of one of the project's releases (RPO-10);
  * - `[file:<attachmentId>]` (AGT-4.2): a file the person attached to a question of the chat;
  * - `[web:<address>]` (AGT-8): a web page its `search_web` listed or its `read_web_page` read in the same answer.
  *
@@ -54,7 +55,10 @@ const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A heading's slug as `agentChatHeadingSlug` makes it: letters and digits of any script and hyphens, at most 100 (AGT-1). */
 const SLUG = /^[\p{L}\p{N}][\p{L}\p{N}-]*$/u;
-const REPO_PART = /^[A-Za-z0-9_.-]{1,100}$/;
+/** One name of a repository; those of Azure DevOps hold spaces and letters of any script (RPO-3.3). */
+const REPO_PART = /^[^\\\u0000-\u001f\u007f]{1,100}$/;
+/** RPO-10: what follows a repository's name when the code of a release is meant (`codeReleaseSuffix`): `acme/shop@v5.0.3`. */
+const RELEASE_PART = /^(.+)@[A-Za-z0-9_][A-Za-z0-9._-]{0,59}$/;
 
 /** Limits of what an answer may carry (the API's `AGENT_CHAT_LIMITS` holds the same numbers). */
 export const AGENT_CHAT_PARSE_LIMITS = {
@@ -209,14 +213,14 @@ function parseMarker(kind: AgentChatCitationKind, body: string, marker: string):
     const url = webCitationKey(body.trim());
     return url ? { marker, kind, url } : invalid;
   }
-  // code: <owner>/<repo>/<path>[:<line>[-<line>]]
-  const m = /^(.+?)(?::([1-9][0-9]{0,7})(?:-[1-9][0-9]{0,7})?)?$/.exec(body.trim());
+  // code: <owner>/<repo>[@<release>]/<path>[:<line>[-<line>]]; a release's folder is named `.releases/<owner>/<repo>@<release>`
+  const m = /^(.+?)(?::([1-9][0-9]{0,7})(?:-[1-9][0-9]{0,7})?)?$/.exec(body.trim().replace(/^\.releases\//, ''));
   if (!m) return invalid;
   const parts = m[1]!.split('/');
   if (parts.length < 3) return invalid;
   const [owner, repo, ...rest] = parts;
   const path = rest.join('/');
-  if (!REPO_PART.test(owner!) || !REPO_PART.test(repo!) || owner === '..' || repo === '..' || owner === '.' || repo === '.' || !safeRepositoryPath(path)) return invalid;
+  if (!REPO_PART.test(owner!) || !REPO_PART.test(RELEASE_PART.exec(repo!)?.[1] ?? repo!) || owner === '..' || repo === '..' || owner === '.' || repo === '.' || !safeRepositoryPath(path)) return invalid;
   return { marker, kind, repository: `${owner}/${repo}`, path, line: m[2] ? Number(m[2]) : null };
 }
 
@@ -668,6 +672,11 @@ export interface AgentChatPromptInput {
    */
   repositoriesUnread?: string[];
   /**
+   * RPO-10: the project's releases whose code the turn can open (`open_code_release`), planned ones first, each with
+   * `<owner>/<repo>` of its repositories. Absent or empty: none, or their code is not read here.
+   */
+  codeReleases?: Array<{ name: string; repositories: string[] }>;
+  /**
    * RPO-11: the submodules of the repositories in the working folder, as the runner checked them out: those that are not
    * read are empty folders there. Absent or empty: none, or not known yet.
    */
@@ -755,6 +764,8 @@ export interface AgentChatPromptInput {
   cutoverAvailable?: boolean;
   /** RPL-9: a parity plan has a list for closing its old system (and `specs.closing` is on), which `propose_closing` fills. */
   closingAvailable?: boolean;
+  /** RPL-8: products become one in the project and rows have no choice (and `specs.product_merge` is on), of which `propose_merge` says something. */
+  mergeAvailable?: boolean;
   /**
    * RPL-6: differences between both systems wait for a decision in a parity plan (and `specs.parity_runs` is on): with
    * `writesAvailable` the agent suggests their reasons (`propose_difference_reasons`); a person decides on the plan's page.
@@ -941,6 +952,9 @@ export const AGENT_CHAT_PARITY_TOOL_LINE =
 /** RPL-9: the line of the instructions on closing the old system, where its list was started. */
 export const AGENT_CHAT_CLOSING_TOOL_LINE =
   '- propose_closing: what has to be done to close the old system, when the person asks for it. Read the list first (no points), then the documents of both projects: search them for data, how long it is kept, jobs, interfaces with who is on their other side, accounts, certificates, licences and test systems. Propose one point for each thing a document names, with its words, and say in unknown what nobody wrote down; never guess how long data is kept or who may read it. The points wait on the parity page until a person accepts them; people alone give the proofs and close the system.';
+/** RPL-8: the line of the instructions on products that become one, where rows wait for a choice. */
+export const AGENT_CHAT_MERGE_TOOL_LINE =
+  '- propose_merge: products that become one in this project, when the person asks you to compare them. Read the next rows with their rules (no rows), and propose for each row that several products have how they differ, in at most three sentences: the limits, conditions, roles and results that are not the same, with a rule of each product. For a row that one product has, propose the row of another that is the same feature by what its rules ask for, not by its name alone; otherwise leave it. Go on with next until nothing is left or the person asked for less. A person answers on the page; which product a feature is taken from is their choice, so give no points and recommend none unless they ask.';
 /** RPL-6: the line of the instructions on what both systems answered differently, where something waits for a decision. */
 export const AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE =
   "- propose_difference_reasons: what the old and the new system answered differently for the same cases, when the person asks why or what to do about it. Read the differences first (no reasons), then look for the cause in the rules of both sides (list_parity with the feature, read_spec_document) and in the expected differences people wrote down. Suggest a reason only where you can name the rule it comes from, and say of the others that you found none. You never say that a difference is expected or a bug as a fact: a person decides on the parity page.";
@@ -1014,6 +1028,25 @@ export function agentChatLanguageLines(input: { project: SpecLanguage; document?
     lines.push('', `The skills and the writing rules name the headings and the forms of criteria in English. In a document in ${EARS_LANGUAGES[language].englishName} they are:`, ...translatedFormsGuide(language));
   }
   return [...lines, ''];
+}
+
+/**
+ * SGN-7: the lines before a question of somebody with a role on parts of the project only (`titles`, the features that are
+ * their parts). Every tool answers them as the person, so what is outside cannot be found; the lines keep the agent from taking
+ * that for "does not exist", and from guessing.
+ */
+export function agentChatPartLines(titles: readonly string[]): string[] {
+  const named = titles.map((t) => `"${oneLine(t)}"`).join(', ');
+  return [
+    '## The part of the project this person works on',
+    '',
+    titles.length > 0
+      ? `The person who asks has a role on a part of this project only: ${named}, with everything under it and the specs that change it. The documents above and all your tools show that part and nothing else.`
+      : 'The person who asks had a role on a part of this project, and that part is deleted. Your tools show them nothing of the project.',
+    '- When something is not found, say that it is not in the part of the project they can open, and that an Owner or Admin of the project can say more. Do not say that it does not exist, and do not guess what it may be.',
+    "- You cannot read the project's code here, and you cannot make, rename, move or delete a document. You can comment, suggest changes and work on work items where the person may.",
+    '',
+  ];
 }
 
 /** FB-3: what the feedback writes propose, while `specs.feedback_agent` is on. */
@@ -1201,6 +1234,9 @@ export const AGENT_CHAT_EMPTY_FOLDER_LINE =
 /** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
 export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
 
+/** RPO-10: the most releases the prompt names; the tool answers all of their names when it does not know one. */
+export const AGENT_CHAT_RELEASES_NAMED = 30;
+
 /** Repository names for the prompt, one line each, with how many more there are. */
 export function agentChatRepositoryNames(names: readonly string[]): string {
   const rest = names.length - AGENT_CHAT_PROMPT_REPOSITORIES;
@@ -1264,6 +1300,16 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   if (unread.length > 0) {
     lines.push(`- Not read: the code of ${agentChatRepositoryNames(unread)}. These repositories are connected to the project, but you read only its first ones here. Never guess or describe their code; when the question needs one of them, say that you could not read it, and name it.`);
   }
+  const releases = input.codeReleases ?? [];
+  if (releases.length > 0) {
+    const named = releases.slice(0, AGENT_CHAT_RELEASES_NAMED).map((r) => `"${oneLine(r.name).replaceAll('"', ' ')}" (${agentChatRepositoryNames(r.repositories)})`).join(', ');
+    const more = releases.length - AGENT_CHAT_RELEASES_NAMED;
+    lines.push(
+      input.toolsAvailable
+        ? `- The code of the project's releases: ${named}${more > 0 ? ` and ${more} more` : ''}. The folders above hold today's code, which may differ from what a release does. When the question is about one of these releases, open its code first with open_code_release (its name as written here) and read it in the folder that the tool names; for what changed between two of them, or since one, use compare_code_releases. Name the release and its commit in your answer, and cite its files as [code:<owner>/<repo>@<name>/<path>:<line>] with the name the tool gives. Never answer about a release from today's code: when you cannot open it, say so.`
+        : `- Not for this answer: the code of the project's releases (${named}${more > 0 ? ` and ${more} more` : ''}). It is opened with a tool that is not reachable now. When the question is about one of them, say that you could not read it; never answer from today's code.`,
+    );
+  }
   // RPO-1: with several repositories, a path alone does not say whose file it is
   const example = oneLine(input.repositories[0] ?? onDemand[0] ?? '');
   if (example && input.repositories.length + onDemand.length + unread.length + (input.repositoriesNotRead?.length ?? 0) > 1) {
@@ -1306,6 +1352,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),
       ...(input.closingAvailable === true ? [AGENT_CHAT_CLOSING_TOOL_LINE] : []),
+      ...(input.mergeAvailable === true ? [AGENT_CHAT_MERGE_TOOL_LINE] : []),
       ...(input.programmeAvailable === true ? [AGENT_CHAT_PROGRAMME_TOOL_LINE] : []),
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),

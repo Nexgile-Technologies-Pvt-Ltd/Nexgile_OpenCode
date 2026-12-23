@@ -44,6 +44,7 @@ whole step, with counts and never with titles.
 | Steps of a switch-over | who does the step, until the switch-over is done ([switch-over.md](switch-over.md)) |
 | Knowledge files | who keeps the file, so that questions about it go to them ([knowledge.md](knowledge.md#who-keeps-a-file)). Whom a person puts there counts before what the source says. Only the files that you may open are listed, and they go only to somebody who may open them too; any other file has no owner then, and the people who may open it see that |
 | Points of closing an old system | who looks after the point, until it has a proof ([close-old-system.md](close-old-system.md)) |
+| Features of products that become one | who looks after the choice for it, until it is carried out ([merge-products.md](merge-products.md)) |
 | Rules to check | who was asked whether a rule is right, while it waits for their answer ([rule-checks.md](rule-checks.md)) |
 | Contacts for security findings and for requests from other projects | the person the project names |
 | Shared views | who made it (a private view stays private and goes with its person) |

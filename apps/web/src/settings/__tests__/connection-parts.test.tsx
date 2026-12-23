@@ -5,7 +5,7 @@
  * The dialogs themselves need a page: `e2e/knowledge-connections.e2e.ts` walks through them in Chromium.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES } from '../../guides/guides'
 import { render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
@@ -150,6 +150,23 @@ describe('a connection', () => {
     expect(html).not.toContain('·')
   })
 
+  test('SRC-12: Notion: what is shared with the connection, what its token could do, and what its administrator has to do', () => {
+    const notion = { kind: 'notion' as const, tenant: null, clientId: null, account: null, credential: 'token' as const, credentialExpiresAt: null }
+    const handbook = { ref: 'https://app.notion.com/p/Handbook-1', name: 'Handbook', access: 'read' as const, writable: false }
+    const text = textOf(card({ ...notion, places: [handbook], excessRights: ['Insert content'], fileCount: 3 }, { states: false }))
+    for (const part of ['Notion', 'Shared pages and databases', 'Handbook', 'Token', '3 files', 'The token has rights Nexgile does not need: Insert content.']) expect(text).toContain(part)
+    expect(textOf(card({ ...notion, places: [] }))).toContain('Nothing is shared with the connection yet, so nothing can be read.')
+    const failing = (lastErrorCode: string) => textOf(card({ ...notion, state: 'failing', lastErrorCode }))
+    expect(failing('credential_refused')).toContain('Notion refused this token.')
+    expect(failing('places_closed')).toContain('In Notion, your IT opens a page and adds the connection there, under “Connections”.')
+  })
+
+  test('SRC-12: before a connection to Notion is made, it is said that its permissions cannot be copied; of the others it is not', () => {
+    const said = (kind: KnowledgeConnectionKind) => /data-connection-readers=""[^>]*>([^<]*)</.exec(render(<RightsExplained kind={kind} origin="https://nexgile.test" />))?.[1]
+    expect(said('notion')).toBe('Notion does not tell who can open a page there, so its permissions can’t be copied. Whoever chooses what is copied also says who can read the copies.')
+    for (const kind of ['sharepoint', 'google_drive', 'confluence_cloud', 'jira_cloud', 'figma'] as const) expect(said(kind)).toBeUndefined()
+  })
+
   test('SRC-12: Google Drive: its account, the shared drives it is in, and what its manager has to do', () => {
     const google = { kind: 'google_drive' as const, tenant: null, clientId: null, account: 'nexgile-reader@fabrikam-docs.iam.gserviceaccount.test', credential: 'key' as const, credentialExpiresAt: null }
     const drive = (name: string, access: 'read' | 'none', writable = false) => ({ ref: `https://drive.google.com/drive/folders/${name}`, name, access, writable })
@@ -207,6 +224,10 @@ describe('the form', () => {
     // DSI-5: Figma has one address, and each project chooses its files
     expect(fields(all(props({ kind: 'figma' })))).toEqual(['name', 'token', 'ends'])
     expect(textOf(all(props({ kind: 'figma' })))).toContain('A token of Figma ends after 90 days at the latest.')
+    // SRC-12: so is what is shared with Notion's connection
+    const notion = all(props({ kind: 'notion' }))
+    expect(fields(notion)).toEqual(['name', 'token', 'ends'])
+    expect(textOf(notion)).toContain('The API token of the internal connection.')
     // SRC-12: Google finds the drives of an account itself; its key is a file, chosen or pasted
     const google = all(props({ kind: 'google_drive' }))
     expect(fields(google)).toEqual(['name', 'keyFile', 'ends'])
@@ -228,7 +249,7 @@ describe('the form', () => {
   })
 
   test('a secret and a token are typed hidden and offered to no password manager; every field has its label and its hint', () => {
-    for (const p of [props({}), props({ kind: 'confluence_cloud' }), props({ kind: 'google_drive' })]) {
+    for (const p of [props({}), props({ kind: 'confluence_cloud' }), props({ kind: 'google_drive' }), props({ kind: 'notion' })]) {
       const html = all(p)
       const hidden = html.match(/<(?:input|textarea)[^>]*data-connection-field="(?:secret|token|keyFile)"[^>]*>/)![0]
       if (p.form.kind !== 'google_drive') expect(hidden).toContain('type="password"')

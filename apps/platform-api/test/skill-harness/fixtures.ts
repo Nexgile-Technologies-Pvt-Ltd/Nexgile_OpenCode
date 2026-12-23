@@ -18,6 +18,7 @@ import { readSkillFrontMatter, skillRulesOf, type SkillCategory, type SkillRuleA
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { imageInfo } from '../../src/knowledge/image-info.ts'
 import { copiedProjectOf, type FixtureTracker } from './fixture-tracker.ts'
+import type { FixtureRelease } from './releases.ts'
 
 /** The folder of the fixture projects (by URL: the nightly suite reads them under Node too). */
 export const SKILL_FIXTURES_DIR = fileURLToPath(new URL('../../../../infra/dev/fixtures/specs-projects/', import.meta.url))
@@ -291,6 +292,8 @@ export interface SkillFixture {
   versions: FixtureVersion[]
   /** RPO-1: the repositories connected after `repository`; none in a fixture as loaded (`withRepositories`). */
   otherRepositories?: FixtureRepository[]
+  /** RPO-10: the project's releases whose code can be read, the newest first; none in a fixture as loaded (releases.ts). */
+  releases?: FixtureRelease[]
   /** SYNC-1.2: files the repository holds for the project beyond the fake GitHub's copy (`repository/`), by path. */
   repositoryOverlay: Record<string, string>
   /** FB-3: the feedback themes and items (`feedback/feedback.json`). */

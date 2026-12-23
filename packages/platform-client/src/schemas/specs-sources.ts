@@ -34,6 +34,8 @@
  *
  * JSY-3: a source of the kind `ticket` names words of a ticket that is copied from the organisation's Jira, or of a comment of it
  * by its number; the address leads to that comment. `ticket` says who wrote it, and whether the copy still says so.
+ * DBR-2: a source of the kind `config_row` names a cell of a configuration table (`schemas/specs-config-tables.ts`): the
+ * value and the day of its export (`configRow`). An import with another value there, or without the row, makes it one to check.
  *
  * What a source says is shown only to people who may open what it names, checked at each read: anyone else gets its
  * place, kind and date (`readable: false`), never a name, a quote or an address.
@@ -41,10 +43,11 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
+import { ReleaseCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
 import { KnowledgeValidityBody, SourceValidity } from './knowledge-validity.ts'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
+import { CONFIG_TABLE_LIMITS, RequirementSourceConfigRow } from './specs-config-tables.ts'
 import { FIGMA_LIMITS, RequirementSourceFrame } from './specs-figma.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
 import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
@@ -52,10 +55,11 @@ import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /**
  * What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a
- * comment here, what a person said, lines of code, a frame in Figma, or a ticket in Jira. `conclusion` (RUL-2) is named by agents only: why one concluded a rule
+ * comment here, what a person said, lines of code, a frame in Figma, a ticket in Jira, or a cell of a
+ * configuration table (`config_row`). `conclusion` (RUL-2) is named by agents only: why one concluded a rule
  * that no line of code says, in one sentence (`quote`).
  */
-export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame', 'ticket'] as const
+export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame', 'ticket', 'config_row'] as const
 export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
 /**
  * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
@@ -175,6 +179,14 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   'ticket_not_found',
   /** The ticket, or the comment, does not say these words, as of the last reading. */
   'ticket_words_not_found',
+  // DBR-2, configuration tables
+  /** The project has no such table (or not only one of that name). */
+  'config_table_not_found',
+  /** No row, or several, with these values in the columns named. */
+  'config_row_not_found',
+  'config_column_not_found',
+  /** The cell has another value than the one named. */
+  'config_value_differs',
 ] as const
 export type RequirementSourceProblem = (typeof REQUIREMENT_SOURCE_PROBLEMS)[number]
 
@@ -295,6 +307,13 @@ export const RequirementSourceTarget = z.discriminatedUnion('kind', [
   }),
   /** The link that Figma gives for a frame (**Copy link to selection**). */
   z.strictObject({ kind: z.literal('frame'), link: z.string().trim().min(1).max(FIGMA_LIMITS.linkChars) }),
+  /** A cell of a configuration table of the project: its row by the values of the table's key, in their order. */
+  z.strictObject({
+    kind: z.literal('config_row'),
+    tableId: Id,
+    key: z.array(z.string().max(CONFIG_TABLE_LIMITS.cellChars)).min(1).max(CONFIG_TABLE_LIMITS.keyColumns),
+    column: z.string().min(1).max(CONFIG_TABLE_LIMITS.columnChars),
+  }),
 ])
 export type RequirementSourceTarget = z.infer<typeof RequirementSourceTarget>
 
@@ -427,6 +446,8 @@ export const RequirementSource = z.strictObject({
   code: RequirementSourceCode.nullable(),
   /** DSI-5: of a source of the kind `frame`; null for another kind, and when what was read is not kept any more. */
   frame: RequirementSourceFrame.nullable(),
+  /** DBR-2: of a source of the kind `config_row`; null for another kind, and for one of a project that is not here (an import). */
+  configRow: RequirementSourceConfigRow.nullable(),
   /** TRC-2: the words it quotes are not in the file any more as they were; null while they are, and for another kind. */
   change: RequirementSourceChange.nullable(),
   /**
@@ -473,9 +494,10 @@ export type RequirementSourceList = z.infer<typeof RequirementSourceList>
 export const VersionRequirementSources = z.strictObject({ items: z.array(RequirementSource).max(L.perDocument) })
 export type VersionRequirementSources = z.infer<typeof VersionRequirementSources>
 
-/** RUL-1.2, TRC-2, DSI-5: "still right": the lines, the passage or the frame of now take the place of the old ones. */
+/** RUL-1.2, TRC-2, DSI-5, DBR-2: "still right": the lines, the passage, the frame or the value of now take the place of the old ones. */
 export const ConfirmRequirementSourceBody = z.strictObject({
-  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `validity.asks.since`, `frame.changedAt`): when it changed again since, it is refused. */
+  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `validity.asks.since`, `frame.changedAt`,
+   * `configRow.changedAt`): when it changed again since, it is refused. */
   changedAt: Timestamp,
   /** Why it is still right, for who reads it later. */
   note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
@@ -579,7 +601,7 @@ export const DocumentCodeFiles = z.strictObject({
       withEvidence: z.number().int().min(0).nullable(),
       /** The first of the files without evidence, by path. */
       without: z.array(z.string().max(4096)).max(L.filesNamed),
-      error: CodeCoverageErrorSchema.nullable(),
+      error: ReleaseCoverageErrorSchema.nullable(),
     }),
   ),
 })

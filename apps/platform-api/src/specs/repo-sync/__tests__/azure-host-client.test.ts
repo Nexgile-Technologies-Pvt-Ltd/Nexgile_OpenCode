@@ -12,6 +12,7 @@ import { refusalOf } from '../export.ts'
 import { gitBlobSha, GitHostBranchMovedError, type GitTreeEntry, type TreePage } from '../git-host.ts'
 import { HostRateLimitError } from '../host-error-types.ts'
 import { hostFailureOf } from '../host-errors.ts'
+import { pathsOfPush } from '../push-files.ts'
 
 setDefaultTimeout(60_000)
 
@@ -136,6 +137,10 @@ describe('comparisons', () => {
     const more = s.git.write('more', many(3_500), { parent: base })!
     const cut = (await s.host.compareCommits(s.ref, base, more))!
     expect([cut.truncated, cut.files.length]).toEqual([true, 3_000])
+    // the paths of a push: 3,000 are all of them; one more, and nothing is said
+    expect(await pathsOfPush(s.host, s.ref, base, more)).toBeNull()
+    const whole = s.git.write('whole', many(3_000), { parent: base })!
+    expect(new Set(await pathsOfPush(s.host, s.ref, base, whole)).size).toBe(3_000)
   })
 
   test('commits that have nothing in common are told apart from ones that have', async () => {

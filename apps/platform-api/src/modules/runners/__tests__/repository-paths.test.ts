@@ -18,6 +18,15 @@ describe('runnerRepositoryName', () => {
     expect(runnerRepositoryName('generic', 'scm/tools')).toBe(true)
   })
 
+  test("Azure DevOps' organisation/project/repository: three parts, the last two with spaces, umlauts and other signs (RPO-3.3)", () => {
+    for (const name of ['contoso/Shop/web', 'contoso/Rückgaben & Zahlung/Web Shop', "contoso/日本語/it's (new) #2 100%", 'contoso/..a/b..']) expect([name, runnerRepositoryName('azure_devops', name)]).toEqual([name, true])
+    for (const name of ['contoso/Shop', 'contoso/a/b/c', 'conto so/Shop/web', 'contoso/../web', 'contoso/Shop/.', 'contoso//web', 'contoso/Shop/', 'contoso/a\\b/web', 'contoso/Shop/we\nb', 'contoso/Shop/we\u0000b', `contoso/Shop/${'a'.repeat(101)}`]) {
+      expect([name, runnerRepositoryName('azure_devops', name)]).toEqual([name, false])
+    }
+    // the other hosts stay as strict as they were
+    for (const provider of ['github', 'gitlab', 'generic']) expect(runnerRepositoryName(provider, 'contoso/Rückgaben & Zahlung/Web Shop')).toBe(false)
+  })
+
   test('refuses . and .. segments, empty segments, odd characters and names over 200 characters', () => {
     for (const provider of ['github', 'gitlab', 'generic']) {
       for (const name of ['acme/..', '../acme', 'acme/./api', 'acme//api', '/acme/api', 'acme/api/', 'acme/a b', 'acme/a%2Fb', 'acme\\api', `acme/${'a'.repeat(200)}`]) {

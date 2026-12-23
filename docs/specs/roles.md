@@ -28,6 +28,10 @@ not leak. An archived project answers 404 to everyone. Agents, automations, MCP 
 person they act for (the person who asked the agent, the automation's run-as person, the person signed in to the MCP
 client, the token's owner); their scopes can only take actions away.
 
+Somebody can also have a role on **a part** of a private project only: chosen features with everything under them, as Editor,
+Commenter or Viewer. They see nothing of the rest, and what they may do there is less than the matrix below says for the role:
+[areas.md](areas.md).
+
 Creating a project is an organisation action: organisation owners, admins and editors may; the view-only role may not.
 
 ## The matrix
@@ -114,6 +118,11 @@ the product's are read by every member; Owners and Admins add, change and delete
 What each requirement is worth and takes, and what fits before the date (SCP-11, [scope.md](scope.md#who-may-do-what)): every role
 of the project reads the board; Editors and above sort, estimate, write the days there are and take a cut; Admins and
 Owners change its settings.
+## Comparing systems
+
+The same capability in several projects (RPO-16, [compare-systems.md](compare-systems.md#who-may-do-what)): who may read all of the
+projects reads a comparison of them and downloads it; Editors and above in one of them look for the same features, answer the
+pairs and have the agent compare.
 
 ## Demands
 

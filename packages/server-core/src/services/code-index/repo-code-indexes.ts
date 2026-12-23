@@ -36,6 +36,9 @@
  *   takes is also searched here (`firstFolders`, `beside`), from what is there now, without waiting for a job. The
  *   session's index reads the files as this one does (`reading`, CIX-9).
  *
+ * - **A release** (RPO-10, `CodeIndexRoot.pinned`) stays at its commit. Its first index begins with the kept copy of the
+ *   default branch's (`startFrom`): only files that differ between the two commits are read.
+ *
  * Every `git` argument is passed as an array, never through a shell; callers check requests first
  * (`checkCodeIndexRefreshRequest`), and the default branch is checked here before it reaches `git`.
  */
@@ -43,7 +46,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
+import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type IndexStart, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
 import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import {
   CODE_INDEX_LIMITS,
@@ -74,6 +77,10 @@ export interface CodeIndexRoot {
   ownClone?: boolean
   /** RPO-11: the submodules of the checkout, for the status. */
   submodules?: readonly Submodule[]
+  /** RPO-10: the commit to index instead of the default branch's head; the files of `path` are at it. */
+  pinned?: string
+  /** With `pinned`: the folder of the repository's own index, which this one starts from. */
+  startFrom?: string
 }
 
 /** What the content of a commit's files said, for whoever counts them without reading them (CIX-5). */
@@ -199,6 +206,11 @@ export const CODE_INDEX_ERROR_MESSAGES: Record<CodeIndexErrorCode, string> = {
   commit_not_found: 'The commit is not on the default branch.',
   checkout_failed: 'The index checkout could not be moved to the commit.',
   index_failed: 'The index could not be built.',
+}
+
+/** Where an index starts, and whether its files are still at the commit they were compared at. */
+interface IndexStartAt extends IndexStart {
+  stands(): Promise<boolean>
 }
 
 class JobFailure extends Error {
@@ -650,7 +662,7 @@ export class RepoCodeIndexes {
       if (!existsSync(join(root.mountPath, '.git'))) throw new JobFailure('no_checkout', 'no_clone')
       if (!BRANCH_RE.test(root.defaultBranch)) throw new JobFailure('fetch_failed', 'branch_name')
       const remoteRef = `refs/remotes/origin/${root.defaultBranch}`
-      target = job.commit ?? await this.defaultHead(root, remoteRef)
+      target = job.commit ?? root.pinned ?? await this.defaultHead(root, remoteRef)
       if (job.commit) await this.ensureOnDefault(root, job.commit, remoteRef)
       // An older commit than the index's (a push delivered late, a retried job): the index stays where it is while its
       // commit is still on the default branch, fetched first, so a force push that moved the branch back still wins
@@ -677,9 +689,12 @@ export class RepoCodeIndexes {
       const created = await this.ensureWorktree(root, target)
       const head = await this.headOf(root)
       if (!head) throw new JobFailure('worktree_failed', 'no_head')
+      let start: IndexStartAt | null = null
       if (!repo.index || repo.indexPath !== root.path) {
         repo.index?.dispose()
+        start = job.full ? null : await this.startOf(root, target)
         repo.index = new CodebaseIndex(root.path, {
+          ...(start ? { startFrom: start } : {}),
           cacheDir: this.opts.cacheDir,
           watch: this.opts.watch ?? true,
           tracked: true,
@@ -703,15 +718,18 @@ export class RepoCodeIndexes {
       if (built && old !== target && !job.full && !newRules) {
         changed = job.paths ?? await this.changedPaths(root, old, target)
       }
-      // The first job of a process also puts back files a runner stopped during a checkout left half written
+      // The first job of a process also puts back files a runner stopped during a checkout left half written (those of a
+      // release are put there by whoever pinned it)
       if (!built) this.removeStaleLock(root)
-      if (head !== target || !built) await this.checkout(root, target, head)
+      if (head !== target || (!built && !root.pinned)) await this.checkout(root, target, head)
 
       if (!built) {
         // Rebuild index on an index never built in this process: no persisted copy, every file read
         if (job.full && this.opts.cacheDir) rmSync(join(this.opts.cacheDir, indexCacheFileName(root.path)), { force: true })
         mode = job.full ? 'rebuild' : 'build'
         await index.ensureReady()
+        // The files it began with were moved to another commit meanwhile: what they say is not known
+        if (start && !(await start.stands())) await index.rebuild()
       } else if (job.full) {
         mode = 'rebuild'
         await index.rebuild()
@@ -786,7 +804,18 @@ export class RepoCodeIndexes {
     return this.isAncestor(root, commit, remoteRef)
   }
 
-  private async headOf(root: CodeIndexRoot): Promise<string | null> {
+  /** What the first index of a release starts from; null for any other, and where that cannot be said. */
+  private async startOf({ path, mountPath, startFrom }: CodeIndexRoot, target: string): Promise<IndexStartAt | null> {
+    if (!startFrom || !this.opts.cacheDir || existsSync(join(this.opts.cacheDir, indexCacheFileName(path)))) return null
+    const commit = await this.headOf({ path: startFrom })
+    if (!commit) return null
+    const diff = await this.runGit(['-C', mountPath, 'diff', '--name-only', '--no-renames', '-z', commit, target, '--'], DIFF_MAX_STDOUT_BYTES)
+    if (diff.code !== 0 || diff.cut) return null
+    const differ = new Set(diff.stdout.split('\u0000'))
+    return { root: startFrom, isSame: rel => !differ.has(rel), stands: async () => (await this.headOf({ path: startFrom })) === commit }
+  }
+
+  private async headOf(root: Pick<CodeIndexRoot, 'path'>): Promise<string | null> {
     const run = await this.runGit(['-C', root.path, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
     const commit = run.stdout.trim()
     return run.code === 0 && /^[0-9a-f]{40,64}$/.test(commit) ? commit : null
