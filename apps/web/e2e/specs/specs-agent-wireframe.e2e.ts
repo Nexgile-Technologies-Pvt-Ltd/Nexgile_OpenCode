@@ -704,6 +704,8 @@ test('UX-3: the Design system note from two screens, created once from the chat;
     expect(await storedMarkdown(team, noteDocument)).toBe(stored)
     await ana.page.goto(`${specsPaths.home(team.orgSlug)}/knowledge/${noteDocument}`)
     await expect(ana.page.locator('[data-knowledge-note-page]')).toBeVisible({ timeout: 30_000 })
+    // the panel opens on another tab; the bar above the text already counts the suggestion
+    await ana.page.locator('[data-side-panel-tab="suggestions"]').click()
     const suggestion = ana.page.locator('[data-suggestion-source="agent"]')
     await expect(suggestion).toHaveCount(1, { timeout: 30_000 })
     await suggestion.locator('[data-suggestion-accept]').click()

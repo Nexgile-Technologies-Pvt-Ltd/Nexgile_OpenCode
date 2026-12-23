@@ -162,7 +162,6 @@ test('an Editor imports test cases of another tool, and again: what changed ther
     await choose(page, { name: 'many.csv', mimeType: 'text/csv', buffer: Buffer.from(manyCases(1000)) })
     // two of them have the keys of the two that are here
     await expect(count(page, 'created')).toHaveAttribute('data-count', '998')
-    await dialog(page).locator('[data-cases-overwrite]').check()
     await expect(count(page, 'updated')).toHaveAttribute('data-count', '2')
     await submit(page).click()
     await expect(dialog(page).locator('[data-cases-imported="1000"]')).toBeVisible({ timeout: 30_000 })
@@ -217,7 +216,7 @@ test('the agent proposes which rules imported cases check; an Editor decides in 
     const outsider = team.people[OUTSIDER]!.page
     const client = clientOf(team)
     const params = { orgId: team.orgId, projectId: project.id }
-    const { document } = await client.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: 'vouchers', title: 'Vouchers' } })
+    const document = await client.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: 'vouchers', title: 'Vouchers' } })
     await seedDocument(team, document.id, RULES)
     await client.call('specs.testCases.import', { params, query: { tool: 'Zephyr' } }, { rawBody: { bytes: bytesOf(csv(ZEPHYR_ROWS, ',')), contentType: 'text/csv' } })
     for (const title of ['Two vouchers in one order', 'A voucher <script>alert(1)</script> 🎁']) await client.call('specs.testCases.create', { params, body: { title, steps: [{ action: 'Order', expected: 'It works' }] } }, { idempotencyKey: crypto.randomUUID() })
@@ -330,8 +329,8 @@ test('the agent proposes which rules imported cases check; an Editor decides in 
     })
 
     await test.step("the feature's page lists the cases that check its rules", async () => {
-      await openShown(reader, team, `${specsPaths.project(team.orgSlug, KEY)}/features/vouchers`, reader.locator('[data-side-panel-tab="connected"]'))
-      await reader.locator('[data-side-panel-tab="connected"]').click()
+      await openShown(reader, team, `${specsPaths.project(team.orgSlug, KEY)}/features/vouchers`, reader.locator('[data-side-panel-tab="feature-connected"]'))
+      await reader.locator('[data-side-panel-tab="feature-connected"]').click()
       await expect(reader.locator('[data-connected-test-case]')).toHaveCount(3)
       await expect(reader.locator('[data-connected-test-case="1"]')).toContainText(en('specs.features.connected.testCase.rules_one', { count: 1 }))
     })
