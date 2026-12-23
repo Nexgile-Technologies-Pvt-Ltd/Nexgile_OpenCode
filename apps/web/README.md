@@ -419,6 +419,13 @@ address):
   (`?file=<path>&commit=<commit>#L5-L9`), and what changed in it (`&before=<commit>`). The file is in the query, because the
   web server answers a path that ends in `.sql` with a file of the build.
   Tests: `database/__tests__/`, `e2e/specs/specs-database-import.e2e.ts`.
+- **What uses a table or a routine** (DBR-4.2): `src/specs/code-uses/`. `CodeUsesPage.tsx` is the page at `/:KEY/uses`, whose
+  question is in the query (`?repository=…&name=…&match=…&column=…&kind=…&tests=false`), so a link opens the same answer;
+  `UsesPanel.tsx` is **Uses of** a name beside a rule's lines (`sources/`) and on a component's page (`design-docs/`). Both
+  read through `UsesStore` (`store.ts`), which asks again by itself while the agent's machine starts or builds the graph,
+  every 5 seconds for two minutes and every 15 after that, and not while the tab is hidden. Only **Start** wakes the machine.
+  All of it is hidden while `cloud.code_graph` is off.
+  Tests: `code-uses/__tests__/`, `e2e/specs/specs-code-uses.e2e.ts`.
 - **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
   its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
   the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by

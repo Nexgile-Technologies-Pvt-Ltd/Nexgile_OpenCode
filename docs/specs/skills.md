@@ -157,7 +157,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
 | Demand list | SCP-1 (#1046) | Yes, version 2 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason), and version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
 | What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
@@ -1251,13 +1251,13 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    created, proposed or missing, and the missing ones are proposed again), or starts one; checks the code index
    (`get_code_index_status`) and stops, writing nothing, when no repository is connected or one is not indexed;
 2. asks **Cooperative** (recommended) or **Autonomous** in a card, unless the question says which;
-3. reads the code coverage (`get_code_coverage`) and shows the scope (areas, what is covered, what is left out, the
-   estimated cost) with a Mermaid flowchart the chat draws, then the feature tree, each with a card in cooperative
+3. reads the code coverage (`get_code_coverage`), asks the code graph (`nxgraph_callers`) which programs write an area's
+   tables (DBR-4, version 14) and shows the scope (areas, what is covered, what is left out, the estimated cost) with a Mermaid flowchart the chat draws, then the feature tree, each with a card in cooperative
    mode, and writes nothing until both are confirmed (the platform refuses the writing steps before that); a
    cooperative run takes one area and leaves the others not covered for a later run (BRN-2.2);
 4. suggests in the product, tech and structure documents, reads the pages of each feature together with its services
    and takes a condition in a page (who sees a button, from which amount more is asked for) as a rule (CIX-3, version
-   9), then proposes for each feature a feature document under its parent and a design document (scope Module) whose
+   9), asks the code graph what else reads and writes each of its tables, in whatever folder it stands (version 14), then proposes for each feature a feature document under its parent and a design document (scope Module) whose
    `#[[file:]]` and `#[[folder:]]` links point at the code, and a sheet (scope Service, an
    [`integration` block](design-documents.md#integrations)) for each outside system the code calls, with a link to the
    line that calls it (DSI-3, version 7); every rule of a feature document begins with an id and names the lines that

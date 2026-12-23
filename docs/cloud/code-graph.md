@@ -46,7 +46,9 @@ to choose one. No source is in an answer, and the files that are hidden from the
 followed through them.
 
 In the cloud platform-api asks the runner of the project's agent (`codeGraph:uses`), so the machine must run: a question
-never wakes it, `POST …/code-uses/start` does. Anyone with a role on the project may ask, 30 times a minute.
+never wakes it, `POST …/code-uses/start` does. Anyone with a role on the project may ask, 30 times a minute. In the web app
+that is the project's **Uses in the code** page, a link to it on the Design page, and **Uses of** a routine beside a rule's lines
+of code and on a component's page ([code-uses.md](../specs/code-uses.md)). All of it is hidden while `cloud.code_graph` is off.
 
 **Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
 has no link from code to a column. The uses of a column are therefore the uses of its table, narrowed to code whose own

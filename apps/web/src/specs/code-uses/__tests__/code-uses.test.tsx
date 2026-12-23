@@ -9,7 +9,7 @@ import enWords from '@nexgile/shared/i18n/locales/en.json'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { codeUsesPath, matchSpecsRoute } from '../../paths'
 import { CODE } from '../../sources/__tests__/fixtures'
-import { UsesFilters, UsesForm } from '../CodeUsesPage'
+import { UsesFilters, UsesForm, usesRepositories } from '../CodeUsesPage'
 import { folderOf, groupUses, KIND_KEYS, NO_GRAPH_KEYS, oneLine, UNAVAILABLE_KEYS, useKey, usesProblem, usesQuery, usesSearchOf, WHAT_KEYS, whatWord } from '../model'
 import type { UsesSnapshot } from '../store'
 import { pathHere, UseGroups, NearestUses, UsesResult, type UsesPick } from '../UsesResult'
@@ -240,6 +240,27 @@ describe('the form and the filters', () => {
     // the filter that is on stays there to be taken off
     expect(textOf(filters(answered({ counts: calls, inTests: 0 }), { ...search, kind: 'reads' }))).toBe('All 2 Reads 0 Calls 2')
     expect(filters(answered({ counts: { ...calls, calls: 0 }, inTests: 0 }))).toBe('')
+  })
+})
+
+describe('the repositories to choose from', () => {
+  const pages = (answers: Array<{ items: Array<{ id: string; fullName: string; removed: boolean }>; nextCursor: string | null }>) => {
+    const asked: unknown[] = []
+    const client = { call: async (_route: string, input: { query: unknown }) => (asked.push(input.query), answers[asked.length - 1]!) } as unknown as Parameters<typeof usesRepositories>[0]
+    return { asked, client }
+  }
+  const repo = (n: number, removed = false) => ({ id: `r${n}`, fullName: `acme/r${n}`, removed })
+
+  test('are all of a large project, without the ones that were removed from their Git connection', async () => {
+    const { asked, client } = pages([{ items: [repo(1), repo(2, true)], nextCursor: 'c1' }, { items: [repo(3)], nextCursor: null }])
+    expect(await usesRepositories(client, 'o', 'p')).toEqual([{ id: 'r1', fullName: 'acme/r1' }, { id: 'r3', fullName: 'acme/r3' }])
+    expect(asked).toEqual([{ limit: 100 }, { limit: 100, cursor: 'c1' }])
+  })
+
+  test('a cursor that never moves does not go round for ever', async () => {
+    const { asked, client } = pages([1, 2, 3, 4].map((n) => ({ items: [repo(n)], nextCursor: 'same' })))
+    expect(await usesRepositories(client, 'o', 'p')).toHaveLength(2)
+    expect(asked).toHaveLength(2)
   })
 })
 

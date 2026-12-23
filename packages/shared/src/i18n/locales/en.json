@@ -9672,7 +9672,7 @@
   "specs.codeUses.unavailable.oldVersion": "The agent runs an older version that cannot look up uses. It can after its next start.",
   "specs.codeUses.unavailable.startFailed": "The agent could not start.",
   "specs.codeUses.unavailable.timeout": "The agent did not answer in time.",
-  "specs.codeUses.unavailable.tooMany": "The agent works with the project's first five repositories, and this is not one of them. So it cannot look up uses here.",
+  "specs.codeUses.unavailable.tooMany": "Uses can be looked up only in the repositories that the agent keeps open, at most five, and this is not one of them. A project Admin can choose Keep open for it in the project's settings, under Repositories.",
   "specs.codeUses.uses.other": "Names it in another way",
   "specs.codeUses.what.class": "class",
   "specs.codeUses.what.column": "column",

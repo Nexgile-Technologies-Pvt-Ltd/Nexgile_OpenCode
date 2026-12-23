@@ -42,8 +42,16 @@ export interface UsesRepository {
 
 /** The project's repositories that can be asked about. */
 export async function usesRepositories(client: UsesClient, orgId: string, projectId: string): Promise<UsesRepository[]> {
-  const page = await client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } })
-  return page.items.filter((r) => !r.removed).map(({ id, fullName }) => ({ id, fullName }))
+  const all: UsesRepository[] = []
+  let cursor: string | undefined
+  // a project has at most 200
+  for (let page = 0; page < 3; page++) {
+    const { items, nextCursor } = await client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    all.push(...items.filter((r) => !r.removed).map(({ id, fullName }) => ({ id, fullName })))
+    if (!nextCursor || nextCursor === cursor) break
+    cursor = nextCursor
+  }
+  return all
 }
 
 function UsesView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
@@ -55,12 +63,13 @@ function UsesView({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const repositories = state.status === 'ready' ? state.value : []
   const repository = search.repository ? (repositories.find((r) => r.id === search.repository) ?? null) : (repositories[0] ?? null)
   const query = usesQuery(search, repository?.id ?? null)
-  /** Counts the times the question that the address already holds was asked again. */
+  /** Counts the presses of the button: each asks, also the question that is answered already. */
   const [asked, setAsked] = useState(0)
   const ask = (next: { repository: string; name: string; column: string }) => {
     const path = codeUsesPath(org.slug, project.key, { ...next, tests: search.tests })
-    if (path === `${window.location.pathname}${window.location.search}`) setAsked((n) => n + 1)
-    else navigateShell(path)
+    // also where the address only names now what was asked already, such as the project's one repository
+    setAsked((n) => n + 1)
+    if (path !== `${window.location.pathname}${window.location.search}`) navigateShell(path)
   }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.codeUses.title')}>

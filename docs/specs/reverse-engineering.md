@@ -145,6 +145,15 @@ document or approves anything.
   (RUL-2, skill version 13): the document marks it so until a person confirms it
   ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)), and the answer lists it under **Rules without
   evidence**. Read those first.
+- **What else changes the data** (DBR-4, skill version 14). A program that writes a feature's table can stand in a folder
+  that nothing of the feature names: a nightly feed that sets salaries without the limit the screen has. Before the agent
+  proposes a feature, it asks the [code graph](../cloud/code-graph.md) for each table, view and data file of the feature
+  what reads, writes and runs it. What such a program does becomes a rule with its lines as evidence, the design links its
+  file under **What else changes this data** with the jobs that run it, and a check that it skips is a question for you. The
+  scope is settled the same way: a program that writes a table of the area belongs to the area, one that only reads it is
+  named as what depends on it. Without a graph (the repository is too large for one, or the switch is off) the agent
+  searches for the table's name and the design says so. You can ask the same question on the
+  [Uses page](code-uses.md).
 - **One design document per feature**: a system design document of scope Module, titled "<feature> design", that names
   the feature document it designs and links the code that implements it with `#[[file:<path>]]` and
   `#[[folder:<path>]]`, paths from the repository's root on its default branch (BRN-3's link format,
@@ -272,7 +281,10 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
 
 - **The skill and its rubric**, with a scripted model in `bun test` on three fixture projects: `brownfield-demo` (the
   `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
-  `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). The
+  `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). A fourth,
+  `brownfield-payroll` (`payroll-demo`), has a real code graph built of its files: a run asks it about each table of its
+  features and names `HRFEED`, a COBOL program of another folder that writes `employees` past the package's limit; a run
+  without the graph does not find it, and the check says so. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
   through the platform's own `propose_document`, **Create** and accepting in `rule-evidence.integration.ts`
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).
