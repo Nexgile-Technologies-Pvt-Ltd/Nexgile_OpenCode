@@ -2,9 +2,9 @@
  * RPO-6 on PostgreSQL and OPS-01's fake GitHub: a repository of 90,000 files, whose list GitHub cuts at 7 MB, and the
  * folders of it that are indexed first (`specs.codeAreas.*`).
  *
- * - The code coverage counts all 90,000 files: the list is read folder by folder once, also over GitHub failing in the
- *   middle, and kept; a push costs a few calls. Switched off, it is counted as far as one call goes, and says so. A small
- *   repository is read in one call and kept nowhere.
+ * - The code coverage counts all 90,000 files but the tests among them: the list is read folder by folder once, also
+ *   over GitHub failing in the middle, and kept; a push costs a few calls. Switched off, it is counted as far as one
+ *   call goes, and says so. A small repository is read in one call and kept nowhere.
  * - The list of areas: read by every project role, saved by the project's owners and admins; the files of each, how many
  *   are indexed, and the folders proposed from the documents' links and what changed. Two people who save at once: the
  *   second is told. Folders that are not there, never read, or no folder are refused; one that went since is not.
@@ -41,6 +41,8 @@ setDefaultTimeout(120_000)
 const SMALL = 'octo-org/alpha'
 const BIG = 'octo-org/beta'
 const FILES = 90_000
+/** What the coverage counts: all of them but the 13,512 tests, which are no code that documents describe (DBR-7). */
+const COUNTED = 76_488
 const CLAIMS = 'systems/claims'
 const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issues: 'write', metadata: 'read', pull_requests: 'write', statuses: 'read' }
 
@@ -212,7 +214,7 @@ const told = async (workspaceId: string) => {
 }
 
 describe('the list of a repository that GitHub cuts', () => {
-  test('all 90,000 files are counted; the list is read once, also over a failure, and a push costs a few calls', async () => {
+  test('all 90,000 files are read, and all but the tests are counted; the list is read once, also over a failure, and a push costs a few calls', async () => {
     const p = await aProject()
     // GitHub fails after some folders: what was read stays
     gh.fault({ path: /\/repos\/octo-org\/beta\/git\/trees\//, status: 502, body: { message: 'Bad Gateway' }, times: 3 } as Parameters<FakeGitHub['fault']>[0])
@@ -220,7 +222,7 @@ describe('the list of a repository that GitHub cuts', () => {
     gh.clearFaults()
     const before = treeCalls(BIG)
     const first = await countedWhole(p)
-    expect(first).toMatchObject({ files: FILES, truncated: false, error: null })
+    expect(first).toMatchObject({ files: COUNTED, truncated: false, error: null })
     expect(treeCalls(BIG) - before).toBeLessThan(40)
 
     // a new instance: nothing is asked again
@@ -232,7 +234,7 @@ describe('the list of a repository that GitHub cuts', () => {
     const head = commit(BIG, [[paths[5]!, 'changed\n'], [`${CLAIMS}/new/file.ts`, 'new\n'], [paths[7]!, null]])
     sharedTrees.clear()
     w.clock.now += 61_000
-    expect(await countedWhole(p)).toMatchObject({ files: FILES, truncated: false, error: null, commitSha: head })
+    expect(await countedWhole(p)).toMatchObject({ files: COUNTED, truncated: false, error: null, commitSha: head })
     expect(treeCalls(BIG) - calls).toBeLessThan(12)
     commit(BIG, [[paths[5]!, 'file 5\n'], [`${CLAIMS}/new/file.ts`, null], [paths[7]!, 'file 7\n']])
   })
@@ -244,7 +246,7 @@ describe('the list of a repository that GitHub cuts', () => {
     const r = await counted(p, off)
     expect(r).toMatchObject({ truncated: true, error: null })
     expect(r.files).toBeGreaterThan(10_000)
-    expect(r.files).toBeLessThan(FILES)
+    expect(r.files).toBeLessThan(COUNTED)
     expect(treeCalls(BIG)).toBe(calls + 1)
   })
 
@@ -341,7 +343,7 @@ describe('the folders that are indexed first', () => {
     expect(body).toMatchObject({ index: { files: 42_000, truncated: true }, areas: [{ path: CLAIMS, files: claims(), indexed: 4_000 }], proposed: [] })
     // the coverage of the Design page and the agent says the same, beside its own count of all files
     const coverage = CodeCoverage.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${p.projectId}/code-coverage`)).body).repositories[0]!
-    expect(coverage).toMatchObject({ files: FILES, partlyIndexed: { files: 42_000, total: FILES, areas: [{ folder: CLAIMS, open: false, files: claims() + 1, indexed: 4_000 }, { folder: 'docs', open: true, files: 3, indexed: 3 }] } })
+    expect(coverage).toMatchObject({ files: COUNTED, partlyIndexed: { files: 42_000, total: FILES, areas: [{ folder: CLAIMS, open: false, files: claims() + 1, indexed: 4_000 }, { folder: 'docs', open: true, files: 3, indexed: 3 }] } })
 
     // a document links to two files, and a runner counted the changes
     const folderOf = (x: string) => x.slice(0, x.lastIndexOf('/'))

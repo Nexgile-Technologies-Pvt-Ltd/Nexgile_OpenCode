@@ -69,6 +69,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'feature_retirements.back_by',
     'feature_retirements.decided_by',
     'feature_retirements.decided_for',
+    'goal_changes.changed_by',
+    'goal_changes.reason_by',
     'old_spec_plans.created_by',
     'fork_comparisons.created_by',
     'project_forks.created_by',

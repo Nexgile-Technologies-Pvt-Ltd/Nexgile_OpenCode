@@ -33,6 +33,7 @@ const WITHOUT: Record<string, string> = {
   library_skill_versions: 'skills of the organisation\'s library',
   org_word_templates: 'the organisation\'s Word template',
   published_page_edits: 'ids and sums of changes on published pages (SRC-18): written and read by the job that publishes, and counted together with `published_pages`, which has the filter',
+  relay_orders: 'encrypted orders to a relay and their answers (SRC-10): read by the relay and by the job that waits; its Admins see how many wait',
   shared_requirement_versions: 'published for every project of the organisation (SGN-6); the lists of the publishing project are no route in AREA_ROUTES',
   shared_requirements: 'the same: whether a place of use is one to decide does not depend on who reads it',
   spec_projects: 'its name and key, which the person sees; `specs/reads.ts` leaves out its description for them',
