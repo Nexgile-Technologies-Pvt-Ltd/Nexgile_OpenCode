@@ -97,6 +97,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.controls.went_back', { ...SAMPLE_PAYLOADS['specs.controls.went_back'], count: 1 }, ctx)
   one('specs.rule_checks.sent', { ...SAMPLE_PAYLOADS['specs.rule_checks.sent'], count: 1, actorName: null }, ctx)
   one('specs.rule_checks.reminder', { ...SAMPLE_PAYLOADS['specs.rule_checks.reminder'], count: 1 }, ctx)
+  // SCP-6: one question, from somebody whose account is gone, and a set that was closed with answers missing
+  for (const type of ['specs.question_set.sent', 'specs.question_set.reminder'] as const) one(type, { ...SAMPLE_PAYLOADS[type], count: 1, actorName: null }, ctx)
+  for (const missing of [1, 4]) one('specs.question_set.done', { ...SAMPLE_PAYLOADS['specs.question_set.done'], reason: 'closed', missing }, ctx)
+  for (const kind of ['sent', 'reminder'] as const) for (const count of [1, 6]) for (const actorName of ['Sam Rivera', null]) one('guest.questions', { ...SAMPLE_PAYLOADS['guest.questions'], kind, count, actorName }, ctx)
+  for (const questions of [1, 6]) for (const inviterName of ['Sam Rivera', null]) one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role: 'viewer', questions, inviterName }, ctx)
   one('specs.source_questions.reminder', { ...SAMPLE_PAYLOADS['specs.source_questions.reminder'], count: 1 }, ctx)
   // SCP-3: a change request that waits, without the actor's name, and each decision on one
   one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)
@@ -301,7 +306,7 @@ describe('escaping and header values', () => {
     expect(e.subject).toBe('A thread failed: Build Bcc: victim@example.test')
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
-    expect(headerValue('ab\u0000c\td')).toBe('a b c d')
+    expect(headerValue('a\u2028b\u0000c\td')).toBe('a b c d')
   })
 
   test('a subject is at most 120 characters', () => {

@@ -55,6 +55,7 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   test_bug: 'specs.knowledge.removal.places.testBug',
   demand_list: 'specs.knowledge.removal.places.demandList',
   open_point: 'specs.knowledge.removal.places.openPoint',
+  question_set: 'specs.knowledge.removal.places.questionSet',
   feedback_item: 'specs.knowledge.removal.places.feedbackItem',
   feedback_theme: 'specs.knowledge.removal.places.feedbackTheme',
   ticket: 'specs.knowledge.removal.places.ticket',

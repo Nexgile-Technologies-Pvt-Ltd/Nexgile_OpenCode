@@ -177,6 +177,24 @@ export const SCANS: readonly Scan[] = [
       from open_points p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {
+    kind: 'question_set',
+    tables: ['question_sets', 'question_set_questions', 'question_asks'],
+    rows: 100,
+    read: (tx, after, limit) => tx.named('knowledge.places.question_sets')<ScanRow>`
+      select s.id::text as id, s.id::text as object, s.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(s.title, s.intro, s.for_role,
+        (select jsonb_agg(jsonb_build_array(q.body, q.help, q.options, q.becomes)) from question_set_questions q where q.org_id = s.org_id and q.set_id = s.id),
+        (select jsonb_agg(jsonb_build_array(a.other, a.words, a.note, a.passed_to)) from question_asks a where a.org_id = s.org_id and a.set_id = s.id)) as text
+      from question_sets s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
+  },
+  {
+    kind: 'question_set',
+    tables: ['question_outcomes'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.question_outcomes')<ScanRow>`
+      select o.id::text as id, o.id::text as object, o.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(o.note) as text
+      from question_outcomes o where o.org_id = ${tx.orgId} and o.id > ${after}::uuid order by o.id limit ${limit}`,
+  },
+  {
     kind: 'feedback_item',
     tables: ['feedback_items', 'feedback_quotes'],
     rows: 200,
