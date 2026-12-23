@@ -37,6 +37,8 @@ export interface ConnectionReader {
   request(path: string, opts: SessionRequest & { signal: AbortSignal }): Promise<SafeResponse>
   /** The answer's object; null when it is not there, or not for us (403, 404). */
   get(path: string, opts: ReadOptions): Promise<Json | null>
+  /** The same for what a token need not have the right to: undefined without it, and the connection works all the same. */
+  getIfAllowed(path: string, opts: ReadOptions): Promise<Json | null | undefined>
   /** The bytes as they come; `not_found` when they are not there. */
   download(path: string, opts: ReadOptions): Promise<ReadableStream<Uint8Array>>
   /** The source was listed to its end: nothing is wrong any more. */
@@ -76,19 +78,29 @@ export async function openConnectionReader(deps: ConnectionDeps, { orgId, connec
   }
   const session = await calling(() => openConnection(deps, orgId, connectionId))
   if (session.kind !== kind) throw new ConnectorError('unauthorized')
+  const answerOf = (res: SafeResponse): Json | null => {
+    if (isMissing(res)) return null
+    if (res.status !== 200) throw new ConnectorError('unavailable')
+    try {
+      return recordOf(res.json())
+    } catch {
+      throw new ConnectorError('unavailable')
+    }
+  }
+  const asked = (path: string, opts: ReadOptions) => session.request(path, { timeoutMs: ANSWER_MS, maxBytes: ANSWER_MAX_BYTES, ...opts })
   const isMissing = (res: SafeResponse) => res.status === 403 || res.status === 404
   return {
     session,
     request: (path, opts) => calling(() => session.request(path, { timeoutMs: ANSWER_MS, ...opts })),
-    async get(path, opts) {
-      const res = await calling(() => session.request(path, { timeoutMs: ANSWER_MS, maxBytes: ANSWER_MAX_BYTES, ...opts }))
-      if (isMissing(res)) return null
-      if (res.status !== 200) throw new ConnectorError('unavailable')
-      try {
-        return recordOf(res.json())
-      } catch {
-        throw new ConnectorError('unavailable')
-      }
+    get: async (path, opts) => answerOf(await calling(() => asked(path, opts))),
+    async getIfAllowed(path, opts) {
+      const res = await calling(() =>
+        asked(path, opts).catch((err: unknown) => {
+          if (err instanceof ConnectionProblem && err.code === 'rights_missing') return null
+          throw err
+        }),
+      )
+      return res ? answerOf(res) : undefined
     },
     async download(path, opts) {
       const res = await calling(() => session.request(path, { timeoutMs: ANSWER_MS, stream: true, headers: { accept: '*/*' }, ...opts }))

@@ -27,6 +27,7 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-copies     specs.knowledge.project.copies.list knowledge.read (those with a file of the project)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/copies/:otherId             specs.knowledge.copies.compare      knowledge.read (on both; where their texts differ)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -94,6 +95,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
+import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
 import { ObjectCompleted } from './objects.ts'
 import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
@@ -595,6 +597,8 @@ export const KnowledgeFile = z.strictObject({
   attachedFiles: z.number().int().min(0),
   /** REG-2: the file a person said counts instead of this one, while that can be found; null: it counts itself. */
   replacedBy: KnowledgeFileRef.nullable(),
+  /** REG-3: whether it is a draft, valid or replaced. */
+  documentState: KnowledgeDocumentState,
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -919,6 +923,8 @@ export const KnowledgeHit = z.strictObject({
   readingReport: z.array(KnowledgeReadingNote).min(1).max(KNOWLEDGE_READING_NOTES_MAX).optional(),
   /** REG-2: the file that counts instead of this one. Such hits come after all the others. */
   replacedBy: KnowledgeFileRef.optional(),
+  /** REG-3: absent while nothing says that it is a draft, valid or replaced. */
+  documentState: KnowledgeStateMark.optional(),
   ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
@@ -1029,6 +1035,15 @@ export const KnowledgeCopiesBody = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.enum(['undo', 'counts']) }),
 ])
 export type KnowledgeCopiesBody = z.infer<typeof KnowledgeCopiesBody>
+
+/**
+ * REG-3: what a person says of the file's current version; null takes it back, and what its source or its own words say
+ * shows again. `replacedBy` (with `replaced` only) names the file that counts instead, as `only_this` of its near-copies does.
+ */
+export const KnowledgeStateBody = z
+  .strictObject({ state: z.enum(KNOWLEDGE_DOCUMENT_STATES).nullable(), replacedBy: Id.optional() })
+  .refine((b) => b.replacedBy === undefined || b.state === 'replaced', { path: ['replacedBy'], message: 'only with the state replaced' })
+export type KnowledgeStateBody = z.infer<typeof KnowledgeStateBody>
 
 /** What a knowledge file can be linked to (step 8). */
 export const KNOWLEDGE_LINK_TARGET_TYPES = ['work_item', 'document'] as const
@@ -1468,6 +1483,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     body: KnowledgeCopiesBody,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.state.set': defineRoute({
+    id: 'specs.knowledge.state.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/state',
+    params: FileParams,
+    body: KnowledgeStateBody,
+    response: KnowledgeFileResult,
     auth: 'session',
     scope: 'org',
   }),

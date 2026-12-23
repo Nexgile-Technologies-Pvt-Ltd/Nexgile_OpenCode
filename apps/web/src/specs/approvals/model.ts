@@ -36,6 +36,8 @@ export interface StepView {
   revision: number | null
   pendingSuggestions: number
   openComments: number
+  /** REG-3: how many places rest on a draft, on a replaced file, or on one that looks like either. */
+  restsOn?: SpecPhaseStatus['restsOn']
   /** DSI-1: the spec's API contracts, on its Design phase. */
   contracts: NonNullable<SpecPhaseStatus['contracts']>
   /** SGN-1: the policy's steps of this phase with where each stands (none for a phase of one list). */
@@ -114,6 +116,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       revision: status.revision,
       pendingSuggestions: status.pendingSuggestions,
       openComments: status.openComments,
+      ...(status.restsOn ? { restsOn: status.restsOn } : {}),
       contracts: status.contracts ?? [],
       steps,
       waitsFor: Number.isFinite(turn) ? steps.filter((s) => s.state !== 'done' && s.order < turn).map((s) => s.name) : [],
@@ -324,4 +327,16 @@ export function approvalProblem(error: unknown): ApprovalProblem {
     return problem
   }
   return specsProblem(error)
+}
+
+const RESTS_ON_KEYS: Record<keyof NonNullable<SpecPhaseStatus['restsOn']>, { requirement: string; part: string }> = {
+  draft: { requirement: 'specs.approvals.approve.restsOn.draft', part: 'specs.approvals.approve.restsOn.draftPart' },
+  replaced: { requirement: 'specs.approvals.approve.restsOn.replaced', part: 'specs.approvals.approve.restsOn.replacedPart' },
+  likely: { requirement: 'specs.approvals.approve.restsOn.likely', part: 'specs.approvals.approve.restsOn.likelyPart' },
+}
+
+/** REG-3: "1 requirement rests on a draft", for each state that a file has. A design has parts, not requirements. */
+export function restsOnLines({ phase, restsOn }: Pick<StepView, 'phase' | 'restsOn'>): Array<{ state: keyof typeof RESTS_ON_KEYS; key: string; count: number }> {
+  if (!restsOn) return []
+  return (['draft', 'replaced', 'likely'] as const).flatMap((state) => (restsOn[state] > 0 ? [{ state, key: RESTS_ON_KEYS[state][phase === 'requirements' ? 'requirement' : 'part'], count: restsOn[state] }] : []))
 }

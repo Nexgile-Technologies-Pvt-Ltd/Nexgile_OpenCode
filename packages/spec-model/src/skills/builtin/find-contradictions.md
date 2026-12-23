@@ -34,6 +34,7 @@ Go through the files subject by subject: every rule, number, limit, duration, ro
 
 - **Another country, customer, product or channel:** 5 days in Germany and 10 in Switzerland are two rules.
 - **Another year, edition or validity:** a handbook that ended in 2025 does not contradict the one that replaced it. A date alone settles nothing: two files that are both in force contradict each other, however old one of them is.
+- **A draft, or a file that is replaced:** the file tool says so above its text (`documentState`). It does not contradict a file that counts. When it only looks like one (`likely`), nobody has confirmed that: propose the point, and say it in `note`.
 - **The same rule in other words,** or with more detail.
 - **Silence:** a file that says nothing about a subject contradicts nothing.
 - **A rule and its exception,** when one of the files says that it is one.

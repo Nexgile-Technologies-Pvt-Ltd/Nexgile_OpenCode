@@ -35,6 +35,8 @@ import {
   type KnowledgeConnectionDeleteQuery,
   type KnowledgeConnectionKind,
   type KnowledgeConnectionProblem,
+  type KnowledgeConnectionStates,
+  type KnowledgeConnectionStatesBody,
   type KnowledgeConnectionUpdateBody,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -45,6 +47,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers/of-connection.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { recordSource } from '../sources.ts'
+import { connectionStates, mapConnectionWords } from '../states/store.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
 import { SOURCE_PREVIEW, stopOpenRuns } from '../sync.ts'
 import { checkConnection, type CheckResult } from './check.ts'
@@ -98,6 +101,7 @@ type Verb =
   | 'specs.knowledge.connection_created'
   | 'specs.knowledge.connection_updated'
   | 'specs.knowledge.connection_checked'
+  | 'specs.knowledge.connection_states_mapped'
   | 'specs.knowledge.connection_credential_changed'
   | 'specs.knowledge.connection_paused'
   | 'specs.knowledge.connection_resumed'
@@ -269,7 +273,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   return connectionJson(row, deps.now())
 }
 
-const rightsOf = ({ missingRights, excessRights }: Pick<CheckResult, 'missingRights' | 'excessRights'>) => ({ missingRights, excessRights })
+const rightsOf = ({ missingRights, excessRights, readsStates }: CheckResult) => ({ missingRights, excessRights, ...(readsStates === undefined ? {} : { readsStates }) })
 /** What the credential could do besides reading, for the audit log: the permissions' own names, and how many places it could write to. */
 const excessCounts = (found: Pick<CheckResult, 'excessRights' | 'places'>) => ({ excess_rights: found.excessRights, writable: found.places.filter((p) => p.writable).length })
 const placeCounts = (places: readonly StoredPlace[]) => ({ places: places.length, closed: places.filter((p) => p.access === 'none').length })
@@ -354,6 +358,20 @@ export async function updateConnection(deps: ConnectionDeps, caller: ConnectionC
     { name: 'knowledge.connections.update' },
   )
   return connectionJson(after, deps.now())
+}
+
+/** REG-3: what the words of the documents there for their state mean here. */
+export async function getConnectionStates(tx: OrgTx, id: string): Promise<KnowledgeConnectionStates> {
+  await requireConnection(tx, id)
+  return connectionStates(tx, id)
+}
+
+export async function setConnectionStates(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, body: KnowledgeConnectionStatesBody): Promise<KnowledgeConnectionStates> {
+  await lockKnowledge(tx)
+  const { kind } = await requireConnection(tx, id, { lock: true })
+  const { changed, words, files } = await mapConnectionWords(tx, id, body)
+  if (changed) await record(deps, caller, 'specs.knowledge.connection_states_mapped', id, { kind, words, files }, tx)
+  return connectionStates(tx, id)
 }
 
 export async function changeCredential(deps: ConnectionDeps, caller: ConnectionCaller, id: string, body: KnowledgeConnectionCredentialBody): Promise<KnowledgeConnection> {

@@ -165,6 +165,7 @@ import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
+import { registerStatesJob } from './knowledge/states/read.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
@@ -747,6 +748,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // REG-2: files whose texts say nearly the same, every 15 seconds
     registerCompareJob(registry)
+    registerStatesJob(registry)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {

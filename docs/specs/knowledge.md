@@ -207,6 +207,24 @@ out of the list.
 What a person may not know: drafts, archived pages, and pages the connection's account cannot read are not in the numbers,
 because Confluence does not show them to the account.
 
+#### What the words of SharePoint and Confluence mean
+
+**States** on a connection's card (Owners and Admins) lists the words its files carry, how many files each is on, and what it
+means here: a draft, valid, replaced, or nothing.
+
+| System | Which words | Known by themselves |
+| --- | --- | --- |
+| SharePoint, in a library with content approval | Pending, Rejected, Draft, Scheduled, and "Approved, or needs no approval" | The first four mean a draft. The last means nothing until you say so: SharePoint gives the same value to a file that was approved and to one in a library that asks for no approval. |
+| Confluence Cloud | The page statuses of your spaces, such as "Rough draft", "In progress", "Ready for review", "Verified" | Those four, and common words such as "Obsolete" or "Entwurf". Your own statuses mean nothing until you say so. |
+| Confluence Data Center | The labels of a page, because it has no page statuses | The same common words, as labels. |
+
+- You can add a word that no file has yet. A change counts at once for the files that are here.
+- A file or a page with two words gets the state that warns more: replaced, then draft, then valid.
+- In a SharePoint library with drafts, only published versions are copied. **A file that was never published is left out**, so
+  it does not appear as a draft either.
+- Confluence Cloud answers the status of a page only to a token with one more right, which only reads
+  ([connect-confluence.md](connect-confluence.md#what-the-token-of-confluence-cloud-may-do)). Without it everything else works.
+
 ## Folders
 
 Folders put a project's knowledge files and notes in order (KB-2), and so do they the organisation's own files. The
@@ -303,6 +321,8 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - **Where the original is.** For a file a source keeps, `search_knowledge` and `read_knowledge_file` answer the source's
   name, the original's address and whether it is still there (`sourceName`, `sourceUrl`, `sourceState`), and the
   passages in a chat's or a draft's prompt say it inside their data tag.
+- **Drafts and replaced files** are named as such to the agent, also when a file only looks like one
+  ([below](#draft-valid-or-replaced)).
 - **Copies.** Of files that say nearly the same, agents get the one that counts, once a person has said which one that is
   ([below](#copies-that-say-nearly-the-same)).
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
@@ -738,6 +758,38 @@ differ. Empty files, scans without text, images and texts of a few lines are nev
   compared.
 - You see only files you may read. When a group holds others, nothing says that they exist.
 - When the file that counts is deleted or refused, the files it replaced count again.
+
+## Draft, valid or replaced
+
+A rule from a draft, or from a policy that was replaced last year, does harm in a requirement. So a file says what it is, for
+people and for agents (REG-3).
+
+- **Looks like a draft.** When a file is read, its page headers, footers and watermarks, its first page, the status in its
+  properties (Office files) and its name are searched for words such as "DRAFT", "Status: in review", "Entwurf" or "Superseded by
+  policy 12". The row shows the badge with the words it rests on: *Its page header, footer or watermark says “DRAFT”.* A word
+  in the middle of a sentence proposes nothing, and neither does "This is not a draft".
+- **It is a draft** confirms it, **Not a draft** takes the badge away (people who may change files). Until then it is a
+  proposal, and it is shown as one everywhere. When a later version says something else, the question comes back.
+- **Change state** says it by hand: a draft, valid, replaced (and by which file, found by a part of its name) or neither.
+  The row then says who said it and for which version. **A new version does not change it.** **Undo** takes it back.
+- **From SharePoint and Confluence** no click is needed: the approval state of a file, the status of a page or, on
+  Confluence Data Center, a page's label say it ([Connections](#what-the-words-of-sharepoint-and-confluence-mean)). What a person
+  says of a file goes before what its source says, and both go before the words found in it.
+- **Replaced by** another file is the same mark as in [Copies that say nearly the same](#copies-that-say-nearly-the-same): such a
+  file comes last in the search, and agents do not get its passages. A file that is replaced without a word of by what, a draft,
+  and a file that only looks like one are still searched and quoted, with their state beside them.
+
+Where the state shows:
+
+- in the list of files, on a search result, in what [the tools of agents](mcp.md) answer, and in the prompt of a draft. The agent is
+  told not to write a requirement from such a file without naming its state;
+- in the note of the agent's suggestion: "Rests on a draft: pricing.docx." The service writes this sentence, not the agent. When the
+  agent named no source at all, every suggestion of the job says which drafts were at hand;
+- at a requirement's [mark of sources](sources.md#on-the-page), and in the **Approve** dialog: "1 requirement rests on a
+  draft". That keeps nobody from approving.
+
+What is not seen: a stamp that is a picture (unless its text was read from the scan), and a watermark in a PDF that is drawn
+and not written. Files from before December 2026 are read for their state one after the other after the update.
 
 ## Refused and failed files
 

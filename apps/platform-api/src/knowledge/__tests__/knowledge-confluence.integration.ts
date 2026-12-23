@@ -341,6 +341,36 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect(await sync(source.id)).toMatchObject({ state: 'done', listed: 0, withdrawn: 4 })
   })
 
+  test('its status (Cloud) or its labels (Data Center) say what a page is; without the right to see that, nothing is said (REG-3)', async () => {
+    const space = newSpace(kind)
+    const home = space.addPage({ title: 'Home' })
+    const terms = space.addPage({ title: 'Terms', parent: home, labels: ['finance'] })
+    const say = (word: string, before?: string) => {
+      if (cloud) return wiki.pageState(terms, word)
+      if (before) wiki.label(terms, before, false)
+      wiki.label(terms, word)
+    }
+    const states = async (id: string) => (await w.t.admin`select name, document_state as state, state_words as words from knowledge_files where source_id = ${id} and status <> 'deleted' order by name`) as Array<{ name: string; state: string; words: string[] | null }>
+    say('Rough draft')
+    if (cloud) grant(kind, [...KNOWLEDGE_CONNECTION_RIGHTS.confluence_cloud, 'read:confluence-content.summary'])
+    const source = await sourceOf(kind, space)
+    expect(await sync(source.id)).toMatchObject({ state: 'done', added: 2 })
+    expect(await states(source.id)).toEqual([{ name: 'Home.html', state: 'unknown', words: [] }, { name: 'Terms.html', state: 'draft', words: cloud ? ['Rough draft'] : ['finance', 'Rough draft'] }])
+    say('Verified', 'Rough draft')
+    expect(await sync(source.id)).toMatchObject(cloud ? { changed: 0, updated: 1 } : { changed: 0, updated: 1 })
+    expect((await states(source.id))[1]).toMatchObject({ state: 'valid' })
+    expect(await sync(source.id)).toMatchObject({ changed: 0, updated: 0 })
+    if (!cloud) return
+    // the right is gone: what was said stays, the pages still come, and it is asked once in a job
+    grant(kind)
+    wiki.change(terms, { body: '<p>new</p>' })
+    wiki.change(home, { body: '<p>new</p>' })
+    server.forget()
+    expect(await sync(source.id)).toMatchObject({ state: 'done', changed: 2, failed: 0 })
+    expect((await states(source.id))[1]).toMatchObject({ state: 'valid' })
+    expect(server.seen.filter((r) => r.path.includes('/state')).length).toBeLessThanOrEqual(2)
+  })
+
   test('attached files are files beside their page, linked to it; a new version, one that goes, and types we do not read', async () => {
     const space = newSpace(kind)
     const travel = space.addPage({ title: 'Travel' })

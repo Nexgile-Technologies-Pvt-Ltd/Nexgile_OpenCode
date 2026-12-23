@@ -114,6 +114,8 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - **Copies of the files that your colleagues choose on these sites**, with their names, addresses, versions, the text in
   them and the name of who changed them last, until somebody deletes them or removes the connection with its copies. In a
   library with drafts, only published versions are copied.
+- **The approval state of each copied file** (approved, pending, rejected, draft or scheduled) where a library asks for approval,
+  so that a draft is shown as one. It is read with the same right and deleted with the copy.
 - **The names of all folders of a chosen library**, also when only one of its folders is copied. They are deleted when the
   connection is removed.
 - Backups hold what was deleted for 35 days more.

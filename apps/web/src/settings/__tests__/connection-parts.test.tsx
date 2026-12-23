@@ -37,7 +37,7 @@ const connection = (over: Partial<KnowledgeConnection> = {}): KnowledgeConnectio
   updatedAt: '2026-12-01T10:00:00.000Z',
   ...over,
 })
-const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled onAction={nothing} {...props} />)
+const card = (over: Partial<KnowledgeConnection> = {}, props: Partial<ConnectionCardProps> = {}) => render(<ConnectionCard connection={connection(over)} locale="en" now={NOW} running={null} enabled states onAction={nothing} {...props} />)
 /** Each button of a card: its action, whether it can be pressed, and its words. */
 const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>(.*?)<\/button>/g)].map(([, attrs, inner]) => [/data-connection-action="(\w+)"/.exec(attrs!)?.[1], !/\sdisabled=""/.test(attrs!), textOf(inner!)])
 const findings = (html: string) => [...html.matchAll(/data-connection-finding="(\w+)"/g)].map(([, name]) => name)
@@ -48,7 +48,7 @@ describe('a connection', () => {
     const text = textOf(html)
     for (const part of ['Company handbook', 'SharePoint Online', 'fabrikam.onmicrosoft.test', 'Working', 'Secret, ends on', '2027', 'Handbook', SITE, 'Can be read', '12 files', 'Last check']) expect(text).toContain(part)
     expect(findings(html)).toEqual([])
-    expect(buttons(html)).toEqual([['check', true, 'Check now'], ['edit', true, 'Change'], ['credential', true, 'Replace sign-in'], ['pause', true, 'Pause'], ['remove', true, 'Remove']])
+    expect(buttons(html)).toEqual([['check', true, 'Check now'], ['edit', true, 'Change'], ['states', true, 'States'], ['credential', true, 'Replace sign-in'], ['pause', true, 'Pause'], ['remove', true, 'Remove']])
     // each button says of which connection it is
     for (const action of ['Check now', 'Change', 'Replace sign-in', 'Pause', 'Remove']) expect(html).toContain(`aria-label="${action}: Company handbook"`)
   })
@@ -99,14 +99,16 @@ describe('a connection', () => {
     // while it is paused the last failure is not repeated; it can be resumed instead of checked and paused
     const paused = card({ state: 'paused', lastErrorCode: 'unreachable' })
     expect(findings(paused)).toEqual([])
-    expect(buttons(paused).map(([action]) => action)).toEqual(['resume', 'edit', 'credential', 'remove'])
+    expect(buttons(paused).map(([action]) => action)).toEqual(['resume', 'edit', 'states', 'credential', 'remove'])
     const bare = textOf(card({ lastCheckedAt: null, credentialExpiresAt: null, places: [], fileCount: 1 }))
     for (const part of ['Never', 'Nothing is chosen, so nothing is read.', '1 file']) expect(bare).toContain(part)
     expect(bare).not.toContain('ends on')
   })
 
   test('while one of its actions runs the others wait; with the switch off only pausing and removing are left', () => {
-    expect(buttons(card({}, { running: 'check' }))).toEqual([['check', false, 'Checking…'], ['edit', false, 'Change'], ['credential', false, 'Replace sign-in'], ['pause', false, 'Pause'], ['remove', false, 'Remove']])
+    expect(buttons(card({}, { running: 'check' }))).toEqual([['check', false, 'Checking…'], ['edit', false, 'Change'], ['states', false, 'States'], ['credential', false, 'Replace sign-in'], ['pause', false, 'Pause'], ['remove', false, 'Remove']])
+    // REG-3: what a source's own words for a state mean; the page leaves it out while the states are switched off
+    expect(buttons(card({}, { states: false })).map(([action]) => action)).not.toContain('states')
     const usable = (html: string) => buttons(html).filter(([, on]) => on).map(([action]) => action)
     expect(usable(card({}, { enabled: false }))).toEqual(['pause', 'remove'])
     expect(usable(card({ state: 'paused' }, { enabled: false }))).toEqual(['remove'])

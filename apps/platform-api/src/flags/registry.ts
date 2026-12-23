@@ -522,6 +522,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/copies/switch.ts (copiesOn: the job knowledge.compare, the search and the lists of files ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_states',
+    description:
+      'Whether a knowledge file is a draft, valid or replaced (REG-3): while off, no file is read for words that say so, no list, search, prompt, source of a requirement or approval names a state, and setting one (or what the words of a connection mean) answers 403 feature_disabled. What people and sources said stays and shows again with the switch. A file that another one replaces is the switch specs.knowledge_copies.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.state.set', 'specs.knowledgeConnections.states.get', 'specs.knowledgeConnections.states.set'] },
+    enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_previews',
     description:
       "Inline previews of knowledge files (KB-1.3): while off, the preview route answers 403 feature_disabled and the Knowledge page says previews are turned off, with the file's download link. Lists, downloads, uploads and the agents' reads keep working.",

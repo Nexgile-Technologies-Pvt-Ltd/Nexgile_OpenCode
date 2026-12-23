@@ -7,7 +7,7 @@
 import { posix } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 import { Inflate, inflateSync, strFromU8, unzipSync } from 'fflate'
-import { attribute, children, parseXml, type XmlElement } from './xml.ts'
+import { attribute, child, children, parseXml, type XmlElement } from './xml.ts'
 
 /** Unpacked XML of one file. The converter's memory limit applies too (KNOWLEDGE_EXTRACT_MAX_RSS_MB). */
 export const OFFICE_XML_MAX_BYTES = 256 * 1024 * 1024
@@ -263,4 +263,18 @@ export function relationships(parts: Parts, part: string): Relationship[] {
       external,
     }
   })
+}
+
+const STATUS_MAX_CHARS = 100
+
+/**
+ * REG-3: the line with the status somebody gave the file in its properties (`cp:contentStatus`: "Draft", "Final"), which
+ * stands before its text, or nothing.
+ */
+export function statusLine(bytes: Uint8Array): string[] {
+  const parts = openPackage(bytes, (path) => /^(_rels\/\.rels|docProps\/[^/]+\.xml)$/i.test(path))
+  const core = partText(parts, relationships(parts, '').find((r) => r.kind === 'core-properties' && !r.external)?.target ?? 'docProps/core.xml')
+  if (core === null) return []
+  const status = (child(parseXml(core).documentElement, 'contentStatus')?.textContent ?? '').replace(/[\p{Cc}\s]+/gu, ' ').trim()
+  return status === '' ? [] : [`Document status: ${status.slice(0, STATUS_MAX_CHARS)}`]
 }

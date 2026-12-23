@@ -47,6 +47,14 @@ const PAGE_TIMEOUT_MS = 90_000
 const CHILD_PAGES = 5
 const LISTED = 'id,name,size,webUrl,eTag,file,folder,package,remoteItem,root,deleted,parentReference,publication,lastModifiedDateTime,lastModifiedBy'
 const READ = 'id,name,size,eTag,file,publication,lastModifiedDateTime,lastModifiedBy,@microsoft.graph.downloadUrl'
+/** REG-3: the approval state is a column of the library's list. Graph's guide names no such field: what refuses it is asked without. */
+const WITH_APPROVAL = '&$expand=listItem($expand=fields($select=_ModerationStatus))'
+/**
+ * SharePoint's own numbers for it (SPModerationStatusType). A file in a library where nobody approves anything has the same
+ * number as an approved one, so the word says both, and means nothing until an Admin says what it does.
+ */
+const APPROVAL_STATES = ['Approved, or needs no approval', 'Rejected', 'Pending', 'Draft', 'Scheduled'] as const
+const APPROVAL_NUMBERS: ReadonlyMap<string, number> = new Map(['approved', 'rejected', 'pending', 'draft', 'scheduled'].map((word, number) => [word, number]))
 const ONENOTE = 'application/msonenote'
 
 const part = (value: string) => encodeURIComponent(value)
@@ -76,6 +84,18 @@ export function publishedOf(item: Json): Published {
   return Number(major) === 0 ? { state: 'never' } : { state: 'earlier', version: `${major}.0` }
 }
 
+/**
+ * The approval state of what is read, or nothing when the answer has none. Of a file with a newer draft the last published
+ * version is read, which was approved whatever the draft is.
+ */
+export function approvalOf(item: Json, published: Published): { stateWords?: string[] } {
+  const said = recordOf(recordOf(item.listItem).fields)._ModerationStatus
+  const word = textOf(said)?.trim() ?? ''
+  const state = APPROVAL_STATES[/^\d$/.test(word) ? Number(word) : (APPROVAL_NUMBERS.get(word.toLowerCase()) ?? -1)]
+  if (!state) return {}
+  return { stateWords: [published.state === 'earlier' ? APPROVAL_STATES[0] : state] }
+}
+
 const changedBy = (item: Json): string | null => textOf(recordOf(recordOf(item.lastModifiedBy).user).displayName) ?? textOf(recordOf(recordOf(item.lastModifiedBy).application).displayName)
 
 function versionOf(item: Json, published: Published): string | null {
@@ -103,6 +123,7 @@ export function linesOf(item: Json): SourceChange[] {
     version: versionOf(item, published),
     modifiedAt: momentOf(item.lastModifiedDateTime),
     modifiedBy: changedBy(item),
+    ...approvalOf(item, published),
     contentType: item.package === undefined ? (knowledgeTypeOfName(name) ?? textOf(recordOf(item.file).mimeType) ?? 'application/octet-stream') : ONENOTE,
     // the size is the draft's, and so may be larger or smaller than what is read
     sizeBytes: published.state === 'current' ? size : null,
@@ -146,9 +167,18 @@ function namesOf(item: Json): string[] {
 
 // ── calls ────────────────────────────────────────────────────────────────────
 
+/** Graph does not know what was asked for (400): it is asked again without what may be missing. */
+class NotUnderstood extends ConnectorError {
+  constructor() {
+    super('unavailable')
+  }
+}
+
 /** The calls of one job, or of one request of a person, through a connection: what a 403, a 404 and a 410 are about. */
 class Library {
   private looking: Promise<StoredPlace[] | null> | null = null
+  /** Whether Graph answers with approval states; it is not asked for them again by the same job once it refused. */
+  private hasApproval = true
 
   constructor(
     private readonly deps: ConnectionDeps,
@@ -180,6 +210,19 @@ class Library {
     }
   }
 
+  /** `get` with the approval state of each file, where Graph gives it. */
+  async getWithApproval(address: string, about: { siteId: string; one?: boolean }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
+    if (this.hasApproval) {
+      try {
+        return await this.get(address + WITH_APPROVAL, about, signal, timeoutMs)
+      } catch (err) {
+        if (!(err instanceof NotUnderstood)) throw err
+        this.hasApproval = false
+      }
+    }
+    return this.get(address, about, signal, timeoutMs)
+  }
+
   async download(address: string, about: { siteId: string }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
     // Graph's own addresses are signed, and lead to one on the site's host that carries its right
     const res = await this.reader.request(address, { signal, stream: true, maxRedirects: 2, unsigned: !address.startsWith('/'), headers: { accept: '*/*' } })
@@ -207,6 +250,7 @@ class Library {
     }
     if (status === 404) throw new ConnectorError(about.one ? 'not_found' : 'place_gone')
     if (status === 410) throw new ConnectorError('marker_expired')
+    if (status === 400) throw new NotUnderstood()
     throw new ConnectorError('unavailable')
   }
 }
@@ -235,7 +279,8 @@ export class SharePointConnector implements KnowledgeConnector {
     return {
       async changes(marker, { signal }) {
         if (marker !== null && !marker.startsWith(`${GRAPH}/`)) throw new ConnectorError('marker_expired')
-        const page = await library.get(marker ?? `${drive}/root/delta?$select=${LISTED}&$top=${PAGE_SIZE}`, { siteId }, signal, PAGE_TIMEOUT_MS)
+        // the address it gives for the next page and for later changes asks for the same
+        const page = marker === null ? await library.getWithApproval(`${drive}/root/delta?$select=${LISTED}&$top=${PAGE_SIZE}`, { siteId }, signal, PAGE_TIMEOUT_MS) : await library.get(marker, { siteId }, signal, PAGE_TIMEOUT_MS)
         const more = textOf(page['@odata.nextLink'])
         const next = more ?? textOf(page['@odata.deltaLink'])
         if (!next?.startsWith(`${GRAPH}/`)) throw new ConnectorError('unavailable')
@@ -248,20 +293,22 @@ export class SharePointConnector implements KnowledgeConnector {
       },
 
       async read(item, { signal }): Promise<SourceFile> {
-        const found = await library.get(`${itemAt(item.externalId)}?$select=${READ}`, { siteId, one: true }, signal)
+        const address = `${itemAt(item.externalId)}?$select=${READ}`
+        // a library whose list says nothing of approval has nothing to say of one file either
+        const found = await (item.stateWords ? library.getWithApproval(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
         if (found.file === undefined) throw new ConnectorError('unsupported_type')
         const published = publishedOf(found)
         const version = versionOf(found, published)
         if (published.state === 'never') throw new ConnectorError('not_published')
         if (published.state === 'current') {
           const body = await library.download(textOf(found['@microsoft.graph.downloadUrl']) ?? `${itemAt(item.externalId)}/content`, { siteId }, signal)
-          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found) }
+          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published) }
         }
         const versions = await sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId)
         const last = versions.find((v) => v.label === published.version)
         // A library that keeps few versions may have let the published one go
         if (!last) throw new ConnectorError('not_published')
-        return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, modifiedBy: last.by }
+        return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, modifiedBy: last.by, ...approvalOf(found, published) }
       },
 
       versions: (item, { signal }) => sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId),

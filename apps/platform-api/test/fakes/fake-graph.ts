@@ -86,6 +86,8 @@ interface Item {
   /** Newest last. */
   versions: Version[]
   checkedOutBy: FakePerson | null
+  /** The number in the column `_ModerationStatus`, in a library where content is approved. */
+  approval: number | null
   grants: ItemGrant[] | null
   edits: number
   /** The place of its last change in the library's list of changes. */
@@ -134,6 +136,8 @@ export interface FakeLibrary {
   /** Makes the newest draft a published version (`1.0`, `2.0`, …), in a library with drafts. */
   publish(path: string): void
   checkOut(path: string, by: FakePerson): void
+  /** The approval state: 0 Approved, 1 Rejected, 2 Pending, 3 Draft, 4 Scheduled; null: the library asks for no approval. */
+  approval(path: string, state: number | null): void
   rename(path: string, name: string): void
   /** Moves it under another folder, which is made when it is missing. */
   move(path: string, folder: string): void
@@ -190,6 +194,8 @@ export interface FakeGraph extends SourceFake {
   group(name: string, members: Array<FakePerson | FakeGroup>, options?: { dynamic?: boolean }): FakeGroup
   /** Tokens given so far stop working. */
   revokeTokens(): void
+  /** Whether `$expand=listItem(…)` is answered; otherwise it is refused with 400. */
+  answersListItems: boolean
 }
 
 const hex = (text: string, length: number) => createHash('sha256').update(text).digest('hex').slice(0, length)
@@ -270,7 +276,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     let made = 0
     const newItem = (parent: Item | null, itemName: string, folder: boolean, by: FakePerson, mimeType = ''): Item => ({
       id: itemIdOf(id, made++), name: itemName, parent, children: folder ? new Map() : null, mimeType, createdAt: now(), modifiedAt: now(), createdBy: by, modifiedBy: by,
-      versions: [], checkedOutBy: null, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, other: null,
+      versions: [], checkedOutBy: null, approval: null, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, other: null,
     })
     const root = newItem(null, 'root', true, system)
     root.grants = [{ siteGroup: `${site.name} Owners`, role: 'owner' }, { siteGroup: `${site.name} Members`, role: 'write' }, { siteGroup: `${site.name} Visitors`, role: 'read' }]
@@ -364,6 +370,12 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       checkOut(path, by) {
         const item = find(path)
         item.checkedOutBy = by
+        changed(item)
+      },
+      approval(path, state) {
+        const item = find(path)
+        item.approval = state
+        item.edits++
         changed(item)
       },
       rename(path, newName) {
@@ -554,6 +566,18 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     return `${lib.site.address}/_layouts/15/download.aspx?UniqueId=${guidOf(item.id)}&Translate=false&tempauth=${b64(auth)}.${sign(auth)}`
   }
 
+  /** `$expand=listItem($expand=fields($select=…))`: the names of the list's columns; null without it. */
+  function columnsOf(expand: string | null): string[] | null {
+    const found = /^listItem\(\$expand=fields\(\$select=([\w,]+)\)\)$/.exec(expand ?? '')
+    return found ? found[1]!.split(',') : null
+  }
+
+  function withColumns(item: Item, columns: string[] | null, json: Record<string, unknown>): Record<string, unknown> {
+    if (!columns || item.deleted || !item.parent) return json
+    const fields = { ...(columns.includes('_ModerationStatus') && item.approval !== null ? { _ModerationStatus: item.approval } : {}) }
+    return { ...json, listItem: { '@odata.etag': `"${guidOf(item.id)},${item.edits}"`, id: String(item.seq), 'fields@odata.context': `${GRAPH}/$metadata`, fields: { '@odata.etag': `"${guidOf(item.id)},${item.edits}"`, ...fields } } }
+  }
+
   function itemJson(lib: LibraryState, item: Item, select: string[] | null, sharedChanged = false): Record<string, unknown> {
     const last = item.versions.at(-1)
     const full: Record<string, unknown> = {
@@ -642,7 +666,9 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const q = request.url.searchParams
     const size = countOf(q.get('$top'), PAGE, 1000)
     const select = q.get('$select')?.split(',').map((s) => s.trim()) ?? null
-    const keep = [...(q.has('$top') ? [`$top=${size}`] : []), ...(select ? [`$select=${select.join(',')}`] : [])]
+    const columns = columnsOf(q.get('$expand'))
+    if (q.has('$expand') && !(columns && fake.answersListItems)) return graphError(400, 'invalidRequest', 'The expand is not valid.', now())
+    const keep = [...(q.has('$top') ? [`$top=${size}`] : []), ...(select ? [`$select=${select.join(',')}`] : []), ...(columns ? [`$expand=${q.get('$expand')}`] : [])]
     const text = inPath ?? q.get('token')
     const context = `${GRAPH}/$metadata#Collection(driveItem)`
     const addressOf = (marker: string) => deltaAddress(lib, folder, `?${[...keep, `token=${encodeURIComponent(marker)}`].join('&')}`)
@@ -681,7 +707,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       if (entry.shared ? !withSharing || entry.seq !== item.sharedSeq || item.deleted : entry.seq !== item.seq) continue
       if (item.deleted && entry.seq <= marker.start) continue
       if (!inFolder(item)) continue
-      value.push(inDelta(itemJson(lib, item, select, entry.shared)))
+      value.push(withColumns(item, columns, inDelta(itemJson(lib, item, select, entry.shared))))
     }
     let more = false
     for (; at < lib.feed.length && !more; at++) {
@@ -748,7 +774,12 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       return { status: 204 }
     }
     if (method !== 'GET') return graphError(405, 'invalidRequest', 'The HTTP method is not allowed on this resource.', now())
-    if (rest === '') return { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#drives('${lib.id}')/items/$entity`, ...itemJson(lib, item, select) } }
+    if (rest === '') {
+      const expand = request.url.searchParams.get('$expand')
+      const columns = columnsOf(expand)
+      if (expand !== null && !(columns && fake.answersListItems)) return graphError(400, 'invalidRequest', 'The expand is not valid.', now())
+      return { status: 200, body: { '@odata.context': `${GRAPH}/$metadata#drives('${lib.id}')/items/$entity`, ...withColumns(item, columns, itemJson(lib, item, select)) } }
+    }
     if (rest === '/children') {
       const children = [...(item.children?.values() ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en'))
       return listOf(request, `drives('${lib.id}')/items('${item.id}')/children`, children.map((c) => itemJson(lib, c, select)))
@@ -881,9 +912,10 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     return { status: 200, headers: { 'content-type': item.mimeType, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}` }, body: bytes }
   }
 
-  return {
+  const fake: FakeGraph = {
     tenantId,
     tenantName,
+    answersListItems: true,
     host,
     personalHost,
     answersFor: (h) => h === LOGIN_HOST || h === GRAPH_HOST || h === host || h === personalHost,
@@ -952,4 +984,5 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
       tokensFrom = tokenCount
     },
   }
+  return fake
 }

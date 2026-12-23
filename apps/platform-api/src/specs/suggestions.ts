@@ -87,6 +87,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule, RateLimitStore } from '../http/middleware/rate-limit.ts'
+import { stateNote, withStateNote } from '../knowledge/states/note.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Counter } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -645,16 +646,20 @@ async function storeCreated(
     orgId,
     async (tx) => {
       const now = new Date(env.now())
+      // REG-3: an agent's text that rests on a draft or a replaced file says so
+      const byAgent = actor.source === 'agent' || actor.source === 'automation'
+      const files = byAgent ? made.sources.flatMap(({ checked }) => (checked.fileId ? [checked.fileId] : [])) : []
+      const note = withStateNote(made.note ?? null, files.length > 0 ? await stateNote(tx, files, 'rests') : null, SUGGESTION_LIMITS.noteChars)
       await tx.named('specs.suggestions.insert')`
         insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_ref, source_key, kind, anchor,
                                       before_text, after_text, after_sha256, truncated, note, answers_thread_id, marks_seen_at, created_at, updated_at)
         values (${id}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${sourceKeyOf(actor)}, ${made.kind},
-                ${anchor as unknown as Record<string, unknown>}::jsonb, ${before.text}, ${after.text}, ${sha256Hex(s.inserted)}, ${before.cut || after.cut}, ${made.note ?? null},
+                ${anchor as unknown as Record<string, unknown>}::jsonb, ${before.text}, ${after.text}, ${sha256Hex(s.inserted)}, ${before.cut || after.cut}, ${note},
                 ${made.answersThreadId ?? null}::uuid, ${now}, ${now}, ${now})`
       const created = await readRow(tx, id)
       if (!created) throw new Error('spec_suggestions: the insert returned no row')
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
-      if ((actor.source === 'agent' || actor.source === 'automation') && !(await proposedInWindow(env, tx, documentId, id))) {
+      if (byAgent && !(await proposedInWindow(env, tx, documentId, id))) {
         const link = await documentLink(tx, documentId)
         if (link) await notifyProposed(env, tx, actor, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
       }

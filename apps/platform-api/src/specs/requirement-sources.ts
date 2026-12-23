@@ -70,6 +70,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../knowledge/authz.ts'
 import { sectionsOf } from '../knowledge/chunker.ts'
+import { stateMarksOf } from '../knowledge/states/read.ts'
 import { knowledgeFilePassages } from '../knowledge/text.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from './activity.ts'
 import { documentActionsOf, effectiveRole, findLiveDocumentProject } from './authz.ts'
@@ -520,6 +521,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const role = await hasProjectRole(tx, reader, projectId)
   const knowledge = mayReadKnowledge(reader)
   const files = knowledge ? await readableKnowledgeFiles(tx, reader.userId, rows.flatMap((r) => (r.fileId ? [r.fileId] : []))) : new Map<string, ReadableKnowledgeFile>()
+  const states = await stateMarksOf(tx, [...files.keys()])
   const refs = (kind: RequirementSourceKind) => [...new Set(rows.flatMap((r) => (r.kind === kind && r.refId ? [r.refId] : [])))]
   const items = new Map<string, { key: string; title: string }>()
   const itemIds = role ? refs('work_item') : []
@@ -582,6 +584,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       origin: r.origin,
       changedAfterNamed: r.textChanged,
       fileState: null,
+      documentState: null,
       createdBy: r.createdBy,
       createdByName: r.createdByName,
       source: r.source,
@@ -592,7 +595,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
     switch (r.kind) {
       case 'knowledge': {
         const file = r.fileId ? files.get(r.fileId) : undefined
-        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here' })
+        if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null })
         // A file that is gone has no rights of its own: it was the project's or the organisation's, so a role on the
         // project is what reading it needed. `label` is set when a file is deleted. One that an imported spec named and
         // that is not here has what the export said of it: no name and no quote when its readers were restricted there.
@@ -635,6 +638,38 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   })
 }
 
+/** REG-3: places of a document that rest on a file which is a draft, is replaced, or looks like either of them. */
+export interface RestsOn {
+  draft: number
+  replaced: number
+  likely: number
+}
+
+/** Of each document, how many of its places rest on such files, as far as the reader may read them. */
+export async function draftSourcesOf(tx: OrgTx, reader: SourceReader, documentIds: readonly string[]): Promise<Map<string, RestsOn>> {
+  const out = new Map<string, RestsOn>()
+  if (documentIds.length === 0 || !mayReadKnowledge(reader)) return out
+  const rows = await tx.named('specs.sources.files_of_documents')<{ documentId: string; anchor: string; fileId: string }>`
+    select distinct document_id::text as "documentId", anchor, file_id::text as "fileId" from requirement_sources
+    where org_id = ${tx.orgId} and document_id = any(${uuidArray([...documentIds])}::uuid[]) and file_id is not null
+      and activated_at is not null and removed_at is null and anchor_gone_at is null`
+  if (rows.length === 0) return out
+  const states = await stateMarksOf(tx, [...(await readableKnowledgeFiles(tx, reader.userId, rows.map((r) => r.fileId))).keys()])
+  const places: Record<keyof RestsOn, Set<string>> = { draft: new Set(), replaced: new Set(), likely: new Set() }
+  for (const r of rows) {
+    const mark = states.get(r.fileId)
+    if (!mark || mark.state === 'valid') continue
+    const kind = mark.likely ? 'likely' : mark.state
+    const place = `${r.documentId} ${r.anchor}`
+    if (places[kind].has(place)) continue
+    places[kind].add(place)
+    const counts = out.get(r.documentId) ?? { draft: 0, replaced: 0, likely: 0 }
+    counts[kind]++
+    out.set(r.documentId, counts)
+  }
+  return out
+}
+
 /** What a reader without the right on a source gets besides its place, kind and date. */
 const HIDDEN = {
   readable: false,
@@ -650,6 +685,7 @@ const HIDDEN = {
   origin: null,
   changedAfterNamed: null,
   fileState: null,
+  documentState: null,
   createdBy: null,
   createdByName: null,
   source: null,

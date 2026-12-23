@@ -300,6 +300,12 @@ export const SpecPhaseStatus = z.strictObject({
   revision: z.number().int().min(0).nullable(),
   pendingSuggestions: z.number().int().min(0),
   openComments: z.number().int().min(0),
+  /**
+   * REG-3: how many places of the document (requirements, criteria, sections) rest on a knowledge file that is a draft,
+   * on one that is replaced, and on one that only looks like either of them. Files the caller may not read do not
+   * count; absent when there are none.
+   */
+  restsOn: z.strictObject({ draft: z.number().int().min(0), replaced: z.number().int().min(0), likely: z.number().int().min(0) }).optional(),
   /** DSI-1: the spec's API contracts, on its Design phase; absent without one. The two counts above are the document's own. */
   contracts: z
     .array(z.strictObject({ documentId: Id, name: z.string().max(100), revision: z.number().int().min(1), pendingSuggestions: z.number().int().min(0), openComments: z.number().int().min(0) }))

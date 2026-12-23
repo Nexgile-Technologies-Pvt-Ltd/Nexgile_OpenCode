@@ -39,6 +39,7 @@ import { documentActions } from '../specs/authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../specs/collab/materialize.ts'
 import { ensureOrgKnowledgeProject } from '../specs/org-knowledge-project.ts'
 import { forgetCopies } from './copies/compare-job.ts'
+import { forgetState } from './states/read.ts'
 import { knowledgeActionsIn, knowledgeFileScope } from './authz.ts'
 import { chunkMarkdown } from './chunker.ts'
 import { ExtractError } from './extractor.ts'
@@ -295,6 +296,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
           const reason = `${first.rule}:${line}`
           await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
           await forgetCopies(tx, fileId)
+          await forgetState(tx, fileId)
           await tx.named('knowledge.documents.refused')`
             update knowledge_files set status = 'refused', refused_reason = ${reason}, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
           // one audit row when the note becomes refused (or for another finding), not one per edit
@@ -324,6 +326,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
           if (state === 'refused') {
             await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${orgId}`
             await forgetCopies(tx, fileId)
+            await forgetState(tx, fileId)
             await tx.named('knowledge.documents.refused')`
               update knowledge_files set status = 'refused', refused_reason = ${`${PERSONAL_DATA_RULE}:0`}, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
             return { status: 'refused', chunks: 0, rule: PERSONAL_DATA_RULE, line: 0 }

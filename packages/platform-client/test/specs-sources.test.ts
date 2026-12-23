@@ -80,7 +80,7 @@ describe('a new source', () => {
   test('a source the reader may not open: its place, kind and date, everything else null', () => {
     const hidden = {
       id: ID, documentId: ID, anchor: '1.2', anchorText: 'Words of the document.', anchorGone: false, state: 'active', kind: 'knowledge', createdAt: '2026-12-22T10:00:00.000Z', readable: false,
-      suggestionId: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, origin: null, changedAfterNamed: null, fileState: null,
+      suggestionId: null, name: null, fileId: null, fileVersion: null, fileCurrentVersion: null, refId: null, url: null, headingPath: null, quote: null, origin: null, changedAfterNamed: null, fileState: null, documentState: null,
       createdBy: null, createdByName: null, source: null, sourceRef: null, code: null,
     }
     expect(RequirementSource.parse(hidden)).toEqual(hidden as never)

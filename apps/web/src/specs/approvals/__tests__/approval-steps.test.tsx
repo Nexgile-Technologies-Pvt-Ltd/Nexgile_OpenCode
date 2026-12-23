@@ -117,6 +117,14 @@ describe('approving in a step', () => {
     expect(summary(early, 'security')).toContain('Your approval is counted.')
   })
 
+  test('REG-3: what rests on a draft or a replaced file is counted, and keeps nobody from approving', () => {
+    const at = (restsOn?: SpecPhaseStatus['restsOn']) => summary(stepsOf(view({ mayApprove: true, ...(restsOn ? { restsOn } : {}) }), WORDS, SAM)[0]!, 'security')
+    expect(at({ draft: 1, replaced: 0, likely: 0 })).toContain('1 requirement rests on a draft')
+    const all = at({ draft: 2, replaced: 1, likely: 3 })
+    for (const words of ['2 requirements rest on a draft', '1 requirement rests on a replaced file', '3 requirements rest on a file that looks like a draft or like a replaced one']) expect(all).toContain(words)
+    expect(at()).not.toContain('rest')
+  })
+
   test('the total alone does not complete a phase: more approvals than a step needs do not count for another', () => {
     const lowered = stepsOf(view({ steps: [status('Legal', 'done', { count: 3 }), status('Security', 'open', { count: 0, required: 2 })], progress: { count: 1, required: 3 } }), WORDS, SAM)[0]!
     expect(completesPhase(lowered, 'security')).toBe(false)

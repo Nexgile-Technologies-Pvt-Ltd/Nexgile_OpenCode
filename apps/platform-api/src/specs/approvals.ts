@@ -122,6 +122,7 @@ import type { ContractsEnv } from './contracts/compare.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
 import { rehearsalState } from './rehearsals.ts'
+import { draftSourcesOf, type RestsOn } from './requirement-sources.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
 
@@ -1479,7 +1480,7 @@ async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice | Ste
 // ---- reads ----
 
 /** The spec's approvals for the workflow bar and the Approvals panel (the caller's transaction). */
-export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string): Promise<SpecApprovals> {
+export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string, opts: { sources?: boolean } = {}): Promise<SpecApprovals> {
   const spec = await lockSpec(tx, specId, { forUpdate: false })
   const workflow = spec.workflow
   const gated = isGatedFlow(workflow.flow)
@@ -1500,6 +1501,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
       (select count(*)::int from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.id and s.status = 'pending') as suggestions,
       (select count(*)::int from spec_comment_threads c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'open') as comments
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
+  // REG-3: what rests on a draft or a replaced file
+  const restsOn = opts.sources ? await draftSourcesOf(tx, actor, docs.map((d) => d.id)) : new Map<string, RestsOn>()
   const flow = (gated ? flowPhases(workflow.flow) : []) as SpecPhase[]
   const standings = new Map(flow.map((phase) => [phase, standingFrom(spec.approvalPolicy, phase, open.filter((a) => a.phase === phase))]))
   const phases = gated
@@ -1529,6 +1532,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           revision: doc ? doc.revision : null,
           pendingSuggestions: count?.suggestions ?? 0,
           openComments: count?.comments ?? 0,
+          ...(doc && restsOn.has(doc.id) ? { restsOn: restsOn.get(doc.id)! } : {}),
           ...(phase === 'design' && docs.some((d) => d.kind === 'contract')
             ? {
                 contracts: docs
@@ -1755,7 +1759,7 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {
-        const out = await readApprovals(orgScope(ctx).tx, approvalActorOf(ctx), params.specId)
+        const out = await readApprovals(orgScope(ctx).tx, approvalActorOf(ctx), params.specId, { sources: deps.flags.isEnabled('specs.requirement_sources', { orgId: params.orgId }) })
         return out
       },
     },

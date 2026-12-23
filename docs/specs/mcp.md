@@ -245,7 +245,8 @@ have the field. SRC-1: a hit in a file that a source keeps ([knowledge-sources.m
 `sourceState` (`current`, or `withdrawn`: the original is gone at the source) and, when the source gave an address without
 a secret in it, `sourceUrl`; other hits have none of them. REG-2: a file that a person said another one replaces is left out, and
 `replacedLeftOut` says how many of them match; with `includeReplaced: true` they come after all other hits, each with `replacedBy`
-(`id` and `name` of the file that counts). The person's own permissions decide which files are searched, before the search
+(`id` and `name` of the file that counts). REG-3: a hit in a file that is a draft, valid or replaced has `documentState`: its `state`, and
+`likely: true` when only the file's own words say so and nobody has confirmed it. The person's own permissions decide which files are searched, before the search
 runs. Nothing is found in an organisation whose kill switch `specs.knowledge` is off. Errors: `not_found` and
 `ambiguous_item` for the project, `invalid_input`.
 
@@ -263,7 +264,8 @@ so; null for an uploaded file or a note not opened in the editor yet), `version`
 reading left something out, as in `search_knowledge`, and the first page's text starts with it: the agent does not
 guess what is missing. SRC-1: `sourceName`, `sourceUrl` and `sourceState` as in `search_knowledge`, and a line about the
 original at the start of the first page's text. REG-2: `replacedBy` (`id`, `name`) when another file counts instead of this one, and a
-line about it at the start of the first page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+line about it at the start of the first page's text. REG-3: `documentState` as in `search_knowledge`, and a line about a draft or a
+replaced file at the start of the first page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`
@@ -1609,6 +1611,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   that is not on GitHub, `fullName` may be up to 512 characters (GitLab groups in groups), and `error` may be
   `host_unavailable`, `access_refused`, `missing_scope` or `reading_files` (the first list of a large repository's files
   is still being read: ask again in some minutes).
+- **2026-12 (REG-3):** `search_knowledge` and `read_knowledge_file` answer `documentState` for a file that is a draft, valid or replaced,
+  or looks like a draft or like a replaced one (`likely`). Other files do not have the field.
 - **2026-12 (REG-2):** `search_knowledge` leaves out files that a person said another one replaces, and says how many in
   `replacedLeftOut`; `includeReplaced` brings them, with `replacedBy`. `read_knowledge_file` answers `replacedBy` too.
 - **2026-12 (LNG-1.3):** `search_knowledge` finds passages by what they mean too. A hit has an optional `match`: `words`,

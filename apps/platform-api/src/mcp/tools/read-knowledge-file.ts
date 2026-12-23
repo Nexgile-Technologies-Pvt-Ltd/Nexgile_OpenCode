@@ -12,7 +12,7 @@
  * page's text too.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { knowledgeOriginLine } from '@nexgile/spec-model'
+import { knowledgeOriginLine, knowledgeStateLine } from '@nexgile/spec-model'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { replacementsOf } from '../../knowledge/copies/store.ts'
 import { folderPathOf } from '../../knowledge/folders.ts'
@@ -43,7 +43,7 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   const page = pageOf(file.markdown, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.knowledgePageChars)
   const end = page.offset + page.markdown.length
   const next = page.truncated ? String(end) : null
-  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.replacedBy ? { replacedBy: file.replacedBy } : {}), ...originFields(file.origin) }
+  const result = { fileId: file.fileId, name: file.name, folderPath: file.folderPath, documentId: file.documentId, version: file.version, status: file.status, text: page.markdown, total: page.total, next, ...(file.readingNotes.length > 0 ? { readingNotes: file.readingNotes } : {}), ...(file.replacedBy ? { replacedBy: file.replacedBy } : {}), ...(file.state ? { documentState: file.state } : {}), ...originFields(file.origin) }
   let text = page.markdown
   if (!text) {
     text = input.section
@@ -61,6 +61,9 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   if (page.offset === 0 && file.readingNotes.length > 0) text = `_Found while this file was read: ${flat(file.readingNotes.join(' '))}_\n\n${text}`
   // KB-2: where the file is kept, on its first page
   if (page.offset === 0 && file.folderPath.length > 0) text = `_${flat(file.name)} is in the folder ${flat(file.folderPath.join(' / '))}._\n\n${text}`
+  // REG-3: it is a draft or replaced, on its first page
+  const state = file.replacedBy ? null : knowledgeStateLine(file.state)
+  if (page.offset === 0 && state) text = `${state}\n\n${text}`
   // REG-2: another file counts instead, on its first page
   if (page.offset === 0 && file.replacedBy) text = `_This is an older copy: a person said that ${flat(file.replacedBy.name)} (file ${file.replacedBy.id}) counts instead._\n\n${text}`
   // KB-4: a note written in the editor is a document: what reads it as it is now and what changes it

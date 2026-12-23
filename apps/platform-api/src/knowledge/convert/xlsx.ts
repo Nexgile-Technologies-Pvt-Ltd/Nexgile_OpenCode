@@ -8,6 +8,7 @@
  * - Each sheet's formulas and rules for what may be entered follow its tables, and the workbook's named ranges come last
  *   (`xlsx-rules.ts`). The note `formulas_left_out` names the sheets where some are missing.
  *
+ * - The status in the file's properties stands before the sheets (`Document status: Draft`, REG-3).
  * - What is drawn on a sheet follows as `### Drawn on this sheet` (`xlsx-drawings.ts`).
  *
  * At most `MAX_FILLED_CELLS` are read, and as many rows as the text has room for: the text then ends with the row where
@@ -16,6 +17,7 @@
 import { columnLetter } from '@nexgile/shared/artifact-types/sheet'
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { columnsOf, ENDING_ROOM, readBlocks, Writer, writeTables, type Block } from './table-text.ts'
+import { statusLine } from './office-package.ts'
 import { Pictures, type Converted } from './pictures.ts'
 import { readDrawings } from './xlsx-drawings.ts'
 import { MAX_FORMULA_LINES } from './xlsx-formulas.ts'
@@ -73,6 +75,7 @@ export function convertXlsx(bytes: Uint8Array, limits: { maxChars: number; maxCe
   /** The sheets, and the named ranges, of which not every formula is there. */
   const unsaid: string[] = []
   const cut: Array<{ sheet: Sheet; row: number; cells: number }> = []
+  for (const line of statusLine(bytes)) out.add(line)
   for (const sheet of sheets) {
     const drawing = drawn.get(sheet.path)
     const full = writeSheet(sheet, blocks.get(sheet)!, drawing !== undefined, out)

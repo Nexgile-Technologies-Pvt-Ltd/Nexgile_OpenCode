@@ -3328,6 +3328,13 @@ export const AUDIT_ACTIONS = {
       'A person decided about near-copies of a knowledge file (REG-2): the file counts and others are replaced by it (`only_this`), that was taken back (`undo`), it counts again although another one replaced it (`counts`), it is no copy of the others (`this_too`) or none of them is one (`all`), or that was taken back (`ask_again`). `files`: how many files it is about.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', decision: 'only_this', files: 2 },
   },
+  'specs.knowledge.state_set': {
+    targetType: 'knowledge_file',
+    details: z.strictObject({ project_id: Uuid.nullable(), state: z.enum(['unknown', 'draft', 'valid', 'replaced']).nullable(), version: Count }),
+    description:
+      'A person said of this version of a knowledge file that it is a draft, valid, replaced or none of them (`unknown`), or took back what was said (null; REG-3). The words of the file that were shown are not recorded. When a person names the file that counts instead, the row is `specs.knowledge.copies_decided`.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', state: 'draft', version: 2 },
+  },
   'specs.knowledge.file_moved': {
     targetType: 'knowledge_file',
     details: z.strictObject({ from_project_id: Uuid.nullable(), to_project_id: Uuid.nullable() }),
@@ -3480,6 +3487,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: ConnectionKind, changed: z.array(z.enum(['name', 'places'])).max(2), places: Count }),
     description: 'SRC-2: the name or the chosen places of a connection were changed (neither is recorded); it has `places` now.',
     sample: { kind: 'sharepoint', changed: ['places'], places: 4 },
+  },
+  'specs.knowledge.connection_states_mapped': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ kind: ConnectionKind, words: Count, files: Count }),
+    description: "REG-3: what the words of a connection's documents for their state mean here was changed: how many `words` are mapped now, and how many `files` are read differently by it. The words are not recorded.",
+    sample: { kind: 'sharepoint', words: 3, files: 12 },
   },
   'specs.knowledge.connection_checked': {
     targetType: 'knowledge_connection',

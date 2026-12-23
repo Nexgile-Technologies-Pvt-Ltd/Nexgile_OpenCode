@@ -8,7 +8,8 @@
  * - The speaker notes follow as `Speaker notes: …`, and the comments after them (`pptx-comments.ts`), counted in `comments`.
  * - A hidden slide is marked `(hidden slide)` and named in `hidden_slides`. A box that is hidden on its slide is left out
  *   and counted in `hidden_text`; struck-through text is marked and counted in `struck_text`.
- * - Footers, and words that the layouts put behind the slides ("DRAFT"), stand once at the top. The numbers and dates that
+ * - The status in the file's properties (`Document status: Draft`, REG-3), footers, and words that the layouts put behind
+ *   the slides ("DRAFT"), stand once at the top. The numbers and dates that
  *   PowerPoint fills in are left out.
  *
  * - The arrows between the boxes follow as `Arrows on this slide:`, one step a line (`flow.ts`, DRD-8).
@@ -23,7 +24,7 @@ import { DrawingReader } from './drawing-shapes.ts'
 import { flowMarkdown, labelLine } from './flow.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { renderMarks, withoutMarks } from './marks.ts'
-import { openPackage, partText, readPart, relationshipId, relationships, type Parts, type Relationship } from './office-package.ts'
+import { openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
 import { EMU_PER_PIXEL, pictureBytes, Pictures, type Converted } from './pictures.ts'
 import { commentsOf } from './pptx-comments.ts'
 import { inReadingOrder, type Box } from './pptx-order.ts'
@@ -252,6 +253,6 @@ export function convertPptx(bytes: Uint8Array): Converted {
   if (hiddenSlides.length > 0) notes.push({ code: 'hidden_slides', count: hiddenSlides.length, places: hiddenSlides.slice(0, KNOWLEDGE_READING_PLACES_MAX).map((n) => `slide ${n}`) })
   if (deck.found.hidden > 0) notes.push({ code: 'hidden_text', count: deck.found.hidden, places: [] })
   if (comments > 0) notes.push({ code: 'comments', count: comments, places: [] })
-  const placed = pictures.place(renderMarks([...top, ...sections].join('\n\n')))
+  const placed = pictures.place(renderMarks([...statusLine(bytes), ...top, ...sections].join('\n\n')))
   return { ...placed, notes: [...notes, ...placed.notes] }
 }

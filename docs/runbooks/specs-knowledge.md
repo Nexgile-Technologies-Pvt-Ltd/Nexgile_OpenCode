@@ -256,6 +256,28 @@ from them) and the files that agree into `knowledge_similar_files`. Comparing on
 - **Compare everything again**, after a change to the way texts are compared: raise `FINGERPRINT_VERSION`; the job does the rest.
 - **Turn it off**: `specs.knowledge_copies` ([kill-switches.md](kill-switches.md#specsknowledge_copies)).
 
+## Drafts and replaced files
+
+REG-3. What a file says of itself is found where its text is written (`knowledge/states/find.ts`, `readState`), and again after it
+gets another name. The job `knowledge.states` does this for files from before, newest change first. What a person says is
+in `state_set` and the columns beside it, what a source says in `state_words` and `state_source`; `document_state` is what holds of
+the two. Words that were only found (`state_found`) are a proposal and never set `document_state`.
+
+- **Files from before have no badge**: how many wait? `select count(*) from knowledge_files where status = 'ready' and state_read = 0`,
+  as the organisation. It must fall from minute to minute. When it stands still, look at the job: `select status, attempts,
+  last_error, run_at from jobs where kind = 'knowledge.states' order by created_at desc limit 3`.
+- **A badge that is wrong**: `select state_found, state_found_place, state_set, state_set_version, state_source, state_word from
+  knowledge_files where id = '<id>'` says where it comes from. A person takes away what was found with **Not a draft**. When one
+  phrase is wrong for many files, change `find.ts`, add the phrase to its test, and raise `STATE_READ_VERSION`: every file is
+  read again, and what people said stays.
+- **A SharePoint file or a Confluence page has no state**: look at `state_words` of the file. Empty means that the source gave no word:
+  the library has no approval, or the token of Confluence Cloud may not read page statuses (`config ->> 'readsStates'` of
+  `knowledge_connections` is `false` then; **Check now** looks again). A word that is there and does nothing has no meaning
+  here: an Owner or Admin says it under **Settings, Connections, States**.
+- **The approval states of SharePoint are not read at all**: Microsoft Graph may refuse to answer the column `_ModerationStatus`
+  (HTTP 400). The source then goes on without it, for the rest of the run, and tries again in the next one.
+- **Turn it off**: `specs.knowledge_states` ([kill-switches.md](kill-switches.md#specsknowledge_states)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),

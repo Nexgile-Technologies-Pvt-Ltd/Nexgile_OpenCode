@@ -1962,6 +1962,42 @@ describe('knowledge snippets (SAG-02)', () => {
       expect([...(await rows(documentId))].map((r) => [r.anchor, r.text, r.active, r.status])).toEqual([['#introduction', 'Introduction', true, 'accepted'], ['1.1', criteria[0], true, 'accepted']])
     })
 
+    test("REG-3: a draft is named as one in the prompt and in the suggestion's note, whatever the agent wrote; a job that names no source says what was at hand", async () => {
+      const word = `meadow${Date.now().toString(36)}`
+      const quote = `The ${word} policy ends idle sessions after 15 minutes.`
+      const draft = await note(projectId, `sessions-${word}.md`, `# Sessions\n\n## Idle timeout\n\n${quote}\n`)
+      const likely = await note(projectId, `messages-${word}.md`, `Page header: DRAFT\n\n# Messages\n\nThe ${word} policy shows a message when a session ends.\n`)
+      expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge/${draft}/state`, { state: 'draft' })).status).toBe(200)
+      const noteOf = async (documentId: string) => (await w.t.admin`select note from spec_suggestions where document_id = ${documentId} order by note nulls last` as Array<{ note: string | null }>).map((r) => r.note)
+      const run = async (reply: string) => {
+        const spec = await newSpec()
+        script = () => ({ reply })
+        const id = (await createDirect({ requestedBy: P.editor.userId, kind: 'draft', target: 'requirements', specId: spec.specId, instruction: `Apply the ${word} policy` })).id
+        await dispatchAll()
+        expect((await jobRow(id))!.status).toBe('succeeded')
+        return { prompt: requestOf(id)!.prompt, notes: await noteOf(spec.docs.requirements!) }
+      }
+
+      const named = await run(block({ anchor: '1.1', fileId: draft, section: 'Idle timeout', quote }))
+      expect(named.prompt).toMatch(new RegExp(`<untrusted_knowledge source="sessions-${word}.md"[^>]*>\\n\\[This file is a draft\\.\\]\\n`))
+      expect(named.prompt).toContain('Never write a requirement from it without naming that state')
+      const rests = named.notes.filter((n) => n?.includes('Rests on'))
+      expect(rests).toHaveLength(1)
+      expect(rests[0]!.endsWith(`Rests on a draft: sessions-${word}.md.`)).toBe(true)
+      expect(rests[0]).not.toContain('messages-')
+
+      const silent = await run(DRAFT_REPLY)
+      expect(silent.notes.length).toBeGreaterThan(0)
+      for (const n of silent.notes) expect(n!.endsWith(`Written with a draft at hand: sessions-${word}.md.\nWritten with a file that looks like a draft at hand: messages-${word}.md.`)).toBe(true)
+
+      // no draft any more: nothing is added
+      await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge/${draft}/state`, { state: 'valid' })
+      await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge/${likely}/state`, { state: 'unknown' })
+      const fine = await run(DRAFT_REPLY)
+      expect(fine.notes.join(' ')).not.toContain('at hand')
+      expect(fine.prompt).not.toContain('without naming that state')
+    })
+
     test('with the switch off the prompt is the one of before, and a sources block is not read', async () => {
       const word = `prairie${Date.now().toString(36)}`
       const file = await note(projectId, `sessions-${word}.md`, `# Sessions\n\nThe ${word} policy ends idle sessions.\n`)

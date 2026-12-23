@@ -30,6 +30,9 @@ reads:
 | `read:label:confluence` | Confluence Cloud, as a scope of the token | Finds the pages with a label, when only these are wanted. |
 | `read:attachment:confluence` | Confluence Cloud, as a scope of the token | Reads the files that are attached to pages. |
 
+**One more, if you like:** with the classic scope `read:confluence-content.summary` Nexgile also reads the status of a page ("Rough
+draft", "Verified"), and shows a draft as a draft. Nothing is missing without it, and no check asks for it.
+
 Nexgile asks for nothing else. Please do not add scopes that start with `write:` or `delete:`. When the account can do
 more than read, Nexgile shows a warning that names what is too much.
 
