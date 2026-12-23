@@ -13,7 +13,7 @@ import { TrackerError } from '../errors.ts'
 import { isObject } from './fields.ts'
 
 /** The changes that Jira tells. */
-export const JIRA_EVENTS = ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted'] as const
+export const JIRA_EVENTS = ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted', 'comment_created', 'comment_updated', 'comment_deleted'] as const
 const API = '/rest/webhooks/1.0/webhook'
 
 /** Jira does not let the account make webhooks. */

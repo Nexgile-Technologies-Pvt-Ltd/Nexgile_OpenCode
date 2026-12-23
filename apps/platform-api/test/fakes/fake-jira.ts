@@ -171,6 +171,7 @@ interface Ticket extends Required<Pick<AddTicket, 'title' | 'type' | 'status' | 
 interface ProjectState extends JiraProject {
   readers: JiraPerson[] | null
   types: string[]
+  serviceDesk: boolean
   tickets: Map<number, Ticket>
   last: number
 }
@@ -265,7 +266,7 @@ export interface FakeJira extends SourceFake {
   type(name: string, level?: -1 | 0 | 1): void
   status(name: string, category: JiraCategory): void
   field(field: JiraFieldDef): void
-  project(key: string, name: string, options?: { readers?: JiraPerson[] | null; types?: string[] }): JiraProject
+  project(key: string, name: string, options?: { readers?: JiraPerson[] | null; types?: string[]; serviceDesk?: boolean }): JiraProject
   /** Who may see the project; null: everyone with an account. */
   projectReaders(key: string, readers: JiraPerson[] | null): void
   change(key: string, change: ChangeTicket): void
@@ -430,7 +431,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     cloud
       ? { self: self(`/user?accountId=${p.accountId}`), accountId: p.accountId, accountType: p.app ? 'app' : 'atlassian', active: true, avatarUrls: avatars, displayName: p.name, emailAddress: p.email, timeZone: p.timeZone }
       : { self: self(`/user?username=${p.username}`), name: p.username, key: p.key, emailAddress: p.email, avatarUrls: avatars, displayName: p.name, active: true, timeZone: p.timeZone }
-  const projectOf = (p: ProjectState) => ({ self: self(`/project/${p.id}`), id: p.id, key: p.key, name: p.name, avatarUrls: avatars, ...(cloud ? { projectTypeKey: 'software', simplified: false, style: 'classic', isPrivate: false } : { archived: false }) })
+  const projectOf = (p: ProjectState) => ({ self: self(`/project/${p.id}`), id: p.id, key: p.key, name: p.name, avatarUrls: avatars, projectTypeKey: p.serviceDesk ? 'service_desk' : 'software', ...(cloud ? { simplified: false, style: 'classic', isPrivate: false } : { archived: false }) })
   const typeOf = (name: string) => {
     const t = types.get(name)!
     return { self: self(`/issuetype/${t.id}`), id: t.id, description: '', iconUrl: `${address}/t.svg`, name: t.name, subtask: t.level === -1, ...(cloud ? { hierarchyLevel: t.level } : {}) }
@@ -448,9 +449,11 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   /** Atlassian names the number for its new search (RFC-61); the order in it is not documented. */
   const COMMENTS_SHOWN = 20
   const shownTo = (limit: Limit | null, who: JiraPerson) => limit === null || who.groups.includes(limit.value)
-  const commentOf = (t: Ticket, c: Comment, rendered: boolean) => ({
+  /** Data Center says of a note for the team that it is one in its properties only. */
+  const commentOf = (t: Ticket, c: Comment, rendered: boolean, properties = false) => ({
     self: self(`/issue/${t.id}/comment/${c.id}`), id: c.id, author: userOf(c.by), updateAuthor: userOf(c.by), body: cloud ? c.text.adf : wiki(c.text), created: stamp(c.at), updated: stamp(c.changedAt),
     ...(rendered ? { renderedBody: c.text.html } : {}), ...(c.limit ? { visibility: { ...c.limit, ...(cloud ? { identifier: c.limit.value } : {}) } } : {}), ...(cloud ? { jsdPublic: !c.internal } : {}),
+    ...(properties ? { properties: c.internal ? [{ key: 'sd.public.comment', value: { internal: true } }] : [] } : {}),
   })
   const fileOf = (f: Attached) => ({
     self: self(`/attachment/${f.id}`), id: f.id, filename: f.name, author: userOf(f.by), created: stamp(f.at), size: f.bytes.byteLength, mimeType: f.type,
@@ -721,8 +724,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (!/^[+-]?created$/.test(order)) return errors(400, `The orderBy value '${order}' is not valid.`)
       const seen = t.comments.filter((c) => shownTo(c.limit, who))
       const [startAt, maxResults] = [countOf(q.get('startAt'), 0, Number.MAX_SAFE_INTEGER, 0), countOf(q.get('maxResults'), cloud ? 100 : 1_000, cloud ? 100 : 1_000)]
-      const rendered = listOf(q.get('expand')).includes('renderedBody')
-      return { status: 200, body: { startAt, maxResults, total: seen.length, comments: (order.startsWith('-') ? seen.toReversed() : seen).slice(startAt, startAt + maxResults).map((c) => commentOf(t, c, rendered)) } }
+      const [rendered, properties] = ['renderedBody', 'properties'].map((x) => listOf(q.get('expand')).includes(x))
+      return { status: 200, body: { startAt, maxResults, total: seen.length, comments: (order.startsWith('-') ? seen.toReversed() : seen).slice(startAt, startAt + maxResults).map((c) => commentOf(t, c, rendered!, properties)) } }
     }
     if (method === 'GET') return errors(405, 'Not in the fake')
 
@@ -926,7 +929,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const there = projects.get(key)
       if (there) return there
       const project: ProjectState = {
-        id: String(++lastSmallId), key, name, readers: o.readers ?? null, types: o.types ?? ['Epic', 'Story', 'Bug', 'Task', 'Sub-task'], tickets: new Map(), last: 0,
+        id: String(++lastSmallId), key, name, readers: o.readers ?? null, types: o.types ?? ['Epic', 'Story', 'Bug', 'Task', 'Sub-task'], serviceDesk: o.serviceDesk ?? false, tickets: new Map(), last: 0,
         addTicket(a) {
           const at = a.at ?? now()
           need(types.get(a.type ?? 'Story'), `type ${a.type}`)
@@ -1012,6 +1015,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       t.comments.push({ id, by, at, changedAt: at, text: typeof c.text === 'string' ? jiraText(...c.text.split('\n')) : c.text, limit, internal: c.internal ?? false })
       t.changedAt = Math.max(t.changedAt, at)
       tell('jira:issue_updated', t, by)
+      tell('comment_created', t, by)
       return id
     },
     changeComment(key, id, text) {
@@ -1020,11 +1024,14 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       c.text = typeof text === 'string' ? jiraText(...text.split('\n')) : text
       c.changedAt = t.changedAt = now()
       tell('jira:issue_updated', t, c.by)
+      tell('comment_updated', t, c.by)
     },
     // Not documented: whether the ticket counts as changed then. Here it does not
     removeComment(key, id) {
       const t = ticketOf(key)
-      t.comments = t.comments.filter((c) => c.id !== id)
+      const c = need(t.comments.find((x) => x.id === id), `comment ${id}`)
+      t.comments = t.comments.filter((x) => x !== c)
+      tell('comment_deleted', t, c.by)
     },
     attach(key, f) {
       const t = ticketOf(key)
@@ -1060,7 +1067,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       pagesFrom++
     },
     keys: (project) => [...need(projects.get(project), `project ${project}`).tickets.values()].map((t) => t.key),
-    webhook: ({ url, secret = null, project = null }: { url: string; secret?: string | null; project?: string | null }) => addWebhook({ name: 'By hand', url, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted'], project, secret }),
+    webhook: ({ url, secret = null, project = null }: { url: string; secret?: string | null; project?: string | null }) => addWebhook({ name: 'By hand', url, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted', 'comment_created', 'comment_updated', 'comment_deleted'], project, secret }),
     webhooks,
     writes,
     see(key) {

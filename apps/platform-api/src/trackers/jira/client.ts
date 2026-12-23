@@ -88,17 +88,34 @@ function shared(session: ConnectionSession, product: Product, api: string) {
     const answer = read(res)
     return isObject(answer) ? answer : null
   }
-  /** Reads what a search left out of a ticket's comments, up to the newest that are kept; answers how many requests that took. */
-  const restOfComments = async (ticket: ReadTicket): Promise<number> => {
+  /**
+   * Whether a search does not say which comments of the project are a note for the team only: Data Center says it in the list
+   * of a ticket alone. Also of a project whose kind it does not say.
+   */
+  const desks = new Map<string, boolean>()
+  const hidesNotes = async (id: string): Promise<boolean> => {
+    if (product === 'cloud') return false
+    const known = desks.get(id)
+    if (known !== undefined) return known
+    const kind = (await project(id))?.projectTypeKey
+    const hides = kind !== 'software' && kind !== 'business'
+    desks.set(id, hides)
+    return hides
+  }
+  /** Reads what a search left out of a ticket's comments, up to the newest that are kept; answers how many requests that took. `again`: all of them. */
+  const restOfComments = async (ticket: ReadTicket, again: boolean): Promise<number> => {
     if (!ticket.comments) return 0
     const wanted = (total: number) => Math.min(total, TRACKER_LIMITS.comments)
-    if (ticket.comments.read.length >= wanted(ticket.comments.total)) return 0
+    if (ticket.comments.read.length >= wanted(ticket.comments.total) && !(again && ticket.comments.total > 0)) return 0
     const found: Json[] = []
     for (let calls = 1; ; calls++) {
-      const query = new URLSearchParams({ startAt: String(found.length), maxResults: String(COMMENTS_PER_PAGE), orderBy: '-created', ...(product === 'datacenter' ? { expand: 'renderedBody' } : {}) })
+      const query = new URLSearchParams({ startAt: String(found.length), maxResults: String(COMMENTS_PER_PAGE), orderBy: '-created', ...(product === 'datacenter' ? { expand: 'renderedBody,properties' } : {}) })
       const res = await session.request(`${api}/issue/${ticket.externalId}/comment?${query}`, { timeoutMs: PAGE_TIMEOUT_MS, maxBytes: PAGE_BYTES })
-      // it went away since the search: the next look finds that out
-      if (res.status === 404) return calls
+      // it went away since the search: the next look finds that out, and until then nothing is said of its comments
+      if (res.status === 404) {
+        ticket.comments = null
+        return calls
+      }
       const answer = read(res)
       const [some, total] = isObject(answer) ? [listOf(answer.comments), Number(answer.total) || 0] : [[], 0]
       found.push(...some)
@@ -110,11 +127,12 @@ function shared(session: ConnectionSession, product: Product, api: string) {
   return {
     get,
     /** The tickets with all of their comments; fewer than were given when that took too many requests. */
-    async whole(tickets: ReadTicket[], most = COMMENT_CALLS): Promise<ReadTicket[]> {
+    async whole(tickets: ReadTicket[], of: Pick<TicketQuery, 'project'>, most = COMMENT_CALLS): Promise<ReadTicket[]> {
+      const again = tickets.some((t) => t.comments && t.comments.total > 0) && (await hidesNotes(of.project))
       let calls = 0
       for (const [i, ticket] of tickets.entries()) {
         if (calls >= most) return tickets.slice(0, i)
-        calls += await restOfComments(ticket)
+        calls += await restOfComments(ticket, again)
       }
       return tickets
     },
@@ -203,7 +221,7 @@ export function cloudClient(session: ConnectionSession): TrackerClient {
       const last = jira.idsOf(answer).at(-1) ?? null
       const token = answer.nextPageToken
       const all = jira.ticketsOf(answer, q)
-      const tickets = await jira.whole(all)
+      const tickets = await jira.whole(all, q)
       if (tickets.length < all.length) return { tickets, next: { after: tickets.at(-1)!.externalId, token: null } }
       return { tickets, next: answer.isLast !== true && typeof token === 'string' && token.length <= 4_000 && last !== null ? { after: last, token: `${start ?? ''}|${token}` } : null }
     },
@@ -221,7 +239,7 @@ export function cloudClient(session: ConnectionSession): TrackerClient {
         const answer = read(res)
         // Jira may give fewer than were asked for on a page: the rest is asked for again
         const found = jira.ticketsOf(answer, q)
-        return isObjectOf(answer).nextPageToken && found.length < some.length && some.length > 1 ? null : await jira.whole(found, Number.POSITIVE_INFINITY)
+        return isObjectOf(answer).nextPageToken && found.length < some.length && some.length > 1 ? null : await jira.whole(found, q, Number.POSITIVE_INFINITY)
       }),
     // without `redirect=false` Jira sends us to the host of its files, which a connection may not call
     file: (file: Pick<ReadFile, 'externalId'>, maxBytes) => jira.file(`${api}/attachment/content/${file.externalId}?redirect=false`, maxBytes),
@@ -253,7 +271,7 @@ export function dataCenterClient(session: ConnectionSession): TrackerClient {
     async tickets(q) {
       const answer = read(await search(jira.where(q, q.from?.after ?? null), { maxResults: q.size, fields: jira.fieldsOf(q), expand: ['changelog', 'renderedFields'] }))
       const all = jira.ticketsOf(answer, q)
-      const tickets = await jira.whole(all)
+      const tickets = await jira.whole(all, q)
       if (tickets.length < all.length) return { tickets, next: { after: tickets.at(-1)!.externalId, token: null } }
       const ids = jira.idsOf(answer)
       return { tickets, next: more(answer, ids.length) && ids.length > 0 ? { after: ids.at(-1)!, token: null } : null }
@@ -266,7 +284,7 @@ export function dataCenterClient(session: ConnectionSession): TrackerClient {
     some: (ids, q) =>
       byHalves(ids, async (some) => {
         const res = await search(`project = ${q.project} AND id in (${some.join(', ')}) ORDER BY id ASC`, { maxResults: some.length, fields: jira.fieldsOf(q), expand: ['changelog', 'renderedFields'] })
-        return res.status === 400 ? null : jira.whole(jira.ticketsOf(read(res), q), Number.POSITIVE_INFINITY)
+        return res.status === 400 ? null : jira.whole(jira.ticketsOf(read(res), q), q, Number.POSITIVE_INFINITY)
       }),
     file: (file, maxBytes) => jira.file(`/secure/attachment/${file.externalId}/${encodeURIComponent(file.name)}`, maxBytes),
   }

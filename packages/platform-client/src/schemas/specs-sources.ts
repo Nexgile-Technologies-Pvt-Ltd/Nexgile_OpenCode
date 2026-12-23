@@ -203,6 +203,29 @@ const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((valu
 /** The key of a ticket, `SHOP-14`, in any case. */
 export const TicketKey = z.string().trim().min(1).max(255).regex(/^[\p{L}][\p{L}\p{N}_]*-\d{1,18}$/u, 'must be the key of a ticket, such as SHOP-14')
 export const CommentNumber = z.number().int().min(1).max(1_000_000)
+/** What Jira numbers a comment by, in the address that "Copy link to comment" gives. */
+export const TicketCommentId = z.string().regex(/^\d{1,18}$/)
+
+/**
+ * The ticket and the comment that somebody typed or pasted: `SHOP-14`, `SHOP-14 #3`, or an address in Jira such as
+ * `https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=10042`; null for anything else.
+ */
+export function ticketPlaceOf(typed: string): { ticket: string; comment?: number; commentId?: string } | null {
+  const text = typed.trim()
+  const plain = /^(\S+?)(?:\s*#(\d{1,6}))?$/.exec(text)
+  const named = plain ? TicketKey.safeParse(plain[1]) : null
+  if (plain && named?.success) {
+    const comment = plain[2] === undefined ? undefined : CommentNumber.safeParse(Number(plain[2]))
+    return comment && !comment.success ? null : { ticket: named.data, ...(comment ? { comment: comment.data } : {}) }
+  }
+  if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) return null
+  const url = new URL(text)
+  const key = TicketKey.safeParse(url.pathname.split('/').filter(Boolean).at(-1) ?? '')
+  const asked = url.searchParams.get('selectedIssue') ? TicketKey.safeParse(url.searchParams.get('selectedIssue')) : key
+  if (!asked.success) return null
+  const commentId = TicketCommentId.safeParse(url.searchParams.get('focusedCommentId') ?? url.searchParams.get('focusedId') ?? '')
+  return { ticket: asked.data, ...(commentId.success ? { commentId: commentId.data } : {}) }
+}
 
 /** JSY-3: whose words a source of the kind `ticket` quotes, and what became of them in Jira, as of the last reading. */
 export const RequirementSourceTicket = z.strictObject({
@@ -232,8 +255,11 @@ export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('web'), url: SourceUrl, title: z.string().trim().max(L.labelChars).optional(), quote: Quote.optional() }),
   z.strictObject({ kind: z.literal('work_item'), workItemId: Id }),
   z.strictObject({ kind: z.literal('comment'), commentId: Id }),
-  /** `ticket`: its key, such as SHOP-14; `comment`: the number of a comment of it, without which the words are the ticket's own. */
-  z.strictObject({ kind: z.literal('ticket'), ticket: TicketKey, comment: CommentNumber.optional(), quote: Quote }),
+  /**
+   * `ticket`: its key, such as SHOP-14; `comment`: the number of a comment of it, or `commentId`, the number in its address in Jira
+   * (`focusedCommentId`); without both, the words are the ticket's own.
+   */
+  z.strictObject({ kind: z.literal('ticket'), ticket: TicketKey, comment: CommentNumber.optional(), commentId: TicketCommentId.optional(), quote: Quote }),
   z.strictObject({ kind: z.literal('statement'), statement: z.string().trim().min(3).max(L.quoteChars) }),
 ])
 /** What a new source names. The server checks that the person may open it, and that the words are in it. */

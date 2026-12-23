@@ -232,8 +232,8 @@ export function specAgentChatSourceSlug(chatId: string): string {
  * a comment in a work item's discussion, and the proposals of AGT-2.2 (a new document, work items, a rename, a move, a
  * delete) and TST-2's Draft test cases that the person applies in the chat, GRN-1.1's saved progress of a guided
  * workflow (it changes no document), TST-5's `file_bug` (an Unresolved bug from an execution of a test run, which
- * the team triages), REG-1's `propose_open_point` (a contradiction a person accepts and decides), DSI-4's `propose_terms` (terms a person agrees to in the project's settings), SCP-5's `suggest_quality_targets` (suggestions with the person's answers), SCP-1's `propose_demands` and `propose_demand_links` (demands of a tender and what answers them, which a person accepts), RPL-1's `propose_parity` (what stands for the features of an old system, which a person accepts on the parity page) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
- * Each only proposes, comments, keeps progress or reports; a person decides. HND-01 answers them
+ * the team triages), REG-1's `propose_open_point` (a contradiction a person accepts and decides), DSI-4's `propose_terms` (terms a person agrees to in the project's settings), SCP-5's `suggest_quality_targets` (suggestions with the person's answers), SCP-1's `propose_demands` and `propose_demand_links` (demands of a tender and what answers them, which a person accepts), RPL-1's `propose_parity` (what stands for the features of an old system, which a person accepts on the parity page), JSY-3's `read_ticket_file` (a file attached to a copied ticket becomes a knowledge file, as an upload of the person would) and FB-3's feedback triage (`triage_feedback`, `update_feedback_theme`, `merge_feedback_themes`).
+ * Each only proposes, comments, keeps progress, reports or brings a source; a person decides. HND-01 answers them
  * only for a turn's token with `specs:write` (`specs.agent_writes` on); never `update_work_item_status`,
  * `link_pull_request` or `submit_feedback`.
  */
@@ -268,6 +268,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'propose_parity',
   // RPL-5: the steps of a switch-over, on its page
   'propose_cutover',
+  // JSY-3: a file attached to a copied ticket, into the project's knowledge files
+  'read_ticket_file',
   // GRN-1.1: a guided workflow's saved progress (no document changes)
   'set_workflow_state',
   // TST-5: a bug from a test run's execution, for TST-4's test agent (the team triages it)

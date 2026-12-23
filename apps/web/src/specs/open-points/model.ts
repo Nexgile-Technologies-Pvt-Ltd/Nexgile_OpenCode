@@ -18,7 +18,7 @@ import {
 } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailsOf } from '../../shell/errors'
 import { checkTarget, emptyValues, targetOf, type AddFaults, type AddValues, type TargetKind } from '../sources/add-source'
-import { SOURCE_PROBLEM_KEYS } from '../sources/model'
+import { SOURCE_PROBLEM_KEYS, ticketName } from '../sources/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -106,6 +106,7 @@ export function sideName(side: OpenPointSide, t: Translate): string {
   if (!side.readable) return t('specs.sources.notOpen')
   if (side.kind === 'comment') return side.name ? t('specs.sources.commentBy', { name: side.name }) : t('specs.sources.kind.comment')
   if (side.kind === 'statement') return t('specs.sources.kind.statement')
+  if (side.kind === 'ticket' && side.name) return ticketName(side.name, t)
   if (side.kind === 'document' && !side.document) return t('specs.openPoints.side.documentGone', { name: side.name ?? '' })
   return side.name ?? side.url ?? t('specs.sources.fileNotHere')
 }
@@ -161,7 +162,7 @@ export const mayChangePoint = (rights: PointRights, me: string, p: Pick<OpenPoin
 // ---- the form ----
 
 /** What a person can name as a side; a comment is named by the agent or from its document. */
-export const SIDE_KINDS = ['knowledge', 'document', 'web', 'work_item', 'statement'] as const satisfies readonly TargetKind[]
+export const SIDE_KINDS = ['knowledge', 'document', 'web', 'work_item', 'statement', 'ticket'] as const satisfies readonly TargetKind[]
 
 export interface SideValues {
   /** Tells one side from another while the form is open. */

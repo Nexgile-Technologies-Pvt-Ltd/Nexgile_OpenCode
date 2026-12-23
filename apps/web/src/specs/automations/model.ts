@@ -156,6 +156,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   list_parity: 'specs.automations.tool.listParity',
   list_live_features: 'specs.automations.tool.listLiveFeatures',
   list_tracker_items: 'specs.automations.tool.listTrackerItems',
+  read_tracker_item: 'specs.automations.tool.readTrackerItem',
   list_repository_templates: 'specs.automations.tool.listRepositoryTemplates',
   get_spec_impact: 'specs.automations.tool.getSpecImpact',
   list_open_points: 'specs.automations.tool.listOpenPoints',

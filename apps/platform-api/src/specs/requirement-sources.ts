@@ -319,7 +319,7 @@ export async function checkSourceTarget(tx: OrgTx, reader: SourceReader, project
       return { ...EMPTY, kind: 'comment', refId: target.commentId }
     }
     case 'ticket': {
-      const said = (await hasProjectRole(tx, reader, projectId)) ? await ticketWords(tx, projectId, target.ticket, target.comment ?? null) : null
+      const said = (await hasProjectRole(tx, reader, projectId)) ? await ticketWords(tx, projectId, target.ticket, target) : null
       if (!said) throw new SourceRefused('not_found')
       const found = foundOr(said.find(target.quote))
       return { ...EMPTY, kind: 'ticket', refId: said.id, url: said.url, label: said.label, headingPath: headingsOf(found.headingPath), quote: cutChars(found.exact, L.quoteChars), day: said.day }

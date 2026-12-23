@@ -162,6 +162,11 @@ function filesNamedIn(body: unknown): string[] {
   return [...names]
 }
 
+/** A note for the team of a service desk, which its customers do not see: Cloud says so of the comment, Data Center in its properties. */
+const isNote = (raw: Json): boolean =>
+  raw.jsdPublic === false ||
+  listOf(raw.properties).some(({ key, value }) => isObject(value) && (((key === 'sd.public.comment' || key === 'sd.comment.property') && String(value.internal) === 'true') || (key === 'sd.allow.public.comment' && (String(value.allow) === 'false' || String(value.internal) === 'true'))))
+
 /** `shown`: Data Center's own HTML of it. A comment without an id or a day is none. */
 function commentOf(product: Product, raw: Json, shown: unknown): Omit<ReadComment, 'number'> | null {
   const [externalId, createdAt] = [numberIdOf(raw.id), momentOf(raw.created)]
@@ -170,8 +175,7 @@ function commentOf(product: Product, raw: Json, shown: unknown): Omit<ReadCommen
     externalId,
     author: nameOf(raw.author),
     app: isObject(raw.author) && raw.author.accountType === 'app',
-    // a note for the team of a service desk is one that its customers do not see
-    limited: (raw.visibility !== undefined && raw.visibility !== null) || raw.jsdPublic === false,
+    limited: (raw.visibility !== undefined && raw.visibility !== null) || isNote(raw),
     body: cut(markdownOf(product, raw.body, shown), TRACKER_LIMITS.commentChars),
     files: filesNamedIn(raw.body),
     createdAt,

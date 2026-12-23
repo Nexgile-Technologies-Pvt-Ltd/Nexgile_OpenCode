@@ -20,6 +20,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import type { AddField, AddValues } from '../sources/add-source'
 import { SourceTarget } from '../sources/SourceTarget'
+import { useTicketsCopied } from '../sources/useTicketsCopied'
 import { Submitter } from '../submission'
 import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, emptySide, isSound, KIND_CHOICE_KEYS, pointBody, pointProblem, SIDE_KINDS, today, type PointFaults, type PointProblem, type PointRights, type PointValues, type SideFaults, type SideValues } from './model'
 import { FIELD, OwnerOptions, PointProblemNotice, type Members, type Place } from './parts'
@@ -59,7 +60,8 @@ export function SideForm({ client, at, projectId, side, n, faults, refused, onCh
   const id = useId()
   const area = useRef<HTMLFieldSetElement>(null)
   const knowledgeOn = useFlag('specs.knowledge', at.orgId)
-  const kinds = SIDE_KINDS.filter((k) => k !== 'knowledge' || knowledgeOn)
+  const tickets = useTicketsCopied(client, at.orgId, projectId)
+  const kinds = SIDE_KINDS.filter((k) => (k !== 'knowledge' || knowledgeOn) && (k !== 'ticket' || tickets))
   // the newest values, for a change that comes from an answer read meanwhile
   const latest = useRef(side)
   latest.current = side

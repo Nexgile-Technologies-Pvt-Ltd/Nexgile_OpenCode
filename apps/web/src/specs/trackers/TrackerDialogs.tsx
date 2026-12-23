@@ -5,19 +5,22 @@
  *   copy at once; the dialog stays open, so that several can be added one after the other.
  * - **Own fields**: which of the Jira project's own fields are copied too, at most `TRACKER_LIMITS.fields`. Every ticket
  *   is read again for them.
+ * - **Comments** (JSY-3): none, the ones that everybody who sees the ticket can read, or also the limited ones; and the names
+ *   of programs whose comments are left out. Every ticket is read again here too.
  * - **Remove**: what happens to the copied tickets, with their number; nothing is picked beforehand.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, isTrackerKind, TRACKER_LIMITS, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, isTrackerKind, TRACKER_COMMENT_READING, TRACKER_LIMITS, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerCommentReading, type TrackerDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { connectionsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { FIELD_KIND_KEYS, trackerProblem } from './model'
+import { COMMENT_READING_KEYS, FIELD_KIND_KEYS, namesIn, namesProblem, trackerProblem } from './model'
 
 /** After the last key, before the projects are searched. */
 const SEARCH_MS = 300
@@ -266,6 +269,101 @@ export function FieldsDialog({ orgId, tracker, client, onSaved, onClose }: { org
           </fieldset>
           {shown.length === 0 && <p className="text-label-sm">{t('specs.trackers.fields.noMatch')}</p>}
           {full && <p className="text-label-sm" role="status">{t('specs.trackers.fields.full', { max: TRACKER_LIMITS.fields })}</p>}
+        </>
+      )}
+      <SpecsProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+/** JSY-3: which comments are read with the tickets of a project, and whose are left out. */
+export function CommentsDialog({ orgId, tracker, client, onSaved, onClose }: { orgId: string; tracker: Tracker; client: SpecsClient; onSaved(tracker: TrackerDetail): void; onClose(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [detail, setDetail] = useState<TrackerDetail | SpecsProblem | null>(null)
+  const [reading, setReading] = useState<TrackerCommentReading>('open')
+  const [bots, setBots] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const running = useRef(false)
+
+  const read = useCallback(async () => {
+    setDetail(null)
+    try {
+      const { tracker: found } = await client.call('specs.trackers.get', { params: { orgId, trackerId: tracker.id } })
+      setDetail(found)
+      setReading(found.comments.read)
+      setBots(found.comments.bots.join('\n'))
+    } catch (error) {
+      setDetail(trackerProblem(error))
+    }
+  }, [client, orgId, tracker.id])
+  useEffect(() => void read(), [read])
+
+  const now = detail !== null && 'comments' in detail ? detail.comments : null
+  const names = namesIn(bots)
+  const wrong = namesProblem(names)
+  const body = now && {
+    ...(reading === now.read ? {} : { readComments: reading }),
+    ...(names.join('\n') === now.bots.join('\n') ? {} : { bots: names }),
+  }
+  const ready = body !== null && Object.keys(body).length > 0 && wrong === null
+
+  async function save() {
+    if (running.current || !ready) return
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      onSaved((await client.call('specs.trackers.update', { params: { orgId, trackerId: tracker.id }, body })).tracker)
+    } catch (error) {
+      setProblem(trackerProblem(error))
+      setBusy(false)
+    } finally {
+      running.current = false
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="tracker-comments"
+      wide
+      scrollBody
+      title={t('specs.trackers.comments.dialog', { project: tracker.name })}
+      description={<p>{t('specs.trackers.comments.help')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void save()}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy || !ready} aria-disabled={busy || !ready} data-tracker-comments-save="">{t(busy ? 'specs.trackers.fields.saving' : 'specs.trackers.fields.save')}</PrimaryButton>
+        </>
+      }
+    >
+      {detail === null && <SkeletonRows rows={3} label={t('specs.trackers.detail.loading')} />}
+      {detail !== null && !now && <SpecsProblemNotice problem={detail as SpecsProblem} onRetry={() => void read()} />}
+      {now && (
+        <>
+          <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy}>
+            <legend className="mb-1.5 text-label-sm font-medium">{t('specs.trackers.comments.which')}</legend>
+            {TRACKER_COMMENT_READING.map((choice) => (
+              <label key={choice} className="flex min-w-0 items-start gap-2 text-label-sm">
+                <input type="radio" name={`${id}-read`} checked={reading === choice} onChange={() => setReading(choice)} aria-describedby={`${id}-${choice}`} className="mt-0.5 size-4 shrink-0 accent-accent-solid" data-tracker-comments-read={choice} />
+                <span className="flex min-w-0 flex-col wrap-anywhere">
+                  {t(COMMENT_READING_KEYS[choice].name)}
+                  <span id={`${id}-${choice}`} className="text-foreground/70">{t(COMMENT_READING_KEYS[choice].help)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {reading !== 'none' && (
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={`${id}-bots`} className="text-label-sm font-medium">{t('specs.trackers.comments.bots')}</label>
+              <textarea id={`${id}-bots`} rows={6} dir="auto" value={bots} disabled={busy} aria-invalid={wrong !== null || undefined} aria-describedby={`${id}-bots-hint`} onChange={(event) => setBots(event.target.value)} className={`${SPECS_FIELD} w-full py-1.5`} data-tracker-comments-bots="" />
+              <p id={`${id}-bots-hint`} role={wrong ? 'alert' : undefined} className={`text-label-sm ${wrong ? 'text-destructive' : 'text-foreground/70'}`}>{wrong ? t(wrong.key, wrong.values) : t('specs.trackers.comments.botsHint')}</p>
+            </div>
+          )}
         </>
       )}
       <SpecsProblemNotice problem={problem} />

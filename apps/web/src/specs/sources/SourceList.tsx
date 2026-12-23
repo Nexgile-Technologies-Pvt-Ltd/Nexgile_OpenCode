@@ -5,11 +5,12 @@
  * come with their file, lines and commit, and open on the repository's host (`CodeLines.tsx`). A passage that a new
  * version of its file changed is shown as it was and as it is (TRC-2, `PassageChange.tsx`), and one in a file that was
  * withdrawn asks whether it still holds (TRC-3, `SourceWithdrawn.tsx`), a frame in Figma with its
- * pictures (DSI-5, `FrameView.tsx`).
+ * pictures (DSI-5, `FrameView.tsx`). A ticket in Jira, or a comment of it, opens there; whose words they are and whether it
+ * still says them stands below (JSY-3).
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { OPEN_POINT_KEY_PATTERN, type RequirementSource, type RequirementSourceCode } from '@nexgile/platform-client'
+import { OPEN_POINT_KEY_PATTERN, type RequirementSource, type RequirementSourceCode, type RequirementSourceTicket } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { knowledgeDownloadPath } from '../knowledge/model'
@@ -19,7 +20,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
 import { FrameView } from './FrameView'
-import { ASSUMPTION_KEYS, assumptionOf, groupName, SOURCE_KIND_KEYS, toCheck, type SourceGroup } from './model'
+import { ASSUMPTION_KEYS, assumptionOf, groupName, SOURCE_KIND_KEYS, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
 import { PassageChange, StillRight } from './PassageChange'
 import { SourceWithdrawn } from './SourceWithdrawn'
 
@@ -96,7 +97,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
       <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : SOURCE_KIND_KEYS[source.kind])}</p>
-      {source.kind === 'web' && source.url ? (
+      {(source.kind === 'web' || source.kind === 'ticket') && source.url ? (
         <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium`} data-source-name="">
           {name}
           <span className="sr-only"> {t('specs.sources.newTab')}</span>
@@ -141,6 +142,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
           {source.headingPath.join(' › ')}
         </p>
       )}
+      {source.ticket && <TicketFacts ticket={source.ticket} />}
       {source.code && <CodeLines code={source.code} onStillRight={onStillRight && codeOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
       {source.code && usesOf?.(source.code)}
       {source.frame && <FrameView orgId={orgId} projectId={projectId} source={source} name={name} frame={source.frame} onStillRight={onStillRight && framesOn ? () => onStillRight(source) : null} busy={confirming === source.id} />}
@@ -208,10 +210,26 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+/** Who wrote the comment and when, and whether the copy of the tickets still says these words. */
+function TicketFacts({ ticket }: { ticket: RequirementSourceTicket }) {
+  const { t } = useTranslation()
+  const state = ticketStateKey(ticket)
+  return (
+    <>
+      {ticket.at && (
+        <p className="min-w-0 text-foreground/70 wrap-anywhere" data-source-ticket-by="">
+          {ticket.author ? t('specs.sources.ticket.by', { name: ticket.author, date: formatDate(ticket.at) }) : t('specs.sources.ticket.on', { date: formatDate(ticket.at) })}
+        </p>
+      )}
+      {state && <p data-source-ticket={ticket.state}>{t(state)}</p>}
+    </>
+  )
+}
+
 /** What a source is called: a name, a page's address, the start of what a person said. */
 export function nameOf(source: RequirementSource, t: Translate): string {
   if (!source.readable) return t('specs.sources.notOpen')
-  if (source.name) return source.kind === 'comment' ? t('specs.sources.commentBy', { name: source.name }) : source.name
+  if (source.name) return source.kind === 'comment' ? t('specs.sources.commentBy', { name: source.name }) : source.kind === 'ticket' ? ticketName(source.name, t) : source.name
   if (source.url) return source.url
   if (source.fileState === 'not_in_project') return t('specs.sources.fileNotHere')
   return t(SOURCE_KIND_KEYS[source.kind])

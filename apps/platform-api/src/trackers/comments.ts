@@ -71,7 +71,7 @@ export function isStatusOnly(markdown: string): boolean {
   if (plain.length > STATUS_CHARS) return false
   if (/^[+-]1$/.test(plain) || !/[\p{L}\p{N}]/u.test(plain)) return true
   // each part between marks says such a thing: "Done, thanks!"
-  const parts = plain.split(/[.,;:!/|–—-]+/u).map((p) => p.replace(/[^\p{L}\p{N} .]/gu, '').trim()).filter(Boolean)
+  const parts = plain.split(/(?:[;!/|–—-]|[.,:](?=\s|$))+/u).map((p) => p.replace(/[^\p{L}\p{N} .]/gu, '').trim()).filter(Boolean)
   return parts.length > 0 && parts.every((p) => STATUS_ONLY.test(p))
 }
 
