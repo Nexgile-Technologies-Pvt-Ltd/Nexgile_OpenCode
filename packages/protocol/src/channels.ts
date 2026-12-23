@@ -917,6 +917,8 @@ export const RPC_CHANNELS = {
     OPEN: 'codeReading:open',
     // (workspaceId, { session? }) → CodeReadingStatus
     STATUS: 'codeReading:status',
+    // (workspaceId, CodeReadingSearchRequest) → CodeReadingSearchResult
+    SEARCH: 'codeReading:search',
   },
   /** Code editor and IDE views beside the chat: see protocol/workbench.ts */
   workbench: {

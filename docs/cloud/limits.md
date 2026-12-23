@@ -331,6 +331,19 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.contracts.ofProject` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/contracts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.replace` (PUT /api/v1/orgs/:orgId/contracts/:documentId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.contracts.update` (PATCH /api/v1/orgs/:orgId/contracts/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.cutover.acceptProposal` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/proposal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.act` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/runs/:runId/entries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.addStep` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/steps) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.deleteStep` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.dropProposal` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/proposal) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/cutover) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.run` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/runs/:runId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.startRun` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
+| `specs.cutover.updateStep` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/cutover/:planId/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-5 |
 | `specs.demandLinks.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/requirements) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLinks.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/requirements/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demandLinks.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId/requirements/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
@@ -639,6 +652,13 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleChanges.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.list` (GET /api/v1/orgs/:orgId/specs/:specId/rule-changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
 | `specs.ruleChanges.update` (PATCH /api/v1/orgs/:orgId/specs/:specId/rule-changes/:changeId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-3 |
+| `specs.ruleChecks.answer` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/:checkId/answer) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.areas` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/areas) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.mine` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/mine) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.passOn` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/pass-on) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.progress` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
+| `specs.ruleChecks.send` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/rule-checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-3 |
 | `specs.ruleIds.create` (POST /api/v1/orgs/:orgId/documents/:documentId/rule-ids) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-1 |
 | `specs.search.query` (GET /api/v1/orgs/:orgId/specs-search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-14 |
 | `specs.securityContacts.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/security-contacts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1180,6 +1200,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reading files of a repository while a source's lines are compared | request or call | 8 s | — | the rest are stored as not checked yet, and compared later | RUL-1 |
 | Comparing lines again while the repository does not answer | suggestion or document | 12 tries | — | they stay not checked yet | RUL-1 |
 | Sentences of a knowledge file in one answer of **Add source** | request | 50 | — | the first are answered, with `more` | TRC-1 |
+| Rules sent to one person that wait for their answer, in all projects | person and organisation | 2,000 | — | 422 `limit_reached` (`details.limit`: `rule_checks_waiting`), with who has how many (`details.people`); nothing of the send is stored | RUL-3 |
+| Rules sent at once | request | 2,000 | — | 422 `limit_reached` (`details.limit`: `rule_checks_send`) | RUL-3 |
+| Features one send names, and the people each goes to | request | 500; 10 | — | 400 `validation_failed` | RUL-3 |
+| Reminders of rules that wait | person and project | 2, after 5 and 10 working days | — | no more is sent | RUL-3 |
 | Open points, decided and dismissed ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `open_points`) | REG-1 |
 | Open points an agent proposed that wait for a person | project | 100 | — | 422 `limit_reached` (`details.limit`: `open_points_proposed`) | REG-1 |
 | Sides of an open point | point | 2 to 6 | — | 400 `validation_failed` | REG-1 |
@@ -1204,6 +1228,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Terms | project | 500 | — | 422 `limit_reached` (`details.limit`: `terms_per_project`) | DSI-4 |
 | Parity plans | project | 20 | — | 422 `limit_reached` (`details.limit`: `parity_plans_per_project`) | RPL-1 |
 | Features and rules of a parity plan | plan | 20,000 | — | the rest is left out, and the plan says so | RPL-1 |
+| Plans for a switch-over | project | 20 | — | 422 `limit_reached` (`details.limit`: `cutover_plans`) | RPL-5 |
+| Steps of a plan for a switch-over | plan | 200 | — | 422 `limit_reached` (`details.limit`: `cutover_steps`) | RPL-5 |
+| Steps one step of a switch-over waits for, and conditions of a decision | step | 50 and 20 | — | 400 `validation_failed` | RPL-5 |
+| Rehearsals and runs of a switch-over | plan | 50 | — | 422 `limit_reached` (`details.limit`: `cutover_runs`) | RPL-5 |
+| Entries in the log of a run | run | 2,000 | — | 422 `limit_reached` (`details.limit` is `cutover_entries`); going back and ending the run stay possible | RPL-5 |
+| Length of a step of a switch-over, and of its window | plan | 7 days and 31 days | — | 400 `validation_failed` | RPL-5 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
 | Kinds of record of the transition steps | plan | 100 | — | 422 `limit_reached` (`details.limit`: `transition_records`) | RPL-3 |
 | Features one transition step names | step | 5,000 | — | 422 `limit_reached` (`details.limit`: `transition_features_per_step`) | RPL-3 |
@@ -1306,6 +1336,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Clones of repositories opened on demand | agent workspace | 2 | at once | the next one waits | RPO-5 |
 | Disk of the repositories opened on demand | agent workspace | 30% of the volume, at most 10 GiB (the runner's `NEXGILE_READING_CACHE_BYTES`) | — | the clones nobody reads go, the one used longest ago first; when every one is read: `cache_full`; a larger repository: `too_large` | RPO-5 |
 | Free disk before a repository is opened on demand | agent workspace | at least 2 GiB | — | `low_disk`: nothing is opened, and the answer says so | RPO-5 |
+| Kept indexes of repositories that are not open | agent workspace | 10% of the volume, at most 2 GiB | — | the one used longest ago goes; the next search of all repositories reads it again | RPO-5 |
+| Search of all repositories: words, repositories named, passages, passages of one repository | search | 300 characters; 20; 30; 3 | — | search_code_all answers `invalid_input` for the first two; the passages with the most of the words come first | RPO-5 |
 | Repositories the question names to the agent, of each kind | answer | 100 | — | the rest are counted; `get_code_index_status` names them | RPO-5 |
 | Work items one check against code reads | job | 100 | — | 422 `too_many_items` (`details.max`, `details.count`) | SAG-08 |
 | An agent check's report (`result`) | job | 256 KB | — | the analysis's findings past 1,000 are left out (the counts stay whole); a status proposal's evidence is cut to 500 characters | SAG-08 |

@@ -1,5 +1,7 @@
 /** The work of a project somebody has to do: items, points, demands, words, feedback, tests, bugs, urgent fixes. */
 import type { OrgTx } from '@nexgile/db'
+import { RULE_CHECK_LIMITS } from '@nexgile/platform-client'
+import { handOn, lockSending, waitingCounts } from '../../specs/rule-checks/store.ts'
 import { pairsNow } from '../../specs/work-items/records.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 import { ownersOf, setsOf } from '../../trackers/sync/rules.ts'
@@ -161,6 +163,36 @@ const parityCheck = columnKind({
   set: versioned,
 })
 
+/** Rules of a feature that wait for this person's answer (RUL-3). */
+const ruleCheck: OwnedKind = (() => {
+  const column = columnKind({
+    kind: 'rule_check',
+    covers: 'rule_checks.expert_user_id',
+    needs: 'commenter',
+    table: (tx) => tx.fragment`rule_checks`,
+    owner: (tx) => tx.fragment`expert_user_id`,
+    join: (tx) => tx.fragment`join feature_rules r on r.org_id = x.org_id and r.id = x.rule_id and r.gone_at is null
+      join spec_documents d on d.org_id = x.org_id and d.id = x.document_id and d.deleted_at is null and d.kind = 'feature'`,
+    open: (tx) => tx.fragment`x.state = 'waiting' and r.confirmed_key is distinct from r.text_key`,
+    title: (tx) => tx.fragment`left(r.text, 300)`,
+    ref: (tx) => tx.fragment`r.ref`,
+  })
+  return {
+    ...column,
+    async give(tx, env, g) {
+      const { to } = g
+      if (to === null) return column.give(tx, env, g)
+      // whoever was asked about the same rule already is asked once
+      await lockSending(tx)
+      const room = Math.max(0, RULE_CHECK_LIMITS.waitingPerPerson - ((await waitingCounts(tx, [to])).get(to) ?? 0))
+      const byProject = new Map<string, string[]>()
+      for (const t of g.things.slice(0, room)) byProject.set(t.projectId!, [...(byProject.get(t.projectId!) ?? []), t.id])
+      for (const [projectId, checkIds] of byProject) await handOn(tx, projectId, { checkIds }, to, g.actor.userId, g.at)
+      return new Map(g.things.slice(room).map((t) => [t.id, 'refused']))
+    },
+  }
+})()
+
 /** The answer to a demand of a tender or contract (DMD-1): one for each project and demand. */
 const demand: OwnedKind = (() => {
   const from = (tx: OrgTx) => tx.fragment`demand_answers x join demands d on d.org_id = x.org_id and d.id = x.demand_id
@@ -199,4 +231,4 @@ const demand: OwnedKind = (() => {
 const projectIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[0]!))
 const demandIds = (ids: readonly string[]) => uuidArray(ids.map((id) => id.split(':')[1]!))
 
-export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck]
+export const WORK_KINDS: readonly OwnedKind[] = [workItem, point('open_point'), point('assumption'), demand, term, theme, bug, testCase, testRun, testToRun, urgentFix, parityCheck, ruleCheck]

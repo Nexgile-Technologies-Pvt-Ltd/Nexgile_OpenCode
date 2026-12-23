@@ -55,6 +55,10 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.parity.exported': 'specs.project.activity.parityExported',
   // RPL-3: the steps in which the old and the new system run side by side
   'specs.transition.changed': 'specs.project.activity.transitionChanged',
+  'specs.cutover.changed': 'specs.project.activity.cutoverChanged',
+  'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
+  'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
+  'specs.cutover.run_ended': 'specs.project.activity.cutoverRunEnded',
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',
   'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',
@@ -138,6 +142,11 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.open_point.commented': 'specs.project.activity.openPointCommented',
   'specs.open_point.linked': 'specs.project.activity.openPointLinked',
   'specs.open_point.unlinked': 'specs.project.activity.openPointUnlinked',
+  // RUL-3: rules sent to people to check (the entry holds counts, never a rule)
+  'specs.rule_check.sent': 'specs.project.activity.ruleChecksSent',
+  'specs.rule_check.answered': 'specs.project.activity.ruleCheckAnswered',
+  'specs.rule_check.passed_on': 'specs.project.activity.ruleChecksPassedOn',
+  'specs.rule_check.taken_back': 'specs.project.activity.ruleChecksTakenBack',
   // SGN-3: a Word file made from documents; a PDF has a sentence of its own below
   'specs.document_file.made': 'specs.project.activity.documentFileMade',
   // JSY-5: the history a document had before Nexgile (the entry holds counts, never a name of it)

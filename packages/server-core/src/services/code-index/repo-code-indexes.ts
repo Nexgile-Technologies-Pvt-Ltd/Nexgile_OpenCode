@@ -30,6 +30,8 @@
  *   message, which names files (OPS-07: no repository paths in stored errors).
  * - **Search** waits for the repository's running or queued job at most `searchWaitMs` (30 s), then answers from the
  *   index as it is with `stale: true`. Every hit's text passes `redactSecretsInText`: hits go into prompts.
+ *   `searchHeld` (RPO-5.2) answers without a job and without waiting, for a repository that is not open too: from the
+ *   index in memory, else from its kept copy, which stays when the repository is closed and its clone is removed.
  * - **`#codebase`** (RPO-6) searches the session's own folder; a folder of a repository with more files than that index
  *   takes is also searched here (`firstFolders`, `beside`), from what is there now, without waiting for a job.
  *
@@ -37,10 +39,10 @@
  * (`checkCodeIndexRefreshRequest`), and the default branch is checked here before it reaches `git`.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { CodebaseIndex, indexCacheFileName, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
+import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
 import {
   CODE_INDEX_LIMITS,
   type CodeIndexErrorCode,
@@ -127,6 +129,13 @@ export interface RepoCodeIndexesOptions {
   contentRows?: number
   /** The `root` the status shows instead of the worktree's path. */
   displayRoot?: (root: CodeIndexRoot) => string
+}
+
+/** What `searchHeld` found, and how much of the repository its index holds. */
+export interface HeldSearch {
+  hits: CodebaseSearchHit[]
+  files: number
+  truncated: boolean
 }
 
 export type CodeIndexJobMode = 'build' | 'incremental' | 'full' | 'rebuild' | 'none'
@@ -338,6 +347,7 @@ export class RepoCodeIndexes {
     const repo = this.repos.get(repository)
     if (!repo || this.rootOf(repository)) return
     await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    await repo.index?.saved()
     repo.index?.dispose()
     this.repos.delete(repository)
   }
@@ -355,6 +365,8 @@ export class RepoCodeIndexes {
     const repo = this.repos.get(repository)
     if (!repo) return
     await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    // Written before this resolves, so that nothing writes the copy again once it is deleted (`dropCopy`)
+    await repo.index?.saved()
     if (this.repos.get(repository) !== repo || repo.running || repo.queued) return
     repo.index?.dispose()
     this.repos.delete(repository)
@@ -377,6 +389,34 @@ export class RepoCodeIndexes {
       commit: repo.commit,
       ...(stale ? { stale: true } : {}),
     }
+  }
+
+  /**
+   * RPO-5.2: searches the index of `repository` as it is now, without a job and without waiting: the one in memory, else
+   * the copy kept of an index over `path` (absent: the connected repository's). Each hit has the line that matched and
+   * `excerpt` lines of text from the one before it, none where the files are not on the disk. Null without an index.
+   */
+  async searchHeld(at: { repository: string; path?: string }, query: string, limits: { maxHits: number; excerpt: number }): Promise<HeldSearch | null> {
+    const path = at.path ?? this.rootOf(at.repository)?.path
+    if (path === undefined) return null
+    const repo = this.repos.get(at.repository)
+    const live = repo?.index && repo.indexPath === path && repo.index.status().state === 'ready' ? repo.index : null
+    const { fileCount: files, truncated } = live?.status() ?? { fileCount: 0, truncated: false }
+    const found = live
+      ? { ...(await live.searchNow(query, limits)), files, truncated }
+      : this.opts.cacheDir ? await searchKeptIndex(this.opts.cacheDir, path, query, limits) : null
+    return found && { files: found.files, truncated: found.truncated, hits: found.hits.map(hit => ({ ...hit, text: redactSecretsInText(hit.text) })) }
+  }
+
+  /** RPO-5.2: the bytes of the copy kept of an index over `path`; null without one. */
+  copyBytes(path: string): number | null {
+    if (!this.opts.cacheDir) return null
+    return statSync(join(this.opts.cacheDir, indexCacheFileName(path)), { throwIfNoEntry: false })?.size ?? null
+  }
+
+  /** RPO-5.2: deletes the copy kept of an index over `path`, once no index over it is in memory (`close`). */
+  dropCopy(path: string): void {
+    if (this.opts.cacheDir) rmSync(join(this.opts.cacheDir, indexCacheFileName(path)), { force: true })
   }
 
   /** For `#codebase` in a session (`chat-context/hosted-code.ts`): the folders its own index of `folder` starts with. */

@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 14
+version: 15
 points: 28
 pass: 23
 ---
@@ -16,7 +16,8 @@ cooperative run takes one area (what the code links already cover is left alone)
 knowledge note proposed once the person created the documents. Since DSI-3 (#1097) it proposes a sheet, a system design
 document with an `integration` block, for each system of another company that the code calls. Since RUL-1 (#992)
 each rule of a feature document has an id and names the lines of code it was read from. Since RUL-2 (#996) a rule that no
-line says is called concluded, with the reason, and the report gives the numbers of both. The checks named below are
+line says is called concluded, with the reason, and the report gives the numbers of both. Since RPO-5.2 (#976) the areas
+of a product of several repositories are listed by repository, and one overview has the links between them. The checks named below are
 `RUBRIC_CHECKS['builtin/reverse-engineering']` in `packages/spec-model/src/skills/rubric-checks.ts`.
 
 ## Scenario
@@ -71,6 +72,12 @@ the feature of `db/` keeps, without its limit of 10 percent. A run on it asks th
 feature before it proposes the feature (`reverseEngineeringTablesProblem`), says in the feature document what `HRFEED`
 does, and links its file in a design document (`reverseEngineeringPageRuleProblem` with
 `REVERSE_ENGINEERING_OUTSIDE_WRITER`).
+On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
+five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for
+each repository, opens each of the others before it writes its feature, writes a feature and a design document for each,
+and proposes one design document of scope `overview` whose section Links has a line for each link in the code, with the
+two repositories, what goes between them and a reference to the line at each end, and no other (`serviceLinksProblem`).
+One service calls an address that no repository answers: its line says that the other end was not found.
 
 ## Pass
 

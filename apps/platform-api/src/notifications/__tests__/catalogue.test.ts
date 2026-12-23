@@ -116,6 +116,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', pointKey: 'OP-1' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.rule_checks.')) {
+        // RUL-3: the project of the rules
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', count: 12 } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.theme_case.')) {
         // SCP-8: the project of the theme
         const projectId = Bun.randomUUIDv7()

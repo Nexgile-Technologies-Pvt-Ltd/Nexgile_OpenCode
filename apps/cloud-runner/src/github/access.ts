@@ -278,6 +278,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
     reading,
     setReadingIndex(next) {
       readingIndex = next
+      reading.indexReady()
     },
     socket,
     setTrust(next) {

@@ -1,5 +1,5 @@
 /**
- * RPO-5.1: a project with twelve repositories, on the local stack with runner containers (the project's agent workspace
+ * RPO-5: a project with twelve repositories, on the local stack with runner containers (the project's agent workspace
  * is a cloud workspace: `NEXGILE_DEV_RUNNERS=provider`; the tests skip without them). The repositories are the fake
  * GitHub's own copies on two accounts, six on each; the ninth of the project holds a refund rule that is nowhere else.
  *
@@ -8,6 +8,9 @@
  *   cites the line that it found there. The answer's link leads to that repository, file and line at the Git host, and
  *   under the answer stands which repository was opened for it and how many were not. The line then says "open now".
  * - A repository that the Git host refuses: the agent is told why, and the answer and the list name it as not read.
+ * - Asked for a word that only the eleventh holds, the agent finds its repository, file and line with `search_code_all`
+ *   (RPO-5.2), also in the repositories that nobody opened yet, opens that one and cites the line. Under the answer stands
+ *   how many were searched, and the one that could not be.
  * - **Settings → Repositories** says how the agent reads each one. The owner keeps the ninth open, which takes
  *   the place of the fifth, and lets the first be opened when needed; the chat's list follows.
  * - With the kill switch `specs.open_repository` off the seven are named as not read, on both pages.
@@ -34,8 +37,12 @@ const COPIES = ['hello-world', 'specs-demo', 'billing-demo', 'shop-demo', 'dotne
 const RULE_FILE = 'src/refunds/approval.ts'
 const RULE = ['/** Refunds above this many euros wait for a second person. */', 'export const REFUND_NEEDS_APPROVAL_ABOVE = 275', '', 'export const needsApproval = (euros: number) => euros > REFUND_NEEDS_APPROVAL_ABOVE', ''].join('\n')
 
+const WORD_FILE = 'src/ledger/closing.ts'
+const WORD = ['/** The ledger of a month closes on this day of the next one. */', 'export const LEDGER_CLOSES_ON_DAY = 5', ''].join('\n')
+
 const NINTH_QUESTION = 'Above which amount does a refund need a second person?'
 const REFUSED_QUESTION = 'What does the twelfth repository hold?'
+const SEARCH_QUESTION = 'On which day does the ledger close?'
 
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
@@ -79,14 +86,31 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 test.describe('A project with twelve repositories, with runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
-  test('the chat says what the agent reads, opens the ninth for a question, links its line, and names one it could not open; an admin chooses the five', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
+  test('the chat says what the agent reads, opens the ninth for a question, links its line, and names one it could not open; finds a word in the eleventh; an admin chooses the five', async ({ browser, specsTeam, scriptedModel, fakeGithub, consoleGuard }) => {
     // a cold agent workspace starts its runner container and clones five repositories first
     test.setTimeout(600_000)
     const names: string[] = []
     let project = { id: '', key: 'MANY' }
     let opened = 0
+    let searches = 0
     const model = await scriptedModel((body) => {
       const question = lastUserText(body)
+      if (question.includes(SEARCH_QUESTION)) {
+        const [search, open] = [offeredToolName(body, /search_code_all$/), offeredToolName(body, /open_repository$/)]
+        if (!search || !open) return { content: 'The search was not offered.' }
+        const asked = lastToolCallName(body)
+        const said = toolResultTexts(body).at(-1) ?? ''
+        if (lastMessageRole(body) !== 'tool' || (asked === search && said.includes('Call search_code_all again'))) {
+          searches++
+          return { toolCalls: [{ name: search, arguments: { query: 'LEDGER_CLOSES_ON_DAY' } }] }
+        }
+        const place = toolResultTexts(body).map((text) => /`([^`]+)`: `src\/ledger\/closing\.ts` line \d+/.exec(text)).findLast((match) => match !== null)
+        if (!place) return { content: `No repository has it: ${said.slice(0, 300)}` }
+        if (asked === search || said.includes('Call open_repository with it again')) return { toolCalls: [{ name: open, arguments: { repository: place[1]! } }] }
+        if (asked === open) return { toolCalls: [{ name: 'grep', arguments: { pattern: 'LEDGER_CLOSES_ON_DAY =', path: place[1]! } }] }
+        const found = /closing\.ts:(\d+):.*= (\d+)/.exec(said)
+        return { content: found ? `The ledger closes on day ${found[2]} [code:${place[1]}/${WORD_FILE}:${found[1]}].` : `Not found: ${said.slice(0, 300)}` }
+      }
       const wanted = question.includes(NINTH_QUESTION) ? names[8]! : question.includes(REFUSED_QUESTION) ? names[11]! : null
       if (wanted === null) return undefined
       const open = offeredToolName(body, /open_repository$/)
@@ -113,6 +137,7 @@ test.describe('A project with twelve repositories, with runner containers', () =
     const repositories = accounts.flatMap((a) => a.repositories)
     names.push(...repositories.map((r) => r.fullName))
     const commit = await fakeGithub.pushCommit(names[8]!, { [RULE_FILE]: RULE }, 'Refund approval')
+    const wordCommit = await fakeGithub.pushCommit(names[10]!, { [WORD_FILE]: WORD }, 'Ledger closing day')
     project = await createProject(team, { name: 'Many services', key: 'MANY', visibility: 'organisation' })
     await addProjectMember(team, project.id, EDITOR, 'editor')
     const client = clientOf(team)
@@ -165,6 +190,22 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await expectNoSeriousViolations(page)
     await page.setViewportSize({ width: 1280, height: 800 })
 
+    // a word that only the eleventh has, which nobody opened: found with its repository, which is then opened and read
+    await ask(page, SEARCH_QUESTION)
+    await expect(chat(page).locator('[data-chat-message="agent"]')).toHaveCount(3)
+    await expect(answer(page)).toHaveAttribute('data-answer-status', /^(done|failed)$/, { timeout: 300_000 })
+    await expect(answer(page)).toContainText('The ledger closes on day 5')
+    await expect(answer(page).locator('[data-citation="code"]')).toHaveAttribute('href', new RegExp(`/${names[10]}/blob/${wordCommit}/${WORD_FILE}#L2$`))
+    await expect(answer(page).locator('[data-answer-code-line="searched"]')).toHaveText('Searched the code of 11 of 12 repositories.')
+    await expect(answer(page).locator('[data-answer-code-line="searchFailed"]')).toHaveText(`Could not be searched: ${names[11]}.`)
+    // the ninth is still open in this chat, so the answer could read it too
+    await expect(answer(page).locator('[data-answer-code-line="opened"]')).toHaveText(`Opened for this answer: ${names[10]} and ${names[8]}.`)
+    expect((await lastAnswer(team, project.id)).codeRead).toMatchObject({ search: { state: 'done', repositories: 12, searched: 11, reading: 0, failed: 1, failedNames: [names[11]] } })
+    await page.setViewportSize({ width: 320, height: 700 })
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+
     // the settings: how each is read; a Viewer changes nothing
     const settings = specsPaths.settings(team.orgSlug, project.key, 'repositories')
     const owner = team.owner.page
@@ -213,6 +254,6 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await openShown(viewer, team, `${specsPaths.project(team.orgSlug, project.key)}/ask`, codeLine(viewer))
     await codeLine(viewer).click()
     await expect(chat(viewer).locator('[data-chat-code-section="on_demand"] [data-chat-code-repository]')).toHaveCount(7)
-    console.log(`[rpo-5.1] open_repository was called ${opened} times for two questions`)
+    console.log(`[rpo-5] open_repository was called ${opened} times for two questions, search_code_all ${searches} times for one`)
   })
 })

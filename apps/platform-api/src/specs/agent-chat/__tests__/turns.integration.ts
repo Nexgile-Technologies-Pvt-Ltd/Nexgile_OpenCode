@@ -99,7 +99,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, parity: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, parity: true, cutover: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -252,7 +252,9 @@ beforeAll(async () => {
                                 ? flags.demands
                                 : key === 'specs.parity'
                                   ? flags.parity
-                                  : flags.knowledge,
+                                  : key === 'specs.cutover'
+                                    ? flags.cutover
+                                    : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -2520,6 +2522,26 @@ describe('TST-2.1: the agent drafts test cases', () => {
       flags.writes = true
       flags.parity = true
       await w.t.admin`delete from parity_plans where id = ${planId}`
+    }
+  })
+
+  test('RPL-5: a turn that may write is told of propose_cutover once the project has a plan for a switch-over, and not with specs.cutover off', async () => {
+    const told = async () => (await draftTurn(P.editor, [], 'Propose the steps of the switch-over')).req.prompt.includes('- propose_cutover:')
+    const planId = crypto.randomUUID()
+    try {
+      flags.writes = true
+      expect(await told()).toBe(false)
+      await w.t.admin`insert into cutover_plans (id, org_id, project_id, name, time_zone, starts_at, ends_at) values (${planId}, ${A}, ${projectId}, 'The night', 'UTC', '2027-01-01T20:00', '2027-01-02T04:00')`
+      expect(await told()).toBe(true)
+      flags.writes = false
+      expect(await told()).toBe(false)
+      flags.writes = true
+      flags.cutover = false
+      expect(await told()).toBe(false)
+    } finally {
+      flags.writes = true
+      flags.cutover = true
+      await w.t.admin`delete from cutover_plans where id = ${planId}`
     }
   })
 

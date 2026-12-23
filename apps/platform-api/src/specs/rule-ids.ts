@@ -211,18 +211,36 @@ interface UnnumberedRules {
   ids: string[]
 }
 
-type LiveDoc = Parameters<CollabDocAdapter['read']>[0]
+export type LiveDoc = Parameters<CollabDocAdapter['read']>[0]
+
+/** A block of text of the live document that a line of its Markdown begins with. */
+export interface TextBlock {
+  /** The start of its text. */
+  pos: number
+  /** A rule's id that waits in a suggestion at its start. */
+  waiting: string | null
+  /** A suggestion takes all its text away. */
+  leaving: boolean
+}
+
+export interface TextBlocks {
+  markdown: string
+  /** In the document's order. */
+  blocks: TextBlock[]
+  /** The block that a line of the Markdown (from 0) begins with; null for a line without one, or that cannot be told. */
+  of: (line: number) => TextBlock | null
+}
 
 /**
- * The rules without an id and the place at the start of each. The rules are read from the document's Markdown; which
- * block a line is comes from a copy of the document that has a mark at the start of every block.
+ * Which block of the live document each line of its Markdown is, from a copy of the document that has a mark at the start
+ * of every block.
  */
-export function unnumberedRules(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind): UnnumberedRules {
+export function textBlocks(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind): TextBlocks {
   const markdown = adapter.toMarkdown(live, kind)
   const doc = adapter.read(live, kind)
   const insert = suggestionMark(doc.type.schema, 'insert', 'x').type
   const remove = suggestionMark(doc.type.schema, 'delete', 'x').type
-  const starts: Array<{ pos: number; waiting: string | null; leaving: boolean }> = []
+  const starts: TextBlock[] = []
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true
     let waiting = ''
@@ -255,13 +273,25 @@ export function unnumberedRules(live: LiveDoc, adapter: CollabDocAdapter, kind: 
     marked.destroy()
   }
   const plain = markdown.split('\n')
+  return {
+    markdown,
+    blocks: starts,
+    of: (at) => {
+      const line = lines[at]
+      // the marks change nothing but themselves; a line that they did change says nothing about its block
+      if (line === undefined || line.replace(MARKER, '') !== plain[at]) return null
+      return starts[Number(/\ue000(\d+)\ue001/.exec(line)?.[1] ?? NaN)] ?? null
+    },
+  }
+}
+
+/** The rules without an id and the place at the start of each. */
+export function unnumberedRules(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind): UnnumberedRules {
+  const { markdown, blocks, of } = textBlocks(live, adapter, kind)
   const out: UnnumberedRules = { at: [], waiting: 0, ids: ruleIdsOf(markdown) }
-  for (const s of starts) if (s.waiting) out.ids.push(s.waiting)
+  for (const b of blocks) if (b.waiting) out.ids.push(b.waiting)
   for (const rule of rulesWithoutId(markdown)) {
-    const line = lines[rule.line]
-    // the marks change nothing but themselves; a line that they did change says nothing about its block
-    if (line === undefined || line.replace(MARKER, '') !== plain[rule.line]) continue
-    const start = starts[Number(/\ue000(\d+)\ue001/.exec(line)?.[1] ?? NaN)]
+    const start = of(rule.line)
     if (!start || start.leaving) continue
     if (start.waiting) out.waiting++
     else out.at.push(start.pos)

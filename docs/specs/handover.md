@@ -41,6 +41,7 @@ whole step, with counts and never with titles.
 | Demands, terms, feedback themes, bugs, test cases, test runs, tests to run | the person named on it, while something is to do |
 | Urgent fixes | who owes the spec |
 | Parity checks | who checks the element |
+| Rules to check | who was asked whether a rule is right, while it waits for their answer ([rule-checks.md](rule-checks.md)) |
 | Contacts for security findings and for requests from other projects | the person the project names |
 | Shared views | who made it (a private view stays private and goes with its person) |
 | Automations | the person it runs as |

@@ -956,6 +956,34 @@ in `spec_rule_changes` which rule it changes, replaces or removes. People read a
   `specs/__tests__/rule-confirmations.test.ts`, `specs/__tests__/feature-rules.integration.ts` and
   `repo-sync/__tests__/sources-file.integration.ts`.
 
+**Rules sent to people who know them (RUL-3, `src/specs/rule-checks/`, migration `0233_rule_checks.sql`).** What people read
+about it: [docs/specs/rule-checks.md](../../docs/specs/rule-checks.md). All paths are under `/spec-projects/:projectId/rule-checks`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET …` `?by=me\|everyone` | `specs.ruleChecks.progress` | `specs.document.edit` |
+| `POST …` `{ areas, states, needed }` | `specs.ruleChecks.send` | `specs.document.edit` |
+| `GET …/areas` | `specs.ruleChecks.areas` | `specs.document.edit` |
+| `GET …/rules` `?show=&documentId=&personId=&cursor=&limit=` | `specs.ruleChecks.rules` | `specs.document.edit` |
+| `POST …/pass-on` `{ from, to, documentId? }` | `specs.ruleChecks.passOn` | `specs.document.edit` |
+| `GET …/mine` `?show=waiting\|answered&cursor=&limit=` | `specs.ruleChecks.mine` | `specs.project.view` |
+| `PUT …/:checkId/answer` | `specs.ruleChecks.answer` | `specs.document.suggest`, and the check is the caller's |
+
+- **One row for a rule and a person** (`store.ts`, `ask`): sent again it adds nothing, unless the rule has other words since the
+  answer or its confirmation was taken back. Whether a rule still waits is asked of the rule too: a confirmed one waits for
+  nobody. `rule_check_answers` has every answer.
+- **An answer** (`answerCheck`) names the words the person saw (409 `reworded`). A correction is `createWrittenSuggestion` on the
+  words that differ (`correction.ts`), made before the answer is stored, with an id that follows from the answer, so a request
+  that is repeated writes one; an answer that is not stored takes it back.
+- **What the answers mean together** is `settle.ts`: enough say right and nobody not right confirms the rule through RUL-2
+  (`writeConfirmation`); a contradiction makes an open point in a transaction of its own. An accepted correction confirms
+  after the document's next revision (`followCorrections`, on `onDocumentMaterialized`).
+- **Locks** go one way: the organisation's advisory lock of a send or hand-over, the document's row, the rule's, its checks' by id.
+- **Leaving**: the kind `rule_check` of `src/handover/kinds/work.ts`.
+- **Reminders** (`reminders.ts`, worker role): the hourly job `specs.rule_checks.remind`, after 5 and 10 working days.
+- **Events** `specs.rule_check.sent|answered|passed_on|taken_back`: ids and counts. Kill switch `specs.rule_checks`. Tests:
+  `rule-checks/__tests__/`.
+
 Tests: `packages/spec-model/src/__tests__/feature-rules.test.ts`, `src/specs/__tests__/feature-rules.integration.ts` (the
 finish, reopening, cancelling, two specs on one rule, a renumbered spec, the coding agent's answer, drafts, roles, limits),
 the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's `src/specs/feature-rules/__tests__/` and
@@ -2640,6 +2668,9 @@ project may have 200 repositories; its agent workspace checks five out and opens
   (`reading_state`, cleaned by `keptReading`: codes, numbers and the commit). A stopped workspace's `open` and `opening` read as `kept`.
 - `mcp/tools/open-repository.ts`: the tool of the project agent's answers. It waits 20 seconds a call; each step is written on the answer
   (`specs/agent-chat/code-read.ts`, `spec_agent_chat_messages.code_read`), and the answer's stream sends it.
+- `mcp/tools/search-code-all.ts` (RPO-5.2): words in the indexes of all the project's repositories, open or not
+  (`searchReading`, the runner's `codeReading:search`), without those the person may not read; `code_read.search` keeps how many
+  were searched. Kill switch `specs.search_all_code`.
 - `specs/code-repositories.ts`: `GET /spec-projects/:projectId/code-repositories` (`specs.codeRepositories.get`), what the chat
   panel says before a question; every project role, 60 a minute, never starts a workspace.
 - `PATCH /spec-projects/:projectId/repositories/:repositoryId` `{ agentReads }` (`specs.repositories.update`): project
@@ -3151,6 +3182,27 @@ for the page, the API's tests and `list_parity` (`steps: true`, `agent.ts`) alik
 (409): `transition_later_steps` (a planned day moves while later steps have one: ask, then send `later`),
 `transition_record_exists`, `transition_no_copies`. At most 30 steps and 100 kinds of record a plan (422 `limit_reached`).
 Kill switch `specs.transition`.
+
+**The plan for a switch-over (RPL-5, #1041; migration `0234_cutover_plans.sql`; guide
+[docs/specs/switch-over.md](../../docs/specs/switch-over.md)).** `src/specs/cutover/`: `plans.ts` (the plan, its steps and the
+agent's proposal), `runs.ts` (a rehearsal or the real run, and its log), `record.ts` (both as a document), `store.ts` (the rows).
+
+| Route below `…/spec-projects/:projectId/cutover` | Who | |
+| --- | --- | --- |
+| `GET`, `GET /:planId`, `GET /:planId/runs/:runId` | `specs.document.read` | The plans, one plan, one run; also while the kill switch is off |
+| `POST`, `PATCH /:planId`, `DELETE /:planId` | `specs.document.edit` | A plan; `moveSteps` moves the steps' own starts with the window |
+| `POST /:planId/steps`, `PATCH` and `DELETE /:planId/steps/:stepId` | `specs.document.edit` | A step; its place (`after`) and what it waits for |
+| `POST /:planId/proposal`, `DELETE /:planId/proposal` | `specs.document.edit` | Takes over what the agent proposed (`propose_cutover`), or refuses it |
+| `POST /:planId/runs` | `specs.document.edit` | Starts a rehearsal or the real run, with a copy of the plan |
+| `POST /:planId/runs/:runId/entries` | `specs.document.read` | A button of the run: editors press all but a decision, a decision is for the person it names or the deputy, and whoever a step names presses its buttons whatever their role |
+
+`@nexgile/spec-model/cutover` (pure) works out the times in the plan's time zone, the longest chain, what does not fit, where a run
+stands and how far it is behind, for the page, the files and the API alike. A run is a copy of the plan and a log of
+entries; the row of the run is held while an entry is written, so a button that two people press leaves one entry. What does
+not fit the state is a 409 with one of `CUTOVER_REFUSALS`. When a run ends, triggers keep it and its log as they are, and the
+record of a real run is written as a locked `system_design` document in the same transaction. Each entry is a project event
+(`specs.cutover.entered`), which is how the open pages learn of it. At most 20 plans a project, 200 steps and 50 runs a plan,
+2,000 entries a run (422 `limit_reached`). Kill switch `specs.cutover`.
 
 ### New repositories from a template
 

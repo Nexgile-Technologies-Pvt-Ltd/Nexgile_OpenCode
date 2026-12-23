@@ -42,6 +42,7 @@ import { SPECS_DESIGN_DOCS_ROUTES } from './schemas/specs-design-docs.ts'
 import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
+import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
@@ -89,6 +90,7 @@ import { SPECS_FINDING_ROUTES } from './schemas/specs-findings.ts'
 import { SPECS_STANDARDS_ROUTES } from './schemas/specs-standards.ts'
 import { SPECS_SHARE_ROUTES } from './schemas/specs-shares.ts'
 import { SPECS_RULE_ID_ROUTES } from './schemas/specs-rule-ids.ts'
+import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
 import { SPECS_MIGRATION_ROUTES } from './schemas/specs-migration.ts'
@@ -143,6 +145,7 @@ export const ROUTES = {
   ...SPECS_REPOSITORY_TEMPLATE_ROUTES,
   ...SPECS_PARITY_ROUTES,
   ...SPECS_TRANSITION_ROUTES,
+  ...SPECS_CUTOVER_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
@@ -151,6 +154,7 @@ export const ROUTES = {
   ...SPECS_CONTRACT_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_RULE_ID_ROUTES,
+  ...SPECS_RULE_CHECK_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,
   ...SPECS_OVERLAP_ROUTES,

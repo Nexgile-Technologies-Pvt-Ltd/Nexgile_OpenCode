@@ -41,7 +41,7 @@ interface FileOptions {
 }
 /** A file of documents. */
 export interface DocumentsRequest extends FileOptions {
-  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string }>
+  of: { documentId: string } | Exclude<DocumentFileSet, { parityPlanId: string } | { cutoverPlanId: string }>
 }
 /** A file of a parity plan's list (`parity.ts`). */
 export interface ParityRequest extends FileOptions {
@@ -49,10 +49,15 @@ export interface ParityRequest extends FileOptions {
   /** Whether the person could read the old system's rules when they asked: only then the file holds them. */
   oldRules?: boolean
 }
+/** A file of a plan for a switch-over, or of a run of it (`cutover.ts`). */
+export interface CutoverRequest extends FileOptions {
+  of: Extract<DocumentFileSet, { cutoverPlanId: string }>
+}
 /** What a file is made of: `spec_document_files.request`. */
-export type DocumentFileRequest = DocumentsRequest | ParityRequest
+export type DocumentFileRequest = DocumentsRequest | ParityRequest | CutoverRequest
 
 export const isParity = (request: DocumentFileRequest): request is ParityRequest => 'parityPlanId' in request.of
+export const isCutover = (request: DocumentFileRequest): request is CutoverRequest => 'cutoverPlanId' in request.of
 
 export interface CollectEnv {
   db: Db

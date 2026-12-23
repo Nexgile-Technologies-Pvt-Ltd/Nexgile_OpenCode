@@ -802,6 +802,11 @@ platform-api does with it is in [docs/cloud/code-index.md](../../docs/cloud/code
   once the kept ones are gone (`low_disk`), and a clone that takes the disk below 1 GB is stopped.
 - **After a restart** `<config>/cloud-reading.json` says what is on disk, its size and how long it took; nobody holds one. A
   repository that left the list is closed and its clone removed, unless it became a main one.
+- **Searching all of them** (RPO-5.2). `codeReading:search` (`{ query, repositoryIds, session, waitMs? }`) finds words in the index
+  of every repository it is given, open or not. An open one answers from memory; another from the index file on the disk,
+  read in parts and never loaded whole. Searches run one after another. The index file stays when a repository is closed and when
+  its clone goes, with the commit it is of; the files of those that are not open take at most 10% of the volume and never more
+  than 2 GB. One that was never indexed is read for the first time: one at a time, giving way to an opening that a chat waits for.
 - **Logs.** `github.reading` once an opening (repository, result, code, seconds, megabytes) and once a removal. Errors are
   codes with a fixed sentence, never Git's text.
 

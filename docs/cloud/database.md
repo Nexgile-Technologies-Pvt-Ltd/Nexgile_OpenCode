@@ -534,7 +534,7 @@ The base tables:
   (`feature-update:<spec>:<feature>:<finish>`) runs one update per feature and finish. Expand only.
 - `0120_spec_workflow_runs.sql` (GRN-1.1) adds `spec_workflow_runs`: where a guided workflow of the Specs agent stands
   in a project (GRN-1's Get started), one row per project and workflow (`get_started`), keyed `(org_id, project_id,
-  workflow)`, its `state` a JSON object of at most 16 KB (checked), with who started it and who last saved it and
+  workflow)`, its `state` a JSON object of at most 48 KB (16 KB before RPO-5.2; the table checks 96 KB of `jsonb` text), with who started it and who last saved it and
   when. A composite foreign key takes a run away with its project; `started_by` and `updated_by` are set to null when
   the person is deleted. RLS forced with `org_isolation`, `platform_roles` and `backup_read`. Expand only.
 - `0121_agent_job_guesses.sql` (GRN-6.2) adds `agent_jobs.guess_count` (`integer not null default 0`, 0 to 10): how
@@ -1003,6 +1003,16 @@ The base tables:
   last that a place is still right after its source changed (`confirmed_at`, `confirmed_by`, `confirm_note`), and to
   `requirement_source_files` when the people of the document were told of the change (`told_at`; the migration sets it for what is open
   already). Expand only.
+- `0233_rule_checks.sql` (RUL-3, [../specs/rule-checks.md](../specs/rule-checks.md)) adds `rule_checks` (one row for each
+  rule and person asked: the rule's words when it was sent or answered, the newest answer, the correction's suggestion and
+  the open point about answers that contradict each other) and `rule_check_answers` (every answer, only ever added to), on
+  the tenant convention. Rows go with their rule; deleted people are set to null. Expand only.
+- `0234_cutover_plans.sql` (RPL-5, [../specs/switch-over.md](../specs/switch-over.md)) adds four tables on the tenant
+  convention for the switch-over from an old system to a new one. `cutover_plans`: the window as the clock in the plan's
+  time zone says it, how to reach people as the team typed it, and the steps the agent proposes until somebody answers.
+  `cutover_steps`: what is done, by whom, for how long, after what. `cutover_runs`: a rehearsal or the real run with a copy of the
+  plan; one goes on at a time. `cutover_entries`: the log of a run. Two triggers refuse every change of a run that ended and
+  of its log, but for the document made from it and for a deleted account's columns.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

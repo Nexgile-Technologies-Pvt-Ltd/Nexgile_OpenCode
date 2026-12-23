@@ -183,6 +183,9 @@ large one. Repositories can be up to 200 in a project.
   when needed, and 1 failed". Open it for the list with each repository's state, and why one failed or is not read.
 - **While it answers**, the answer says what is being opened and how far it is: "Opening acme/billing: copying it from
   the Git host, 45%."
+- **When you do not know which repository has it**, ask all the same: the agent searches the code of all of them, also those that
+  are not open, and opens the one that has it. The answer says "Searched the code of all 12 repositories." The first such question
+  in a project takes longer, because each repository is read once; the answer says how many are still missing.
 - **Under the answer** you read what was opened for it, what could not be opened and why, what was still being opened
   when the answer ended (ask again a few minutes later), and how many repositories were not opened. When the answer would
   need code that was not read, the agent says so and does not guess.

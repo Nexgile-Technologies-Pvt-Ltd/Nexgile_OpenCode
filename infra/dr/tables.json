@@ -74,6 +74,18 @@
   "code_imports": {
     "optional": true
   },
+  "cutover_entries": {
+    "optional": true
+  },
+  "cutover_plans": {
+    "optional": true
+  },
+  "cutover_runs": {
+    "optional": true
+  },
+  "cutover_steps": {
+    "optional": true
+  },
   "data_exports": {
     "optional": true
   },
@@ -427,6 +439,12 @@
     "optional": true
   },
   "restricted_findings": {
+    "optional": true
+  },
+  "rule_check_answers": {
+    "optional": true
+  },
+  "rule_checks": {
     "optional": true
   },
   "runner_capacity": {

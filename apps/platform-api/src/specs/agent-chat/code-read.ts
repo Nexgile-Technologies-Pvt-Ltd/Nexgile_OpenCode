@@ -3,10 +3,11 @@
  * many repositories the agent had in its folder when the turn started, how many it could open on demand, and the ones it
  * opened. Written when the turn starts (turns.ts), by `open_repository` while a repository is opened (each change moves
  * the answer's `seq` and wakes its streams, so the person sees the progress), and once more when the answer ends, with
- * the repositories an earlier question of the chat had opened and this one read too (service.ts).
+ * the repositories an earlier question of the chat had opened and this one read too (service.ts). RPO-5.2: also how many
+ * of the project's repositories `search_code_all` searched.
  */
 import type { OrgTx } from '@nexgile/db'
-import { CODE_REPOSITORIES_OPENED_MAX, type AgentChatCodeRead, type AgentChatOpenedRepository } from '@nexgile/platform-client'
+import { CODE_REPOSITORIES_OPENED_MAX, type AgentChatCodeRead, type AgentChatCodeSearch, type AgentChatOpenedRepository } from '@nexgile/platform-client'
 import { openingStep, type KeptReading } from '../../code-index/reading.ts'
 import { codeReadOf, notifyAnswer } from './store.ts'
 
@@ -41,10 +42,25 @@ export async function lockCodeRead(tx: OrgTx, messageId: string): Promise<{ read
  * Records how far an opening is on the streaming answer, and wakes its streams when that changed. False when the answer
  * ended meanwhile.
  */
-export async function noteOpened(tx: OrgTx, turn: { chatId: string; messageId: string }, repo: AgentChatOpenedRepository): Promise<boolean> {
+export const noteOpened = (tx: OrgTx, turn: { chatId: string; messageId: string }, repo: AgentChatOpenedRepository): Promise<boolean> => noteCodeRead(tx, turn, (read) => withOpened(read, repo))
+
+/** `read` with what a search did: the widest search of the answer is the one it tells of, and one that runs only until there is another. */
+export function withSearch(read: AgentChatCodeRead, search: AgentChatCodeSearch): AgentChatCodeRead {
+  return read.search && (search.state === 'running' || read.search.repositories > search.repositories) ? read : { ...read, search }
+}
+
+/** The same for a search over the project's repositories: when it starts and when it ended, or that it did not (`null`). */
+export const noteSearched = (tx: OrgTx, turn: { chatId: string; messageId: string }, search: AgentChatCodeSearch | null): Promise<boolean> =>
+  noteCodeRead(tx, turn, (read) => {
+    if (search) return withSearch(read, search)
+    const { search: started, ...rest } = read
+    return started?.state === 'running' ? rest : read
+  })
+
+async function noteCodeRead(tx: OrgTx, turn: { chatId: string; messageId: string }, change: (read: AgentChatCodeRead) => AgentChatCodeRead): Promise<boolean> {
   const held = await lockCodeRead(tx, turn.messageId)
   if (!held) return false
-  const next = withOpened(held.read, repo)
+  const next = change(held.read)
   if (JSON.stringify(next) === JSON.stringify(held.read)) return true
   const [row] = await tx.named('specs.agent_chat.code_read_set')<{ seq: number }>`
     update spec_agent_chat_messages set code_read = ${JSON.stringify(next)}::text::jsonb, seq = seq + 1

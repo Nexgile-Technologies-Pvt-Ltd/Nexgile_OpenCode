@@ -354,6 +354,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'get_code_coverage',
   'get_code_index_status',
   'open_repository',
+  'search_code_all',
   'get_push_changes',
   'list_linked_documents',
   'get_document_changes',

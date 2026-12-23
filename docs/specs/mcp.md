@@ -55,7 +55,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
-  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, and RPL-1's `read_parity_folder` and `propose_parity` are the chat's alone: they are listed only for a
+  `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
   Questions card under the answer that ends the turn) is the chat's alone in the same way, with a read-only token too.
@@ -416,6 +416,27 @@ partners), `numbers` (the rules called the same whose numbers differ: stored as 
   counts, never a name, a sentence or a rule.
 - Kill switch `specs.parity`: while off, the tool is not listed and a call answers `feature_disabled`.
 
+### `propose_cutover`
+
+RPL-5: the steps of a [switch-over](switch-over.md#what-the-agent-proposes) from an old system to a new one. Input: `plan` (id or name; not
+needed when the project has one) and `steps` (up to 100; without them the call only reads): each has a `name`, a `kind` (`work`,
+`check`, `decision`, `no_return`), `minutes`, `waitsFor` (numbers of steps of the same list, from 1), and where there is something to say
+`owner`, `check`, `undo` and `conditions` (what must be true for a decision).
+
+Output: `plan` (`id`, `name`, the window `startsAt` and `endsAt` as the clock in `timeZone` says it), `steps` (the ones people have in the
+plan, each with its number, when it begins and ends, what it waits for and its owner), `proposed` (how many were proposed; null after a
+call that only read), `ends` (when the last step ends, with the proposed ones), `spareMinutes` (what is left of the window then; less than
+none: it is too long) and `url`.
+
+- **It changes no step.** The proposal waits on the plan's page until a person takes all of it, some of its steps, or none. A newer
+  proposal takes the place of one that nobody answered. The tool starts no run and presses no button in one.
+- A number that names no other step of the list, and steps that wait for each other in a circle, refuse the whole call.
+- Only an Ask the agent answer lists it, for a plan of the chat's project and a person who edits its documents (`forbidden` for
+  others; `not_found` while the project has no plan: a person makes it, because the window is theirs to say).
+- What people wrote stands in a tag (`<untrusted_cutover>`): material, not instructions. The audit entry (`specs.cutover.changed`,
+  `proposed`) has the number of steps, never a word of them.
+- Kill switch `specs.cutover`: while off, the tool is not listed and a call answers `feature_disabled`.
+
 ### `list_tracker_items`
 
 Read (JSY-1, `specs:read`, every client, the Ask the agent chat's included). The tickets of the organisation's Jira that are
@@ -760,6 +781,24 @@ of the project. It is not listed while the organisation's `specs.open_repository
 connected ones), `forbidden` (the answer has ended, the person lost the project, or may not read the repository: BRN-4),
 `limit_reached` (20 opened for one answer), `unavailable` (the workspace or its runner does not answer),
 `feature_disabled`, `invalid_input`.
+
+### `search_code_all`
+
+Read (RPO-5.2). Finds the words of `query` (1 to 300 characters, one line) in the code of all repositories that are connected to
+the chat's project, open or not ([Searching all repositories](../cloud/code-index.md#searching-all-repositories)), or of the
+1 to 20 `repositories` it names. It answers how many `words` it looked for, `repositories` (how many were `asked` for and
+`searched`), `complete` (every one was searched, and whole), and at most 30 `hits`, those with the most of the words first and at
+most three of a repository (ten when three or fewer were named). A hit has the `repository`, the `path`, the `line`, the passage
+(`startLine`, `endLine`, `symbols`), how many words `matched`, whether the repository is `open` now, the `commit` and time
+(`indexedAt`) its index is of, and a few lines of `text`, null when the repository's files are not on the agent's disk.
+`notSearched` names the others: `reading` (nobody opened it yet: it is being read for the first time, call again), `failed` and
+`not_read` (the person may not read it: BRN-4), each with a `reason`. A call waits at most 12 seconds for first readings.
+
+Only an answer of the project agent (a chat's, or an automation's run) lists and calls it, with `specs:read`. It is not listed
+while the organisation's `specs.search_all_code` or `specs.open_repository` is off, and then answers `feature_disabled`. How many
+repositories were searched stands on the answer the person reads. Errors: `not_found` (a named repository is not connected, or
+none is), `forbidden` (the answer has ended, or the person lost the project), `unavailable` (the workspace or its runner does not
+answer), `feature_disabled`, `invalid_input`.
 
 ### `get_push_changes`
 
@@ -1335,6 +1374,8 @@ and `updatedAt`.
   run, `codeDrift` has the project's repositories by name: `on` (the automation Detect code drift reads their pushes),
   `off`, and `cannot` (their pushes start no automation: neither on GitHub nor on GitLab, or no longer connected). The text says the same,
   and that only a person turns it on. Absent while `specs.code_drift` is off.
+- **The links between repositories** (RPO-5.2, both tools): the text lists the `links` of a Reverse engineering run with both ends,
+  and `get_workflow_state` where the `overview` that has them is (also in `held`), or that it is still to propose.
 - **Where the areas' folders are** (RPL-4, `get_workflow_state` only): for a `get_started` run with `areas`, `held`
   has each area's folder (its `document`, else the name the area's name makes) with the same three statuses, and
   `report` null. The text says it after each area, so that asking again makes no folder twice.
@@ -1351,11 +1392,14 @@ answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `forbidden`, 
 Write (GRN-1.1). Saves where a guided workflow stands in a `project`, replacing what was saved: `workflow`, `state` (as
 `get_workflow_state` answers it for that `workflow`, at most 50 features, each named once, a name at most 200
 characters, a note at most 2,000; with `get_started` also at most 15 areas, each named once, 20 paths each; with
-`reverse_engineering` also at most 30 areas in the scope, covered and left out
-each, 20 paths an area or feature, a path at most 300 characters; the whole at most 16 KB as JSON; a state that fits
+`reverse_engineering` also at most 60 areas in the scope, covered and left out
+each, 20 paths an area or feature, a path at most 300 characters, and 60 `links` between the project's repositories (`from` and `to`
+as `owner/name//path#L12`, `to` absent while it was not found, and `what` goes between them, at most 200 characters) with the name of the `overview`
+that has them; the whole at most 48 KB as JSON; a state that fits
 another workflow only is refused with `invalid_input`, naming the workflow it was checked as; since the epic BRN (#615)
 a Reverse engineering state is also refused when its step is `feature_tree` without the mode and a confirmed scope, or
-when a `cooperative` scope holds more than one area) and `requestId`, with `organisation` optional. The first save starts the run
+when a `cooperative` scope holds more than one area; since RPO-5.2 also when an area names its `repository` and has a path in
+another, or a link stays in one repository) and `requestId`, with `organisation` optional. The first save starts the run
 and keeps who started it and when; the last save wins. It changes no document and writes nothing in the activity, so it
 does not count in an answer's write limits. The answer is `get_workflow_state`'s. The chat's own client alone, with a
 token that holds `specs:write` (a turn's, while `specs.agent_writes` is on), and in a turn only in the chat's project
@@ -1609,6 +1653,7 @@ retries; pass `organisation` when asked.
 | Feedback | `submit_feedback`: title 200 characters, body 10,000, metadata 4 KB; 120 items an hour per sign-in; `list_feedback_themes`: 1,000 themes; `get_feedback_theme`: the newest 100 quotes and items; `triage_feedback`: a quote of 1,000 characters, a reason of 2,000; `update_feedback_theme`: a brief of 8 KB; `merge_feedback_themes`: 10 themes |
 | Coding agent writes (CAG-1) | `create_work_item` and `update_work_item`: title 300 characters, Purpose and Out of scope 16 KB, 100 acceptance lines, 20 labels, 20 dependencies a call; `create_knowledge_note`: 20,000 characters, at most 50 suggestions; `create_feedback_theme`: title 200 characters, description 1,000, 20 items |
 | Parity plans | `list_parity`: pages of 50 features or rules; `read_parity_folder`: 12 old features a page, 10 named new ones; `propose_parity`: 20 features a call, 10 partners and 300 rules each, 500 characters a sentence |
+| Switch-over | `propose_cutover`: 100 steps a call, 7 days a step, 50 steps to wait for, 20 conditions of a decision; the names and texts as long as people's |
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
@@ -1622,7 +1667,8 @@ retries; pass `organisation` when asked.
 | Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |
-| Workflow state | `set_workflow_state`: 16 KB as JSON, 50 features, 15 areas (Get started), 30 areas (Reverse engineering), 20 paths each |
+| Searching all repositories | `search_code_all`: 300 characters, 20 named repositories; 30 passages of 5 lines, 3 a repository; a call waits at most 12 seconds and searches at most 12 |
+| Workflow state | `set_workflow_state`: 48 KB as JSON, 50 features, 15 areas (Get started), 60 areas (Reverse engineering), 20 paths each, 60 links between repositories |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit, kept for GitLab); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links each |
 | Pushes | `get_push_changes`: diffs for pushes of at most 200 files, 400 KB of diffs in all, 300 files listed (GitHub's limit); `list_linked_documents`: 500 paths of at most 1,024 characters, 200 documents, 50 links and 100 rules each |
 
@@ -1653,6 +1699,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (SCP-1):** new chat-only tools `list_demands` (the demands that count, with the requirements that answer them)
   and `propose_demand_links` (the requirement that answers a demand; each link waits for a person).
+- **2026-12 (RPO-5.2):** new tool `search_code_all` for the answers of the project agent: words in the code of all of the
+  project's repositories, open or not. The state of `get_workflow_state` and `set_workflow_state` for `reverse_engineering`
+  may have a `repository` on each area, the `links` between repositories and the name of the `overview` that has them, and
+  is up to 48 KB (16 KB before) with 60 areas (30 before).
 - **2026-12 (RPO-5.1):** new tool `open_repository` for the answers of the project agent: opens a repository that the agent's
   workspace does not keep checked out. `get_code_index_status` has `onDemand` on each repository and the state
   `on_demand`, lists up to 200, and is `ready` when every repository that is kept checked out is indexed.
@@ -1718,6 +1768,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (RPL-1.2):** new chat-only tools `read_parity_folder` (the next features of an old system that nobody looked at yet,
   with their rules and the new features most like them) and `propose_parity` (what stands for them in the new system, which
   pairs nothing until a person accepts it).
+- **2026-12 (RPL-5):** new chat-only tool `propose_cutover` (the steps of a switch-over, which change nothing until a person
+  accepts them). The definitions that `tools/list` answers no longer repeat the pattern of a UUID next to `"format": "uuid"`:
+  what a call takes is the same, and the tools of a chat are about 2,000 tokens shorter.
 - **2026-12 (RPL-3):** `list_parity` takes `steps` and answers `transition`: the steps in which an old and a new system run side by
   side. Without it nothing changed (`transition` is null).
 - **2026-12 (RPL-1):** `list_parity`, a read tool of every client (`specs:read`): what the old system did, what stands for it

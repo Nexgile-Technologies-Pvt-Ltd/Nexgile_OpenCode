@@ -123,6 +123,8 @@ import { createChatAttachmentMetrics, registerChatAttachmentJobs } from './specs
 import { registerAgentJobResolver } from './specs/agent-jobs/handlers.ts'
 import { configureAgentJobs, configuredAgentJobsEnv } from './specs/agent-jobs/service.ts'
 import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
+import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
+import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
 import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
@@ -561,6 +563,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // IMP-3: each new revision of a feature document reads its rules again (where the rooms are)
     const stopFeatureRules = startFeatureRules({ db, logger, now: deps.now, enabled: (orgId) => deps.flags.isEnabled(FEATURE_RULES_FLAG, { orgId }) })
     deps.lifecycle.onShutdown('specs.feature_rules', async () => stopFeatureRules())
+    // RUL-3: an expert's correction that is the document's text now confirms its rule
+    const stopRuleChecks = startRuleChecks(ruleChecksEnv(deps))
+    deps.lifecycle.onShutdown('specs.rule_checks', async () => stopRuleChecks())
     // SPC-14: each new revision rewrites the document's search chunks (where the rooms are); comment and work item
     // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
     const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
@@ -651,6 +656,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // REG-1: the people whose open point is due in two days, hourly
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
+    // RUL-3: the people for whom rules wait, after 5 and after 10 working days
+    registerRuleChecksJob(registry, () => ruleChecksEnv(deps))
     // DSI-2: the company's standards every minute: files read again, exceptions that ended, designs that are due
     registerStandardsJobs(registry, () => standardsSweepEnv(deps))
     // DBR-1.2: an upload read into a repository, its comparison with the project's other repositories (also after a push), and the sweep of lost ones

@@ -102,6 +102,10 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'pa5' || row_to_json(t)::text from parity_proposals t where org_id = ${a}
       union all select 'pa6' || row_to_json(t)::text from parity_steps t where org_id = ${a}
       union all select 'pa7' || row_to_json(t)::text from parity_records t where org_id = ${a}
+      union all select 'co1' || row_to_json(t)::text from cutover_plans t where org_id = ${a}
+      union all select 'co2' || row_to_json(t)::text from cutover_steps t where org_id = ${a}
+      union all select 'co3' || row_to_json(t)::text from cutover_runs t where org_id = ${a}
+      union all select 'co4' || row_to_json(t)::text from cutover_entries t where org_id = ${a}
       union all select 'rt1' || row_to_json(t)::text from repository_templates t where org_id = ${a}
       union all select 'rt2' || row_to_json(t)::text from repository_creations t where org_id = ${a}
       union all select 'gs1' || row_to_json(t)::text from org_git_settings t where org_id = ${a}
@@ -119,6 +123,8 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sf1' || row_to_json(t)::text from spec_feature_links t where org_id = ${a}
       union all select 'sf2' || row_to_json(t)::text from feature_rules t where org_id = ${a}
       union all select 'sf3' || row_to_json(t)::text from spec_rule_changes t where org_id = ${a}
+      union all select 'rk1' || row_to_json(t)::text from rule_checks t where org_id = ${a}
+      union all select 'rk2' || row_to_json(t)::text from rule_check_answers t where org_id = ${a}
       union all select 'uf1' || row_to_json(t)::text from urgent_fixes t where org_id = ${a}
       union all select 'sw1' || row_to_json(t)::text from spec_workflow_runs t where org_id = ${a}
       union all select 'mr1' || row_to_json(t)::text from spec_migration_rehearsals t where org_id = ${a}

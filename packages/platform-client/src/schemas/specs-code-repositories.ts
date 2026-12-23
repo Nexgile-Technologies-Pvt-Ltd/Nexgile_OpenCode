@@ -37,11 +37,33 @@ export const AgentChatOpenedRepository = z.strictObject({
 })
 export type AgentChatOpenedRepository = z.infer<typeof AgentChatOpenedRepository>
 
+/** Repositories an answer names as not searched. */
+export const CODE_SEARCH_NAMED_MAX = 20
+
+/**
+ * RPO-5.2: the search over all the project's repositories that an answer made (the widest one, when it made several):
+ * how many there are, how many were searched, and how many were still being read for the first time or could not be.
+ */
+export const AgentChatCodeSearch = z.strictObject({
+  /** `running` until the runner answered. */
+  state: z.enum(['running', 'done']),
+  repositories: z.number().int().min(0).max(1000),
+  searched: z.number().int().min(0).max(1000),
+  /** Being read for the first time when the search ended: a later search has them. */
+  reading: z.number().int().min(0).max(1000),
+  /** Could not be searched: how many, and their names. */
+  failed: z.number().int().min(0).max(1000),
+  failedNames: z.array(z.string().max(512)).max(CODE_SEARCH_NAMED_MAX),
+})
+export type AgentChatCodeSearch = z.infer<typeof AgentChatCodeSearch>
+
 /** What an answer read of the project's code: how many repositories were in its folder, how many it could open, and which it opened. */
 export const AgentChatCodeRead = z.strictObject({
   main: z.number().int().min(0).max(100),
   onDemand: z.number().int().min(0).max(1000),
   opened: z.array(AgentChatOpenedRepository).max(CODE_REPOSITORIES_OPENED_MAX),
+  /** RPO-5.2: absent while the answer searched nothing. */
+  search: AgentChatCodeSearch.optional(),
 })
 export type AgentChatCodeRead = z.infer<typeof AgentChatCodeRead>
 

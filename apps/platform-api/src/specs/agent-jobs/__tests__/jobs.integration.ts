@@ -2428,9 +2428,9 @@ describe('the Specs read tools (KB-1.2)', () => {
     expect(whole.length).toBe(pages[0]!.total)
     for (const n of [1, 40, 72, 80]) expect(whole).toContain(`Section ${n}:`)
     expect(whole).toContain('After seven failed sign-ins in a row the account is locked for twenty minutes.')
-    // read tools only, and the person's own rights; GRN-2's ask_questions is a chat turn's alone (chatOnly), and RPO-5.1's
-    // open_repository opens for a turn, so a job's token lists neither
-    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool) && tool !== 'open_repository').sort())
+    // read tools only, and the person's own rights; GRN-2's ask_questions is a chat turn's alone (chatOnly), and RPO-5's
+    // open_repository opens for a turn and search_code_all searches for one, so a job's token lists none of them
+    expect(tools).toEqual(SPECS_AGENT_READ_TOOLS.filter((tool) => !isChatOnlyTool(tool) && tool !== 'open_repository' && tool !== 'search_code_all').sort())
     expect(tools).not.toContain('ask_questions')
     for (const write of SPECS_AGENT_WRITE_TOOLS) expect(tools).not.toContain(write)
     expect(writeAnswer!.isError).toBe(true)

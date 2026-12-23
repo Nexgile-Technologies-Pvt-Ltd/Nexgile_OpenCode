@@ -2,7 +2,7 @@
 name: link-design-to-code
 description: "Use when the person asks to link a design, system design or feature document to the code that implements it, or presses Link to code with agent: checks the code is indexed, finds the folders and main files of each part the document names, and suggests code links next to them or in its code section, never removing a link."
 category: design
-version: 2
+version: 3
 ---
 
 # Link design to code
@@ -28,7 +28,7 @@ Call `get_code_index_status` with the project. When `ready` is false, stop, sugg
 
 ## 3. Find the code of each part
 
-Look in the repository with your file tools (it is checked out in your working folder at its default branch; when the project has several, each is in the folder of its full name, and a part may be in any of them, or in more than one): the top-level folders, then the folders and files whose names and contents match each part. Open the files you are about to link and read enough to be sure they implement the part: the function or type the document names is defined there, not just used.
+Look in the repository with your file tools (it is checked out in your working folder at its default branch; when the project has several, each is in the folder of its full name, and a part may be in any of them, or in more than one): the top-level folders, then the folders and files whose names and contents match each part. Open the files you are about to link and read enough to be sure they implement the part: the function or type the document names is defined there, not just used. In a project with more than five repositories some are not in your folder yet: search all of them with `search_code_all`, and open the ones that may have the part with `open_repository` before you read or link its files.
 
 - **A folder** when the part is a module or a service and the folder holds it: link the folder once.
 - **Its main files**: the files that define what the document says the part does (its public functions, its types, its routes). Not every file of the folder: leave out helpers the document does not name, files that only re-export (`index.ts`), generated or vendored code, and tests. Link tests only from the document's Tests section, when it has one, in the same way as the section for code.

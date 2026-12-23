@@ -388,6 +388,16 @@ export const FLAGS = [
     enforcedIn: 'specs/agent-jobs/project-repositories.ts (what a turn, a job or a test run takes to its agent workspace), mcp/tools/open-repository.ts, mcp/tools/index.ts (its listing) and specs/code-repositories.ts (what the chat shows)',
   },
   {
+    key: 'specs.search_all_code',
+    description:
+      "The search over the code of all of a project's repositories (RPO-5.2): while off, search_code_all is not listed and answers feature_disabled, and the agent opens a repository to look into it. Off as well while specs.open_repository is. The indexes stay on the agent workspaces' disks.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/agent-jobs/project-repositories.ts (searchesAllCode), mcp/tools/search-code-all.ts, mcp/tools/index.ts (its listing) and specs/agent-chat/turns.ts (what the prompt says)',
+  },
+  {
     key: 'specs.agent_chat_queue',
     description:
       'Queue or steer a message while the Ask the agent answer streams (AGT-9): while off, a send with delivery while an answer streams answers 403 feature_disabled (the box shows Ask only, turned off, as before). Messages already waiting are not asked: when their turn would start they end failed / feature_disabled, and can be removed.',
@@ -780,6 +790,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/feature-rules.ts (the list of rules), specs/project-home.ts, specs/agent-chat (proposals), specs/agent-jobs (prompts), specs/repo-sync (import) and the Specs MCP tools, per organisation',
   },
   {
+    key: 'specs.rule_checks',
+    description:
+      'Checks of single rules (RUL-3): rules of features sent to the people who know them, each with a queue of their own, where they say whether a rule is right. While off, its routes answer 403 feature_disabled, the pages and what sends rules are hidden, nobody is reminded, and an accepted correction confirms nothing. What was sent and answered is kept, and so are the confirmations that came of it. Also off while specs.rule_certainty is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.ruleChecks.progress', 'specs.ruleChecks.send', 'specs.ruleChecks.areas', 'specs.ruleChecks.rules', 'specs.ruleChecks.passOn', 'specs.ruleChecks.mine', 'specs.ruleChecks.answer'] },
+    enforcedIn: 'the route gates above, specs/rule-checks/service.ts (requireRuleChecks, startRuleChecks) and specs/rule-checks/reminders.ts (the hourly job, by organisation)',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",
@@ -1044,6 +1065,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.transition.addStep', 'specs.transition.updateStep', 'specs.transition.deleteStep', 'specs.transition.set', 'specs.transition.makeSpec', 'specs.transition.addRecord', 'specs.transition.updateRecord', 'specs.transition.deleteRecord'] },
     enforcedIn: 'the route gates above and specs/parity/transition/routes.ts (the answer says that nothing may be changed)',
+  },
+  {
+    key: 'specs.cutover',
+    description:
+      'The plan for a switch-over, its rehearsals and its run (RPL-5). While off, plans, runs and their records answer enabled: false and can be read, printed and downloaded, and nobody changes a plan, starts a run or presses a button in one (403 feature_disabled); the agent proposes no plan. A run that is going on waits where it stands.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.cutover.create', 'specs.cutover.update', 'specs.cutover.delete', 'specs.cutover.addStep', 'specs.cutover.updateStep', 'specs.cutover.deleteStep', 'specs.cutover.acceptProposal', 'specs.cutover.dropProposal', 'specs.cutover.startRun', 'specs.cutover.act'] },
+    enforcedIn: 'the route gates above, specs/cutover/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-cutover.ts',
   },
   {
     key: 'specs.terms',

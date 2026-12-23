@@ -24,6 +24,9 @@ import { registerSuggestion, type SuggestionsEnv } from '../src/specs/suggestion
 import { createCategory } from '../src/specs/design-docs/categories.ts'
 import { createContract } from '../src/specs/contracts/store.ts'
 import { createProjectDoc } from '../src/specs/project-docs.ts'
+import { addStep as addCutoverStep, createPlan as createCutoverPlan, propose as proposeCutover } from '../src/specs/cutover/plans.ts'
+import { act as actInCutover, startRun as startCutoverRun } from '../src/specs/cutover/runs.ts'
+import { readSteps as readCutoverSteps } from '../src/specs/cutover/store.ts'
 import { writeProposals } from '../src/specs/parity/proposals.ts'
 import { createPlan, decideItems, pairItem } from '../src/specs/parity/service.ts'
 import { addRecord, addStep, transitionOf } from '../src/specs/parity/transition/service.ts'
@@ -665,6 +668,25 @@ function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId
   }
 }
 
+/** RUL-3: the secret rule of A's feature waits for A's owner. */
+function ruleCheckFixture(make: (c: { projectId: string; featureId: string; checkId: string; userId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const rule = ruleChangeFixture((c) => ({ params: { orgId: ctx.orgA.id, ...c } }))
+      const { input: made, ids } = await rule.setup!(ctx)
+      const { featureId, ruleId } = made.params as { featureId: string; ruleId: string }
+      const checkId = Bun.randomUUIDv7()
+      const userId = ctx.members.A.owner.userId
+      const [row] = (await ctx.world.t.admin`
+        insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at)
+        select ${checkId}, org_id, project_id, document_id, id, ${userId}, text, ${'a'.repeat(64)}, ${'0'.repeat(32)}, ${userId}, now() from feature_rules where id = ${ruleId}
+        returning project_id as "projectId"`) as [{ projectId: string }]
+      const input = make({ projectId: row.projectId, featureId, checkId, userId }, ctx)
+      return { input, ids: [...ids, checkId], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /** DBR-1.2: an imported database of A's project, with names only A knows. */
 function codeImportFixture(make: (i: { importId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -983,6 +1005,36 @@ function parityFixture(make: (p: { planId: string; projectId: string; stepId: st
       )
       const input = make({ projectId: p.projectId, ...made }, ctx)
       return { input, ids: [...p.ids, made.planId, made.stepId, made.recordId, 'A secret step', 'A secret way back', 'A secret kind of record', made.featureItem, made.ruleItem, made.oldId, made.newId, words.old, words.now, words.plan, 'A secret reason', 'A secret sentence'], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RPL-5: a plan for a switch-over in A's project, with a step, what the agent proposes, and a rehearsal that is going on with a note. */
+function cutoverFixture(make: (p: { projectId: string; planId: string; stepId: string; runId: string; proposalId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const owner = ctx.members.A.owner.userId
+      const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => ctx.world.clock.now }
+      const actor = { userId: owner, source: 'person' as const }
+      const made = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const plan = await createCutoverPlan(tx, sctx, actor, p.projectId, { name: 'A secret switch-over', timeZone: 'Europe/Berlin', startsAt: '2027-03-27T22:00', endsAt: '2027-03-28T06:00', contacts: 'A secret contact' })
+          await addCutoverStep(tx, sctx, actor, p.projectId, plan.id, { kind: 'work', name: 'A secret step of the night', minutes: 30, owner: { name: 'A secret person' }, undo: 'A secret way back of the night' })
+          const { proposal } = (await proposeCutover(tx, sctx, actor, p.projectId, plan.id, [{ name: 'A secret proposed step', kind: 'work', minutes: 5, waitsFor: [], conditions: [] }]))
+          const runId = await startCutoverRun(tx, sctx, actor, p.projectId, plan.id, 'rehearsal')
+          await actInCutover(tx, sctx, actor, true, p.projectId, plan.id, runId, { action: 'note', text: 'A secret note of the night' })
+          return { planId: plan.id, runId, proposalId: proposal!.id, stepId: (await readCutoverSteps(tx, plan.id))[0]!.id }
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, ...made }, ctx)
+      return {
+        input,
+        ids: [...p.ids, ...Object.values(made), 'A secret switch-over', 'A secret contact', 'A secret step of the night', 'A secret person', 'A secret way back of the night', 'A secret proposed step', 'A secret note of the night'],
+        mixed: underB(ctx, input),
+      }
     },
   }
 }
@@ -2759,6 +2811,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.parity.proposals': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { items: [{ id: p.featureItem, version: 2 }], answer: 'look_again' } })),
   'specs.parity.undo': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { batchId: p.batchId } })),
   'specs.parity.export': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.cutover.list': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.cutover.create': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'B was here', timeZone: 'UTC', startsAt: '2027-01-01T00:00', endsAt: '2027-01-02T00:00' } })),
+  'specs.cutover.get': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.cutover.update': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { version: 1, name: 'B was here' } })),
+  'specs.cutover.delete': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
+  'specs.cutover.addStep': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'work', name: 'B was here', minutes: 1 } })),
+  'specs.cutover.updateStep': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, stepId: p.stepId }, body: { version: 1, name: 'B was here' } })),
+  'specs.cutover.deleteStep': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, stepId: p.stepId } })),
+  'specs.cutover.acceptProposal': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { proposalId: p.proposalId } })),
+  'specs.cutover.dropProposal': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, query: { proposalId: p.proposalId } })),
+  'specs.cutover.startRun': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { kind: 'rehearsal' } })),
+  'specs.cutover.run': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId } })),
+  'specs.cutover.act': cutoverFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, runId: p.runId }, body: { action: 'start', stepId: p.stepId } })),
   'specs.transition.get': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId } })),
   'specs.transition.addStep': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId }, body: { name: 'B was here' } })),
   'specs.transition.updateStep': parityFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, planId: p.planId, stepId: p.stepId }, body: { version: 1, name: 'B was here' } })),
@@ -3045,6 +3110,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.ruleChanges.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId }, body: { criterionId: '1.1', ruleId: c.ruleId, action: 'replace' } })),
   'specs.ruleChanges.update': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId }, body: { reason: 'Written by B' } })),
   'specs.ruleChanges.delete': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), specId: c.specId, changeId: c.changeId } })),
+  // RUL-3: the rules of A that were sent, to whom, and answering in the place of A's owner
+  'specs.ruleChecks.progress': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.ruleChecks.areas': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.ruleChecks.rules': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.ruleChecks.mine': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId } })),
+  'specs.ruleChecks.send': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { areas: [{ documentId: c.featureId, personIds: [c.userId] }] } })),
+  'specs.ruleChecks.passOn': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId }, body: { from: c.userId, to: null } })),
+  'specs.ruleChecks.answer': ruleCheckFixture((c, ctx) => ({ params: { orgId: A(ctx), projectId: c.projectId, checkId: c.checkId }, body: { answer: 'unknown' } })),
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
   // IMP-6: another organisation's overlapping specs, and what was agreed about them

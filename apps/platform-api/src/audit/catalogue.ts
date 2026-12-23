@@ -101,6 +101,10 @@ import {
   WORKSPACE_FAILURE_REASONS,
   WORKSPACE_KINDS,
   PARITY_DECISIONS,
+  CUTOVER_CHANGES,
+  CUTOVER_ENTRIES,
+  CUTOVER_OUTCOMES,
+  CUTOVER_RUN_KINDS,
   TRANSITION_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
@@ -1359,6 +1363,30 @@ export const AUDIT_ACTIONS = {
     description: 'The transition steps of a parity plan were changed: a step or a kind of record added, changed or deleted, what a step says about features and records, or a spec made from its rules for copying. `steps`: with a moved date also the later steps that moved. The entry holds no name and no rule.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'set', features: 12, records: 0 },
   },
+  'specs.cutover.changed': {
+    targetType: 'cutover_plan',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(CUTOVER_CHANGES), steps: Count.optional() }),
+    description: 'A plan for a switch-over was made, changed or deleted: its window and people, a step, or the answer to what the agent proposed. The entry holds no name and no word of the plan.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'step_added', steps: 1 },
+  },
+  'specs.cutover.run_started': {
+    targetType: 'cutover_plan',
+    details: z.strictObject({ project_id: Uuid, run_id: Uuid, kind: z.enum(CUTOVER_RUN_KINDS), steps: Count }),
+    description: 'A rehearsal of a switch-over or its real run began. Starting it changes no system.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', run_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'rehearsal', steps: 40 },
+  },
+  'specs.cutover.entered': {
+    targetType: 'cutover_plan',
+    details: z.strictObject({ project_id: Uuid, run_id: Uuid, kind: z.enum(CUTOVER_RUN_KINDS), entry: z.enum(CUTOVER_ENTRIES) }),
+    description: 'Somebody pressed a button in a run of a switch-over: a step begun, done or with a problem, a condition ticked, a decision, a note, or going back. The words are in the log of the run only.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', run_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'real', entry: 'done' },
+  },
+  'specs.cutover.run_ended': {
+    targetType: 'cutover_plan',
+    details: z.strictObject({ project_id: Uuid, run_id: Uuid, kind: z.enum(CUTOVER_RUN_KINDS), outcome: z.enum(CUTOVER_OUTCOMES), entries: Count, late_minutes: z.number().int().optional() }),
+    description: 'A run of a switch-over ended: every step was over, everything was taken back, or somebody stopped it. From then on its record cannot be changed. `late_minutes`: behind the plan; less than none: ahead of it.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', run_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'real', outcome: 'done', entries: 96, late_minutes: 18 },
+  },
   'specs.parity.exported': {
     targetType: 'parity_plan',
     details: z.strictObject({ project_id: Uuid, rows: z.number().int().min(0), old_words: z.boolean() }),
@@ -1473,6 +1501,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, spec_id: Uuid, other_spec_id: Uuid }),
     description: 'What was agreed about two open specs that change the same was taken back.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', spec_id: '01a2273d-97a2-7000-9e62-918f72541c91', other_spec_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  // RUL-3: checks of single rules (ids, codes and counts; never a rule's words, a correction or a person's name).
+  'specs.rule_check.sent': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, rules: z.number().int().min(1), checks: z.number().int().min(1), people: z.number().int().min(1) }),
+    description: 'Somebody sent rules of feature documents to people to check: how many rules, checks (a rule and a person) and people.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 40, checks: 80, people: 2 },
+  },
+  'specs.rule_check.answered': {
+    targetType: 'rule_check',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, answer: z.enum(['right', 'wrong', 'unknown', 'not_mine']), corrected: z.boolean(), again: z.boolean() }),
+    description: 'A person who was asked about a rule answered; `corrected`: with what is right, as a suggestion; `again`: they had answered before.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', answer: 'right', corrected: false, again: false },
+  },
+  'specs.rule_check.passed_on': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, rules: z.number().int().min(1) }),
+    description: 'Rules that waited for one person wait for another one now: by the person who was asked, or by an editor.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 12 },
+  },
+  'specs.rule_check.taken_back': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, rules: z.number().int().min(1) }),
+    description: 'An editor took rules back that waited for a person: they wait for nobody.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', rules: 12 },
   },
   'specs.urgent_fix.recorded': {
     targetType: 'urgent_fix',
@@ -2284,7 +2337,7 @@ export const AUDIT_ACTIONS = {
   // SGN-3: Word files and PDFs of documents. Never a title, a text or a file's name.
   'specs.document_file.made': {
     targetType: null,
-    details: z.strictObject({ project_id: Uuid, format: z.enum(DOCUMENT_FILE_FORMATS), include: z.array(z.enum(DOCUMENT_FILE_PARTS)).max(DOCUMENT_FILE_PARTS.length), documents: Count, bytes: Bytes, parity_plan_id: Uuid.optional(), old_rules: z.boolean().optional() }),
+    details: z.strictObject({ project_id: Uuid, format: z.enum(DOCUMENT_FILE_FORMATS), include: z.array(z.enum(DOCUMENT_FILE_PARTS)).max(DOCUMENT_FILE_PARTS.length), documents: Count, bytes: Bytes, parity_plan_id: Uuid.optional(), old_rules: z.boolean().optional(), cutover_plan_id: Uuid.optional() }),
     description: "A file was made from a document, a spec or a page's documents for the person who asked for it (the target): its format, what it holds besides the accepted text, and how many documents and bytes. A parity plan's list also names the plan, and says whether the old system's rules may be in it.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', format: 'docx', include: ['approvals', 'comments'], documents: 3, bytes: 84_213 },
   },

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_CUTOVER_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -68,6 +68,7 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_FEATURE_ROUTES),
       ...Object.keys(SPECS_FEATURE_RULE_ROUTES),
       ...Object.keys(SPECS_RULE_ID_ROUTES),
+      ...Object.keys(SPECS_RULE_CHECK_ROUTES),
       ...Object.keys(SPECS_URGENT_FIX_ROUTES),
       ...Object.keys(SPECS_OVERLAP_ROUTES),
       ...Object.keys(SPECS_PROJECT_REQUEST_ROUTES),
@@ -103,6 +104,8 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_REPOSITORY_TEMPLATE_ROUTES),
       ...Object.keys(SPECS_PARITY_ROUTES),
       ...Object.keys(SPECS_TRANSITION_ROUTES),
+      // RPL-5: the plan for a switch-over, its rehearsals and its run
+      ...Object.keys(SPECS_CUTOVER_ROUTES),
       // DBR-1.2: databases whose definitions were imported
       ...Object.keys(SPECS_CODE_IMPORT_ROUTES),
       // DBR-4.1: what uses a table, a column or a routine
@@ -378,6 +381,13 @@ describe('the specs module sources', () => {
         'specs.securityContacts.set specs.members.manage spec_project',
         'specs.returnedFiles.add specs.document.comment spec_document_shared',
         'specs.returnedFiles.read specs.document.comment spec_document_shared',
+        'specs.ruleChecks.answer specs.document.suggest spec_project',
+        'specs.ruleChecks.areas specs.document.edit spec_project',
+        'specs.ruleChecks.mine specs.project.view spec_project',
+        'specs.ruleChecks.passOn specs.document.edit spec_project',
+        'specs.ruleChecks.progress specs.document.edit spec_project',
+        'specs.ruleChecks.rules specs.document.edit spec_project',
+        'specs.ruleChecks.send specs.document.edit spec_project',
         'specs.ruleChanges.create specs.document.edit spec',
         'specs.ruleChanges.delete specs.document.edit spec',
         'specs.ruleChanges.list specs.document.read spec',
@@ -401,6 +411,7 @@ describe('the specs module sources', () => {
         'specs.sources.create specs.document.suggest spec_document_shared',
         'specs.sources.list specs.document.read spec_document_shared',
         'specs.sources.remove specs.document.suggest spec_document_shared',
+      'specs.sources.toCheck specs.project.view spec_project',
         'specs.sources.version specs.document.read spec_document_version',
         'specs.standards.add org.update -',
       'specs.standards.ask specs.document.edit spec_project',
@@ -457,6 +468,20 @@ describe('the specs module sources', () => {
         'specs.parity.proposals specs.document.edit spec_project',
         'specs.parity.undo specs.document.edit spec_project',
         'specs.parity.export specs.document.read spec_project',
+        // RPL-5 (#1041): the service decides who presses a button of a run: the owner of a step may read only
+        'specs.cutover.list specs.document.read spec_project',
+        'specs.cutover.create specs.document.edit spec_project',
+        'specs.cutover.get specs.document.read spec_project',
+        'specs.cutover.update specs.document.edit spec_project',
+        'specs.cutover.delete specs.document.edit spec_project',
+        'specs.cutover.addStep specs.document.edit spec_project',
+        'specs.cutover.updateStep specs.document.edit spec_project',
+        'specs.cutover.deleteStep specs.document.edit spec_project',
+        'specs.cutover.acceptProposal specs.document.edit spec_project',
+        'specs.cutover.dropProposal specs.document.edit spec_project',
+        'specs.cutover.startRun specs.document.edit spec_project',
+        'specs.cutover.run specs.document.read spec_project',
+        'specs.cutover.act specs.document.read spec_project',
         // RPL-3 (#1039): the transition steps are part of the plan, which whoever may write a document changes
         'specs.transition.get specs.document.read spec_project',
         'specs.transition.addStep specs.document.edit spec_project',

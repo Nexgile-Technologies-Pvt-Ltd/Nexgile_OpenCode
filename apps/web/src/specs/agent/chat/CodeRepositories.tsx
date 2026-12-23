@@ -71,7 +71,7 @@ export function CodeRepositoriesLine({ state, locale, onRetry }: { state: CodeRe
   )
 }
 
-/** Under an answer: the repositories it opened, is opening, could not open, and how many it left alone. */
+/** Under an answer: how many repositories it searched, and those it opened, is opening, could not open, and how many it left alone. */
 export function AnswerCode({ message, locale }: { message: AgentChatMessage; locale: string }) {
   const { t } = useTranslation()
   const lines = answerCodeLines(message.codeRead, message.status === 'streaming', t, locale)

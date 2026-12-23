@@ -80,12 +80,14 @@
  * RPL-1 adds the read tool `list_parity` (coding agents have it too): what an old system did and what people decided about it,
  * and the chat's `read_parity_folder` (the next features of the old system with their rules) and `propose_parity` (what
  * stands for them now, which pairs nothing until a person accepts it), chat-only.
+ * RPL-5 adds the chat's `propose_cutover` (the steps of a switch-over, which wait on its page for a person), chat-only.
  * SCP-1 adds the chat's `read_demand_section` (the next section of a tender nobody read), `propose_demands` (what it
  * asks for), `list_demands` (the demands that count) and `propose_demand_links` (the requirement that answers one), all
  * chat-only; what the two write waits for a person.
  * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from Jira, for an import.
  * RPO-5.1 adds `open_repository` (a connected repository the agent does not keep checked out), the chat's client's alone
  * (`agentOnly`) and only for a turn: it changes nothing of the project, so it is a read, and an automation's run has it too.
+ * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), for the same callers.
  */
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
@@ -132,6 +134,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'get_code_coverage',
   'get_code_index_status',
   'open_repository',
+  'search_code_all',
   'get_push_changes',
   'list_linked_documents',
   'get_document_changes',
@@ -167,6 +170,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_demands',
   'propose_demand_links',
   'propose_parity',
+  'propose_cutover',
   'set_workflow_state',
   'file_bug',
   'triage_feedback',

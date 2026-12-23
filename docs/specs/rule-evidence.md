@@ -186,6 +186,8 @@ an earlier wording.
 
 When somebody changed the rule after the page was loaded, nothing is confirmed, and the page shows the new words.
 
+Many rules at once are confirmed by sending them to the people who know them: [rule-checks.md](rule-checks.md).
+
 ### What agents do with it
 
 - They name in `states` of [`suggest_spec_change`](mcp.md#suggest_spec_change) and

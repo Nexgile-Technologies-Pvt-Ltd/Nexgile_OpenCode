@@ -64,6 +64,9 @@ and which folders come first ("42,000 of 90,000 files, chosen by area: …"), re
 takes no search without a result as proof that something is not there. The folders of the run's areas are added to the
 index once you have confirmed the scope, for as long as the run goes on.
 
+A project may have more than five repositories (RPO-5): the agent keeps five open, and the others count as ready too,
+because it opens each when it comes to its code ([Many repositories](#many-repositories)).
+
 The tool needs a role on the project (Viewers and above). Repository names are shown as code and treated as data.
 
 ## Where its progress is kept
@@ -81,6 +84,7 @@ It holds:
 | Feature tree | each feature's name (the name of its feature document, which its design document's name starts with), its parent, its paths, how far it got (`feature_document`, `design`, `done`) and its documents' names; whether the tree is confirmed |
 | Steering documents | which of product, tech, structure, problem and users were proposed |
 | Note | what the next chat should know |
+| Links and overview | what the project's repositories call of each other, with the line at each end, and the name of the design document that has them (RPO-5.2) |
 | Report | the name of the run's report note, once proposed (BRN-2.2) |
 
 Nothing is written before the scope and the feature tree are confirmed: the steps `steering`, `features`, `report`
@@ -88,8 +92,9 @@ and `done` are refused without the mode, a confirmed scope and a confirmed tree,
 mode and a confirmed scope. A cooperative scope holds one area: one of several is refused, with what to do instead (keep
 the area you named, else the first not covered, and leave the others for a later run). The epic's real-repository runs
 (#615) found a real model taking five areas on its own card and saving its tree without the scope. A feature's parent
-must be a feature of the tree, and none may lead back to itself. The state holds at most 30 areas, 50 features and 20 paths each, and 16 KB in
-all. Names and paths were written by people or the agent: the agent reads them as data, not instructions.
+must be a feature of the tree, and none may lead back to itself. The state holds at most 60 areas, 50 features and 20 paths each, 60 links, and 48 KB in
+all (30 areas and 16 KB before RPO-5.2: with 12 repositories the scope takes 4 KB, and with three features in each the
+whole state 18 KB; with 40 repositories, 50 features and 40 links it takes over 32 KB). Names and paths were written by people or the agent: the agent reads them as data, not instructions.
 
 A saved document is found by its name or its title, so a run that saved "Billing design" for `billing-design` does not
 propose it again. When the agent proposes a document under a name the project already has (an answer that did not save
@@ -195,6 +200,8 @@ document or approves anything.
   answers wrongly or is down. What the code does not say stays open on the sheet, for the team to answer. Its evidence is
   a link to each place that calls the system, with its line, as `#[[file:<owner>/<name>//<path>#L<line>]]`. A system the
   project already has a sheet of is not proposed again.
+- **An overview of the links between the repositories** (RPO-5.2, skill version 15), for a run that reads several: see
+  [Many repositories](#many-repositories).
 - **Comments on old specs.** For each feature the agent searches the knowledge files for an earlier spec. Where one
   says the opposite of the code (an "Old checkout spec" that lets guests check out, when the code asks them to sign
   in), it comments on the feature document, naming the knowledge file and its section and the code's file and lines,
@@ -245,6 +252,35 @@ six "continue"s.
   answers spent themselves searching the project for documents it had proposed and not saved). Once a run is `done`,
   "continue reverse engineering" starts the next run, on the next area.
 
+## Many repositories
+
+A product of twelve services lives in twelve repositories, and a project may have 200 (RPO-5). The agent keeps five of them
+open ([which five](../cloud/code-index.md#repositories-opened-on-demand)) and opens the others one after another
+(RPO-5.2, skill version 15).
+
+- **Areas by repository.** The scope lists the areas by repository: an area is one repository, or a part of one that is
+  too large for a run (more than about 100 files). A part of the product with its screen in one repository and its API in another is
+  an area in each, and one feature with paths in both. The platform refuses an area that names a repository and has a path in another. The
+  files of every repository are counted without opening it (`get_code_coverage`). A cooperative run takes one area, so
+  one repository or a part of it; an autonomous run takes them all.
+- **One after another.** The agent writes the features repository by repository, and opens each repository before it reads
+  it (`open_repository`; at most five are open at once, and the one used longest ago is closed for the next). One that cannot
+  be opened is named in the answer with the reason, and its features stay to be written.
+- **The links between them.** While it reads, the agent notes where the code of one repository calls another: an address
+  of an API, a topic or queue, an API description, a table or a file both use. It looks for the other end in the code of all of
+  them with `search_code_all`, open or not, and reads both ends. The links are saved with the run's progress, so that a later
+  answer goes on with them.
+- **One overview.** After the last feature it proposes the design document "Services overview" (scope Overview): a table of the
+  services, one line for each link with the two repositories, what goes between them ("POST /charges", "order.placed") and a
+  link to the line at each end, and a diagram. A call whose other end is in none of the repositories stands there too, with "the
+  other end was not found", and becomes a question. A later run adds its links to the same document as suggestions.
+
+The code graph (who calls what) works inside one repository; between repositories the links are what the agent read, with their
+evidence, for a person to check. While `specs.open_repository` is off the run covers the five open ones, and names the others
+as left out.
+
+A run over more code than a chat can carry on with "continue" is what RPO-7 is for.
+
 ## Cost and limits
 
 A chat answer normally stops at 0.50 USD and 3 minutes. An answer that runs a workflow skill (Reverse engineering, and
@@ -288,6 +324,11 @@ runs, not measured with a real model yet. The nightly test prints the numbers of
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
   through the platform's own `propose_document`, **Create** and accepting in `rule-evidence.integration.ts`
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).
+- **Over twelve repositories** (RPO-5.2, `apps/platform-api/test/skill-harness/services.test.ts`): a made-up shop of twelve
+  services, each in a repository of its own, with eleven calls and messages between them, one of which nobody answers. A
+  scripted autonomous run saves an area for each repository, opens the seven that are not kept open before it writes
+  about them, writes a feature and a design document for each, takes the other end of each call from the search over all
+  of them, and proposes one overview, whose links `serviceLinksProblem` compares with the lines of the code.
 - **In the browser** (`apps/web/e2e/specs/specs-reverse-engineering.e2e.ts`), with runner containers and a scripted
   model on the local stack: a project with no repository and one not indexed yet stop at once and save nothing; the
   cooperative run's three cards (chosen by keyboard), its scope diagram (axe, 320 px), the writing step the platform

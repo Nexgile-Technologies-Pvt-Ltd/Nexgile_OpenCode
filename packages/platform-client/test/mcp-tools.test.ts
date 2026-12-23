@@ -87,6 +87,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_contract: { spec: 'sign-in', name: 'sign-in.yaml', text: 'openapi: 3.1.0\ninfo: { title: Sign in 🔐, version: 1.0.0 }\npaths: {}\n', summary: 'The routes of sign-in' },
   read_parity_folder: { plan: 'Old shop to new shop', folder: null },
   propose_parity: { features: [{ item: DOC, with: [DOC], note: 'Both take a code.', rules: [{ old: DOC, new: [DOC], result: 'different', note: '7 instead of 5.' }] }] },
+  propose_cutover: { steps: [{ name: 'Close the old shop', kind: 'work', minutes: 15, waitsFor: [], conditions: [], undo: 'Open it again.' }] },
   read_demand_section: { list: DOC, section: DOC },
   list_demands: { list: DOC, requirement: 'none', state: 'open', query: 'orders', cursor: 'x' },
   propose_demands: { list: DOC, section: DOC, demands: [{ place: 1, kind: 'must' }, { quote: 'The system must list orders.', number: '1.1', kind: 'must' }] },
@@ -115,6 +116,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   },
   ask_questions: { questions: [{ question: 'Which database?', options: ['PostgreSQL', 'SQLite'], recommended: 0, other: true }, { question: 'Anything else? 🙂' }] },
   open_repository: { repository: 'acme/billing' },
+  search_code_all: { query: 'applyVat' },
   report_security_finding: { project: 'NEX', title: 'Anyone can change a price', description: 'The handler does not check the role.\n\nAdd the check of the delete route.', kind: 'access_check', severity: 'high', evidence: [{ repository: 'acme/shop', path: 'src/prices.ts', startLine: 40, endLine: 52, place: 'updatePrice' }, { path: 'src/routes.ts' }] },
   get_workflow_state: { organisation: 'acme', project: 'NEX', workflow: 'get_started' },
   set_workflow_state: { project: 'NEX', workflow: 'get_started', state: { step: 'requirements', product: 'new', scope: 'one', features: [{ name: 'Checkout 🛒', step: 'requirements', spec: 'checkout' }], note: 'Ask about refunds next.' } },
@@ -133,7 +135,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("seventy-six tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, REG-1's two, JSY-1's one and RPO-5.1's one), snake_case, each read or write, with a title and a description", () => {
+  test("seventy-eight tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, REG-1's two, JSY-1's one, RPO-5.1's one and RPO-5.2's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -172,6 +174,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'get_code_coverage',
       'get_code_index_status',
       'open_repository',
+      'search_code_all',
       'get_push_changes',
       'list_linked_documents',
       'get_document_changes',
@@ -194,6 +197,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'propose_demands',
       'propose_demand_links',
       'propose_parity',
+      'propose_cutover',
       'propose_open_point',
       'propose_terms',
       'ask_questions',
@@ -212,7 +216,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(76)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(78)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -495,7 +499,7 @@ describe('SPECS_MCP_TOOLS', () => {
   })
 
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'open_repository', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'open_repository', 'search_code_all', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input
@@ -625,7 +629,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover', 'propose_open_point', 'propose_terms', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)
@@ -865,6 +869,20 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(def.output.safeParse({ ...open, state: 'failed', folder: null, commit: null, files: null, error: { code: 'low_disk', message: 'Less than 2 GB of disk space is free, so nothing more is opened.' } }).success).toBe(true)
     expect(def.output.safeParse({ ...open, state: 'failed', error: { code: 'at /data', message: 'x' } }).success).toBe(false)
     expect(def.output.safeParse({ ...open, path: '/data/workspace' }).success).toBe(false)
+  })
+
+  test('RPO-5.2: search_code_all takes words of one line and at most 20 repositories; a hit has its place, whether its repository is open, and text only when there is some', () => {
+    const def = SPECS_MCP_TOOLS.search_code_all
+    expect(def.access).toBe('read')
+    const takes = (input: unknown) => def.input.safeParse(input).success
+    for (const ok of [{ query: 'late invoice' }, { query: 'x'.repeat(300) }, { query: '東京 🎉', repositories: ['acme/billing', DOC] }]) expect({ ok, takes: takes(ok) }).toEqual({ ok, takes: true })
+    for (const bad of [{}, { query: '' }, { query: 'a\nb' }, { query: 'x'.repeat(301) }, { query: 'x', repositories: [] }, { query: 'x', repositories: Array(21).fill('a/b') }, { query: 'x', project: 'NEX' }]) expect({ bad, takes: takes(bad) }).toEqual({ bad, takes: false })
+    const hit = { repository: 'acme/billing', path: 'src/tax.ts', line: 12, startLine: 10, endLine: 40, symbols: ['applyVat'], matched: 2, open: false, commit: 'c'.repeat(40), indexedAt: '2026-12-20T00:00:00.000Z', text: null }
+    const answer = { words: 2, repositories: { asked: 12, searched: 11 }, complete: false, hits: [hit], notSearched: [{ repository: 'acme/old', state: 'reading', reason: 'nobody opened it yet' }] }
+    expect(def.output.safeParse(answer).success).toBe(true)
+    expect(def.output.safeParse({ ...answer, hits: Array(31).fill(hit) }).success).toBe(false)
+    expect(def.output.safeParse({ ...answer, hits: [{ ...hit, line: 0 }] }).success).toBe(false)
+    expect(def.output.safeParse({ ...answer, hits: [{ ...hit, folder: '/data/workspace' }] }).success).toBe(false)
   })
 
   test('SCP-9: list_repository_templates reads for every client, takes a template by id or path and any one-line name, and no tool creates a repository', () => {
@@ -1198,8 +1216,8 @@ describe('GRN-1.1: a workflow\'s progress', () => {
     expect(WorkflowState.safeParse({ step: 'design', note: 'x'.repeat(WORKFLOW_STATE_LIMITS.noteChars) }).success).toBe(true)
     expect(WorkflowState.safeParse({ step: 'design', note: 'x'.repeat(WORKFLOW_STATE_LIMITS.noteChars + 1) }).success).toBe(false)
     expect(WorkflowState.safeParse({ step: 'design', features: [{ name: 'x'.repeat(WORKFLOW_STATE_LIMITS.nameChars + 1), step: 'design' }] }).success).toBe(false)
-    // under each field's own limit, but over 16 KB as a whole: 50 features with long names in 4-byte characters
-    const heavy = Array.from({ length: 50 }, (_, i) => ({ name: `${i} ${'🛒'.repeat(90)}`, step: 'design' as const, spec: 's'.repeat(200) }))
+    // under each field's own limit, but over 48 KB as a whole: 50 features with long names in 4-byte characters
+    const heavy = Array.from({ length: 50 }, (_, i) => ({ name: `${i} ${'🛒'.repeat(90)}`, step: 'design' as const, spec: '🛒'.repeat(100), featureDocument: '🛒'.repeat(100) }))
     expect(WorkflowState.safeParse({ step: 'design', features: heavy }).success).toBe(false)
   })
 })
@@ -1267,9 +1285,53 @@ describe('BRN-1.1: a reverse engineering run\'s progress', () => {
     const tree = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `Feature ${i}`, step: 'done' as const }))
     expect(ReverseEngineeringState.safeParse({ ...state, features: tree(WORKFLOW_STATE_LIMITS.features) }).success).toBe(true)
     expect(ReverseEngineeringState.safeParse({ ...state, features: tree(WORKFLOW_STATE_LIMITS.features + 1) }).success).toBe(false)
-    // under each field's limit, over 16 KB as a whole
-    const heavy = Array.from({ length: 30 }, (_, i) => ({ name: `${i} ${'💳'.repeat(90)}`, paths: paths(20).map((p) => p + '/x'.repeat(10)) }))
+    // under each field's limit, over 48 KB as a whole
+    const heavy = Array.from({ length: 60 }, (_, i) => ({ name: `${i} ${'💳'.repeat(90)}`, paths: paths(20).map((p) => p + '/x'.repeat(10)) }))
     expect(ReverseEngineeringState.safeParse({ ...state, scope: { ...scope, areas: heavy } }).success).toBe(false)
+  })
+
+  test('RPO-5.2: areas by repository, the links between them and the overview; a run over 12 and over 40 repositories fits', () => {
+    const saved = WORKFLOW_STATE_SCHEMAS.reverse_engineering
+    const names = ['identity-service', 'billing-service', 'invoice-renderer', 'catalogue-api', 'checkout-web', 'order-service', 'payments-gateway', 'shipping-service', 'notification-hub', 'reporting-jobs']
+    const repository = (i: number) => `northwind-retail/${names[i % 10]}-${i}`
+    const run = (repositories: number, features: number) => ({
+      step: 'report',
+      mode: 'autonomous',
+      scope: {
+        areas: Array.from({ length: repositories }, (_, i) => ({ name: `Area ${names[i % 10]} ${i}`, repository: repository(i), paths: [`${repository(i)}//src/main/java/com/northwind/${names[i % 10]}`], files: 100 })),
+        leftOut: [{ name: 'Tests', paths: Array.from({ length: 20 }, (_, i) => `${repository(i % repositories)}//src/test/${i}`) }],
+        budgetUsd: 24,
+        confirmed: true,
+      },
+      featureTreeConfirmed: true,
+      features: Array.from({ length: features }, (_, i) => ({ name: `${names[i % 10]}-feature-${i}`, paths: [`${repository(i % repositories)}//src/main/java/com/northwind/${names[i % 10]}/part${i}`, `${repository(i % repositories)}//src/main/resources/templates/part${i}`], step: 'done', featureDocument: `${names[i % 10]}-feature-${i}`, designDocument: `${names[i % 10]}-feature-${i}-design` })),
+      links: Array.from({ length: repositories }, (_, i) => ({ from: `${repository(i)}//src/main/java/com/northwind/Client${i}.java#L12`, to: `${repository(i + 1)}//src/main/java/com/northwind/Server${i}.java#L40`, what: `POST /v1/things-${i}` })),
+      overview: 'services-overview',
+      note: 'x'.repeat(2000),
+    })
+    const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
+    // what a run held before, 16 KB, is too little for three features in each of 12 repositories
+    for (const [repositories, features, over] of [[12, 36, 16_384], [40, 50, 32_768]] as const) {
+      const state = run(repositories, features)
+      expect(bytes(state)).toBeGreaterThan(over)
+      expect(saved.parse(state) as unknown).toEqual(state)
+    }
+
+    const small = run(2, 1)
+    const refused = (over: object) => saved.safeParse({ ...small, ...over }).error?.issues.map((i) => [i.path.join('.'), i.message]) ?? []
+    // an area is one repository or a part of it, whatever the case of its name
+    const [one] = small.scope.areas
+    expect(refused({ scope: { ...small.scope, areas: [{ ...one!, repository: repository(0).toUpperCase() }, { name: 'Whole', repository: repository(1) }, { name: 'Without', paths: ['src'] }] } })).toEqual([])
+    expect(refused({ scope: { ...small.scope, areas: [{ ...one!, paths: ['src/main', `${repository(1)}//src`] }] } })).toEqual([['scope.areas.0.paths', `"${repository(1)}//src" is not in ${repository(0)}: an area is one repository or a part of it, so make another area of it`]])
+    expect(refused({ scope: { ...small.scope, leftOut: [{ name: 'Tests', repository: repository(0), paths: [`${repository(1)}//test`] }] } })[0]![0]).toBe('scope.leftOut.0.paths')
+    // a link is between two repositories; one end may be unknown, and each names a file of a repository
+    const link = { from: 'acme/web//src/pay.ts#L12', to: 'acme/payments//src/routes.ts#L8', what: 'POST /charges' }
+    expect(refused({ links: [link, { from: link.from, what: 'POST /risk 💳' }] })).toEqual([])
+    expect(refused({ links: [{ ...link, to: 'ACME/web//src/routes.ts#L8' }] })).toEqual([['links', 'a link is between two repositories: leave out what one repository calls in itself']])
+    for (const from of ['src/pay.ts', 'acme//src/pay.ts', 'acme/web//', 'https://acme.test/web//x', '/acme/web//src/pay.ts']) expect([from, refused({ links: [{ ...link, from }] })]).toEqual([from, [['links.0.from', 'must name a file of a repository, such as acme/web//src/pay.ts#L12']]])
+    expect(refused({ links: [{ from: link.from, to: link.to }] })[0]![0]).toBe('links.0.what')
+    expect(refused({ links: Array(WORKFLOW_STATE_LIMITS.links).fill(link) })).toEqual([])
+    expect(refused({ links: Array(WORKFLOW_STATE_LIMITS.links + 1).fill(link) })[0]![0]).toBe('links')
   })
 
   test('BRN-2.2: one area a run (the others left for a later run), the report step after the features, and the name of the report', () => {

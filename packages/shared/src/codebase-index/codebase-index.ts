@@ -104,6 +104,9 @@ export interface CodebaseSearchHit {
   text: string
   /** Where the other half of the hit's package, type, page or code file is, when the index has it. */
   related?: RelatedHalf[]
+  /** Only with `CodebaseSearchOptions.excerpt`: how many of the query's words the passage has, and the line that has one. */
+  matched?: number
+  line?: number
 }
 
 export interface CodebaseSearchResult {
@@ -120,6 +123,18 @@ export interface CodebaseSearchOptions {
   maxHitsPerFile?: number
   /** Only files whose path passes. */
   only?: (path: string) => boolean
+  /**
+   * RPO-5.2: a hit's text is this many lines from the one before the first with a word of the query, and it says which
+   * line that is and how many of the words its passage has. A file that is not on the disk is a hit without text.
+   */
+  excerpt?: number
+}
+
+/** What `searchKeptIndex` found, and how much of the repository the copy holds. */
+export interface KeptIndexSearch extends CodebaseSearchResult {
+  /** The files of the index, and whether there were more than it had room for. */
+  files: number
+  truncated: boolean
 }
 
 export interface CodebaseSymbolMatch {
@@ -295,6 +310,15 @@ const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve
 /** File name of a root's persisted index inside the cache folder. */
 export function indexCacheFileName(root: string): string {
   return `${createHash('sha1').update(root).digest('hex').slice(0, 20)}.json`
+}
+
+/**
+ * RPO-5.2: searches the kept copy of the index of `root` without loading it: of the files that have a word of the query,
+ * only what a hit needs is held, so an index of any size takes little memory. The files themselves need not be on the
+ * disk. Null when there is no copy, or none that this version can read to its end.
+ */
+export async function searchKeptIndex(cacheDir: string, root: string, query: string, options: CodebaseSearchOptions = {}): Promise<KeptIndexSearch | null> {
+  return new CodebaseIndex(root, { cacheDir, watch: false }).searchKept(query, options)
 }
 
 /** What identifies a package or type whatever its half: its kind and its name, in no case. */
@@ -1091,6 +1115,7 @@ export class CodebaseIndex {
 
     const terms = queryTerms(query).filter(t => this.df[this.termIds.get(t) ?? -1])
     const identifiers = new Set(queryIdentifiers(query))
+    const { excerpt } = options
     if (terms.length === 0 && identifiers.size === 0) return { hits: [], otherFiles: [], terms: [] }
 
     const ids = terms.map(t => this.termIds.get(t)!)
@@ -1099,7 +1124,7 @@ export class CodebaseIndex {
     const wantsTests = /\b(tests?|specs?|e2e)\b/i.test(query)
     const avgLength = this.chunkCount > 0 ? this.totalChunkLength / this.chunkCount : 1
 
-    const candidates: Array<{ file: FileData; chunk: ChunkData; score: number }> = []
+    const candidates: Array<{ file: FileData; chunk: ChunkData; score: number; matched: number }> = []
     for (const file of this.files.values()) {
       if (options.only && !options.only(file.rel)) continue
       for (const chunk of file.chunks) {
@@ -1137,7 +1162,7 @@ export class CodebaseIndex {
         if (ids.length > 0) score *= 0.5 + matched / ids.length
         // Prefer the code itself over its tests, unless the question is about tests
         if (!wantsTests && TEST_PATH_RE.test(file.rel)) score *= 0.8
-        candidates.push({ file, chunk, score })
+        candidates.push({ file, chunk, score, matched })
       }
     }
     candidates.sort((a, b) => b.score - a.score)
@@ -1162,9 +1187,11 @@ export class CodebaseIndex {
         }
         fileLines.set(candidate.file.rel, lines)
       }
-      if (!lines) continue
-      const end = Math.min(candidate.chunk.end, lines.length)
-      const slice = lines.slice(candidate.chunk.start - 1, end)
+      if (!lines && excerpt === undefined) continue
+      const end = lines ? Math.min(candidate.chunk.end, lines.length) : candidate.chunk.end
+      const line = excerpt === undefined ? undefined : this.lineOf(candidate.file, candidate.chunk, lines, termSet)
+      const from = line === undefined ? candidate.chunk.start : Math.max(candidate.chunk.start, line - 1)
+      const slice = (lines ?? []).slice(from - 1, excerpt === undefined ? end : Math.min(end, from - 1 + excerpt))
         .filter(line => line !== null)
         .map(line => (line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS)}…` : line))
       let text = redactSecretsInMarkup(slice.join('\n'))
@@ -1187,6 +1214,7 @@ export class CodebaseIndex {
           .filter((label, i, all) => all.indexOf(label) === i),
         text,
         ...(related.length > 0 ? { related } : {}),
+        ...(line !== undefined ? { line, matched: candidate.matched } : {}),
       })
     }
     // Keep each file's chunks in line order, files in order of their best hit
@@ -1204,6 +1232,20 @@ export class CodebaseIndex {
       otherFiles.push(candidate.file.rel)
     }
     return { hits, otherFiles, terms }
+  }
+
+  /**
+   * The line of a passage that has a word of the query: the first one that defines what the query names, else the first
+   * with a word; without the file's text, what the passage defines is all there is to go by, then its start.
+   */
+  private lineOf(file: FileData, chunk: ChunkData, lines: readonly (string | null)[] | null, terms: ReadonlySet<string>): number {
+    const named = file.symbols.find(s => s.line >= chunk.start && s.line <= chunk.end && termsOfWord(s.name).some(t => terms.has(t)))
+    if (named) return named.line
+    for (let at = chunk.start; lines && at <= Math.min(chunk.end, lines.length); at++) {
+      const text = lines[at - 1]
+      if (text != null && text.length <= 2000 && tokenize(text).some(t => terms.has(t))) return at
+    }
+    return chunk.start
   }
 
   /**
@@ -1293,9 +1335,16 @@ export class CodebaseIndex {
   /** Writes the index to the cache folder (compacting the term dictionary), once the changes before it are in. */
   save(): Promise<void> {
     if (!this.cacheDir) return Promise.resolve()
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveTimer = null
     const run = this.queue.then(() => this.write())
     this.queue = run
     return run
+  }
+
+  /** Resolves when the kept copy has every change made until now. */
+  saved(): Promise<void> {
+    return this.saveTimer ? this.save() : this.queue
   }
 
   /** The kept copy, in pieces: as one text it would need as much memory again as the index. */
@@ -1372,7 +1421,8 @@ export class CodebaseIndex {
           this.truncated = !!header.truncated
           continue
         }
-        this.addFile(this.restored(JSON.parse(line) as PersistedFile, ids))
+        const kept = ids
+        this.addFile(this.restored(JSON.parse(line) as PersistedFile, at => kept[at]))
         loaded++
       }
     } catch {
@@ -1381,15 +1431,60 @@ export class CodebaseIndex {
     if (loaded > 0) this.logger.info(`[codebase-index] loaded ${loaded} files for ${this.root} from cache`)
   }
 
-  private restored(file: PersistedFile, ids: readonly number[]): FileData {
+  /** `searchKeptIndex` on an index that was made for it. */
+  async searchKept(query: string, options: CodebaseSearchOptions): Promise<KeptIndexSearch | null> {
+    const path = this.cachePath()
+    if (!path) return null
+    const words = new Set(queryTerms(query))
+    /** The place of the query's words in the copy's dictionary, with their ids here. */
+    const wanted = new Map<number, number>()
+    let files: number | null = null
+    let read = 0
+    try {
+      for await (const line of linesOf(path)) {
+        if (files === null) {
+          const header = JSON.parse(line) as PersistedHeader
+          if (header?.version !== INDEX_FORMAT_VERSION || header.root !== this.root || !Array.isArray(header.terms)) return null
+          files = header.files
+          this.truncated = !!header.truncated
+          header.terms.forEach((term, at) => {
+            if (words.has(term)) wanted.set(at, this.termId(term))
+          })
+          if (wanted.size === 0) return { hits: [], otherFiles: [], terms: [], files, truncated: this.truncated }
+          continue
+        }
+        const persisted = JSON.parse(line) as PersistedFile
+        read++
+        const file = this.restored(persisted, at => wanted.get(at))
+        if (file.termIds.length > 0) this.addFile(file)
+        else {
+          // Its passages count for how rare a word is
+          this.chunkCount += file.chunks.length
+          for (const chunk of file.chunks) this.totalChunkLength += chunk.length
+        }
+      }
+    } catch {
+      return null
+    }
+    if (files === null || read < files) return null
+    return { ...(await this.runSearch(query, options)), files, truncated: this.truncated }
+  }
+
+  /** `idOf` gives the id a term of the copy has here; a term without one is left out. */
+  private restored(file: PersistedFile, idOf: (at: number) => number | undefined): FileData {
     const symbols = file.y.map(([name, kind, line, more]): CodeSymbol => ({ name, kind, line, ...more }))
     const chunks: ChunkData[] = []
     const termIds: number[] = []
     const tfs: number[] = []
     for (const [start, end, length, steps, counts] of file.c) {
       const from = termIds.length
+      const pairs: Array<readonly [number, number]> = []
       let at = 0
-      const pairs = steps.map((step, i) => [ids[(at += step)]!, counts[i]!] as const).sort((a, b) => a[0] - b[0])
+      for (let i = 0; i < steps.length; i++) {
+        const id = idOf(at += steps[i]!)
+        if (id !== undefined) pairs.push([id, counts[i]!])
+      }
+      pairs.sort((a, b) => a[0] - b[0])
       for (const [id, tf] of pairs) {
         termIds.push(id)
         tfs.push(tf)

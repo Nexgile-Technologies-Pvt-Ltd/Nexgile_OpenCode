@@ -29,6 +29,7 @@ import { documentActionsOf } from './authz.ts'
 import { featureWithRules, type FeatureDocumentRow } from './feature-rules.ts'
 import { actorOf, documentResource, OWN_AUDIT, specsContext, traceProject, WRITES } from './http.ts'
 import { certaintyOf, countsOf, rulesOfFeature, wordingKey } from './rule-certainty.ts'
+import { answerByConfirming } from './rule-checks/store.ts'
 import type { SpecsChangeActor } from './store.ts'
 
 /** 403 without the right to say that a rule holds: who edits the document, also while it is approved. */
@@ -54,15 +55,14 @@ async function lockRule(tx: OrgTx, documentId: string, ruleId: string): Promise<
   return rule
 }
 
-const event = (doc: Pick<FeatureDocumentRow, 'id' | 'projectId'>, ruleId: string, actor: SpecsChangeActor, verb: 'specs.rule.confirmed' | 'specs.rule.unconfirmed', imported = false) => ({
+const event = (doc: Pick<FeatureDocumentRow, 'id' | 'projectId'>, ruleId: string, actor: SpecsChangeActor | null, verb: 'specs.rule.confirmed' | 'specs.rule.unconfirmed', imported = false) => ({
   projectId: doc.projectId,
   verb,
   objectType: 'feature_rule',
   objectId: ruleId,
   documentId: doc.id,
   data: { project_id: doc.projectId, document_id: doc.id, ...(imported ? { imported: true as const } : {}) },
-  ...eventActor(actor),
-  meta: actor.meta,
+  ...(actor ? { ...eventActor(actor), meta: actor.meta } : { source: 'system' as const, actorUserId: null }),
 })
 
 async function answer(tx: OrgTx, documentId: string, ruleId: string): Promise<ConfirmedRule> {
@@ -72,6 +72,21 @@ async function answer(tx: OrgTx, documentId: string, ruleId: string): Promise<Co
   return { ruleId, certainty: certaintyOf(row), counts: countsOf(rows) }
 }
 
+/** Confirms the rule in its present words in a person's name. `actor`: who made the change, null for the platform itself (RUL-3: a correction that landed). */
+export async function writeConfirmation(tx: OrgTx, events: SpecsEventContext, doc: Pick<FeatureDocumentRow, 'id' | 'projectId'>, ruleId: string, personId: string, actor: SpecsChangeActor | null, now: Date): Promise<void> {
+  await tx.named('specs.rule_confirmations.confirm')`
+    update feature_rules set confirmed_at = ${now}, confirmed_by = ${personId}, confirmed_text = text, confirmed_key = text_key, updated_at = ${now}
+    where org_id = ${tx.orgId} and id = ${ruleId}`
+  await recordSpecsEvent(tx, events, event(doc, ruleId, actor, 'specs.rule.confirmed'))
+}
+
+export async function takeConfirmationBack(tx: OrgTx, events: SpecsEventContext, doc: Pick<FeatureDocumentRow, 'id' | 'projectId'>, ruleId: string, actor: SpecsChangeActor | null, now: Date): Promise<void> {
+  await tx.named('specs.rule_confirmations.unconfirm')`
+    update feature_rules set confirmed_at = null, confirmed_by = null, confirmed_text = null, confirmed_key = null, unconfirmed_at = ${now}, updated_at = ${now}
+    where org_id = ${tx.orgId} and id = ${ruleId}`
+  await recordSpecsEvent(tx, events, event(doc, ruleId, actor, 'specs.rule.unconfirmed'))
+}
+
 /** A person says that the rule is right in the words they saw. The same words again keep who said it first. */
 export async function confirmRule(tx: OrgTx, events: SpecsEventContext, principal: Principal, actor: SpecsChangeActor, documentId: string, ruleId: string, body: ConfirmRuleBody, now: Date): Promise<{ projectId: string; confirmed: ConfirmedRule }> {
   await checkRight(tx, principal, actor, documentId)
@@ -79,12 +94,9 @@ export async function confirmRule(tx: OrgTx, events: SpecsEventContext, principa
   const rule = await lockRule(tx, doc.id, ruleId)
   if (rule.gone) throw new ApiError('conflict', 'This rule is no longer in the text.', { details: { reason: 'not_in_text' } })
   if (wordingKey(body.text) !== rule.textKey) throw new ApiError('conflict', 'This rule has other words by now. Read them, then confirm it.', { details: { reason: 'reworded' } })
-  if (rule.confirmedKey !== rule.textKey) {
-    await tx.named('specs.rule_confirmations.confirm')`
-      update feature_rules set confirmed_at = ${now}, confirmed_by = ${actor.userId}, confirmed_text = text, confirmed_key = text_key, updated_at = ${now}
-      where org_id = ${tx.orgId} and id = ${ruleId}`
-    await recordSpecsEvent(tx, events, event(doc, ruleId, actor, 'specs.rule.confirmed'))
-  }
+  if (rule.confirmedKey !== rule.textKey) await writeConfirmation(tx, events, doc, ruleId, actor.userId, actor, now)
+  // RUL-3: what waited for them about this rule is answered
+  await answerByConfirming(tx, ruleId, actor.userId, now)
   return { projectId: doc.projectId, confirmed: await answer(tx, doc.id, ruleId) }
 }
 
@@ -93,12 +105,7 @@ export async function unconfirmRule(tx: OrgTx, events: SpecsEventContext, princi
   await checkRight(tx, principal, actor, documentId)
   const doc = await featureWithRules(tx, documentId, now)
   const rule = await lockRule(tx, doc.id, ruleId)
-  if (rule.confirmedKey !== null) {
-    await tx.named('specs.rule_confirmations.unconfirm')`
-      update feature_rules set confirmed_at = null, confirmed_by = null, confirmed_text = null, confirmed_key = null, unconfirmed_at = ${now}, updated_at = ${now}
-      where org_id = ${tx.orgId} and id = ${ruleId}`
-    await recordSpecsEvent(tx, events, event(doc, ruleId, actor, 'specs.rule.unconfirmed'))
-  }
+  if (rule.confirmedKey !== null) await takeConfirmationBack(tx, events, doc, ruleId, actor, now)
   return { projectId: doc.projectId, confirmed: await answer(tx, doc.id, ruleId) }
 }
 

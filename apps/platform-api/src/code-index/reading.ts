@@ -4,22 +4,34 @@
  * agent workspace's runner makes when a chat or a job asks for one.
  *
  * - `openReading` asks the runner to open one for a session (`codeReading:open`), `readingOf` how far that is;
- * - `freshReadingRows` asks how far all of them are (`codeReading:status`) while the workspace runs.
+ * - `freshReadingRows` asks how far all of them are (`codeReading:status`) while the workspace runs;
+ * - `searchReading` finds words in the indexes of the main ones and of these, open or not (`codeReading:search`, RPO-5.2).
  *
- * Both keep what the runner said on the rows (`reading_state`, `keptReading`: known states, counts and codes only, never
+ * The first two keep what the runner said on the rows (`reading_state`, `keptReading`: known states, counts and codes only, never
  * the runner's own words), which is what a stopped workspace still answers. The runner is called as the `specs-agent`
  * service, never inside a transaction, and never wakes a stopped workspace.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { CODE_REPOSITORY_ERRORS, type CodeRepositoryError, type CodeRepositoryStep } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
-import type { CodeReadingOpened, CodeReadingRepository, CodeReadingState, CodeReadingStatus } from '@nexgile/shared/protocol'
+import {
+  CODE_READING_LIMITS,
+  CODE_READING_SEARCH_ERROR_MESSAGES,
+  type CodeReadingOpened,
+  type CodeReadingRepository,
+  type CodeReadingSearched,
+  type CodeReadingSearchHit,
+  type CodeReadingSearchRequest,
+  type CodeReadingSearchResult,
+  type CodeReadingState,
+  type CodeReadingStatus,
+} from '@nexgile/shared/protocol'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import type { Logger } from '../observability/logger.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 
 const SERVICE = 'specs-agent'
-/** Both calls answer at once: the clone runs behind them. */
+/** Opening and its state answer at once: the clone runs behind them. */
 const CALL_TIMEOUT_MS = 5_000
 
 const STATES: ReadonlySet<string> = new Set<CodeReadingState>(['on_demand', 'kept', 'waiting', 'cloning', 'indexing', 'open', 'failed'])
@@ -102,10 +114,10 @@ export interface ReadingEnv {
 }
 
 /** Calls a `codeReading:*` channel; a runner that no longer knows the kept workspace id is asked again once. */
-async function callReading<T>(env: Pick<ReadingEnv, 'runnerCalls'>, target: RunnerCallTarget, channel: 'codeReading:open' | 'codeReading:status', args: unknown, actingFor: PlatformCallActingFor): Promise<T> {
+async function callReading<T>(env: Pick<ReadingEnv, 'runnerCalls'>, target: RunnerCallTarget, channel: 'codeReading:open' | 'codeReading:status' | 'codeReading:search', args: unknown, actingFor: PlatformCallActingFor, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
   const call = async () => {
     const ws = await runnerWorkspaceId(env.runnerCalls, target, { service: SERVICE, actingFor, wake: false, timeoutMs: CALL_TIMEOUT_MS })
-    return env.runnerCalls.callRunner<T>(target, channel, [ws.id, args], { service: SERVICE, actingFor, wake: false, timeoutMs: CALL_TIMEOUT_MS })
+    return env.runnerCalls.callRunner<T>(target, channel, [ws.id, args], { service: SERVICE, actingFor, wake: false, timeoutMs })
   }
   try {
     return await call()
@@ -181,4 +193,77 @@ export async function freshReadingRows(
     { userId: target.userId, name: 'code_reading.status_keep' },
   )
   return { rows, cached: false }
+}
+
+/** What the runner said of one repository of a search, with only what it can be. */
+export interface SearchedRepository {
+  state: CodeReadingSearched['state']
+  open: boolean
+  commit: string | null
+  indexedAt: Date | null
+  /** Its index has no room for all of its files. */
+  partly: boolean
+  /** With `not_searched`: a fixed sentence. */
+  reason: string | null
+}
+
+export interface SearchedCode {
+  words: number
+  hits: CodeReadingSearchHit[]
+  /** By repository id in lower case; one the runner does not have (yet) is missing. */
+  repositories: Map<string, SearchedRepository>
+}
+
+const PATH_CHARS = 1_024
+const SYMBOL_CHARS = 200
+const TEXT_CHARS = 2_500
+
+const line = (v: unknown): number => Math.max(1, count(v) ?? 1)
+
+function searchedRepository(raw: Partial<Record<keyof CodeReadingSearched, unknown>>): SearchedRepository {
+  const state = raw.state === 'searched' || raw.state === 'reading' ? raw.state : 'not_searched'
+  const code = (raw.error as { code?: unknown } | undefined)?.code
+  const at = count(raw.indexedAt)
+  return {
+    state,
+    open: raw.open === true,
+    commit: typeof raw.commit === 'string' && COMMIT.test(raw.commit) ? raw.commit : null,
+    indexedAt: at === null ? null : new Date(at),
+    partly: raw.partly === true,
+    reason: state === 'not_searched' ? (typeof code === 'string' && Object.hasOwn(CODE_READING_SEARCH_ERROR_MESSAGES, code) ? CODE_READING_SEARCH_ERROR_MESSAGES[code as keyof typeof CODE_READING_SEARCH_ERROR_MESSAGES] : CODE_READING_SEARCH_ERROR_MESSAGES.no_index) : null,
+  }
+}
+
+/**
+ * RPO-5.2: the passages with `query`'s words in the indexes of `repositoryIds`, which the caller checked the person may
+ * read. The call lasts up to `waitMs` longer while the runner reads repositories for the first time. Throws
+ * `RunnerCallError` when the runner cannot be asked.
+ */
+export async function searchReading(env: Pick<ReadingEnv, 'runnerCalls'>, input: { orgId: string; workspaceId: string; userId: string; repositoryIds: readonly string[]; query: string; session: string; waitMs: number }): Promise<SearchedCode> {
+  const request: CodeReadingSearchRequest = { query: input.query, repositoryIds: [...input.repositoryIds], session: input.session, waitMs: input.waitMs }
+  // the wait, the search before it and the one after it, and the way there and back
+  const timeoutMs = input.waitMs + CODE_READING_LIMITS.searchMs * 1.5 + 1_000
+  const answer = await callReading<CodeReadingSearchResult>(env, { orgId: input.orgId, workspaceId: input.workspaceId }, 'codeReading:search', request, { userId: input.userId }, timeoutMs)
+  const asked = new Map(input.repositoryIds.map((id) => [id.toLowerCase(), id]))
+  const repositories = new Map<string, SearchedRepository>()
+  for (const r of Array.isArray(answer?.repositories) ? answer.repositories : []) {
+    const id = String(r?.repositoryId).toLowerCase()
+    if (asked.has(id)) repositories.set(id, searchedRepository(r))
+  }
+  const hits: CodeReadingSearchHit[] = []
+  for (const h of Array.isArray(answer?.hits) ? answer.hits : []) {
+    const id = asked.get(String(h?.repositoryId).toLowerCase())
+    if (id === undefined || typeof h.path !== 'string' || !h.path || h.path.length > PATH_CHARS || hits.length >= CODE_READING_LIMITS.searchHits) continue
+    hits.push({
+      repositoryId: id,
+      path: h.path,
+      startLine: line(h.startLine),
+      endLine: line(h.endLine),
+      line: line(h.line),
+      symbols: (Array.isArray(h.symbols) ? h.symbols : []).filter((s) => typeof s === 'string').slice(0, 5).map((s) => s.slice(0, SYMBOL_CHARS)),
+      matched: count(h.matched) ?? 0,
+      text: typeof h.text === 'string' && h.text ? h.text.slice(0, TEXT_CHARS) : null,
+    })
+  }
+  return { words: count(answer?.words) ?? 0, hits, repositories }
 }

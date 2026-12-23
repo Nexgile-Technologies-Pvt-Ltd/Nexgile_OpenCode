@@ -231,15 +231,30 @@ export function namesInSentence(names: readonly string[], t: T, locale: string):
 }
 
 export interface AnswerCodeLine {
-  kind: 'opening' | 'opened' | 'stillOpening' | 'failed' | 'notOpened'
+  kind: 'searching' | 'searched' | 'searchReading' | 'searchFailed' | 'opening' | 'opened' | 'stillOpening' | 'failed' | 'notOpened'
   text: string
 }
 
-/** What an answer says of the repositories it opened, was opening, could not open, and left alone. */
+/** RPO-5.2: what an answer says of its search over all repositories: how many it covered, and which it did not. */
+function searchLines(search: AgentChatCodeRead['search'], streaming: boolean, t: T, locale: string): AnswerCodeLine[] {
+  if (!search) return []
+  // one that did not come back before the answer ended searched nothing
+  if (search.state === 'running') return streaming ? [{ kind: 'searching', text: t('specs.agent.chat.code.answer.searching', { count: search.repositories }) }] : []
+  const all = search.searched === search.repositories
+  const lines: AnswerCodeLine[] = [{ kind: 'searched', text: all ? t('specs.agent.chat.code.answer.searchedAll', { count: search.repositories }) : t('specs.agent.chat.code.answer.searchedSome', { count: search.repositories, searched: formatNumber(search.searched, { locale }) }) }]
+  if (search.reading > 0) lines.push({ kind: 'searchReading', text: t('specs.agent.chat.code.answer.searchReading', { count: search.reading }) })
+  if (search.failed > 0) {
+    const names = [...search.failedNames.slice(0, NAMED), ...(search.failed > NAMED ? [t('specs.agent.chat.code.more', { count: search.failed - Math.min(NAMED, search.failedNames.length) })] : [])]
+    lines.push({ kind: 'searchFailed', text: t('specs.agent.chat.code.answer.searchFailed', { repositories: formatList(names, { locale }) }) })
+  }
+  return lines
+}
+
+/** What an answer says of the repositories it searched, opened, was opening, could not open, and left alone. */
 export function answerCodeLines(read: AgentChatCodeRead | null | undefined, streaming: boolean, t: T, locale: string): AnswerCodeLine[] {
   if (!read || read.onDemand === 0) return []
   const of = (state: AgentChatOpenedRepository['state']) => read.opened.filter((r) => r.state === state)
-  const lines: AnswerCodeLine[] = []
+  const lines = searchLines(read.search, streaming, t, locale)
   const open = of('open')
   if (open.length > 0) lines.push({ kind: 'opened', text: t('specs.agent.chat.code.answer.opened', { count: open.length, repositories: namesInSentence(open.map((r) => r.fullName), t, locale) }) })
   if (streaming) for (const r of of('opening')) lines.push({ kind: 'opening', text: t('specs.agent.chat.code.answer.opening', { repository: r.fullName, step: stepWords(r.step, r.percent, t, locale) }) })
@@ -250,9 +265,10 @@ export function answerCodeLines(read: AgentChatCodeRead | null | undefined, stre
   return lines
 }
 
-/** What a screen reader hears while an answer opens repositories: which one, once, without the per cents. */
+/** What a screen reader hears while an answer searches or opens repositories: which one, once, without the per cents. */
 export function openingLiveWords(messages: readonly AgentChatMessage[], t: T): string {
   const last = messages.findLast((m) => m.role === 'agent')
   const opening = last?.status === 'streaming' ? last.codeRead?.opened.findLast((r) => r.state === 'opening') : undefined
-  return opening ? t('specs.agent.chat.code.answer.openingLive', { repository: opening.fullName }) : ''
+  if (opening) return t('specs.agent.chat.code.answer.openingLive', { repository: opening.fullName })
+  return last?.status === 'streaming' ? (searchLines(last.codeRead?.search, true, t, 'en').find((l) => l.kind === 'searching')?.text ?? '') : ''
 }

@@ -112,6 +112,24 @@ describe('under an answer', () => {
     expect(lines({ main: 5, onDemand: 1, opened: [opened(6)] })).toEqual([['opened', 'Opened for this answer: acme/service-6.']])
   })
 
+  test('RPO-5.2: how many repositories were searched, how many are being read for the first time, and which could not be', () => {
+    const search = (over: Partial<NonNullable<AgentChatCodeRead['search']>> = {}): AgentChatCodeRead => ({ main: 5, onDemand: 7, opened: [], search: { state: 'done', repositories: 12, searched: 12, reading: 0, failed: 0, failedNames: [], ...over } })
+    const left = ['notOpened', '7 more repositories of the project were not opened for this answer.']
+    expect(lines(search({ state: 'running', searched: 0 }), true)).toEqual([['searching', 'Searching the code of all 12 repositories.']])
+    // stopped before it came back: it searched nothing, and says nothing
+    expect(lines(search({ state: 'running', searched: 0 }))).toEqual([left])
+    expect(lines(search())).toEqual([['searched', 'Searched the code of all 12 repositories.'], left])
+    expect(lines(search({ searched: 7, reading: 1, failed: 4, failedNames: ['acme/a', 'acme/b', 'acme/c', 'acme/d'] }), true)).toEqual([
+      ['searched', 'Searched the code of 7 of 12 repositories.'],
+      ['searchReading', 'Not searched yet: 1 repository is being read for the first time. Ask again in a few minutes.'],
+      ['searchFailed', 'Could not be searched: acme/a, acme/b, acme/c, and 1 more.'],
+    ])
+    expect(lines(search({ searched: 100, repositories: 200, reading: 60, failed: 40, failedNames: Array.from({ length: 20 }, (_, i) => `acme/r${i}`) }))[2]).toEqual(['searchFailed', 'Could not be searched: acme/r0, acme/r1, acme/r2, and 37 more.'])
+    expect(lines(search({ repositories: 1, searched: 1 }))[0]).toEqual(['searched', 'Searched the code of 1 repository.'])
+    // it comes before what was opened for it
+    expect(lines({ ...search(), opened: [opened(9)] }).map(([kind]) => kind)).toEqual(['searched', 'opened', 'notOpened'])
+  })
+
   test('nothing on an answer of a project that keeps every repository open, or of before', () => {
     expect(lines(null)).toEqual([])
     expect(lines(undefined)).toEqual([])
@@ -135,6 +153,9 @@ describe('under an answer', () => {
     expect(at(10)).toBe('Opening acme/service-9')
     expect(at(80)).toBe(at(10))
     expect(at(80, 'done')).toBe('')
+    const searching = (status: AgentChatMessage['status']) => openingLiveWords([answer({ status, codeRead: { main: 5, onDemand: 7, opened: [], search: { state: 'running', repositories: 12, searched: 0, reading: 0, failed: 0, failedNames: [] } } })], en)
+    expect(searching('streaming')).toBe('Searching the code of all 12 repositories.')
+    expect(searching('done')).toBe('')
     expect(openingLiveWords([], en)).toBe('')
   })
 })

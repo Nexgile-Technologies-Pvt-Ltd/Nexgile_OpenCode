@@ -157,9 +157,9 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
 | Demand list | SCP-1 (#1046) | Yes, version 2 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason), and version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables) |
-| Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 2 (RPO-1, #963) |
-| What is left to build | BRN-5 (#716) | Yes, version 2 (RPO-1, #963) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), and version 15 (RPO-5.2, #976: areas by repository, and the links between repositories) |
+| Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
+| What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
 | Compare old specs | BRN-7 (#718) | Yes, version 1 |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
@@ -1263,7 +1263,9 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    line that calls it (DSI-3, version 7); every rule of a feature document begins with an id and names the lines that
    decide it in `evidence` (RUL-1.3, version 11), or, when no line says it, is called concluded in `states` with the
    reason (RUL-2, version 13) and listed in the answer under **Rules without evidence**
-   ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed));
+   ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)); in a project with several repositories it opens
+   each before it reads it, and proposes one overview of the links between them
+   ([Many repositories](reverse-engineering.md#many-repositories), RPO-5.2, version 15);
 5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
    document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note

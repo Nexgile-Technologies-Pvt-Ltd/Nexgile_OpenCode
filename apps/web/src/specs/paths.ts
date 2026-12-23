@@ -70,6 +70,7 @@
  *   '<KEY>/releases/<id>/<documentId>'   a document as the release holds it, read only
  *   '<KEY>/releases/<id>/compare'        the release against another one or the project now, `?to=…&document=…`
  *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
+ *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
  *   '<KEY>/requests'                     what the project needs from others, and others from it (SGN-5), `?side=…&show=…`
@@ -179,6 +180,8 @@ export type SpecsRoute =
   | { page: 'releaseCompare'; key: string; releaseId: string }
   /** RPL-1.2: the parity plans of the project. */
   | { page: 'parity'; key: string }
+  /** RPL-5: the plans for a switch-over. */
+  | { page: 'cutover'; key: string }
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
@@ -337,6 +340,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   }
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
+  if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
   if (second === 'demands') return third === undefined ? { page: 'demands', key } : NOT_FOUND
   if (second === 'releases') {
     if (third === undefined) return { page: 'releases', key }
@@ -608,6 +612,11 @@ export function openPointsPath(orgSlug: string, key: string, search = ''): strin
   return `${projectPath(orgSlug, key)}/open-points${search}`
 }
 
+/** RUL-3: the rules that wait for the reader's word, one at a time. */
+export function ruleChecksPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/checks`
+}
+
 /** One open point: the same address as the emails, the agent and the search give. */
 export function openPointPath(orgSlug: string, key: string, number: number): string {
   return `${openPointsPath(orgSlug, key)}/OP-${number}`
@@ -630,6 +639,11 @@ export function placeOf(search: string): string | null {
 /** The project's parity plans (RPL-1.2). */
 export function parityPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/parity`
+}
+
+/** The project's plans for a switch-over (RPL-5); the agent's tool names the same address. */
+export function cutoverPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/switch-over`
 }
 
 /** What waits for a second person in one of the project's parity plans, as its notification opens it; the plans without a usable id. */

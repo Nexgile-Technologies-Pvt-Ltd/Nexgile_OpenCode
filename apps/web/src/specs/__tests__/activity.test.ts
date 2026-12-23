@@ -43,6 +43,16 @@ describe('activityWords', () => {
     expect(words('specs.open_point.created', { point: '<b>' })).not.toContain('<b>')
   })
 
+  test('RUL-3: rules sent to people who know them, without a rule, a number or a name', () => {
+    const words = (verb: string) => say(entry({ verb: `specs.rule_check.${verb}`, objectType: 'spec_project', data: { project_id: 'p', rules: 3 } }))
+    expect(['sent', 'answered', 'passed_on', 'taken_back'].map(words)).toEqual([
+      'Alice sent rules to people to check',
+      'Alice checked a rule',
+      'Alice passed rules to check on to someone else',
+      'Alice took back rules that waited to be checked',
+    ])
+  })
+
   test('each verb SPC-01 records', () => {
     expect(say(entry({}))).toBe('Alice created the project')
     expect(say(entry({ verb: 'specs.project.updated' }))).toBe("Alice changed the project's settings")

@@ -10,6 +10,7 @@ import { ArrowRight, Plus } from 'lucide-react'
 import type { ParityPlan, ParityPlanList, SpecProjectDetail } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -18,7 +19,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { featuresPath } from '../paths'
+import { cutoverPath, featuresPath } from '../paths'
 import type { ExportClient } from '../views/ExportCsv'
 import { PlanDialog } from './dialogs'
 import { parityProblem, paritySearch, readParityQuery, type ParityProblem } from './model'
@@ -43,6 +44,7 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
   const [data, setData] = useState<ParityPlanList | null>(null)
   const [problem, setProblem] = useState<ParityProblem | null>(null)
   const [starting, setStarting] = useState(false)
+  const cutoverOn = useFlag('specs.cutover', org.orgId)
   const [seq, setSeq] = useState(0)
   const round = useRef(0)
 
@@ -116,6 +118,7 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
                   {([[null, 'specs.transition.viewList'], ['steps', 'specs.transition.viewSteps']] as const).map(([view, key]) => (
                     <ShellLink key={key} href={`${window.location.pathname}${paritySearch({ plan: query.plan, view }, search)}`} aria-current={query.view === view ? 'page' : undefined} className={`rounded-md border px-3 py-1.5 ${query.view === view ? 'border-accent bg-accent-tint font-medium text-accent' : 'border-border hover:bg-foreground/5'}`} data-parity-view={view ?? 'list'}>{t(key)}</ShellLink>
                   ))}
+                  {cutoverOn && <ShellLink href={`${cutoverPath(org.slug, project.key)}?parity=${plan.id}`} className="rounded-md border border-border px-3 py-1.5 hover:bg-foreground/5" data-cutover-link="">{t('specs.cutover.link')}</ShellLink>}
                 </nav>
               )}
               {steps ? <TransitionView key={plan.id} org={org} project={project} client={client} plan={plan} seq={seq} /> : <PlanView

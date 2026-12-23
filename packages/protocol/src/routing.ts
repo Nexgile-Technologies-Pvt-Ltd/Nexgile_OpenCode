@@ -1112,6 +1112,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // codeReading — RPO-5.1: the repositories the Specs agent opens on demand, on the cloud runner, for platform-api's specs-agent service
   RPC_CHANNELS.codeReading.OPEN,
   RPC_CHANNELS.codeReading.STATUS,
+  RPC_CHANNELS.codeReading.SEARCH,
 
   // git — workspace filesystem
   // workbench — the editor reads and writes files where the workspace (and its sessions) live

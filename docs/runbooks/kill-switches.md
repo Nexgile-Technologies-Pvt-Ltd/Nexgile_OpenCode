@@ -470,6 +470,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   organisation), then `set specs.open_repository --enabled true`. Nothing is lost: a repository is cloned again when it
   is needed.
 
+### specs.search_all_code
+
+- **When**: the search over all of a project's repositories (RPO-5.2,
+  [code-index.md](../cloud/code-index.md#searching-all-repositories)) misbehaves: agent workspaces that are busy with reading
+  repositories nobody asked for, or searches that slow the runner down.
+- **What people see**: `search_code_all` is not listed and answers `feature_disabled`, and new questions' prompts do not name it. The
+  agent opens the repository that most likely has the answer, and says which ones it did not read. **Keeps working**: opening
+  repositories (`specs.open_repository`; while that is off, this is off as well).
+- **Command and back on**: `kill specs.search_all_code` (or `set specs.search_all_code --deny-org <slug>` for one
+  organisation), then `set specs.search_all_code --enabled true`. The kept indexes stay, so a search is as fast as before.
+
 ### specs.agent_chat_queue
 
 - **When**: Ask the agent's Queue and Steer (AGT-9) misbehave: queued messages starting twice or out of order, steers
@@ -953,6 +964,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   back at once; those of specs that changed meanwhile are found with the next change of one of them. Per organisation
   with a rule. Guide: [../specs/overlaps.md](../specs/overlaps.md).
 
+### specs.rule_checks
+
+- **When**: sending rules to the people who know them (RUL-3) misbehaves: answers confirm the wrong rule, corrections land
+  on the wrong line, somebody gets too many notices, or the queue is slow.
+- **What people see**: nothing can be sent, passed on or answered (403 `feature_disabled`), nobody is reminded, and a
+  correction that is accepted while it is off confirms nothing. **Keeps working**: the rules and their states, **Confirm** in the
+  Rules tab, suggestions that answers made, open points about answers that contradict each other. What was sent and
+  answered stays stored. `specs.rule_certainty` turns this off too; without `specs.open_points` answers that contradict each
+  other make no point, and the rule still is not confirmed.
+- **Command and back on**: `kill specs.rule_checks` (or `set specs.rule_checks --deny-org <slug>` for one organisation), then
+  `set specs.rule_checks --enabled true`: the queues are as they were, and an accepted correction confirms its rule at the next
+  change of its document. Guide: [rule-checks.md](../specs/rule-checks.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too
@@ -1374,6 +1398,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
   stopped once the switch is back.
 - **Command and back on**: `kill specs.parity`, then `set specs.parity --enabled true`; a page shows the change when it is
   loaded again. Guide: [../specs/parity.md](../specs/parity.md).
+
+### specs.cutover
+
+- **When**: the plans for a switch-over (RPL-5) misbehave: times are wrong, a run shows people different states, or a button
+  writes what it should not.
+- **What stops**: nobody makes, changes or deletes a plan, starts a rehearsal or a run, or presses a button in one (403
+  `feature_disabled`); the agent proposes no plan. **A run that is going on waits where it stands**, so tell its team first: they go on
+  with the printed plan.
+- **What stays**: plans, runs and records can be read, printed and downloaded. Parity plans and transition steps have their own
+  switches.
+- **Command and back on**: `kill specs.cutover`, then `set specs.cutover --enabled true`; a page shows the change when it is
+  loaded again, a run's page within seconds. Guide: [../specs/switch-over.md](../specs/switch-over.md).
 
 ### specs.transition
 

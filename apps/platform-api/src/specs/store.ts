@@ -72,6 +72,11 @@ export type SpecsLimitName =
   | 'repository_templates_per_org'
   | 'repository_creations_per_project'
   | 'parity_plans_per_project'
+  // RPL-5: plans for a switch-over, their steps and runs, and the entries of a run's log (`CUTOVER_LIMITS`)
+  | 'cutover_plans'
+  | 'cutover_steps'
+  | 'cutover_runs'
+  | 'cutover_entries'
   // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
   | 'transition_steps'
   | 'transition_records'

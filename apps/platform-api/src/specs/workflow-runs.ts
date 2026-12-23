@@ -8,7 +8,7 @@
  *
  * A save replaces the state whole and keeps who started the run and when; the last save wins. The state is
  * the workflow's own `WORKFLOW_STATE_SCHEMAS` entry (`@nexgile/platform-client/schemas/specs-workflows`; checked
- * before it is stored, at most 16 KB):
+ * before it is stored, at most 48 KB):
  * names a person or the agent chose and step names, never a document's text. Nothing is written in the activity or the audit log: the run
  * changes no document, and every document change of the workflow is a suggestion or a proposal with its own record.
  *

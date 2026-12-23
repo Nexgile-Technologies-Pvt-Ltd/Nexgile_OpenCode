@@ -58,10 +58,11 @@ export interface Giving {
 }
 
 /**
- * What the new person needs for it: a role on its project (`role`), at least Editor there (`editor`), to be an owner or
- * admin of the organisation (`org_admin`), any role in it but the view-only one (`org_editor`), or only to be a member.
+ * What the new person needs for it: a role on its project (`role`), at least Commenter there (`commenter`) or Editor
+ * (`editor`), to be an owner or admin of the organisation (`org_admin`), any role in it but the view-only one
+ * (`org_editor`), or only to be a member.
  */
-export type Need = 'role' | 'editor' | 'org_admin' | 'org_editor' | 'member'
+export type Need = 'role' | 'commenter' | 'editor' | 'org_admin' | 'org_editor' | 'member'
 
 export interface OwnedKind {
   kind: HandoverKind

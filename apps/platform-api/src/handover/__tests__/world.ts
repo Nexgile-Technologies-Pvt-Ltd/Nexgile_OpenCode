@@ -142,6 +142,11 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into parity_plans (id, org_id, project_id, name, old_project_name) values (${plan}, ${orgId}, ${projectId}, 'The old shop', 'Shop 1')`
   await sql`insert into parity_items (id, org_id, project_id, plan_id, level, position, state, decision, reason, decided_by, decided_at, judged, second_id) values (${parity}, ${orgId}, ${projectId}, ${plan}, 'feature', 1, 'open', 'dropped', 'Nobody used it', ${other.userId}, now(), '{}', ${me})`
   add('parity_check', parity)
+  const asks = id()
+  const check = id()
+  await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${asks}, ${orgId}, ${projectId}, ${feature}, ${`REQ-PAY-${++n}`}, 'A card is charged once', ${SHA}, 'requirements', 1)`
+  await sql`insert into rule_checks (id, org_id, project_id, document_id, rule_id, expert_user_id, wording, wording_key, evidence_key, sent_by, sent_at) values (${check}, ${orgId}, ${projectId}, ${feature}, ${asks}, ${me}, 'A card is charged once', ${SHA}, ${'0'.repeat(32)}, ${other.userId}, now())`
+  add('rule_check', check)
   await sql`insert into spec_security_contacts (org_id, project_id, user_id, created_at) values (${orgId}, ${projectId}, ${me}, now())`
   add('security_contact', projectId)
   await sql`update spec_projects set settings = jsonb_set(settings, '{requests}', ${{ allowed: true, personId: me }}::jsonb) where id = ${projectId}`

@@ -32,7 +32,7 @@ export const wordingKey = (text: string): string => new Bun.CryptoHasher('sha256
 const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
   select n.*, case when n.ref is null then null when n.nth = 1 then n.ref else n.ref || '~' || n.nth end as anchor
   from (
-    select f.id, f.document_id, f.ref, f.text, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key,
+    select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key,
            row_number() over (partition by f.document_id, f.ref order by f.position, f.id) as nth
     from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
   ) n`
@@ -50,6 +50,7 @@ const BASIS = (tx: OrgTx) => tx.fragment`
            count(*) filter (where x.state = 'unchecked')::int as unchecked,
            count(*) filter (where x.state in ('changed', 'gone'))::int as changed,
            count(*) filter (where s.wording_key <> r.text_key)::int as earlier,
+           md5(coalesce(string_agg(s.id::text || case when x.state in ('changed', 'gone') then '!' else '' end, ',' order by s.id), '')) as evidence_key,
            count(*) filter (where x.state in ('checked', 'changed', 'gone') and (s.wording_key is null or s.wording_key = r.text_key))::int as holds
     from requirement_sources s join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
     where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code'
@@ -87,6 +88,38 @@ export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<Rul
     from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r ${BASIS(tx)}
     left join users u on u.id = r.confirmed_by
     order by r.position, r.id`
+}
+
+/** A rule in the text of a feature, as a check of it needs it (RUL-3). */
+export interface CheckableRule {
+  id: string
+  documentId: string
+  ref: string | null
+  text: string
+  textKey: string
+  section: 'requirements' | 'behaviour'
+  heading: string | null
+  position: number
+  state: RuleCertainty
+  reason: string | null
+  pieces: number
+  /** What lines of code are named for it and which of them changed since: another key, other evidence. */
+  evidenceKey: string
+}
+
+/** The rules of the project's live features, or of some of them, in the order of each document (read up to their texts by the caller). */
+export async function checkableRules(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null): Promise<CheckableRule[]> {
+  if (documentIds?.length === 0) return []
+  return tx.named('specs.rule_certainty.checkable')<CheckableRule>`
+    select r.id, r.document_id as "documentId", r.ref, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, c.reason,
+           e.pieces, e.evidence_key as "evidenceKey"
+    from (${RULES(
+      tx,
+      tx.fragment`f.project_id = ${projectId}
+        and (${documentIds === null} or f.document_id in (select value::uuid from jsonb_array_elements_text((${{ v: [...(documentIds ?? [])] }}::jsonb) -> 'v')))
+        and exists (select 1 from spec_documents d where d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.kind = 'feature' and d.spec_id is null)`,
+    )}) r ${BASIS(tx)}
+    order by r.document_id, r.position, r.id`
 }
 
 /** The rules of a feature that an agent concluded, each with its reason: what a prompt or a brief calls uncertain. */
