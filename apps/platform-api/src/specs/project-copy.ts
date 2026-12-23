@@ -45,6 +45,7 @@ import { followGoalsInTx } from './goals/follow.ts'
 import { addBuiltinSkills, missingBuiltinSkills } from './builtin-skills.ts'
 import { documentAtPath, rebuildDocumentLinks } from './design-docs/store.ts'
 import { checkRoom, designPlace, documentCounts, lockProject } from './project-docs.ts'
+import { copyMarks } from './restricted/marks.ts'
 import { indexDocument } from './search/indexer.ts'
 import { createProject, getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
@@ -269,9 +270,10 @@ async function copyVariants(tx: OrgTx, c: Copying, at: Date): Promise<void> {
     on conflict (org_id, project_id) do nothing`
 }
 
-/** After the documents of a part: their links, mentions and design blocks in the new project, and their search chunks. */
-async function settle(tx: OrgTx, ids: readonly string[], index: boolean): Promise<void> {
-  for (const id of ids) {
+/** After the documents of a part (`copies`: the old id, the new one): what they rest on (TRC-9), their links, mentions and design blocks in the new project, and their search chunks. */
+async function settle(tx: OrgTx, copies: ReadonlyMap<string, string>, at: Date, index: boolean): Promise<void> {
+  await copyMarks(tx, copies, at)
+  for (const id of copies.values()) {
     await rebuildDocumentLinks(tx, id)
     if (index) await indexDocument(tx, id)
   }
@@ -286,22 +288,17 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
       checkRoom(c.env.specs, await documentCounts(tx, c.projectId), docs.length, kind === 'feature' ? 'feature' : 'project')
       const at = new Date(c.env.specs.now())
       if (docs.length > 0) await copyVariants(tx, c, at)
-      const ids: string[] = []
       const copies = new Map<string, string>()
-      for (const doc of docs) {
-        const id = await insertDoc(tx, c, doc, at, { categoryId: null, exportPath: null, repositoryId: null })
-        ids.push(id)
-        copies.set(doc.id, id)
-      }
+      for (const doc of docs) copies.set(doc.id, await insertDoc(tx, c, doc, at, { categoryId: null, exportPath: null, repositoryId: null }))
       // DOC-2.1: the feature tree as it is, each copy under the copy of its parent (all of them are copied)
       for (const doc of docs) {
         const parent = doc.parentId ? copies.get(doc.parentId) : undefined
         if (parent) await tx.named('specs.project_copy.feature_parent')`update spec_documents set parent_id = ${parent} where org_id = ${tx.orgId} and id = ${copies.get(doc.id)!}`
       }
-      await settle(tx, ids, true)
+      await settle(tx, copies, at, true)
       // SCP-14: the goals come with their documents; what served them stays with the specs, which are not copied
-      if (ids.length > 0 && kind !== 'feature') await followGoalsInTx(tx, c.env.specs, eventActor(c.actor), c.projectId, at)
-      return { copied: ids.length, skipped: 0 }
+      if (copies.size > 0 && kind !== 'feature') await followGoalsInTx(tx, c.env.specs, eventActor(c.actor), c.projectId, at)
+      return { copied: copies.size, skipped: 0 }
     })
 }
 
@@ -323,7 +320,7 @@ async function copyDesign(c: Copying): Promise<void> {
     const docs = await sourceDocs(tx, c.sourceId, 'system_design')
     checkRoom(c.env.specs, await documentCounts(tx, c.projectId), docs.length, 'design')
     if (docs.length > 0) await copyVariants(tx, c, at)
-    const ids: string[] = []
+    const copies = new Map<string, string>()
     for (const doc of docs) {
       // the old export path when the new project allows it (it has no repository), else the default one
       const place = await designPlace(tx, c.projectId, doc.name, { exportPath: doc.exportPath ?? undefined }, null).catch((err: unknown) => {
@@ -337,10 +334,10 @@ async function copyDesign(c: Copying): Promise<void> {
         repositoryId: place.roots.repositoryId,
       })
       await documentAtPath(tx, c.projectId, place.exportPath, id)
-      ids.push(id)
+      copies.set(doc.id, id)
     }
-    await settle(tx, ids, true)
-    return { copied: ids.length, skipped: 0 }
+    await settle(tx, copies, at, true)
+    return { copied: copies.size, skipped: 0 }
   })
 }
 
@@ -350,13 +347,13 @@ async function copySkills(c: Copying): Promise<void> {
     const docs = await sourceDocs(tx, c.sourceId, 'skill')
     checkRoom(c.env.specs, await documentCounts(tx, c.projectId), docs.length, 'skill')
     const at = new Date(c.env.specs.now())
-    const ids: string[] = []
-    for (const doc of docs) ids.push(await insertDoc(tx, c, doc, at, { categoryId: null, exportPath: null, repositoryId: null }))
-    await settle(tx, ids, false)
+    const copies = new Map<string, string>()
+    for (const doc of docs) copies.set(doc.id, await insertDoc(tx, c, doc, at, { categoryId: null, exportPath: null, repositoryId: null }))
+    await settle(tx, copies, at, false)
     // every project has the writing rules: one the old project lacks is added as for a new project
     const missing = (await missingBuiltinSkills(tx, c.projectId)).filter((skill) => skill.protected)
     if (missing.length > 0) await addBuiltinSkills(tx, c.env.specs, c.projectId, missing)
-    return { copied: ids.length, skipped: 0 }
+    return { copied: copies.size, skipped: 0 }
   })
 }
 

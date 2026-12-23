@@ -92,6 +92,7 @@ const api = (who: Person | null, method: string, path: string, body?: unknown, h
 const org = (orgId = A) => `/api/v1/orgs/${orgId}`
 /** A small table, as DBR-2's routes take it. */
 const EXPORT = { name: 'limits.csv', content: Buffer.from('CODE;MAX\nA;1').toString('base64') }
+const CALLS = { name: 'calls.csv', content: Buffer.from('PROGRAM;RUNS\nA;1').toString('base64') }
 
 let keys = 0
 const nextKey = () => `T${(++keys).toString(36).toUpperCase().padStart(4, '0')}`
@@ -819,6 +820,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.configTables.flagReads': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/reads?repository=${crypto.randomUUID()}`) },
   'specs.configTables.import': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/imports`, { file: EXPORT, takenOn: '2026-01-02', version: 1 }) },
   'specs.configTables.remove': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
+  // DBR-8 code that is probably never used: this project has no repository (the rest: src/specs/unused-code/__tests__/unused-code.integration.ts)
+  'specs.unusedCode.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/unused-code`) },
+  'specs.unusedCode.look': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/unused-code/look`, { repository: crypto.randomUUID() }) },
+  'specs.unusedCode.keep': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/unused-code/kept`, { repository: crypto.randomUUID(), file: 'a.ts', name: 'a', in: null, kept: true }) },
+  'specs.unusedCode.checkList': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/unused-code/lists/check`, { file: CALLS }) },
+  'specs.unusedCode.importList': { action: 'document.edit', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/unused-code/lists`, { file: CALLS, name: 'Scheduler', kind: 'programs', from: '2025-01-01', to: '2025-12-31' }) },
+  'specs.unusedCode.removeList': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/unused-code/lists/${crypto.randomUUID()}`) },
   // DBR-10 programs without source: none of these ids is there (the rest: src/specs/lost-programs/__tests__/lost-programs.integration.ts)
   'specs.lostPrograms.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/lost-programs`) },
   'specs.lostPrograms.create': { action: 'document.edit', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/lost-programs`, { name: `Invoices ${crypto.randomUUID()}`, testAddress: null, isTest: false }) },
@@ -983,6 +991,23 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.apiCallers.setPlan': { action: 'document.edit', ok: 200, fresh: { apiCallers: true }, call: (s, who) => api(who, 'PUT', `${org()}/contracts/${s.contractId}/plan`, { version: '2.0', due: '2027-06-01', told: ['partners'], note: null, changeIds: [] }) },
   'specs.apiCallers.deletePlan': { action: 'document.edit', ok: 204, fresh: { apiCallers: true }, call: (s, who) => api(who, 'DELETE', `${org()}/contracts/${s.contractId}/plan`) },
   'specs.impact.apis': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/impact/apis`) },
+  // TRC-9: what waits for a person is theirs alone, whatever their role; who manages the project takes the mark off a document (here there is none: 409)
+  'specs.heldTexts.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/held-texts`) },
+  'specs.heldTexts.decide': {
+    action: 'project.view',
+    ok: 200,
+    async call(s, who) {
+      const id = Bun.randomUUIDv7()
+      if (who) {
+        await w.t.admin`
+          insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
+          values (${id}, ${A}, ${s.projectId}, ${who.userId}, 'program', 'token:x', 'add_comment', '{"arguments": {}}'::jsonb, array[gen_random_uuid()], now() + interval '30 days')`
+      }
+      return api(who, 'POST', `${org()}/spec-projects/${s.projectId}/held-texts/decide`, { ids: [id], choice: 'cancel' })
+    },
+  },
+  'specs.documentMarks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/restricted-sources`) },
+  'specs.documentMarks.remove': { action: 'project.manage', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.documentIds[0]}/restricted-sources/remove-mark`, { mark: 'a'.repeat(64), reason: 'Nothing of it is left' }) },
   'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
   'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
   'specs.traceability.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/traceability`) },
@@ -1540,7 +1565,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1688,6 +1713,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_TESTS_ROUTES) &&
             // RUL-8: results from a file and what is still to try, with their own (src/testing/__tests__/rule-tests.integration.ts)
             !(id in SPECS_RULE_TESTS_ROUTES) &&
+            // DSI-7: the test sets of features that use AI, with their own (src/testing/__tests__/ai-sets.integration.ts)
+            !(id in SPECS_AI_TEST_ROUTES) &&
             !(id in SPECS_RELEASES_ROUTES) &&
             !(id in SPECS_AGENT_CHAT_ROUTES),
         )

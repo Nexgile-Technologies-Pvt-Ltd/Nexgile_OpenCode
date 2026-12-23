@@ -275,6 +275,9 @@ On the project's page, select **New spec** (editors and above), then:
 In the requirements, **Choose quality targets** asks how fast, how available and how secure the feature has to be and
 writes the answers as criteria with a number ([quality-targets.md](quality-targets.md)).
 
+Does an AI answer in it? **AI behaviour** in the same toolbar says how it has to behave and when a person takes over, and a test
+set under **Tests** shows whether it is right often enough ([ai-features.md](ai-features.md)).
+
 Does the new system replace one that runs today? **What was measured** under **Features** takes a file with how long it takes
 and how much it works through, and makes targets of it with a margin you choose ([measurements.md](measurements.md)). When its source
 is lost, **Programs without source** keeps its screens, limits and messages, and writes rules from them

@@ -25,6 +25,7 @@ import { notifyRightsChanged } from '../collab/rights.ts'
 import { documentAtPath, documentFileOf, documentLeft } from '../design-docs/store.ts'
 import { documentWasExported } from '../project-docs.ts'
 import { connectedRepository } from '../repo-sync/store.ts'
+import { carryTo } from '../restricted/carry.ts'
 import { getProject, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 
 /** The start of a text in which its standard is looked for (`openapi: 3.1.0`), so a list reads no whole contract. */
@@ -202,6 +203,7 @@ export async function createContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     data: { project_id: spec.projectId, spec_id: specId, from: input.from, size_bytes: size },
     meta: actor.meta,
   })
+  await carryTo(tx, id, null, at)
   await linksFollow(tx, spec.projectId, id)
   await touchProject(tx, spec.projectId, at)
   return (await getContract(tx, id))!

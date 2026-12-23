@@ -51,6 +51,9 @@ settings under **Guests**. The dialog says in one sentence what the person will 
   nothing. The access ends when that day is over (days are UTC days).
 - A **message** is shown on the page behind the link, to the invited person only. It is not in the email.
 
+If a document rests on files that not everybody of the organisation may read, or that have a confidentiality label, Nexgile asks you before
+it sends the invitation: **Invite anyway** or **Cancel** ([Text that rests on restricted sources](restricted-sources.md)).
+
 The invited person gets an email with a link. It works for 7 days, once, and only for somebody signed in with the invited
 address, which has to be verified. The email names you, your organisation, the role and the last day; not the document,
 because an address may be mistyped. **Send again** makes a new link; the old one stops working.

@@ -58,7 +58,9 @@ The page of the spec in Nexgile says where it is published, with a link to each 
 A document can rest on a file that not everybody may open ([who reads the copies](knowledge.md#who-reads-the-copies)). What the spec
 says about it would then be read by everybody who can open the space. So Nexgile does not publish such a spec by itself: its page
 says how many of its sources are limited, and an Admin of the project presses **Publish it anyway**, or leaves it. The yes counts for
-these sources. When another limited source is added later, Nexgile asks again.
+these sources. When another limited source is added later, Nexgile asks again. Sources that carry a
+[confidentiality label](confidentiality-labels.md), and what an agent used and a person sent anyway, count as well
+([Text that rests on restricted sources](restricted-sources.md)).
 
 ## When something is wrong
 

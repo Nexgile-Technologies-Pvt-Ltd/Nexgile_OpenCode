@@ -14,6 +14,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
+import { dropTextsOf } from '../../specs/restricted/held.ts'
 import { unbreakTags } from '../chunker.ts'
 import { findPlaces, type PlacesFound } from './places.ts'
 import { REMOVAL_JOB } from './queue.ts'
@@ -90,6 +91,7 @@ async function finish(tx: OrgTx, objects: RemovalDeps['objects'], removal: Taken
   const versions = await tx.named('knowledge.removal.versions')<{ objectId: string }>`
     select object_id as "objectId" from knowledge_versions where file_id = ${removal.fileId} and org_id = ${tx.orgId} and object_id is not null`
   for (const v of versions) await objects.delete(tx, tx.orgId, v.objectId)
+  await dropTextsOf(tx, removal.fileId, now)
   await tx.named('knowledge.removal.rows')`delete from knowledge_files where id = ${removal.fileId} and org_id = ${tx.orgId} and status = 'deleted'`
   await tx.named('knowledge.removal.removed')`
     update knowledge_removals set state = 'removed', removed_at = greatest(${now}::timestamptz, asked_at), taken_until = null, places_state = ${found ? (found.more ? 'partly' : 'known') : 'unknown'}

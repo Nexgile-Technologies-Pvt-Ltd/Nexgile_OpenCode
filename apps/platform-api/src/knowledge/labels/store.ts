@@ -37,6 +37,7 @@ import { enqueueLabelContents } from '../queue.ts'
 import { syncSoon } from '../sync.ts'
 import { countContents } from './contents.ts'
 import { mustNotBeHere } from './found.ts'
+import { asksByName } from './names.ts'
 import { LABEL_REASON, RULE_OF } from './read.ts'
 
 interface LabelRow {
@@ -45,6 +46,7 @@ interface LabelRow {
   origin: KnowledgeLabel['origin']
   rule: KnowledgeLabelRule | null
   connections: string[]
+  asks: boolean
   added: boolean
   decidedByName: string | null
   decidedAt: Date | null
@@ -56,7 +58,7 @@ const ORDER = (tx: OrgTx) => tx.fragment`l.position nulls first, lower(l.name), 
 /** `connections`: only those that still are, so that a label can be left with none, which keeps its files from every model. */
 async function labelRows(tx: OrgTx, labelId: string | null, lock = false): Promise<LabelRow[]> {
   return tx.named('knowledge.labels.list')<LabelRow>`
-    select l.id, l.name, l.origin, l.rule, l.added, l.decided_at as "decidedAt", (select u.display_name from users u where u.id = l.decided_by) as "decidedByName",
+    select l.id, l.name, l.origin, l.rule, l.asks, l.added, l.decided_at as "decidedAt", (select u.display_name from users u where u.id = l.decided_by) as "decidedByName",
       array(select n from unnest(l.connections) n where n = ${KNOWLEDGE_LABEL_NEXGILE_MODEL} or exists (select 1 from org_ai_connections c where c.org_id = l.org_id and c.id::text = n)) as connections
     from knowledge_labels l where l.org_id = ${tx.orgId} and (${labelId}::uuid is null or l.id = ${labelId}::uuid)
     order by ${ORDER(tx)} limit ${KNOWLEDGE_LABELS_MAX} ${lock ? tx.fragment`for update of l` : tx.fragment``}`
@@ -68,6 +70,7 @@ const labelJson = (r: LabelRow, files: number | null): KnowledgeLabel => ({
   origin: r.origin,
   rule: r.rule,
   connections: files === null ? [] : r.connections,
+  asks: r.asks,
   decided: r.decidedAt ? { personName: r.decidedByName?.slice(0, 200) ?? null, at: r.decidedAt.toISOString() } : null,
   files,
   added: r.added,
@@ -146,7 +149,7 @@ async function requireFreeName(tx: OrgTx, origin: KnowledgeLabel['origin'], name
   if (taken.length > 0) throw new ApiError('name_taken', 'There is a label with this name.')
 }
 
-function record<A extends `specs.knowledge.label_${'added' | 'changed' | 'deleted' | 'settings_set'}`>(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'>, actor: KnowledgeActor, action: A, target: { type: string; id: string }, details: AuditDetailsOf<A>) {
+function record<A extends `specs.knowledge.label_${'added' | 'asks_set' | 'changed' | 'deleted' | 'settings_set'}`>(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'>, actor: KnowledgeActor, action: A, target: { type: string; id: string }, details: AuditDetailsOf<A>) {
   return ctx.audit.record(
     { action, orgId: tx.orgId, actor: changeAuditActor(actor), target, outcome: 'success', details, requestId: actor.meta?.requestId ?? null, ip: actor.meta?.ip ?? null, userAgent: actor.meta?.userAgent ?? null },
     tx,
@@ -193,8 +196,8 @@ export async function createLabel(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'
   const connections = await requireConnections(tx, body.connections ?? [])
   const id = Bun.randomUUIDv7()
   await tx.named('knowledge.labels.create')`
-    insert into knowledge_labels (id, org_id, name, origin, rule, connections, added, created_by, decided_by, decided_at)
-    values (${id}, ${tx.orgId}, ${body.name}, ${body.origin}, ${body.rule}, ${textArray(connections)}::text[], true, ${actor.userId}, ${actor.userId}, ${now})`
+    insert into knowledge_labels (id, org_id, name, origin, rule, connections, asks, added, created_by, decided_by, decided_at)
+    values (${id}, ${tx.orgId}, ${body.name}, ${body.origin}, ${body.rule}, ${textArray(connections)}::text[], ${body.asks ?? asksByName(body.name)}, true, ${actor.userId}, ${actor.userId}, ${now})`
   if (body.origin === 'confluence') await confluenceSoon(tx, now)
   await record(tx, ctx, actor, 'specs.knowledge.label_added', { type: 'knowledge_label', id }, { origin: body.origin, rule: body.rule, connections: connections.length })
   return labelJson(await requireLabel(tx, id), 0)
@@ -212,6 +215,10 @@ export async function updateLabel(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'
     await tx.named('knowledge.labels.rename')`update knowledge_labels set name = ${body.name} where org_id = ${tx.orgId} and id = ${labelId}`
   }
   if (body.position !== undefined) await moveLabel(tx, labelId, body.position)
+  if (body.asks !== undefined && body.asks !== before.asks) {
+    await tx.named('knowledge.labels.asks')`update knowledge_labels set asks = ${body.asks} where org_id = ${tx.orgId} and id = ${labelId}`
+    await record(tx, ctx, actor, 'specs.knowledge.label_asks_set', { type: 'knowledge_label', id: labelId }, { origin: before.origin, asks: body.asks })
+  }
   if (body.rule !== undefined) {
     const connections = await requireConnections(tx, body.connections ?? [])
     const isSame = body.rule === before.rule && connections.length === before.connections.length && connections.every((id) => before.connections.includes(id))

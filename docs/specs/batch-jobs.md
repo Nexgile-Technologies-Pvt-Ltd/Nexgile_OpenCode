@@ -166,7 +166,7 @@ from the tool `read_config_tables` ([mcp.md](mcp.md#read_config_tables)).
 ## For operators
 
 - **What is stored**: `config_tables.kind` = `jobs` and `document_id`, the map ([database.md](../cloud/database.md), migrations
-  `0342_job_plans.sql` and `0343_job_plans_document_index.sql`). The rows have the eleven columns above, whatever the file was. The order, the
+  `0345_job_plans.sql` and `0346_job_plans_document_index.sql`). The rows have the eleven columns above, whatever the file was. The order, the
   chains and the estimates are worked out when they are asked for, and are not stored.
 - **Names of jobs, files, owners and remarks are never logged**, and no audit entry has one. `specs.config_table.map_written` says that a map
   was written, how many suggestions it got, and whether the code was asked.

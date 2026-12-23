@@ -56,6 +56,14 @@ export function requestIdOf(error: unknown): string | undefined {
   return typeof id === 'string' && id ? id : undefined
 }
 
+const canceled = new WeakSet<object>()
+
+/** TRC-9: the person was asked what this refusal asks and chose Cancel (`restricted-ask.ts`): nothing more is said about it. */
+export function askedAndCanceled(error: unknown): void {
+  if (error && typeof error === 'object') canceled.add(error)
+}
+export const wasCanceled = (error: unknown): boolean => error !== null && typeof error === 'object' && canceled.has(error)
+
 /** Seconds of `Retry-After` on a 429, at least 1. */
 export function retryAfterOf(error: unknown, fallback = 30): number {
   const seconds = asError(error).retryAfterSeconds
@@ -80,9 +88,11 @@ export function invalidFields(error: unknown): string[] {
  * An error the session already handles: a 401 (the tab signs out or signs in again), a 403
  * `org_suspended` (the session is read again and the suspension page shows, OPS-13), a 403
  * `sso_required` (the tab signs in through the organisation's provider, PLT-18), or a 403
- * `legal_not_accepted` (the acceptance screen shows, OPS-14), so the page shows no message of its own.
+ * `legal_not_accepted` (the acceptance screen shows, OPS-14), so the page shows no message of its own. Also a question that
+ * the person has just answered with Cancel (`askedAndCanceled`).
  */
 export function isHandledBySession(error: unknown): boolean {
+  if (wasCanceled(error)) return true
   const code = codeOf(error)
   return code === 'unauthenticated' || code === 'reauth_required' || code === 'org_suspended' || code === 'sso_required' || code === 'legal_not_accepted'
 }

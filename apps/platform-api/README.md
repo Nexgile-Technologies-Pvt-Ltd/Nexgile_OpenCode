@@ -175,7 +175,7 @@ document and person, forced row-level security, deleted with the document, the p
 The routes that read one document's content take the resource `spec_document_shared` (`sharedDocumentResource` in
 `src/specs/http.ts`), whose resolver adds the share's actions to the person's project role on that document only:
 `specs.document.get` and `.markdown`, `specs.collab.ticket` (always `read` for a share), `specs.comments.listThreads`
-and `.createThread`, `specs.suggestions.list` and `.create`, `specs.versions.list` and `.compare`; the comment, thread,
+and `.createThread`, `specs.suggestions.list` and `.create`, `specs.versions.list` and `.compare`, `specs.documentMarks.get`; the comment, thread,
 suggestion, version and attachment resolvers count the share of their document the same way. Every other route keeps
 `spec_document` or the project, so nothing across documents opens. `collab/rights.ts` counts shares when a room checks
 its connections again, and each share change calls `notifyRightsChanged`.
@@ -4505,6 +4505,35 @@ database. Kill switch `specs.goals`.
 - **Events**: `specs.goals.changed` (how many were added, changed and removed), `.explained`, `.decided`, `.proposed` and
   `.work_decided`, all sent as `goals.changed`, with ids and counts; never a goal's words, a title or a reason.
 
+## Test sets of features that use AI
+
+`src/testing/ai-sets/` (DSI-7, #1103; migration `0343_ai_test_sets.sql`): the cases a feature that uses AI is tested with, in
+versions, and what each run came to ([docs/specs/ai-features.md](../../docs/specs/ai-features.md)). Nexgile runs no model: the
+customer's own program does, and its results are imported. How the section **AI behaviour** and its targets are read from a text,
+and how a run is judged and compared, is `@nexgile/spec-model/ai-behavior`, without a database. Kill switch `specs.ai_features`;
+`specs.tests` turns test sets off too.
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets` | `tests.read` | Every test set with its last run, the number of targets that name it and how many of them that run misses |
+| `POST …/ai-test-sets/imports?set=&name=&sheet=&check=` | `tests.write` | The body is the file, CSV or `.xlsx`. With `check=true` nothing is stored: the answer is what the import would do. The same cases again store nothing |
+| `GET …/ai-test-sets/:setId` | `tests.read` | Its versions, its newest 50 runs with their counts by group, and its targets with what the last run says. Which two runs are compared is the page's own choice |
+| `PATCH …/ai-test-sets/:setId`, `DELETE …/ai-test-sets/:setId` | `tests.write`, `tests.manage` | Another name; delete it with its versions and runs |
+| `GET …/ai-test-sets/:setId/cases`, `GET …/cases.csv` | `tests.read` | The cases of a version, also only those that a run got wrong |
+| `POST …/ai-test-sets/:setId/results?version=&model=&ranOn=&check=` | `tests.write` | What came out of a run, by case or by group |
+| `POST …/results/:resultId/count` | `tests.write` | Records the last run again, for targets that changed after it |
+| `DELETE …/results/:resultId` | `tests.write` | Removes a result; the one before it counts again |
+
+- **A version never changes** and results rest on it. `file.ts` leaves out a row of a test set that it cannot read and names it,
+  but refuses a run with one: with holes it would count for more than it is.
+- **A missed target fails its criterion** (`record.ts`). The last run is one completed test run, with a test case for each target
+  that names the test set (`ai_target_cases`), so everything that shows the tests of a criterion shows it.
+- **The document decides which targets there are.** They are read from the texts each time; a changed target is not counted
+  until somebody presses **Count the last run again** or imports the next run.
+- **Personal data** goes through the organisation's rules (DSI-6) before anything is stored, as in an import of test cases.
+- **Events**: `specs.ai_test_set.imported`, `.renamed`, `.deleted` and `.exported`, `specs.ai_test_result.imported`, `.counted` and `.deleted`,
+  with ids and counts; never a case, a name or the model.
+
 ## Questions for people
 
 `src/specs/question-sets/` (SCP-6, #1055; migrations `0308_question_sets.sql` and `0309_question_sets_index.sql`): what people of
@@ -4807,6 +4836,24 @@ anyone else gets 404, signed out 401.
     the request says that number (`takesContentsOf`).
   - Switch `specs.knowledge_labels` (default on): off, no label is read or given; the rules in place still hold. Tests:
     `labels/__tests__/labels.integration.ts`, and `__tests__/knowledge-access.integration.ts` asks **every tool** about a labelled file.
+- **Text from restricted sources** (`specs/restricted/`, `mcp/restricted.ts`, TRC-9, migration `0342_restricted_sources.sql`,
+  [restricted-sources.md](../../docs/specs/restricted-sources.md) for people). A text rests on every file whose words its conversation got, whatever the
+  agent says about its sources.
+  - *What is restricted*: the function `restricted_files` in the database decides for a set of files, a project and its people; `files.ts` is the only
+    caller. A file that everybody may read, without a label that asks, is never in its answer.
+  - *What was read*: `given_files` of an answer (`mcp/kept-files.ts`), of a job, and `program_given_files` for a connected program. **A new tool notes them
+    by itself**, since `mcp/tools/define.ts` collects them for every tool.
+  - *What waits*: `RESTRICTED_TOOL_RULES` names every tool that writes and says whether its text waits, makes a card, or says nothing.
+    **A new tool that writes needs a line there** (`mcp/__tests__/restricted.test.ts` fails until it has one). `held.ts` keeps the call, and makes it later as the agent would
+    have (`mcp/approved-call.ts`), inside `withRestricted` (`carry.ts`), which the writers of suggestions ask for the files to note.
+  - *A job* (`specs/agent-jobs/held-reply.ts`) keeps the agent's answer, and places it when its person says so.
+  - *The mark* (`marks.ts`) is worked out with each read from `document_restricted_sources` and `requirement_sources`. Nothing is stored that could get old.
+  - *Ways out* (`ways-out.ts`): **a new route that sends a document out of its project calls `askBeforeSending`** in the transaction that sends it. It answers 409
+    `confirmation_required` with `details.reason` `restricted_sources`, `details.way` and `details.sources`, whose `mark` the next request gives back as
+    `acceptRestricted`. In the web app one place asks for all of them (`apps/web/src/shell/restricted-ask.ts`).
+  - *Left out*: `spec_agent_chats.left_out_files` and `agent_jobs.left_out_files` go into `app.left_out` (`tx.withoutFiles`), and no query of that transaction
+    sees the files.
+  - Switch `specs.restricted_sources` (default on). Tests: `specs/restricted/__tests__/`, `mcp/__tests__/restricted.test.ts`.
 - **Words that agents do not get** (`left-out/`, SRC-16). The converters put two marks around words that nobody who opens the file sees
   (`convert/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
   known. `leaveOutFor` (`leave-out.ts`), after the checks for secrets and personal data, takes these out, and each line or cell that
@@ -4949,21 +4996,27 @@ anyone else gets 404, signed out 401.
   person may add files there now, stores the email through the same service as an upload, in the folder that `folder_id` names, with
   the trust level `conversation` and the email's own date, and keeps a digest of its id for 7 days. `ingest.ts` then makes the attached
   files as for any `.eml`.
-- **Threads from Slack** (`threads/`, SRC-13), behind the flag `specs.knowledge_threads`, over a connection of the kind `slack` (the bot
-  token of an app that the customer makes from the manifest in the form, and its signing secret). Nothing is read until a person sends it in.
+- **Threads from Slack and Microsoft Teams** (`threads/`, SRC-13), behind the flag `specs.knowledge_threads`, over a connection of the
+  kind `slack` (the bot token of an app that the customer makes from the manifest in the form, and its signing secret) or `teams` (the app
+  of a bot in the customer's tenant). Nothing is read until a person sends it in. What both have in common is in `receive.ts` (what a
+  message may do), `save.ts`, `words.ts` (what the person reads), `reader.ts` (the sync) and `render.ts` (the file).
   - `webhooks.slack` (`slack/webhook.ts`): the message names the workspace, and the secret of one of its connections must have signed
     it (`slack/signature.ts`). It opens a dialog with the person's projects and saves the pick (`save.ts`). Who they are here is asked of
     Slack: the address of their account. No word of the message is taken from it.
-  - *What is kept*: a row of `knowledge_threads` (migration `0341_knowledge_threads.sql`) and a source of the kind `slack` in the project, one for each
+  - `webhooks.teams` (`teams/webhook.ts`): the message names the tenant, and its token must be Microsoft's, for the app of one of its
+    connections (`teams/token.ts`; the keys of `login.botframework.com` are kept for a day in each process). The answer is the dialog. Teams
+    gives back what the dialog carried, which its user could change, so the person is looked up in the channel of the thread both times.
+  - *What is kept*: a row of `knowledge_threads` (migration `0341_knowledge_threads.sql`) and a source of the kind of the chat in the project, one for each
     connection, with the level `conversation` and the readers of the origin. The row goes with the file (`forgetThread`), so a deleted thread stays away.
-  - *The sync* (`slack/connector.ts`): Slack does not say what changed, so each thread is read again and its version is the digest of its
+  - *The sync* (`reader.ts`, with `slack/connector.ts` and `teams/connector.ts`): neither is asked what changed, so each thread is read again and its version is the digest of its
     text. A run after a **Save** reads what is new only. A thread without a message, or in a channel without the app, is gone.
   - *One version*: `forgetEarlier` (`store.ts`, called by `ingest.ts`) deletes the versions before, with the passages that answers cite of them: what
-    somebody took back in Slack stands nowhere here.
-  - *Who reads it* (`slack/readers.ts`): the members of the channel, and of a public one every full member of the workspace.
-  - *The text*: `render.ts` for any chat; `slack/text.ts` turns Slack's own signs and blocks into Markdown.
-  - Tests: `threads/__tests__/`, `connections/connections-slack.test.ts`, on the made-up Slack of `test/fakes/fake-slack.ts`, which is
-    compared with Slack's documentation. No test ran against a real workspace yet (#1104).
+    somebody took back in the chat stands nowhere here.
+  - *Who reads it*: the members of the channel, and of a public one in Slack every full member of the workspace (`slack/readers.ts`,
+    `teams/readers.ts`).
+  - *The text*: `render.ts` for any chat; `slack/text.ts` turns Slack's own signs and blocks into Markdown, `teams/text.ts` Teams' HTML.
+  - Tests: `threads/__tests__/`, `connections/connections-slack.test.ts` and `-teams.test.ts`, on the made-up Slack and Teams of
+    `test/fakes/`, which are compared with the documentation of both. No test ran against a real workspace or tenant yet (#1104).
 - **Quoted replies once** (`convert/quotes.ts`, SRC-13): a quote whose every sentence stands elsewhere in the conversation becomes
   `> …`; one with an answer right below it stays.
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
@@ -5134,7 +5187,7 @@ anyone else gets 404, signed out 401.
 - **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
   a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
-  pages of Notion (both SRC-12) or spaces of Confluence, threads of Slack (SRC-13), and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
+  pages of Notion (both SRC-12) or spaces of Confluence, threads of Slack or Microsoft Teams (SRC-13), and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
   network reaches comes through a relay (SRC-10, below).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
     `confluence_datacenter`, `relay`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
@@ -5861,8 +5914,8 @@ a database can be the source of a requirement. Nexgile never opens a database. F
   (`@nexgile/spec-model/feature-flags`, which also has the words for each path, so that the page, the agent and the rubric say
   the same). `flag-reads.ts` asks the runner's `codeGraph:flagReads`; `flags-agent.ts` is what `read_config_tables` answers. Routes:
   `specs.configTables.{flags,flagReads}`, 409 `not_flags` for another table.
-- **Plans of batch jobs** (DBR-6, #1017, [docs/specs/batch-jobs.md](../../docs/specs/batch-jobs.md), migrations `0342_job_plans.sql` and
-  `0343_job_plans_document_index.sql`) are tables with `kind = 'jobs'` and the columns of `@nexgile/spec-model/job-plan`. `jobs-file.ts` (pure) reads
+- **Plans of batch jobs** (DBR-6, #1017, [docs/specs/batch-jobs.md](../../docs/specs/batch-jobs.md), migrations `0345_job_plans.sql` and
+  `0346_job_plans_document_index.sql`) are tables with `kind = 'jobs'` and the columns of `@nexgile/spec-model/job-plan`. `jobs-file.ts` (pure) reads
   tables and JSON, `jobs-scheduler.ts` Control-M and Windows, `jobs-cron.ts` a crontab; of a command only its program's name is kept. The order,
   the chains, the circles and the estimates come from `planOf` of `@nexgile/spec-model/job-plan`, and are never stored (`jobs.ts`).
   `jobs-code.ts` asks the runner's `codeGraph:jobs` and compares (`@nexgile/spec-model/job-plan-code`). `jobs-document.ts` writes the map
@@ -5873,6 +5926,32 @@ a database can be the source of a requirement. Nexgile never opens a database. F
   `candidates.integration.ts`, `config-tables-agent.integration.ts`, `config-flags.integration.ts`, `flag-reads.integration.ts`, `test/skill-harness` (a rule from
   code and row; a shop with five flags; one chain of a night of 60 jobs), and in the browser `apps/web/e2e/specs/specs-config-tables.e2e.ts`,
   `specs-feature-flags.e2e.ts` and `specs-batch-jobs.e2e.ts`.
+
+## Code that is probably never used
+
+DBR-8 (#1019): `src/specs/unused-code`, migration `0344_unused_code.sql`. What nothing in the code of a repository uses, put together with
+what production called, so that a run of reverse engineering leaves dead code out by name. Nothing in a repository is changed. For
+people: [docs/specs/unused-code.md](../../docs/specs/unused-code.md).
+
+- **The look** (`ask.ts`): the runner's `codeGraph:unused` through the project's agent machine, checked like the other answers of the code
+  graph. It is kept, one row for each connection, so pages, plans and agents need no machine.
+- **The lists** (`list-file.ts`, pure): a table (CSV or `.xlsx`) with a name and a number of calls or the day of the last one, LCOV, or the XML of
+  Cobertura or JaCoCo. A cell that is no number is refused with its row and never taken for none. Names with personal data or a secret are
+  dropped and counted. The file is not kept.
+- **What a list says** (`said.ts`, `names.ts`, pure): the calls of each piece of code, 0, or nothing. It errs to "used": any call of a name that can be
+  meant counts, and a missing name is "not seen" only for the same kind of thing and only when a name of the list is in this repository. It is
+  computed when a list is imported and when the code is looked at (`unused_code_looks.said`), never when a page is read.
+- **The classes** (`classify.ts`, pure): `used`, `not_seen`, `candidate` and `probably_unused`; periods that follow each other are joined, and
+  one of less than 13 months is `short`. `filesLeftOut`: files in which everything is probably unused and nothing was put back.
+- **In a run**: `recovery/plan.ts` counts and names the files (`unused` of `RECOVERY_LEFT_OUT_REASONS`), unless the run was planned `withUnused`; the turn of
+  an area is told by what is known at that moment. In a chat `get_code_coverage` with `unused` (`agent.ts`) says it to the agent, and looks anew when the
+  last look is more than a day old.
+- **Routes** (`routes.ts`, `service.ts`): `specs.unusedCode.{get,look,keep,checkList,importList,removeList}`. Reading is for everyone with a role on the project
+  who may read the repository; the rest for who edits its documents. 422 `usage_list_refused` with `details.reason`.
+- **Kill switch** `specs.unused_code` (default on). Audit: `specs.usage_list.{imported,removed}` and `specs.unused_code.marked`, with counts only. No name of a
+  program, a file or a list is in a log line, an audit row or a label.
+- **Tests**: `__tests__/{list-file,classify,agent}.test.ts`, `unused-code.integration.ts`, `../recovery/__tests__/{plan,prompt}.test.ts`, `test/skill-harness` (an old
+  system with dead code), and in the browser `apps/web/e2e/specs/specs-unused-code.e2e.ts`.
 
 ## Search
 

@@ -103,6 +103,8 @@ Not looked through, because Nexgile cannot open them or keeps them only for a sh
 - files that people attached to a document, a chat or a ticket, and other knowledge files that nobody copied from the same
   original, unless they say the same words: those are listed as **Another file with the same words**;
 - code in connected repositories, frames in Figma, and documents that were exported or downloaded;
+- files that people imported as tables of their own: [configuration tables](config-tables.md), [measurements](measurements.md)
+  and [test sets](ai-features.md#test-sets) for features that use AI;
 - emails in people's mailboxes, and messages in other systems;
 - what is kept for a time and then goes by itself: notifications and runs of automations (90 days), emails that were sent (30
   days), messages from and to other systems (14 days), exports of the organisation (7 days), the note of an approval that

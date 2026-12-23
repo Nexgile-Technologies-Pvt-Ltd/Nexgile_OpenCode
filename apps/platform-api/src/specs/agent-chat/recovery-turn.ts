@@ -13,9 +13,11 @@ import { skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
 import { AREA_WITHOUT_TOOLS, areaPromptLines, mergePromptLines, type AreaPrompt, type ListedDocument, type MergeCandidate } from '../recovery/prompt.ts'
+import { areaFinder } from '../recovery/plan.ts'
 import { readAreas } from '../recovery/store.ts'
 import { readDocuments, type RecoveryTurn } from '../recovery/work-store.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { UNUSED_CODE_FLAG, unusedFiles } from '../unused-code/service.ts'
 import type { AgentChatEnv } from './service.ts'
 import { projectSkill, promptChosenSkill } from './skills.ts'
 import type { AgentChatMessageRow } from './store.ts'
@@ -64,8 +66,18 @@ export async function mergeCandidates(tx: OrgTx, runId: string): Promise<MergeCa
   return (await readDocuments(tx, runId)).filter((d) => d.kind === 'feature').map(({ name, title, parent, areaId }) => ({ name, title, parent, areaId, place: `${areas.get(areaId)?.repositoryName ?? ''}: ${areas.get(areaId)?.name ?? ''}` }))
 }
 
+/** The files of an area that the run leaves out as probably unused, by what is known now: a file that somebody put back meanwhile is read. */
+async function unusedOf(env: Pick<AgentChatEnv, 'flagEnabled'>, tx: OrgTx, work: RecoveryTurn, userId: string): Promise<string[]> {
+  const { area } = work
+  if (!area?.repositoryId || work.withUnused || !env.flagEnabled(UNUSED_CODE_FLAG, { orgId: tx.orgId, userId })) return []
+  const isHere = areaFinder([area])
+  return (await unusedFiles(tx, work.projectId, area.repositoryId)).filter((path) => isHere(path) !== null)
+}
+
 export interface RecoveryPromptInput {
   work: RecoveryTurn
+  /** Whom the answer works for. */
+  userId: string
   base: Pick<AgentChatTurnBase, 'project' | 'today'>
   /** Every message of the chat before this answer, the question last. */
   messages: AgentChatMessageRow[]
@@ -136,7 +148,7 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const onDemand = input.readingNames.find(is)
   const name = kept ?? onDemand
   if (!name) return null
-  const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, list: await commonList(tx, work) }
+  const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused: await unusedOf(env, tx, work, input.userId), list: await commonList(tx, work) }
   const skill = await recoverySkill(tx, work.projectId)
   return {
     ...prompts({

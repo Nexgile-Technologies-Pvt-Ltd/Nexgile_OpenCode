@@ -93,6 +93,8 @@ export function expertQuestionsKind(envOf: () => ExpertInterviewsEnv): AgentJobK
   return {
     kind: EXPERT_QUESTIONS_KIND,
     automatable: false,
+    // TRC-9: its questions go to an expert, and to everybody of the project
+    openFilesOnly: true,
 
     async authorize(tx, actor, input, env) {
       refuseOtherFields(input, ['target', 'instruction', 'selection', 'specId', 'documentId', 'workItemIds', 'sources'])

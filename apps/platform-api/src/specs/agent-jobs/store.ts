@@ -50,6 +50,8 @@ export interface AgentJobRow {
   result: Record<string, unknown> | null
   /** GRN-6.1: the sources the person picked as stored (sources.ts), or null. */
   sources: unknown
+  /** TRC-9: its answer waits for the person who reads this (`spec_held_texts`: nobody else sees that). */
+  textWaits?: boolean
 }
 
 export const ACTIVE_STATUSES = ['queued', 'dispatched', 'running'] as const satisfies readonly AgentJobStatus[]
@@ -60,7 +62,8 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   j.base_versions as "baseVersions", j.workspace_id as "workspaceId", j.runner_session_id as "runnerSessionId", j.model,
   j.input_tokens as "inputTokens", j.output_tokens as "outputTokens", j.cost_usd::float8 as "costUsd", j.max_cost_usd::float8 as "maxCostUsd",
   j.suggestion_count as "suggestionCount", j.skipped_count as "skippedCount", j.guess_count as "guessCount", j.error_code as "errorCode", j.error_detail as "errorDetail",
-  j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt", j.base_commit as "baseCommit", j.result, j.sources`
+  j.created_at as "createdAt", j.started_at as "startedAt", j.finished_at as "finishedAt", j.base_commit as "baseCommit", j.result, j.sources,
+  exists (select 1 from spec_held_texts h where h.org_id = j.org_id and h.job_id = j.id and h.state in ('waiting', 'sending') and h.expires_at > now()) as "textWaits"`
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -179,5 +182,6 @@ export function jobJson(r: AgentJobRow, opts: { withResult?: boolean } = {}) {
     baseCommit: r.baseCommit,
     ...(opts.withResult ? { result: reportJson(r.result) as never } : {}),
     sources: jobSourceViews(r.sources),
+    ...(r.textWaits ? { textWaits: true as const } : {}),
   }
 }

@@ -64,6 +64,8 @@ export interface PublishJobDeps {
   targets: TargetDeps
   objects: Pick<ObjectsService, 'read'>
   enabled(orgId: string): boolean
+  /** TRC-9: whether it stops for restricted sources that no requirement names (`specs.restricted_sources`). */
+  asksAboutMarks(orgId: string): boolean
   /** SRC-18: what writes suggestions and comments, and the kill switch of that alone. */
   edits: EditsEnv & { enabled(orgId: string): boolean }
   publicUrl: string
@@ -106,7 +108,7 @@ async function taskOf(tx: OrgTx, deps: PublishJobDeps, { specId, targetId }: Due
   if (subject.phases.length === 0) return { held, outcome: { state: 'nothing' } }
   const problem = target.credentialExpiresAt && target.credentialExpiresAt <= now ? 'credential_expired' : target.problem
   if (problem && !isPassing(problem)) return { held, outcome: { state: 'failed', problem: 'target_failing', targetProblem: problem } }
-  const limited = await limitedSources(tx, specId)
+  const limited = await limitedSources(tx, specId, { withMarks: deps.asksAboutMarks(tx.orgId) })
   if (limited.count > 0 && limited.mark !== held.acceptedSources && !(await areThere(tx, targetId, specId, subject.phases))) return { held, outcome: { state: 'asks', limitedSources: limited.count } }
   return { held, subject, target, signIn }
 }

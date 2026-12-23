@@ -5,6 +5,10 @@
  * Imported once by the spec page, in the browser only; a hot reload removes the registration before the module runs
  * again.
  */
+import { saveBlobAs } from '../../settings/audit-export'
+import { isHandledBySession } from '../../shell/errors'
+import { platform } from '../../shell/platform'
+import { fileNameOf } from '../demands/model'
 import { markdownDownloadPath } from '../editor/EditorBoundary'
 import { registerSpecDocumentAction, type SpecDocumentContext } from '../editor/registries'
 
@@ -15,14 +19,21 @@ export function documentDownloadPath(ctx: Pick<SpecDocumentContext, 'orgId' | 'd
   return `${markdownDownloadPath(ctx.orgId, ctx.documentId)}?download=1`
 }
 
-function download(ctx: SpecDocumentContext): void {
-  const a = document.createElement('a')
-  a.href = documentDownloadPath(ctx)
-  a.download = ''
-  a.rel = 'noopener'
-  document.body.append(a)
-  a.click()
-  a.remove()
+/** Through the tab's client, which asks first when the text rests on restricted sources (TRC-9); any other refusal is the browser's to say. */
+async function download(ctx: SpecDocumentContext): Promise<void> {
+  try {
+    const res = await platform.download('specs.document.markdown', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, query: { download: '1' } })
+    saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'document.md'))
+  } catch (error) {
+    if (isHandledBySession(error)) return
+    const a = document.createElement('a')
+    a.href = documentDownloadPath(ctx)
+    a.download = ''
+    a.rel = 'noopener'
+    document.body.append(a)
+    a.click()
+    a.remove()
+  }
 }
 
 if (typeof window !== 'undefined') {

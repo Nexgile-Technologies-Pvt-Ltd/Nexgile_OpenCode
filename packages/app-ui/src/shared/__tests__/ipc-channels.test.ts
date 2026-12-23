@@ -219,6 +219,7 @@ const EXPECTED_CHANNELS: string[] = [
   'codeGraph:jobs',
   'codeGraph:reach',
   'codeGraph:settingTables',
+  'codeGraph:unused',
   'codeGraph:uses',
   'codeHistory:lines',
   'codeReading:open',

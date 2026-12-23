@@ -115,9 +115,20 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   // DBR-2: a configuration table (the entry names no table)
   'specs.config_table.imported': 'specs.project.activity.configTableImported',
   'specs.config_table.removed': 'specs.project.activity.configTableRemoved',
+  // DBR-8: lists of what production called, and the code that a person puts back (the entries name neither)
+  'specs.usage_list.imported': 'specs.project.activity.usageListImported',
+  'specs.usage_list.removed': 'specs.project.activity.usageListRemoved',
+  'specs.unused_code.marked': 'specs.project.activity.unusedCodeMarked',
   'specs.config_table.map_written': 'specs.project.activity.jobMapWritten',
   // DBR-7: test cases of another tool (the entry holds counts, never a case or the name of a tool that somebody wrote)
   'specs.test_cases.imported': 'specs.project.activity.testCasesImported',
+  'specs.ai_test_set.imported': 'specs.project.activity.aiTestSetImported',
+  'specs.ai_test_set.renamed': 'specs.project.activity.aiTestSetRenamed',
+  'specs.ai_test_set.deleted': 'specs.project.activity.aiTestSetDeleted',
+  'specs.ai_test_set.exported': 'specs.project.activity.aiTestSetExported',
+  'specs.ai_test_result.imported': 'specs.project.activity.aiTestResultImported',
+  'specs.ai_test_result.counted': 'specs.project.activity.aiTestResultCounted',
+  'specs.ai_test_result.deleted': 'specs.project.activity.aiTestResultDeleted',
   'specs.test_case.rule_linked': 'specs.project.activity.testCaseRuleLinked',
   'specs.test_case.rule_unlinked': 'specs.project.activity.testCaseRuleUnlinked',
   'specs.test_case_rules.proposed': 'specs.project.activity.testCaseRulesProposed',

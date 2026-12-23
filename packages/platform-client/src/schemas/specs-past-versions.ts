@@ -19,6 +19,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 
 export const PAST_VERSION_LIMITS = {
   versionChars: 100,
@@ -248,7 +249,7 @@ export const SPECS_PAST_VERSION_ROUTES = {
     method: 'POST',
     path: `${PAST}/read`,
     params: DocumentParams,
-    body: PastVersionFileBody,
+    body: PastVersionFileBody.extend({ acceptRestricted: AcceptRestricted }),
     response: AgentJobAnswer,
     status: 202,
     idempotency: 'supported',

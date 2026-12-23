@@ -1,7 +1,7 @@
 /**
  * The project home (ACC-3 step 1 and 2): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/home`
  * (`specs.projects.home`, `specs.project.view`, session only). One answer with
- * - `needsAttention`: ten lists, each one query on the existing tables with the person's rights on the project
+ * - `needsAttention`: lists, each one query on the existing tables with the person's rights on the project
  *   applied (their effective role and organisation role, as `allowedSpecsActions` gives them), each its count and its
  *   first `PROJECT_HOME_LIMITS.items` entries, newest first:
  *   - `approvals`: open review requests (SPC-07) that name the person, one per spec and phase, while the phase is the
@@ -23,7 +23,8 @@
  *   - `contractClauses` (SCP-2, while `specs.contract_scope` is on): clauses of the project's contracts that the person
  *     answers for, due within `DEMAND_LIMITS.dueSoonDays` days or overdue, whose work is not done; the earliest first;
  *   - `questionSets` (SCP-6, while `specs.question_sets` is on): open sets of questions of this project that ask the
- *     person, with how many wait for them, the first last day first.
+ *     person, with how many wait for them, the first last day first;
+ *   - `restrictedTexts` (TRC-9): one entry for the texts from restricted sources that wait for the person's answer.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
  *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
@@ -60,7 +61,8 @@ import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
-import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { buildStarterDocument, SPEC_STARTERS } from '@nexgile/spec-model/starter-documents'
+import { specTemplateType } from '@nexgile/spec-model/templates'
 import { hasOwnText, starterLines } from '@nexgile/spec-model/starter-text'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
@@ -292,6 +294,13 @@ export async function expertQuestionsFor(tx: OrgTx, projectId: string, userId: s
   return { count: 1, items: [{ waiting: questions.length, toRead: statements.length, sentAt: from.at, sentByName: from.person?.name ?? null }] }
 }
 
+export async function restrictedTextsFor(tx: OrgTx, projectId: string, userId: string, now: Date): Promise<ProjectHome['needsAttention']['restrictedTexts']> {
+  const [row] = await tx.named('specs.home.restricted_texts')<{ waiting: number; latestAt: Date | null }>`
+    select count(*)::int as waiting, max(created_at) as "latestAt" from spec_held_texts
+    where org_id = ${tx.orgId} and person_id = ${userId} and project_id = ${projectId} and state in ('waiting', 'sending') and expires_at > ${now}`
+  return row?.latestAt ? { count: 1, items: [{ waiting: row.waiting, latestAt: iso(row.latestAt) }] } : EMPTY
+}
+
 type AutomationCallRow = Omit<ProjectHome['needsAttention']['automationCalls']['items'][number], 'createdAt' | 'expiresAt'> & Counted & { createdAt: Date; expiresAt: Date }
 
 /**
@@ -469,7 +478,7 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
     limit ${PROJECT_HOME_LIMITS.featureSpecs}`
   const unfilled = rows.filter((r) => findTemplatePlaceholders(r.markdown).length === 0)
   if (unfilled.length === 0) return false
-  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix', 'spec-migration-requirements'])
+  const templates = await projectTemplateTexts(tx, projectId, ['spec-requirements', 'spec-bugfix', 'spec-migration-requirements', 'spec-ai-requirements'])
   const standard = await projectWritingStandard(tx, projectId)
   return unfilled.some((r) => {
     const template = templates.get(r.kind === 'requirements' ? 'spec-requirements' : 'spec-bugfix')
@@ -480,10 +489,12 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
     ])
     if (template !== undefined) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template))
     if (r.kind === 'requirements') {
-      // RPL-2: a spec that moves data starts with criteria of its own
-      const migration = templates.get('spec-migration-requirements')
-      if (migration !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, migration, { standard, starter: 'data_migration' }))
-      for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter: 'data_migration' }))
+      // RPL-2, DSI-7: a spec that moves data, or uses AI, starts with a text of its own
+      for (const starter of SPEC_STARTERS) {
+        const own = templates.get(specTemplateType('requirements', r.type, undefined, starter))
+        if (own !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, own, { standard, starter }))
+        for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter }))
+      }
     }
     return hasOwnText(r.markdown, starters)
   })
@@ -554,6 +565,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await expertQuestionsFor(tx, project.id, actor.userId) : EMPTY,
             contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
             questionSets: questionSetsOn(deps.flags, tx.orgId, actor.userId) ? await questionSetsFor(tx, project.id, actor.userId) : EMPTY,
+            restrictedTexts: await restrictedTextsFor(tx, project.id, actor.userId, new Date(deps.now())),
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],

@@ -143,6 +143,7 @@ import { personScopeCheck } from './specs/agent-jobs/person-scope.ts'
 import { followControlsEnv, registerControlsJob } from './specs/controls/follow.ts'
 import { registerQuestionSetsJob } from './specs/question-sets/daily.ts'
 import { questionSetsEnv } from './specs/question-sets/env.ts'
+import { RESTRICTED_FLAG } from './specs/restricted/switch.ts'
 import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
@@ -911,6 +912,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       targets: deps.knowledgeConnections,
       objects: deps.objects,
       enabled: (orgId) => deps.flags.isEnabled(PUBLISHING_FLAG, { orgId }),
+      asksAboutMarks: (orgId) => deps.flags.isEnabled(RESTRICTED_FLAG, { orgId }),
       // SRC-18: what somebody changed there, as suggestions and comments
       edits: { suggestions: suggestionsEnv(deps), comments: commentsEnv(deps), enabled: (orgId) => deps.flags.isEnabled(PUBLISHED_EDITS_FLAG, { orgId }) },
       publicUrl: config.publicUrl,

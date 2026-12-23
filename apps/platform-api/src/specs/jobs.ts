@@ -22,6 +22,7 @@ import { registerSpecsActivityJobs } from './activity.ts'
 import { forgetApis } from './api-callers/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
+import { forgetTexts } from './restricted/held.ts'
 import { forgetRequests, signedContract, signedProject, signedSpec } from './signatures/keep.ts'
 import { SPECS_RETENTION_DAYS } from './store.ts'
 
@@ -111,6 +112,8 @@ export function registerSpecsJobs(registry: JobRegistry): void {
       async handler(_payload, ctx) {
         const purged = await purgeSpecs(ctx.db, ctx.now().getTime())
         await forgetRequests(ctx.db, ctx.now().getTime())
+        // TRC-9: texts from restricted files that nobody decided on, and what programs were given
+        await forgetTexts(ctx.db, ctx.now().getTime())
         ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept })
       },
     })

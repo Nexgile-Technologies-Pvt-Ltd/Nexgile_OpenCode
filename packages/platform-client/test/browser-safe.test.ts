@@ -1028,10 +1028,30 @@
  * its rights and the switch add 1327 bytes minified and 390 gzip (985,311 and 232,268 on Linux before them, with
  * IMP-4; 986,638 and 232,658 with them). The budget is now 964 KB minified and 228 KB gzip (963 and 227 before).
  *
+ * TRC-9 (2026-12-23): text from restricted sources (schemas/specs-restricted.ts: four routes, a waiting text with its states, the
+ * mark of a document, and `acceptRestricted` on what takes a document out of its project), which the one dialog of the web app reads,
+ * adds 4,058 bytes minified and 1,021 gzip (986,638 and 232,658 on Linux before them, with SRC-13; 990,696 and 233,679 with them). The
+ * budget is now 969 KB minified and 229 KB gzip (964 and 228 before).
+ *
+ * DSI-7 (2026-12-23): the test sets of features that use AI (schemas/specs-ai-tests.ts: the sets with their versions,
+ * cases, runs and targets, and what an import would do), which the pages under Tests and the dialog in the editor
+ * read, add 7,603 bytes minified and 1,852 gzip (990,696 and 233,679 on Linux before them, with TRC-9; 998,299 and
+ * 235,531 with them). The budget is now 976 KB minified and 231 KB gzip (969 and 229 before).
+ *
+ * SRC-13 (2026-12-23), threads from Microsoft Teams: the route `webhooks.teams`, the kind `teams` with its rights and
+ * the ID of its app add 919 bytes minified and 126 gzip (998,299 and 235,531 on Linux before them, with DSI-7;
+ * 999,218 and 235,657 with them), within the 976 KB minified and 231 KB gzip.
+ *
+ * DBR-8 (2026-12-23): code that is probably never used (schemas/specs-unused-code.ts: six routes, the reasons, classes
+ * and views of such code, the lists of what production called with their kinds, limits and refusals) and the switch,
+ * which its page, the plan of a recovery run and the Design page read, add 5,501 bytes minified and 1,414 gzip (999,218
+ * and 235,657 on Linux before them, with SRC-13; 1,004,719 and 237,071 with them), past 976 KB by 5,295 bytes and past
+ * 231 KB gzip by 527. The budget is now 982 KB minified and 232 KB gzip.
+ *
  * DBR-6 (2026-12-23): the plan of a night batch (schemas/specs-config-tables.ts: four routes with the jobs in their
  * order, the chains, the plan beside the code, the map and the measurements; mcp-tools.ts: what the agent reads of it)
- * add 4,042 bytes minified and 854 gzip (986,638 and 232,658 on Linux before them, with SRC-13; 990,680 and 233,512 with
- * them). The budget is now 968 KB minified and 229 KB gzip (964 and 228 before).
+ * add 4,042 bytes minified and 854 gzip (1,004,719 and 237,138 on Linux before them, with DBR-8; 1,008,761 and 237,992
+ * with them). The budget is now 986 KB minified and 233 KB gzip (982 and 232 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1047,7 +1067,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 968 * 1024, gzipBytes: 229 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 986 * 1024, gzipBytes: 233 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

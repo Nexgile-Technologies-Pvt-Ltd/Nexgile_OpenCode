@@ -44,6 +44,8 @@ export const RECOVERY_LIMITS = {
   /** Folders that one reason names, those with the most files first; one with a longer name (in bytes) is not named. */
   leftOutFolders: 10,
   leftOutFolderBytes: 200,
+  /** Files that `unused` names, the first by path. */
+  leftOutNamed: 20,
   /** What the documents of one area list at most. */
   areaDocuments: 500,
   /** Areas that are worked on at the same time, each in another repository. */
@@ -94,9 +96,10 @@ export type RecoveryAreaState = (typeof RECOVERY_AREA_STATES)[number]
 /**
  * Why files are in no area: the reasons of the code coverage for what is no code, and for what is:
  * - `tests`: tests and what belongs to them; - `covered`: a document describes them already;
+ * - `unused`: everything in them is probably never used (`specs.unusedCode`, DBR-8);
  * - `plan_full`: more areas than a run takes.
  */
-export const RECOVERY_LEFT_OUT_REASONS = [...COVERAGE_LEFT_OUT_REASONS, 'covered', 'plan_full'] as const
+export const RECOVERY_LEFT_OUT_REASONS = [...COVERAGE_LEFT_OUT_REASONS, 'covered', 'unused', 'plan_full'] as const
 export type RecoveryLeftOutReason = (typeof RECOVERY_LEFT_OUT_REASONS)[number]
 
 /** `details.reason` of the 409s of these routes. */
@@ -195,6 +198,8 @@ export const RecoveryLeftOut = z.strictObject({
   files: z.number().int().min(1),
   /** The folders with the most of them; `/`: the repository's own. */
   folders: z.array(z.string()).max(RECOVERY_LIMITS.leftOutFolders),
+  /** Of `unused`: its files, the first by path; the page of code that is probably never used has them all. */
+  named: z.array(z.string()).max(RECOVERY_LIMITS.leftOutNamed).optional(),
 })
 export type RecoveryLeftOut = z.infer<typeof RecoveryLeftOut>
 
@@ -281,6 +286,8 @@ export const RecoveryRun = z.strictObject({
   withCovered: z.boolean(),
   /** Tests are planned too. */
   withTests: z.boolean(),
+  /** Files in which everything is probably never used are planned too. */
+  withUnused: z.boolean(),
   repositories: z.array(RecoveryRepository),
   /** Null while the areas are being listed, and once the run ended. */
   estimate: RecoveryEstimate.nullable(),
@@ -340,6 +347,7 @@ export const CreateRecoveryRunBody = z.strictObject({
   filesPerArea: z.number().int().min(RECOVERY_LIMITS.filesPerAreaMin).max(RECOVERY_LIMITS.filesPerAreaMax).optional(),
   withCovered: z.boolean().optional(),
   withTests: z.boolean().optional(),
+  withUnused: z.boolean().optional(),
   /** Only these connected repositories; all of them when absent. */
   repositoryIds: z.array(Id).min(1).max(200).optional(),
   /** Only an admin of the project may give it (403 `forbidden`). */

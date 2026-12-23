@@ -6,13 +6,17 @@
  * - Near-copies that say the same are sides of one point, and so is every other old spec that says otherwise at the same
  *   place later, while the point waits and has room (`addSide`). A point that a person decided is not asked again: the
  *   difference names it.
+ * - Everybody of the project reads a point. So a file that not all of them may read, or whose confidentiality label asks first (TRC-9),
+ *   makes none by itself: the difference stays with those who may read the file, and one of them can add the point.
  * - When as many proposed points wait as may, the plan pauses until there is room (work.ts).
  */
 import type { OrgTx } from '@nexgile/db'
-import { OPEN_POINT_LIMITS, type OpenPointSideBody } from '@nexgile/platform-client'
+import { OPEN_POINT_LIMITS, RESTRICTED_SOURCES_REASON, type OpenPointSideBody } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { findLiveProject } from '../authz.ts'
 import { ruleDecisionsOn } from '../open-points/behaviour.ts'
+import { peopleOf, restrictedAmong } from '../restricted/files.ts'
+import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { addSide, createPoint, OpenPointExists, SidesRefused, type NewSide, type OpenPointsEnv } from '../open-points/service.ts'
 import { nextWithoutPoint, pointOfPassage, readPlan, setPoint, type FindingRow, type PlanRow } from './store.ts'
 
@@ -33,12 +37,18 @@ class Refused extends Error {
   }
 }
 
+export interface PointsEnv {
+  points: OpenPointsEnv
+  db: OpenPointsEnv['db']
+  switchOn(key: typeof RESTRICTED_FLAG, who: { orgId: string; userId: string }): boolean
+}
+
 /** Makes the open points of all differences that have none. `full`: as many proposed points wait as may. */
-export async function raisePoints(env: { points: OpenPointsEnv; db: OpenPointsEnv['db'] }, orgId: string, planId: string, userId: string): Promise<'done' | 'full'> {
+export async function raisePoints(env: PointsEnv, orgId: string, planId: string, userId: string): Promise<'done' | 'full'> {
   const run = { userId, name: 'specs.old_specs.points' }
   for (;;) {
     try {
-      if (!(await env.db.withOrg(orgId, (tx) => raiseNext(env.points, tx, planId, userId), run))) return 'done'
+      if (!(await env.db.withOrg(orgId, (tx) => raiseNext(env, tx, planId, userId), run))) return 'done'
     } catch (err) {
       if (!(err instanceof Refused)) throw err
       if (err.code === 'open_points_proposed') return 'full'
@@ -55,13 +65,21 @@ export async function raisePoints(env: { points: OpenPointsEnv; db: OpenPointsEn
 }
 
 /** The next difference, with those of near-copies that say the same; false when none is left. */
-async function raiseNext(env: OpenPointsEnv, tx: OrgTx, planId: string, userId: string): Promise<boolean> {
+async function raiseNext(env: PointsEnv, tx: OrgTx, planId: string, userId: string): Promise<boolean> {
   const plan = await readPlan(tx, planId, { lock: true })
   const same = plan ? await nextWithoutPoint(tx, planId) : []
   const waiting = same.filter((f) => f.pointState === 'waiting')
   if (!plan || waiting.length === 0) return false
+  if (env.switchOn(RESTRICTED_FLAG, { orgId: tx.orgId, userId })) {
+    const restricted = new Set((await restrictedAmong(tx, plan.projectId, await peopleOf(tx, plan.projectId), waiting.map((f) => f.fileId))).map((f) => f.id))
+    const closed = waiting.filter((f) => restricted.has(f.fileId))
+    if (closed.length > 0) {
+      await setPoint(tx, closed.map((f) => f.id), { pointId: null, pointState: 'refused', pointError: RESTRICTED_SOURCES_REASON })
+      return true
+    }
+  }
   try {
-    const point = await pointFor(env, tx, plan, userId, same)
+    const point = await pointFor(env.points, tx, plan, userId, same)
     await setPoint(tx, waiting.map((f) => f.id), { pointId: point.id, pointState: 'made', pointError: null })
     return true
   } catch (err) {

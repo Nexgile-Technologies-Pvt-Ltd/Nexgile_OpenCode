@@ -160,6 +160,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Questions for each role | SCP-6 (#1055) | Yes, version 1 |
 | Bring copies together | SCP-10 (#1061) | Yes, version 1 |
 | Link requirements to goals | SCP-14 (#1065) | Yes, version 1 |
+| Describe AI behaviour | DSI-7 (#1103) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about), and version 24 (DBR-7, #1018: what the tests of a feature say) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
@@ -1246,6 +1247,28 @@ declined it does not propose again.
   stretches a goal, says nothing of what serves none, gives every requirement the first goal, stops after a spec or writes into
   a document fails its Musts. No run with a real model was made yet.
 
+### Describe AI behaviour
+
+`describe-ai-behavior` (category Requirements, DSI-7, issue #1103) drafts the section **AI behaviour** of the open requirements for a
+feature that uses AI ([features that use AI](ai-features.md)). **Let the agent draft it** in the window **AI behaviour** chooses it. The
+agent:
+
+1. reads the requirements and what the project's documents, terms and knowledge files say about the AI;
+2. asks for what is missing on one card of three to eight questions: what would do harm, how often it has to be right, when a
+   person takes over. A number that it offers says "my suggestion", and one answer is always "Nobody knows yet";
+3. suggests the targets with `suggest_quality_targets`, measured by a named test set;
+4. suggests the section with `suggest_spec_change` at the end of the document, with the names of the document's language. What nobody
+   knows is written there as `TBD`, so the checks list it as open. It says at the end what is still open, which groups of cases the
+   test set needs, and that a person imports it.
+
+It makes no statement about the law, and it never says that the AI is good enough: only a run of the test set does.
+
+- Its rubric is
+  [`describe-ai-behavior.rubric.md`](../../packages/spec-model/src/skills/rubrics/describe-ai-behavior.rubric.md); the checks are
+  `aiBehavior` in `rubric-checks.ts`. The scripted runs in `describe-ai-behavior.test.ts` use the made-up project `greenfield-support`:
+  a run that asks first, writes the answers and leaves open what nobody knows passes; one that makes up a number or a limit, leaves
+  out what is open, writes before it asked or says that the law is met fails its Musts. No run with a real model was made yet.
+
 ### Feedback skills
 
 Four built-in skills of the category Feedback (FB-3, issue #779; SCP-8, issue #1059) work on the project's feedback inbox
@@ -1404,8 +1427,10 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    open point where a test contradicts the code (DBR-7, version 24);
    of two ways behind a feature flag it writes the live one as a rule, with the flag and its state as a second source, the dead
    one under `## Not live`, and asks when nobody knows the state ([feature-flags.md](feature-flags.md), DBR-5, version 25);
+   what is probably never used it leaves out of the scope, with a count and the list, and names it in the report; a rule from code that
+   nothing uses and no list confirms says so ([unused-code.md](unused-code.md), DBR-8, version 27);
    of a night batch it takes one chain of jobs as one area, gives each job rules of its own, and what starts it and until when it must
-   have ended rest on the plan that somebody imported ([batch-jobs.md](batch-jobs.md), DBR-6, version 27);
+   have ended rest on the plan that somebody imported ([batch-jobs.md](batch-jobs.md), DBR-6, version 28);
 5. in autonomous mode shows no card and makes each question a comment on its document; where a knowledge file that
    reads like an old spec says the opposite of a feature's rule, it proposes an open point about the rule with the file's words
    ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17); on a product with 500 files or more that

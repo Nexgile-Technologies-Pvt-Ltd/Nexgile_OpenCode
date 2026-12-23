@@ -32,6 +32,7 @@ import { isKeptFromJobs } from '../../knowledge/labels/model.ts'
 import { forgetReader } from '../../knowledge/outline/reads.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
+import { textArray } from '../../modules/oauth/clients.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
 import type { GitHostClient } from '../repo-sync/git-host.ts'
@@ -44,6 +45,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from '../activity.ts'
 import { effectiveRole, findLiveDocumentProject, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { SuggestionsEnv } from '../suggestions.ts'
+import type { StoredReference } from '../agent-chat/references.ts'
 import type { CommentsEnv } from '../comments.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, personJobsLastHour, personRateDecision, refusePastHostedPlanCap, type AgentLimit } from './limits.ts'
@@ -86,7 +88,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems',
+    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -191,6 +193,8 @@ export interface CreateAgentJobInput {
   expertInterviewId?: string
   /** GRN-6.1: what the agent works from, for a kind that `takesSources` (draft, refine); at most 20. */
   sources?: readonly AgentJobSource[]
+  /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */
+  again?: { sources: readonly StoredReference[]; leftOutFiles: readonly string[] }
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number
   /** The request, for the audit row. */
@@ -335,6 +339,10 @@ export interface AgentJobKind {
   automatable?: boolean
   /** GRN-6.1: the kind takes the person's `sources` (draft and refine); another kind answers 400 for them. */
   takesSources?: boolean
+  /** TRC-9: the texts that `onResult` would show to the project; with it, an answer that rests on a restricted file waits for its person first. */
+  textsOf?(reply: string, context: unknown): string[]
+  /** TRC-9: the kind writes for others and nobody is asked: its job gets no file that is restricted in its project. */
+  openFilesOnly?: boolean
   /** DRD-8: the kind may work in the organisation's knowledge project (KB-3) besides a project of people. */
   knowledgeProject?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */
@@ -443,7 +451,9 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   const actor: SpecsActor = { userId: input.requestedBy, source: input.source === 'automation' ? 'automation' : 'person' }
   const target = await kind.authorize(tx, actor, input, env)
   // GRN-6.1: each source checked with the person's rights before anything is queued or counted
-  let sources: Awaited<ReturnType<typeof checkedJobSources>> | null = null
+  const leftOut = input.again?.leftOutFiles ?? []
+  const same = (input.again?.sources ?? []).filter((s) => s.kind !== 'knowledgeFile' || !leftOut.includes(s.id))
+  let sources: Awaited<ReturnType<typeof checkedJobSources>> | null = same.length > 0 ? [...same] : null
   if (input.sources?.length) {
     const who = { orgId: tx.orgId, userId: input.requestedBy }
     if (!env.flagEnabled('specs.agent_job_sources', who)) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_job_sources' } })
@@ -492,11 +502,11 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   try {
     await tx.named('specs.agent_jobs.insert')`
       insert into agent_jobs (id, org_id, project_id, spec_id, document_id, kind, target, source, requested_by, automation_id, status,
-                              instruction, selection, base_versions, max_cost_usd, created_at, result, sources)
+                              instruction, selection, base_versions, max_cost_usd, created_at, result, sources, left_out_files)
       values (${id}, ${tx.orgId}, ${input.projectId}, ${target.specId}, ${target.documentId}, ${kind.kind}, ${target.target}, ${input.source},
               ${input.requestedBy}, ${input.automationId ?? null}, 'queued', ${input.instruction ?? null},
               ${(input.selection ?? null) as Record<string, unknown> | null}::jsonb, ${target.baseVersions as unknown as Record<string, unknown>[]}::jsonb,
-              ${cap}, ${at}, ${(target.result ?? null) as Record<string, unknown> | null}::jsonb, ${(sources as unknown as Record<string, unknown>[] | null) ?? null}::jsonb)`
+              ${cap}, ${at}, ${(target.result ?? null) as Record<string, unknown> | null}::jsonb, ${(sources as unknown as Record<string, unknown>[] | null) ?? null}::jsonb, ${textArray(leftOut)}::uuid[])`
   } catch (err) {
     // The unique index (one job not final per document). The organisation's lock above orders requests, so only a job
     // inserted outside this function can get here; the transaction is aborted, so the refusal names nobody.

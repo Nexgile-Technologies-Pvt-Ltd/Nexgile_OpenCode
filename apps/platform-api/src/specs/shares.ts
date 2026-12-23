@@ -27,6 +27,7 @@ import { documentActions, shareRoleOf, type SpecsShareRole } from './authz.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, sharedDocumentResource, specsContext, traceProject, WRITES } from './http.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
 
 type R = typeof SPECS_SHARE_ROUTES
 
@@ -243,7 +244,14 @@ export function shareHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { share } = await putShare(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.documentId, params.userId, body.role)
+        const { tx } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        // TRC-9: who has it already is not asked about again
+        if (!(await readShare(tx, params.documentId, params.userId))) {
+          const { projectId } = await requireDocument(tx, params.documentId)
+          await askBeforeSending(tx, askEnv(deps), actor, 'share', projectId, { documentIds: [params.documentId] }, body.acceptRestricted)
+        }
+        const { share } = await putShare(tx, specsContext(deps, ctx), actor, params.documentId, params.userId, body.role)
         return shareJson(share)
       },
     },

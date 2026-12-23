@@ -30,6 +30,7 @@ import { GIT_PROVIDERS } from './git.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
 import { SpecVariantParam } from './specs-variant-codes.ts'
 import { SPEC_DOCUMENT_MAX_BYTES, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema } from './specs.ts'
+import { AcceptRestricted, AcceptRestrictedQuery } from './specs-restricted.ts'
 
 /** Limits of exports, imports and archives. */
 export const REPO_SYNC_LIMITS = {
@@ -65,6 +66,8 @@ export type CombinedDownloadModule = (typeof COMBINED_DOWNLOAD_MODULES)[number]
 
 /** `module`, and for the spec modules the specs the page's filter shows (`specIds=a,b` or repeated; all when left out). */
 export const CombinedDownloadQuery = z.strictObject({
+  /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+  acceptRestricted: AcceptRestricted,
   module: z.enum(COMBINED_DOWNLOAD_MODULES),
   specIds: z
     .union([z.string(), z.array(z.string()).max(REPO_SYNC_LIMITS.specsPerTransfer)])
@@ -91,6 +94,8 @@ export const BranchName = z
   .refine((b) => !/(^[./-]|\/\.|\.\.|@\{|[\s~^:?*[\\\x00-\x1f\x7f]|\/\/|\.lock(\/|$)|[/.]$)/.test(b), 'is not a branch name Git accepts')
 
 export const CreateSpecExportBody = z.strictObject({
+  /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+  acceptRestricted: AcceptRestricted,
   /** A repository connected to the project (`specs.repositories.list`'s `id`). */
   repositoryId: Id,
   /** The specs to export; every spec of the project when left out. */
@@ -396,6 +401,7 @@ export const SPECS_REPO_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/specs/:specId/archive.zip',
     params: SpecParams,
+    query: AcceptRestrictedQuery,
     response: { kind: 'stream', contentTypes: [SPEC_ZIP_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',
@@ -406,6 +412,7 @@ export const SPECS_REPO_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/archive.zip',
     params: ProjectParams,
+    query: AcceptRestrictedQuery,
     response: { kind: 'stream', contentTypes: [SPEC_ZIP_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',

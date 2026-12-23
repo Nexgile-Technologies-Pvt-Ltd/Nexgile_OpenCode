@@ -12,6 +12,8 @@ import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
 import '../quality'
+// DSI-7: AI behaviour
+import '../ai'
 // SGN-6: Insert a shared requirement, and For other projects
 import '../shared-requirements'
 import '../variants'
@@ -24,6 +26,8 @@ import './tables'
 import '../agent'
 // SPC-05: Comments
 import '../comments'
+// TRC-9: the mark of a document that rests on restricted sources
+import '../restricted'
 // SPC-07: the Approvals tab
 import '../approvals'
 // TRC-1.3: the Sources tab and Add source

@@ -316,10 +316,12 @@ describe('in the database', () => {
     design_standards: 'only a file that everyone reads can be one (409 file_restricted), and a rule is read with its file',
     spec_past_versions: 'the entry is for everyone; specs/past-versions/store.ts leaves out the name of the proof',
     demand_sections: 'a heading and a hash; the text is read from the file again, by who may (specs/demands/source.ts)',
-    demands: 'what people and agents wrote from a file: TRC-9 (#936)',
+    demands: 'what people and agents wrote from a file; whoever made the list was asked first (specs/restricted, TRC-9)',
     tracker_files: 'which file of a ticket is which file here, by id; trackers/comments.ts reads it with the file, which has the check',
     open_point_sides: 'the point is for everyone; specs/open-points leaves out the name and the words',
     vendor_upgrade_notes: 'the upgrade is for everyone; specs/platform-upgrades/service.ts leaves out the name of the file',
+    old_spec_files: 'how far the comparison of a file is, by id; specs/old-specs reads it with the file, which has the check',
+    program_given_files: 'which files a program got words of, by id: read by the server alone, to ask before its next text (specs/restricted)',
     vendor_upgrade_findings: 'the finding is for everyone; specs/platform-upgrades/service.ts counts the names out of a file that somebody may not open',
   }
 

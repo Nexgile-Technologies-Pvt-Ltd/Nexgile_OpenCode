@@ -38,7 +38,7 @@ const DATA = new Set(['json', 'json5', 'jsonc', 'yaml', 'yml', 'toml', 'properti
 const HASH = new Set(['py', 'rb', 'sh', 'bash', 'pl', 'pm', 'r', 'ex', 'exs', 'php', 'ps1', 'jl', 'tcl', 'rake', 'erb'])
 /** Languages with symbols: `:new_pricing`. */
 const RUBY = new Set(['rb', 'rake', 'erb', 'ex', 'exs'])
-const DASHES = new Set(['sql', 'pks', 'pkb', 'plsql', 'lua', 'hs', 'elm'])
+const DASHES = new Set(['sql', 'pks', 'pkb', 'plsql', 'pkg', 'prc', 'fnc', 'trg', 'vw', 'ddl', 'dml', 'pls', 'tps', 'tpb', 'lua', 'hs', 'elm'])
 const extensionOf = file => /\.([A-Za-z0-9]+)$/.exec(file)?.[1].toLowerCase() ?? ''
 
 const wordsOf = name => name.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2').replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
@@ -524,4 +524,4 @@ function flagsOf(entry, view, args) {
   }
 }
 
-module.exports = { flagsOf, patternOf }
+module.exports = { flagsOf, patternOf, DATA, extensionOf, withoutComments }

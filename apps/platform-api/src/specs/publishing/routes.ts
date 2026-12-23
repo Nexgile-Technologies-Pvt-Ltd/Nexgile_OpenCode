@@ -17,6 +17,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { SpecsForbidden, specsCheckOf } from '../authz.ts'
 import { actorOf, projectResource, READS, specResource, traceProject, WRITES } from '../http.ts'
+import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { PUBLISHING_FLAG } from './job.ts'
 import { askForPublication, projectOfSpec, projectPublishing, setProjectPublishing, specPublication, stopPublication, type Viewer } from './service.ts'
 import { addTarget, changeTargetCredential, checkNow, removeTarget, targetsJson } from './targets.ts'
@@ -159,7 +160,7 @@ export function publishingHandlers(deps: AppDeps): Handlers<typeof SPECS_PUBLISH
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
         requireOn(params.orgId)
-        return publication(ctx, params.orgId, params.specId, (tx, spec) => askForPublication(tx, deps.auditSink, callerOf(ctx, params.orgId), spec, body, new Date(deps.now())))
+        return publication(ctx, params.orgId, params.specId, (tx, spec) => askForPublication(tx, deps.auditSink, callerOf(ctx, params.orgId), spec, body, new Date(deps.now()), deps.flags.isEnabled(RESTRICTED_FLAG, { orgId: params.orgId, userId: actorOf(ctx).userId })))
       },
     },
 

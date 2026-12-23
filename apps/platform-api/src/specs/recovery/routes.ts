@@ -19,6 +19,7 @@ import { codeOwnersOn } from '../code-owners/files.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
+import { UNUSED_CODE_FLAG } from '../unused-code/service.ts'
 import type { RecoveryPlanEnv } from './jobs.ts'
 import type { RecoveryNoticeEnv } from './notices.ts'
 import { dayLimitOf, type RecoveryWorkEnv } from './work.ts'
@@ -32,6 +33,7 @@ export const recoveryPlanEnv = (deps: AppDeps): RecoveryPlanEnv => ({
   ...coverageEnv(deps),
   audit: deps.auditSink,
   recoveryEnabled: (orgId) => deps.flags.isEnabled(RECOVERY_FLAG, { orgId }),
+  unusedEnabled: (orgId) => deps.flags.isEnabled(UNUSED_CODE_FLAG, { orgId }),
   codeOwners: codeOwnersOn(deps),
 })
 

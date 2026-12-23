@@ -6982,6 +6982,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "availability",
                       "recovery",
                       "correctness",
+                      "ai_answers",
                       "security",
                       "privacy",
                       "keeping",
@@ -16106,6 +16107,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maxLength": 100,
           "type": "string",
         },
+        "unused": {
+          "const": true,
+          "description": "Also list code that is probably never used: leave it out of a run",
+          "type": "boolean",
+        },
       },
       "required": [
         "project",
@@ -16823,6 +16829,223 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "files",
                 "covered",
                 "documents",
+              ],
+              "type": "object",
+            },
+            "unused": {
+              "additionalProperties": false,
+              "properties": {
+                "repositories": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "commit": {
+                        "anyOf": [
+                          {
+                            "maxLength": 64,
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "files": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "lines": {
+                              "minimum": 0,
+                              "type": "integer",
+                            },
+                            "names": {
+                              "items": {
+                                "maxLength": 1000,
+                                "type": "string",
+                              },
+                              "maxItems": 10,
+                              "type": "array",
+                            },
+                            "path": {
+                              "maxLength": 4096,
+                              "type": "string",
+                            },
+                          },
+                          "required": [
+                            "path",
+                            "lines",
+                            "names",
+                          ],
+                          "type": "object",
+                        },
+                        "maxItems": 100,
+                        "type": "array",
+                      },
+                      "filesTotal": {
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                      "kept": {
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                      "linesTotal": {
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                      "lists": {
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                      "lookedAt": {
+                        "anyOf": [
+                          {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "parts": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "line": {
+                              "minimum": 0,
+                              "type": "integer",
+                            },
+                            "name": {
+                              "maxLength": 1000,
+                              "type": "string",
+                            },
+                            "path": {
+                              "maxLength": 4096,
+                              "type": "string",
+                            },
+                          },
+                          "required": [
+                            "name",
+                            "path",
+                            "line",
+                          ],
+                          "type": "object",
+                        },
+                        "maxItems": 100,
+                        "type": "array",
+                      },
+                      "partsTotal": {
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                      "period": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "from": {
+                                "format": "date",
+                                "type": "string",
+                              },
+                              "short": {
+                                "type": "boolean",
+                              },
+                              "to": {
+                                "format": "date",
+                                "type": "string",
+                              },
+                            },
+                            "required": [
+                              "from",
+                              "to",
+                              "short",
+                            ],
+                            "type": "object",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "repository": {
+                        "maxLength": 512,
+                        "type": "string",
+                      },
+                      "state": {
+                        "enum": [
+                          "known",
+                          "not_looked",
+                          "asleep",
+                          "starting",
+                          "not_fetched",
+                          "building",
+                          "no_graph",
+                          "unavailable",
+                        ],
+                        "type": "string",
+                      },
+                      "unconfirmed": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "line": {
+                              "minimum": 0,
+                              "type": "integer",
+                            },
+                            "name": {
+                              "maxLength": 1000,
+                              "type": "string",
+                            },
+                            "path": {
+                              "maxLength": 4096,
+                              "type": "string",
+                            },
+                          },
+                          "required": [
+                            "name",
+                            "path",
+                            "line",
+                          ],
+                          "type": "object",
+                        },
+                        "maxItems": 100,
+                        "type": "array",
+                      },
+                      "unconfirmedTotal": {
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                    },
+                    "required": [
+                      "repository",
+                      "state",
+                      "commit",
+                      "lookedAt",
+                      "lists",
+                      "period",
+                      "files",
+                      "filesTotal",
+                      "linesTotal",
+                      "parts",
+                      "partsTotal",
+                      "unconfirmed",
+                      "unconfirmedTotal",
+                      "kept",
+                    ],
+                    "type": "object",
+                  },
+                  "type": "array",
+                },
+                "url": {
+                  "maxLength": 2048,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "url",
+                "repositories",
               ],
               "type": "object",
             },

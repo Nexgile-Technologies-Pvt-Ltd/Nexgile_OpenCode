@@ -9,6 +9,7 @@
 import { mayOnKnowledgeFile } from '../knowledge/authz.ts'
 import { keptAmong, keptNotes, keptSentence, noteFiles } from '../knowledge/labels/kept.ts'
 import { McpToolFailure, toolErrorOf } from './errors.ts'
+import { noteProgramReads } from './restricted.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
 import { inOrg, organisationsOf } from './tools/lookup.ts'
 
@@ -23,9 +24,16 @@ function readerOf(ctx: McpToolContext, orgId: string) {
 
 /** Notes the files whose words a tool gave. Another organisation's files than the answer's own are not kept with it. */
 export async function noteGiven(deps: McpToolDeps, ctx: McpToolContext, fileIds: readonly string[]): Promise<void> {
-  const orgId = ctx.agentTurn?.orgId
-  const reader = orgId === undefined ? null : readerOf(ctx, orgId)
-  if (!orgId || !reader || fileIds.length === 0) return
+  if (fileIds.length === 0 || ctx.testTurn || ctx.programTurn) return
+  const orgId = (ctx.agentTurn ?? ctx.agentJob)?.orgId
+  if (!orgId) {
+    // TRC-9: a connected program: what it writes later may rest on them
+    const orgIds = ctx.scope.orgId ? [ctx.scope.orgId] : (await organisationsOf(deps, ctx)).map((org) => org.id)
+    for (const id of orgIds) await noteProgramReads(deps, ctx, id, fileIds)
+    return
+  }
+  const reader = readerOf(ctx, orgId)
+  if (!reader) return
   await deps.app.db.withOrg(orgId, (tx) => noteFiles(tx, reader, { given: fileIds }), { userId: ctx.principal.userId, name: 'mcp.files_given' })
 }
 

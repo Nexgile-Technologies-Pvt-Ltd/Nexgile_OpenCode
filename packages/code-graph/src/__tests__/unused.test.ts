@@ -1,0 +1,96 @@
+/** Code that nothing uses (`../host/unused.cjs`, DBR-8), from a graph that the packed engine built of a made-up system. */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import type { UnusedCode } from '../index.ts'
+import { ask, build, hasNode } from './helpers.ts'
+import { UNUSED_SYSTEM } from './unused-system.ts'
+
+const temp = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-unused-')))
+const root = join(temp, 'system')
+const store = join(temp, 'store')
+afterAll(() => rmSync(temp, { recursive: true, force: true }))
+
+describe.if(hasNode)('code that nothing uses', () => {
+  let answer: UnusedCode
+  let files: string[]
+  const question = async (args: Record<string, unknown>) => JSON.parse((await ask(store, root, [['unused', args]]))[0]!) as UnusedCode
+
+  beforeAll(async () => {
+    for (const [file, text] of Object.entries(UNUSED_SYSTEM)) {
+      mkdirSync(dirname(join(root, file)), { recursive: true })
+      writeFileSync(join(root, file), text)
+    }
+    expect(build({ root, store }).last.type).toBe('done')
+    files = JSON.parse((await ask(store, root, [['files', {}]]))[0]!) as string[]
+    answer = await question({ hidden: [files.indexOf('secret/run.sql')] })
+  }, 90_000)
+
+  const found = (name: string) => answer.found.find(one => one.name.toLowerCase() === name)
+  const named = (name: string) => answer.named.find(one => one.name.toLowerCase() === name)
+  const names = (list: Array<{ in: string | null; name: string }>) => list.map(one => (one.in === null ? one.name : `${one.in}.${one.name}`))
+
+  it('finds the routines, programs and functions that nothing uses, and nothing else', () => {
+    // by folder, file and line
+    expect(names(answer.found)).toEqual(['island.ts', 'neverWired', 'OLDPROG', 'ONLY_TESTED', 'CLEAN_UP', 'OLD_API.NEVER_CALLED', 'OLD_API.YEARLY', 'well_paid', 'Old.unusedPrivate'])
+    expect(answer.foundTotal).toBe(9)
+    expect(answer.cut).toBe(false)
+  })
+
+  it('does not claim what is called by a name that stands in a table, a list of data or a string, and says where', () => {
+    for (const name of ['called_by_name', 'alone_by_name', 'from_the_loader', 'from_the_web', 'calledfromthetable']) expect([name, found(name)]).toEqual([name, undefined])
+    expect(named('called_by_name')).toMatchObject({ in: 'OLD_API', what: 'procedure', file: 'db/old_api.pkb', at: { file: 'db/job_table.sql', line: 1 } })
+    expect(named('alone_by_name')?.at).toEqual({ file: 'db/job_table.sql', line: 2 })
+    expect(named('from_the_web')?.at).toEqual({ file: 'api/orders.ts', line: 2 })
+    expect(named('calledfromthetable')?.at).toEqual({ file: 'db/java_jobs.sql', line: 1 })
+    // the reader's rules for hidden files do not know a file that is not in the graph
+    expect(files).not.toContain('load/jobs.ctl')
+    expect(named('from_the_loader')?.at).toEqual({ file: null, line: null })
+    expect(answer.namedTotal).toBeGreaterThanOrEqual(5)
+  })
+
+  it('says why', () => {
+    expect(found('never_called')).toEqual({ name: 'NEVER_CALLED', in: 'OLD_API', what: 'procedure', sort: 'routine', file: 'db/old_api.pkb', line: 3, lines: 4, why: 'nothing_uses', by: null, whole: false })
+    // only never_called runs it
+    expect(found('clean_up')).toMatchObject({ why: 'only_unused', by: 'NEVER_CALLED', file: 'db/clean_up.sql', whole: true })
+    expect(found('only_tested')).toMatchObject({ why: 'only_tests' })
+    expect(found('neverwired')).toMatchObject({ what: 'function', why: 'open_unused', whole: false })
+    expect(found('island.ts')).toEqual({ name: 'island.ts', in: null, what: 'file', sort: null, file: 'api/island.ts', line: 1, lines: 2, why: 'file_alone', by: null, whole: true })
+    expect(found('oldprog')).toMatchObject({ what: 'program', why: 'nothing_uses', whole: true })
+  })
+
+  it('knows which routine of a name is meant, and does not take a grant, a comment or a text for people as a use', () => {
+    // reports_api.yearly is run, old_api.yearly is not
+    expect(names(answer.found.filter(one => one.name === 'YEARLY'))).toEqual(['OLD_API.YEARLY'])
+    expect(answer.startable.filter(one => one.name === 'YEARLY').map(one => one.in)).toEqual(['REPORTS_API'])
+  })
+
+  it('never claims a trigger, a table or a paragraph of a program', () => {
+    for (const name of ['check_salary', 'job_table', 'main-para', 'never-para']) expect([name, found(name), named(name)]).toEqual([name, undefined, undefined])
+  })
+
+  it('names the routes, jobs, programs and routines that a list of calls can have', () => {
+    expect(answer.startable.map(one => `${one.what} ${one.name}`)).toEqual(expect.arrayContaining(['route GET /orders/:id', 'route POST /reports/old', 'job PAYJOB', 'program PAYROLL', 'program TAXCALC', 'procedure RUN_JOBS', 'procedure CALLED_BY_NAME']))
+    const startable = (name: string) => answer.startable.find(one => one.name === name)
+    // nothing here asks for the route, or starts the job
+    expect(startable('POST /reports/old')).toEqual({ name: 'POST /reports/old', what: 'route', sort: 'route', in: null, file: 'api/server.ts', line: 5, used: false, runs: { name: 'oldReport', file: 'api/orders.ts', line: 2 } })
+    expect(startable('PAYJOB')).toMatchObject({ sort: 'program', used: false, runs: null })
+    expect(startable('PAYROLL')).toMatchObject({ sort: 'program', used: true })
+    expect(startable('ALONE_BY_NAME')).toMatchObject({ sort: 'routine', used: true })
+    expect(answer.startable.some(one => ['OLDPROG', 'NEVER_CALLED'].includes(one.name))).toBe(false)
+    expect(answer.startableTotal).toBe(answer.startable.length)
+  })
+
+  it('takes a use in a file that the reader may not see as one, without a word of it', async () => {
+    expect([found('from_a_secret'), named('from_a_secret')]).toEqual([undefined, undefined])
+    expect(JSON.stringify(answer)).not.toContain('secret/')
+    // of a file that is hidden itself nothing is said
+    const without = await question({ hidden: [files.indexOf('db/old_api.pkb'), files.indexOf('db/old_api.pks')] })
+    expect(names(without.found).some(name => name.startsWith('OLD_API'))).toBe(false)
+  })
+
+  it('says when it had no time to look through everything', async () => {
+    expect((await question({ maxMs: 1 })).cut).toBe(true)
+  })
+})

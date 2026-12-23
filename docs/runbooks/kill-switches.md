@@ -1100,19 +1100,19 @@ it is on for an organisation, its projects can have an address, and an email tha
 
 ### specs.knowledge_threads
 
-Not a kill switch: threads that people send from Slack with **Save to Specs** (SRC-13), off by default. While it is on for an
-organisation, its Owners and Admins can connect a Slack workspace, and an Editor or above can send a thread to a project.
+Not a kill switch: threads that people send from Slack and Microsoft Teams with **Save to Specs** (SRC-13), off by default. While it is on
+for an organisation, its Owners and Admins can connect a Slack workspace or Teams, and an Editor or above can send a thread to a project.
 
 - **Before it is on for anybody**: the steps of SRC-13 in
-  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real workspace.
+  [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) were tried with a real workspace and a real tenant.
 - **To offer it**: to one organisation, `set specs.knowledge_threads --allow-org <slug>`; to everyone,
   `set specs.knowledge_threads --enabled true --percent 100`.
-- **When to take it away**: threads arrive that nobody meant to send, or Slack asks us to stop. `kill specs.knowledge_threads`, or
+- **When to take it away**: threads arrive that nobody meant to send, or Slack or Microsoft asks us to stop. `kill specs.knowledge_threads`, or
   `--remove-allow-org <slug>` for one organisation.
-- **What people see**: Slack is gone from **Settings**, **Connections**, **Connect a system** after a reload, and who chooses **Save to
-  Specs** reads that it is turned off. **Keeps working**: the connections that are there, and the threads that came, which are still kept
-  as they are in Slack. To stop reading Slack too, pause the connection, or `kill specs.knowledge_connections` for every system.
-  Runbook: [specs-knowledge.md](specs-knowledge.md#threads-from-slack).
+- **What people see**: Slack and Microsoft Teams are gone from **Settings**, **Connections**, **Connect a system** after a reload, and
+  who chooses **Save to Specs** reads that it is turned off. **Keeps working**: the connections that are there, and the threads that
+  came, which are still kept as they are in the chat. To stop reading a chat too, pause its connection, or `kill specs.knowledge_connections` for every system.
+  Runbook: [specs-knowledge.md](specs-knowledge.md#threads-from-slack-and-microsoft-teams).
 
 ### specs.knowledge_recordings
 
@@ -1521,6 +1521,19 @@ down on our own servers and then deleted.
 - **Command and back on**: `kill specs.knowledge_labels`, then `set specs.knowledge_labels --enabled true`. The labels of connected sources arrive with
   their next full listing; the labels inside files that were read meanwhile with their next version. Runbook:
   [specs-knowledge.md](specs-knowledge.md#confidentiality-labels).
+
+### specs.restricted_sources
+
+- **When**: asking about restricted sources (TRC-9) misbehaves: agents wait for a person on texts that rest on nothing restricted, a draft
+  does not appear although its person pressed **Send anyway**, or nobody can share or export a document any more.
+- **What people see**: what an agent, a job or a connected program writes from a restricted or labelled file is shown to the project at once,
+  as before TRC-9, and nobody is asked before a document leaves its project. **So an agent can then tell a project what a file says that
+  not everybody may read**: tell the organisations that work with restricted sources. **Keeps working, on purpose**: who may read a file
+  (SRC-6, SCP-2) and what a label keeps from a model (SRC-15); texts that wait already can be decided on, documents keep their
+  marks, and an Admin can take one away.
+- **Command and back on**: `kill specs.restricted_sources` (or `set specs.restricted_sources --deny-org <slug>` for one organisation), then
+  `set specs.restricted_sources --enabled true`. Nobody is asked afterwards about what was written meanwhile, and it carries no mark, except
+  where a requirement names the file as its source. Docs: [restricted-sources.md](../specs/restricted-sources.md).
 
 ### specs.knowledge_left_out
 
@@ -2272,6 +2285,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   known before are shown again at once. Guides: [../specs/config-tables.md](../specs/config-tables.md),
   [../specs/feature-flags.md](../specs/feature-flags.md).
 
+### specs.unused_code
+
+- **When**: the search for code that is probably never used (DBR-8) misbehaves: a run leaves out code that is used, a list that
+  is read loads a machine, or a look loads the projects' agent machines.
+- **What stops**: nobody looks for such code, and no list of calls is shown, imported or removed (every `specs.unusedCode` route
+  answers 403 `feature_disabled`). The agent is told nothing of it.
+- **What people see**: the page **Code that is probably never used** says that it is turned off. A recovery run that is planned from now on takes the
+  files that it would leave out. A run that was planned before keeps its plan.
+- **What stays**: the lists, the last look at each repository and what people put back.
+- **Command and back on**: `kill specs.unused_code`, then `set specs.unused_code --enabled true`. Guide:
+  [../specs/unused-code.md](../specs/unused-code.md).
+
 ### specs.job_plans
 
 - **When**: plans of batch jobs (DBR-6) misbehave: an export is read wrongly, a map gets suggestions that nobody understands, the
@@ -2408,6 +2433,19 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   storing itself is the trouble, this switch does not help.
 - **Command and back on**: `kill specs.goals`, then `set specs.goals --enabled true`. An open page reads it again within 30
   seconds of the next change. Guide: [../specs/goals.md](../specs/goals.md).
+
+### specs.ai_features
+
+- **When**: what Specs offers for features that use AI (DSI-7) misbehaves: imports of test sets load the database, a run is judged
+  wrongly and marks a criterion as failed, or documents have findings about AI that are wrong.
+- **What people see**: no document has **AI behaviour** in its toolbar, no new spec can start from **Feature that uses AI**, and the
+  checks say nothing about it. The page **AI test sets** stays: its test sets, cases and runs can be read, downloaded and deleted, and
+  it says that it is turned off. An import, another name and counting a run again answer 403 `feature_disabled`. **Keeps
+  working**: everything else. The sections and targets in the documents are text and stay. So do the test cases and results that
+  runs recorded: a criterion that is wrongly Failed is corrected by removing the run there, or by a result of a person.
+- `specs.tests` turns the test sets off as well, with every page of tests.
+- **Command and back on**: `kill specs.ai_features`, then `set specs.ai_features --enabled true`. An open page reads it again
+  within 30 seconds of the next change. Guide: [../specs/ai-features.md](../specs/ai-features.md).
 
 ### specs.measurements
 

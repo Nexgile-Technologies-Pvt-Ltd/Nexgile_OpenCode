@@ -216,6 +216,26 @@ describe('what is planned and what is left out (RPO-7.1)', () => {
     expect(plan(paths, { covered, withTests: true, withCovered: true })).toMatchObject({ planned: 5, leftOut: [] })
   })
 
+  test('files that are probably never used are left out by name; a test or a described file keeps its own reason (DBR-8)', () => {
+    const paths = ['src/a.ts', 'src/old.ts', 'old/x.ts', 'old/w.ts', 'src/a.test.ts', 'src/b.ts']
+    const unused = new Set(['src/old.ts', 'old/x.ts', 'old/w.ts', 'src/a.test.ts', 'src/b.ts', 'gone.ts'])
+    expect(plan(paths, { unused, covered: (p) => p === 'src/b.ts' })).toMatchObject({
+      planned: 1,
+      leftOut: [
+        { reason: 'unused', files: 3, folders: ['old/', 'src/'], named: ['old/w.ts', 'old/x.ts', 'src/old.ts'] },
+        { reason: 'covered', files: 1 },
+        { reason: 'tests', files: 1 },
+      ],
+    })
+    // only this reason names its files
+    expect(plan(paths, { unused }).leftOut.filter((l) => l.reason !== 'unused').some((l) => 'named' in l)).toBe(false)
+    expect(plan(paths, { withTests: true })).toMatchObject({ planned: 6, leftOut: [] })
+    // the first by path, and one with a very long name is only counted
+    const many = [`a/${'long'.repeat(60)}.ts`, ...files('old/', 40)]
+    const [row] = plan(many, { unused: new Set(many) }).leftOut
+    expect(row).toMatchObject({ files: 41, named: files('old/', RECOVERY_LIMITS.leftOutNamed) })
+  })
+
   test('more areas than the run takes: their files are left out as such, and nothing is lost', () => {
     const paths = Array.from({ length: 5 }, (_, i) => files(`p${i}/`, 100)).flat()
     const { areas, planned, leftOut } = plan(paths, { room: 3 })

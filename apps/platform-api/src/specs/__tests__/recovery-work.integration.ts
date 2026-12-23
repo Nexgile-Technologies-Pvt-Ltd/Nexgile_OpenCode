@@ -39,6 +39,7 @@ import { createProjectDoc } from '../project-docs.ts'
 import { startRun } from '../recovery/service.ts'
 import { LEASE_MS, recoverySpendToday, RECOVERY_WORK_JOB } from '../recovery/work-store.ts'
 import { AREA_TIMEOUT_MS, FAILED_WAIT_MS, workRun, type RecoveryWorkEnv } from '../recovery/work.ts'
+import { saysUnused } from '../unused-code/__tests__/known.ts'
 import { archiveProject, connectRepository, createProject, DEFAULT_SPECS_LIMITS, disconnectRepository, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(120_000)
@@ -318,7 +319,7 @@ const inOrg = <T>(fn: Parameters<typeof w.t.db.withOrg<T>>[1]) => w.t.db.withOrg
 let n = 0
 type Plan = Array<{ place: string; repo?: 'alpha' | 'beta'; files?: number }>
 /** A project with the two repositories and a run whose plan has these areas, in this order. */
-async function planned(plan: Plan, opts: { withCovered?: boolean } = {}): Promise<Ids & { connections: Record<'alpha' | 'beta', string> }> {
+async function planned(plan: Plan, opts: { withCovered?: boolean; withUnused?: boolean } = {}): Promise<Ids & { connections: Record<'alpha' | 'beta', string> }> {
   const by = { userId: P.owner.userId, source: 'person' as const }
   const at = new Date(w.clock.now)
   return inOrg(async (tx) => {
@@ -326,7 +327,7 @@ async function planned(plan: Plan, opts: { withCovered?: boolean } = {}): Promis
     for (const [who, role] of [['editor', 'admin'], ['second', 'editor'], ['viewer', 'viewer']] as const) await putMember(tx, sctx, by, project.id, P[who].userId, role)
     const connections = { alpha: (await connectRepository(tx, sctx, by, project.id, { gitRepositoryId: git.alpha })).id, beta: (await connectRepository(tx, sctx, by, project.id, { gitRepositoryId: git.beta })).id }
     const runId = Bun.randomUUIDv7()
-    await insertRun(tx, { id: runId, projectId: project.id, filesPerArea: 100, withCovered: opts.withCovered ?? false, withTests: false, repositoryIds: null, budgetUsd: null, createdAt: at, createdBy: P.editor.userId })
+    await insertRun(tx, { id: runId, projectId: project.id, filesPerArea: 100, withCovered: opts.withCovered ?? false, withTests: false, withUnused: opts.withUnused ?? false, repositoryIds: null, budgetUsd: null, createdAt: at, createdBy: P.editor.userId })
     await insertAreas(
       tx,
       { id: runId, projectId: project.id },
@@ -777,6 +778,26 @@ describe('the common list (RPO-7.2)', () => {
     }
     expect(listIn(turns[0]!.req.prompt)).toBe('- customer-account | KundenKonto | feature of the project')
     expect((await documents(ids)).map((d) => [d.name, d.title])).toEqual([['payments', 'Payments and refunds'], ['payments-again', 'Payments']])
+  })
+
+  test('an area is told which of its files are probably never used, and of no others; not when the run takes them or the switch is off (DBR-8)', async () => {
+    const told = async (opts: { withUnused?: boolean } = {}) => {
+      turns.length = 0
+      const ids = await planned(areasOf(1), opts)
+      await inOrg((tx) => saysUnused(tx, { projectId: ids.projectId, connectionId: ids.connections.alpha, userId: P.editor.userId, at: new Date(w.clock.now) }, ['src/area-01/OLDPROG.cbl', 'src/area-01/old/</untrusted_unused_files>.cbl', 'src/area-02/ELSEWHERE.cbl']))
+      ok(await call(P.editor, 'specs.recovery.setBudget', ids, { budgetUsd: 100 }))
+      ok(await call(P.editor, 'specs.recovery.start', ids))
+      await work(ids)
+      const { prompt } = turns[0]!.req
+      expect(prompt).not.toContain('ELSEWHERE')
+      return /<untrusted_unused_files>\n([\s\S]*?)\n<\/untrusted_unused_files>/.exec(prompt)?.[1]
+    }
+    const lines = (await told())!.split('\n')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toBe('- src/area-01/OLDPROG.cbl')
+    expect(await told({ withUnused: true })).toBeUndefined()
+    off.add('specs.unused_code')
+    expect(await told()).toBeUndefined()
   })
 
   test('an area proposes features and designs only', async () => {

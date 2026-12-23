@@ -47,6 +47,7 @@ import { exportChat, markChatRead, updateChat } from './history.ts'
 import { agentModelsOf } from './models.ts'
 import { removeQueued } from './queue.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
+import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
 
 /** Step 11's route rules. */
 export const AGENT_CHAT_STARTS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
@@ -274,6 +275,8 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           messageId: params.messageId,
           proposalId: body.proposalId,
           ...(body.confirm === true ? { confirm: true } : {}),
+          acceptRestricted: body.acceptRestricted,
+          leaveOutRestricted: body.leaveOutRestricted,
           actor: chatActor(actorOf(ctx)),
           workItems: workItemsContext(deps, ctx),
           specs: specsContext(deps, ctx),
@@ -327,6 +330,16 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
       rateLimit: AGENT_CHAT_SHARES,
       audit: { none: SHARE_AUDIT },
       async handle(ctx, { params, body }) {
+        await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const chat = await ownChat(tx, params.chatId, actorOf(ctx).userId)
+            const files = await tx.named('specs.agent_chat.share_files')<{ id: string }>`
+              select distinct g.id from spec_agent_chat_messages m cross join lateral unnest(m.given_files) g(id) where m.org_id = ${tx.orgId} and m.chat_id = ${chat.id}`
+            await askBeforeShowing(tx, askEnv(deps), actorOf(ctx), 'chat', chat.projectId, files.map((f) => f.id), body.acceptRestricted)
+          },
+          { userId: actorOf(ctx).userId, name: 'specs.agent_chat.share_ask' },
+        )
         return { share: await shareChat(envOf(), params.orgId, chatActor(actorOf(ctx)), params.chatId, body.item) }
       },
     },

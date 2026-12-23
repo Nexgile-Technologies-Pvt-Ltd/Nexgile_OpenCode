@@ -255,6 +255,8 @@ export const AgentJob = z.strictObject({
   baseCommit: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/).nullable().optional(),
   /** SAG-08: a check's report, on `specs.agentJobs.get` only (null before there is one, and 90 days after the job ended). */
   result: z.lazy(() => AgentJobReport).nullable().optional(),
+  /** TRC-9: its texts rest on a restricted file and wait for you, who started it (`specs.heldTexts.list` with the job). */
+  textWaits: z.literal(true).optional(),
   /** GRN-6.1: the sources the person picked, as they were named then (empty: none). */
   sources: z.array(AgentJobSourceView).max(AGENT_JOB_LIMITS.sourcesMax).optional(),
 })

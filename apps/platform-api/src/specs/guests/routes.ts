@@ -29,6 +29,7 @@ import { countInvitation } from './invitation-quota.ts'
 import { guestAcceptUrl, sendInvitation } from './notices.ts'
 import { acceptInvitation, confirmGrants, endGrant, endGuests, findOpenInvitation, inviteGuest, lookupInvitation, resendInvitation, revokeInvitation, updateGrant, updateGuestSettings, type GuestsEnv, type Invited } from './service.ts'
 import { grantJson, guestBlockOf, guestDomains, guestEntriesJson, guestEntry, guestsUsed, listGuestEntries, readGrant, readGuestSettings } from './store.ts'
+import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 
 // PLT-11 counts `guests.max` apart from the members: a guest is not a seat.
 registerQuotaCounter('guests.max', (tx, { now }) => guestsUsed(tx, now))
@@ -110,7 +111,12 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
         await countInvitation(deps, params.orgId)
         if (body.withArea && !areasOn(params.orgId, actorOf(ctx).userId)) throw new ApiError('feature_disabled')
         if (body.wholeProject && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled')
-        return answer(ctx, params.projectId, await inviteGuest(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, body))
+        const { tx } = orgScope(ctx)
+        const { acceptRestricted, ...wanted } = body
+        const { specId, documentIds, wholeProject } = wanted
+        const leaving = wholeProject ? { specIds: null, projectDocuments: true } : specId ? { specIds: [specId], projectDocuments: false } : { documentIds: documentIds ?? [] }
+        await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'guest', params.projectId, leaving, acceptRestricted)
+        return answer(ctx, params.projectId, await inviteGuest(env(ctx), tx, actorOf(ctx), params.projectId, wanted))
       },
     },
 

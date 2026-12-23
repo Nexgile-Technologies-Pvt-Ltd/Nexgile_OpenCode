@@ -904,7 +904,7 @@ export const RPC_CHANNELS = {
   },
   /**
    * The code graphs of a cloud workspace for people (DBR-4: protocol/code-uses.ts, IMP-1: protocol/code-reach.ts,
-   * DBR-2: protocol/code-settings.ts, DBR-5: protocol/code-flags.ts), answered only by a cloud runner and called only by platform-api's code-index service; the agent asks them with its
+   * DBR-2: protocol/code-settings.ts, DBR-5: protocol/code-flags.ts, DBR-8: protocol/code-unused.ts), answered only by a cloud runner and called only by platform-api's code-index service; the agent asks them with its
    * `nxgraph_*` tools.
    */
   codeGraph: {
@@ -916,6 +916,8 @@ export const RPC_CHANNELS = {
     SETTING_TABLES: 'codeGraph:settingTables',
     // (workspaceId, CodeFlagsRequest) → CodeFlagsAnswer
     FLAG_READS: 'codeGraph:flagReads',
+    // (workspaceId, CodeUnusedRequest) → CodeUnusedAnswer
+    UNUSED: 'codeGraph:unused',
     // (workspaceId, CodeJobsRequest) → CodeJobsAnswer
     JOBS: 'codeGraph:jobs',
   },

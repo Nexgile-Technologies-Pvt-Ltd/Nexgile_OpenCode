@@ -26,6 +26,7 @@ export const QUALITY_ENTRY_TOPICS = [
   'availability',
   'recovery',
   'correctness',
+  'ai_answers',
   'security',
   'privacy',
   'keeping',

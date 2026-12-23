@@ -285,7 +285,13 @@ document or approves anything.
   import the states on the page [Configuration tables](config-tables.md), with **Import flag states**
   ([feature-flags.md](feature-flags.md)). The report names flags that no code reads, reads without a known state, names that are
   put together while the code runs, and flags with one state for more than 90 days.
-- **A night batch, one chain at a time** (DBR-6, skill version 27). Which job runs after which stands in a scheduler and not in the
+- **Code that is probably never used** (DBR-8, skill version 27). Before it shows the scope, the agent reads which files hold nothing
+  but code that nothing uses and that production did not call ([unused-code.md](unused-code.md)). They stand under **Probably never used**
+  in the scope, with a count, the list and the period, and stay out of the run unless you say otherwise. A period of less than 13 months
+  is said to be short. Code that nothing uses but that no list confirms stays in the run: its rules carry the mark "nothing in the code
+  uses it, and whether it still runs is not known", and the agent asks about it once. The report has a section **Probably unused** with
+  what was left out, what you put back and what is not confirmed.
+- **A night batch, one chain at a time** (DBR-6, skill version 28). Which job runs after which stands in a scheduler and not in the
   code. Import its plan on the page [Configuration tables](config-tables.md), with **Import a plan of batch jobs**
   ([batch-jobs.md](batch-jobs.md)), and press **Ask the agent for its rules** beside a chain. The chain is the one area of the run.
   Each job gets rules of its own: when it starts, after which jobs, and until when it must have ended, with the plan as their source, and
@@ -496,7 +502,9 @@ accepts.
   (`apps/platform-api/test/skill-harness/tests-as-evidence.ts`, DBR-7) has a limit that only a test says, a skipped test and a test that
   contradicts the code: a run writes the first as a rule, names the second and proposes a point for the third. Another one
   (`feature-flags.ts`, DBR-5) has five flags: a run writes the ways that are live, puts the dead one under **Not live** and asks about
-  the state that nobody knows; a run that writes the dead way as a rule, or guesses a state, is told. The
+  the state that nobody knows; a run that writes the dead way as a rule, or guesses a state, is told. An old system with dead code
+  (`unused-code.ts`, DBR-8) has two programs that nothing uses and one that is called by a name in a table: a run leaves the two out by
+  name, writes the third, marks what is not confirmed and lists both in the report. The
   harness compares evidence with the fixtures' files as the platform does, and what a run writes of the shop goes
   through the platform's own `propose_document`, **Create** and accepting in `rule-evidence.integration.ts`
   ([skills.md](skills.md#testing-built-in-skills), `apps/platform-api/test/skill-harness/builtin-skills.test.ts`).

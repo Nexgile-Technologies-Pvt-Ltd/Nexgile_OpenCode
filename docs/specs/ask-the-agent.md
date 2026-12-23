@@ -339,6 +339,10 @@ in your name without you seeing it first. So everything the agent can do waits f
   [comment](comments.md) threads on documents, and comment in work items' discussions. Each carries the **Spec agent**
   badge for you, with the chat and the answer as its reference. It may do so in the chat's project only, and only
   until the answer ends. A Viewer's agent is refused as the Viewer would be.
+- **When the agent read a file that not everybody of the project may read**, or one with a confidentiality label, what it writes from
+  then on in this chat waits under the answer. Only you see it, until you choose **Send anyway**, **Leave out this source's content** or
+  **Cancel**. The cards that you apply yourself ask the same when you press **Create**
+  ([restricted-sources.md](restricted-sources.md)).
 - Before a large change it asks first: when your request would change more than 5 documents, the answer gives its
   plan (which documents, what in each) and asks whether to go ahead; it makes the changes in its next answer, once
   you agree. One answer makes at most 200 suggestions, in at most 30 documents, and 20 comments (AGT-2.3); past one
@@ -755,6 +759,8 @@ When a chat shaped a work item, the next person (or a coding agent) can read why
   citations, the skills an answer used, a Questions card's questions and the answers given. A turn the agent is still
   answering is left out, and so are the files and passages a question carried. What you ask afterwards is not added:
   share the chat on the same item again to replace the copy with the chat as it is then.
+- If an answer read a file that not everybody of the project may read, or one with a confidentiality label, you are asked before the chat is
+  shared ([restricted-sources.md](restricted-sources.md)).
 - Everyone who can open the work item reads the copy in the item's **Agent chats** section, with who shared it and
   when; **Show chat** shows its messages. Nobody can change it.
 - **The copy is the project's, not yours.** It stays on the item when you delete the chat, and goes when the item or

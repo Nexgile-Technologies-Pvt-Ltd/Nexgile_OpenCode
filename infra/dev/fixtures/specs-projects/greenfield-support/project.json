@@ -1,0 +1,6 @@
+{
+  "name": "Bike shop support",
+  "key": "HELP",
+  "description": "A made-up bike shop that puts an assistant with AI into its support chat, and has not written down how it has to answer (DSI-7).",
+  "kind": "greenfield"
+}

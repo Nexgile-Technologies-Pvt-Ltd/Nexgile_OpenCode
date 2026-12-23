@@ -5,6 +5,7 @@
  * - The plan holds every file that counts as code exactly once, or says why not; the same numbers as the code coverage.
  *   90,000 files of one repository are planned in under ten seconds.
  * - One run of a project that has not ended, also when two people ask at once. States, the budget, an agent that cannot work.
+ * - What is probably never used is left out by name, unless a person put it back or the run takes it (DBR-8).
  * - Areas are changed while the run is active as long as they have not started: named, ordered, left out, divided, put
  *   together; two people at once; bad input.
  * - A host that is slow, fails or is gone; a run stopped, deleted or switched off while it is planned.
@@ -36,6 +37,8 @@ import { recoveryPlanEnv } from '../recovery/routes.ts'
 import { endRun, RECOVERY_COMPARE_JOB, RECOVERY_PLAN_JOB } from '../recovery/service.ts'
 import { readRun } from '../recovery/store.ts'
 import type { GitHostClient, GitTreeEntry } from '../repo-sync/git-host.ts'
+import { saysUnused } from '../unused-code/__tests__/known.ts'
+import { putBack } from '../unused-code/store.ts'
 import { archiveProject, connectRepository, createProject, DEFAULT_SPECS_LIMITS, disconnectRepository, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
@@ -260,6 +263,28 @@ describe('the plan (RPO-7.1)', () => {
     const whole = await get({ ...p, runId: again.id })
     expect(whole).toMatchObject({ withCovered: true })
     expect(whole.repositories[0]!.leftOut.some((l) => l.reason === 'covered')).toBe(false)
+  })
+
+  test('files with nothing but probably unused code are left out by name, unless somebody put them back, the run takes them, or the switch is off (DBR-8)', async () => {
+    const p = await aProject()
+    const known = { projectId: p.projectId, connectionId: p.connections[0]!, userId: P.editor.userId, at: new Date(w.clock.now) }
+    await inOrg((tx) => saysUnused(tx, known, ['src/small/f000.ts', 'src/small/f001.ts', 'src/orders/f007.ts', 'src/gone.ts']))
+    const unusedOf = async (body: Record<string, unknown>, e = env) => {
+      const { id } = ok(await call(P.editor, 'specs.recovery.create', p, body), 201)
+      await planRun(e, A, id, FIRST)
+      const run = await get({ ...p, runId: id })
+      const [repo] = run.repositories
+      // every file is in an area or has a reason, whichever it is
+      expect(repo!.planned! + repo!.leftOut.filter((l) => ['tests', 'covered', 'unused', 'plan_full'].includes(l.reason)).reduce((sum, l) => sum + l.files, 0)).toBe(repo!.files!)
+      ok(await call(P.editor, 'specs.recovery.stop', { ...p, runId: id }))
+      return { withUnused: run.withUnused, unused: repo!.leftOut.find((l) => l.reason === 'unused') }
+    }
+    const all = { reason: 'unused' as const, files: 3, folders: ['src/small/', 'src/orders/'], named: ['src/orders/f007.ts', 'src/small/f000.ts', 'src/small/f001.ts'] }
+    expect(await unusedOf({})).toEqual({ withUnused: false, unused: all })
+    expect(await unusedOf({ withUnused: true })).toEqual({ withUnused: true, unused: undefined })
+    expect(await unusedOf({}, { ...env, unusedEnabled: () => false })).toEqual({ withUnused: false, unused: undefined })
+    await inOrg((tx) => putBack(tx, p.projectId, known.connectionId, { file: 'src/small/f001.ts', in: null, name: 'f001' }, { userId: P.editor.userId, at: known.at }))
+    expect((await unusedOf({})).unused).toEqual({ ...all, files: 2, folders: ['src/orders/', 'src/small/'], named: ['src/orders/f007.ts', 'src/small/f000.ts'] })
   })
 
   test('90,000 files are planned in under ten seconds, and every one of them is planned', async () => {

@@ -23,6 +23,7 @@ export const MERGE_CHAT_TITLE = 'Long recovery run: features to put together'
 /** Characters of an area's places, of its common list, and of the list a merge answer reads. */
 const PLACES_CHARS = 30_000
 const LIST_CHARS = 40_000
+const UNUSED_CHARS = 8_000
 const MERGE_LIST_CHARS = 150_000
 
 const oneLine = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -51,6 +52,8 @@ export interface AreaPrompt {
   /** It is opened with a tool first (RPO-5.1). */
   onDemand: boolean
   questions: boolean
+  /** Files of these places that the run leaves out since everything in them is probably never used (DBR-8). */
+  unused?: readonly string[]
   /** The nearest first. */
   list: readonly ListedDocument[]
 }
@@ -58,6 +61,7 @@ export interface AreaPrompt {
 function areaLines(p: AreaPrompt): string[] {
   const places = fitting(p.area.paths.map((x) => `- ${oneLine(x.path)} (${x.files} ${x.files === 1 ? 'file' : 'files'})`), PLACES_CHARS)
   const list = fitting(p.list.map(listed), LIST_CHARS)
+  const unused = fitting((p.unused ?? []).map((path) => `- ${oneLine(path)}`), UNUSED_CHARS)
   const own = p.list.some((d) => d.of === 'this_area')
   return [
     '## This answer works on one area of a long run',
@@ -79,6 +83,16 @@ function areaLines(p: AreaPrompt): string[] {
     escapeUntrustedData([...places.kept, ...(places.left > 0 ? [`(${places.left} more places: list the folders above to find them)`] : [])].join('\n')),
     '</untrusted_area>',
     '',
+    ...(unused.kept.length + unused.left > 0
+      ? [
+          'Left out of this run: nothing in the code uses what is in these files of the area, and production has not seen it. Write nothing about them, name them in no document, and ask nothing about them; a person sees the list on another page. Only when the area holds nothing else, write the one design document that says so.',
+          '',
+          '<untrusted_unused_files>',
+          escapeUntrustedData([...unused.kept, ...(unused.left > 0 ? [`(${unused.left} more files: when nothing in the area uses a file, say so instead of describing it)`] : [])].join('\n')),
+          '</untrusted_unused_files>',
+          '',
+        ]
+      : []),
     ...(p.severalRepositories ? [`The project has other repositories too: every code link names this one, as \`#[[file:${oneLine(p.area.repositoryName)}//<path>]]\`.`, ''] : []),
     '## The common list of features',
     '',

@@ -160,6 +160,9 @@ describe('suggestions per page', () => {
     // SCP-14: Link requirements to goals has its button on the page Goals
     const goals: ChatSkill = { ...skill(48, 'link-to-goals', 'Link requirements to goals', 'requirements'), source: 'builtin/link-to-goals' }
     expect(suggestedSkills([goals, copies, demands, topics, parity, people, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
+    // DSI-7: Describe AI behaviour is offered by AI behaviour in the document's toolbar
+    const ai: ChatSkill = { ...skill(49, 'describe-ai-behavior', 'Describe AI behaviour', 'requirements'), source: 'builtin/describe-ai-behavior' }
+    expect(suggestedSkills([ai, goals, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
     // RPO-10: Compare releases has its button on the page Releases
     const releases: ChatSkill = { ...skill(46, 'compare-releases', 'Compare releases', 'knowledge'), source: 'builtin/compare-releases' }
     expect(suggestedSkills([releases], ['knowledge'])).toEqual([])

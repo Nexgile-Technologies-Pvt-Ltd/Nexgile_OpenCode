@@ -78,6 +78,16 @@ those called like it (`isFeatureEnabled`), are then looked at in the whole repos
 the files of the checkout beside the graph, at most 50,000 of up to 1 MB each and for 9 seconds, and says when it did not get through
 (`cut`). Names, files and lines only ([feature-flags.md](../specs/feature-flags.md)).
 
+**Code that nothing uses.** The page of code that is probably never used (DBR-8) and the agent ask what nothing in a repository uses
+(`codeGraph:unused`, `packages/code-graph/host/unused.cjs`): at most 2,000 pieces, by file, each with a reason. For most languages that
+is the engine's own report of functions, classes and files that nothing reaches; it knows what a framework, a test runner and an entry
+point start. It says nothing of a database's routines and of mainframe programs, so those have a rule of their own: nothing is linked to
+one, and its name is written nowhere else. Then every file of the checkout is searched for the names, at most 50,000 of up to 1 MB each and
+for 9 seconds: what a row of data, a file of settings or a string names is not claimed and is listed apart with the place (`named`, at
+most 100). What only unused code uses is unused too, up to twelve steps deep. Triggers, tables and paragraphs are never listed. The answer also has the
+routes, jobs, programs and routines that are not claimed (`startable`, at most 3,000), so that a list of what production called can say
+of them that they did not run. Names, files and lines only ([unused-code.md](../specs/unused-code.md)).
+
 **Batch jobs.** The page of a plan of batch jobs (DBR-6) and the agent ask for the jobs of the code (`codeGraph:jobs`,
 `packages/code-graph/host/jobs.cjs`): each JCL job with the data files that its steps read and write and the programs that they
 run, with those of the procedures that it runs. `DISP` says which way a file goes; `&&TEMP` and names with a variable in them are left

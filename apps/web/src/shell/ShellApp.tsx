@@ -24,6 +24,7 @@ import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { OrgRoute } from './OrgRoute'
 import { ReauthNotice } from './ReauthNotice'
+import { RestrictedAskHost } from './RestrictedAskHost'
 import { RouteAnnouncer } from './RouteAnnouncer'
 import { useShellRoute } from './router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from './routes'
@@ -77,6 +78,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
     <>
       {definition?.fullScreen ? <div className="h-full">{content}</div> : <ShellFrame headerEnd={<ShellHeaderEnd />}>{content}</ShellFrame>}
       <ReauthNotice />
+      <RestrictedAskHost />
       <RouteAnnouncer />
       <NotificationsRuntime toaster={!definition?.fullScreen} />
     </>

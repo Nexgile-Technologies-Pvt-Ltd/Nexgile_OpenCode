@@ -74,6 +74,9 @@ import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { CommentsEnv } from '../comments.ts'
+import { askAboutCard } from '../restricted/cards.ts'
+import { withRestricted } from '../restricted/carry.ts'
+import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
@@ -186,7 +189,8 @@ export interface AgentChatEnv {
    * AGT-4.2's `specs.agent_chat_attachments` for its files; TST-1's `specs.tests` for TST-2's Create drafts; AGT-9's
    * `specs.agent_chat_queue` for a message sent while an answer streams; FB-3's `specs.feedback_agent` for applying a
    * feedback proposal; TRC-1's `specs.requirement_sources` for the sources of a proposed document, and RUL-1's
-   * `specs.rule_evidence` for its evidence, and `specs.rule_certainty` for the rules it says it concluded (RUL-2).
+   * `specs.rule_evidence` for its evidence, and `specs.rule_certainty` for the rules it says it concluded (RUL-2);
+   * TRC-9's `specs.restricted_sources` for a card whose answer read restricted files.
    */
   flagEnabled: (
     key:
@@ -214,7 +218,9 @@ export interface AgentChatEnv {
       | 'specs.rule_certainty'
       | 'specs.open_repository'
       | 'specs.search_all_code'
-      | 'specs.code_releases',
+      | 'specs.unused_code'
+      | 'specs.code_releases'
+      | 'specs.restricted_sources',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -1120,6 +1126,10 @@ export interface ApplyInput {
   proposalId: string
   /** AGT-2.2: the person confirmed a `move` or `delete` in the dialog naming the item. */
   confirm?: boolean
+  /** TRC-9: the mark of the restricted sources that the person was told of (Send anyway). */
+  acceptRestricted?: string | undefined
+  /** TRC-9: Leave out: the card is not carried out, and the chat's agent does not get the files any more. */
+  leaveOutRestricted?: boolean | undefined
   actor: ChatActor
   /** SPC-10's context of the request (work items). */
   workItems: WorkItemsContext
@@ -1224,8 +1234,26 @@ type Rest =
  * sections become suggestions, and the mark records them. A knowledge note and a comment's deletion go through their
  * own services after the mark, which is taken back when they refuse; so does an API contract (DSI-1), whose text may be
  * read from a repository first.
+ *
+ * TRC-9: a card whose answer had words of a restricted file asks first (restricted/cards.ts); what is made of it then carries the mark.
  */
 export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promise<Applied> {
+  if (!env.flagEnabled(RESTRICTED_FLAG, { orgId: input.orgId, userId: input.actor.userId })) return applyChecked(env, input)
+  const asked = await env.db.withOrg(
+    input.orgId,
+    async (tx) => {
+      const { chat, message, proposal } = await lockedProposal(tx, input)
+      // one that was applied already says so itself
+      if (proposal.applied) return { files: [], stays: null }
+      const { files, leftOut } = await askAboutCard(tx, env, input.actor, { chatId: chat.id, projectId: chat.projectId, message, proposal }, { accept: input.acceptRestricted, leaveOut: input.leaveOutRestricted })
+      return { files, stays: leftOut ? { message, proposal } : null }
+    },
+    { userId: input.actor.userId, name: 'specs.agent_chat.apply_asks' },
+  )
+  return asked.stays ?? withRestricted(asked.files, () => applyChecked(env, input))
+}
+
+async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Applied> {
   const person: SpecsActor = { userId: input.actor.userId, source: 'person' }
   const changer: SpecsChangeActor = { ...person, ...(input.actor.meta ? { meta: input.actor.meta } : {}) }
   const services = servicesOf(env, input)

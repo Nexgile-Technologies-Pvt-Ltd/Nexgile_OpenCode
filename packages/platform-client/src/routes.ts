@@ -18,6 +18,7 @@ import { KNOWLEDGE_MAIL_ROUTES } from './schemas/knowledge-mail.ts'
 import { KNOWLEDGE_THREAD_ROUTES } from './schemas/knowledge-threads.ts'
 import { KNOWLEDGE_REMOVAL_ROUTES } from './schemas/knowledge-removals.ts'
 import { KNOWLEDGE_LABEL_ROUTES } from './schemas/knowledge-label-routes.ts'
+import { SPECS_RESTRICTED_ROUTES } from './schemas/specs-restricted.ts'
 import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
@@ -131,10 +132,12 @@ import { SPECS_RULE_CHECK_ROUTES } from './schemas/specs-rule-checks.ts'
 import { SPECS_FIGMA_ROUTES } from './schemas/specs-figma.ts'
 import { SPECS_PUBLISHING_ROUTES } from './schemas/specs-publishing.ts'
 import { SPECS_CONFIG_TABLE_ROUTES } from './schemas/specs-config-tables.ts'
+import { SPECS_UNUSED_CODE_ROUTES } from './schemas/specs-unused-code.ts'
 import { SPECS_RULE_WHY_ROUTES } from './schemas/specs-rule-why.ts'
 import { SPECS_SECOND_LOOK_ROUTES } from './schemas/specs-second-look.ts'
 import { SPECS_EXPERT_INTERVIEWS_ROUTES } from './schemas/specs-expert-interviews.ts'
 import { SPECS_RULE_TESTS_ROUTES } from './schemas/specs-rule-tests.ts'
+import { SPECS_AI_TEST_ROUTES } from './schemas/specs-ai-tests.ts'
 import { SPECS_SOURCE_QUESTIONS_ROUTES } from './schemas/specs-source-questions.ts'
 import { SPECS_SOURCES_ROUTES } from './schemas/specs-sources.ts'
 import { SPECS_OPEN_POINT_ROUTES } from './schemas/specs-open-points.ts'
@@ -224,6 +227,7 @@ export const ROUTES = {
   ...SPECS_API_CALLER_ROUTES,
   ...SPECS_FEATURE_RULE_ROUTES,
   ...SPECS_CONFIG_TABLE_ROUTES,
+  ...SPECS_UNUSED_CODE_ROUTES,
   ...SPECS_LOST_PROGRAM_ROUTES,
   ...SPECS_RULE_ID_ROUTES,
   ...SPECS_RULE_CHECK_ROUTES,
@@ -231,6 +235,7 @@ export const ROUTES = {
   ...SPECS_SECOND_LOOK_ROUTES,
   ...SPECS_EXPERT_INTERVIEWS_ROUTES,
   ...SPECS_RULE_TESTS_ROUTES,
+  ...SPECS_AI_TEST_ROUTES,
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,
@@ -277,6 +282,7 @@ export const ROUTES = {
   ...KNOWLEDGE_MAIL_ROUTES,
   ...KNOWLEDGE_THREAD_ROUTES,
   ...KNOWLEDGE_LABEL_ROUTES,
+  ...SPECS_RESTRICTED_ROUTES,
   ...KNOWLEDGE_SHARED_ROUTES,
   ...SKILLS_LIBRARY_ROUTES,
   ...SPECS_SEARCH_ROUTES,

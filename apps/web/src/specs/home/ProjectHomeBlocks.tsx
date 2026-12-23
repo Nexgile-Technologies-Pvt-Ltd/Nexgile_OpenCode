@@ -29,7 +29,7 @@ import { specsProblem } from '../specs-errors'
 import { toolWords } from '../automations/model'
 import { countsWords } from '../feature-rules/certainty'
 import { memberQuestionsPath } from '../../guest/paths'
-import { featuresPath, requirementsWithoutSourcePath, ruleChecksPath } from '../paths'
+import { featuresPath, requirementsWithoutSourcePath, ruleChecksPath, waitingTextsPath } from '../paths'
 import {
   approvalHref,
   attentionTotal,
@@ -359,6 +359,11 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             label={f.workItemKey ? `${f.workItemKey} ${f.text}` : f.text}
             detail={f.ownerName ? t('specs.project.attention.specOwedBy', { name: f.ownerName, date: dayWords(f.dueOn, locale) }) : t('specs.project.attention.specOwed', { date: dayWords(f.dueOn, locale) })}
           />
+        ))}
+      </AttentionList>
+      <AttentionList kind="restrictedTexts" title={t('specs.restricted.waiting.title')} count={n.restrictedTexts.count} shown={n.restrictedTexts.items.length}>
+        {n.restrictedTexts.items.map(r => (
+          <Entry key="texts" kind="restrictedTexts" href={waitingTextsPath(place.orgSlug, place.projectKey)} label={t('specs.restricted.waiting.count', { count: r.waiting, n: formatNumber(r.waiting, { locale }) })} detail={t('specs.restricted.waiting.latest', { when: when(r.latestAt) })} />
         ))}
       </AttentionList>
       <AttentionList kind="expertQuestions" title={t('specs.project.attention.expertQuestions')} count={n.expertQuestions.count} shown={n.expertQuestions.items.length}>

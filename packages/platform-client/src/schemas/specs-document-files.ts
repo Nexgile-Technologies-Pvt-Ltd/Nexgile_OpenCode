@@ -17,6 +17,7 @@ import { Id, Timestamp } from './common.ts'
 import { COMBINED_DOWNLOAD_MODULES, REPO_SYNC_LIMITS } from './specs-repo.ts'
 import { SPEC_VARIANT_LIMITS, SpecVariantCode } from './specs-variant-codes.ts'
 import { TimeZone } from './workspaces.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 
 export const DOCUMENT_FILE_FORMATS = ['docx', 'pdf'] as const
 export type DocumentFileFormat = (typeof DOCUMENT_FILE_FORMATS)[number]
@@ -69,6 +70,8 @@ const Options = {
   timeZone: TimeZone.default('UTC'),
   /** SCP-10: the text of one variant of the project (one code of each dimension at most), without comments and suggestions: those are about the common text. */
   variant: z.array(SpecVariantCode).min(1).max(SPEC_VARIANT_LIMITS.dimensions).optional(),
+  /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+  acceptRestricted: AcceptRestricted,
 }
 
 const VARIANT_ALONE = { path: ['include'], message: 'comments and suggestions are about the common text, not about one variant' }

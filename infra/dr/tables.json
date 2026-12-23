@@ -8,6 +8,21 @@
   "agent_jobs": {
     "optional": true
   },
+  "ai_target_cases": {
+    "optional": true
+  },
+  "ai_test_results": {
+    "optional": true
+  },
+  "ai_test_set_cases": {
+    "optional": true
+  },
+  "ai_test_set_versions": {
+    "optional": true
+  },
+  "ai_test_sets": {
+    "optional": true
+  },
   "api_tokens": {
     "optional": true
   },
@@ -165,6 +180,12 @@
     "optional": true
   },
   "design_standards": {
+    "optional": true
+  },
+  "document_mark_removals": {
+    "optional": true
+  },
+  "document_restricted_sources": {
     "optional": true
   },
   "drift_checks": {
@@ -651,6 +672,10 @@
   "product_merges": {
     "optional": true
   },
+  "program_given_files": {
+    "optional": true,
+    "counts": false
+  },
   "programme_projects": {
     "optional": true
   },
@@ -919,6 +944,9 @@
     "optional": true
   },
   "spec_github_deliveries": {
+    "optional": true
+  },
+  "spec_held_texts": {
     "optional": true
   },
   "spec_impact_approvals": {
@@ -1281,6 +1309,15 @@
     "optional": true
   },
   "spec_apis": {
+    "optional": true
+  },
+  "unused_code_kept": {
+    "optional": true
+  },
+  "unused_code_looks": {
+    "optional": true
+  },
+  "usage_lists": {
     "optional": true
   }
 }

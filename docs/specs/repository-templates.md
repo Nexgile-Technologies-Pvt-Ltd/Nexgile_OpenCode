@@ -85,6 +85,9 @@ The project's activity says who started a repository and who connected it, and t
 | "belongs to another connected Git account" | Two connections of the organisation reach it | **Connect a repository** above, with the other account |
 | No pull request | There is nothing to export yet, or the repository has no commit | Write a product document or add a first commit, then **Export to repository** |
 
+If one of the documents rests on restricted sources, the first export does not start, because nobody is there to be asked. The page says so:
+**Export** asks and sends them ([restricted-sources.md](restricted-sources.md)).
+
 ## The agent
 
 Ask the agent and connected coding agents read the list with

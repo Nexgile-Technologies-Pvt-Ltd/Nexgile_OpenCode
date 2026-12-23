@@ -155,6 +155,10 @@ const ROUTES = [
   'specs.agentChats.readAttachment',
   'specs.agentChats.createAttachment',
   'specs.agentChats.deleteAttachment',
+  // TRC-9: what waits for the person who asked, and the mark of a document
+  'specs.heldTexts.list',
+  'specs.heldTexts.decide',
+  'specs.documentMarks.get',
 ] as const satisfies readonly RouteId[]
 
 export const AREA_ROUTES: ReadonlySet<string> = new Set(ROUTES)

@@ -35,6 +35,7 @@ import { defineRoute } from '../define.ts'
 import { CodePageSchema } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 import { SpecVariantParam } from './specs-variant-codes.ts'
 
 /** Project roles, highest first (the permission matrix is in apps/platform-api/src/specs/authz.ts and docs/specs/roles.md). */
@@ -383,7 +384,7 @@ export const SpecsPage = Page(Spec)
  * RPL-2: a template a feature spec can start from instead of the usual one (`@nexgile/spec-model/starter-documents`
  * `SPEC_STARTERS`; a test keeps them equal). It changes only the starting text of the documents.
  */
-export const SPEC_STARTER_TEMPLATES = ['data_migration'] as const
+export const SPEC_STARTER_TEMPLATES = ['data_migration', 'ai_feature'] as const
 export type SpecStarterTemplate = (typeof SPEC_STARTER_TEMPLATES)[number]
 
 export const CreateSpecBody = z.strictObject({
@@ -393,7 +394,7 @@ export const CreateSpecBody = z.strictObject({
   /** Ignored for a bugfix spec, which always gets `bugfix`. */
   flow: SpecFlowSchema.optional(),
   designLevel: SpecDesignLevelSchema.optional(),
-  /** Ignored for a bugfix spec. 403 `feature_disabled` while `specs.data_migration` is off. */
+  /** Ignored for a bugfix spec. 403 `feature_disabled` while the template is turned off (`specs.data_migration`, `specs.ai_features`). */
   template: z.enum(SPEC_STARTER_TEMPLATES).optional(),
   /** Written into the starter documents. */
   description: descriptionText(10_000).optional(),
@@ -476,6 +477,8 @@ const DocumentMarkdownQuery = z.strictObject({
   download: z.enum(['0', '1']).optional(),
   /** SCP-10: the text of one variant (`DE`, or `DE,PRO`) in place of the common one with its marks. */
   variant: SpecVariantParam.optional(),
+  /** TRC-9: for `download=1`, the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+  acceptRestricted: AcceptRestricted,
 })
 
 export const SPECS_ROUTES = {

@@ -8,7 +8,7 @@
  * sync status (`specs.repoStatus.get`, `specs.document.read` on the spec; read from the database only). An export or import
  * id of another organisation, or of a project the caller cannot see, is 404.
  */
-import { SPEC_MARKDOWN_CONTENT_TYPE, SPEC_ZIP_MEDIA_TYPE, type SPECS_REPO_ROUTES } from '@nexgile/platform-client'
+import { SPEC_MARKDOWN_CONTENT_TYPE, SPEC_ZIP_MEDIA_TYPE, type RestrictedWay, type SPECS_REPO_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -21,7 +21,7 @@ import type { TermsEnv } from '../terms.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { buildArchive, type ArchiveEnv } from './archive.ts'
 import { requireVariants } from '../variants/flag.ts'
-import { buildCombinedDownload } from './combined.ts'
+import { buildCombinedDownload, combinedParts } from './combined.ts'
 import { startExport, type ExportEnv } from './export.ts'
 import { assertHostOn, repoSyncHost } from './hosts.ts'
 import { isConnectedHost } from './host-error-types.ts'
@@ -30,6 +30,7 @@ import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
 import { specRepoStatus } from './status.ts'
 import { connectedRepository, exportJson, exportResource, getExport, getImport, importJson, importResource } from './store.ts'
+import { askBeforeSending, askEnv, type Leaving } from '../restricted/ways-out.ts'
 
 type R = typeof SPECS_REPO_ROUTES
 
@@ -102,6 +103,18 @@ export function archiveEnv(deps: AppDeps): ArchiveEnv {
 }
 
 export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
+  /** TRC-9: before documents leave the project, in a transaction of its own (these routes open theirs later). */
+  const ask = (ctx: RequestContext, orgId: string, way: RestrictedWay, projectId: string, what: Leaving, accepted: string | undefined): Promise<void> =>
+    deps.db.withOrg(orgId, (tx) => askBeforeSending(tx, askEnv(deps), actorOf(ctx), way, projectId, what, accepted), { userId: actorOf(ctx).userId, name: 'specs.repo_sync.ask' })
+  const askAboutSpec = (ctx: RequestContext, orgId: string, specId: string, accepted: string | undefined): Promise<void> =>
+    deps.db.withOrg(
+      orgId,
+      async (tx) => {
+        const [spec] = await tx.named('specs.repo_sync.ask_spec')<{ projectId: string }>`select project_id as "projectId" from specs where org_id = ${tx.orgId} and id = ${specId} and deleted_at is null`
+        if (spec) await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', spec.projectId, { specIds: [specId], projectDocuments: false }, accepted)
+      },
+      { userId: actorOf(ctx).userId, name: 'specs.repo_sync.ask' },
+    )
   return {
     'specs.exports.create': {
       // the checks call GitHub, so the decision has its own transaction and the export opens its own
@@ -110,7 +123,9 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         // without the GitHub App only a repository of GitLab or Azure DevOps exports (checked with the repository, before the export is recorded)
-        return startExport(exportEnv(deps), { orgId: params.orgId, projectId: params.projectId, actor: actorOf(ctx), body })
+        const { acceptRestricted, ...wanted } = body
+        await ask(ctx, params.orgId, 'pull_request', params.projectId, { specIds: wanted.specIds ?? null, projectDocuments: wanted.includeProjectDocuments === true }, acceptRestricted)
+        return startExport(exportEnv(deps), { orgId: params.orgId, projectId: params.projectId, actor: actorOf(ctx), body: wanted })
       },
     },
 
@@ -188,7 +203,8 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource, transaction: 'authz-only' },
       rateLimit: ARCHIVES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
+        await askAboutSpec(ctx, params.orgId, params.specId, query.acceptRestricted)
         const archive = await buildArchive(archiveEnv(deps), params.orgId, actorOf(ctx), { specId: params.specId })
         traceProject(ctx, archive.projectId)
         return zipAnswer(ctx.responseHeaders, archive)
@@ -199,7 +215,8 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' },
       rateLimit: ARCHIVES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
+        await ask(ctx, params.orgId, 'download', params.projectId, { specIds: null, projectDocuments: true }, query.acceptRestricted)
         const archive = await buildArchive(archiveEnv(deps), params.orgId, actorOf(ctx), { projectId: params.projectId })
         return zipAnswer(ctx.responseHeaders, archive)
       },
@@ -212,7 +229,16 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, query }) {
         if (query.variant) requireVariants(deps.flags, params.orgId, actorOf(ctx).userId)
-        const file = await buildCombinedDownload(archiveEnv(deps), params.orgId, actorOf(ctx), params.projectId, query)
+        const { acceptRestricted, ...wanted } = query
+        await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const parts = await combinedParts(tx, params.projectId, wanted.module, wanted.specIds)
+            await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', params.projectId, { documentIds: parts.flatMap((part) => part.documents.map((d) => d.id)) }, acceptRestricted)
+          },
+          { userId: actorOf(ctx).userId, name: 'specs.downloads.combined.ask' },
+        )
+        const file = await buildCombinedDownload(archiveEnv(deps), params.orgId, actorOf(ctx), params.projectId, wanted)
         traceProject(ctx, file.projectId)
         attachmentHeaders(ctx.responseHeaders, file.fileName)
         return { body: file.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }

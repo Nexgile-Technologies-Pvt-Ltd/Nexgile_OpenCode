@@ -6,6 +6,7 @@
  * They also take the organisation's knowledge project, where its own lists are (SCP-7): every member reads them, and
  * `specs.document.edit` there is its Owners' and Admins'.
  */
+import type { OrgTx } from '@nexgile/db'
 import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type SPECS_DEMAND_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -26,6 +27,7 @@ import { limitedLists, setPeople } from './people.ts'
 import { contractScope, markScope } from './scope.ts'
 import { DemandsRefused, sectionReader } from './source.ts'
 import { demandPage, demandsJson, listJson, requireDemand, requireList, sectionJson, sectionRows } from './store.ts'
+import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
 
 export const DEMANDS_FLAG = 'specs.demands'
 export const CONTRACT_SCOPE_FLAG = 'specs.contract_scope'
@@ -40,6 +42,10 @@ export const demandsOn = (flags: AppDeps['flags'], orgId: string | undefined, us
 
 export const contractScopeOn = (flags: AppDeps['flags'], orgId: string | undefined, userId: string) =>
   demandsOn(flags, orgId, userId) && flags.isEnabled(CONTRACT_SCOPE_FLAG, { ...(orgId ? { orgId } : {}), userId })
+
+/** Who reads a list as it is now; undefined: everybody of the project. One that is read from a file of a list for named people is for them too. */
+const readersOf = async (tx: OrgTx, userId: string, projectId: string, listId: string): Promise<string[] | undefined> =>
+  (await listJson(tx, userId, projectId, listId))[0]?.people?.map((p) => p.userId)
 
 export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUTES> {
   const isOn = (orgId: string, userId: string) => demandsOn(deps.flags, orgId, userId)
@@ -93,7 +99,10 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
         const actor = actorOf(ctx)
         if (body.people) requireScopeOn(params.orgId, actor.userId)
         else requireOn(params.orgId, actor.userId)
-        const id = await createList(tx, specsContext(deps, ctx), actor, params.projectId, body)
+        const { acceptRestricted, ...wanted } = body
+        const id = await createList(tx, specsContext(deps, ctx), actor, params.projectId, wanted)
+        // TRC-9. Last, so that a file the person may not read is `not_found` first; without their yes nothing is kept
+        await askBeforeShowing(tx, askEnv(deps), actor, 'demands', params.projectId, wanted.fileIds, acceptRestricted, await readersOf(tx, actor.userId, params.projectId, id))
         ctx.log.info('Demand list made', { event: 'specs.demand_list.created', project_id: params.projectId, list_id: id })
         return (await listJson(tx, actor.userId, params.projectId, id))[0]!
       },
@@ -145,7 +154,10 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
         requireScopeOn(params.orgId, actor.userId)
-        await setPeople(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, await mayManage(ctx, params.projectId), body)
+        const { acceptRestricted, ...wanted } = body
+        const wider = await setPeople(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, await mayManage(ctx, params.projectId), wanted)
+        // TRC-9: more people read what its files demand, and a source or a label may still keep the files themselves from them
+        if (wider) await askBeforeShowing(tx, askEnv(deps), actor, 'demands', params.projectId, wider.files, acceptRestricted, wider.people)
         ctx.log.info('People of a demand list changed', { event: 'specs.demand_list.people_changed', project_id: params.projectId, list_id: params.listId })
         return { list: (await listJson(tx, actor.userId, params.projectId, params.listId))[0] ?? null }
       },
@@ -159,7 +171,10 @@ export function demandHandlers(deps: AppDeps): Handlers<typeof SPECS_DEMAND_ROUT
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
         requireOn(params.orgId, actor.userId)
-        await newEdition(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, body)
+        const { acceptRestricted, ...wanted } = body
+        await newEdition(tx, specsContext(deps, ctx), actor, params.projectId, params.listId, wanted)
+        // TRC-9. Last, so that a file the person may not read is `not_found` first; without their yes nothing is kept
+        await askBeforeShowing(tx, askEnv(deps), actor, 'demands', params.projectId, wanted.fileIds, acceptRestricted, await readersOf(tx, actor.userId, params.projectId, params.listId))
         ctx.log.info('Demand list is read again', { event: 'specs.demand_list.edition_started', project_id: params.projectId, list_id: params.listId })
         return (await listJson(tx, actor.userId, params.projectId, params.listId))[0]!
       },

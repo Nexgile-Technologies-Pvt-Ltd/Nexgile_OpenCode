@@ -13,6 +13,7 @@ import { SPECS_CONTROL } from '../components/SpecsScreen'
 import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
+import { DownloadLink } from '../restricted/DownloadLink'
 import { ExportDialog } from './ExportDialog'
 import { ImportDialog } from './ImportDialog'
 import type { RepoChoice } from './parts'
@@ -45,10 +46,16 @@ export function ProjectRepoActions({ client, orgId, project, onImported }: { cli
     <div className="contents" data-project-repo-actions="">
       {mayExport && usable && <SecondaryButton className={SPECS_CONTROL} onClick={() => setDialog('export')} data-project-export="">{t('specs.repo.export.projectButton')}</SecondaryButton>}
       {mayImport && usable && <SecondaryButton className={SPECS_CONTROL} onClick={() => setDialog('import')} data-project-import="">{t('specs.repo.import.projectButton')}</SecondaryButton>}
-      <a href={projectArchivePath(orgId, project.id)} download className={`${SECONDARY_BUTTON_CLASS} ${SPECS_CONTROL} gap-2`} data-download-project="">
+      <DownloadLink
+        href={projectArchivePath(orgId, project.id)}
+        get={(tab) => tab.download('specs.archives.project', { params: { orgId, projectId: project.id }, query: {} })}
+        fallback="project.zip"
+        className={`${SECONDARY_BUTTON_CLASS} ${SPECS_CONTROL} gap-2`}
+        data-download-project=""
+      >
         <Download aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         {t('specs.repo.download.project')}
-      </a>
+      </DownloadLink>
       {dialog === 'export' && (
         <ExportDialog client={client} orgId={orgId} projectId={project.id} repositories={repositories} spec={null} onClose={() => setDialog(null)} onImportFirst={mayImport ? () => setDialog('import') : undefined} />
       )}

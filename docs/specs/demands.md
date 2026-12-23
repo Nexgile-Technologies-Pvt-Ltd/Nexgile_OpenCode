@@ -154,6 +154,8 @@ people of the project. Then:
 - **Its files are kept to the same people**, in [Knowledge](knowledge.md#files-for-named-people), in the search and for the agent, with every version
   of the source. A project's Editor cannot keep a file of the whole organisation to named people (`file_shared`): somebody who
   manages the organisation's files does.
+- **More people for a list** can read what its files demand. When its files are closed to some of them at their source, you are
+  [asked first](restricted-sources.md).
 - **Lists that are made from the same file** are kept together: they are for the same people, or for everybody.
 - **Everybody else sees only that a requirement has a source**: "Has a source in a contract that only named people can open."
   No name, no number, no words. What stands outside the contract, and how many clauses a

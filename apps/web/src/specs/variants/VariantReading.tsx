@@ -22,6 +22,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { serializedDoc } from '../checks/serialized'
 import { withNodeViews } from '../editor/extensions'
 import { reportEditorProblem } from '../editor/report'
+import { DownloadLink } from '../restricted/DownloadLink'
 import { isPersonEdit } from '../suggestions/suggest-plugin'
 import { VariantSelects } from './fields'
 import { oneName, searchWithVariant, VARIANT_PARAM, variantOfSearch } from './model'
@@ -141,14 +142,15 @@ export interface VariantStageProps {
   kind: SpecDocumentKind
   name: string
   title: string
-  /** The address of the same text as a file. */
+  /** The variant's codes, and the address of the same text as a file. */
+  codes: readonly string[]
   downloadHref: string
   source: VariantSource
   onBack(): void
 }
 
 /** What stands in place of the editor while a variant is shown (unit tests render it with `react-dom/server`). */
-export function VariantStage({ view, kind, name, title, downloadHref, source, onBack }: VariantStageProps) {
+export function VariantStage({ view, kind, name, title, codes, downloadHref, source, onBack }: VariantStageProps) {
   const { t } = useTranslation()
   if (view === null) return <div className="min-h-64 rounded-md border border-border" aria-busy="true" data-variant-stage="loading" />
   const missing = view.missing.slice(0, MISSING_SHOWN).map((m) => t('specs.variants.show.missingAt', { value: m.name, rule: m.rule }))
@@ -161,7 +163,15 @@ export function VariantStage({ view, kind, name, title, downloadHref, source, on
         </p>
         <div className="flex flex-wrap gap-2">
           <SecondaryButton onClick={onBack} data-variant-back="">{t('specs.variants.show.back')}</SecondaryButton>
-          <a href={downloadHref} download className={SECONDARY_BUTTON_CLASS} data-variant-download="">{t('specs.variants.show.download')}</a>
+          <DownloadLink
+            href={downloadHref}
+            get={(tab) => tab.download('specs.document.markdown', { params: { orgId: source.orgId, documentId: source.documentId }, query: { download: '1', variant: codes.join(',') } })}
+            fallback="document.md"
+            className={SECONDARY_BUTTON_CLASS}
+            data-variant-download=""
+          >
+            {t('specs.variants.show.download')}
+          </DownloadLink>
         </div>
       </div>
       {view.missing.length > 0 && (
@@ -226,6 +236,7 @@ export function VariantReading({ editor, orgId, projectId, documentId, client, k
           kind={kind}
           name={oneName(codes, variants)}
           title={title}
+          codes={codes}
           downloadHref={`/api/v1/orgs/${encodeURIComponent(orgId)}/documents/${encodeURIComponent(documentId)}/markdown?download=1&${VARIANT_PARAM}=${codes.map(encodeURIComponent).join(',')}`}
           source={{ orgId, projectId, documentId, client }}
           onBack={() => {

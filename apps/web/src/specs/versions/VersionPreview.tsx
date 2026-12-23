@@ -13,6 +13,7 @@ import { kindIsSource, N, parseSpecMarkdown, specEditorExtensions, type SpecDocu
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { createSourceBlockView } from '../editor/nodes/SourceBlockView'
+import { DownloadLink } from '../restricted/DownloadLink'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle } from './parts'
 import { setVersionView, versionDownloadPath, versionProblem, type VersionsClient } from './store'
 import { useVersionSources, VersionSourceMarks } from '../sources/useVersionSources'
@@ -78,14 +79,15 @@ export function VersionPreview({ client, orgId, documentId, kind, versionId, can
           {canRestore && !restoreBlocked && (
             <SecondaryButton onClick={() => onRestore(version)} data-version-restore="">{t('specs.versions.preview.restore')}</SecondaryButton>
           )}
-          <a
+          <DownloadLink
             href={versionDownloadPath(orgId, version.id)}
-            download
+            get={(tab) => tab.download('specs.versions.download', { params: { orgId, versionId: version.id }, query: {} })}
+            fallback="version.md"
             className="inline-flex items-center rounded-md border border-border px-3 py-1.5 text-label-sm underline-offset-2 hover:underline"
             data-version-download=""
           >
             {t('specs.versions.preview.download')}
-          </a>
+          </DownloadLink>
         </div>
         {canRestore && restoreBlocked && <p className="text-label-sm text-foreground/70" data-version-restore-blocked="">{t(restoreBlocked)}</p>}
       </div>

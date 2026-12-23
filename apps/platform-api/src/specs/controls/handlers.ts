@@ -16,6 +16,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from
 import { orgRoleOf } from '../programmes/store.ts'
 import { dayOf } from './chain.ts'
 import { createOrgList, deleteOrgList, leaveList, orgControlPage, orgLists, takeUpList } from './org-lists.ts'
+import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
 import { controlPage, oneControl } from './page.ts'
 import { addProof, changeProof, checkControl, deleteProof, type ControlPlace } from './proofs.ts'
 import { controlsOff, controlsOn } from './switch.ts'
@@ -144,7 +145,11 @@ export function controlHandlers(deps: AppDeps): Handlers<typeof SPECS_CONTROL_RO
       async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
         requireOn(params.orgId, actor.userId)
-        const list = await createOrgList(orgScope(ctx).tx, specsContext(deps, ctx), actor, body)
+        const { acceptRestricted, ...wanted } = body
+        const { tx } = orgScope(ctx)
+        const list = await createOrgList(tx, specsContext(deps, ctx), actor, wanted)
+        // TRC-9: everybody of the organisation reads it
+        await askBeforeShowing(tx, askEnv(deps), actor, 'demands', null, wanted.fileIds, acceptRestricted)
         ctx.log.info('List of controls made', { event: 'specs.demand_list.created', list_id: list.id })
         return list
       },

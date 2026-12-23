@@ -8,7 +8,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 export const FAKE_DB_MESSAGE = 'fake Db: not available in unit tests'
 
 /** SRC-6: what a made-up transaction says of files: it sees nobody's, and looking as somebody else changes nothing. */
-export const fakeFileReader: Pick<OrgTx, 'fileReader' | 'readFilesAs' | 'model' | 'readForModel'> = { fileReader: 'nobody', readFilesAs: (_reader, fn) => fn(), model: null, readForModel: (_model, fn) => fn() }
+export const fakeFileReader: Pick<OrgTx, 'fileReader' | 'readFilesAs' | 'model' | 'readForModel' | 'leftOut'> = { leftOut: [], fileReader: 'nobody', readFilesAs: (_reader, fn) => fn(), model: null, readForModel: (_model, fn) => fn() }
 
 export function fakeDb(options: { ping?: () => Promise<void> } = {}): Db & { closed: boolean } {
   const refuse = (): never => {

@@ -8,6 +8,8 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { AiTestSetSummary } from '@nexgile/platform-client'
+import { TEST_SET_WORDS } from '@nexgile/spec-model/ai-behavior'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { QUALITY_SYSTEM_NAMES, QUALITY_SYSTEMS, type QualitySystem, type QualityTopic } from '@nexgile/spec-model/quality-catalogue'
 import {
@@ -34,6 +36,7 @@ import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { quoteOf } from '../suggestions/suggest-plugin'
+import { useProjectTestSets } from '../tests/ai/test-sets'
 import { organisationQuality, type OrganisationQuality } from './catalogue'
 import { insertQualityTargets } from './insert'
 import { answered, calledOf, change, choose, counts, inDocument, ISSUE_KEYS, startDraft, topicsFor, type EntryDraft, type InDocument, type QualityDraft } from './model'
@@ -51,6 +54,10 @@ export interface QualityFormProps {
   issues: readonly QualityAnswerIssue[]
   calledMissing: boolean
   openTopics: ReadonlySet<QualityTopic>
+  /** The topic the person came for: it is the first one, and is named while no kind of system is chosen. */
+  first?: QualityTopic | null
+  /** DSI-7: the project's test sets, offered for a target about the answers of an AI. */
+  testSets?: readonly Pick<AiTestSetSummary, 'name'>[]
   onDraft(next: QualityDraft): void
   onTopic(topic: QualityTopic, open: boolean): void
 }
@@ -59,7 +66,7 @@ const TOGGLE = 'min-h-9 rounded-md border px-3 py-1 text-label-sm focus-visible:
 const pressed = (on: boolean) => `${TOGGLE} ${on ? 'border-accent bg-accent-tint font-medium' : 'border-border hover:bg-foreground/[0.06]'}`
 
 /** The question, its usual values and how it is tested; then what the person makes of it. */
-function QuestionCard({ entry, language, system, called, draft, said, issues, onChoose, onChange }: {
+function QuestionCard({ entry, language, system, called, draft, said, issues, testSets, onChoose, onChange }: {
   entry: OrgQualityEntry
   language: SpecLanguage
   system: QualitySystem
@@ -67,6 +74,7 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, on
   draft: EntryDraft | undefined
   said: InDocument | undefined
   issues: readonly QualityAnswerIssue[]
+  testSets: readonly Pick<AiTestSetSummary, 'name'>[]
   onChoose(choice: EntryDraft['choice'] | null): void
   onChange(patch: Partial<Omit<EntryDraft, 'choice'>>): void
 }) {
@@ -77,6 +85,7 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, on
   const ofBlank = (blank: string) => issues.find((i) => i.blank === blank)
   const own = issues.filter((i) => i.blank === undefined && i.problem !== 'no_reason')
   const noReason = issues.find((i) => i.problem === 'no_reason')
+  const isAi = entry.topic === 'ai_answers'
   const preview = draft?.choice === 'target' ? fillQualitySentence(entry, { language, answers: draft.answers, called })?.text : undefined
   return (
     <li className="flex min-w-0 flex-col gap-2 p-3 sm:p-4" data-quality-entry={entry.id} data-quality-choice={draft?.choice ?? ''}>
@@ -150,12 +159,14 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, on
               value={draft.measuredBy}
               lang={language}
               maxLength={QUALITY_PROOF_MAX_CHARS}
+              list={isAi && testSets.length > 0 ? `${id}-test-sets` : undefined}
               aria-describedby={`${id}-proof-hint`}
               onChange={(event) => onChange({ measuredBy: event.target.value })}
               className={SPECS_FIELD}
               data-quality-measured=""
             />
-            <p id={`${id}-proof-hint`} className="text-label-sm text-foreground/70">{t('specs.quality.measuredByHint')}</p>
+            {isAi && testSets.length > 0 && <datalist id={`${id}-test-sets`}>{testSets.map((s) => <option key={s.name} value={`${TEST_SET_WORDS[language]} ${s.name}`} />)}</datalist>}
+            <p id={`${id}-proof-hint`} className="text-label-sm text-foreground/70">{t(isAi ? 'specs.ai.measuredByHint' : 'specs.quality.measuredByHint', { words: TEST_SET_WORDS[language] })}</p>
           </div>
           <div className="flex min-w-0 flex-col gap-1">
             <span className="text-label-sm font-medium">{t('specs.quality.preview')}</span>
@@ -188,11 +199,15 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, on
 }
 
 /** The dialog's fields, without its reads and its button (unit tests render it with `react-dom/server`). */
-export function QualityForm({ quality, language, draft, says, issues, calledMissing, openTopics, onDraft, onTopic }: QualityFormProps) {
+export function QualityForm({ quality, language, draft, says, issues, calledMissing, openTopics, first = null, testSets = [], onDraft, onTopic }: QualityFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const called = calledOf(draft, language)
-  const { groups, leftOut } = useMemo(() => (draft.system ? topicsFor(quality.entries, draft.system, language) : { groups: [], leftOut: 0 }), [draft.system, language, quality.entries])
+  const { groups, leftOut } = useMemo(() => {
+    if (!draft.system) return { groups: [], leftOut: 0 }
+    const found = topicsFor(quality.entries, draft.system, language)
+    return { ...found, groups: [...found.groups.filter((g) => g.topic === first), ...found.groups.filter((g) => g.topic !== first)] }
+  }, [draft.system, first, language, quality.entries])
   return (
     <>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -222,6 +237,7 @@ export function QualityForm({ quality, language, draft, says, issues, calledMiss
           </div>
         )}
       </div>
+      {!draft.system && first && <p className="text-label-sm" data-quality-first="">{t('specs.quality.systemFirst', { topic: t(TOPIC_KEYS[first]) })}</p>}
       {draft.system && groups.length === 0 && <p className="text-label-sm" data-quality-none="">{t('specs.quality.noQuestions')}</p>}
       {groups.map((group) => {
         const chosen = group.entries.filter((e) => draft.entries[e.id]).length
@@ -252,6 +268,7 @@ export function QualityForm({ quality, language, draft, says, issues, calledMiss
                     draft={draft.entries[entry.id]}
                     said={says.get(entry.id)}
                     issues={issues.filter((i) => i.entry === entry.id)}
+                    testSets={testSets}
                     onChoose={(choice) => onDraft(choose(draft, entry.id, choice))}
                     onChange={(patch) => onDraft(change(draft, entry.id, patch))}
                   />
@@ -269,7 +286,7 @@ export function QualityForm({ quality, language, draft, says, issues, calledMiss
 type Loaded = { status: 'loading' } | { status: 'ready'; quality: OrganisationQuality; standard: InsertStandard } | { status: 'error'; error: unknown }
 
 export interface QualityTargetsDialogProps {
-  ctx: Pick<SpecDocumentContext, 'orgId' | 'projectId' | 'documentId' | 'kind' | 'mode' | 'editor'>
+  ctx: Pick<SpecDocumentContext, 'orgId' | 'projectId' | 'documentId' | 'kind' | 'mode' | 'editor' | 'part'>
   /** The topic to open with: a finding of the checks asked for it. */
   topic: QualityTopic | null
   /** The organisation's page of the questions; absent: no link. */
@@ -295,6 +312,7 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
   const [checked, setChecked] = useState(0)
   const [failed, setFailed] = useState<'pending' | 'readOnly' | null>(null)
   const body = useRef<HTMLDivElement>(null)
+  const testSets = useProjectTestSets(orgId, ctx.part ? null : projectId, client)
 
   useEffect(() => {
     let live = true
@@ -420,6 +438,8 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
             issues={out?.issues ?? []}
             calledMissing={calledMissing}
             openTopics={openTopics}
+            first={topic}
+            testSets={testSets ?? []}
             onDraft={onDraft}
             onTopic={(name, open) => setOpenTopics((now) => {
               if (now.has(name) === open) return now

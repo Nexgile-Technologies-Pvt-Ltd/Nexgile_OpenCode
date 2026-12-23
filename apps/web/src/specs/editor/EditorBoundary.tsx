@@ -7,6 +7,7 @@
 import { Component, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice } from '../../pages/page-parts'
+import { DownloadLink } from '../restricted/DownloadLink'
 import { reportEditorProblem } from './report'
 
 /** SPC-01's Markdown of a document (`text/markdown`, read with the person's session). */
@@ -22,9 +23,15 @@ export function DocumentOpenFailed({ orgId, documentId, fileName, guest = false 
         {t('specs.editor.openFailed')}{' '}
         {/* a guest downloads nothing (SGN-2.2) */}
         {!guest && (
-          <a href={markdownDownloadPath(orgId, documentId)} download={fileName} className="underline underline-offset-2" data-download-markdown="">
+          <DownloadLink
+            href={markdownDownloadPath(orgId, documentId)}
+            get={(tab) => tab.download('specs.document.markdown', { params: { orgId, documentId }, query: { download: '1' } })}
+            fallback={fileName}
+            className="underline underline-offset-2"
+            data-download-markdown=""
+          >
             {t('specs.editor.downloadMarkdown')}
-          </a>
+          </DownloadLink>
         )}
       </Notice>
     </div>

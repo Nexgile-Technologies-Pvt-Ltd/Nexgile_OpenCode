@@ -92,6 +92,7 @@ import {
   SECRET_KINDS,
   SPEC_EXPORT_STEPS,
   SPEC_LANGUAGES,
+  SPEC_STARTER_TEMPLATES,
   CONTROL_PROOF_KINDS,
   DEMAND_DECISIONS,
   CONTRACT_SCOPE_MARKS,
@@ -157,6 +158,8 @@ import {
   PROGRAM_SESSION_ERRORS,
   PROGRAM_SESSION_STATUSES,
   PUBLISH_TARGET_KINDS,
+  RESTRICTED_WAYS,
+  USAGE_LIST_KINDS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -193,9 +196,13 @@ const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecShareRole = z.enum(['commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** DSI-7: what a run of a test set came to, and how many targets it reaches, misses and says nothing about. */
+const AiCounts = { cases: Count, right: Count, dangerous: Count.nullable(), handedOver: Count.nullable(), reached: Count, missed: Count, undecided: Count }
 /** SRC-15: what a confidentiality label lets happen, and whose label it is. */
 const LabelRule = z.enum(['no_copy', 'search_only', 'connections', 'allow'])
 const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
+/** TRC-9: how a document with the mark leaves its project (specs/restricted/ways-out.ts). */
+const RestrictedWay = z.enum(RESTRICTED_WAYS)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
 const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length)
 /** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All` or, in Notion, `Insert content`. */
@@ -1702,7 +1709,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.spec.created': {
     targetType: 'spec',
-    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(['data_migration']).optional() }),
+    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count, template: z.enum(SPEC_STARTER_TEMPLATES).optional() }),
     description: 'A spec was created with its starter documents (type, flow, how many documents, and the template it started from when it was not the usual one).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', type: 'feature', flow: 'requirements-first', documents: 3 },
   },
@@ -3429,6 +3436,49 @@ export const AUDIT_ACTIONS = {
     description: 'Someone imported test cases from a file of another tool (DBR-7): how many are new, how many changed and how many rows could not be read; never the name of the file or of a tool that we do not know.',
     sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', importId: '01a2273d-97a2-7000-9e62-918f72541cb0', tool: 'qTest', created: 940, updated: 56, leftOut: 4 },
   },
+  // DSI-7: the test sets of features that use AI (ids and counts; never a case, a model or the name of a set).
+  'specs.ai_test_set.imported': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, version: Count, cases: Count, leftOut: Count, hidden: Count }),
+    description: 'Someone imported a test set of a feature that uses AI, or a new version of one: how many cases it has, how many rows were left out and in how many cells something was hidden.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', version: 2, cases: 100, leftOut: 1, hidden: 3 },
+  },
+  'specs.ai_test_set.renamed': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid }),
+    description: 'Someone renamed a test set of a feature that uses AI (never its names).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10' },
+  },
+  'specs.ai_test_set.deleted': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, version: Count, results: Count }),
+    description: 'A project admin deleted a test set of a feature that uses AI, with its versions and the results of its runs.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', version: 2, results: 4 },
+  },
+  'specs.ai_test_set.exported': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, version: Count, cases: Count }),
+    description: 'Someone downloaded the cases of a version of a test set as CSV (how many; never their text).',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', version: 2, cases: 100 },
+  },
+  'specs.ai_test_result.imported': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, resultId: Uuid, version: Count, ...AiCounts, isLatest: z.boolean() }),
+    description: 'Someone imported what a run of a test set came to: how many cases were right, dangerous and handed over to a person (null: the run does not say), whether it is the last run, and how many targets it reaches and misses.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', resultId: '01a2273d-97a2-7000-9e62-918f72541f20', version: 2, cases: 100, right: 93, dangerous: 0, handedOver: null, reached: 1, missed: 1, undecided: 0, isLatest: true },
+  },
+  'specs.ai_test_result.counted': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, resultId: Uuid, version: Count, ...AiCounts }),
+    description: 'Someone counted the last run of a test set again, after a target of a requirements document was added or changed.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', resultId: '01a2273d-97a2-7000-9e62-918f72541f20', version: 2, cases: 100, right: 93, dangerous: 0, handedOver: null, reached: 1, missed: 1, undecided: 0 },
+  },
+  'specs.ai_test_result.deleted': {
+    targetType: 'ai_test_set',
+    details: z.strictObject({ projectId: Uuid, setId: Uuid, resultId: Uuid, version: Count }),
+    description: 'Someone deleted the result of a run of a test set, with the test run that recorded it.',
+    sample: { projectId: '01a2273d-97a2-7000-9e62-918f72541c90', setId: '01a2273d-97a2-7000-9e62-918f72541f10', resultId: '01a2273d-97a2-7000-9e62-918f72541f20', version: 2 },
+  },
   // SCP-4: releases (ids, counts and field names; never a release's name, its note or the reason's text).
   'specs.release.created': {
     targetType: 'release',
@@ -4375,6 +4425,25 @@ export const AUDIT_ACTIONS = {
     description: 'DBR-2: a configuration table was taken off a project, with its rows. The `sources` that name a cell of it keep the value they rest on.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', table_id: '01a2273d-97a2-7000-9e62-918f72541c91', sources: 3 },
   },
+  // DBR-8: code that is probably never used (ids and counts; never the name of a list, a program or a file).
+  'specs.usage_list.imported': {
+    targetType: 'usage_list',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid, kind: z.enum(USAGE_LIST_KINDS), names: Count, called: Count, dropped: Count, days: Count }),
+    description: 'DBR-8: a list of what production called was imported: its `names`, how many of them were `called`, and how many `days` it counts. `dropped`: names that were not taken over, since they look like personal data or a secret.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'programs', names: 812, called: 640, dropped: 0, days: 396 },
+  },
+  'specs.usage_list.removed': {
+    targetType: 'usage_list',
+    details: z.strictObject({ project_id: Uuid, list_id: Uuid }),
+    description: 'DBR-8: such a list was removed. What only it said of the code is no longer known.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', list_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.unused_code.marked': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, connection_id: Uuid, kept: z.boolean() }),
+    description: 'DBR-8: a person put a piece of code that is probably never used back into the runs that write documents from code (`kept`), or took that back.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', connection_id: '01a2273d-97a2-7000-9e62-918f72541c91', kept: true },
+  },
   'specs.config_table.map_written': {
     targetType: 'config_table',
     details: z.strictObject({ project_id: Uuid, table_id: Uuid, document_id: Uuid, created: z.boolean(), suggestions: Count, with_code: z.boolean() }),
@@ -4675,7 +4744,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.thread_refused': {
     targetType: 'knowledge_connection',
     details: z.strictObject({ kind: Code, reason: z.enum(['invalid']) }),
-    description: 'SRC-13: a message that named the workspace of a connection was refused with 401, because the signing secret of the connection did not sign it (at most one row per connection a minute).',
+    description: 'SRC-13: a message that named the workspace or tenant of a connection was refused with 401, because it was not signed with the signing secret of the Slack app, or its token was not one of Microsoft (at most one row per connection a minute).',
     sample: { kind: 'slack', reason: 'invalid' },
   },
   // SRC-13: the address of a project for forwarded emails (never the address).
@@ -4724,6 +4793,44 @@ export const AUDIT_ACTIONS = {
     description:
       'SRC-15: an Owner or Admin changed what may happen to files with this confidentiality label (null: the rule for labels nobody decided on). `contents_removed`: how many files lost their text and stored copies because of it.',
     sample: { origin: 'microsoft', rule: 'search_only', before: null, connections: 0, contents_removed: 0 },
+  },
+  'specs.knowledge.label_asks_set': {
+    targetType: 'knowledge_label',
+    details: z.strictObject({ origin: LabelOrigin, asks: z.boolean() }),
+    description: 'TRC-9: an Owner or Admin chose whether people are asked before text that rests on a file with this confidentiality label is shown to a project, and whether the document says so.',
+    sample: { origin: 'microsoft', asks: false },
+  },
+  'specs.restricted.text_decided': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      choice: z.enum(['send', 'leave_out', 'cancel']),
+      origin: z.enum(['chat', 'automation', 'job', 'program']),
+      sources: z.number().int().min(1),
+      limited: z.boolean(),
+      labelled: z.boolean(),
+      text_id: Uuid.optional(),
+      tool: z.string().max(64).optional(),
+      card: z.string().max(64).optional(),
+      document_id: Uuid.optional(),
+      chat_id: Uuid.optional(),
+      job_id: Uuid.optional(),
+    }),
+    description: 'TRC-9: a person decided on a text that rests on restricted files, before the project saw it: sent anyway, written again without the files, or dropped. Which files, by number only.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', choice: 'send', origin: 'chat', sources: 2, limited: true, labelled: false, tool: 'suggest_spec_change', document_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.restricted.mark_removed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, sources: z.number().int().min(1), label: z.boolean() }),
+    description: 'TRC-9: an Admin took the mark "Rests on restricted sources" off a document. The reason is with the document, not here.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c90', sources: 1, label: true },
+  },
+  'specs.restricted.accepted': {
+    // a project; the organisation for a list of controls that all of it reads
+    targetType: null,
+    details: z.strictObject({ way: RestrictedWay, documents: z.number().int().min(1), sources: z.number().int().min(1), limited: z.boolean(), labelled: z.boolean() }),
+    description: 'TRC-9: a person was asked before a text that rests on restricted files left its project (or reached people who may not read them), and went on.',
+    sample: { way: 'share', documents: 1, sources: 1, limited: true, labelled: true },
   },
   'specs.knowledge.label_deleted': {
     targetType: 'knowledge_label',

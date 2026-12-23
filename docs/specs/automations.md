@@ -539,6 +539,10 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
 - Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
   succeeds starts the count again, and **Turn on** ends the pause.
 
+- When the agent of an automation read a file that not everybody of the project may read, or one with a confidentiality label, what it
+  writes for others waits for the run-as person, on the page **Texts that wait for your answer** of the project
+  ([restricted-sources.md](restricted-sources.md)). An automation cannot answer that question itself.
+
 ### Restrictions
 
 | Restriction | Default | Who may set it |

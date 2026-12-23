@@ -258,6 +258,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentJobs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-jobs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentJobs.readiness` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-readiness) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
 | `specs.agentModels.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-models) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-7 |
+| `specs.aiTestSets.cases` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/cases) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.count` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/results/:resultId/count) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.export` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/cases.csv) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/imports) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.importResult` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/results) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.removeResult` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId/results/:resultId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
+| `specs.aiTestSets.rename` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/ai-test-sets/:setId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-7 |
 | `specs.apiCallers.add` (POST /api/v1/orgs/:orgId/contracts/:documentId/callers/by-hand) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.apiCallers.change` (PUT /api/v1/orgs/:orgId/contracts/:documentId/callers/by-hand/:callerId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.apiCallers.deleteLog` (DELETE /api/v1/orgs/:orgId/contracts/:documentId/callers/logs/:logId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -510,6 +520,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.documentFiles.createForDocument` (POST /api/v1/orgs/:orgId/documents/:documentId/files) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.documentFiles.download` (GET /api/v1/orgs/:orgId/document-files/:fileId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.documentFiles.get` (GET /api/v1/orgs/:orgId/document-files/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentMarks.get` (GET /api/v1/orgs/:orgId/documents/:documentId/restricted-sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.documentMarks.remove` (POST /api/v1/orgs/:orgId/documents/:documentId/restricted-sources/remove-mark) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.drift.checks` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/drift/checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-06 |
@@ -588,6 +600,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.guests.resend` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId/resend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.updateGrant` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.heldTexts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/held-texts/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.heldTexts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/held-texts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.impact.apis` (GET /api/v1/orgs/:orgId/specs/:specId/impact/apis) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.impact.get` (GET /api/v1/orgs/:orgId/specs/:specId/impact) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.impact.hold` (POST /api/v1/orgs/:orgId/specs/:specId/impact/holds) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-2 |
@@ -1241,6 +1255,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.transition.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId/cells) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
 | `specs.transition.updateRecord` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/records/:recordId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
 | `specs.transition.updateStep` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/parity/:planId/transition/steps/:stepId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-3 |
+| `specs.unusedCode.checkList` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/lists/check) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.importList` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/lists) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.keep` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/kept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.look` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/look) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
+| `specs.unusedCode.removeList` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code/lists/:listId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-8 |
 | `specs.urgentFixes.close` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.urgentFixes.draft` (POST /api/v1/orgs/:orgId/urgent-fixes/:fixId/draft) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1342,6 +1362,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `webhooks.jira` (POST /api/v1/webhooks/jira/:hookId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `webhooks.mail` (POST /api/v1/webhooks/mail) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `webhooks.slack` (POST /api/v1/webhooks/slack) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
+| `webhooks.teams` (POST /api/v1/webhooks/teams) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | SRC-13 |
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1405,6 +1426,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `webhooks.figma`: messages of the webhook of one file in Figma | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 10 | 1 s | 200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good | DSI-5 |
 | `webhooks.mail`: emails to the addresses of one organisation | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 60 | 1 min | 202 and dropped, with `later: true`: the mail service has the sender's server try again | SRC-13 |
 | `webhooks.slack`: messages of the app of one connected Slack workspace | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 120 | 1 min | 200 and dropped (Slack takes no other answer for received): the person sees no dialog and tries again; counted once the signature is good | SRC-13 |
+| `webhooks.teams`: messages of one connected app in Microsoft Teams | GitHub installation, connection to GitLab or Azure DevOps, or webhook of Jira, Azure DevOps or Figma | 120 | 1 min | 200 and dropped (Teams asks twice again after any other answer): the person sees no dialog and tries again; counted once the token is good | SRC-13 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -1479,6 +1501,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.agentChats.share` | request | 1 KiB | — | 413 `payload_too_large` | AGT-6 |
 | A request body of `specs.agentChats.update` | request | 4 KiB | — | 413 `payload_too_large` | AGT-5 |
 | A request body of `specs.agentJobs.create` | request | 512 KiB | — | 413 `payload_too_large` | SAG-01 |
+| A request body of `specs.aiTestSets.import` | request | 5 MiB | — | 413 `payload_too_large` | DSI-7 |
+| A request body of `specs.aiTestSets.importResult` | request | 5 MiB | — | 413 `payload_too_large` | DSI-7 |
 | A request body of `specs.apiCallers.importLog` | request | 10 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.create` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.update` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
@@ -1518,6 +1542,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.testCases.import` | request | 10 MiB | — | 413 `payload_too_large` | DBR-7 |
 | A request body of `specs.testCases.update` | request | 1 MiB | — | 413 `payload_too_large` | TST-1 |
 | A request body of `specs.testRuns.importResults` | request | 2 MiB | — | 413 `payload_too_large` | RUL-8 |
+| A request body of `specs.unusedCode.checkList` | request | 14,046,552 bytes | — | 413 `payload_too_large` | DBR-8 |
+| A request body of `specs.unusedCode.importList` | request | 14,046,552 bytes | — | 413 `payload_too_large` | DBR-8 |
 | A request body of `specs.variants.put` | request | 128 KiB | — | 413 `payload_too_large` | SCP-10 |
 | A request body of `specs.wordTemplate.put` | request | 10 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
@@ -1533,6 +1559,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `webhooks.jira` | request | 5 MiB | — | 413 `payload_too_large` | JSY-2 |
 | A request body of `webhooks.mail` | request | 25 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `webhooks.slack` | request | 1 MiB | — | 413 `payload_too_large` | SRC-13 |
+| A request body of `webhooks.teams` | request | 1 MiB | — | 413 `payload_too_large` | SRC-13 |
 | A request body of `workspaces.codeIndex.rebuild` | request | 1 KiB | — | 413 `payload_too_large` | SAG-07 |
 | Time to answer a request | request | 30 s (`PLATFORM_REQUEST_TIMEOUT_MS`) | — | 503 `unavailable` | PLT-01 |
 
@@ -2009,6 +2036,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
 | Confidentiality labels that people add | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `knowledge_labels`) | SRC-15 |
 | Confidentiality labels that sources and files send | organisation | 500 | — | what comes after them has the label **All other labels**, with a rule like any other | SRC-15 |
+| Texts from restricted sources that wait for a person (chats, automations and programs; a draft always waits) | person and project | 50 | — | the agent is told to stop, and that the person has to decide first (`limit_reached`) | TRC-9 |
+| How long such a text waits | text | 30 days | from when it was written | it is gone | TRC-9 |
 | Name of a confidentiality label | label | 200 characters | — | 400 `validation_failed`; a longer one of a source is cut | SRC-15 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |
@@ -2036,8 +2065,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rows and folders of a SharePoint list with permissions of their own, in one file | file | 100 | — | nobody reads the file until an Admin chooses who does | SRC-6 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
 | Emails that one person sends to projects | person | 50 | 24 hours | the email is refused, and comes back to its sender | SRC-13 |
-| Threads that one person saves from Slack | person | 50 | 24 hours | the dialog in Slack says so, and nothing is saved | SRC-13 |
-| Threads of one chat in a project | project | 500 | — | the dialog in Slack says so, and nothing is saved; a thread that is there can be saved again | SRC-13 |
+| Threads that one person saves from Slack or Microsoft Teams | person | 50 | 24 hours | the dialog in the chat says so, and nothing is saved | SRC-13 |
+| Threads of one chat in a project | project | 500 | — | the dialog in the chat says so, and nothing is saved; a thread that is there can be saved again | SRC-13 |
 | Messages of a thread that are copied | thread | 1,000 | — | the first ones are copied, and the file says that there are more | SRC-13 |
 | Projects that one source of the organisation is shared with | source | 200 | — | 422 `limit_reached` (`details.limit`: `knowledge_source_projects`) | SRC-8 |
 | What a project's Admin asks the organisation for | question | 500 characters | — | 400 `validation_failed` | SRC-8 |
@@ -2098,6 +2127,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rows, columns and size of the file of a configuration table | file | 5,000 rows, 100 columns and 5 MiB | — | 422 `config_table_refused` with the reason and the counts (a larger body is 413) | DBR-2 |
 | Characters of one cell, and of all cells of a configuration table | file | 1,000 and 4,000,000 | — | 422 `config_table_refused` with the reason | DBR-2 |
 | Imports of a configuration table that are kept, and of them the ones that name their changed rows | table | 100 and 10 | — | the oldest are deleted; an import names at most 200 changed rows and counts all | DBR-2 |
+| Lists of what production called | project | 100 | — | 422 `limit_reached` (`details.limit`: `usage_lists_per_project`) | DBR-8 |
+| Size and names of the file of such a list | file | 10 MiB and 50,000 | — | 422 `usage_list_refused` with the reason and the counts (a larger body is 413) | DBR-8 |
+| Pieces of code that a look at a repository keeps: those that nothing uses, and those that a list can name | repository | 2,000 and 3,000 | — | the rest is counted, and the page says that there is more | DBR-8 |
+| Pieces of code that people put back into the runs | repository | 2,000 | — | 422 `limit_reached` (`details.limit`: `unused_code_kept`) | DBR-8 |
 | Characters of what one batch job waits for, in a plan of batch jobs | job | 10,000 | — | 422 `config_table_refused` with the reason | DBR-6 |
 | Jobs of one page of a plan of batch jobs, and its chains and circles that are listed | request | 100, 200 and 50 | — | the next page has the other jobs; chains and circles after these are only counted | DBR-6 |
 | What one list of a plan beside the code names | request | 200 | — | the page says how many more there are | DBR-6 |

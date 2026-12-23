@@ -209,6 +209,8 @@ export interface ChatStore {
   chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
   /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
   send(opts?: SendOptions, delivery?: AgentChatDelivery): Promise<boolean>
+  /** TRC-9: asks the open chat something of its own (to write again without a source): what is in the box stays there. Waits for an answer that streams. */
+  ask(text: string): Promise<boolean>
   /** GRN-7: the **Plan first** switch of the open chat (or of the new chat). */
   setPlanFirst(on: boolean): void
   /** AGT-9: takes back a message that waits for the answer, or one that could not start; false when refused. */
@@ -938,6 +940,24 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
         set({ busy: false, problem: problemOf(error, sendProblem) })
         if (chatId) markRefused(chatId, refs, error)
+        return false
+      }
+    },
+
+    async ask(text) {
+      const chatId = state.chatId
+      if (!chatId || state.busy || stopped) return false
+      const waits = streamingAnswer(state.messages) !== null
+      set({ busy: true, problem: null })
+      try {
+        const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body: { text, ...(waits ? { delivery: 'queue' as const } : {}) } }, { idempotencyKey: newKey() })
+        if (stopped || state.chatId !== chatId) return false
+        added(chatId, sent, chatTitleOf(text))
+        return true
+      } catch (error) {
+        if (stopped) return false
+        noteAgentRefusal(o.client, o.orgId, o.projectId, error)
+        set({ busy: false, problem: problemOf(error, sendProblem) })
         return false
       }
     },

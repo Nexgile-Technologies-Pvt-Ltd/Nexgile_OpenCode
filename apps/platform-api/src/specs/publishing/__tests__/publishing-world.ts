@@ -45,7 +45,7 @@ export const TOKEN = `made-up-${crypto.randomUUID()}`
 export const APP = '7c1d5f0e-0000-4000-a000-0000000000aa'
 export const answers: string[] = []
 /** What the switches of the job say: of publishing, and of what is brought back from Confluence (SRC-18). */
-export const jobs = { on: true, edits: true }
+export const jobs = { on: true, edits: true, marks: true }
 export const publications = new MetricsRegistry().counter('spec_publications_total', 'spec_publications_total', ['result'])
 let limits: MemoryRateLimitStore
 const rateLimitStore: RateLimitStore = { hit: (...a) => limits.hit(...a), peek: (...a) => limits.peek(...a) }
@@ -144,7 +144,7 @@ export async function clear(): Promise<void> {
   freshSystems()
   server.clearFaults()
   server.forget()
-  Object.assign(jobs, { on: true, edits: true })
+  Object.assign(jobs, { on: true, edits: true, marks: true })
   // the sessions outlive the clock's jumps of days
   const late = new Date(w.clock.now + 400 * 24 * 3_600_000)
   await w.t.admin`update user_sessions set idle_expires_at = ${late}, absolute_expires_at = ${late}`
@@ -261,7 +261,7 @@ export async function heard(): Promise<void> {
   }
 }
 const context = () => ({ db: w.t.db, log: capture.logger, signal: new AbortController().signal, now: () => new Date(w.clock.now) })
-export const jobDeps = (over: Partial<PublishJobDeps> = {}): PublishJobDeps => ({ targets: connections, objects: w.deps.objects, enabled: () => jobs.on, edits: { suggestions: suggestionsEnv(app.deps), comments: commentsEnv(app.deps), enabled: () => jobs.edits }, publicUrl: 'https://app.nexgile.test', publications, ...over })
+export const jobDeps = (over: Partial<PublishJobDeps> = {}): PublishJobDeps => ({ targets: connections, objects: w.deps.objects, enabled: () => jobs.on, asksAboutMarks: () => jobs.marks, edits: { suggestions: suggestionsEnv(app.deps), comments: commentsEnv(app.deps), enabled: () => jobs.edits }, publicUrl: 'https://app.nexgile.test', publications, ...over })
 
 /** One run of the job, as the worker does it every 15 seconds. */
 export async function run(over: Partial<PublishJobDeps> = {}): Promise<Partial<Record<PublishResult, number>>> {

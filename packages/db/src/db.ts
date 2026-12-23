@@ -49,6 +49,8 @@ export interface OrgTx extends Tx {
    * `readFilesAs`. With null `fn` sees what the person sees: only to say how much a model does not get, never what.
    */
   readForModel<T>(model: ModelReader | null, fn: () => Promise<T>): Promise<T>
+  /** TRC-9: the knowledge files that a model does not get from this transaction because a person left them out (`withoutFiles`). */
+  readonly leftOut: readonly string[]
   /**
    * SGN-7: the person this transaction reads for, where the code is made for people who have a role on a part of a project only.
    * Without it such a person has no role on the project (`OrgTxOptions.areas`, `asReader`).

@@ -62,6 +62,7 @@ const DesignComponentPage = lazy(() => import('./design-docs/DesignComponentPage
 const CodeUsesPage = lazy(() => import('./code-uses/CodeUsesPage'))
 const ConfigTablePage = lazy(() => import('./config-tables/ConfigTablePage'))
 const ConfigTablesPage = lazy(() => import('./config-tables/ConfigTablesPage'))
+const UnusedCodePage = lazy(() => import('./unused-code/UnusedCodePage'))
 const DatabaseImportPage = lazy(() => import('./database/DatabaseImportPage'))
 const UploadedCodePage = lazy(() => import('./uploads/UploadedCodePage'))
 const DesignPage = lazy(() => import('./design-docs/DesignPage'))
@@ -74,6 +75,8 @@ const TestCasesPage = lazy(() => import('./tests/TestCasesPage'))
 const TestBugPage = lazy(() => import('./tests/TestBugPage'))
 const TestBugsPage = lazy(() => import('./tests/TestBugsPage'))
 const TestLinksPage = lazy(() => import('./tests/TestLinksPage'))
+const AiTestSetsPage = lazy(() => import('./tests/ai/AiTestSetsPage'))
+const AiTestSetPage = lazy(() => import('./tests/ai/AiTestSetPage'))
 const TestRunPage = lazy(() => import('./tests/TestRunPage'))
 const TestRunsPage = lazy(() => import('./tests/TestRunsPage'))
 const DocumentFilePage = lazy(() => import('./doc-files/DocumentFilePage'))
@@ -86,6 +89,7 @@ const ProgrammeWeekPage = lazy(() => import('./programmes/ProgrammeWeekPage'))
 const ProgrammeWeeksPage = lazy(() => import('./programmes/ProgrammeWeeksPage'))
 const RequestPage = lazy(() => import('./requests/RequestPage'))
 const RequestsPage = lazy(() => import('./requests/RequestsPage'))
+const WaitingTextsPage = lazy(() => import('./restricted/WaitingTextsPage'))
 const UrgentFixesPage = lazy(() => import('./urgent/UrgentFixesPage'))
 const UrgentFixPage = lazy(() => import('./urgent/UrgentFixPage'))
 const MyWorkPage = lazy(() => import('./views/MyWorkPage'))
@@ -224,6 +228,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <UploadedCodePage key={`${route.key}/upload/${route.importId}`} projectKey={route.key} importId={route.importId} />
     case 'codeUses':
       return <CodeUsesPage key={`${route.key}/uses`} projectKey={route.key} />
+    case 'unusedCode':
+      return <UnusedCodePage key={`${route.key}/unused-code`} projectKey={route.key} />
     case 'configTables':
       return <ConfigTablesPage key={`${route.key}/config-tables`} projectKey={route.key} />
     case 'configTable':
@@ -260,6 +266,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <TestBugsPage key={`${route.key}/tests/bugs`} projectKey={route.key} />
     case 'testBug':
       return <TestBugPage key={`${route.key}/tests/bugs/${route.number}`} projectKey={route.key} number={route.number} />
+    case 'aiTestSets':
+      return <AiTestSetsPage key={`${route.key}/tests/ai`} projectKey={route.key} />
+    case 'aiTestSet':
+      return <AiTestSetPage key={`${route.key}/tests/ai/${route.setId}`} projectKey={route.key} setId={route.setId} />
     case 'testLinks':
       return <TestLinksPage key={`${route.key}/tests/links`} projectKey={route.key} />
     case 'documentFile':
@@ -345,6 +355,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <RequestsPage key={`${route.key}/requests`} projectKey={route.key} />
     case 'projectRequest':
       return <RequestPage key={`${route.key}/requests/${route.requestId}`} projectKey={route.key} requestId={route.requestId} />
+    case 'waitingTexts':
+      return <WaitingTextsPage key={`${route.key}/waiting-texts`} projectKey={route.key} />
     case 'urgentFixes':
       return <UrgentFixesPage key={`${route.key}/urgent-fixes`} projectKey={route.key} />
     case 'urgentFix':

@@ -653,13 +653,23 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_threads',
     description:
-      'Threads that people send from Slack with Save to Specs (SRC-13): while on for an organisation, an Owner or Admin can connect a Slack workspace, and an Editor or above of a project can send a thread there. Off by default until it was tried with a real workspace (#1104). Off again: no workspace is connected, and who chooses Save to Specs is told that it is turned off; the threads that came stay, and are kept as they are in Slack while specs.knowledge_connections is on.',
+      'Threads that people send from Slack and Microsoft Teams with Save to Specs (SRC-13): while on for an organisation, an Owner or Admin can connect a Slack workspace or Teams, and an Editor or above of a project can send a thread there. Off by default until it was tried with a real workspace and a real tenant (#1104). Off again: no chat is connected, and who chooses Save to Specs is told that it is turned off; the threads that came stay, and are kept as they are in the chat while specs.knowledge_connections is on.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-23',
     expires: '2027-06-20',
-    enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from Slack, and connecting a workspace in knowledge/connections/routes.ts), per organisation',
+    enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from both chats, and connecting one in knowledge/connections/routes.ts), per organisation',
+  },
+  {
+    key: 'specs.restricted_sources',
+    description:
+      'Asking before text that rests on a restricted or labelled file goes on (TRC-9): while off, what an agent, a job or a program writes from such a file is shown to the project at once, as before, and nobody is asked before a document with the mark is shared, published, exported or shown to a guest. What waits already can still be decided on, documents keep their marks, and an Admin can still take one away.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/restricted.ts (askBefore), specs/agent-chat/service.ts (Create of a card), specs/agent-jobs/dispatcher.ts (holdReply) and specs/restricted/ways-out.ts (askBeforeSending), per organisation and person',
   },
   {
     key: 'specs.knowledge_left_out',
@@ -954,6 +964,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: SPECS_ROUTE_IDS.filter((id) => id.startsWith('specs.configTables.')) },
     enforcedIn: 'the route gates above, specs/requirement-sources.ts (a new source of the kind config_row), mcp/tools/read-config-tables.ts and specs/source-changes/switch.ts (what is shown as changed), per organisation',
+  },
+  {
+    key: 'specs.unused_code',
+    description:
+      'Code that is probably never used (DBR-8): what nothing in a repository uses, with lists of what production called. While off, its routes answer 403 feature_disabled, the agent is told nothing of it, and a recovery run plans the files that it would leave out. Lists, the last look at each repository and what people put back stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: SPECS_ROUTE_IDS.filter((id) => id.startsWith('specs.unusedCode.')) },
+    enforcedIn: 'the route gates above, mcp/tools/get-code-coverage.ts (what the agent is told) and specs/recovery/jobs.ts (the plan of a run), per organisation',
   },
   {
     key: 'specs.job_plans',
@@ -2139,6 +2160,17 @@ export const FLAGS = [
         'specs.testBugs.attachments',
         // TST-7: Create regression test
         'specs.testBugs.regressionCase',
+        // DSI-7: the test sets of features that use AI
+        'specs.aiTestSets.list',
+        'specs.aiTestSets.import',
+        'specs.aiTestSets.get',
+        'specs.aiTestSets.rename',
+        'specs.aiTestSets.remove',
+        'specs.aiTestSets.cases',
+        'specs.aiTestSets.export',
+        'specs.aiTestSets.importResult',
+        'specs.aiTestSets.count',
+        'specs.aiTestSets.removeResult',
       ],
     },
     enforcedIn: 'mcp/tools/list-test-cases.ts, get-test-case.ts and file-bug.ts (feature_disabled), specs/attachments.ts (an upload to a test case, an execution or a bug answers 403 feature_disabled), testing/bugs.ts (the resolution job skips while off) and the web app (the Tests tab)',
@@ -2285,6 +2317,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.testRuns.importResults', 'specs.testRuns.exportCases', 'specs.testAccounts.environments'] },
     enforcedIn: 'the route gates above, testing/rule-tests.ts (requireRuleTests, for rules.ts and runs.ts), testing/rule-sightings.ts (results and points), testing/agent-run.ts (the confirmation and the environments), specs/feature-rules.ts (beside the rules) and the Specs MCP tool propose_test_cases',
+  },
+  {
+    key: 'specs.ai_features',
+    description:
+      'Specs for features that use AI (DSI-7): while off, the AI behaviour section, its template and its targets are not offered, the checks say nothing about them, and no test set or result is imported, renamed or counted (403 feature_disabled). Test sets and results that are there can be read, downloaded and deleted, and the test cases that they recorded stay. Test sets are also off while specs.tests is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.aiTestSets.import', 'specs.aiTestSets.rename', 'specs.aiTestSets.importResult', 'specs.aiTestSets.count'] },
+    enforcedIn: 'the route gates above, specs/checks/handlers.ts (the checks, per organisation), specs/specs.ts (the template of a new spec) and the web app (the section, the dialog and the buttons)',
   },
   {
     key: 'specs.old_specs',

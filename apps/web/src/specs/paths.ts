@@ -68,6 +68,8 @@
  *   '<KEY>/tests/bugs'                   the project's bugs (TST-5), with the list's filters in `?…`
  *   '<KEY>/tests/bugs/<n>'               a bug, `BUG-<n>` (TST-5)
  *   '<KEY>/tests/links'                  the rules proposed for the project's test cases, `?feature=<document id>` (DBR-7)
+ *   '<KEY>/tests/ai'                     the test sets of features that use AI (DSI-7)
+ *   '<KEY>/tests/ai/<setId>'             a test set, with the runs it shows in `?run=…&against=…` (DSI-7)
  *   '<KEY>/files/<id>'                   a Word file or a PDF the person asked for (SGN-3)
  *   '<KEY>/security'                     the project's security findings the person may see (IMP-10), `?state=…`
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
@@ -104,6 +106,7 @@
  *   '<KEY>/forks'                        the forks of the product, one for each customer, and what each does differently (RPO-15)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
+ *   '<KEY>/waiting-texts'                the person's texts from restricted sources that wait for their answer (TRC-9)
  *   '<KEY>/programme'                    the projects of a programme (SGN-4)
  *   '<KEY>/programme/releases'           the releases of a programme, and '…/<id>' where each project stands in one
  *   '<KEY>/programme/weeks'              the weekly states of a programme, and '…/<id>' the page of one
@@ -188,6 +191,8 @@ export type SpecsRoute =
   /** DBR-2: the project's configuration tables, and one of them by its id (a UUID). */
   | { page: 'configTables'; key: string }
   | { page: 'configTable'; key: string; tableId: string }
+  /** DBR-8: code that is probably never used; the repository and the view are in the query. */
+  | { page: 'unusedCode'; key: string }
   /** `view`: SPC-11's board or roadmap (absent: the table). */
   | { page: 'items'; key: string; view?: 'board' | 'roadmap' }
   | { page: 'item'; key: string; itemKey: string }
@@ -221,6 +226,9 @@ export type SpecsRoute =
   | { page: 'testBugs'; key: string }
   /** DBR-7: the rules that the agent proposed for the project's test cases. */
   | { page: 'testLinks'; key: string }
+  /** DSI-7: the test sets of features that use AI, and one by its id. */
+  | { page: 'aiTestSets'; key: string }
+  | { page: 'aiTestSet'; key: string; setId: string }
   | { page: 'testBug'; key: string; number: number }
   /** IMP-10: the security findings the person may see, and one by its id. */
   /** SGN-3: a Word file or a PDF the person asked for. */
@@ -285,6 +293,8 @@ export type SpecsRoute =
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
+  /** TRC-9: the person's texts from restricted sources that wait for their answer. */
+  | { page: 'waitingTexts'; key: string }
   /** SGN-5: the project's requests to and from others, and one by its id. */
   | { page: 'projectRequests'; key: string }
   | { page: 'projectRequest'; key: string; requestId: string }
@@ -420,6 +430,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'configTables', key }
     return fourth === undefined && UUID.test(third) ? { page: 'configTable', key, tableId: third.toLowerCase() } : NOT_FOUND
   }
+  if (second === 'unused-code') return third === undefined ? { page: 'unusedCode', key } : NOT_FOUND
   if (second === 'skills') {
     if (third === undefined) return { page: 'skills', key }
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
@@ -449,6 +460,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
       return TEST_CASE_NUMBER.test(fourth) ? { page: 'testBug', key, number: Number(fourth) } : NOT_FOUND
     }
     if (third === 'links') return fourth === undefined ? { page: 'testLinks', key } : NOT_FOUND
+    if (third === 'ai') {
+      if (fourth === undefined) return { page: 'aiTestSets', key }
+      return UUID.test(fourth) ? { page: 'aiTestSet', key, setId: fourth.toLowerCase() } : NOT_FOUND
+    }
     if (third !== 'cases' || fourth === undefined || !TEST_CASE_NUMBER.test(fourth)) return NOT_FOUND
     return { page: 'testCase', key, number: Number(fourth) }
   }
@@ -530,6 +545,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'projectRequests', key }
     return fourth === undefined && UUID.test(third) ? { page: 'projectRequest', key, requestId: third.toLowerCase() } : NOT_FOUND
   }
+  if (second === 'waiting-texts') return third === undefined ? { page: 'waitingTexts', key } : NOT_FOUND
   if (second === 'urgent-fixes') {
     if (third === undefined) return { page: 'urgentFixes', key }
     return fourth === undefined && UUID.test(third) ? { page: 'urgentFix', key, fixId: third.toLowerCase() } : NOT_FOUND
@@ -708,6 +724,13 @@ export function uploadedFilePath(orgSlug: string, key: string, importId: string,
 /** DBR-2: the project's configuration tables, or one of them. */
 export function configTablesPath(orgSlug: string, key: string, tableId?: string): string {
   return `${projectPath(orgSlug, key)}/config-tables${tableId ? `/${enc(tableId)}` : ''}`
+}
+
+/** DBR-8: code that is probably never used, of one of the project's connections (the first one without it). */
+export function unusedCodePath(orgSlug: string, key: string, show: { repository?: string | null; view?: string | null } = {}): string {
+  const query = new URLSearchParams()
+  for (const name of ['repository', 'view'] as const) if (show[name]) query.set(name, show[name])
+  return `${projectPath(orgSlug, key)}/unused-code${query.size > 0 ? `?${query}` : ''}`
 }
 
 /** DBR-4: what the Uses page is asked. Without a name it shows the form alone. */
@@ -1159,6 +1182,11 @@ export function isProjectRequestId(value: string): boolean {
   return UUID.test(value)
 }
 
+/** TRC-9: the person's texts from restricted sources that wait for their answer: the address a connected program is given too. */
+export function waitingTextsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/waiting-texts`
+}
+
 /** IMP-5: the project's urgent fixes, with the list's filter when given (`?show=overdue`, `urgent/model.ts`). */
 export function urgentFixesPath(orgSlug: string, key: string, search = ''): string {
   return `${projectPath(orgSlug, key)}/urgent-fixes${search}`
@@ -1222,6 +1250,14 @@ export function testRunPath(orgSlug: string, key: string, runId: string, search 
 /** The rules proposed for the project's test cases (DBR-7), of one feature document when given. */
 export function testLinksPath(orgSlug: string, key: string, documentId: string | null = null): string {
   return `${testsPath(orgSlug, key)}/links${documentId ? `?feature=${enc(documentId)}` : ''}`
+}
+
+/** The test sets of features that use AI (DSI-7), and one of them with what its page shows (`?run=…`, `tests/ai/model.ts`). */
+export function aiTestSetsPath(orgSlug: string, key: string): string {
+  return `${testsPath(orgSlug, key)}/ai`
+}
+export function aiTestSetPath(orgSlug: string, key: string, setId: string, search = ''): string {
+  return `${aiTestSetsPath(orgSlug, key)}/${enc(setId)}${search}`
 }
 
 /** The project's bugs (TST-5), with the list's filters when given (`?status=unresolved`, `tests/bugs-model.ts`). */

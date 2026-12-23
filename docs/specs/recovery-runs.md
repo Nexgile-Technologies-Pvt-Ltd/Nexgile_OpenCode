@@ -32,6 +32,7 @@ Every code file is in **exactly one area**, or the plan says why it is in none:
 | --- | --- |
 | it is a test | tests and what belongs to them: folders such as `tests/` and `__tests__/`, names such as `invoice.test.ts` and `InvoiceTest.java`. `withTests` plans them too |
 | a document describes it | a code link of a live document names the file or a folder above it. `withCovered` plans them again |
+| it is probably never used | nothing in the code uses anything in the file, and a list of what production called has not seen it ([unused-code.md](unused-code.md)). These files are named, the first 20 of each repository. `withUnused` plans them |
 | the plan is full | a run has at most 2,000 areas; make them larger, or run some repositories first |
 
 For each reason the plan names the ten folders with the most of these files. A repository that cannot be read is in the plan

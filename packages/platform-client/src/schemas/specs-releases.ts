@@ -40,6 +40,7 @@ import { RequirementDecision, SCOPE_LIMITS } from './specs-scope.ts'
 import { ApprovalSignature } from './specs-signature-parts.ts'
 import { VersionCompare } from './specs-versions.ts'
 import { SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
+import { AcceptRestrictedQuery } from './specs-restricted.ts'
 
 export const RELEASE_LIMITS = {
   nameChars: 100,
@@ -677,6 +678,7 @@ export const SPECS_RELEASES_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-releases/:releaseId/export.zip',
     params: ReleaseParams,
+    query: AcceptRestrictedQuery,
     response: { kind: 'stream', contentTypes: [SPEC_ZIP_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',

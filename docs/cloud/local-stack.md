@@ -155,7 +155,7 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4112 | fake GitHub HTTPS listener for the `gh` CLI | `NEXGILE_DEV_GITHUB_TLS_PORT` |
 | 4120 | fake AI model | `NEXGILE_DEV_LLM_PORT` |
 | 4130 | fake OAuth MCP server (WEB-16) | `NEXGILE_DEV_OAUTH_MCP_PORT` |
-| 4140 | fake Microsoft, Google, Notion, Slack, Confluence, Jira and Figma (SRC-2, SRC-12, SRC-13, JSY-1, DSI-5) | `NEXGILE_DEV_DOCUMENTS_PORT` |
+| 4140 | fake Microsoft (SharePoint and Teams), Google, Notion, Slack, Confluence, Jira and Figma (SRC-2, SRC-12, SRC-13, JSY-1, DSI-5) | `NEXGILE_DEV_DOCUMENTS_PORT` |
 | 4141 | fake Azure DevOps (RPO-3) | `NEXGILE_DEV_AZURE_DEVOPS_PORT` |
 | 4142 | fake Bitbucket (RPO-4) | `NEXGILE_DEV_BITBUCKET_PORT` |
 | 5180 | web app | `NEXGILE_DEV_WEB_PORT` |
@@ -722,15 +722,17 @@ The web e2e `apps/web/e2e/gitlab-task.e2e.ts` runs only when the fake answers (`
 
 ## Fake document systems
 
-`infra/dev/fake-documents.ts` (port 4140) answers as nine systems that hold made-up documents, tickets and designs, for the
+`infra/dev/fake-documents.ts` (port 4140) answers as ten systems that hold made-up documents, tickets and designs, for the
 connections of the stories SRC-2, SRC-12, SRC-13, JSY-1 and DSI-5, and for publishing approved specs (SRC-17): a Microsoft tenant with SharePoint sites (`login.microsoftonline.com`,
 `graph.microsoft.com`, `fabrikam.sharepoint.com`), a Confluence and a Jira in Atlassian's cloud
 (`fabrikam.atlassian.net`, `api.atlassian.com`), a Confluence Data Center (`confluence.fabrikam.test`), a Jira Data
 Center (`jira.fabrikam.test`), Figma (`api.figma.com`), shared drives of Google (`oauth2.googleapis.com`,
-`www.googleapis.com`, `admin.googleapis.com`), a workspace of Notion (`api.notion.com`), and one of Slack (`slack.com`). It listens on 127.0.0.1 and calls nothing. A request names the real host in the
+`www.googleapis.com`, `admin.googleapis.com`), a workspace of Notion (`api.notion.com`), one of Slack (`slack.com`), and teams of Microsoft Teams in the same Microsoft
+tenant (`graph.microsoft.com`, `smba.trafficmanager.net`, `login.botframework.com`). It listens on 127.0.0.1 and calls nothing except an
+address of this machine that a command names. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
-The fakes themselves are `fake-graph.ts`, `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts` and `fake-slack.ts` in `apps/platform-api/test/fakes/`,
+The fakes themselves are `fake-graph.ts`, `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts` and `fake-teams.ts` in `apps/platform-api/test/fakes/`,
 with one server for all (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
 shows. `documented.ts` beside them has an example of each answer with the page of Microsoft, Google, Notion, Slack, Atlassian or Figma it follows, and
 `test/fake-documents-shapes.test.ts` compares every kind of answer with it. When a real system answers something else,
@@ -801,6 +803,18 @@ curl -d '{"channel":"shop","ts":"<ts>","text":"When do we count?"}' http://127.0
 curl -d '{"channel":"shop","ts":"<ts>","delete":true}' http://127.0.0.1:4140/_dev/slackmessage
 curl -d '{"channel":"shop","private":true,"leave":["Victor Viewer"]}' http://127.0.0.1:4140/_dev/slackchannel
 curl -d '{"person":"Victor Viewer","deactivated":true}' http://127.0.0.1:4140/_dev/slack
+# Microsoft Teams: a thread in the channel "Decisions" of the team "Shop" (/_dev has the app, its secret, the people and the channels);
+# the answer has the "id" of its first message
+curl -d '{"channel":"Shop/Decisions","by":"member@acme.test","text":"<p>When do we count the storage?</p>","answers":3}' http://127.0.0.1:4140/_dev/teamsmessage
+# Mia chooses "Save to Specs" on it: the signed message is brought to the local API, and its answer is what Mia sees; then a project is picked
+curl -d '{"by":"member@acme.test","channel":"Shop/Decisions","id":"<id>","url":"http://localhost:5180/api/v1/webhooks/teams"}' http://127.0.0.1:4140/_dev/teamsaction
+curl -d '{"by":"member@acme.test","project":"<name>","url":"http://localhost:5180/api/v1/webhooks/teams"}' http://127.0.0.1:4140/_dev/teamsaction
+# a message changed, one deleted, somebody taken out of the team, a private channel with its own people, and the app taken out of it
+curl -d '{"channel":"Shop/Decisions","id":"<id>","text":"<p>When do we count?</p>"}' http://127.0.0.1:4140/_dev/teamsmessage
+curl -d '{"channel":"Shop/Decisions","id":"<id>","delete":true}' http://127.0.0.1:4140/_dev/teamsmessage
+curl -d '{"team":"Shop","leave":["viewer@acme.test"]}' http://127.0.0.1:4140/_dev/teams
+curl -d '{"channel":"Shop/Prices","kind":"private","join":["owner@acme.test"],"app":"<client id>"}' http://127.0.0.1:4140/_dev/teamschannel
+curl -d '{"channel":"Shop/Prices","removeApp":"<client id>"}' http://127.0.0.1:4140/_dev/teamschannel
 # the next request for a file waits, is refused with 429, or is cut off
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"slow","ms":5000}}' http://127.0.0.1:4140/_dev/fail
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"status","status":429,"retryAfter":120}}' http://127.0.0.1:4140/_dev/fail

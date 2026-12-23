@@ -139,6 +139,12 @@ Which requirement serves which goal, and what becomes of it when the goal change
 every role of the project reads it; Editors and above link, keep and drop requirements, and cancel the open work of dropped
 ones. The agent only proposes links.
 
+## Test sets of features that use AI
+
+The cases an AI is tested with, and what its runs came to (DSI-7, [ai-features.md](ai-features.md#who-may-do-what)): every role of the
+project reads and downloads them; Editors and above import test sets and runs, rename a test set and remove a run; Admins and Owners
+delete a test set. Guests and people with a role on a part of the project see none.
+
 ## Comparing systems
 
 The same capability in several projects (RPO-16, [compare-systems.md](compare-systems.md#who-may-do-what)): who may read all of the

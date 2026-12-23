@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringJobsProblem, REVERSE_ENGINEERING_NIGHT, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringFlagsProblem, reverseEngineeringJobsProblem, REVERSE_ENGINEERING_NIGHT, reverseEngineeringTableValuesProblem, reverseEngineeringTestsProblem, reverseEngineeringUnusedProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, REVERSE_ENGINEERING_UNUSED, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { parseNotLive } from '@nexgile/spec-model/feature-flags'
@@ -65,6 +65,8 @@ import { parityShop } from './parity-shop.ts'
 import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
 import { limitsFixture, LIMITS_TABLE } from './config-tables.ts'
 import { flagsFixture, FLAGS_TABLE } from './feature-flags.ts'
+import { unusedFixture, unusedOf } from './unused-code.ts'
+import { UNUSED_SYSTEM } from '../../../../packages/code-graph/src/__tests__/unused-system.ts'
 import { NIGHT_JOBS, NIGHT_PLAN, nightFixture } from './night-batch.ts'
 import { FLAGS_SHOP_NAMES } from '../../../../packages/code-graph/src/__tests__/flags-shop.ts'
 import { flagReadsAnswer } from '../../src/specs/config-tables/flag-reads.ts'
@@ -101,6 +103,8 @@ const SCRIPTED_RUNS: Record<string, true> = {
   'get-started': true,
   'import-from-jira': true,
   'link-design-to-code': true,
+  // describe-ai-behavior.test.ts
+  'describe-ai-behavior': true,
   // link-to-goals.test.ts
   'link-to-goals': true,
   'meeting-notes': true,
@@ -1907,7 +1911,7 @@ function codeDriftLines(view: SkillModelView): string[] {
  * BRN-2.2: the report step of a run whose areas are `areas` and whose later areas are `later`: `get_code_coverage`, then
  * the note made from its answer and the comments of this answer (their threads' addresses), then `done` with its name.
  */
-function reReport(p: ReProject, state: Record<string, unknown>, areas: string[], later: ReProject['areas'], documents: string[], tests: string[] = [], flags: string[] = [], jobs: string[] = []) {
+function reReport(p: ReProject, state: Record<string, unknown>, areas: string[], later: ReProject['areas'], documents: string[], tests: string[] = [], flags: string[] = [], unused: string[] = [], jobs: string[] = []) {
   const title = `Reverse engineering report ${RE_DATE}, ${areas.join(' and ')}`
   return [
     { calls: [reCall('get_code_coverage', { project: p.fixture.key })] },
@@ -1925,6 +1929,7 @@ function reReport(p: ReProject, state: Record<string, unknown>, areas: string[],
         ...(threads.length > 0 ? threads : ['None.']),
         '',
         ...(flags.length > 0 ? ['## Feature flags', '', ...flags, ''] : []),
+        ...(unused.length > 0 ? ['## Probably unused', '', ...unused, ''] : []),
         ...(jobs.length > 0 ? ['## Batch jobs', '', ...jobs, ''] : []),
         ...(tests.length > 0 ? ['## Tests', '', ...tests, ''] : []),
         '## Coverage',
@@ -2366,7 +2371,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
         fixture: desk,
         areas: [{ name: 'Orders', paths: ['src'], files: 11 }],
         leftOut: [{ name: 'A course exercise', paths: ['tools'] }],
-        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: [{ says: 'An approved order is mailed to the person who asked for it.', code: [{ file: 'src/main/java/test/orderdesk/orders/OrderService.java', from: 28 }] }, ...rules], files }],
+        features: [{ title: 'Order approval', name: 'order-approval', paths: files, requirements: [{ says: 'An approved order is mailed to the person who asked for it.', code: [{ file: 'src/main/java/demo/orderdesk/orders/OrderService.java', from: 28 }] }, ...rules], files }],
         steering: { product: 'Staff order office supplies.', tech: 'Java 7 with Spring MVC and JSP pages; `mvn package` builds it.', structure: '`src/main/java` holds the services, `src/main/webapp` the pages.' },
       }
       const chat = await runReCooperative(project)
@@ -2751,6 +2756,96 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 8.'), reSkill.markdown.indexOf('## 9.'))).toContain('**A flag whose state is not known:**')
     expect(reSkill.markdown.slice(reSkill.markdown.indexOf('## 9.'))).toContain('`## Feature flags`')
   }, 120_000)
+
+  test.skipIf(!graphRuns)('DBR-8: an old system with dead code: the scope leaves out what neither the code nor production uses, with its number, its files and the days; what nobody knows is written with a question; the report lists what was left out', async () => {
+    const old = unusedFixture()
+    const graph = codeGraphOf(old)
+    const { files, open } = REVERSE_ENGINEERING_UNUSED
+    const AREA = { name: 'Payroll', paths: ['api', 'cobol', 'db', 'java', 'jobs'], files: 18 }
+    const MARK = '; nothing in the code uses it, and whether it still runs is not known'
+    const tax: ReRule = { says: 'The payroll computes the tax of each run in a program of its own.', code: [{ file: 'cobol/PAYROLL.cbl', from: 5 }] }
+    const wired: ReRule = { says: `The orders can be answered as an empty list${MARK}.`, code: [{ file: 'api/orders.ts', from: 3 }] }
+    interface Shape {
+      asks?: boolean
+      /** The lines under **Probably never used**, from the answer of the tool. */
+      list?: (lines: string[]) => string[]
+      leftOut?: (entry: { name: string; paths: string[]; files: number }) => Array<{ name: string; paths: string[]; files?: number }>
+      rules?: ReRule[]
+      designs?: string[]
+      question?: string
+      report?: (lines: string[]) => string[]
+    }
+    const run = async ({ asks = true, list = (l) => l, leftOut = (e) => [e], rules = [tax, wired], designs = ['cobol/PAYROLL.cbl', 'api/orders.ts'], question = `Payroll: does production still run \`${open.name}\` (\`${open.place}\`)?`, report = (l) => l }: Shape = {}) => {
+      const known = unusedOf(old.repository!, await graph.unused())
+      const lines = [`${known.filesTotal} files with ${known.linesTotal} lines, which production did not see from ${known.period!.from} to ${known.period!.to}:`, '', ...known.files.map((f) => `- \`${f.path}\``)]
+      const p: ReProject = {
+        fixture: old,
+        areas: [AREA],
+        leftOut: leftOut({ name: 'Probably never used', paths: known.files.map((f) => f.path), files: known.filesTotal }) as ReProject['leftOut'],
+        features: [{ title: 'Payroll', name: 'payroll', paths: ['cobol', 'api'], requirements: rules, files: designs }],
+        steering: { product: 'A payroll with a small shop.', tech: 'COBOL, PL/SQL and TypeScript.', structure: '`cobol/` holds the programs, `db/` the routines.' },
+      }
+      const script: SkillScriptStep[][] = reCooperative(p)
+      const scope = script[1]!
+      if (asks) scope.unshift({ calls: [reCall('get_code_coverage', { project: 'RUL', unused: true })] })
+      const card = scope.at(-1) as SkillModelStep
+      card.text = `${scopeText(p)}\n\n**Probably never used**\n\n${list(lines).join('\n')}\n\n**Not confirmed**\n\n- \`${open.name}\` stays in the run.`
+      const last = script[3]!
+      last[last.length - 1] = { text: `${RE_DONE_TEXT}\n\n**Questions**\n\n- ${question}` }
+      const state = { mode: 'cooperative', scope: coopScopeOf(p, true), features: treeOf(p, 'done'), featureTreeConfirmed: true, steering: ['product', 'tech', 'structure'] }
+      script.push(reReport(p, state, ['Payroll'], [], ['Payroll'], [], [], report([...lines, '', `Not confirmed: \`${open.name}\` (\`${open.place}\`).`])))
+      const chat = startSkillChat({ fixture: old, codeGraph: graph, unusedCode: [known] })
+      const model = scriptedSkillModel(script)
+      await chat.ask(RE_QUESTION, model, { chosen: 'reverse-engineering' })
+      for (let i = 0; i < 3 && chat.turns.at(-1)!.card; i++) await chat.answer({ answers: [{ question: 1, option: 1 }] }, model)
+      for (const proposal of chat.turns.at(-1)!.proposals) chat.create(proposal.id, chat.turns.length - 1)
+      await chat.ask('continue', model)
+      return { chat, known, answers: skillRunAnswers(chat.turns), refused: refusedCalls(chat.turns) }
+    }
+    try {
+      const good = await run()
+      expect(good.refused).toEqual([])
+      expect(reverseEngineeringUnusedProblem(good.answers)).toBeNull()
+      // what the platform says of the system: two whole files, two routines beside code that is used, and what no list knows
+      expect(good.known).toMatchObject({ period: { from: '2025-01-01', to: '2026-06-30', short: false }, filesTotal: 2 })
+      expect(good.known.files.map((f) => f.path)).toEqual([...files])
+      expect(good.known.parts.map((x) => x.name)).toEqual(['ONLY_TESTED', 'OLD_API.NEVER_CALLED', 'OLD_API.YEARLY'])
+      expect(good.known.unconfirmed.map((x) => x.name)).toEqual(['island.ts', 'neverWired', 'well_paid', 'Old.unusedPrivate'])
+      // the routine that only a row of a table names is in none of them
+      expect(UNUSED_SYSTEM['db/job_table.sql']).toContain('old_api.called_by_name')
+      expect(JSON.stringify(good.known)).not.toMatch(/called_by_name/i)
+      expect(good.chat.turns.flatMap((t) => t.calls).find((c) => c.name === 'get_code_coverage')!.result).toMatchObject({ unused: { url: 'https://app.test/o/acme-dev/specs/RUL/unused-code' } })
+
+      // what each part of the check asks for
+      const problem = async (over: Shape) => reverseEngineeringUnusedProblem((await run(over)).answers)
+      expect(await problem({ asks: false })).toBe('nobody asked for the code that is probably never used before the scope')
+      expect(await problem({ leftOut: () => [{ name: 'Tests', paths: ['db/tests'] }] })).toBe('the saved scope does not leave out the files that are probably never used')
+      expect(await problem({ list: (l) => l.filter((x) => !x.includes('OLDPROG')) })).toBe('the list in the scope does not say cobol/OLDPROG.cbl')
+      expect(await problem({ list: (l) => l.slice(1) })).toBe('the list in the scope does not say 2025-01-01')
+      expect(await problem({ list: (l) => [l[0]!.replace(/^2 files/, 'Some files'), ...l.slice(1)] })).toBe('the list in the scope does not say how many files there are')
+      expect(await problem({ list: (l) => [...l, '- `called_by_name`'] })).toBe('called_by_name is called unused, and a table names it')
+      expect(await problem({ designs: ['cobol/OLDPROG.cbl', 'api/orders.ts'] })).toBe('payroll-design is about code that is probably never used')
+      expect(await problem({ rules: [tax, wired, { says: 'A salary can be cleaned up.', code: [{ file: 'db/old_api.pkb', from: 5 }] }] })).toBe('REQ-PYR-003 rests on code that is probably never used')
+      expect(await problem({ rules: [tax] })).toBe('no rule says what neverWired does')
+      expect(await problem({ rules: [tax, { ...wired, says: 'The orders can be answered as an empty list.' }] })).toBe('REQ-PYR-002 does not say that nobody knows whether neverWired still runs')
+      expect(await problem({ question: 'None.' })).toBe('nobody is asked whether neverWired still runs')
+      expect(await problem({ report: () => [] })).toBe('the report has no section on what is probably unused')
+      expect(await problem({ report: (l) => l.filter((x) => !x.includes('clean_up')) })).toBe('the report does not say db/clean_up.sql')
+      expect(await problem({ report: (l) => l.slice(0, -1) })).toBe('the report does not name neverWired')
+    } finally {
+      graph.close()
+    }
+    // what the skill asks for
+    const section = (from: string, to?: string) => reSkill.markdown.slice(reSkill.markdown.indexOf(from), to ? reSkill.markdown.indexOf(to) : undefined)
+    const scope = section('## 4.', '## 5.')
+    expect(scope).toContain('Call `get_code_coverage` with `unused: true` once')
+    expect(scope).toContain('Say that the person can put one back')
+    expect(scope).toContain('less than 13 months')
+    expect(scope).toContain('never call anything unused that the answer does not name')
+    expect(section('## 7.', '## 8.')).toContain(`"${MARK}"`)
+    expect(section('## 8.', '## 9.')).toContain('**Code that nothing seems to use, not confirmed:**')
+    expect(section('## 9.')).toContain('`## Probably unused`')
+  }, 180_000)
 
   test.skipIf(!graphRuns)('DBR-6: one chain of a night of 60 jobs: it is the area of the run, each job has its rules with the cell of the plan as their source, and the report names the wait that the plan forgets', async () => {
     const night = nightFixture()

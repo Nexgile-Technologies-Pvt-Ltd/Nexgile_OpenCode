@@ -1451,11 +1451,30 @@ The base tables:
   summaries of logs with the days they cover and the callers of each route (at most 5,000 pairs an import, 60 imports an API);
   `spec_api_callers`, callers that people add; and `spec_api_change_plans`, the plan for what a contract breaks. The first six go
   with the last contract that has the name (`specs.purge`), a plan with its contract. Expand only.
-- `0341_knowledge_threads.sql` (SRC-13, [../specs/connect-slack.md](../specs/connect-slack.md)) adds `knowledge_threads` on the tenant
+- `0341_knowledge_threads.sql` (SRC-13, [../specs/connect-slack.md](../specs/connect-slack.md), [../specs/connect-teams.md](../specs/connect-teams.md)) adds `knowledge_threads` on the tenant
   convention, with `area_limit`: a row for each thread of a chat that somebody saved, by its ids there, so that each sync reads it again. It
   has no word of the thread, and goes with its file or its source. An index on `knowledge_connections` finds the connections to the
   workspace that a message of Slack names. Expand only.
-- `0342_job_plans.sql` and `0343_job_plans_document_index.sql` (DBR-6, [../specs/batch-jobs.md](../specs/batch-jobs.md)) let a configuration
+- `0342_restricted_sources.sql` (TRC-9, [../specs/restricted-sources.md](../specs/restricted-sources.md)) adds four tables on the tenant template:
+  `spec_held_texts`, what an agent wrote from a restricted file, until the person it works for decides (the restrictive policy `own_only`
+  shows it to nobody else; its content goes with the decision, or after 30 days); `program_given_files`, which of such files a connected program got words
+  of, for 24 hours; `document_restricted_sources`, the files a document rests on; and `document_mark_removals`, an Admin's reason why it no
+  longer does. `knowledge_labels.asks` says for which labels people are asked. `spec_agent_chats.left_out_files` and `agent_jobs.left_out_files` name the
+  files that the person took away from the agent: `app.left_out` (`tx.withoutFiles`) hides them from every query and search of a
+  transaction, through `hidden_knowledge_files()`. Expand only.
+- `0343_ai_test_sets.sql` (DSI-7, [../specs/ai-features.md](../specs/ai-features.md)) adds five tables on the tenant convention.
+  `ai_test_sets`: a named list of cases for a feature that uses AI, with its newest version. `ai_test_set_versions` and
+  `ai_test_set_cases`: one import, which never changes, with up to 5,000 cases. `ai_test_results`: what a run of a version came
+  to, as a whole, by group and with one letter for each case; the answers are never stored. `ai_target_cases`: the test case that
+  stands for a target of a spec, so that a missed target is a failed result of its criterion. They go with their project or test
+  set; people are set to null. Expand only.
+  workspace that a message of Slack names, and to the tenant that one of Microsoft Teams names. Expand only.
+- `0344_unused_code.sql` (DBR-8, [../specs/unused-code.md](../specs/unused-code.md)) adds three tables on the tenant convention, for code
+  that is probably never used. `usage_lists`: what production called in a period, as names with their calls. `unused_code_looks`: what
+  the last look at a repository's code graph found, one row for each connection; `said` has, for each list, the calls of each
+  piece of code, so that a page does not read the lists. `unused_code_kept`: what a person put back into the runs. A look and what was
+  put back go with the connection, a list with the project. `recovery_runs.with_unused`: whether a run takes such files. Expand only.
+- `0345_job_plans.sql` and `0346_job_plans_document_index.sql` (DBR-6, [../specs/batch-jobs.md](../specs/batch-jobs.md)) let a configuration
   table be the plan of a night batch: `config_tables.kind` may be `jobs`, and the new column `config_tables.document_id` is the map that
   was written of it, null again when that document is deleted. A value that a source rests on may have 10,000 characters
   (`requirement_source_config_rows`; it was 2,000), because a job may wait for hundreds of others. The index is made while the table is in use.

@@ -3,12 +3,12 @@
  * and that the server runs alone, on 127.0.0.1, without the network. The fakes have their own tests
  * (`apps/platform-api/test/fake-graph.test.ts`, `fake-confluence.test.ts`, `fake-jira.test.ts`); the made-up Figma is
  * tested with what reads it (`apps/platform-api/src/specs/frames/__tests__/`), and so are the made-up Google,
- * Notion and Slack (`apps/platform-api/src/knowledge/`).
+ * Notion, Slack and Microsoft Teams (`apps/platform-api/src/knowledge/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { join } from 'node:path'
-import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_NOTION, DEV_SHAREPOINT, DEV_SLACK, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_NOTION, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -64,7 +64,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'token', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -301,6 +301,76 @@ describe('Slack', () => {
       expect(payload).toMatchObject({ type: 'view_submission', view: { state: { values: { p: { p: { selected_option: { value: '1' } } } } } } })
     } finally {
       await app.stop(true)
+    }
+  })
+})
+
+describe('Microsoft Teams', () => {
+  const app = { clientId: DEV_TEAMS.clientId, secret: DEV_TEAMS.secret }
+  const thread = async (channel: string, id: string, as: { clientId: string; secret: string } = app) => {
+    const of = docs.teamsChannels.get(channel)!
+    const { status, body } = await graph(`/teams/${of.team.id}/channels/${encodeURIComponent(of.id)}/messages/${id}/replies?$top=50`, as)
+    return status === 200 ? body.value.map((m: any) => (m.deletedDateTime ? null : m.body.content)).reverse() : status
+  }
+
+  it('starts with a decision of twelve messages, a private channel that the app is in, and one that it is not in', async () => {
+    const { body } = await own('/_dev')
+    expect(body.teams).toEqual({ tenantId: docs.graph.tenantId, ...DEV_TEAMS, people: ['owner', 'admin', 'editor', 'member', 'viewer'].map(n => `${n}@acme.test`), channels: ['Shop/Decisions', 'Shop/Pricing', 'Shop/Board'] })
+    const answer = await graph(`/teams/${docs.teamsTeams.get('Shop')!.id}/channels/${encodeURIComponent(docs.teamsChannels.get('Shop/Decisions')!.id)}`, app)
+    expect(answer.body).toMatchObject({ displayName: 'Decisions', membershipType: 'standard' })
+    // the app has no right on the tenant's sites, and the reader of the sites none on the teams
+    expect((await graph('/sites/fabrikam.sharepoint.com:/sites/handbook', app)).status).toBe(403)
+    expect(await thread('Shop/Decisions', '1', DEV_SHAREPOINT.reader)).toBe(403)
+    expect(await thread('Shop/Board', '1')).toBe(403)
+  })
+
+  it('a team, a private channel and a thread of its own, which is changed and deleted', async () => {
+    const mine = { clientId: '7c1d5f0e-0000-4000-a000-0000000000aa', secret: 'made-up-secret-of-a-test' }
+    await own('/_dev/app', { ...mine, permissions: [] })
+    await own('/_dev/person', { person: 'nora@acme.test', name: 'Nora New' })
+    await own('/_dev/teams', { team: 'Paint', owner: 'nora@acme.test', join: ['member@acme.test'], app: mine.clientId })
+    await own('/_dev/teamschannel', { channel: 'Paint/Colours', kind: 'private', join: ['nora@acme.test'], app: mine.clientId })
+    const { body: { id } } = await own('/_dev/teamsmessage', { channel: 'Paint/Colours', by: 'nora@acme.test', text: '<p>Which colour?</p>', answers: 2 })
+    const { body: { id: last } } = await own('/_dev/teamsmessage', { channel: 'Paint/Colours', by: 'nora@acme.test', text: '<p>Blue</p>', thread: id })
+    expect(await thread('Paint/Colours', id, mine)).toEqual(['<p>Answer 1</p>', '<p>Answer 2</p>', '<p>Blue</p>'])
+    await own('/_dev/teamsmessage', { channel: 'Paint/Colours', id: last, text: '<p>Red</p>' })
+    expect(await thread('Paint/Colours', id, mine)).toEqual(['<p>Answer 1</p>', '<p>Answer 2</p>', '<p>Red</p>'])
+    await own('/_dev/teamsmessage', { channel: 'Paint/Colours', id: last, delete: true })
+    expect(await thread('Paint/Colours', id, mine)).toEqual(['<p>Answer 1</p>', '<p>Answer 2</p>', null])
+    await own('/_dev/teamschannel', { channel: 'Paint/Colours', rename: 'Shades' })
+    expect(await thread('Paint/Shades', id, mine)).toHaveLength(3)
+    await own('/_dev/teamschannel', { channel: 'Paint/Shades', removeApp: mine.clientId })
+    expect(await thread('Paint/Shades', id, mine)).toBe(403)
+    await own('/_dev/teams', { team: 'Paint', remove: true })
+    expect([docs.teamsTeams.has('Paint'), docs.teamsChannels.has('Paint/Shades')]).toEqual([false, false])
+    for (const [command, wrong] of [['teamschannel', { channel: 'Nowhere/x' }], ['teamsmessage', { channel: 'Shop/Nowhere', by: 'nora@acme.test', text: 'x' }], ['teamsmessage', { channel: 'Shop/Decisions', by: 'nora@acme.test' }], ['teams', {}], ['teamsaction', { by: 'nora@acme.test', project: 'Shop' }], ['teamsaction', { by: 'nora@acme.test', channel: 'Shop/Decisions', id: '1', url: 'https://example.com/' }]] as const)
+      expect((await own(`/_dev/${command}`, wrong)).status).toBe(400)
+  })
+
+  it('the message that Teams sends when somebody chooses the action, the dialog that is answered, and what they pick', async () => {
+    const { body: { id } } = await own('/_dev/teamsmessage', { channel: 'Shop/Decisions', by: 'member@acme.test', text: '<p>We close at six.</p>' })
+    const by = { by: 'member@acme.test' }
+    const { body } = await own('/_dev/teamsaction', { ...by, channel: 'Shop/Decisions', id })
+    expect(body.headers.authorization).toMatch(/^Bearer [\w-]+\.[\w-]+\.[\w-]+$/)
+    expect(JSON.parse(body.body)).toMatchObject({ name: 'composeExtension/fetchTask', value: { commandId: 'saveToSpecs', messagePayload: { id, body: { content: '<p>We close at six.</p>' } } } })
+    const came: any[] = []
+    const choices = [{ title: 'Shop', value: '1' }, { title: 'Garden', value: '2' }]
+    const card = { contentType: 'application/vnd.microsoft.card.adaptive', content: { type: 'AdaptiveCard', version: '1.5', body: [{ type: 'TextBlock', text: 'Where to?', wrap: true }, { type: 'Input.ChoiceSet', id: 'project', label: 'Project', choices, value: '2' }], actions: [{ type: 'Action.Submit', title: 'Save', data: {} }] } }
+    const product = Bun.serve({ port: 0, hostname: '127.0.0.1', async fetch(request) {
+      came.push(await request.json())
+      if (came.length === 3) return new Response('no', { status: 401 })
+      return Response.json({ task: came.length === 1 ? { type: 'continue', value: { title: 'Save to Specs', height: 'medium', width: 'medium', card } } : { type: 'message', value: 'Saved.' } })
+    } })
+    const url = `http://127.0.0.1:${product.port}/api/v1/webhooks/teams`
+    try {
+      expect((await own('/_dev/teamsaction', { ...by, channel: 'Shop/Decisions', id, url })).body).toEqual({ words: 'Where to?\nProject', projects: ['Shop', 'Garden'], chosen: 'Garden', buttons: ['Save'], link: null })
+      expect((await own('/_dev/teamsaction', { ...by, project: 'Shop', url })).body).toEqual({ words: 'Saved.', projects: [], chosen: null, buttons: [], link: null })
+      expect(came[1]).toMatchObject({ name: 'composeExtension/submitAction', value: { data: { project: '1' } } })
+      // the dialog is closed now, and a refusal is told
+      expect((await own('/_dev/teamsaction', { ...by, project: 'Shop', url })).status).toBe(400)
+      expect((await own('/_dev/teamsaction', { ...by, channel: 'Shop/Decisions', id, url })).body).toEqual({ status: 401, body: 'no' })
+    } finally {
+      await product.stop(true)
     }
   })
 })

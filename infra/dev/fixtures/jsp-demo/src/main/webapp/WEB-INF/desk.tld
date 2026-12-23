@@ -6,7 +6,7 @@
   <tag>
     <description>An amount with its currency</description>
     <name>amount</name>
-    <tag-class>test.orderdesk.tags.AmountTag</tag-class>
+    <tag-class>demo.orderdesk.tags.AmountTag</tag-class>
     <body-content>empty</body-content>
     <attribute>
       <name>value</name>
@@ -15,7 +15,7 @@
   </tag>
   <function>
     <name>initials</name>
-    <function-class>test.orderdesk.tags.Names</function-class>
+    <function-class>demo.orderdesk.tags.Names</function-class>
     <function-signature>java.lang.String initials(java.lang.String)</function-signature>
   </function>
 </taglib>

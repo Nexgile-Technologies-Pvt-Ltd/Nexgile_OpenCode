@@ -102,6 +102,7 @@ export function leftOutWords({ reason, files }: Pick<RecoveryLeftOut, 'reason' |
   const values = { count: files, files: formatNumber(files) }
   if (reason === 'tests') return { key: 'specs.recovery.leftOut.tests', values }
   if (reason === 'covered') return { key: 'specs.recovery.leftOut.covered', values }
+  if (reason === 'unused') return { key: 'specs.recovery.leftOut.unused', values }
   if (reason === 'plan_full') return { key: 'specs.recovery.leftOut.planFull', values: { ...values, max: formatNumber(RECOVERY_LIMITS.areas) } }
   return leftOutPhrase({ reason, label: null, files })
 }

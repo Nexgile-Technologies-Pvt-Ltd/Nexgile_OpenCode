@@ -1,0 +1,352 @@
+/**
+ * Code that is probably never used (DBR-8), as data. `host.cjs serve` answers its tool `unused` from here.
+ *
+ * The engine's own reports find the functions, classes and whole files that nothing in the repository reaches, and know what
+ * a framework, a test runner or an entry point starts. They say nothing of a database's routines and of mainframe programs,
+ * so those have a rule here: nothing is linked to one, and its name is written nowhere else.
+ *
+ * Code can be called by a name that stands in a table, a file of settings or a string. Such a name is no link of the graph,
+ * so every file of the repository is looked through: what is named anywhere else, comments left out, is not claimed (`named`).
+ * What only unused code uses is unused too (`only_unused`). A trigger, a table and a paragraph of a program are never claimed:
+ * the database runs the one, others may fill the other, and a paragraph is also run from the one above it.
+ *
+ * `startable` is what a list of calls can name and is not claimed: the routes, jobs, programs and routines. Nothing in the code
+ * can say whether a route is still asked for or a job still runs (`used` false).
+ *
+ * Names, files and lines only, never source. `hidden` are positions in the graph's list of files, as in `uses.cjs`: what a
+ * hidden file uses is used, and the file is not named.
+ */
+'use strict'
+
+const fs = require('node:fs')
+const path = require('node:path')
+const { DATA, extensionOf, withoutComments } = require('./flags.cjs')
+const { CASELESS, isTest, plain, reader, short, what } = require('./uses.cjs')
+
+const MAX_FOUND = 2_000
+const MAX_STARTABLE = 3_000
+const MAX_NAMED = 100
+/** Routines, programs and views that are looked at. */
+const MAX_THINGS = 20_000
+const MAX_FILES = 50_000
+const MAX_BESIDE = 20_000
+const MAX_FILE_BYTES = 1024 * 1024
+const MAX_MS = 9_000
+const MAX_LINE_CHARS = 4_000
+/** Places of one name; what is named more often is used. */
+const MAX_MENTIONS = 50
+const MAX_ROUNDS = 12
+
+const SQL = new Set(['sql', 'plsql', 'tsql'])
+/** Files in which any word can name a program or a routine: databases, mainframes, scripts, and lists of data. */
+const OPEN_FILES = new Set(['sql', 'pks', 'pkb', 'plsql', 'pkg', 'prc', 'fnc', 'trg', 'vw', 'ddl', 'dml', 'pls', 'tps', 'tpb', 'cbl', 'cob', 'cpy', 'jcl', 'proc', 'rexx', 'rex', 'cl', 'clle', 'clp', 'rpg', 'rpgle', 'sqlrpgle', 'sh', 'ksh', 'bash', 'bat', 'cmd', 'ctl', 'csd', 'par', 'prm', 'lst', 'csv', 'tsv', 'dat', 'txt'])
+/** Files that are written for people: what they name is not used by that. */
+const PROSE = new Set(['md', 'mdx', 'rst', 'adoc', 'html', 'htm'])
+/** What a script does with a routine that is no use of it. */
+const KEPT_BY = /^\s*(?:drop|alter|grant|revoke|show\s+err\w*|comment\s+on|prompt|audit|analyze|create\s+(?:or\s+replace\s+)?(?:public\s+)?synonym)\b/i
+const END_OF = /^\s*end\s+["\w$#.]+\s*;/i
+const QUOTED = /(["'`])((?:\\.|(?!\1)[^\\\n]){1,300})\1/g
+const WORD = /[A-Za-z_$#@\u0080-\uffff][\w$#@\u0080-\uffff-]*/g
+/** Words that start what comes after them. */
+const RUNS = /\b(?:call|exec|execute|begin|perform|run|submit|start)\s+(?:["\w$#]+\.)*"?$/i
+
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+const lower = text => text.toLowerCase()
+/** A name that is no word of a language: `calledByName`, `used_by_name`, `TAX01`. */
+const isTelling = name => /[a-z][A-Z]|[A-Za-z][_-][A-Za-z\d]|[A-Za-z]\d/.test(name)
+
+/** `report`: the engine's `buildDeadCodeReport` and `buildUnreachedFilesReport`. */
+function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesReport }) {
+  const { graph, db, hiddenFiles, seen, thingOf, withParts } = reader(entry, view, args.hidden)
+  const until = Date.now() + (Number(args.maxMs) || MAX_MS)
+  let cut = false
+  const root = (() => { try { return fs.realpathSync(view) } catch { return null } })()
+  const textOf = file => {
+    if (root === null || Date.now() > until) { cut = true; return null }
+    try {
+      const at = fs.realpathSync(path.join(root, file))
+      if (path.relative(root, at).startsWith('..')) return null
+      if (fs.statSync(at).size > MAX_FILE_BYTES) { cut = true; return null }
+      const text = fs.readFileSync(at, 'utf8')
+      return text.slice(0, 1_000).includes('\0') ? null : text
+    } catch {
+      return null // gone since the graph was built
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The routines, programs and views of databases and mainframes
+
+  const languages = [...CASELESS].map(language => `'${language}'`).join(',')
+  const nodes = [...graph.getNodesByIds(db.prepare(`SELECT id FROM nodes WHERE language IN (${languages}) AND kind IN ('module', 'function', 'method', 'class', 'interface', 'struct') ORDER BY file_path, start_line LIMIT ?`).all(MAX_THINGS + 1).map(row => row.id)).values()].filter(node => seen(node))
+  if (nodes.length > MAX_THINGS) cut = true
+  /** A package in its specification and its body is one thing, and so is each of its routines. */
+  const things = new Map()
+  /** The names of packages, for `other_package.yearly`. */
+  const packages = new Set()
+  for (const node of nodes.slice(0, MAX_THINGS)) {
+    const kind = what(node)
+    const isSql = SQL.has(node.language)
+    if (isSql ? !['procedure', 'function', 'routine', 'package', 'view'].includes(kind) : node.language === 'jcl' ? kind !== 'job' : node.kind !== 'module') continue
+    const full = plain(node.qualifiedName)
+    if (kind === 'package') packages.add(full.split('.').pop())
+    const key = isSql ? `${kind === 'package' || kind === 'view' ? kind : 'routine'}\0${full}` : `${node.filePath}\0${full}`
+    const held = things.get(key)
+    if (held) held.nodes.push(node)
+    else things.set(key, { key, full, kind, nodes: [node] })
+  }
+  const owners = new Map()
+  const lines = new Map()
+  // Packages first: a line of a routine is the routine's, not its package's
+  const all = [...things.values()].sort((a, b) => Number(b.kind === 'package') - Number(a.kind === 'package'))
+  for (const thing of all) {
+    thing.thing = thingOf(thing.nodes)
+    thing.first = thing.thing.first
+    thing.name = lower(thing.full.split('.').pop())
+    const parts = thing.full.split('.')
+    const holder = parts.length > 1 ? parts.at(-2) : null
+    thing.holder = holder !== null && packages.has(holder) && thing.kind !== 'package' ? holder : null
+    thing.in = thing.holder === null ? null : short(thing.first.qualifiedName.split(/::|\./).at(-2))
+    thing.test = thing.nodes.every(node => isTest(node.filePath))
+    thing.own = withParts(thing.nodes.map(node => node.id))
+    for (const id of thing.own) owners.set(id, thing)
+    for (const node of thing.nodes) {
+      if (!lines.has(node.filePath)) lines.set(node.filePath, [])
+      lines.get(node.filePath).push({ from: node.startLine, to: Math.max(node.startLine, node.endLine), thing })
+    }
+    /** What uses it: another thing of this list, or null for anything else. */
+    thing.users = []
+    thing.inTests = 0
+    thing.mentions = 0
+  }
+  /** The innermost thing around a line. */
+  const thingAt = (file, line) => {
+    let at = null
+    for (const one of lines.get(file) ?? []) if (one.from <= line && line <= one.to && (at === null || one.to - one.from <= at.to - at.from)) at = one
+    return at?.thing ?? null
+  }
+
+  const NO_USE = new Set(['contains', 'depends_on', 'exports'])
+  for (const thing of all) {
+    if (thing.kind === 'job') continue
+    const links = graph.getIncomingEdgesTo([...thing.own]).filter(link => !NO_USE.has(link.kind) && !thing.own.has(link.source))
+    const sources = graph.getNodesByIds([...new Set(links.map(link => link.source))])
+    for (const { source } of links) {
+      const node = sources.get(source)
+      if (node && seen(node) && isTest(node.filePath)) thing.inTests++
+      else thing.users.push(owners.get(source) ?? null)
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // What the engine claims of the other languages
+
+  const isOurs = node => CASELESS.has(node.language)
+  const files = buildUnreachedFilesReport(graph).files.filter(file => file.category === 'unreferenced' && !hiddenFiles.has(file.filePath) && !isTest(file.filePath) && !CASELESS.has(file.language) && !lines.has(file.filePath))
+  const alone = new Set(files.map(file => file.filePath))
+  const report = buildDeadCodeReport(graph, { includeExported: true, limit: MAX_FOUND * 2 })
+  if (report.bounded || report.total > report.entries.length) cut = true
+  const claimed = [
+    ...files.map(file => ({ file: file.filePath, names: file.symbols.map(symbol => symbol.name), node: null, why: 'file_alone' })),
+    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath))
+      .map(({ node, reason }) => ({ file: node.filePath, names: [node.name], node, why: reason ? 'never_sent' : node.isExported ? 'open_unused' : 'nothing_uses' })),
+  ]
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Names that are written somewhere: in any file, also in one that the graph does not have
+
+  /** Names of databases and mainframes, in any case → their things. */
+  const anyCase = new Map()
+  for (const thing of all) if (thing.kind !== 'job') anyCase.set(thing.name, [...(anyCase.get(thing.name) ?? []), thing])
+  /** Names of the other languages as they are written → the claims about them. */
+  const exact = new Map()
+  for (const one of claimed) for (const name of one.names) exact.set(name, [...(exact.get(name) ?? []), one])
+  /** Lines that declare something of a name, whoever's it is: no use of it. */
+  const declares = new Set()
+  for (const node of nodes) if (anyCase.has(lower(node.name))) declares.add(`${node.filePath}\0${node.startLine}\0${lower(node.name)}`)
+
+  const mentioned = (thing, file, line, known) => {
+    if (++thing.mentions > MAX_MENTIONS) return
+    const by = thingAt(file, line)
+    if (by === thing || (by && thing.kind === 'package' && by.holder === thing.name)) { thing.mentions--; return }
+    if (isTest(file)) { thing.inTests++; return }
+    thing.users.push(by)
+    thing.at ??= known ? { file, line } : { file: null, line: null }
+  }
+  const lookFor = (token, before, file, line, isOpen, known) => {
+    const found = anyCase.get(lower(token))
+    if (!found || declares.has(`${file}\0${line}\0${lower(token)}`)) return
+    const qualifier = /([\w$#]+)"?\s*(?:\.|::)\s*"?$/.exec(before)?.[1].toLowerCase()
+    for (const thing of found) {
+      // `reports.yearly` is not `payroll.yearly`, and in a package the plain name is its own routine
+      if (thing.holder !== null && qualifier !== thing.holder) {
+        if (qualifier !== undefined && packages.has(qualifier)) continue
+        const inside = qualifier === undefined ? thingAt(file, line) : null
+        const around = inside?.holder ?? (inside?.kind === 'package' ? inside.name : null)
+        if (around !== null && around !== undefined && around !== thing.holder && found.some(other => other.holder === around)) continue
+      }
+      // In other languages a word is a word, unless it is written like the name or stands behind a call
+      if (!isOpen && !isTelling(token) && !(token === thing.first.name && token === token.toUpperCase() && token.length > 3) && qualifier === undefined && !RUNS.test(before)) continue
+      mentioned(thing, file, line, known)
+    }
+  }
+  const lookForExact = (token, before, file, line, known) => {
+    for (const one of exact.get(token) ?? []) {
+      if (one.at || one.file === file && (one.node === null || (one.node.startLine <= line && line <= one.node.endLine))) continue
+      if (isTelling(token) || /(?:\.|::|#|->)$/.test(before)) one.at = known ? { file, line } : { file: null, line: null }
+    }
+  }
+  const wordsOf = function* (text) {
+    for (const found of text.matchAll(WORD)) {
+      yield [found[0], found.index]
+      // `A-B` is a name of COBOL and a sum elsewhere, and `shop.Old#run` has two names
+      if (/[-#@$]/.test(found[0])) for (const part of found[0].matchAll(/[^-#@$]+/g)) yield [part[0], found.index + part.index]
+    }
+  }
+  const lookThrough = (file, known) => {
+    const extension = extensionOf(file)
+    if (PROSE.has(extension)) return
+    const text = textOf(file)
+    if (text === null) return
+    const isOpen = OPEN_FILES.has(extension)
+    const isData = DATA.has(extension) || !known
+    // `//` begins a line of a job, and a comment elsewhere
+    const all = extension === 'jcl' || extension === 'proc' ? text.split('\n').map(line => (line.startsWith('//*') ? '' : line)) : isData || extension === 'csv' || extension === 'txt' ? text.split('\n') : withoutComments(text, extension)
+    all.forEach((line, index) => {
+      if (line.length > MAX_LINE_CHARS || (isOpen && (KEPT_BY.test(line) || END_OF.test(line)))) return
+      const at = index + 1
+      for (const [word, from] of wordsOf(line)) {
+        lookFor(word, line.slice(Math.max(0, from - 80), from), file, at, isOpen, known)
+        if (isData && exact.has(word)) lookForExact(word, line.slice(Math.max(0, from - 2), from), file, at, known)
+      }
+      if (isData) return
+      for (const found of line.matchAll(QUOTED)) {
+        if (/\s/.test(found[2])) continue
+        for (const [word, from] of wordsOf(found[2])) if (exact.has(word)) lookForExact(word, found[2].slice(Math.max(0, from - 2), from), file, at, known)
+      }
+    })
+  }
+  const inGraph = new Set(graph.getFiles().map(file => file.path))
+  if (anyCase.size + exact.size > 0) {
+    const listed = [...inGraph].filter(file => !hiddenFiles.has(file))
+    if (listed.length > MAX_FILES) cut = true
+    for (const file of listed.slice(0, MAX_FILES)) lookThrough(file, true)
+    const beside = root === null ? [] : filesBeside(root, inGraph)
+    if (beside.length > MAX_BESIDE) cut = true
+    // The reader's rules for hidden files know the graph's files only, so one beside it is not named
+    for (const file of beside.slice(0, MAX_BESIDE)) lookThrough(file, false)
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // What is unused: what nothing uses, and what only such code uses
+
+  const unused = new Set(all.filter(thing => thing.kind !== 'job' && !thing.test && thing.users.length === 0))
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const more = all.filter(thing => thing.kind !== 'job' && !thing.test && !unused.has(thing) && thing.users.every(user => user !== null && (unused.has(user) || user === thing)))
+    if (more.length === 0) break
+    for (const thing of more) unused.add(thing)
+  }
+  const inUnusedPackage = thing => thing.holder !== null && [...unused].some(other => other.kind === 'package' && other.name === thing.holder)
+
+  /** What a list of calls would have it under. A function of an application is in none: only production coverage knows it. */
+  const sortOf = node => (node.kind === 'route' ? 'route' : SQL.has(node.language) ? (what(node) === 'view' ? null : 'routine') : isOurs(node) ? 'program' : null)
+  const row = (node, more) => ({ name: short(node.name), what: what(node), sort: sortOf(node), file: node.filePath, line: node.startLine, in: null, ...more })
+  const lengthOf = list => list.reduce((sum, node) => sum + Math.max(1, node.endLine - node.startLine + 1), 0)
+  /** Without the lines that only announce it, as a package's specification does. */
+  const bodyOf = thing => {
+    const bodies = thing.nodes.filter(node => node.kind !== 'interface' && node.endLine > node.startLine)
+    return bodies.length > 0 ? bodies : thing.nodes.slice(0, 1)
+  }
+  const holderOf = id => {
+    const over = graph.getIncomingEdgesTo([id], ['contains']).map(link => link.source)
+    const node = over.length > 0 ? graph.getNode(over[0]) : null
+    return node && node.kind !== 'file' && node.kind !== 'namespace' ? short(node.name) : null
+  }
+
+  const found = []
+  const named = []
+  for (const thing of unused) {
+    if (inUnusedPackage(thing)) continue
+    const by = thing.users.find(user => user !== thing)
+    found.push({ ...row(thing.first, { in: thing.in }), lines: lengthOf(bodyOf(thing)), why: by ? 'only_unused' : thing.inTests > 0 ? 'only_tests' : 'nothing_uses', by: by ? short(by.first.name) : null, nodes: thing.nodes })
+  }
+  for (const one of claimed) {
+    const first = one.node ?? { name: path.posix.basename(one.file), filePath: one.file, startLine: 1 }
+    const said = one.node ? row(one.node, { in: holderOf(one.node.id) }) : { name: short(first.name), what: 'file', sort: null, file: one.file, line: 1, in: null }
+    if (one.at) named.push({ ...said, at: one.at })
+    else found.push({ ...said, lines: one.node ? lengthOf([one.node]) : linesOfFile(one.file), why: one.why, by: null, nodes: one.node ? [one.node] : null })
+  }
+  // Those that no code calls and whose name stands somewhere: the reader is told where
+  for (const thing of all) {
+    if (thing.kind === 'job' || thing.test || unused.has(thing) || !thing.at) continue
+    const linked = graph.getIncomingEdgesTo([...thing.own]).some(link => !NO_USE.has(link.kind) && !thing.own.has(link.source))
+    if (!linked) named.push({ ...row(thing.first, { in: thing.in }), at: thing.at })
+  }
+
+  /** Files in which nothing is used: all that they declare is on the list. */
+  const taken = new Set(found.flatMap(one => (one.nodes ?? []).map(node => node.id)))
+  const whole = new Map()
+  const isWhole = one => {
+    if (one.nodes === null) return true
+    if (!whole.has(one.file)) {
+      const holder = db.prepare("SELECT id FROM nodes WHERE kind = 'file' AND file_path = ?").get(one.file)
+      const inside = holder ? graph.getOutgoingEdgesFrom([holder.id], ['contains']).map(link => link.target) : []
+      const parts = [...graph.getNodesByIds(inside).values()].filter(node => !['import', 'export', 'parameter', 'field', 'route', 'package', 'section', 'dataset'].includes(node.kind))
+      whole.set(one.file, parts.length > 0 && parts.every(node => taken.has(node.id) || (node.kind === 'namespace' && graph.getOutgoingEdgesFrom([node.id], ['contains']).every(link => taken.has(link.target)))))
+    }
+    return whole.get(one.file)
+  }
+
+  const folder = file => file.slice(0, file.lastIndexOf('/') + 1)
+  const inOrder = (a, b) => compare(folder(a.file), folder(b.file)) || compare(a.file, b.file) || a.line - b.line || compare(a.name, b.name)
+  const rows = found.sort(inOrder).map(({ nodes: _, ...one }, index) => ({ ...one, whole: isWhole(found[index]) }))
+
+  const startable = []
+  for (const thing of all) if (!unused.has(thing) && !thing.test && thing.kind !== 'view') startable.push(row(thing.first, { in: thing.in, used: thing.kind !== 'job' && thing.users.length > 0, runs: null }))
+  const routes = graph.getNodesByIds(db.prepare("SELECT id FROM nodes WHERE kind = 'route' ORDER BY file_path, start_line LIMIT ?").all(MAX_STARTABLE).map(one => one.id))
+  const links = routes.size === 0 ? [] : graph.getOutgoingEdgesFrom([...routes.keys()]).filter(link => !NO_USE.has(link.kind))
+  const handlers = graph.getNodesByIds(links.map(link => link.target))
+  const asked = new Set(routes.size === 0 ? [] : graph.getIncomingEdgesTo([...routes.keys()]).filter(link => !NO_USE.has(link.kind)).map(link => link.target))
+  for (const node of routes.values()) {
+    if (!seen(node) || isTest(node.filePath)) continue
+    const handler = links.filter(link => link.source === node.id).map(link => handlers.get(link.target)).find(one => seen(one) && ['function', 'method', 'class'].includes(one.kind))
+    startable.push(row(node, { used: asked.has(node.id), runs: handler ? { name: short(handler.name), file: handler.filePath, line: handler.startLine } : null }))
+  }
+  startable.sort(inOrder)
+
+  return {
+    found: rows.slice(0, MAX_FOUND),
+    foundTotal: rows.length,
+    named: named.sort(inOrder).slice(0, MAX_NAMED),
+    namedTotal: named.length + (report.excluded.mentioned ?? 0),
+    startable: startable.slice(0, MAX_STARTABLE),
+    startableTotal: startable.length,
+    files: inGraph.size - hiddenFiles.size,
+    cut: cut || rows.length > MAX_FOUND || startable.length > MAX_STARTABLE,
+  }
+
+  function linesOfFile(file) {
+    const text = textOf(file)
+    return text === null ? 1 : Math.max(1, text.replace(/\n$/, '').split('\n').length)
+  }
+}
+
+/** Files of the folder that the graph does not have: lists of data and jobs that no parser reads. */
+function filesBeside(root, inGraph) {
+  const out = []
+  const folders = ['']
+  while (folders.length > 0 && out.length <= MAX_BESIDE) {
+    const folder = folders.pop()
+    let entries
+    try { entries = fs.readdirSync(path.join(root, folder), { withFileTypes: true }) } catch { continue }
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+      const file = folder === '' ? entry.name : `${folder}/${entry.name}`
+      if (entry.isDirectory()) folders.push(file)
+      else if (entry.isFile() && !inGraph.has(file)) out.push(file)
+    }
+  }
+  return out.sort(compare)
+}
+
+module.exports = { unusedOf }

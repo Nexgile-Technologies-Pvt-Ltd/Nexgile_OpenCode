@@ -17,6 +17,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { DocumentFileButton } from '../doc-files'
 import { projectAllows } from '../permissions'
+import { DownloadLink } from '../restricted/DownloadLink'
 import { ExportDialog } from './ExportDialog'
 import { ImportDialog } from './ImportDialog'
 import { exportRequestKeys, importsFrom, repoProblem, statusItems, type StatusItem } from './model'
@@ -181,7 +182,15 @@ export function RepoSyncStatus({
       />
       {failed && !statuses && <p className="text-foreground/70" data-repo-status-failed="">{t('specs.repo.status.unavailable')}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <a href={specArchivePath(orgId, spec.id)} download className="underline underline-offset-2" data-download-spec="">{t('specs.repo.download.spec')}</a>
+        <DownloadLink
+          href={specArchivePath(orgId, spec.id)}
+          get={(tab) => tab.download('specs.archives.spec', { params: { orgId, specId: spec.id }, query: {} })}
+          fallback="spec.zip"
+          className="underline underline-offset-2"
+          data-download-spec=""
+        >
+          {t('specs.repo.download.spec')}
+        </DownloadLink>
         <DocumentFileButton orgId={orgId} target={{ of: 'spec', specId: spec.id, projectId: project.id }} className="h-7 px-2" />
       </div>
       {dialog?.kind === 'export' && (

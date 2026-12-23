@@ -38,6 +38,7 @@ import type { Logger } from '../observability/logger.ts'
 import { documentActions } from '../specs/authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../specs/collab/materialize.ts'
 import { ensureOrgKnowledgeProject } from '../specs/org-knowledge-project.ts'
+import { carryTo } from '../specs/restricted/carry.ts'
 import { forgetCopies } from './copies/compare-job.ts'
 import { forgetOwnWords } from './own-words.ts'
 import { knowledgeActionsIn, knowledgeFileScope } from './authz.ts'
@@ -92,6 +93,7 @@ export async function createNoteDocument(tx: OrgTx, audit: AuditSink | undefined
     insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${projectId}, ${input.versionKind}, ${markdown}, ${sha}, ${input.createdBy}, ${input.now})`
   await tx.named('knowledge.documents.link')`update knowledge_files set document_id = ${id} where id = ${input.fileId} and org_id = ${tx.orgId}`
+  await carryTo(tx, id, null, input.now)
   await enqueueDocumentIndex(tx, { orgId: tx.orgId, fileId: input.fileId, now: input.now.getTime() })
   await audit?.record(
     {

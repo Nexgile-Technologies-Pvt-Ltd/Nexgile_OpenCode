@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { createFakeSlack } from '../../../../test/fakes/fake-slack.ts'
 import type { Offer } from '../save.ts'
-import { pickedIn, problemDialog, projectDialog, savedDialog, type Carried, type DialogProblem } from '../slack/dialog.ts'
+import { pickedIn, problemDialog, projectDialog, savedDialog, type Carried } from '../slack/dialog.ts'
+import type { DialogProblem } from '../words.ts'
 
 const slack = createFakeSlack()
 const carried: Carried = { connectionId: '01a2273d-97a2-7000-9e62-918f72541c90', channel: 'C0PAYMENTS', ts: '1482960137.003543', url: 'https://fabrikam.slack.com/archives/C0PAYMENTS/p1482960137003543' }

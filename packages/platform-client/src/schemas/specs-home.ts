@@ -262,6 +262,10 @@ export const ProjectHomeQuestionSet = z.strictObject({
 })
 export type ProjectHomeQuestionSet = z.infer<typeof ProjectHomeQuestionSet>
 
+/** TRC-9: the texts from restricted sources that wait for the person's answer, as one entry. */
+export const ProjectHomeRestrictedTexts = z.strictObject({ waiting: z.number().int().min(1), latestAt: Timestamp })
+export type ProjectHomeRestrictedTexts = z.infer<typeof ProjectHomeRestrictedTexts>
+
 const list = <T extends z.ZodTypeAny>(item: T) => z.strictObject({ count: z.number().int().min(0), items: z.array(item).max(PROJECT_HOME_LIMITS.items) })
 
 export const ProjectHome = z.strictObject({
@@ -277,6 +281,7 @@ export const ProjectHome = z.strictObject({
     expertQuestions: list(ProjectHomeExpertQuestions),
     contractClauses: list(ProjectHomeContractClause),
     questionSets: list(ProjectHomeQuestionSet),
+    restrictedTexts: list(ProjectHomeRestrictedTexts),
   }),
   prompts: z.array(ProjectHomePromptSchema).max(PROJECT_HOME_LIMITS.prompts),
   checklist: z.array(ProjectChecklistItem).max(PROJECT_CHECKLIST_STEPS.length),

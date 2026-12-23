@@ -11,6 +11,7 @@ import {
   type OldSpecPlanHead,
   type OldSpecPlanState,
   type OldSpecVerdict,
+  RESTRICTED_SOURCES_REASON,
 } from '@nexgile/platform-client'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
@@ -143,7 +144,7 @@ export function planWords(plan: Pick<OldSpecPlan, 'state' | 'pause' | 'error' | 
 
 /** The state of the open point of a difference that has none (yet). */
 export function pointWords(point: NonNullable<OldSpecFinding['point']>): string {
-  if (point.state === 'refused') return 'specs.oldSpecs.finding.pointRefused'
+  if (point.state === 'refused') return point.error === RESTRICTED_SOURCES_REASON ? 'specs.oldSpecs.finding.pointRestricted' : 'specs.oldSpecs.finding.pointRefused'
   // it was made and somebody deleted it since
   return point.state === 'made' ? 'specs.oldSpecs.finding.pointGone' : 'specs.oldSpecs.finding.pointWaiting'
 }

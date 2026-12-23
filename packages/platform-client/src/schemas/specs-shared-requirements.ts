@@ -25,6 +25,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 
 export const SHARED_REQUIREMENT_LIMITS = {
   /** The whole text of one, with its heading (`SHARED_REQUIREMENT_MAX_CHARS` of `@nexgile/spec-model`). */
@@ -196,6 +197,8 @@ export const SharedRequirementDetail = z.strictObject({
 export type SharedRequirementDetail = z.infer<typeof SharedRequirementDetail>
 
 export const PublishSharedRequirementBody = z.strictObject({
+  /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+  acceptRestricted: AcceptRestricted,
   documentId: Id,
   /** The requirement as the document writes it: `3`, `REQ-SEC-003`. One that is shared already gets its next version. */
   requirementId: z.string().trim().min(1).max(L.idChars),

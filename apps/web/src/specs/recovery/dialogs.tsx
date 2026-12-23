@@ -8,6 +8,7 @@ import { createIdempotencyKey, RECOVERY_LIMITS, type RecoveryArea, type Recovery
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useFlag } from '../../shell/flags'
 import { usesRepositories, type UsesRepository } from '../code-uses/CodeUsesPage'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -77,10 +78,13 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
   const [files, setFiles] = useState(String(RECOVERY_LIMITS.filesPerArea))
   const [withTests, setWithTests] = useState(false)
   const [withCovered, setWithCovered] = useState(false)
+  const [withUnused, setWithUnused] = useState(false)
   const [budget, setBudget] = useState('')
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()
   const { orgId, projectId } = params
+  // DBR-8: while it is off nothing is left out for being unused
+  const unusedOn = useFlag('specs.unused_code', orgId)
   useEffect(() => {
     let open = true
     usesRepositories(client, orgId, projectId).then(
@@ -107,6 +111,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         filesPerArea: size!,
         withTests,
         withCovered,
+        ...(unusedOn ? { withUnused } : {}),
         ...(left.size > 0 ? { repositoryIds: chosen.map((r) => r.id) } : {}),
         ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }),
       }
@@ -151,6 +156,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
           <div className="flex min-w-0 flex-col">
             <Tick checked={withTests} busy={busy} onChange={setWithTests} data-recovery-with-tests="">{t('specs.recovery.plan.withTests')}</Tick>
             <Tick checked={withCovered} busy={busy} onChange={setWithCovered} data-recovery-with-covered="">{t('specs.recovery.plan.withCovered')}</Tick>
+            {unusedOn && <Tick checked={withUnused} busy={busy} onChange={setWithUnused} data-recovery-with-unused="">{t('specs.recovery.plan.withUnused')}</Tick>}
           </div>
           {may.maySetBudget && (
             <Field id={`${id}-budget`} label={t('specs.recovery.budget.label')} hint={t('specs.recovery.plan.budgetHint')} fault={shown('budget')}>
