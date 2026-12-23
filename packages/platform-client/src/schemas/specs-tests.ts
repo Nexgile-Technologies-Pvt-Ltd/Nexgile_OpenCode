@@ -61,6 +61,9 @@
  * Planned; once every live linked item is Done, an Unresolved or Planned bug becomes Resolved by itself, with a comment
  * that a retest is still needed (a Declined one never changes by itself).
  *
+ * SCP-10: a case can be only for some variants of the project (`variants`), and a run for one of them (`variant`): then it
+ * takes the cases that are for it, and each case keeps a result for each variant. Neither changes with a run once it is made.
+ *
  * A run picks Active cases only (422 `cases_not_active` naming the Draft, Deprecated or deleted ones, unless
  * `skipInactive` leaves them out and the answer names them in `skipped`), at most 500. Each execution copies its case's
  * title, preconditions and steps. A result other than Pass needs a comment (422 `comment_required`); Untested clears
@@ -91,6 +94,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentList } from './specs-attachments.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
+import { SPEC_VARIANT_LIMITS, SpecVariantCode, SpecVariantMark, SpecVariantParam } from './specs-variant-codes.ts'
 import { WORK_ITEM_ACTOR_SOURCES, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WORK_ITEM_STATUSES, WorkItemLabel } from './specs-work-items.ts'
 
 /** Draft (new cases), Active (what a run picks), Deprecated (kept with its history, never in a new run). */
@@ -109,7 +113,7 @@ export const TESTS_ACTIONS = ['tests.read', 'tests.comment', 'tests.write', 'tes
 export type TestsAction = (typeof TESTS_ACTIONS)[number]
 
 /** A case's fields as its history names them. */
-export const TEST_CASE_FIELDS = ['title', 'description', 'preconditions', 'steps', 'status', 'defaultAssignee', 'labels', 'workItems', 'criteria', 'deleted'] as const
+export const TEST_CASE_FIELDS = ['title', 'description', 'preconditions', 'steps', 'status', 'defaultAssignee', 'labels', 'workItems', 'criteria', 'variants', 'deleted'] as const
 export type TestCaseField = (typeof TEST_CASE_FIELDS)[number]
 
 /** How the list groups its cases. */
@@ -269,6 +273,8 @@ export const CreateTestCaseBody = z.strictObject({
   labels: LabelNames.optional(),
   workItems: WorkItemRefs.optional(),
   criteria: CriterionRefs.optional(),
+  /** SCP-10: only for some variants of the project, or for all but some; null: for all. */
+  variants: SpecVariantMark.nullable().optional(),
 })
 export type CreateTestCaseBody = z.infer<typeof CreateTestCaseBody>
 
@@ -285,6 +291,7 @@ export const UpdateTestCaseBody = z
     labels: LabelNames.optional(),
     workItems: WorkItemRefs.optional(),
     criteria: CriterionRefs.optional(),
+    variants: SpecVariantMark.nullable().optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'version'), { message: 'must change at least one field' })
 export type UpdateTestCaseBody = z.infer<typeof UpdateTestCaseBody>
@@ -332,6 +339,8 @@ export const TestCaseListQuery = z.strictObject({
   label: Id.optional(),
   workItem: z.string().max(36).regex(WORK_ITEM_REF_PATTERN, { message: 'is not a work item key or id' }).optional(),
   criterion: CriterionRef.optional(),
+  /** SCP-10: the cases that are for this variant (`DE`, or `DE,PRO`). */
+  variant: SpecVariantParam.optional(),
   groupBy: z.enum(TEST_CASE_GROUPS).default('none'),
   limit: z.coerce.number().int().min(1).max(TEST_LIMITS.pageMax).default(50),
   cursor: z.string().min(1).max(512).optional(),
@@ -393,6 +402,8 @@ export const TestCaseSummary = z.strictObject({
   status: z.enum(TEST_CASE_STATUSES),
   defaultAssignee: TestPerson.nullable(),
   labels: z.array(WorkItemLabel).max(TEST_LIMITS.labelsPerCase),
+  /** SCP-10: null for a case that is for all variants. */
+  variants: SpecVariantMark.nullable(),
   stepCount: z.number().int().min(0),
   version: z.number().int().min(1),
   createdAt: Timestamp,
@@ -414,6 +425,20 @@ export const TestCaseBug = z.strictObject({
 })
 export type TestCaseBug = z.infer<typeof TestCaseBug>
 
+/** A run's variant (SCP-10): one code of each dimension at most; empty for a run that is for none. */
+const RunVariant = z.array(z.string().max(SPEC_VARIANT_LIMITS.codeChars)).max(SPEC_VARIANT_LIMITS.dimensions)
+
+/** SCP-10: the latest result of a case in the runs for one variant. */
+export const TestCaseVariantResult = z.strictObject({
+  variant: RunVariant,
+  // TEST_RESULTS without Untested, which this file declares above
+  result: z.enum(TEST_RESULTS),
+  runId: Id,
+  runName: z.string().max(4 * 200),
+  finishedAt: Timestamp.nullable(),
+})
+export type TestCaseVariantResult = z.infer<typeof TestCaseVariantResult>
+
 /** A case with what its page shows. */
 export const TestCase = TestCaseSummary.extend({
   description: z.string().max(TEST_LIMITS.descriptionChars * 4),
@@ -427,6 +452,8 @@ export const TestCase = TestCaseSummary.extend({
   createdBy: TestPerson.nullable(),
   /** TST-7: the bugs it guards against, newest link first (at most 100). */
   bugs: z.array(TestCaseBug).max(100),
+  /** SCP-10: its latest result for each variant that a run was made for. */
+  variantResults: z.array(TestCaseVariantResult).max(100),
 })
 export type TestCase = z.infer<typeof TestCase>
 
@@ -653,6 +680,8 @@ export const CreateTestRunBody = z.strictObject({
   environment: Loose(TEST_RUN_LIMITS.environmentChars).optional(),
   caseIds: RunIds.default([]),
   skipInactive: z.boolean().optional(),
+  /** SCP-10: the variant the run is for (one code of each dimension at most). Its cases are then those for it: others are left out, and named in `skipped`. */
+  variant: z.array(SpecVariantCode).min(1).max(SPEC_VARIANT_LIMITS.dimensions).optional(),
   testerId: Id.nullable().optional(),
   testers: z
     .array(z.strictObject({ caseId: Id, testerId: Id.nullable() }))
@@ -749,6 +778,7 @@ export const TestRun = z.strictObject({
   projectId: Id,
   name: z.string().max(TEST_RUN_LIMITS.nameChars * 4),
   environment: z.string().max(TEST_RUN_LIMITS.environmentChars * 4),
+  variant: RunVariant,
   status: z.enum(TEST_RUN_STATUSES),
   owner: TestPerson.nullable(),
   counts: TestResultCounts,
@@ -772,7 +802,7 @@ export const TestRunAnswer = z.strictObject({
 export type TestRunAnswer = z.infer<typeof TestRunAnswer>
 
 /** A case a create or an add left out (`skipInactive`), and why. */
-export const SkippedTestCase = z.strictObject({ caseId: Id, key: z.string().regex(TEST_CASE_KEY_PATTERN).nullable(), reason: z.enum(['draft', 'deprecated', 'deleted']) })
+export const SkippedTestCase = z.strictObject({ caseId: Id, key: z.string().regex(TEST_CASE_KEY_PATTERN).nullable(), reason: z.enum(['draft', 'deprecated', 'deleted', 'other_variant']) })
 export type SkippedTestCase = z.infer<typeof SkippedTestCase>
 
 export const CreateTestRunAnswer = TestRunAnswer.extend({ skipped: z.array(SkippedTestCase).max(TEST_RUN_LIMITS.idsPerRequest) })
@@ -867,6 +897,7 @@ export const TestCaseExecution = z.strictObject({
   runId: Id,
   runName: z.string().max(TEST_RUN_LIMITS.nameChars * 4),
   runStatus: z.enum(TEST_RUN_STATUSES),
+  variant: RunVariant,
   result: z.enum(TEST_RESULTS),
   tester: TestPerson.nullable(),
   finishedAt: Timestamp.nullable(),

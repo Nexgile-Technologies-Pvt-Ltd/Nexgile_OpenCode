@@ -20,6 +20,8 @@ import {
   AGENT_CHAT_DEMANDS_TOOL_LINE,
   AGENT_CHAT_MEASUREMENTS_READ_LINE,
   AGENT_CHAT_MEASUREMENTS_TOOL_LINE,
+  AGENT_CHAT_VARIANTS_READ_LINE,
+  AGENT_CHAT_VARIANTS_TOOL_LINE,
   AGENT_CHAT_QUALITY_READ_LINE,
   AGENT_CHAT_QUALITY_TOOL_LINE,
   AGENT_CHAT_REPOSITORY_TEMPLATES_LINE,
@@ -609,6 +611,20 @@ describe('buildAgentChatInstructions', () => {
       const p = buildAgentChatInstructions(without);
       expect(p).not.toContain('list_quality_questions');
       expect(p).not.toContain('suggest_quality_targets');
+    }
+  });
+
+  it('SCP-10: the marks of variants are explained where the project has some, and bringing copies together in a turn that may write', () => {
+    const both = buildAgentChatInstructions(input({ writesAvailable: true, variantsAvailable: true }));
+    expect(both).toContain(AGENT_CHAT_VARIANTS_READ_LINE);
+    expect(both.indexOf(AGENT_CHAT_VARIANTS_TOOL_LINE)).toBeGreaterThan(both.indexOf('## What you may change'));
+    const read = buildAgentChatInstructions(input({ variantsAvailable: true }));
+    expect(read).toContain(AGENT_CHAT_VARIANTS_READ_LINE);
+    expect(read).not.toContain('suggest_from_copy');
+    for (const without of [input({ writesAvailable: true }), input({ writesAvailable: true, variantsAvailable: true, toolsAvailable: false })]) {
+      const p = buildAgentChatInstructions(without);
+      expect(p).not.toContain('_Variants:');
+      expect(p).not.toContain('suggest_from_copy');
     }
   });
 

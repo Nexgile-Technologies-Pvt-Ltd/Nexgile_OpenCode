@@ -11,6 +11,8 @@
  *   project) answer 422 `cases_not_active` naming each with its reason, unless `skipInactive` leaves them out and the
  *   answer names them (`skipped`). At most 500 executions a run (422 `limit_reached`, `executions_per_run`). A case
  *   already in the run is left as it is: adding never removes or resets an execution.
+ * - A run for one variant (SCP-10) takes the cases that are for it: the others named are left out, and the answer names them
+ *   (`other_variant`).
  * - Each execution copies its case's number, title, preconditions and steps when it is made.
  * - Rights: `tests.write` makes runs, changes a run's name and environment, adds cases, starts a run, and records
  *   results on executions of the caller or of nobody. The run's owner or `tests.manage` (`RunRights.manage`) also
@@ -39,6 +41,7 @@ import {
   type AssignTestExecutionsBody,
   type CreateTestRunBody,
   type SkippedTestCase,
+  type SpecVariantMark,
   type TestCaseStatus,
   type TestExecutionField,
   type TestResultCounts,
@@ -46,14 +49,16 @@ import {
   type UpdateTestExecutionBody,
   type UpdateTestRunBody,
 } from '@nexgile/platform-client'
+import { VariantIndex } from '@nexgile/spec-model/variant-marks'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
 import type { Principal } from '../http/context.ts'
 import type { SpecsActor } from '../specs/authz.ts'
+import { chooseVariant, chosenVariant, isFor, projectVariants, type ChosenVariant } from '../specs/variants/store.ts'
 import { allowedTestsActions, mayOnTests } from './authz.ts'
 import { countsOf, emptyCounts, executionCount, executionJson, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
 import type { TestsActor, TestsEnv } from './service.ts'
-import { uuidArray } from './store.ts'
+import { textArray, uuidArray } from './store.ts'
 
 /** What the caller may do beyond `tests.write`: `manage` is `tests.manage` on the run's project. */
 export interface RunRights {
@@ -164,34 +169,43 @@ async function versionConflict(tx: OrgTx, row: RunRow): Promise<ApiError> {
 interface Picked {
   active: Array<{ id: string; number: number }>
   inactive: SkippedTestCase[]
+  /** Active, but not for the run's variant. */
+  others: SkippedTestCase[]
 }
 
-/** The cases `ids` name, split into the Active, live cases of the project and the others (with why), in the order given. */
-async function pickCases(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Picked> {
+/** The cases `ids` name, split into the Active, live cases of the project (for the run's variant, when it has one) and the others (with why), in the order given. */
+async function pickCases(tx: OrgTx, projectId: string, ids: readonly string[], variant: ChosenVariant | null): Promise<Picked> {
   const unique = [...new Set(ids)]
   const rows =
     unique.length === 0
       ? []
-      : await tx.named('tests.run_cases')<{ id: string; number: number; status: TestCaseStatus; deleted: boolean }>`
-          select id, number, status, deleted_at is not null as deleted from test_cases
+      : await tx.named('tests.run_cases')<{ id: string; number: number; status: TestCaseStatus; mark: SpecVariantMark | null; deleted: boolean }>`
+          select id, number, status, variant_mark as mark, deleted_at is not null as deleted from test_cases
           where org_id = ${tx.orgId} and project_id = ${projectId} and id = any(${uuidArray(unique)}::uuid[])`
   const byId = new Map(rows.map((r) => [r.id, r]))
-  const out: Picked = { active: [], inactive: [] }
+  const out: Picked = { active: [], inactive: [], others: [] }
   for (const id of unique) {
     const r = byId.get(id)
     if (!r) out.inactive.push({ caseId: id, key: null, reason: 'deleted' })
     else if (r.deleted) out.inactive.push({ caseId: id, key: testCaseKey(r.number), reason: 'deleted' })
+    else if (r.status === 'active' && variant && !isFor(r.mark, variant)) out.others.push({ caseId: id, key: testCaseKey(r.number), reason: 'other_variant' })
     else if (r.status === 'active') out.active.push({ id: r.id, number: r.number })
     else out.inactive.push({ caseId: id, key: testCaseKey(r.number), reason: r.status === 'draft' ? 'draft' : 'deprecated' })
   }
   return out
 }
 
+/** The variant of a run that was made before; null once the project has no such variant any more: then the run takes every case. */
+const runVariant = async (tx: OrgTx, projectId: string, codes: readonly string[]): Promise<ChosenVariant | null> => {
+  const { dimensions } = await projectVariants(tx, projectId)
+  return new VariantIndex(dimensions).chosen(codes) ? chooseVariant(dimensions, codes, 'variant') : null
+}
+
 function refuseInactive(picked: Picked, skip: boolean | undefined): SkippedTestCase[] {
   if (picked.inactive.length > 0 && !skip) {
     throw new ApiError('cases_not_active', `${picked.inactive.length} of these test cases are not Active: a run takes Active cases only.`, { details: { cases: picked.inactive } })
   }
-  return picked.inactive
+  return [...picked.inactive, ...picked.others]
 }
 
 /**
@@ -215,7 +229,8 @@ async function insertExecutions(tx: OrgTx, run: Pick<RunRow, 'id' | 'projectId'>
 /** A new Draft run owned by the actor, with an execution of each Active case named. */
 export async function createTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor, projectId: string, body: CreateTestRunBody): Promise<{ run: RunRow; skipped: SkippedTestCase[] }> {
   checkFields({ name: body.name, environment: body.environment })
-  const picked = await pickCases(tx, projectId, body.caseIds)
+  const variant = body.variant ? await chosenVariant(tx, projectId, body.variant, 'body.variant') : null
+  const picked = await pickCases(tx, projectId, body.caseIds, variant)
   const skipped = refuseInactive(picked, body.skipInactive)
   const testers = new Map<string, string | null>()
   for (const [i, t] of (body.testers ?? []).entries()) {
@@ -228,8 +243,8 @@ export async function createTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor,
   const id = Bun.randomUUIDv7()
   const at = new Date(env.now())
   await tx.named('tests.run_insert')`
-    insert into test_runs (id, org_id, project_id, name, environment, status, owner_id, created_by, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${projectId}, ${body.name.trim()}, ${(body.environment ?? '').trim()}, 'draft', ${actor.userId}, ${actor.userId}, ${at}, ${at})`
+    insert into test_runs (id, org_id, project_id, name, environment, variant, status, owner_id, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${body.name.trim()}, ${(body.environment ?? '').trim()}, ${variant ? textArray(variant.codes) : null}::text[], 'draft', ${actor.userId}, ${actor.userId}, ${at}, ${at})`
   const run = { id, projectId }
   const added = await insertExecutions(
     tx,
@@ -316,7 +331,7 @@ export async function addTestRunCases(
 ): Promise<{ run: RunRow; added: number; already: number; skipped: SkippedTestCase[] }> {
   const row = await lockedRun(tx, runId)
   if (row.status === 'completed') throw runCompleted()
-  const picked = await pickCases(tx, row.projectId, body.caseIds)
+  const picked = await pickCases(tx, row.projectId, body.caseIds, row.variant && (await runVariant(tx, row.projectId, row.variant)))
   const skipped = refuseInactive(picked, body.skipInactive)
   const testerId = body.testerId ?? null
   if (testerId) {
