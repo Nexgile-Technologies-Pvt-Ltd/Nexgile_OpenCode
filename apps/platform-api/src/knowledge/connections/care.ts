@@ -49,7 +49,7 @@ export function warningDue(end: Date, now: Date): (typeof WARN_DAYS)[number] | n
 }
 
 /** The person who looks after the connection, and the Owners. */
-async function recipientsOf(tx: OrgTx, connection: Pick<ConnectionRow, 'responsibleId'>): Promise<string[]> {
+export async function recipientsOf(tx: OrgTx, connection: Pick<ConnectionRow, 'responsibleId'>): Promise<string[]> {
   const rows = await tx.named('knowledge.connections.owners')<{ userId: string }>`
     select user_id::text as "userId" from memberships where org_id = ${tx.orgId} and (role = 'owner' or user_id = ${connection.responsibleId}::uuid) order by user_id`
   return rows.map((r) => r.userId)

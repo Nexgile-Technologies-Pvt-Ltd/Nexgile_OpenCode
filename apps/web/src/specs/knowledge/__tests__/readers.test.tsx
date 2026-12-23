@@ -67,7 +67,7 @@ describe('what an Admin chooses', () => {
   })
 
   test('SRC-12: Notion tells nobody who may open a page: that is said, "the same people" is no answer, and a person has to choose', () => {
-    expect(['notion', 'sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'script', 'constructor'].filter((kind) => !tellsReaders(kind))).toEqual(['notion'])
+    expect(['notion', 'sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'relay', 'script', 'constructor'].filter((kind) => !tellsReaders(kind))).toEqual(['notion'])
     const draft = withoutSourceRule(NEW_READERS, false)
     expect([draft.rule, readersFault(draft)?.at]).toEqual(['people', 'people'])
     // a personal space has nobody to choose

@@ -5057,9 +5057,10 @@ anyone else gets 404, signed out 401.
 - **Connections to document systems** (SRC-2, and to Jira JSY-1, `connections/`, migrations `0181_knowledge_connections.sql` and
   `0182_knowledge_connections_index.sql`, [ADR 0023](../../docs/adr/0023-document-system-app-registrations.md)). With
   a registration of the customer's own, the organisation reads chosen sites of SharePoint Online, shared drives of Google,
-  pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)).
+  pages of Notion (both SRC-12) or spaces of Confluence, and tickets of its Jira ([Tickets from Jira](#tickets-from-jira)); what only its own
+  network reaches comes through a relay (SRC-10, below).
   - *A connection* (`knowledge_connections`, `store.ts`): `kind` (`sharepoint`, `google_drive`, `notion`, `confluence_cloud`,
-    `confluence_datacenter`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
+    `confluence_datacenter`, `relay`, `jira_cloud`, `jira_datacenter`, `azure_devops`, `figma`), a name (one in any case), `config` (tenant or address, app id,
     chosen places) and the credential, encrypted with the organisation's key under `{ label: 'knowledge-connection', id }`. No route answers it;
     only `credentialOf` reads the column. `state` is `ok`, `failing` (`last_error_code` says why) or `paused`; `expired`
     follows from the end date. A connection's tenant and address never change.
@@ -5369,6 +5370,28 @@ anyone else gets 404, signed out 401.
   - *Waiting*: 429 and 529 with `retry-after`; four calls at a time.
   - Tests: `connections/connections-notion.test.ts`, `connectors/notion-markdown.test.ts`, `connectors/notion-values.test.ts` and
     `__tests__/knowledge-notion.integration.ts`, on the made-up Notion of `test/fakes/fake-notion.ts`. No test ran against a real workspace yet (#1104).
+- **What a relay reads, as a source** (SRC-10, `connectors/relay.ts`, `src/relay/`, migration `0338_relays.sql`,
+  [ADR 0031](../../docs/adr/0031-relay-inside-the-company-network.md)). A connection of the kind `relay` has no address and no credential: it has a row
+  of `relays`. `settings` is `{ ref, system }`: the relay's own word for the source, and which system is behind it. The program is `apps/relay`.
+  - *Pairing* (`service.ts`): `specs.knowledgeConnections.pairingCode` makes a code and keeps its SHA-256; `relay.pair` takes the code with an
+    Ed25519 key, once. Another relay that uses a newer code takes the place of the first. Requests are signed over their method, path, time, a number
+    used once and the digest of the body (`signatures.ts`, headers `x-relay-*`), and the digest is checked against what came before
+    anything of it is used. 401 says why (`RELAY_SIGN_IN_PROBLEMS`); with `clock` our time, which the relay goes by from then on.
+  - *An order* is a row of `relay_orders`, encrypted: `list`, `read` or `readers`, one for each call of a `SourceReader`. `ask()` writes it and waits; the
+    relay's `relay.work` takes up to 8 at once and is held open for 25 seconds. `signals.ts` wakes both sides across processes (`NOTIFY`,
+    with an id and nothing else), and both look every second anyway. An order belongs to a relay for 90 seconds after each word of it, and is then given again. While nothing is heard
+    of the relay for 2 minutes the caller gets `throttled`, so the run waits and goes on later (SRC-5).
+  - *An original* comes to `relay.file` as a stream, into an object of the class `relay_file` (deleted when it was read, after a day at the latest), with what
+    the relay knows of it in the answer. It is counted and hashed on the way.
+  - *What the relay says of itself* with each request: its version (`versions.ts`: the newest and the one before are served, older ones for 90 days), its sources
+    with what its last check found, and what it works on. `storeRelayFound` writes it to the connection as a check does. `relay.watch` (every 5
+    minutes) tells Owners and Admins of one that was silent for an hour (`knowledge.relay_away`, once each time).
+  - *Reading Confluence* is shared: `connectors/confluence-reader.ts`, `source-tree.ts` and `calls.ts` know no database and no server, and the
+    relay bundles them. `apps/relay/test/bundle.test.ts` names each file that may go in.
+  - Rollout flag `specs.knowledge_relay` (off). Audit: `specs.knowledge.relay_{code_made,paired,refused}`. Metrics: `relay_orders_total`, `relay_requests_refused_total`,
+    `relay_order_seconds`. Tests: `relay/__tests__/relay.integration.ts` with a made-up relay, and `relay-program.integration.ts` with the
+    real program, a made-up company network and this service in three processes: the traffic of the relay is recorded, and it opens no port. The size of its share is
+    `RELAY_TEST_FILES` (600), and `RELAY_TEST_MINUTES` adds a long run with cuts at random. No test ran against a real server yet (#1104).
 - **Files that had to go** (SRC-19, `removal/`, migrations `0247_knowledge_removals.sql` and `0248_knowledge_removals_indexes.sql`;
   [removed-files.md](../../docs/specs/removed-files.md) for people). `remove.ts` is the one way a file goes with everything that was made of it.
   - *Two reasons*: the rule of a source (`knowledge_sources.delete_after_days`; `gone.ts`, the jobs `knowledge.remove_gone` and

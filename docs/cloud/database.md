@@ -1433,6 +1433,11 @@ The base tables:
   serves which goal, beside the text as `requirement_scope` is, with the words of the goal when a person last said so; when the
   goal has others now, the requirement is listed until somebody decides. They go with their project and document; people are
   set to null. Expand only.
+- `0338_relays.sql` (SRC-10, [ADR 0031](../adr/0031-relay-inside-the-company-network.md)) adds three tables on the tenant convention, all of
+  which go with their connection. `relays`: one for each connection of the kind `relay`, with the hash of its one-time code, the public key
+  of the program that used it, and what the program said last (its version, the names of its sources, when). `relay_orders`: what a sync
+  waits for, encrypted with its answer; a row goes when its answer was fetched, or after its time. `relay_nonces`: the requests of the last minutes, so
+  that none counts twice. Two unique indexes find a relay by its id or its code before its organisation is known. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

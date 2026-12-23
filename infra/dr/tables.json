@@ -709,6 +709,15 @@
   "release_fixes": {
     "optional": true
   },
+  "relay_nonces": {
+    "optional": true
+  },
+  "relay_orders": {
+    "optional": true
+  },
+  "relays": {
+    "optional": true
+  },
   "repositories": {
     "optional": true
   },

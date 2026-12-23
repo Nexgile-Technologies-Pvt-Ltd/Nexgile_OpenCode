@@ -118,7 +118,8 @@ A script can push documents in every night, with the address of each original
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
 the organisation's files, asks for it (at most every 5 minutes). SharePoint, OneDrive for work, the shared drives of Google
-Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)). For these files:
+Drive, Notion and Confluence can be connected, where Nexgile has turned it on for your organisation ([Connect a place](#connect-a-place)); what only your
+own network reaches comes through [a relay](#your-own-network-through-a-relay). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
 - Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
@@ -187,6 +188,27 @@ versions within a few minutes.
 
 A project's Editors and Viewers see on each file which connection it came through, by its name and address, and cannot see or change
 connections. An organisation can have 20 connections, also several to systems of the same kind.
+
+#### Your own network, through a relay
+
+A Confluence Data Center, a SharePoint Server or a file share that only your own network reaches is read by a **relay**: a small program that
+your IT runs on a server there (SRC-10). It only calls out, so nobody opens the network for it, and what it signs in with stays on
+that server. This is there where Nexgile has turned it on for your organisation.
+
+1. Send your IT the guide: [Connect your own network](connect-relay.md). They install the program and write in its file which servers it may call
+   and what it reads.
+2. Choose **Connect a system**, **Your own network (relay)**, and give the connection a name. **Pair the relay** makes a code that works once and for 15
+   minutes, so do this when they are at the server. The page says so when the relay used it.
+3. The card then shows each source that the relay's file names, and whether it can be read. [Connect a place](#connect-a-place) copies one of them.
+
+The card says when the relay was in contact last, which version it has and how many requests wait for it. After an hour of silence the Owners and Admins get
+a notification. Nothing is lost by that: the copies stay, and the relay goes on where it stopped.
+
+- What the relay reads is written in its file, and only your IT changes it. When Nexgile asks for something that the file does not allow, the
+  relay refuses and the card says what and when.
+- **Pair another relay** makes a new code. The relay that is there goes on until the other one uses the code, and is turned away after that.
+- A file on a share has no owner and no word for its state there. Name an owner here.
+- People open the original from here only when your IT allowed that Nexgile keeps its address.
 
 #### When a person leaves, and when the sign-in ends
 
@@ -294,9 +316,9 @@ and what opens them. **Show which** there, and at the source, names them:
 
 A connection alone copies nothing. An Owner or Admin chooses what is copied, on the page where the copies shall be:
 **Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2, SRC-3). This is there for SharePoint, Google
-Drive, Notion and Confluence, and only where Nexgile has turned it on for your organisation. For all but Confluence, steps 1 and 2
+Drive, Notion, Confluence and what a relay reads, and only where Nexgile has turned it on for your organisation. For all but Confluence, steps 1 and 2
 are described below ([SharePoint](#choose-what-is-copied-from-sharepoint), [Google Drive](#choose-what-is-copied-from-google-drive),
-[Notion](#choose-what-is-copied-from-notion)).
+[Notion](#choose-what-is-copied-from-notion)). Of a relay you choose one of its sources, as a whole.
 
 1. **Connect a place** opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
    paste its address. The list has every space the connection's account can read. An archived space and a person's own

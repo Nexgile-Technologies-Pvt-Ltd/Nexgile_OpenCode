@@ -203,6 +203,7 @@ import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
+import { registerRelayJobs } from './relay/jobs.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
 import { registerLetGoJob } from './knowledge/source-originals.ts'
@@ -380,6 +381,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // the definitions' defaults (kill switches on) until it can.
   await deps.flags.start()
   deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  deps.lifecycle.onShutdown('relay.waiting', () => deps.relays.close())
   // LNG-1.3: the model that reads a question takes seconds to load; the first search would not wait for it
   if (vectors && config.roles.has('api') && deps.flags.isEnabled('specs.knowledge_meaning')) deps.embedder?.warm()
   // HND-06: the desktop app's OAuth client is seeded by migration 0039; it is put back if it went missing. A failed
@@ -849,6 +851,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerReadersJobs(registry, { db, connectors: deps.knowledgeConnectors, enabled: asksReaders, now: deps.now, logger })
     // SRC-9: each connection is checked once a day, and its people are told before its access ends
     registerConnectionCareJobs(registry, { connections: deps.knowledgeConnections, notifier: deps.notifier })
+    // SRC-10: a relay that is not heard of any more
+    registerRelayJobs(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.relays.enabled(orgId) })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute

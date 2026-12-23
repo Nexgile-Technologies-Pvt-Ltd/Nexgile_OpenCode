@@ -1,0 +1,232 @@
+/**
+ * SRC-10 (#913): the relay, a program that a customer runs inside their network. It reads the systems that its own file names, and only
+ * calls out: to them, and to Nexgile. Nothing calls it, and it opens no port.
+ *
+ *     nexgile-relay pair <code>   makes a key, and exchanges the one-time code for the right to use it
+ *     nexgile-relay run           asks for work until it is stopped
+ *     nexgile-relay check         looks at the file, at each source and at the way to Nexgile, and says what is wrong
+ *     nexgile-relay health        whether one that runs with this file is alive, for the container's health check
+ *     nexgile-relay version
+ *
+ * Each takes `--config <path>` (or `NEXGILE_RELAY_CONFIG`). docs/specs/connect-relay.md is the guide for administrators, and
+ * docs/adr/0031-relay-inside-the-company-network.md says why it is as it is.
+ */
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { rootCertificates } from 'node:tls'
+import { RELAY_CODE, type RelaySource } from '@nexgile/platform-client/schemas/relay'
+import { ConfigProblem, DEFAULT_CONFIG, readConfig, type RelayConfig, type SourceConfig } from './config.ts'
+import { confluenceSource } from './confluence.ts'
+import { directoryOf, type Directory } from './directory.ts'
+import { FileIndex } from './files/index-store.ts'
+import { listReader } from './files/permissions.ts'
+import { filesSource } from './files/source.ts'
+import { entryFor, isListed, serverOfPath } from './hosts.ts'
+import { newKey, readIdentity, writeIdentity } from './identity.ts'
+import { consoleLog } from './log.ts'
+import { networkOf } from './network.ts'
+import { Refused, Server } from './server.ts'
+import { sharePointSource } from './sharepoint/source.ts'
+import type { Source, SourceState } from './sources.ts'
+import { VERSION } from './version.ts'
+import { Worker, type WorkerSource } from './worker.ts'
+
+/** What a person at the console reads. The relay has no other language: it is for administrators, as its file and its guide are. */
+const say = (text: string) => process.stdout.write(`${text}\n`)
+
+const PROXY_NAMES = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy']
+
+/** The proxy for the way to Nexgile. It is taken out of the environment: a request to a system in the network must not go there. */
+function takeProxy(): string | undefined {
+  const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.ALL_PROXY || process.env.all_proxy
+  for (const name of PROXY_NAMES) delete process.env[name]
+  return proxy || undefined
+}
+
+interface Opened {
+  config: RelayConfig
+  server: Server
+  sources: WorkerSource[]
+  close(): Promise<void>
+}
+
+/** The host that a source is on, as an address; null: it is a folder of this computer. */
+const addressOf = (source: SourceConfig): string | null => (source.kind === 'files' ? serverOfPath(source.path) : source.address)
+
+export function open(config: RelayConfig, proxy: string | undefined, now: () => number = Date.now): Opened {
+  const ca = config.certificates ? [...rootCertificates, readFileSync(config.certificates, 'utf8')] : undefined
+  const network = networkOf(config.hosts, ca ? { ca } : {})
+  const directories = new Map<string, Directory>()
+  const directory = (name: string | undefined): Directory | null => {
+    if (!name) return null
+    let found = directories.get(name)
+    if (!found) directories.set(name, (found = directoryOf(config.directories[name]!, config.hosts, { ca, now })))
+    return found
+  }
+  let index: FileIndex | null = null
+  const files = () => {
+    mkdirSync(config.state, { recursive: true, mode: 0o700 })
+    return (index ??= new FileIndex(join(config.state, 'files.sqlite')))
+  }
+  const sourceOf = (source: SourceConfig): Source => {
+    if (source.kind === 'confluence') return confluenceSource(source, network, { links: config.links, now })
+    if (source.kind === 'sharepoint') return sharePointSource(source, network, directory(source.directory), { links: config.links, now })
+    return filesSource(source, { index: files(), directory: source.permissions === 'windows' ? directory(source.directory) : null, lists: listReader(process.env.NEXGILE_RELAY_ACL_ATTRIBUTE), now })
+  }
+  const sources = config.sources.map((source): WorkerSource => {
+    const address = addressOf(source)
+    return { ref: source.ref, name: source.name, kind: source.kind, source: address === null || isListed(config.hosts, address) ? sourceOf(source) : null }
+  })
+  return {
+    config,
+    server: new Server(config.server, { proxy: config.proxy ?? proxy, ca }),
+    sources,
+    async close() {
+      for (const d of directories.values()) await d.close()
+      index?.close()
+    },
+  }
+}
+
+/** The code as Nexgile writes it, from how a person typed it: in small letters, with spaces or without dashes, and with the letters that no code has for the digits they look like. */
+export function codeFrom(words: readonly string[]): string {
+  const signs = words.join('').replace(/[\s\p{Pd}]/gu, '').toUpperCase().replaceAll('O', '0').replace(/[IL]/g, '1')
+  return signs.length === 16 ? signs.replace(/(.{4})(?=.)/g, '$1-') : signs
+}
+
+const NOT_NEXGILE = 'Something else answered in the place of Nexgile: a proxy or a sign-in page on the way, or "server" in the file is another address'
+
+async function pair({ config, server }: Opened, words: readonly string[]): Promise<number> {
+  const given = codeFrom(words)
+  if (!RELAY_CODE.test(given)) {
+    say('Give the code as it is shown in Nexgile, such as: nexgile-relay pair 7Q2M-K4TP-9XWA-3FHB')
+    return 2
+  }
+  const { key, publicKey } = newKey()
+  const { relayId, name } = await server.pair({ code: given, publicKey, version: VERSION })
+  writeIdentity(config.state, { relayId, server: config.server, name, key })
+  say(`This relay is now "${name}" in Nexgile. Its key is in ${config.state}, and nowhere else.`)
+  return 0
+}
+
+/** What an administrator has to do about a problem of a source. A host that is not listed is named by `check` itself. */
+const ADVICE: Readonly<Record<string, string>> = {
+  credential_refused: 'the system refused the account or token, or the credential could not be read',
+  address_unknown: 'the name of its host is not known on this computer',
+  unreachable: 'its host does not answer, or not with a certificate that this computer trusts ("certificates" in the file)',
+  not_confluence: 'what answers at this address is not Confluence',
+  version_too_old: 'this Confluence is older than version 7.18',
+  places_closed: 'the space, library or folder does not exist, or this account may not open it',
+  too_many_requests: 'the system asks to wait: try again in a minute',
+}
+
+const notListed = (address: string) => `"${entryFor(address)}" is not in "hosts" of the file, so nothing was called`
+
+async function check({ config, sources, server }: Opened): Promise<number> {
+  let wrong = 0
+  const told: RelaySource[] = []
+  for (const { ref, name, kind, source } of sources) {
+    const state: SourceState = source ? await source.check(AbortSignal.timeout(60_000)).catch(() => ({ problem: 'unreachable', readers: 'none' as const })) : { problem: 'host_not_listed', readers: 'none' }
+    const { problem, readers } = state
+    told.push({ ref, name, kind, ...state })
+    if (problem) wrong++
+    const address = source ? null : addressOf(config.sources.find((s) => s.ref === ref)!)
+    const advice = address === null ? (ADVICE[problem ?? ''] ?? problem) : notListed(address)
+    say(problem ? `${ref} (${name}): NOT READ, ${advice}.` : `${ref} (${name}): can be read. ${readers === 'none' ? 'Who may open its files is NOT known here: nobody would see them, unless people are chosen in Nexgile.' : 'Who may open its files is known.'}`)
+  }
+  // without its directory a source is read, and nobody is told who may open its files
+  for (const [name, { address }] of Object.entries(config.directories)) {
+    if (isListed(config.hosts, address)) continue
+    wrong++
+    say(`Directory ${name}: NOT USED, ${notListed(address)}.`)
+  }
+  if (sources.length === 0) say('The file names no source yet.')
+  const me = readIdentity(config.state)
+  if (!me) {
+    say('This relay is not paired yet: make a code in Nexgile, under Settings, Connections.')
+    return 1
+  }
+  try {
+    await server.work(me, { version: VERSION, sources: told, busy: [], free: 0 }, AbortSignal.timeout(60_000))
+    say(`Nexgile answers, and knows this relay as "${me.name}".`)
+  } catch (err) {
+    wrong++
+    say(err instanceof Refused ? (err.code === 'unknown' ? `${NOT_NEXGILE} (${err.status}).` : `Nexgile refused this relay: ${err.reason ?? err.code}.`) : 'Nexgile does not answer. The way out is HTTPS on port 443, through HTTPS_PROXY when that is set.')
+  }
+  return wrong === 0 ? 0 : 1
+}
+
+/** A file that the running relay writes again and again: it opens no port that could be asked. */
+const aliveIn = (config: RelayConfig): string => join(config.state, 'alive')
+const BEAT_MS = 20_000
+
+function health(config: RelayConfig): number {
+  const written = statSync(aliveIn(config), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  return Date.now() - written < 4 * BEAT_MS ? 0 : 1
+}
+
+async function run({ config, server, sources }: Opened): Promise<number> {
+  const alive = aliveIn(config)
+  mkdirSync(config.state, { recursive: true, mode: 0o700 })
+  writeFileSync(alive, '')
+  // a disk that is full for a moment does not stop it
+  const beat = setInterval(() => {
+    try {
+      writeFileSync(alive, '')
+    } catch {
+      return
+    }
+  }, BEAT_MS)
+  const stop = new AbortController()
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => stop.abort())
+  // the Windows service (windows/Service.cs) has no signal to send: it closes the input, and so does its end
+  if (process.env.NEXGILE_RELAY_STOPS_WITH_INPUT === '1') process.stdin.once('close', () => stop.abort()).once('end', () => stop.abort()).resume()
+  consoleLog.info('relay.started', { version: VERSION, sources: sources.length })
+  const identity = () => {
+    const me = readIdentity(config.state)
+    // a key is of no use at another address, and must not be tried there
+    return me && me.server.replace(/\/+$/, '') === config.server.replace(/\/+$/, '') ? me : null
+  }
+  await new Worker({ server, identity, sources, temp: join(config.state, 'temp'), log: consoleLog }).run(stop.signal)
+  clearInterval(beat)
+  rmSync(alive, { force: true })
+  consoleLog.info('relay.stopped')
+  return 0
+}
+
+export async function main(args: readonly string[]): Promise<number> {
+  const at = args.indexOf('--config')
+  const path = resolve(at >= 0 ? (args[at + 1] ?? '') : process.env.NEXGILE_RELAY_CONFIG || DEFAULT_CONFIG)
+  const [command, ...rest] = args.filter((_, i) => at < 0 || (i !== at && i !== at + 1))
+  if (command === 'version') {
+    say(VERSION)
+    return 0
+  }
+  if (command !== 'pair' && command !== 'run' && command !== 'check' && command !== 'health') {
+    say(`Nexgile relay ${VERSION}\n\n  nexgile-relay pair <code>   pair this relay with the code that Nexgile shows\n  nexgile-relay run           read what Nexgile asks for, until it is stopped\n  nexgile-relay check         look at the file, the sources and the way to Nexgile\n  nexgile-relay version\n\n  --config <path>             the relay's file (${DEFAULT_CONFIG})`)
+    return command === undefined || command === 'help' || command === '--help' ? 0 : 2
+  }
+  const proxy = takeProxy()
+  let opened: Opened
+  try {
+    const config = readConfig(path)
+    if (command === 'health') return health(config)
+    // a path in the file is one beside the file
+    process.chdir(dirname(path))
+    opened = open(config, proxy)
+  } catch (err) {
+    say(err instanceof ConfigProblem ? `${path}:\n${err.message}` : `${path} could not be used (${(err as NodeJS.ErrnoException).code ?? 'unknown'}).`)
+    return 2
+  }
+  try {
+    return await (command === 'pair' ? pair(opened, rest) : command === 'check' ? check(opened) : run(opened))
+  } catch (err) {
+    if (err instanceof Refused) say(err.reason === 'code_invalid' || err.code === 'validation_failed' ? 'This code does not work: it is wrong, was used already, or is older than 15 minutes. Make a new one in Nexgile.' : err.code === 'unknown' ? `${NOT_NEXGILE} (${err.status}).` : err.message)
+    else say(`Nexgile does not answer (${(err as NodeJS.ErrnoException).code ?? (err as Error).name}). The way out is HTTPS on port 443, through HTTPS_PROXY when that is set.`)
+    return 1
+  } finally {
+    await opened.close()
+  }
+}
+
+if (import.meta.main) process.exit(await main(process.argv.slice(2)))

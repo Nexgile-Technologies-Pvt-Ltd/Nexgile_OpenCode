@@ -7,21 +7,21 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_COMPANY_RIGHTS, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeRelay } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
 import { formatDate, formatShortDateTime } from '../format'
-import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
+import { ADDRESS_WORDS, COMPANY_RIGHT_KEYS, CREDENTIAL_KEYS, endsHint, endsSoon, FAMILY_KEYS, familyOf, hasAddress, hasPlaces, isApp, KIND_KEYS, PLACE_RIGHT_KEYS, placeName, problemKey, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, readersClosedKey, readersGroupsKey, readersNotesOf, PROOFS_OF, isNotStarted, isOldRelay, isUnpaired, refusedKey, RELAY_SYSTEM_KEYS, RIGHT_KEYS, shortPlaceName, signsInWith, STATE_KEYS, tokenHint, type ConnectionField, type ConnectionForm, type Excess, type Proof } from './connection-model'
 import { firstExpiryDay } from './secret-rules'
 
 export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]:flex-1'
 
 // ── a connection ─────────────────────────────────────────────────────────────
 
-export type CardAction = 'check' | 'lookAfter' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'pause' | 'resume' | 'remove'
+export type CardAction = 'check' | 'lookAfter' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'pause' | 'resume' | 'remove'
 
 export interface ConnectionCardProps {
   connection: KnowledgeConnection
@@ -29,7 +29,7 @@ export interface ConnectionCardProps {
   now: number
   /** The action that runs now: its button says so, and the card's others wait. */
   running: CardAction | null
-  /** False while the kill switch is off: nothing that calls the document system works. */
+  /** False while the kill switch is off, for a relay its own too: nothing that calls the document system works. */
   enabled: boolean
   /** REG-3: what the system's own words for a document's state mean can be said; false while that is switched off, and for a tracker. */
   states: boolean
@@ -55,6 +55,8 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
   const checked = c.lastCheckedAt ? formatShortDateTime(c.lastCheckedAt, locale) : null
   const words = FAMILY_KEYS[familyOf(c.kind)]
+  const notStarted = isNotStarted(c)
+  const waits = isUnpaired(c) || notStarted
   const button = (action: CardAction, label: string, busy: string, off = false, danger = false) => (
     <SecondaryButton
       className={`${SMALL_BUTTON} ${danger ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
@@ -73,7 +75,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
         icon={Cable}
         title={<span className="[overflow-wrap:anywhere]">{c.name}</span>}
         subtitle={<KindAndAddress connection={c} />}
-        toolbar={<span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${STATE_TONE[c.state]}`}>{t(STATE_KEYS[c.state])}</span>}
+        toolbar={<span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${STATE_TONE[waits ? 'paused' : c.state]}`}>{t(notStarted ? 'web.settings.connections.relay.notStarted' : waits ? 'web.settings.connections.relay.waits' : STATE_KEYS[c.state])}</span>}
         footer={
           <div className="flex flex-wrap gap-2">
             {c.state === 'paused'
@@ -83,7 +85,9 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             {states && button('states', t('web.settings.connections.states.open'), t('web.settings.connections.states.open'), !enabled)}
             {days && button('days', t('web.settings.connections.days.open'), t('web.settings.connections.days.open'), !enabled)}
             {owner && button('owner', t('web.settings.connections.owner.open'), t('web.settings.connections.owner.open'), !enabled)}
-            {button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
+            {c.relay
+              ? button('code', t(c.relay.pairedAt ? 'web.settings.connections.relay.pairAgain' : 'web.settings.connections.relay.pair'), t('web.settings.connections.relay.pair'), !enabled || c.state === 'paused')
+              : button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
             {me !== null && c.responsible?.userId !== me && button('lookAfter', t('web.settings.connections.lookAfter'), t('web.settings.connections.lookAfterBusy'))}
             {c.state !== 'paused' && button('pause', t('web.settings.connections.pause'), t('web.settings.connections.pausing'))}
             {button('remove', t('web.settings.connections.remove'), t('web.settings.connections.remove'), false, true)}
@@ -91,8 +95,11 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
         }
       >
         {c.state !== 'paused' && c.lastErrorCode && (
-          <Finding tone="error" name="problem">{t(problemKey(c.lastErrorCode, c.kind))}</Finding>
+          <Finding tone={waits ? 'note' : 'error'} name="problem">
+            {notStarted ? t('web.settings.connections.relay.notStartedHelp') : c.lastErrorCode === 'relay_away' && c.relay?.lastSeenAt ? t('web.settings.connections.relay.awaySince', { time: formatShortDateTime(c.relay.lastSeenAt, locale) }) : t(problemKey(c.lastErrorCode, c.kind))}
+          </Finding>
         )}
+        {c.relay && c.state !== 'paused' && <RelayFindings relay={c.relay} locale={locale} />}
         {c.state !== 'paused' && c.accessEndedAt && <EndedFinding since={c.accessEndedAt} closes={c.filesCloseAt ?? null} locale={locale} now={now} />}
         {c.missingRights.length > 0 && (
           <Finding tone={c.state === 'ok' ? 'warning' : 'error'} name="missing">
@@ -109,7 +116,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
           <Fact label={t('web.settings.connections.credentialLabel')}>
             {ends ? t('web.settings.connections.credentialEnds', { kind: t(CREDENTIAL_KEYS[c.credential]), date: ends }) : t(CREDENTIAL_KEYS[c.credential])}
           </Fact>
-          <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>
+          {c.relay ? <RelayFacts relay={c.relay} locale={locale} /> : <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>}
           <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>
           {me !== null && (
             <Fact label={t('web.settings.connections.lookedAfter')}>
@@ -137,13 +144,15 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
               <li key={place.ref} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-place={place.ref} data-place-access={place.access}>
                 <span className="flex min-w-0 flex-col">
                   <span className="font-medium [overflow-wrap:anywhere]">{placeName(place)}</span>
-                  {place.name && place.name !== place.ref && <span className="text-caption text-secondary [overflow-wrap:anywhere]">{place.ref}</span>}
+                  {place.system ? (
+                    <span className="text-caption text-secondary [overflow-wrap:anywhere]" data-place-system={place.system}>{t('web.settings.connections.relay.sourceIs', { system: t(RELAY_SYSTEM_KEYS[place.system]), ref: place.ref })}</span>
+                  ) : place.name && place.name !== place.ref && <span className="text-caption text-secondary [overflow-wrap:anywhere]">{place.ref}</span>}
                 </span>
                 <PlaceAccess kind={c.kind} place={place} />
               </li>
             ))}
           </ul>}
-          {c.places.length === 0 && <p className="text-label-sm text-secondary">{t(words.noPlaces)}</p>}
+          {c.places.length === 0 && <p className="text-label-sm text-secondary">{t(waits ? 'web.settings.connections.relay.noSourcesYet' : words.noPlaces)}</p>}
           {isTrackerKind(c.kind) && <p className="text-label-sm text-secondary" data-connection-next="">{t(c.kind === 'azure_devops' ? 'web.settings.connections.azureDevOps.next' : 'web.settings.connections.jira.next')}</p>}
         </div>
       </SettingsCard>
@@ -173,7 +182,7 @@ function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: Kn
     return (
       <span className="inline-flex min-w-0 items-center gap-1.5 text-destructive">
         <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
-        {t(FAMILY_KEYS[familyOf(kind)].noAccess, { name: shortPlaceName(place) })}
+        {place.problem ? t(problemKey(place.problem, kind)) : t(FAMILY_KEYS[familyOf(kind)].noAccess, { name: shortPlaceName(place) })}
       </span>
     )
   }
@@ -190,6 +199,42 @@ function PlaceAccess({ kind, place }: { kind: KnowledgeConnectionKind; place: Kn
       <Check aria-hidden="true" className="size-4 shrink-0 text-success" />
       {t('web.settings.connections.canRead')}
     </span>
+  )
+}
+
+/** SRC-10: when the relay was heard of last, its version, and what waits for it. */
+function RelayFacts({ relay, locale }: { relay: KnowledgeRelay; locale: string }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <Fact label={t('web.settings.connections.relay.lastSeen')}>
+        <span data-relay-seen="">{relay.lastSeenAt ? formatShortDateTime(relay.lastSeenAt, locale) : t('web.settings.connections.never')}</span>
+      </Fact>
+      {relay.version && (
+        <Fact label={t('web.settings.connections.relay.version')}>
+          <span data-relay-version={relay.version}>{relay.version}</span>
+        </Fact>
+      )}
+      <Fact label={t('web.settings.connections.relay.waiting')}>
+        <span data-relay-waiting={relay.waiting}>{t(relay.waiting === 0 ? 'web.settings.connections.relay.waitingNone' : 'web.settings.connections.relay.waitingCount', { count: relay.waiting, number: formatNumber(relay.waiting, { locale }) })}</span>
+      </Fact>
+    </>
+  )
+}
+
+/** SRC-10: a request that the relay turned down by its own file, and that there is a newer version. */
+function RelayFindings({ relay, locale }: { relay: KnowledgeRelay; locale: string }) {
+  const { t } = useTranslation()
+  const values = { version: relay.version, newest: relay.newest }
+  return (
+    <>
+      {relay.refused && <Finding tone="warning" name="refused">{t(refusedKey(relay.refused.reason), { source: relay.refused.source, time: formatShortDateTime(relay.refused.at, locale) })}</Finding>}
+      {isOldRelay(relay) && (
+        <Finding tone={relay.endsAt ? 'warning' : 'note'} name="version">
+          {relay.endsAt ? t('web.settings.connections.relay.oldUntil', { ...values, date: formatDate(relay.endsAt, locale) }) : t('web.settings.connections.relay.old', values)}
+        </Finding>
+      )}
+    </>
   )
 }
 
@@ -301,7 +346,7 @@ function RightRows({ rights }: { rights: ReadonlyArray<readonly [string, string]
 /** Each right a connection reads with, and why it is needed. */
 function readingRights(kind: KnowledgeConnectionKind): Array<readonly [string, string]> {
   const placeRight = KNOWLEDGE_CONNECTION_PLACE_RIGHTS[kind]
-  return [...KNOWLEDGE_CONNECTION_RIGHTS[kind].map(right => [right, RIGHT_KEYS[right]] as const), [placeRight, PLACE_RIGHT_KEYS[placeRight]]]
+  return [...KNOWLEDGE_CONNECTION_RIGHTS[kind].map(right => [right, RIGHT_KEYS[right]] as const), ...(placeRight ? [[placeRight, PLACE_RIGHT_KEYS[placeRight]] as const] : [])]
 }
 
 /** Each right it takes, besides these, to be told who may open a file there. */
@@ -312,6 +357,9 @@ function readerRights(kind: KnowledgeConnectionKind): Array<readonly [string, st
 
 /** Each right that tells who the whole company is (SRC-7). */
 const companyRights = (kind: KnowledgeConnectionKind) => KNOWLEDGE_COMPANY_RIGHTS[kind].map(right => [right, COMPANY_RIGHT_KEYS[right]] as const)
+
+/** SRC-10: a relay is given no right here; what it is, where it runs, and what stays with it. */
+const RELAY_ABOUT = ['web.settings.connections.relay.about.program', 'web.settings.connections.relay.about.outwards', 'web.settings.connections.relay.about.credential', 'web.settings.connections.relay.about.next'] as const
 
 /**
  * Each right with why it is needed, and the guide to send. `origin`: the address the copied link starts with. `rights` and
@@ -326,8 +374,12 @@ export function RightsExplained({ kind, origin, rights, section }: { kind: Knowl
   const forCompany = rights ? [] : companyRights(kind)
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 rounded-md border border-border bg-sunken p-3 text-label-sm" data-connection-rights={kind}>
-      <h3 id={id} className="font-semibold">{t('web.settings.connections.rightsTitle')}</h3>
-      <RightRows rights={rights ?? readingRights(kind)} />
+      <h3 id={id} className="font-semibold">{t(kind === 'relay' ? 'web.settings.connections.relay.aboutTitle' : 'web.settings.connections.rightsTitle')}</h3>
+      {kind === 'relay' ? (
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-secondary" data-relay-about="">
+          {RELAY_ABOUT.map(key => <li key={key}>{t(key)}</li>)}
+        </ul>
+      ) : <RightRows rights={rights ?? readingRights(kind)} />}
       {forReaders.length > 0 && (
         <div className="flex flex-col gap-2" data-reader-rights="">
           <h4 className="font-semibold">{t('web.settings.connections.readers.rightsTitle')}</h4>
@@ -343,7 +395,7 @@ export function RightsExplained({ kind, origin, rights, section }: { kind: Knowl
         </div>
       )}
       {KNOWLEDGE_KINDS_WITHOUT_READERS.includes(kind) && <p data-connection-readers="">{t('web.settings.connections.readersNotTold', { system: t(KIND_KEYS[kind]) })}</p>}
-      <p>{t('web.settings.connections.guideHelp')}</p>
+      <p>{t(kind === 'relay' ? 'web.settings.connections.relay.guideHelp' : 'web.settings.connections.guideHelp')}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <a href={path} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4" data-connection-guide="">
           {t('web.settings.connections.guideOpen')}
@@ -370,9 +422,10 @@ export function RightsExplained({ kind, origin, rights, section }: { kind: Knowl
 /** The form's state, as `useCheckedForm` gives it. */
 export type FormFieldsProps = FieldsOf<ConnectionForm, ConnectionField>
 
-export function KindChoice({ kind, busy, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
+/** `relays`: whether a relay can be connected; false while that is switched off (SRC-10). */
+export function KindChoice({ kind, busy, relays, onPick }: { kind: KnowledgeConnectionKind; busy: boolean; relays: boolean; onPick(kind: KnowledgeConnectionKind): void }) {
   const { t } = useTranslation()
-  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
+  return <Choice legend={t('web.settings.connections.form.kind')} name="kind" value={kind} busy={busy} onPick={onPick} options={KNOWLEDGE_CONNECTION_KINDS.filter(value => value !== 'relay' || relays).map(value => ({ value, label: t(KIND_KEYS[value]) }))} />
 }
 
 export function NameField(props: FormFieldsProps) {
@@ -381,7 +434,7 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion and Figma, which have one address. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
+/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion and Figma, which have one address, and for a relay, which knows its own. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
@@ -470,6 +523,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
   const { t } = useTranslation()
   const field = useLine(props)
   const { form, busy, keeps, onChange } = props
+  if (form.kind === 'relay') return null
   const way = signsInWith(form)
   const all = PROOFS_OF[form.kind] ?? []
   const proofs = keeps === undefined ? all : all.filter(proof => (proof === 'token') === (keeps === 'token'))

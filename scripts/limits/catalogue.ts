@@ -70,6 +70,7 @@ import {
   KNOWLEDGE_SOURCE_URL_MAX_CHARS,
   KNOWLEDGE_SOURCE_VERSION_MAX_CHARS,
   KNOWLEDGE_CONNECTION_LIMITS,
+  RELAY_LIMITS,
   KNOWLEDGE_READERS_MAX_PEOPLE,
   KNOWLEDGE_SOURCE_ASK_MAX_CHARS,
   KNOWLEDGE_SOURCE_PROJECTS_MAX,
@@ -232,6 +233,7 @@ import { PLACE_REQUESTS_PER_ORG_HOUR, PREVIEWS_PER_ORG_HOUR } from '../../apps/p
 import { CONNECTION_CHECKS_PER_ORG_HOUR, CONNECTION_TRIES_PER_ORG_HOUR } from '../../apps/platform-api/src/knowledge/connections/service.ts'
 import { RECOGNISE_RUN_MS } from '../../apps/platform-api/src/knowledge/recognise-job.ts'
 import { TRANSCRIBE_RUN_MS } from '../../apps/platform-api/src/knowledge/recordings/job.ts'
+import { RELAY_REQUESTS_PER_MINUTE } from '../../apps/platform-api/src/relay/routes.ts'
 import { NOTION_CALLS_AT_ONCE } from '../../apps/platform-api/src/knowledge/connectors/notion.ts'
 import { CELL_MAX_CHARS, COLUMNS_MAX, LOOKUP_COLUMNS_MAX } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-list-text.ts'
 import { LIST_ROWS_MAX, OWN_MAX, ROWS_PER_FILE } from '../../apps/platform-api/src/knowledge/connectors/sharepoint-lists.ts'
@@ -442,6 +444,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledgeConnections.choice', 'SRC-3.2'],
   ['specs.knowledgeConnections.recount', 'SRC-3.2'],
   ['specs.knowledgeConnections.discard', 'SRC-3.2'],
+  ['specs.knowledgeConnections.pairingCode', 'SRC-10'],
+  ['relay.*', 'SRC-10'],
   ['specs.knowledgeConnections.validity.*', 'TRC-4'],
   ['specs.knowledgeConnections.owner.*', 'TRC-5'],
   ['specs.search.*', 'SPC-14'],
@@ -1606,6 +1610,11 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Sites, spaces or projects of one connection', key: 'connection', limit: num(KNOWLEDGE_CONNECTION_LIMITS.places), window: '—', over: '400 `validation_failed`', owner: 'SRC-2' },
     { what: 'Connections made and credentials changed, refused ones included', key: 'organisation', limit: num(CONNECTION_TRIES_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
     { what: 'Checks of connections (**Check**, resuming, choosing other places, looking up a site by its address)', key: 'organisation', limit: num(CONNECTION_CHECKS_PER_ORG_HOUR), window: '1 hour', over: '429 `rate_limited` with `Retry-After`; nothing is called', owner: 'SRC-2' },
+    { what: 'A code that pairs a relay', key: 'connection', limit: '1', window: duration(RELAY_LIMITS.codeMinutes * 60), over: 'a new one takes its place; it works once', owner: 'SRC-10' },
+    { what: 'Requests of one relay', key: 'relay', limit: num(RELAY_REQUESTS_PER_MINUTE), window: '1 minute', over: '429 `rate_limited` with `Retry-After`; the relay goes on after it', owner: 'SRC-10' },
+    { what: 'Sources of one relay', key: 'connection', limit: num(RELAY_LIMITS.sources), window: '—', over: "the relay does not start with such a file, and says so", owner: 'SRC-10' },
+    { what: 'Orders that a relay works on at the same time', key: 'relay', limit: num(RELAY_LIMITS.atOnce), window: '—', over: 'the others wait', owner: 'SRC-10' },
+    { what: 'How far the clock of a relay may be from ours', key: 'request', limit: duration(RELAY_LIMITS.clockMs / 1000), window: '—', over: '401 `unauthenticated` (`details.reason`: `clock`) with our time, which the relay goes by from then on', owner: 'SRC-10' },
     { what: 'Projects of Jira and Azure DevOps that are copied', key: 'project', limit: num(TRACKER_LIMITS.perProject), window: '—', over: reachedAt('trackers_per_project'), owner: 'JSY-1' },
     { what: 'Tickets of one project of Jira or Azure DevOps', key: 'copied project of Jira or Azure DevOps', limit: num(TRACKER_LIMITS.tickets), window: '—', over: 'the reading ends as failed, `too_many_tickets`', owner: 'JSY-1' },
     { what: "A ticket's text, and one of its own fields", key: 'ticket', limit: `${num(TRACKER_LIMITS.bodyChars)} and ${num(TRACKER_LIMITS.fieldChars)} characters`, window: '—', over: 'the rest is cut', owner: 'JSY-1' },

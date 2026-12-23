@@ -1,6 +1,7 @@
 /**
  * SRC-2 (#893): connections of an organisation to its document systems (Google Drive and Notion with SRC-12, #915), to its Jira (JSY-1,
- * #1086) or Azure DevOps Boards (JSY-4, #1093) and to Figma (DSI-5, #1099), for Owners and Admins (`knowledge.connect`):
+ * #1086) or Azure DevOps Boards (JSY-4, #1093), to Figma (DSI-5, #1099) and to a relay in its own network (SRC-10, #913), for Owners and
+ * Admins (`knowledge.connect`):
  *
  * GET    /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.list
  * POST   /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.create
@@ -27,6 +28,7 @@
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/states           specs.knowledgeConnections.states.set
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/validity         specs.knowledgeConnections.validity.set
  * PUT    /api/v1/orgs/:orgId/knowledge-connections/:connectionId/owner            specs.knowledgeConnections.owner.set
+ * POST   /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pairing-code     specs.knowledgeConnections.pairingCode
  *
  * The customer registers the app or the service account and gives us its credential (docs/adr/0023). A credential goes
  * in and never comes out: no answer holds one. Creating a connection and changing its credential sign in first; what is
@@ -44,6 +46,10 @@
  * SRC-6 (#908): who may read what a source copies. `start` takes the rule (`source` when it says none), `readers.set` changes it
  * for the files that are here too, and `closedFiles` names the files that nobody may read, because their permissions are not
  * known: their names and nothing else of them.
+ *
+ * SRC-10 (#913): a connection of the kind `relay` has no address and no credential here. It is made with a name, `pairingCode` gives
+ * the one-time code that the customer's administrator types on the relay, and `relay` of the connection says how it does. What the
+ * relay and platform-api say to each other is `schemas/relay.ts`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -64,8 +70,9 @@ import {
   KnowledgeSourceResult,
 } from './specs-knowledge.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
+import { RELAY_CODE, RELAY_SOURCE_KINDS } from './relay.ts'
 
-export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'figma'] as const
+export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'figma'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
 /** The kinds whose tickets are read (`schemas/specs-trackers.ts`). `figma` holds designs (`schemas/specs-figma.ts`), the others documents. */
 export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter', 'azure_devops'] as const satisfies readonly KnowledgeConnectionKind[]
@@ -87,7 +94,8 @@ export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[numb
  *
  * SharePoint: application permissions of Microsoft Graph. Google Drive: the scope that our sign-in asks for. Notion: a
  * capability of the connection, as its settings name it. Confluence Cloud, Jira Cloud and Figma: scopes of the account's token. A token of a Data Center has no scopes: it may do what its
- * account may. Azure DevOps: scopes of a personal access token; an app has none there and may do what it may in its projects.
+ * account may. Azure DevOps: scopes of a personal access token; an app has none there and may do what it may in its projects. A relay
+ * is asked for nothing: the customer's own file on it says what it reads, and with which account.
  */
 export const KNOWLEDGE_CONNECTION_RIGHTS = {
   sharepoint: ['Sites.Selected'],
@@ -95,6 +103,7 @@ export const KNOWLEDGE_CONNECTION_RIGHTS = {
   confluence_cloud: ['read:space:confluence', 'read:page:confluence', 'read:folder:confluence', 'read:label:confluence', 'read:attachment:confluence'],
   confluence_datacenter: [],
   notion: ['Read content'],
+  relay: [],
   jira_cloud: ['read:jira-work', 'read:jira-user'],
   jira_datacenter: [],
   azure_devops: ['vso.project', 'vso.work'],
@@ -102,8 +111,8 @@ export const KNOWLEDGE_CONNECTION_RIGHTS = {
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[KnowledgeConnectionKind][number]
 /** What the app or the account gets on each chosen place: a role on a site or a shared drive, a page's connection in Notion, a permission of a space, of a Jira project or of a file in Figma, or a group of a project in Azure DevOps. */
-export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', azure_devops: 'Readers', figma: 'can view' } as const satisfies Record<KnowledgeConnectionKind, string>
-export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]
+export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', relay: null, jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', azure_devops: 'Readers', figma: 'can view' } as const satisfies Record<KnowledgeConnectionKind, string | null>
+export type KnowledgeConnectionPlaceRight = NonNullable<(typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]>
 
 /**
  * SRC-6.3: what is needed besides to copy who may open each file. A connection without it works: its files are closed until a
@@ -117,6 +126,7 @@ export const KNOWLEDGE_READER_RIGHTS = {
   confluence_datacenter: [],
   // `KNOWLEDGE_KINDS_WITHOUT_READERS`
   notion: [],
+  relay: [],
   jira_cloud: [],
   jira_datacenter: [],
   azure_devops: [],
@@ -124,7 +134,7 @@ export const KNOWLEDGE_READER_RIGHTS = {
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeReaderRight = (typeof KNOWLEDGE_READER_RIGHTS)[KnowledgeConnectionKind][number]
 /** In place of `KNOWLEDGE_CONNECTION_PLACE_RIGHTS`: a weaker role is not told who else may open a file. Null: the same is enough. */
-export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: 'Contributor', confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
+export const KNOWLEDGE_READER_PLACE_RIGHTS = { sharepoint: 'fullcontrol', google_drive: 'Contributor', confluence_cloud: null, confluence_datacenter: 'Confluence Administrator', notion: null, relay: null, jira_cloud: null, jira_datacenter: null, azure_devops: null, figma: null } as const satisfies Record<KnowledgeConnectionKind, string | null>
 export type KnowledgeReaderPlaceRight = NonNullable<(typeof KNOWLEDGE_READER_PLACE_RIGHTS)[KnowledgeConnectionKind]>
 
 /**
@@ -139,6 +149,7 @@ export const KNOWLEDGE_COMPANY_RIGHTS = {
   // everybody with an account there is in a group
   confluence_datacenter: [],
   notion: [],
+  relay: [],
   jira_cloud: [],
   jira_datacenter: [],
   azure_devops: [],
@@ -188,6 +199,15 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
   'not_jira',
   'unreachable',
   'too_many_requests',
+  // about a relay (SRC-10)
+  /** No program was paired with the connection yet. */
+  'relay_unpaired',
+  /** One was, and it does not ask for work. */
+  'relay_away',
+  /** Its version is not served any more. */
+  'relay_outdated',
+  /** The relay's own file does not list the host of what it is to read, so it calls nothing there. */
+  'host_not_listed',
 ] as const
 export type KnowledgeConnectionProblem = (typeof KNOWLEDGE_CONNECTION_PROBLEMS)[number]
 
@@ -246,12 +266,14 @@ export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
         if ((value !== undefined) !== app) ctx.addIssue({ code: 'custom', path: [path], message: app ? 'is needed with the credential of an app' : 'is only for an app' })
       }
     }),
+  /** The relay's own file names what it reads, so there is nothing to give but a name. */
+  z.strictObject({ kind: z.literal('relay'), name: ConnectionName }),
   /** Figma has one address, and each project chooses its files (`specs.figma.addFile`). */
   z.strictObject({ kind: z.literal('figma'), name: ConnectionName, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
 ])
 export type KnowledgeConnectionCreateBody = z.infer<typeof KnowledgeConnectionCreateBody>
 
-/** `places` replaces the whole list, which Google Drive, Notion and Figma do not have. The kind, the tenant and the address of a connection never change. */
+/** `places` replaces the whole list, which Google Drive, Notion, a relay and Figma do not have. The kind, the tenant and the address of a connection never change. */
 export const KnowledgeConnectionUpdateBody = z
   .strictObject({ name: ConnectionName.optional(), places: PlaceInputs.optional() })
   .refine((b) => b.name !== undefined || b.places !== undefined, { message: 'must change something' })
@@ -268,7 +290,7 @@ export const KnowledgeConnectionCredentialBody = z.strictObject({
 export type KnowledgeConnectionCredentialBody = z.infer<typeof KnowledgeConnectionCredentialBody>
 
 export const KnowledgeConnectionPlace = z.strictObject({
-  /** The address of the site, the shared drive or the page, the key of the space or the Jira project, or the name of the project in Azure DevOps. */
+  /** The address of the site, the shared drive or the page, the key of the space or the Jira project, the name of the project in Azure DevOps, or the relay's own word for a source. */
   ref: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars),
   /** Its name there; null until it was read once. */
   name: z.string().max(255).nullable(),
@@ -283,6 +305,9 @@ export const KnowledgeConnectionPlace = z.strictObject({
   readers: z.enum(['all', 'people', 'none']).optional(),
   /** SRC-12: the role there may do more than a role that is told who may open files has to: a Manager of a shared drive. */
   tooStrong: z.boolean().optional(),
+  /** SRC-10, of a relay: what kind of system the source is in, and why the relay cannot read it (`KNOWLEDGE_CONNECTION_PROBLEMS`; absent: it can). */
+  system: z.enum(RELAY_SOURCE_KINDS).optional(),
+  problem: z.string().regex(/^[a-z][a-z0-9_]{0,59}$/).max(60).optional(),
 })
 export type KnowledgeConnectionPlace = z.infer<typeof KnowledgeConnectionPlace>
 /** The last check was told there who may open files, all of them or not those of a group. */
@@ -312,6 +337,28 @@ export type KnowledgeConnectionValidityBody = z.infer<typeof KnowledgeConnection
 export const KnowledgeConnectionOwnerBody = z.strictObject({ column: ColumnName.nullable() })
 export type KnowledgeConnectionOwnerBody = z.infer<typeof KnowledgeConnectionOwnerBody>
 
+/** SRC-10: how the relay of a connection does. */
+export const KnowledgeRelay = z.strictObject({
+  /** When a program was paired with the connection last; null: none was. */
+  pairedAt: Timestamp.nullable(),
+  /** Until when a code that was made can still be used; null: there is none. The code itself is told once, where it was made. */
+  codeExpiresAt: Timestamp.nullable(),
+  /** What the program said last, and when it did; null until it asked for work the first time. */
+  version: z.string().max(20).nullable(),
+  lastSeenAt: Timestamp.nullable(),
+  /** The newest version there is, and until when the relay's own is served; null: for as long as nothing else is said. */
+  newest: z.string().max(20),
+  endsAt: Timestamp.nullable(),
+  /** Orders that wait for the relay, or that it works on. */
+  waiting: z.number().int().min(0),
+  /** The last order that the relay turned down by its own file (`RELAY_REFUSALS`): which source it was for, by its name there. */
+  refused: z.strictObject({ at: Timestamp, source: z.string().max(100), reason: z.string().max(60) }).nullable(),
+})
+export type KnowledgeRelay = z.infer<typeof KnowledgeRelay>
+/** The code works once, and only until then. The one before does not work any more. */
+export const KnowledgePairingCode = z.strictObject({ code: z.string().max(19).regex(RELAY_CODE), expiresAt: Timestamp })
+export type KnowledgePairingCode = z.infer<typeof KnowledgePairingCode>
+
 export const KnowledgeConnection = z.strictObject({
   id: Id,
   kind: z.enum(KNOWLEDGE_CONNECTION_KINDS),
@@ -324,8 +371,8 @@ export const KnowledgeConnection = z.strictObject({
   address: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).nullable(),
   /** Google Drive: the address of the service account, which each shared drive has as a member. */
   account: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.accountChars).nullable(),
-  /** What kind of credential is stored. Never the credential. `key`: of a service account. */
-  credential: z.enum(['secret', 'certificate', 'token', 'key']),
+  /** What kind of credential is stored. Never the credential. `key`: of a service account; `relay`: none is, the relay keeps its own. */
+  credential: z.enum(['secret', 'certificate', 'token', 'key', 'relay']),
   credentialExpiresAt: Timestamp.nullable(),
   places: z.array(KnowledgeConnectionPlace).max(KNOWLEDGE_CONNECTION_LIMITS.places),
   /** What the last check found of `KNOWLEDGE_CONNECTION_RIGHTS` missing, and what the credential may do besides them. */
@@ -351,6 +398,8 @@ export const KnowledgeConnection = z.strictObject({
   ownAccount: z.boolean().optional(),
   /** SRC-9: the member who is told before its access ends; null when nobody looks after it. `name` null: they have none. */
   responsible: z.strictObject({ userId: Id, name: z.string().max(200).nullable() }).nullable(),
+  /** SRC-10: of a relay only. */
+  relay: KnowledgeRelay.optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -400,7 +449,7 @@ export type KnowledgeConnectionDeleteQuery = z.infer<typeof KnowledgeConnectionD
 // ── SRC-4.2: choosing what a source reads ────────────────────────────────────
 
 /** The kinds of connection whose places can be chosen: a connection of another kind answers 409 `kind_not_supported`. */
-export const KNOWLEDGE_CHOOSABLE_KINDS: readonly KnowledgeConnectionKind[] = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion']
+export const KNOWLEDGE_CHOOSABLE_KINDS: readonly KnowledgeConnectionKind[] = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'relay']
 /** The kinds whose interface tells nobody who may read a page there: of what they copy, an Admin says who reads it (`readers`). */
 export const KNOWLEDGE_KINDS_WITHOUT_READERS: readonly KnowledgeConnectionKind[] = ['notion']
 
@@ -447,8 +496,8 @@ export const KnowledgePlacesQuery = z
   .refine((q) => q.kind !== 'page' || q.in !== undefined, { message: 'names the space', path: ['in'] })
 export type KnowledgePlacesQuery = z.infer<typeof KnowledgePlacesQuery>
 
-/** What can be chosen by its id: of a SharePoint site a `library`, a `folder`, a `list` or its `pages`; of Google Drive a shared `drive` or a `folder` in one; of Notion a `page` with what is below it, or a `database`. */
-const CHOSEN_PLACES = ['library', 'drive', 'folder', 'list', 'pages', 'page', 'database'] as const
+/** What can be chosen by its id: of a SharePoint site a `library`, a `folder`, a `list` or its `pages`; of Google Drive a shared `drive` or a `folder` in one; of Notion a `page` with what is below it, or a `database`; of a relay a `source`, which its own file names. */
+const CHOSEN_PLACES = ['library', 'drive', 'folder', 'list', 'pages', 'page', 'database', 'source'] as const
 
 export const KnowledgePlace = z.strictObject({
   /** A `site` is only opened; a `library`, a `drive`, a `folder` or a `page` of Notion can be chosen or opened; a `list`, the `pages` of a site, or a `database` is only chosen. */
@@ -882,6 +931,15 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     params: ConnectionParams,
     body: KnowledgeConnectionOwnerBody,
     response: KnowledgeConnectionResult,
+    ...session,
+  }),
+  /** A connection of another kind answers 409 `kind_not_supported`. A relay that was paired goes on until another program uses the code. */
+  'specs.knowledgeConnections.pairingCode': defineRoute({
+    id: 'specs.knowledgeConnections.pairingCode',
+    method: 'POST',
+    path: `${BASE}/:connectionId/pairing-code`,
+    params: ConnectionParams,
+    response: KnowledgePairingCode,
     ...session,
   }),
 } as const

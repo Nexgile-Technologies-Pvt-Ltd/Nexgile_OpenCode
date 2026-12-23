@@ -23,6 +23,8 @@
  *   without a connection (`disconnected`), or are taken away with them by a job (removal.ts).
  * - **Jira** (JSY-1): what is read through such a connection are projects and their tickets (../../trackers), which are
  *   paused, resumed, kept and deleted with it in the same way, and counted as its sources and files.
+ * - **A relay** (SRC-10, ../../relay): nothing is called from here. Its connection is made with a name and waits for a program to
+ *   be paired; a check says what the program said last.
  * - **Figma** (DSI-5): what is read are the files that projects chose and the frames in them (../../specs/frames). A paused
  *   connection is not asked; removed, the files stay with what was read, or go with it.
  *
@@ -50,6 +52,8 @@ import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
+import type { RelayPort } from '../../relay/service.ts'
+import { foundOf, insertRelay, RELAY_CONFIG, relayOfConnection } from '../../relay/store.ts'
 import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers/of-connection.ts'
 import { countFilesOf, filesDueOf, letFilesGo } from '../../specs/frames/of-connection.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
@@ -108,6 +112,8 @@ export interface ConnectionDeps {
   fetchRules?: FetchRules
   /** The same for the made-up Azure DevOps, which has a tenant of its own. */
   azureFetchRules?: FetchRules
+  /** SRC-10: the relays; absent in a process that has none, where no relay can be made or asked. */
+  relays?: RelayPort
 }
 
 export interface ConnectionCaller extends KnowledgeActor {
@@ -253,6 +259,8 @@ type GivenCredential = KnowledgeConnectionCredentialBody['credential']
 /** `credential` has the shape of the connection's kind (a union in the contract, so checked here). `app`: an app reads in Azure DevOps, and no token. */
 function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCredential, app: boolean): void {
   const token = 'token' in credential && (isCloud(kind) || credential.email === undefined) && (kind === 'confluence_cloud' || credential.organisationKey === undefined)
+  // SRC-10: what a relay signs in with is on it, and never here
+  if (kind === 'relay') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
   const wanted = kind === 'sharepoint' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
@@ -263,8 +271,11 @@ const credentialFrom = (given: GivenCredential): ConnectionCredential => ('servi
 /** What of a connection's settings the credential says itself. */
 const saidBy = (credential: ConnectionCredential): Pick<ConnectionConfig, 'credential' | 'account'> => ({ credential: credentialKindOf(credential), ...('account' in credential ? { account: credential.account } : {}) })
 
+/** One that is called from here. */
+type CalledCreateBody = Exclude<KnowledgeConnectionCreateBody, { kind: 'relay' }>
+
 /** Where a new connection leads to. */
-function targetOf(body: KnowledgeConnectionCreateBody): Partial<ConnectionConfig> {
+function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
   if (body.kind === 'sharepoint') return { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() }
   if (body.kind === 'azure_devops') return { address: organisationAddressOf(body.address), ...(body.tenant && body.clientId ? { tenant: body.tenant.toLowerCase(), clientId: body.clientId.toLowerCase() } : {}) }
   return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' ? {} : { address: baseAddressOf(body.kind, body.address) }
@@ -295,6 +306,7 @@ async function requireRoom(tx: OrgTx, name: string, ctx: Pick<KnowledgeContext, 
 export async function createConnection(deps: ConnectionDeps, ctx: Pick<KnowledgeContext, 'onLimit'>, caller: ConnectionCaller, body: KnowledgeConnectionCreateBody): Promise<KnowledgeConnection> {
   // a name that is taken and a full list are told before anything is called
   await deps.db.withOrg(caller.orgId, (tx) => requireRoom(tx, body.name, ctx), { name: 'knowledge.connections.room' })
+  if (body.kind === 'relay') return createRelay(deps, ctx, caller, body.name)
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
     const credential = credentialFrom(body.credential)
     const config: ConnectionConfig = { ...targetOf(body), ...saidBy(credential), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
@@ -317,6 +329,26 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
     { name: 'knowledge.connections.create' },
   )
   deps.logger.info('Knowledge connection made', { event: 'knowledge.connection_created', org_id: caller.orgId, connection_id: id, kind: body.kind, ...placeCounts(made.config.places) })
+  return connectionJson(row, deps.now())
+}
+
+/** SRC-10: a connection that waits for the customer's relay. Nothing is called, and there is no credential to keep. */
+async function createRelay(deps: ConnectionDeps, ctx: Pick<KnowledgeContext, 'onLimit'>, caller: ConnectionCaller, name: string): Promise<KnowledgeConnection> {
+  if (!deps.relays?.enabled(caller.orgId)) throw new ApiError('feature_disabled', 'Relays are turned off for now.', { details: { flag: 'specs.knowledge_relay' } })
+  const id = Bun.randomUUIDv7()
+  const row = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      await lockKnowledge(tx)
+      await requireRoom(tx, name, ctx)
+      await insertConnection(tx, deps.encryptForOrg, { id, kind: 'relay', name, config: RELAY_CONFIG, expiresAt: null, problem: 'relay_unpaired', credential: { relay: true }, checkedAt: new Date(deps.now()), createdBy: caller.userId })
+      await insertRelay(tx, id)
+      await record(deps, caller, 'specs.knowledge.connection_created', id, { kind: 'relay', sign_in: 'relay', expires_at: null, ...placeCounts([]), excess_rights: [], writable: 0 }, tx)
+      return requireConnection(tx, id)
+    },
+    { name: 'knowledge.connections.create' },
+  )
+  deps.logger.info('Knowledge connection made', { event: 'knowledge.connection_created', org_id: caller.orgId, connection_id: id, kind: 'relay', ...placeCounts([]) })
   return connectionJson(row, deps.now())
 }
 
@@ -365,6 +397,10 @@ type Look = { config: ConnectionConfig } & (Checked | { places: null; problem: K
 /** What a check of the stored connection finds; a problem of the connection is a finding here, not a refusal. */
 async function look(deps: ConnectionDeps, orgId: string, row: ConnectionRow, credential: ConnectionCredential): Promise<Look> {
   const config = structuredClone(row.config)
+  if (row.kind === 'relay') {
+    const relay = await deps.db.withOrg(orgId, (tx) => relayOfConnection(tx, row.id), { name: 'knowledge.connections.relay' })
+    return relay ? { config, ...foundOf(relay, deps.now()) } : { config, places: null, problem: 'relay_unpaired' }
+  }
   try {
     if (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= deps.now()) return { config, places: null, problem: 'credential_expired' }
     const found = await check(deps, orgId, row.kind, config, credential)

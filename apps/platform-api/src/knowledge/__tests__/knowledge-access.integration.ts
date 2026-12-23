@@ -212,6 +212,7 @@ const ROUTES: Record<string, Entry<Call>> = {
   'specs.knowledgeConnections.delete': { none: "answers nothing: knowledge-readers.integration.ts has what becomes of a source's files" },
   'specs.knowledgeConnections.check': { none: NO_FILE },
   'specs.knowledgeConnections.setCredential': { none: NO_FILE },
+  'specs.knowledgeConnections.pairingCode': { none: "a code for the program in the company's network, and nothing of a file" },
   'specs.knowledgeConnections.pause': { quiet: () => ['POST', ofConnection('/pause')] },
   'specs.knowledgeConnections.lookAfter': { quiet: () => ['POST', ofConnection('/look-after')] },
   'specs.knowledgeConnections.resume': { quiet: () => ['POST', ofConnection('/resume')] },

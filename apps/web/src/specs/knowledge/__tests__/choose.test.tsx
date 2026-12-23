@@ -166,7 +166,7 @@ describe('the choice', () => {
 
   test('only connections that something can be chosen from, by name', () => {
     const c = (kind: KnowledgeConnection['kind'], name: string) => ({ kind, name }) as KnowledgeConnection
-    expect(choosable([c('confluence_cloud', 'wiki'), c('sharepoint', 'Sites'), c('jira_cloud', 'Tickets'), c('confluence_datacenter', 'Old wiki'), c('google_drive', 'Drives'), c('figma', 'Designs')], 'en').map((x) => x.name)).toEqual(['Drives', 'Old wiki', 'Sites', 'wiki'])
+    expect(choosable([c('confluence_cloud', 'wiki'), c('sharepoint', 'Sites'), c('jira_cloud', 'Tickets'), c('confluence_datacenter', 'Old wiki'), c('google_drive', 'Drives'), c('figma', 'Designs'), c('relay', 'Head office')], 'en').map((x) => x.name)).toEqual(['Drives', 'Head office', 'Old wiki', 'Sites', 'wiki'])
   })
 
   test("only the organisation's Owners and Admins may choose", () => {

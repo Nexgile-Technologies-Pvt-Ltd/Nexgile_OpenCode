@@ -137,6 +137,8 @@ import {
   HANDOVER_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
   QUALITY_ENTRY_SYSTEMS,
+  RELAY_REFUSALS,
+  RELAY_SOURCE_KINDS,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
@@ -4841,7 +4843,7 @@ export const AUDIT_ACTIONS = {
   // (nor a key named so, which the audit writer would replace with [REDACTED]).
   'specs.knowledge.connection_created': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay']), expires_at: z.iso.datetime({ offset: true }).nullable(), places: Count, closed: Count, excess_rights: RightNames, writable: Count }),
     description: "SRC-2: a connection to a document system was made, after a first sign-in. `sign_in` is the kind of its credential, `expires_at` the end of it; `places` were chosen, `closed` of them could not be read yet. `excess_rights` (the document system's own names) and `writable` places say what the credential could do besides reading, which the person accepted.",
     sample: { kind: 'sharepoint', sign_in: 'certificate', expires_at: '2027-12-01T00:00:00Z', places: 3, closed: 1, excess_rights: ['Sites.ReadWrite.All'], writable: 2 },
   },
@@ -4883,7 +4885,7 @@ export const AUDIT_ACTIONS = {
   },
   'specs.knowledge.connection_credential_changed': {
     targetType: 'knowledge_connection',
-    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
+    details: z.strictObject({ kind: ConnectionKind, sign_in: z.enum(['secret', 'certificate', 'token', 'key', 'relay']), expires_at: z.iso.datetime({ offset: true }).nullable(), excess_rights: RightNames, writable: Count }),
     description: 'SRC-2: the credential of a connection was replaced with one that was tried first. The old one is gone. `excess_rights` and `writable` as in `connection_created`.',
     sample: { kind: 'sharepoint', sign_in: 'secret', expires_at: null, excess_rights: [], writable: 0 },
   },
@@ -4904,6 +4906,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: ConnectionKind, copies: z.enum(['keep', 'delete']), sources: Count, files: Count }),
     description: 'SRC-2: a connection was removed with its credential. `keep`: the `files` of its `sources` stay, without a connection; `delete`: they are deleted with their versions and bytes. For Jira (JSY-1) and Azure DevOps Boards (JSY-4), the projects and their tickets.',
     sample: { kind: 'sharepoint', copies: 'keep', sources: 2, files: 340 },
+  },
+  'specs.knowledge.relay_code_made': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ again: z.boolean() }),
+    description: 'SRC-10: somebody asked for the one-time code that pairs a relay with the connection. The code is not recorded. `again`: a relay is paired already, and the one that uses the code takes its place.',
+    sample: { again: false },
+  },
+  'specs.knowledge.relay_paired': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ version: z.string().max(20), again: z.boolean() }),
+    description: "SRC-10: a relay in the customer's network used the code, and reads for this connection from now on. `again`: it took the place of another one, whose requests are refused since.",
+    sample: { version: '1.0.0', again: false },
+  },
+  'specs.knowledge.relay_refused': {
+    targetType: 'knowledge_connection',
+    details: z.strictObject({ reason: z.enum(RELAY_REFUSALS), order: z.enum(['list', 'read', 'readers']), system: z.enum(RELAY_SOURCE_KINDS).nullable() }),
+    description: "SRC-10: a relay did not do what it was asked for, because its own file does not have the source (`source_not_listed`), or does not list the host that the source, or something in it, is on (`host_not_listed`). Neither the source's name nor the host is recorded. The same within an hour is one row.",
+    sample: { reason: 'host_not_listed', order: 'list', system: 'confluence' },
   },
   'specs.knowledge.connection_refused': {
     targetType: 'knowledge_connection',

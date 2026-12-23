@@ -31,6 +31,7 @@ import { isTrackerKind, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_LIMITS, K
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { projectNamed, projectsOf } from '../../trackers/azure/client.ts'
 import { AZURE_WRITER_SCOPE, azureWriter } from '../../trackers/azure/writer.ts'
+import { PAGE_STATE } from '../connectors/confluence-reader.ts'
 import { DRIVE_FIELDS, driveOf, membersAddress, permissionsAddress } from './google-drives.ts'
 import { ATLASSIAN_API_HOST, ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
 import { answerOf, notionPost, sharedPlaces } from './notion-pages.ts'
@@ -228,9 +229,6 @@ const CLOUD_READER_CALLS: Readonly<Record<(typeof KNOWLEDGE_READER_RIGHTS.conflu
 
 /** What a key of the organisation needs, when there is one. */
 const ORGANISATION_KEY_RIGHT = 'read:directories:admin'
-
-/** REG-3: the status of a page, which needs the right `read:confluence-content.summary`. */
-export const PAGE_STATE = (id: string) => `/rest/api/content/${encodeURIComponent(id)}/state?status=current`
 
 /** The answer; null when the credential has not the right to ask. */
 async function ifAllowed(session: ConnectionSession, path: string, init?: SessionRequest): Promise<SafeResponse | null> {
@@ -464,6 +462,8 @@ function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'sharepoint') return checkSharePoint(session)
   if (session.kind === 'google_drive') return checkGoogleDrive(session)
   if (session.kind === 'notion') return checkNotion(session)
+  // SRC-10: nobody can look from here; what the relay said is its row's (service.ts, `look`)
+  if (session.kind === 'relay') throw new ConnectionProblem('relay_away', 'A relay says by itself how it does.')
   if (session.kind === 'figma') return checkFigma(session)
   if (session.kind === 'azure_devops') return checkAzureDevOps(session)
   return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)

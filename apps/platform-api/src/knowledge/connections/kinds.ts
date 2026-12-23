@@ -36,7 +36,7 @@ export const SOURCE_PAUSED_BY_CONNECTION = 'connection_paused'
 export const SOURCE_DISCONNECTED = 'disconnected'
 export const SOURCE_BEING_REMOVED = 'removing'
 
-export type CredentialKind = 'secret' | 'certificate' | 'token' | 'key'
+export type CredentialKind = 'secret' | 'certificate' | 'token' | 'key' | 'relay'
 /** A Google service account: its address, and what of its key file is needed to sign in. */
 export interface ServiceAccount {
   account: string
@@ -55,6 +55,8 @@ export type ConnectionCredential =
   /** `organisationKey` (SRC-6.3, Confluence Cloud): a key of the Atlassian organisation, which tells the addresses that people hide. */
   | { token: string; email?: string; organisationKey?: string }
   | ServiceAccount
+  /** SRC-10: none. What signs in is in the relay's own file, and what signs its requests is its own key. */
+  | { relay: true }
 
 /** A chosen site, space or project of a tracker: what the person gave, and what the last check found there. Of Google Drive a shared drive, and of Notion a page or a database, that the check found. */
 export interface StoredPlace extends KnowledgeConnectionPlace {
@@ -114,10 +116,10 @@ export class BusyProblem extends ConnectionProblem {
   }
 }
 
-export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
+export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('relay' in credential ? 'relay' : 'secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
 
-/** The kinds whose places nobody types: a check finds the ones the account was let into, and they replace the ones before. */
-export const findsPlaces = (kind: KnowledgeConnectionKind): boolean => kind === 'google_drive' || kind === 'notion'
+/** The kinds whose places nobody types: a check finds the ones the account was let into, or the relay names, and they replace the ones before. */
+export const findsPlaces = (kind: KnowledgeConnectionKind): boolean => kind === 'google_drive' || kind === 'notion' || kind === 'relay'
 
 // ── keys ─────────────────────────────────────────────────────────────────────
 
@@ -239,8 +241,8 @@ export function organisationAddressOf(text: string): string {
   return found.baseUrl.toLowerCase()
 }
 
-export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma' | 'azure_devops'>
-export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma' && kind !== 'azure_devops'
+export type AtlassianKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'azure_devops'>
+export const isAtlassian = (kind: KnowledgeConnectionKind): kind is AtlassianKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'relay' && kind !== 'figma' && kind !== 'azure_devops'
 export const isCloud = (kind: KnowledgeConnectionKind): kind is 'confluence_cloud' | 'jira_cloud' => kind === 'confluence_cloud' || kind === 'jira_cloud'
 export const productOf = (kind: AtlassianKind): 'Confluence' | 'Jira' => (kind.startsWith('jira_') ? 'Jira' : 'Confluence')
 
@@ -269,10 +271,11 @@ export function baseAddressOf(kind: AtlassianKind, text: string): string {
   return base.baseUrl
 }
 
-const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'figma' | 'azure_devops' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
+const PLACE: Readonly<Record<'sharepoint' | 'google_drive' | 'notion' | 'relay' | 'figma' | 'azure_devops' | 'Confluence' | 'Jira', { read: (text: string) => string | null; refused: string }>> = {
   sharepoint: { read: siteOf, refused: 'This is not the address of a SharePoint site, such as https://contoso.sharepoint.com/sites/handbook.' },
   google_drive: { read: () => null, refused: 'The shared drives are those that have the service account as a member.' },
   notion: { read: () => null, refused: 'The pages are those that were shared with the connection in Notion.' },
+  relay: { read: () => null, refused: "The sources are those that the relay's own file names." },
   figma: { read: () => null, refused: 'The files in Figma are chosen in each project.' },
   azure_devops: { read: azureProjectOf, refused: 'This is not the name of a project in Azure DevOps, such as Shop, or an address in it.' },
   Confluence: { read: spaceKeyOf, refused: 'This is not the key of a space, such as HANDBOOK.' },
@@ -297,6 +300,8 @@ export function mayCall(kind: KnowledgeConnectionKind, config: Pick<ConnectionCo
   if (kind === 'sharepoint') return host === MICROSOFT_LOGIN_HOST || host === GRAPH_HOST || config.places.some((p) => new URL(p.ref).hostname === host)
   if (kind === 'google_drive') return host === GOOGLE_LOGIN_HOST || host === GOOGLE_API_HOST || host === GOOGLE_ADMIN_HOST
   if (kind === 'notion') return host === NOTION_API_HOST
+  // SRC-10: the relay calls, and we nothing
+  if (kind === 'relay') return false
   if (kind === 'azure_devops') return host === MICROSOFT_LOGIN_HOST || host === AZURE_DEVOPS_HOST
   if (kind === 'figma') return host === FIGMA_API_HOST || FIGMA_PICTURE_HOST.test(host)
   const own = new URL(config.address!).hostname.replace(/^\[|\]$/g, '')

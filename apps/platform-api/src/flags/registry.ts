@@ -2283,6 +2283,17 @@ export const FLAGS = [
     enforcedIn: 'modules/ai-settings/hosted-model.ts (readiness, the runner AI settings answer, the heartbeat)',
   },
   {
+    key: 'specs.knowledge_relay',
+    description:
+      "Relays in customers' networks (SRC-10): while on for an organisation, its Owners and Admins make a connection of the kind relay, pair the program that runs in their network with a one-time code, and copy what it reads there. Off by default, because it lets a program of a customer's in: it is turned on for one organisation at a time, after its steps on #1104. Off: no relay is made or paired, one that is paired hears feature_disabled and asks again later, and no order is written; what was copied stays, and its files close after 24 hours, because nobody can say any more who may open the originals.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    enforcedIn: 'relay/service.ts (RelayService: making a code, pairing, every signed request and every order), and knowledge/connections/service.ts (createRelay), per organisation',
+  },
+  {
     key: 'specs.knowledge_connected_sources',
     description:
       'Choosing a place of a connected document system to copy (SRC-3.2, SRC-4.2): while on for an organisation, its Owners and Admins find a site, a library or a folder, or a space or a page, through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',

@@ -1239,6 +1239,13 @@ export const NOTIFICATION_TYPES = {
     }),
     defaults: { inApp: true, email: true },
   },
+  // SRC-10: nothing was heard of a relay for an hour, to the person who looks after its connection and to the Owners
+  'knowledge.relay_away': {
+    category: 'security',
+    owner: 'SRC-10',
+    payload: z.strictObject({ connectionId: Id, name: Display, since: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
   // their yes (`asked`), or the one they asked said no (`declined`).
   'handover.passed_on': {

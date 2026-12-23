@@ -139,7 +139,7 @@ describe('what is copied', () => {
   })
 
   test('SRC-12: the shared drives of Google are opened like libraries, and have words of their own', () => {
-    expect((['sharepoint', 'google_drive', 'notion', 'confluence_cloud', 'jira_cloud', undefined] as const).filter(isBrowsed)).toEqual(['sharepoint', 'google_drive', 'notion'])
+    expect((['sharepoint', 'google_drive', 'notion', 'relay', 'confluence_cloud', 'jira_cloud', undefined] as const).filter(isBrowsed)).toEqual(['sharepoint', 'google_drive', 'notion', 'relay'])
     const [sites, drives] = [browserWords('sharepoint'), browserWords('google_drive')]
     expect([en(sites.top), en(drives.top)]).toEqual(['Sites', 'Shared drives'])
     expect(en(drives.none, { account: 'reader@fabrikam.test' })).toBe('reader@fabrikam.test is in no shared drive yet. Ask a manager of the drive to add it with the role “Viewer”.')
@@ -148,6 +148,16 @@ describe('what is copied', () => {
     expect(browserWords(undefined)).toEqual(sites)
     expect(['library', 'drive', 'folder', 'constructor'].map((kind) => en(chooseHereKey(kind)))).toEqual(['Choose this library', 'Choose this shared drive', 'Choose this folder', 'Choose this folder'])
     expect([en(placeKindKey('drive')), canLeaveOut('drive'), canOpen({ kind: 'drive', id: 'drive/d', name: 'X', url: null, reason: null })]).toEqual(['Shared drive', true, true])
+  })
+
+  test('SRC-10: a source of a relay is only chosen, as a whole, and is called by its own name', () => {
+    const words = browserWords('relay')
+    expect([en(words.top), en(words.required), words.search]).toEqual(['What the relay can read', 'Choose what is copied.', undefined])
+    expect(en(words.none)).toBe("The relay's file names nothing to read yet. Your IT adds it there and starts the program again.")
+    expect([canOpen({ kind: 'source', id: 'wiki', name: 'Company wiki', url: null, reason: null }), canLeaveOut('source'), en(placeKindKey('source'))]).toEqual([false, false, 'Source'])
+    expect(choiceAgain({ place: { id: 'wiki', kind: 'source', names: ['Company wiki'], url: null } })).toEqual({ place: 'wiki' })
+    // behind it can be Confluence, SharePoint or a share, so its name stands where the name of a system does
+    expect(systemOf('relay')).toBeNull()
   })
 
   test('SRC-14: a list says its rows and the pages of a site how many there are; neither has anything in it to open or to leave out', () => {
@@ -239,6 +249,16 @@ describe('the numbers before anything is copied', () => {
     for (const words of ['Word and other text documents 3 –', 'PDF 2 1.0 MB', 'The sizes of 3 files are not known']) expect(both).toContain(words)
     expect(shown({ ...drive, wouldHold: { files: 60_000, bytes: GB }, limits: { files: 50_000, bytes: 20 * GB, over: 'files' } })).toContain('Choose a smaller folder, or leave more out.')
     expect(en(countErrorKey('too_many_files', drive.choice), { files: '50,000' })).toContain('Choose a smaller folder')
+  })
+
+  test('SRC-10: a source of a relay that is too large is made smaller in the relay\'s own file', () => {
+    const source = { kind: 'relay' as const, name: 'Plans', choice: { place: { id: 'plans', kind: 'source' as const, names: ['Plans'], url: null } } }
+    const over = (what: 'files' | 'bytes') => shown({ ...source, wouldHold: { files: 60_000, bytes: 30 * GB }, limits: { files: 50_000, bytes: 20 * GB, over: what } })
+    for (const what of ['files', 'bytes'] as const) {
+      expect(over(what)).toMatch(/relay/)
+      expect(over(what)).not.toContain('Choose a smaller folder')
+    }
+    expect(shown({ ...source, files: [{ attached: false, contentType: 'text/html', files: 3, bytes: 0 }], leftOut: [], sizeUnknown: 3 })).toContain('Plans gives no size before the files are copied.')
   })
 
   test('SRC-14: a list or the pages of a site have no size before they are read, and nothing smaller to choose in them', () => {

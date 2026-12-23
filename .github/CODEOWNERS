@@ -35,6 +35,8 @@
 /packages/db/src/migration-rules.ts @nexgileweb
 /scripts/deploy/** @nexgileweb
 /apps/cloud-runner/** @nexgileweb
+/apps/relay/** @nexgileweb
+/apps/platform-api/src/relay/** @nexgileweb
 /infra/** @nexgileweb
 /.github/workflows/** @nexgileweb
 /deploy/promotions/** @nexgileweb

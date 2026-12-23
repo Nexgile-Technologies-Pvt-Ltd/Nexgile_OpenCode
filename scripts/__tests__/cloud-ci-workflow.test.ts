@@ -272,12 +272,12 @@ describe('cloud-ci.yml', () => {
     expect(step('web', "The build's notices")).toMatchObject({ env: { NEXGILE_WEB_BUILD_TESTS: '1' }, run: 'bun test ./apps/web/vite-plugins/ ./apps/web/build/__tests__/security-txt.test.ts' })
   })
 
-  test('licenses: bun run licenses:check for the three cloud entries, then the collector\'s tests (OPS-14)', () => {
+  test('licenses: bun run licenses:check for the four cloud entries, then the collector\'s tests (OPS-14)', () => {
     expect(step('licenses', 'Install dependencies').run).toBe('bun install --frozen-lockfile --ignore-scripts')
     expect(step('licenses', 'Licence policy').run).toBe('bun run licenses:check')
     expect(step('licenses', "The collector's tests").run).toBe('bun test ./scripts/licenses/')
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
-    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --check')
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --check')
     // A required check on main once the owner can require one (docs/ci.md, "Required checks")
     expect(readFileSync(join(ROOT, 'docs/ci.md'), 'utf8')).toContain('`Cloud CI / licenses`')
   })

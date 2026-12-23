@@ -3513,6 +3513,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
     signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
   },
+  // SRC-10: the requests of the relay in a customer's network. Each but the first is signed with the key of one relay
+  'relay.pair': {
+    exempt: "the relay's one-time code names its connection and its organisation, and takes no organisation id; a wrong, used or old one answers 422 the same way (src/relay/__tests__/relay.integration.ts)",
+    signedOut: { request: { body: { code: 'AAAA-BBBB-CCCC-DDDD', publicKey: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo', version: '1.0.0' } }, status: 400, code: 'validation_failed' },
+  },
+  'relay.work': {
+    exempt: "signed with the key of one relay, whose organisation it is; takes no organisation id, and a request without a signature answers 401 (src/relay/__tests__/relay.integration.ts)",
+  },
+  'relay.answer': {
+    exempt: "signed with the key of one relay; another relay's order is a 404 and stays as it is (src/relay/__tests__/relay.integration.ts)",
+  },
+  'relay.file': {
+    exempt: "signed with the key of one relay; another relay's order is a 404 and gets no bytes (src/relay/__tests__/relay.integration.ts)",
+  },
   'webhooks.azure_devops': {
     exempt: "Azure DevOps' service hook: signed in with the connection's password and takes no organisation id; an unknown connection, a wrong password and none all answer 401 and store nothing (azure-webhooks.integration.ts)",
   },
@@ -4826,6 +4840,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
   'specs.knowledgeConnections.lookAfter': documentConnectionFixture(),
+  // SRC-10: another organisation's relay is not paired anew from here
+  'specs.knowledgeConnections.pairingCode': documentConnectionFixture(),
   'specs.knowledgeConnections.places': documentConnectionFixture({ query: { kind: 'space' } }),
   'specs.knowledgeConnections.findPlace': documentConnectionFixture({ body: { address: 'https://a-secret-tenant.sharepoint.test/sites/taken' } }),
   'specs.knowledgeConnections.createSource': documentConnectionFixture({ body: { projectId: null, choice: { space: 'HANDBOOK' } } }),

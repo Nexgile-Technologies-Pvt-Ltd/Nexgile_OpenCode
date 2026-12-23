@@ -1760,6 +1760,24 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
 - **Command**: `kill specs.knowledge_shared_sources`, or `set specs.knowledge_shared_sources --deny-org <slug>` for one organisation.
 - **Back on**: `set specs.knowledge_shared_sources --enabled true`.
 
+### specs.knowledge_relay
+
+Not a kill switch: the rollout of relays (SRC-10, [ADR 0031](../adr/0031-relay-inside-the-company-network.md)), off by default. While it is on for an
+organisation, its Owners and Admins connect **Your own network (relay)**, pair the program that their IT runs on a server
+([the guide](../specs/connect-relay.md)), and copy what it reads there. Do not turn it on for a customer before the steps for SRC-10 in
+[#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1104) are done: the first release is published, somebody outside
+tested its security, and it was tried with a real Confluence Data Center, SharePoint Server and Windows file server.
+
+- **To offer it**: to one organisation, `set specs.knowledge_relay --allow-org <slug>`. The organisation needs `specs.knowledge_connected_sources` too.
+- **When to take it away**: a relay does something that it should not, or a fault in how relays sign in is suspected.
+  `kill specs.knowledge_relay`, or `--remove-allow-org <slug>` for one organisation. To stop one relay only, its Owner or Admin removes the connection: the
+  relay's next request is refused.
+- **What people see**: the kind is gone from **Connect**, and the page says "Relays are turned off for now, so nothing is read through one." Making a code
+  and pairing answer 403 `feature_disabled`. A relay that is paired hears the same, waits and asks again, and no order is written. A sync that
+  runs ends as failed, and the next one is due as usual. **Keeps working**: the copies; pausing and removing a connection. Copies with the readers of the source close after 24
+  hours, because nobody can say any more who may open the originals.
+- **Back on**: the same command as before. The relays go on by themselves within a minute; nobody pairs anything again.
+
 ### specs.knowledge_removals
 
 - **When**: files are deleted that should have stayed (SRC-19): a source says that files are gone that are still there, or a rule

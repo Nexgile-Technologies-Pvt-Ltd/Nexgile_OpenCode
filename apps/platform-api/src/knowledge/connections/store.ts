@@ -9,6 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeConnection, KnowledgeConnectionKind, KnowledgeConnectionProblem, KnowledgeConnectionState, KnowledgeValidityColumns } from '@nexgile/platform-client'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
+import { isAway, relayJson, relaysOf, type RelayRow } from '../../relay/store.ts'
 import { forgetSourceOwners } from '../owners/store.ts'
 import { ownersOn } from '../owners/switch.ts'
 import { validityOn } from '../validity/switch.ts'
@@ -50,6 +51,8 @@ export interface ConnectionRow {
   /** SRC-9: the member who looks after it; null: nobody does. */
   responsibleId: string | null
   responsibleName: string | null
+  /** SRC-10: of a connection of the kind `relay`. */
+  relay?: RelayRow
 }
 
 /** SRC-9: when the files close that are read by whom the document system names, for an access that ends at `end`; null: none do. */
@@ -64,23 +67,25 @@ export function stateOf(row: Pick<ConnectionRow, 'state' | 'credentialExpiresAt'
 
 export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnection => {
   const closes = row.accessEndedAt && row.cared ? filesCloseAt(row, row.accessEndedAt) : null
+  // SRC-10: nothing tells us that a relay is gone but the time since it was heard of
+  const isGone = row.relay !== undefined && row.state === 'ok' && isAway(row.relay, now)
   return {
     id: row.id,
     kind: row.kind,
     name: row.name,
-    state: stateOf(row, now),
+    state: isGone ? 'failing' : stateOf(row, now),
     tenant: row.config.tenant ?? null,
     clientId: row.config.clientId ?? null,
     address: row.config.address ?? null,
     account: row.config.account ?? null,
     credential: row.config.credential,
     credentialExpiresAt: row.credentialExpiresAt?.toISOString() ?? null,
-    places: row.config.places.map(({ ref, name, access, writable, readers, tooStrong }) => ({ ref, name, access, writable: writable ?? false, ...(readers ? { readers } : {}), ...(tooStrong ? { tooStrong } : {}) })),
+    places: row.config.places.map(({ ref, name, access, writable, readers, tooStrong, system, problem }) => ({ ref, name, access, writable: writable ?? false, ...(readers ? { readers } : {}), ...(tooStrong ? { tooStrong } : {}), ...(system ? { system } : {}), ...(problem ? { problem } : {}) })),
     missingRights: row.config.missingRights ?? [],
     excessRights: row.config.excessRights ?? [],
     ...(row.config.missingReaderRights ? { missingReaderRights: row.config.missingReaderRights } : {}),
     lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
-    lastErrorCode: row.lastErrorCode,
+    lastErrorCode: isGone ? 'relay_away' : row.lastErrorCode,
     sourceCount: Number(row.sourceCount),
     fileCount: Number(row.fileCount),
     ...(row.validFromColumn || row.validToColumn ? { validityColumns: { from: row.validFromColumn, to: row.validToColumn, files: Number(row.validFiles) } } : {}),
@@ -89,6 +94,7 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
     ...(closes ? { filesCloseAt: closes.toISOString() } : {}),
     ...(row.config.ownAccount === undefined ? {} : { ownAccount: row.config.ownAccount }),
     responsible: row.responsibleId ? { userId: row.responsibleId, name: row.responsibleName } : null,
+    ...(row.relay ? { relay: relayJson(row.relay, now) } : {}),
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -108,7 +114,7 @@ const responsibleOf = (tx: OrgTx) => tx.fragment`
 export async function listConnections(tx: OrgTx, id: string | null = null): Promise<ConnectionRow[]> {
   if (id !== null && !UUID.test(id)) return []
   // SRC-6: who manages connections is told how many files each has, whoever may read them
-  return tx.readFilesAs('platform', () => tx.named('knowledge.connections.list')<ConnectionRow>`
+  const rows = await tx.readFilesAs('platform', () => tx.named('knowledge.connections.list')<ConnectionRow>`
     select c.id, c.kind, c.name, c.config, c.credential_expires_at as "credentialExpiresAt", c.state, c.last_checked_at as "lastCheckedAt",
       c.last_error_code as "lastErrorCode", c.created_by as "createdBy", c.created_at as "createdAt", c.updated_at as "updatedAt",
       n.sources + t.projects + g.files as "sourceCount", n.files + t.tickets + g.frames as "fileCount", v.*,
@@ -139,6 +145,12 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
       ) v
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
     order by lower(c.name), c.id`)
+  if (!rows.some((r) => r.kind === 'relay')) return [...rows]
+  const relays = await relaysOf(tx)
+  return rows.map((row) => {
+    const relay = relays.get(row.id)
+    return relay ? { ...row, relay } : row
+  })
 }
 
 export async function findConnection(tx: OrgTx, id: string): Promise<ConnectionRow | null> {

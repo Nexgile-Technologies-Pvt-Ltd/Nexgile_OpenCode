@@ -176,6 +176,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
+| `relay.answer` (POST /api/v1/relay/orders/:orderId/answer) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.file` (PUT /api/v1/relay/orders/:orderId/file) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.pair` (POST /api/v1/relay/pair) | IP address | 10 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.pair` (POST /api/v1/relay/pair) | all callers together | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
+| `relay.work` (POST /api/v1/relay/work) | IP address | 12,000 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `repositories.branches.list` (GET /api/v1/orgs/:orgId/repositories/:repositoryId/branches) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.sync` (POST /api/v1/orgs/:orgId/repositories/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -654,6 +659,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeConnections.lookAfter` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/look-after) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.originals.set` (PUT /api/v1/orgs/:orgId/knowledge-sources/:sourceId/originals) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.owner.set` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/owner) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
+| `specs.knowledgeConnections.pairingCode` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pairing-code) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-10 |
 | `specs.knowledgeConnections.pause` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.places` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.preview` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
@@ -1423,6 +1429,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `oauth.register` | request | 16 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.revoke` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
 | A request body of `oauth.token` | request | 8 KiB | — | 413 `payload_too_large` | HND-06 |
+| A request body of `relay.answer` | request | 16 MiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `relay.file` | request | 480 MiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `relay.pair` | request | 4 KiB | — | 413 `payload_too_large` | SRC-10 |
+| A request body of `relay.work` | request | 64 KiB | — | 413 `payload_too_large` | SRC-10 |
 | A request body of `runner.codeIndex.report` | request | 1 MiB | — | 413 `payload_too_large` | CIX-5 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.fileTransfers.claimed` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
@@ -1593,6 +1603,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `code_upload` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `code_import_pack` | object | 116 MiB, kept until deleted | — | 413 `payload_too_large` | RPO-17 |
 | One object of class `figma_picture` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | DSI-5 |
+| One object of class `relay_file` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | SRC-10 |
 
 ## Notifications and email
 
@@ -1997,6 +2008,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Sites, spaces or projects of one connection | connection | 50 | — | 400 `validation_failed` | SRC-2 |
 | Connections made and credentials changed, refused ones included | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |
 | Checks of connections (**Check**, resuming, choosing other places, looking up a site by its address) | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-2 |
+| A code that pairs a relay | connection | 1 | 15 min | a new one takes its place; it works once | SRC-10 |
+| Requests of one relay | relay | 6,000 | 1 minute | 429 `rate_limited` with `Retry-After`; the relay goes on after it | SRC-10 |
+| Sources of one relay | connection | 50 | — | the relay does not start with such a file, and says so | SRC-10 |
+| Orders that a relay works on at the same time | relay | 8 | — | the others wait | SRC-10 |
+| How far the clock of a relay may be from ours | request | 5 min | — | 401 `unauthenticated` (`details.reason`: `clock`) with our time, which the relay goes by from then on | SRC-10 |
 | Projects of Jira and Azure DevOps that are copied | project | 20 | — | 422 `limit_reached` (`details.limit`: `trackers_per_project`) | JSY-1 |
 | Tickets of one project of Jira or Azure DevOps | copied project of Jira or Azure DevOps | 100,000 | — | the reading ends as failed, `too_many_tickets` | JSY-1 |
 | A ticket's text, and one of its own fields | ticket | 100,000 and 20,000 characters | — | the rest is cut | JSY-1 |

@@ -24,6 +24,9 @@
  * - Notion (SRC-12): the token of an internal connection of the customer's workspace, and the version of the interface that
  *   our calls were written for. A 403 there is a capability that the connection lacks; what was not shared with it is a 404.
  *
+ * - A relay (SRC-10): nothing is called from here, so its session refuses each call. What is asked of it goes as an order
+ *   (../../relay/service.ts).
+ *
  * What goes wrong is a `ConnectionProblem`: a word and our own sentence, never the answer's text, which can hold names.
  * The credential is in no message, and nothing here logs.
  */
@@ -233,7 +236,20 @@ export function signInProblem(res: SafeResponse): ConnectionProblem {
   return new ConnectionProblem('credential_refused', "Microsoft refused the app's credential.")
 }
 
+/** SRC-10: what a relay reads is asked of it as an order; from here nothing is called. */
+const relaySession = (config: ConnectionConfig): ConnectionSession => ({
+  kind: 'relay',
+  config,
+  organisationKey: false,
+  async signIn() {},
+  granted: () => null,
+  async request() {
+    throw new ConnectionProblem('address_invalid', 'A relay is not called from here.')
+  },
+})
+
 export function openSession(kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential, opts: SessionOptions): ConnectionSession {
+  if (kind === 'relay') return relaySession(config)
   const allowHost = (host: string) => mayCall(kind, config, host)
   const agent = userAgentOf(opts.version)
   const azure = kind === 'azure_devops'
@@ -269,7 +285,7 @@ export function openSession(kind: KnowledgeConnectionKind, config: ConnectionCon
   /** Atlassian's Cloud: where the site's API is. */
   const gatewayOf = (cloudId: string) => `https://${ATLASSIAN_API_HOST}/ex/${kind === 'jira_cloud' ? `jira/${cloudId}` : `confluence/${cloudId}/wiki`}`
   let gateway: string | null = config.cloudId ? gatewayOf(config.cloudId) : null
-  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', figma: 'Figma', azure_devops: 'Azure DevOps' }[kind]
+  const product = isAtlassian(kind) ? productOf(kind) : { sharepoint: 'SharePoint', google_drive: 'Google Drive', notion: 'Notion', relay: 'Relay', figma: 'Figma', azure_devops: 'Azure DevOps' }[kind]
 
   async function microsoftToken(again: boolean, scope: string = azure ? AZURE_DEVOPS_SCOPE : GRAPH_SCOPE): Promise<string> {
     const known = tokens.get(scope)

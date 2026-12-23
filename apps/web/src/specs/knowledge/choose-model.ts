@@ -111,10 +111,11 @@ interface BrowserWords {
   /** Its places are also found by their title. */
   search?: { label: string; hint: string; none: string; unlisted: string }
 }
-/** The kinds whose places are opened from the top down (`SiteBrowser`): the sites of SharePoint, the shared drives of Google, the pages of Notion. */
+/** The kinds whose places are opened from the top down (`SiteBrowser`): the sites of SharePoint, the shared drives of Google, the pages of Notion, the sources of a relay. */
 const BROWSED: Readonly<Partial<Record<KnowledgeConnectionKind, BrowserWords>>> = {
   sharepoint: { top: 'specs.knowledge.places.top', none: 'specs.knowledge.places.noSites', required: 'specs.knowledge.choose.place.required' },
   google_drive: { top: 'specs.knowledge.places.drives.top', none: 'specs.knowledge.places.drives.none', required: 'specs.knowledge.choose.place.requiredDrive' },
+  relay: { top: 'specs.knowledge.places.relay.top', none: 'specs.knowledge.places.relay.none', required: 'specs.knowledge.choose.place.requiredSource' },
   notion: {
     top: 'specs.knowledge.places.notion.top',
     none: 'specs.knowledge.places.notion.none',
@@ -137,11 +138,12 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   pages: 'specs.knowledge.places.kind.pages',
   page: 'specs.knowledge.places.kind.page',
   database: 'specs.knowledge.places.kind.database',
+  source: 'specs.knowledge.places.kind.source',
 }
 /** What a place is, in one or two words. The list of kinds is open. */
 export const placeKindKey = (kind: string): string => (Object.hasOwn(PLACE_KINDS, kind) ? PLACE_KINDS[kind]! : 'specs.knowledge.places.kind.other')
 
-/** What is in a site or a page of Notion is opened to see what is in it; a list, a database or the pages of a site is only chosen. */
+/** What is in a site or a page of Notion is opened to see what is in it; a list, a database, the pages of a site or a source of a relay is only chosen. */
 export const canOpen = (place: KnowledgePlace): boolean => place.kind === 'site' || place.kind === 'page' || canLeaveOut(place.kind)
 /** Folders, types and sizes to leave out are there where folders are, not in a list or among pages. */
 export const canLeaveOut = (kind: string): boolean => kind === 'library' || kind === 'drive' || kind === 'folder'
@@ -159,6 +161,7 @@ const BECOMES: Readonly<Record<string, string>> = {
   pages: 'specs.knowledge.choose.place.pagesHelp',
   page: 'specs.knowledge.choose.place.pageHelp',
   database: 'specs.knowledge.choose.place.databaseHelp',
+  source: 'specs.knowledge.choose.place.sourceHelp',
 }
 export const becomesKey = (kind: string): string | null => (Object.hasOwn(BECOMES, kind) ? BECOMES[kind]! : null)
 
@@ -259,9 +262,15 @@ const OVER_AS_A_WHOLE: typeof OVER = {
   bytes: 'specs.knowledge.choose.over.bytesWhole',
   storage: 'specs.knowledge.choose.over.storage',
 }
+/** What a source of a relay has in it is said by the relay's own file. */
+const OVER_AT_A_RELAY: typeof OVER = {
+  files: 'specs.knowledge.choose.over.filesSource',
+  bytes: 'specs.knowledge.choose.over.bytesSource',
+  storage: 'specs.knowledge.choose.over.storage',
+}
 export function overKey(over: NonNullable<KnowledgeSourcePreview['limits']['over']>, choice?: KnowledgeChosen): string {
   if (!choice || !('place' in choice)) return OVER[over]
-  return (canLeaveOut(choice.place.kind) ? OVER_IN_FOLDERS : OVER_AS_A_WHOLE)[over]
+  return (canLeaveOut(choice.place.kind) ? OVER_IN_FOLDERS : choice.place.kind === 'source' ? OVER_AT_A_RELAY : OVER_AS_A_WHOLE)[over]
 }
 
 /** Why the count stopped: the words of a failed sync say what happened, but nothing "was copied before" here. */
@@ -275,7 +284,7 @@ const COUNT_ERRORS: Readonly<Record<string, string>> = {
   too_many_files: 'specs.knowledge.choose.failed.tooMany',
 }
 export function countErrorKey(code: string | null, choice?: KnowledgeChosen): string {
-  if (code === 'too_many_files' && choice && 'place' in choice) return canLeaveOut(choice.place.kind) ? 'specs.knowledge.choose.failed.tooManyFolder' : 'specs.knowledge.choose.failed.tooManyWhole'
+  if (code === 'too_many_files' && choice && 'place' in choice) return canLeaveOut(choice.place.kind) ? 'specs.knowledge.choose.failed.tooManyFolder' : choice.place.kind === 'source' ? 'specs.knowledge.choose.failed.tooManySource' : 'specs.knowledge.choose.failed.tooManyWhole'
   return code !== null && Object.hasOwn(COUNT_ERRORS, code) ? COUNT_ERRORS[code]! : 'specs.knowledge.choose.failed.other'
 }
 
