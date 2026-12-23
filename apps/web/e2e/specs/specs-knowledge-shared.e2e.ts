@@ -202,7 +202,7 @@ test('one library for two of three projects: each finds it, the third learns not
   await expect(inShop.locator('[data-context-not-shared]')).toHaveCount(0)
 })
 
-test('the Admin of a project asks for documents, and the Owner reads it and shares a source from there', async ({ page, browser, specsTeam }) => {
+test('the Admin of a project asks for documents, and the Owner reads it and shares a source from there', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   await shop(team, ['Wiki'])
@@ -250,7 +250,8 @@ test('the Admin of a project asks for documents, and the Owner reads it and shar
   await rowOf(page, space).locator('[data-knowledge-sharing-change]').click()
   await tick(page, 'SRT').check()
   await expect(dialog(page).locator('[data-projects-ticked="2"]')).toBeVisible()
-  await clientOf(team).call('specs.projects.archive', { params: { orgId: team.orgId, projectId: short.id } })
+  consoleGuard.allow(/knowledge-sources\/[^/]+\/projects/)
+  await clientOf(team).call('specs.projects.delete', { params: { orgId: team.orgId, projectId: short.id } })
   await page.locator('[data-sharing-save]').click()
   await expect(dialog(page).getByRole('alert')).toBeVisible()
   await expect(dialog(page).locator('[data-projects-ticked="1"]')).toBeVisible()
