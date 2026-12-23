@@ -29,6 +29,7 @@ import { handleAttemptCompletion, handleMessageTask, handleNewParallelTasks, han
 import { handleTeamMessage, handleTeamTasks } from './handlers/agent-teams.ts';
 import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleCodeGraph } from './handlers/code-graph.ts';
+import { handleCodeHistory } from './handlers/code-history.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleBatchStartWorkers } from './handlers/batch-start-workers.ts';
 import { handleRunJourneys } from './handlers/run-journeys.ts';
@@ -285,6 +286,13 @@ export const CodeGraphImpactSchema = z.object({
   depth: z.number().nullable().optional().describe('How many steps of dependents to follow, 1 to 5. null: 2.'),
   includeTests: z.boolean().nullable().optional().describe('false leaves out dependents in test files. null: they are listed.'),
   summaryOnly: z.boolean().nullable().optional().describe('true gives only the counts and the risk level. null: the symbols too.'),
+  repository: codeGraphRepository,
+});
+
+export const CodeHistorySchema = z.object({
+  file: z.string().describe('The file, by its path in the repository.'),
+  from: z.number().describe('The first line, from 1, as the file has it now.'),
+  to: z.number().nullable().optional().describe('The last line: at most 200 lines at once. null: only `from`.'),
   repository: codeGraphRepository,
 });
 
@@ -1155,6 +1163,10 @@ It covers code only. For text in comments, configuration, documentation or data,
 
   nxgraph_impact: `List what a change to a symbol affects, from the repository's code graph: its direct dependents, theirs, the flows that run through it, the tests that cover it, and how risky the change is. Call it before changing or renaming something that other code uses, a table included.`,
 
+  code_history: `Look up which commits changed some lines of a file, and why: date, commit, what its author wrote about it, and the lines before and after, newest first (at most 20 commits, the newest and the oldest). It follows the lines through renames and into the file they were cut from, passes over commits that only moved or formatted them, and adds the notes in the file's comments. Use it to answer why a rule, a limit or a condition is as it is.
+
+Ask for the few lines of one rule, not a whole file. It says when nobody gave a reason: then say so too, and do not make one up. It never changes anything.`,
+
   security_scan: `Run the security scanner (the app's own rules: "Nexgile rules", for secrets, injection, unsafe deserialization, disabled TLS checks, and credential and shell patterns) over the files a diff changes, and return only the findings on the changed lines.
 
 Use it for a security review of a diff: call it once after you have gathered the diff, with the scope you reviewed. It is not a search tool, and it never edits anything.
@@ -1774,6 +1786,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'nxgraph_callers', description: TOOL_DESCRIPTIONS.nxgraph_callers, inputSchema: CodeGraphRelationsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeGraph('nxgraph_callers') },
   { name: 'nxgraph_callees', description: TOOL_DESCRIPTIONS.nxgraph_callees, inputSchema: CodeGraphRelationsSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeGraph('nxgraph_callees') },
   { name: 'nxgraph_impact', description: TOOL_DESCRIPTIONS.nxgraph_impact, inputSchema: CodeGraphImpactSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeGraph('nxgraph_impact') },
+  // The history of lines (DBR-3): read-only Git, offered where the host answers it (includeCodeHistory)
+  { name: 'code_history', description: TOOL_DESCRIPTIONS.code_history, inputSchema: CodeHistorySchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeHistory },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
   // Rerun saved journeys (BRW-09). Judged like the Bash command `npx playwright test <files>` (see pre-tool-use),
   // so Explore blocks it and Ask asks.
@@ -1916,6 +1930,8 @@ export const CODING_PROFILE_TOOLS: Readonly<Record<string, 'always' | 'sources' 
   nxgraph_callers: 'always',
   nxgraph_callees: 'always',
   nxgraph_impact: 'always',
+  // Still behind includeCodeHistory
+  code_history: 'always',
   // /batch's workers (MSH-09, as Claude Code's /batch)
   batch_start_workers: 'always',
   // Rerun the journeys a web app's checks are saved as (BRW-09)
@@ -2051,6 +2067,8 @@ export interface SessionToolFilterOptions {
    * and the person or the organisation has not turned them off.
    */
   includeCodeGraph?: boolean;
+  /** Include `code_history` (DBR-3). Defaults to FALSE: offered only where the host answers it (the cloud's runner). */
+  includeCodeHistory?: boolean;
   /** Include `computer_use` (the "Computer use" setting). Defaults to FALSE: off unless the user turned it on. */
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
@@ -2145,6 +2163,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (!includeCodeGraph && CODE_GRAPH_TOOL_NAMES.has(def.name)) {
+      return false;
+    }
+    if (!options?.includeCodeHistory && def.name === 'code_history') {
       return false;
     }
     if (!options?.includeThreadReport && THREAD_ONLY_TOOLS.has(def.name)) {

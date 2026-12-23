@@ -871,6 +871,8 @@ if (github) {
     dropCopy: path => index.indexes.dropCopy(path),
   })
   if (graph) metrics?.gauge('runner_code_graph_files', () => graph.graphs.fileCount())
+  const { startRunnerCodeHistory } = await import('./code-history.ts')
+  startRunnerCodeHistory({ roots: () => index.roots(), gitTransportArgs: () => g.gitTransportArgs() })
   g.onSynced(() => {
     graph?.synced()
     void index.catchUp()

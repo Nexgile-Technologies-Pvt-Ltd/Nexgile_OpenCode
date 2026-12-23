@@ -65,6 +65,7 @@
     "./config/mcp-env-expansion": "./src/config/mcp-env-expansion.ts",
     "./code-graph": "./src/code-graph/index.ts",
     "./code-graph/work-folder": "./src/code-graph/work-folder.ts",
+    "./code-history": "./src/code-history/index.ts",
     "./computer-use": "./src/computer-use/index.ts",
     "./dev-servers": "./src/dev-servers/index.ts",
     "./journeys": "./src/journeys/index.ts",

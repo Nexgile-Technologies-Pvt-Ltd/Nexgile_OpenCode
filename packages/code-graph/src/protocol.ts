@@ -89,9 +89,20 @@ export interface AskRequest {
    * `files`: the paths of every file in the graph as a JSON array, for leaving out those the asker may not see.
    * `uses`: what uses a thing, as data for people (`UsesArguments` → `UsesOfThing` as JSON, `../host/uses.cjs`).
    * `reach`: what a change reaches from all its starts (`ReachArguments` → `ReachOfChange` as JSON, `../host/reach.cjs`).
+   * `comments`: the reasons in the comments of one file (`{ file }` → `GraphComment[]` as JSON).
    */
-  tool: CodeGraphTool | 'files' | 'uses' | 'reach'
+  tool: CodeGraphTool | 'files' | 'uses' | 'reach' | 'comments'
   args: Record<string, unknown>
+}
+
+/**
+ * A comment the engine keeps apart: one that begins with a mark (`NOTE:`, `WHY:`, `HACK:`, `TODO` and the like), or names
+ * an ADR or RFC (`CITE`). The engine's text, at most 500 characters.
+ */
+export interface GraphComment {
+  line: number
+  marker: string
+  text: string
 }
 
 export interface UsesArguments {

@@ -839,6 +839,17 @@ repository's symbols and the links between them (`src/code-graph.ts`; the work i
 - **Off.** `cloud.code_graph` in the heartbeat's `disabledFeatures`, or the workspace's Settings → App: the tools are not
   offered, `codeGraph:uses` and `codeGraph:reach` answer `failed` with `off`, and the graphs are deleted.
 
+## History of lines (DBR-3)
+
+The agent's `code_history` says which commits changed some lines (`src/code-history.ts`; the work is in
+`@nexgile/server-core/services/code-history`). [docs/cloud/code-history.md](../../docs/cloud/code-history.md) describes it.
+
+- **Where.** The checkout a chat works in, also a thread's worktree. A chat above the repositories names one of them.
+- **Old contents** are fetched with the runner's own credentials and transports (`runnerGitTransportArgs`) into a folder of
+  `TMPDIR` that is deleted with the answer: the clone does not grow. Every `git` is the shim, so it runs in the Git sandbox.
+- **How hard.** One question at a time, 30 seconds, 200 MB of old versions.
+- **Off.** `cloud.code_history` in the heartbeat's `disabledFeatures`: the tool is not offered.
+
 ## Repository trust (RUN-05)
 
 A repository can carry files that make the agent run commands or change its instructions. As on the desktop, the
@@ -1894,7 +1905,8 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `retry` (`reason` `token_replaced`); SAG-07 adds `code_index.refresh` (`repository`, `commit`
 (12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); the code graph adds `code_graph.ready`, `code_graph.unavailable`
 (`reason`), `code_graph.build` (`repository`, `commit`, `mode`, `result`, `code`, `files`, `symbols`, `links`, `bytes`,
-`seconds`, `peak_rss_mb`) and `code_graph.reader` (warn: the reading process ended by itself); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
+`seconds`, `peak_rss_mb`) and `code_graph.reader` (warn: the reading process ended by itself); DBR-3 adds `code_history.answer`
+(`result`, `seconds`, `changes`, `fetched_kb`; never a name, a text or a commit); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
 `runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`

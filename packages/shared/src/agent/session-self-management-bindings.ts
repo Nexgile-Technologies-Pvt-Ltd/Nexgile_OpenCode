@@ -151,6 +151,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'codeHistory', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.codeHistoryFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'startBatchWorkers', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.startBatchWorkersFn;

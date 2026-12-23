@@ -77,6 +77,19 @@ function real(path: string): string {
   }
 }
 
+/**
+ * For a chat that works above the repositories, as a Specs question does: the one it means by `repository`, the names to
+ * choose from, or null when none is there.
+ */
+export function repositoryBelow(roots: readonly CodeIndexRoot[], folder: string, repository: string | undefined): CodeIndexRoot | { choose: string[] } | null {
+  const above = real(folder)
+  const inside = roots.filter(root => isPathInside(above, real(root.mountPath)))
+  if (inside.length === 0) return null
+  const wanted = repository?.toLowerCase()
+  const named = wanted ? inside.filter(root => [root.repository.toLowerCase(), basename(root.repository).toLowerCase()].includes(wanted)) : inside
+  return named.length === 1 ? named[0]! : { choose: inside.map(root => root.repository).sort() }
+}
+
 /** The runner's code graphs, or null (the tools are then not offered) where the image has no engine or no Node.js. */
 export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeGraphs | null {
   const found = opts.runtime ?? resolveCodeGraphRuntime()
@@ -112,13 +125,8 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     const place = graphFolderOf(folder)
     const index = place && opts.roots().find(root => real(root.mountPath) === place.root)
     if (index) return graphOf(index, place.view)
-    // Above the repositories, as Specs questions are
-    const above = real(folder)
-    const inside = opts.roots().filter(root => isPathInside(above, real(root.mountPath)))
-    if (inside.length === 0) return null
-    const wanted = repository?.toLowerCase()
-    const named = wanted ? inside.filter(root => [root.repository.toLowerCase(), basename(root.repository).toLowerCase()].includes(wanted)) : inside
-    return named.length === 1 ? graphOf(named[0]!, real(named[0]!.mountPath)) : { choose: inside.map(root => root.repository).sort() }
+    const below = repositoryBelow(opts.roots(), folder, repository)
+    return below && 'mountPath' in below ? graphOf(below, real(below.mountPath)) : below
   }
   setCodeGraphAccess({ graphs, locate })
   setCodeGraphHost(() => !isFeatureDisabled(CODE_GRAPH_FEATURE))

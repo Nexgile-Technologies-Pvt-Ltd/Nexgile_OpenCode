@@ -498,6 +498,7 @@
         "@nexgile/platform-client": "workspace:*",
         "@nexgile/session-tools-core": "workspace:*",
         "@nexgile/shared": "workspace:*",
+        "@nexgile/spec-model": "workspace:*",
         "@nexgile/ui": "workspace:*",
         "@xterm/addon-serialize": "0.14.0",
         "@xterm/headless": "6.0.0",
