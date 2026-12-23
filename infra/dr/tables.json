@@ -515,6 +515,15 @@
   "project_topics": {
     "optional": true
   },
+  "publish_projects": {
+    "optional": true
+  },
+  "publish_targets": {
+    "optional": true
+  },
+  "published_pages": {
+    "optional": true
+  },
   "quality_entries": {
     "optional": true
   },
@@ -732,6 +741,9 @@
     "optional": true
   },
   "spec_projects": {
+    "optional": true
+  },
+  "spec_publications": {
     "optional": true
   },
   "spec_release_approvals": {

@@ -726,6 +726,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projects.settings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.projects.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.projects.updateSettings` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
+| `specs.publication.get` (GET /api/v1/orgs/:orgId/specs/:specId/publication) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publication.publish` (POST /api/v1/orgs/:orgId/specs/:specId/publication) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publication.stop` (DELETE /api/v1/orgs/:orgId/specs/:specId/publication) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publishTargets.check` (POST /api/v1/orgs/:orgId/publish-targets/:targetId/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publishTargets.create` (POST /api/v1/orgs/:orgId/publish-targets) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publishTargets.delete` (DELETE /api/v1/orgs/:orgId/publish-targets/:targetId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publishTargets.list` (GET /api/v1/orgs/:orgId/publish-targets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publishTargets.setCredential` (PUT /api/v1/orgs/:orgId/publish-targets/:targetId/credential) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publishing.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/publishing) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
+| `specs.publishing.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/publishing) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-17 |
 | `specs.quality.create` (POST /api/v1/orgs/:orgId/quality-entries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.list` (GET /api/v1/orgs/:orgId/quality-entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.put` (PUT /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
@@ -1635,6 +1645,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | How often one field of a ticket is put right that something in Jira changes back | field of a ticket | 5 | 1 hour | the value from Jira stays, and the work item says so | JSY-2 |
 | Labels of the rule by which new tickets become work items | Jira project | 20 | — | 400 `validation_failed` | JSY-2 |
 | Tickets that are being made of work items | Jira project | 200 | 1 day | 409 `conflict` with `reason: too_many`; made ones do not count | JSY-2 |
+| Places that an organisation publishes specs to | organisation | 10 | — | 422 `limit_reached` (`details.limit`: `publish_targets`) | SRC-17 |
+| Places to publish to that are added or checked, and credentials changed, refused ones included | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-17 |
+| Spaces of a Confluence that a credential for publishing may see: each is asked whether it could write there | place to publish to | 500 | — | the credential is refused (`too_many_places`) | SRC-17 |
+| A page that is published in Confluence | document | 5 MiB | — | it is not published, and the spec says so (`too_large`) | SRC-17 |
+| A PDF that is published in SharePoint | document | 250 MiB | — | it is not published, and the spec says so (`too_large`) | SRC-17 |
 | Files in Figma that a project reads frames of | project | 20 | — | 422 `limit_reached` (`details.limit`: `figma_files_per_project`) | DSI-5 |
 | Frames of one file in Figma that sources name | file in Figma | 200 | — | 422 `limit_reached` (`details.limit`: `figma_frames_per_file`) | DSI-5 |
 | How often a file in Figma is asked for that no webhook tells of | file in Figma | 1 | 1 day | the next is due a day later; **Ask now** does not wait | DSI-5 |

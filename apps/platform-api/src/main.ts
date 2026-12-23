@@ -186,6 +186,7 @@ import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerStatesJob } from './knowledge/states/read.ts'
 import { registerReadDaysJob } from './knowledge/validity/read.ts'
 import { FIGMA_FRAMES_FLAG, registerFigmaJobs } from './specs/frames/read.ts'
+import { PUBLISHING_FLAG, registerPublishJobs, startPublishing } from './specs/publishing/job.ts'
 import { registerValidityJob } from './specs/source-changes/ending.ts'
 import { registerSourceChangesJob } from './specs/source-changes/job.ts'
 import { createSpecsNotifier } from './notifications/producers.ts'
@@ -592,6 +593,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-10: each new revision of a tasks.md syncs its work items; an approved tasks phase generates them (a job)
     const stopWorkItems = startWorkItems(workItemsEnv(deps))
     deps.lifecycle.onShutdown('specs.work_items', async () => stopWorkItems())
+    // SRC-17: an approval, and a phase that is reopened, make the spec due where its project publishes (a job)
+    const stopPublishing = startPublishing({ db, now: deps.now })
+    deps.lifecycle.onShutdown('specs.publishing', async () => stopPublishing())
     // SPC-12: links made on an item and repositories connected start reads (both roles enqueue them); GitHub deliveries
     // are taken where the github.webhook job runs (worker)
     const stopPrSync = startPrSync(prSyncEnv(deps), config.roles.has('worker') ? deps.git.bus : null)
@@ -808,6 +812,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       publicUrl: config.publicUrl,
       tell: { events: { audit: deps.auditSink, onActivityJob: (subscriber) => metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, notifier: createSpecsNotifier(deps.notifier) },
       metrics: { reads: metrics.figmaReads, frames: metrics.figmaFrames },
+    }))
+    // SRC-17: approved specs written to Confluence and SharePoint, when an approval or a person made them due
+    registerPublishJobs(registry, () => ({
+      targets: deps.knowledgeConnections,
+      objects: deps.objects,
+      enabled: (orgId) => deps.flags.isEnabled(PUBLISHING_FLAG, { orgId }),
+      publicUrl: config.publicUrl,
+      publications: metrics.specPublications,
     }))
     // DRD-1: files an older converter read, read again when an operator asks (bun run admin knowledge reconvert)
     registerReconvertJob(registry, { ...knowledgeDeps, metrics: { files: metrics.knowledgeReconvert, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)

@@ -1180,6 +1180,13 @@ The base tables:
 - `0276_control_matrix.sql` (SCP-7.2, [../specs/controls.md](../specs/controls.md)) adds `demand_requirements.quote`, the sentence
   that led the agent to a demand (null for a criterion, a rule and what a person linked), and lets `spec_release_records` hold the
   sections `controlLists` and `controls`: the controls of a regulation as they stood at the freeze. Expand only.
+- `0277_publishing.sql` (SRC-17, [../specs/publishing.md](../specs/publishing.md)) adds four tables on the tenant convention for
+  approved specs that are pages in Confluence or files in SharePoint. `publish_targets`: one space or folder with the credential
+  that may write there, encrypted with the organisation's key; it is no `knowledge_connections` row, because a connection only
+  reads. `publish_projects`: the target of a project, and whether every spec goes there. `spec_publications`: when a spec is
+  published next and what came of the last time. `published_pages`: each page or file that we made there, by its id. Such a row
+  stays when its spec, project or target goes (the references are set to null), because the sync of the same place leaves our own
+  pages out by it. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

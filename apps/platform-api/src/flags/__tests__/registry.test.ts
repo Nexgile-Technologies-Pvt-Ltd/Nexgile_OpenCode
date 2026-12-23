@@ -197,6 +197,10 @@ describe('the registry', () => {
       // DSI-5: what asks Figma (the list, the pictures, the setting and taking a file away are not behind it; the job checks the flag itself)
       'specs.figma.addFile': 'specs.figma_frames',
       'specs.figma.askFile': 'specs.figma_frames',
+      'specs.publishTargets.create': 'specs.publishing',
+      'specs.publishTargets.check': 'specs.publishing',
+      'specs.publishTargets.setCredential': 'specs.publishing',
+      'specs.publication.publish': 'specs.publishing',
       // SRC-3, SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
       'specs.knowledgeConnections.places': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.findPlace': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
