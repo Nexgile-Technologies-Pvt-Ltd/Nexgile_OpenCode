@@ -53,6 +53,8 @@ stands in for somebody is looked up at the moment they press Approve.
   Kim.
 - **What was given stays.** The end of the time takes no approval back. It falls away for the same reasons as any other:
   the person or the deputy left or lost the role, the text changed, or somebody withdrew it.
+- **A signature is the deputy's.** Where approvals are [signed](signatures.md), the deputy signs with their own name and sign-in, and
+  "for Kim" is printed with it.
 - **The names stay.** The history, the approval dialog, releases, their files and the Word and PDF files of a document name
   both people. When an account is deleted later, "for someone" stays, so nobody reads the approval as the deputy's own.
 

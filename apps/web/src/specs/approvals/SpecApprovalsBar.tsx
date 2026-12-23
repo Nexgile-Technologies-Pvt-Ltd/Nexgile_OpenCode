@@ -21,6 +21,7 @@ import { rehearsalOf, stepsOf, type SpecItems, type StepAction, type StepView } 
 import { nameWords } from './name-words'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
+import { SignReturn } from '../signatures/SignReturn'
 import { SendBackDialog } from './SendBackDialog'
 import { useApproveRequest, useSpecApprovals } from './store'
 import { WorkflowBar } from './WorkflowBar'
@@ -169,6 +170,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
       {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} step={stepsOf(approvals, nameWords(t), userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={approvals.openPoints ? { ...approvals.openPoints, at: { orgSlug, projectKey, specId } } : null} assumptions={approvals.assumptions ? { ...approvals.assumptions, at: { orgSlug, projectKey, specId } } : null} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} onStale={() => void reload()} />}
+      {/* SGN-11: back from the sign-in of a signature */}
+      <SignReturn client={client} orgId={orgId} onSigned={approved} />
       {(open?.action === 'finish' || open?.action === 'withdraw') && <PhaseConfirmDialog target={target} step={open.step} kind={open.action} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'sendBack' && <SendBackDialog target={target} step={open.step} earlier={approvals.policy.earlierApprovals ?? 'again_if_changed'} onClose={() => setOpen(null)} onDone={done} />}
       {open?.action === 'reopen' && <ReopenDialog target={target} step={open.step} also={alsoReopened(stepsOf(approvals, nameWords(t)), open.step)} contracts={contractsReopened(stepsOf(approvals, nameWords(t)), open.step)} onClose={() => setOpen(null)} onDone={done} />}

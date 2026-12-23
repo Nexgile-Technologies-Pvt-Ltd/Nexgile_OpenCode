@@ -11,7 +11,9 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { translator } from '../doc-files/words.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, specResource, traceProject, WRITES } from '../http.ts'
+import { versionSignatures, withSignatures } from '../signatures/print.ts'
 import { compareVersions, previewSpecRestore, restoreSpecTo, restoreVersion } from './restore.ts'
 import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionContractName, versionFileName, versionResource, type VersionsEnv } from './store.ts'
 
@@ -80,17 +82,17 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
           params.orgId,
           async (tx) => {
             const version = await readVersionText(tx, params.versionId)
-            return version ? { version, contractName: version.documentKind === 'contract' ? await versionContractName(tx, version.documentId) : null } : null
+            return version ? { version, contractName: version.documentKind === 'contract' ? await versionContractName(tx, version.documentId) : null, signatures: (await versionSignatures(tx, [params.versionId])).get(params.versionId) } : null
           },
           { userId: actorOf(ctx).userId, name: 'specs.versions.download' },
         )
         if (!read) throw new ApiError('not_found')
-        const { version, contractName } = read
+        const { version, contractName, signatures } = read
         traceProject(ctx, version.projectId)
         ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${versionFileName(version, contractName)}"`)
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
-        return { body: version.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
+        return { body: withSignatures(version.markdown, signatures, translator()), contentType: SPEC_MARKDOWN_CONTENT_TYPE }
       },
     },
 

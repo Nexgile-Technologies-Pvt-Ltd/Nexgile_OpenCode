@@ -11,6 +11,7 @@
  *   address included, is named only: nothing is loaded from anywhere else.
  * - A link to another document leads to its place in the file when it is in it, and to its page in the web app when not.
  * - A parity plan's list (RPL-1) is one document that is written here (`parity/document.ts`), with nothing beside it.
+ * - Signatures (SGN-11) are in every file of a signed text, whatever was asked for: a table at its end.
  * - The approvals are the open ones of each spec, by phase; the sources are those the person may open (TRC-1), and a
  *   source they may not open is said to be one.
  */
@@ -30,6 +31,7 @@ import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
 import { listThreads, type ThreadView } from '../comments.ts'
 import { combinedParts, combinedTitle, type CombinedEntry, type CombinedPart } from '../repo-sync/combined.ts'
 import { listSources } from '../requirement-sources.ts'
+import { signatureGroup, standingSignatures } from '../signatures/print.ts'
 import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
 import { approverWord, fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
@@ -147,6 +149,8 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
 
   const items: DocFileItem[] = []
   const sources: DocFileAppendix['groups'] = []
+  const signed: DocFileAppendix['groups'] = []
+  const signatures = await inOrg((tx) => standingSignatures(tx, entries.flatMap((e) => (e.spec ? [e.document.id] : []))))
   let sample = ''
   for (const [i, { document, spec, first }] of entries.entries()) {
     const file = `document-${i + 1}.json`
@@ -157,9 +161,12 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
     content.videos = attached.videos
     content.links = await inOrg((tx) => linksOf(tx, env, scope.project, document.id, inFile))
     await Bun.write(join(folder, file), JSON.stringify(content))
+    const named = one ? null : spec ? `${spec.title}: ${combinedTitle(document)}` : combinedTitle(document)
+    const given = signatures.get(document.id)
+    if (given) signed.push(signatureGroup(named, given, await inOrg((tx) => storedSum(tx, document.id)), t))
     if (request.include.includes('sources')) {
       const rows = await inOrg((tx) => sourceRows(tx, userId, { id: document.id, projectId }, dates, t))
-      if (rows.length > 0) sources.push({ title: one ? null : spec ? `${spec.title}: ${combinedTitle(document)}` : combinedTitle(document), columns: sourceColumns(t), rows, empty: '' })
+      if (rows.length > 0) sources.push({ title: named, columns: sourceColumns(t), rows, empty: '' })
     }
     items.push({
       id: document.id,
@@ -173,6 +180,8 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   }
 
   const appendices: DocFileAppendix[] = []
+  // SGN-11: every file of a signed text says who signed it, when and what for
+  if (signed.length > 0) appendices.push({ title: t('specs.signatures.file.title'), groups: signed })
   if (request.include.includes('approvals')) appendices.push({ title: t('specs.docFiles.file.approvals.title'), groups: await approvalGroups(inOrg, scope, userId, one, dates, t) })
   if (request.include.includes('sources')) appendices.push({ title: t('specs.docFiles.file.sources.title'), groups: sources.length > 0 ? sources : [{ title: null, columns: sourceColumns(t), rows: [], empty: t('specs.docFiles.file.sources.none') }] })
 
@@ -199,6 +208,12 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
 }
 
 // ── a document ──────────────────────────────────────────────────────────────
+
+/** The SHA-256 of the document's text now. */
+async function storedSum(tx: OrgTx, documentId: string): Promise<string | null> {
+  const [row] = await tx.named('specs.document_files.sum')<{ sha256: string }>`select markdown_sha256 as sha256 from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  return row?.sha256 ?? null
+}
 
 const stateOf = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): string => (d.approved ? t('specs.docFiles.file.approved') : spec?.gated ? t('specs.docFiles.file.notApproved') : '')
 

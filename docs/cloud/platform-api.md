@@ -253,7 +253,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_EMAIL_REPLY_TO` | unset | A `Reply-To` address for every email |
 | `PLATFORM_EMAIL_DIR` | `./.data/emails` | The `log` provider's folder, relative to the folder platform-api runs in (`apps/platform-api/.data/emails/`, ignored by git) |
 | `PLATFORM_UNSUBSCRIBE_KEY` (or `_FILE`) | made at each start in `development` and `test`; required elsewhere | Base64 of 32 bytes (`openssl rand -base64 32`) that signs the unsubscribe links of emails ([notifications.md](notifications.md), "Unsubscribe"). Never logged (`unsubscribe_signing`: `configured` or `generated`). The local stack generates one |
-| `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (or `_FILE`) | unset | Comma-separated earlier keys, still accepted after a rotation; remove each 90 days after it was replaced |
+| `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (or `_FILE`) | unset | Comma-separated earlier keys, still accepted after a rotation; remove each 90 days after it was replaced, but not while there are [signatures](../specs/signatures.md) sealed with it: a check could not say then whether their record was changed |
 | `PLATFORM_SSE_MAX` | `10000` | Open notification streams one instance holds; past it a new stream answers 503 |
 | `PLATFORM_EMAIL_MAX_PER_MINUTE` | `600` | Emails the deployment sends a minute at most (1–100000); the rest wait for the next minute. Per person (20 an hour) and per organisation (1,000 an hour) limits are fixed ([notifications.md](notifications.md), "Limits") |
 | `SPECS_COLLAB_ALLOWED_ORIGINS` | `PLATFORM_ALLOWED_ORIGINS` | Comma-separated origins the collaboration socket (SPC-02) accepts in `Origin`; any other closes it with 4401 |

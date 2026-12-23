@@ -30,6 +30,8 @@ function fakeStore() {
       csrfTokenHash: sha256(csrfTokenFor(token)),
       createdAt: new Date(NOW),
       authenticatedAt: new Date(NOW),
+      provedAt: null,
+      signInWay: null,
       revokedAt: null,
       lastSeenAt: new Date(NOW),
       userDisabledAt: null,

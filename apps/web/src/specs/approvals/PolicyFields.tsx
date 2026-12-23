@@ -15,6 +15,7 @@ import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { ROLE_KEYS } from '../components/parts'
 import { folded } from '../org-people'
+import { SignaturePolicyFields } from '../signatures/SignatureFields'
 import { nameOf } from './model'
 import { draftHasSteps, freshStepId, moveStep, remindersOk, removeStep, stepFaults, turnsOf, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
 
@@ -59,13 +60,15 @@ export interface PolicyFieldsProps {
   contracts?: boolean
   /** IMP-1: shows "Impact must be looked at before the Design approval" (the kill switch `specs.impact`). */
   impact?: boolean
+  /** SGN-11: approvals can be signed (the kill switch `specs.signatures`); while off, a policy that asks for it can stop to. */
+  signatures?: boolean
   /** Step ids the saved policy has, which a new step does not take over. */
   savedStepIds?: readonly string[]
   busy?: boolean
   peopleHint: string
 }
 
-export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, impact = false, busy = false, peopleHint }: PolicyFieldsProps) {
+export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, impact = false, signatures = false, busy = false, peopleHint }: PolicyFieldsProps) {
   const { t } = useTranslation()
   const id = useId()
   const [scope, setScope] = useState<RuleScope>(null)
@@ -177,6 +180,7 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
           </Check>
         )}
       </fieldset>
+      <SignaturePolicyFields meanings={draft.signature} onChange={(signature) => onChange({ ...draft, signature })} allowed={signatures} busy={busy} />
       {draftHasSteps(draft) && <StepRulesFields draft={draft} onChange={onChange} busy={busy} />}
     </div>
   )

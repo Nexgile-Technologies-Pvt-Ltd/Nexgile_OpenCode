@@ -2314,6 +2314,20 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
   older version are shown as ones to check again; suggestions for them come with the next version, or when a person asks for one.
   Guide: [../specs/shared-requirements.md](../specs/shared-requirements.md).
 
+### specs.signatures
+
+- **When**: signatures (SGN-11) misbehave: people can sign without signing in again, a signature shows a wrong name, time or
+  meaning, or the sign-in that a signature asks for goes in circles.
+- **What stops**: nobody signs, and no approval policy or template can start to ask for signatures (403 `feature_disabled`).
+  **A policy that asks for them goes on asking**: until this is on again nothing is approved there, rather than approved
+  without the signature. An Owner or Admin of the project can take the setting out of the policy of a spec that cannot wait.
+- **What people see**: **Approve** on such a spec answers "This feature is turned off for now."; the setting **Signature** cannot
+  be turned on. **Keeps working**: the signatures that were given are on the page, in Word files, PDFs, downloads and
+  releases, and can be checked. Withdrawing an approval, sending back and Finish approval go on.
+- **Command and back on**: `kill specs.signatures` (or `set specs.signatures --deny-org <slug>` for one organisation), then
+  `set specs.signatures --enabled true`. A signature that was begun can be finished until its 15 minutes are over.
+  Guide: [../specs/signatures.md](../specs/signatures.md).
+
 ### specs.hosted_model
 
 Not a kill switch: the rollout of Nexgile's own model for the Specs agent (ACC-5, ADR 0018), off by default and off for

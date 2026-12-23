@@ -4,7 +4,7 @@
  * the sentences of the approval routes' refusals. The server decides every right (`mayApprove`, `mayReopen`,
  * `mayManagePolicy`, `mayRequestReview`); the views only show what it says.
  */
-import { APPROVAL_LIMITS, type ApprovedContract, type RehearsalState, type Spec, type SpecApprovals, type SpecApprovalStepStatus, type SpecPhase, type SpecPhaseApproval, type SpecPhaseReopen, type SpecPhaseStatus, type UntilPerson, type WithdrawReason } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, type ApprovalSignature, type ApprovedContract, type RehearsalState, type Spec, type SpecApprovals, type SpecApprovalStepStatus, type SpecPhase, type SpecPhaseApproval, type SpecPhaseReopen, type SpecPhaseStatus, type UntilPerson, type WithdrawReason } from '@nexgile/platform-client'
 import { ruleOfPhase } from '@nexgile/spec-model/approval-steps'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { codeOf, detailNumber, detailString, detailStrings, reasonOf } from '../../shell/errors'
@@ -267,6 +267,8 @@ export interface HistoryEntry {
   contracts?: ApprovedContract[]
   /** SGN-1: the step an approval was given in, or that sent the phase back. */
   step?: string
+  /** SGN-11: what the person signed the approval with. */
+  signature?: ApprovalSignature
   /** IMP-1: the approval whose impact report was kept, and how many of its entries were open. */
   impact?: { approvalId: string; open: number; isOld: boolean }
   /** SCP-3: the change request, or the urgent fix, a phase was reopened for. */
@@ -303,7 +305,7 @@ export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 20
   for (const a of approvals.history.approvals) {
     const file = SPEC_DOC_FILE_NAMES[a.phase]
     const actor = approverName(a, words)
-    out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}), ...(a.contracts?.length ? { contracts: a.contracts } : {}), ...(a.impact ? { impact: { approvalId: a.id, ...a.impact } } : {}) })
+    out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}), ...(a.contracts?.length ? { contracts: a.contracts } : {}), ...(a.signature ? { signature: a.signature } : {}), ...(a.impact ? { impact: { approvalId: a.id, ...a.impact } } : {}) })
     if (a.withdrawnAt) {
       const kind = WITHDRAWN_KINDS[a.withdrawReason ?? 'withdrawn']
       const by = a.withdrawnBy ? a.withdrawnBy === a.userId ? actor : nameOf(names.get(a.withdrawnBy), someone) : actor
@@ -366,8 +368,17 @@ export const APPROVAL_CODE_KEYS: Readonly<Record<string, string>> = {
   rehearsal_no_checks: 'specs.migration.errors.policyNoChecks',
   // IMP-1: a policy that wants it looked at what the spec touches
   impact_not_looked_at: 'specs.approvals.errors.impact',
+  // SGN-11: a policy that asks for a signature
+  signature_required: 'specs.approvals.errors.signatureRequired',
   // SCP-3: a phase of a spec that is in a frozen version
   change_request_required: 'specs.changes.errors.required',
+}
+
+/** SGN-11: why somebody cannot sign, by the reason of a 409 `conflict`. */
+const SIGNATURE_REASON_KEYS: Readonly<Record<string, string>> = {
+  name_missing: 'specs.signatures.errors.nameMissing',
+  meaning_gone: 'specs.signatures.errors.meaningGone',
+  no_signature_asked: 'specs.signatures.errors.notAsked',
 }
 
 /** Why a spec that moves data cannot have its last phase approved yet (RPL-2), by `SpecApprovals.rehearsal`. */
@@ -391,6 +402,8 @@ export interface ApprovalProblem extends SpecsProblem {
   revision?: number
   /** DSI-1: an API contract of the phase changed, came or went since the dialog compared it. */
   contract?: true
+  /** SGN-11: whether, or how, the policy asks for a signature changed since the page read it. */
+  signature?: true
 }
 
 /** The sentence of a failed approval call: SPC-07's codes, then the Specs pages' own (`specsProblem`). */
@@ -400,9 +413,10 @@ export function approvalProblem(error: unknown): ApprovalProblem {
   const contract = code === 'stale_revision' ? detailString(error, 'name') : undefined
   if (contract !== undefined) return { key: 'specs.contracts.approval.stale', values: { name: contract }, contract: true }
   if (code === 'conflict' && reasonOf(error) === 'breaking_change_reasons_missing') return { key: 'specs.contracts.approval.reasonsMissing', contract: true }
+  const reason = reasonOf(error)
+  if (code === 'conflict' && reason && Object.hasOwn(SIGNATURE_REASON_KEYS, reason)) return { key: SIGNATURE_REASON_KEYS[reason]!, ...(reason === 'name_missing' ? {} : { signature: true as const }) }
   if (code && Object.hasOwn(APPROVAL_CODE_KEYS, code)) {
-    const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]! }
-    const reason = reasonOf(error)
+    const problem: ApprovalProblem = { key: APPROVAL_CODE_KEYS[code]!, ...(code === 'signature_required' ? { signature: true as const } : {}) }
     if (code === 'rehearsal_missing' && reason && Object.hasOwn(REHEARSAL_MISSING_KEYS, reason)) return { key: REHEARSAL_MISSING_KEYS[reason as keyof typeof REHEARSAL_MISSING_KEYS] }
     if (code === 'impact_not_looked_at' && reason === 'no_report') return { key: 'specs.approvals.errors.impactNone' }
     const count = detailNumber(error, 'count')

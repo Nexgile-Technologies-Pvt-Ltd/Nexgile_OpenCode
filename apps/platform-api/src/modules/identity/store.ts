@@ -14,13 +14,13 @@
  * `session_revoked` notification is sent with `pg_notify` inside it, so it goes out only on commit (PLT-08 listens).
  */
 import { isIP } from 'node:net'
-import { EMAIL_SIGN_IN_CODE_ATTEMPTS, EMAIL_SIGN_IN_CODE_MINUTES } from '@nexgile/platform-client'
+import { EMAIL_SIGN_IN_CODE_ATTEMPTS, EMAIL_SIGN_IN_CODE_MINUTES, type SignInWay } from '@nexgile/platform-client'
 import { sqlState, type Db, type Tx } from '@nexgile/db'
 import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
 import type { SignupGate } from '../../beta/allowlist.ts'
 import type { IdentityConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { VerifiedIdentity } from './provider.ts'
+import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, isTokenShape, randomToken, sameHash, sha256 } from './tokens.ts'
 import { runUserDisabledHooks } from './hooks.ts'
@@ -112,6 +112,10 @@ export interface SessionRow extends SessionTimes {
   csrfTokenHash: Uint8Array
   createdAt: Date
   authenticatedAt: Date
+  /** When the person proved who they are for this session, by our clock; null when the way they signed in does not say (SGN-11). */
+  provedAt: Date | null
+  /** That way; null in a session from before SGN-11. */
+  signInWay: SignInWay | null
   /** The organisation provider the session came from (PLT-18); null: the default provider. */
   identityProviderId: string | null
 }
@@ -462,11 +466,13 @@ export class IdentityStore {
         }
         // auth_time from the provider, never later than now (a provider clock ahead of ours).
         const authenticatedAt = identity.authenticatedAt && identity.authenticatedAt.getTime() < nowMs ? identity.authenticatedAt : now
+        const provedAt = typeof identity.provedAgoMs === 'number' ? new Date(nowMs - identity.provedAgoMs) : null
+        const way: SignInWay = input.org ? 'single_sign_on' : identity.provider === EMAIL_PROVIDER_ID ? 'email_code' : 'account'
         await tx.sql`
           insert into user_sessions (id, user_id, token_hash, csrf_token_hash, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
-            created_ip, user_agent, authenticated_at, identity_provider_id)
+            created_ip, user_agent, authenticated_at, identity_provider_id, proved_at, sign_in_method)
           values (${sessionId}, ${userId}, ${bytes(sha256(token))}, ${bytes(sha256(csrfTokenFor(token)))}, ${now}, ${now}, ${limits.idleExpiresAt},
-            ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt}, ${input.org?.providerId ?? null})`
+            ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt}, ${input.org?.providerId ?? null}, ${provedAt}, ${way})`
         await this.audit.record(
           { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', target: { type: 'session', id: sessionId }, details: { provider: identity.provider, user_id: userId } },
           tx,
@@ -512,9 +518,11 @@ export class IdentityStore {
         disabled_at: Date | null
         deleted_at: Date | null
         identity_provider_id: string | null
+        proved_at: Date | null
+        sign_in_method: SignInWay | null
       }>`
         select s.id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at,
-          s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at, s.identity_provider_id
+          s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at, s.identity_provider_id, s.proved_at, s.sign_in_method
         from user_sessions s join users u on u.id = s.user_id
         where s.token_hash = ${bytes(tokenHash)}`,
       { name: 'identity.session_lookup' },
@@ -534,6 +542,8 @@ export class IdentityStore {
       userDisabledAt: r.disabled_at,
       userDeletedAt: r.deleted_at,
       identityProviderId: r.identity_provider_id,
+      provedAt: r.proved_at,
+      signInWay: r.sign_in_method,
     }
   }
 

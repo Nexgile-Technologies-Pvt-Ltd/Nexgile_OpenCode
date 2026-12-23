@@ -969,6 +969,10 @@
  * DRD-14 (2026-12-23): transcripts and recordings as types of knowledge files, the speakers of a meeting and the
  * setting to keep recordings add 3,011 bytes minified and 757 gzip (925,469 and 216,835 on Linux before them, with
  * RUL-8; 928,480 and 217,592 with them). The budget is now 909 KB minified and 213 KB gzip (905 and 213 before).
+ *
+ * SGN-11 (2026-12-23): signatures of approvals (seven routes, the rule of a policy, the states of a request and what a
+ * check says) adds 4,177 bytes minified and 1,224 gzip (928,480 and 217,592 on Linux before it; 932,657 and 218,816
+ * with it). The budget is now 912 KB minified and 214 KB gzip (909 and 213 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -984,7 +988,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 909 * 1024, gzipBytes: 213 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 912 * 1024, gzipBytes: 214 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

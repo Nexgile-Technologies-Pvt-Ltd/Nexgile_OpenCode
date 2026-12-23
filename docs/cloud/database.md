@@ -1384,6 +1384,12 @@ The base tables:
   transcript took its place. `knowledge_recording_parts`: what is written down so far, gone when the transcript is stored.
   Both have the restrictive policy `source_readers`: who may not read the file has no row of them. `knowledge_files.failed_reason`
   may also be `no_speech`, `too_long` or `recording_deleted`. Expand only.
+- `0328_approval_signatures.sql` (SGN-11, [../specs/signatures.md](../specs/signatures.md)) adds signatures of approvals.
+  `user_sessions.proved_at` and `sign_in_method` say when and how the person of a session signed in. `approval_signing_requests` has what
+  somebody is about to sign while they sign in again. `approval_signatures` has the signatures: name, meaning, time, version and the
+  sum of its text. `nexgile_app` and `nexgile_system` may insert and read them, not change or delete them, and the trigger
+  `approval_signatures_keep` refuses it to everybody else. Two things pass it: `user_id` becomes null with the account, and the
+  rows go with a deleted organisation. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

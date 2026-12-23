@@ -138,6 +138,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   changed_sources: 'Sources of the document changed: look at each of them before approving.',
   impact_not_looked_at: "What this spec touches has to be looked at before its design is approved: mark each open entry on the spec's Impact tab.",
   already_approved: 'You already approved this phase.',
+  signature_required: 'This approval needs a signature: approve in the web app, choose what your signature means, and sign in again.',
   phase_not_approved: 'This phase is not approved, so there is nothing to reopen.',
   guest_not_allowed: 'This organisation does not allow this guest.',
   approvals_missing: 'This phase does not have the approvals it needs yet.',

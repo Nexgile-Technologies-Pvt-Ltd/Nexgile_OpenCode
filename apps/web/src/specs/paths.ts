@@ -930,6 +930,12 @@ export function suggestionOf(search: string): string | null {
   return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
 }
 
+/** The signature that a page's address asks for: its person signed in again for it and came back (SGN-11); null without one. */
+export function signingIdOf(search: string): string | null {
+  const id = new URLSearchParams(search).get('sign')
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
+}
+
 /** The project's parity plans (RPL-1.2). */
 export function parityPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/parity`

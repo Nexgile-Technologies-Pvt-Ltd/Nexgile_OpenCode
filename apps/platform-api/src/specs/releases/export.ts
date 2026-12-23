@@ -7,7 +7,7 @@
  * | `<specs root>/<slug>/<kind>.md`, `<steering root>/<name>.md`, … | The documents at the paths a repository export writes them to, with the names and folders of the freeze |
  * | `<specs root>/<slug>/api/<file name>` | The API contracts of a spec (DSI-1), byte for byte |
  * | `…/assets/<id>-<name>` | The images, prototypes and videos the texts show, beside the document that shows them |
- * | `CONTENTS.md` | The release, its documents with their sums, the phases and who approved them, what was decided about the requirements (SCP-11), what was taken over from before Nexgile (JSY-5), and how much of everything else |
+ * | `CONTENTS.md` | The release, its documents with their sums, the phases, who approved them and who signed (SGN-11), what was decided about the requirements (SCP-11), what was taken over from before Nexgile (JSY-5), and how much of everything else |
  * | `release.json` | The same with the ids, and the recorded work items, test cases and open points |
  * | `SHA256SUMS` | The sum of every file above, as `sha256sum -c` and `shasum -a 256 -c` read it (docs/specs/releases.md has the commands) |
  *
@@ -28,9 +28,11 @@ import { ASSET_LIMITS, attachmentIdsIn, documentImages, toAssetLinks, type Asset
 import { assetBytes, assertNoSecrets } from '../repo-sync/export.ts'
 import { projectDocumentText } from '../repo-sync/layout.ts'
 import { unsafePathReason } from '../repo-sync/paths.ts'
+import { file, table, words } from '../markdown-table.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { takenOverUntil } from '../past-versions/store.ts'
 import { decisionJson } from '../scope/decisions.ts'
+import { printedMoment } from '../signatures/record.ts'
 import { heldApprovals, heldDecisions, heldDocuments, heldPath, readFrozen, recordedAll, rootsOfRelease, type FrozenRow, type HeldApproval, type HeldDocument } from './contents.ts'
 
 export const CONTENTS_FILE = 'CONTENTS.md'
@@ -72,16 +74,6 @@ export function sumsFile(files: readonly { path: string; content: string | Uint8
     .join('')
 }
 
-/** A person's, a document's or a release's words inside a line or a table of Markdown, still easy to read as text. */
-const words = (text: string) =>
-  text
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[\\`*_[\]|~#]/g, (ch) => `\\${ch}`)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-const file = (path: string) => (/[`|]/.test(path) ? words(path) : `\`${path}\``)
-const table = (head: readonly string[], rows: readonly (readonly string[])[]) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n')
 const minute = (at: Date) => `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`
 const KIND_WORDS: Record<string, string> = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks', product: 'Product', steering: 'Steering', system_design: 'System design', feature: 'Feature', skill: 'Skill', contract: 'API contract' }
 
@@ -153,6 +145,23 @@ export function contentsFile(of: Described): string {
     parts.push(
       '## Approvals',
       table(['Spec', 'Phase', 'Step', 'Person', 'When'], of.approvals.map((a) => [words(titles.get(a.specId) ?? a.specId), KIND_WORDS[a.phase] ?? words(a.phase), a.step ? words(a.step) : '', words(personOf(a)), minute(a.approvedAt)])),
+    )
+  }
+  const signed = of.approvals.filter((a) => a.signature)
+  if (signed.length > 0) {
+    const files = new Map(of.documents.map((d) => [d.documentId, d.path]))
+    parts.push(
+      '## Signatures',
+      'Each of these people signed in again to sign. The SHA-256 is of the text they signed: a file above has the same sum unless it shows pictures, whose addresses are written for this folder.',
+      table(
+        ['Text', 'Name', 'Meaning', 'Date and time', 'Revision', 'SHA-256 of the text'],
+        signed.flatMap((a) =>
+          [{ ...a.signature!, name: `${titles.get(a.specId) ?? a.specId}, ${KIND_WORDS[a.phase] ?? a.phase}` }, ...a.signature!.contracts].map((text) => {
+            const path = files.get(text.documentId)
+            return [path ? file(path) : words(text.name), words(personOf(a)), words(a.signature!.meaning), words(printedMoment(a.signature!)), String(text.revision), `\`${text.sha256}\``]
+          }),
+        ),
+      ),
     )
   }
   if (of.decisions.length > 0) {
@@ -265,7 +274,7 @@ async function filesOf(tx: OrgTx, env: ArchiveEnv, release: FrozenRow): Promise<
       documents: documents.map((d) => ({ path: d.path, sha256: d.fileSha256, documentId: d.documentId, versionId: d.versionId, revision: d.revision, textSha256: d.sha256, kind: d.kind, name: d.name, title: d.title, specId: d.specId, parentId: d.parentId, approved: d.approved })),
       assets: assets.map((a) => ({ path: a.path, sha256: sha256(a.bytes) })),
       specs,
-      approvals: approvals.map((a) => ({ specId: a.specId, phase: a.phase, step: a.step, person: a.name, ...(a.asDeputy ? { standingInFor: a.forName ?? null } : {}), approvedAt: a.approvedAt.toISOString() })),
+      approvals: approvals.map((a) => ({ specId: a.specId, phase: a.phase, step: a.step, person: a.name, ...(a.asDeputy ? { standingInFor: a.forName ?? null } : {}), approvedAt: a.approvedAt.toISOString(), ...(a.signature ? { signature: a.signature } : {}) })),
       featureLinks: await recordedAll(tx, release.id, 'featureLinks'),
       workItems: await recordedAll<ReleaseWorkItem>(tx, release.id, 'workItems'),
       testCases: await recordedAll<ReleaseTestCase>(tx, release.id, 'testCases'),

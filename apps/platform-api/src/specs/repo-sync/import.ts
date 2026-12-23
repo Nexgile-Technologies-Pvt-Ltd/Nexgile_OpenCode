@@ -43,7 +43,7 @@
  * spec's documents and before its `workflow.json` (an approved document takes no source): sources this project does not
  * have are added, nothing is changed or taken away. One that is not such a file is `invalid_sources`; one that would add
  * to an approved document `document_locked`; one without a document beside it, for a spec the project does not have,
- * `unknown_file`. While `specs.requirement_sources` is off the file is left alone. `.nexgile/features/sources.json` (RUL-1)
+ * `unknown_file`. A spec folder's `signatures.md` (SGN-11), which an export writes, is passed over. While `specs.requirement_sources` is off the file is left alone. `.nexgile/features/sources.json` (RUL-1)
  * holds those of the features in the same way, and is read after them.
  *
  * Activity and audit: `specs.repo.import_previewed`, `specs.repo.imported`, `specs.repo.import_failed` (counts and
@@ -111,7 +111,7 @@ import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNam
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
 import { CONTRACTS_FOLDER, FEATURE_SOURCES_PATH, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
 import { conflictCount, planFile, resolveConflict, unresolved } from './plan.ts'
-import { SOURCES_FILE } from './paths.ts'
+import { SIGNATURES_FILE, SOURCES_FILE } from './paths.ts'
 import { entriesOfKind, importSources, parseFeatureSources, parseSourcesFile, planSources, SOURCES_FILE_MAX_BYTES, type FeatureSources, type SourcesDocument, type SourcesFileEnv } from './sources-file.ts'
 import {
   connectedRepository,
@@ -303,6 +303,8 @@ export function listRepository(entries: readonly GitTreeEntry[], roots: { specsR
         badFolders.add(slug)
         continue
       }
+      // what people signed here is not taken from a file (SGN-11)
+      if (rest.length === 2 && file === SIGNATURES_FILE) continue
       // an API contract (DSI-1): <specs root>/<slug>/api/<file name>, nothing deeper
       const contract = rest.length === 3 && file === CONTRACTS_FOLDER ? rest[2]! : null
       if (contract === null ? rest.length > 2 || !SPEC_FILES.has(file) : !isContractName(contract)) {

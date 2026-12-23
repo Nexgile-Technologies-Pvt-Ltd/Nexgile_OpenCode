@@ -10,6 +10,7 @@
  * What the CSRF check, `GET /api/v1/me` and `requireRecentAuth` need of the session is kept beside the principal
  * object of the request (a WeakMap), never in the principal itself, which is logged.
  */
+import type { SignInWay } from '@nexgile/platform-client'
 import { ANONYMOUS, type Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Authenticator } from '../../http/middleware/authenticate.ts'
@@ -29,6 +30,9 @@ export interface SessionInfo {
   idleExpiresAt: Date
   absoluteExpiresAt: Date
   authenticatedAt: Date
+  /** When and how they proved who they are for this session (`SessionRow`): what a signature stands on (SGN-11). */
+  provedAt: Date | null
+  signInWay: SignInWay | null
   /** The clock the session was checked with (fake in tests). */
   now: () => number
 }
@@ -85,6 +89,8 @@ export function createSessionAuthenticator(options: SessionAuthenticatorOptions)
         idleExpiresAt,
         absoluteExpiresAt: session.absoluteExpiresAt,
         authenticatedAt: session.authenticatedAt,
+        provedAt: session.provedAt,
+        signInWay: session.signInWay,
         now,
       })
       return principal

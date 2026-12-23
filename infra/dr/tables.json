@@ -14,6 +14,12 @@
   "approval_policy_templates": {
     "optional": true
   },
+  "approval_signatures": {
+    "optional": true
+  },
+  "approval_signing_requests": {
+    "optional": true
+  },
   "audit_anchors": {
     "optional": true
   },

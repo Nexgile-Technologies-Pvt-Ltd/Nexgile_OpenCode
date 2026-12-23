@@ -67,6 +67,7 @@ export interface StartInput {
   returnTo: string
   loginHint?: string
   prompt?: 'login' | 'select_account'
+  maxAge?: number
   /** An owner's test of the provider. */
   test?: { userId: string }
 }
@@ -86,6 +87,7 @@ export async function startOrgSignIn(deps: OrgSignInDeps, store: IdentityStore, 
     nonce,
     codeChallenge: pkceChallenge(codeVerifier),
     ...(input.prompt ? { prompt: input.prompt } : {}),
+    ...(input.maxAge !== undefined ? { maxAge: input.maxAge } : {}),
     ...(input.loginHint ? { loginHint: input.loginHint } : {}),
   })
   let origin: string

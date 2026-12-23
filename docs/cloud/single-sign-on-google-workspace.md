@@ -70,6 +70,14 @@ the new. The settings page cannot change a provider's certificates yet: use
 `PATCH /api/v1/orgs/<org id>/sso/providers/<provider id>` with both certificates in `samlCertificates`
 ([SAML providers](single-sign-on.md#saml-providers)). Sign-in keeps working throughout.
 
+## Signatures
+
+Only if your specs ask for [signatures](../specs/signatures.md): Google then has to ask the person to sign in again, and say when it did
+([a new sign-in for a signature](single-sign-on.md#a-new-sign-in-for-a-signature)). Nexgile sends `ForceAuthn` for it. **Google's page
+above does not say whether a custom SAML app follows it**, and nobody has tried it with a real Google Workspace yet. Sign one approval in
+a test project before you ask for signatures. When the page says "You were let in without being asked to sign in again", Google did not
+follow it. People can then sign after they signed in to Nexgile with a code by email, as long as enforcement is off.
+
 ## Test, turn on and enforce
 
 1. On the provider select **Test sign-in**, and sign in at Google as yourself. You come back to the settings page

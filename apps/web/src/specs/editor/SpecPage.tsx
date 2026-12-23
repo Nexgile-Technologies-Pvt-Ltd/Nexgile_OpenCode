@@ -50,6 +50,7 @@ import { ContractDocument } from '../contracts/ContractDocument'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { RehearsalsSection } from '../migration/RehearsalsSection'
+import { DocumentSignatures } from '../signatures/DocumentSignatures'
 import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { ImpactTab } from '../impact/ImpactTab'
 import { seesLess, projectAllows } from '../permissions'
@@ -390,6 +391,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                             void loadContracts()
                           }}
                         />
+                        <DocumentSignatures key={`signatures-${contract.id}`} client={client} orgId={org.orgId} documentId={contract.id} refreshKey={`${eventsSeen}:${acted}`} />
                       </div>
                     )}
                     {!aside && doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.project.spec.loadingDocument')} />}
@@ -413,6 +415,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                           user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
                           onRightsChanged={onRightsChanged}
                         />
+                        <DocumentSignatures key={`signatures-${doc.value.id}`} client={client} orgId={org.orgId} documentId={doc.value.id} refreshKey={`${eventsSeen}:${acted}`} />
                       </div>
                     )}
                   </>

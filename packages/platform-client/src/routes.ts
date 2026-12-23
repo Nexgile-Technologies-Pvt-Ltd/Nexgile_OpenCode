@@ -98,6 +98,7 @@ import { SPECS_CODE_USES_ROUTES } from './schemas/specs-code-uses.ts'
 import { SPECS_DOCUMENT_FILE_ROUTES } from './schemas/specs-document-files.ts'
 import { SPECS_RETURNED_FILE_ROUTES } from './schemas/specs-returned-files.ts'
 import { SPECS_APPROVAL_ROUTES } from './schemas/specs-approvals.ts'
+import { SPECS_SIGNATURE_ROUTES } from './schemas/specs-signatures.ts'
 import { SPECS_WORK_ITEM_ROUTES } from './schemas/specs-work-items.ts'
 import { SPECS_VERSIONS_ROUTES } from './schemas/specs-versions.ts'
 import { SPECS_PAST_VERSION_ROUTES } from './schemas/specs-past-versions.ts'
@@ -235,6 +236,7 @@ export const ROUTES = {
   ...SPECS_CHECKS_ROUTES,
   ...SPECS_COMMENTS_ROUTES,
   ...SPECS_APPROVAL_ROUTES,
+  ...SPECS_SIGNATURE_ROUTES,
   ...SPECS_APPROVAL_TEMPLATE_ROUTES,
   ...SPECS_CODE_IMPORT_ROUTES,
   ...SPECS_CODE_USES_ROUTES,

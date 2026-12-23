@@ -22,6 +22,7 @@ import type { SpecsClient } from '../specs/hooks/useSpecsProject'
 import { sharedFileName } from '../specs/shares/model'
 import { specsProblem } from '../specs/specs-errors'
 import { InvitationMessage } from './GuestInvitePage'
+import { DocumentSignatures } from '../specs/signatures/DocumentSignatures'
 import { GuestSigning } from './GuestSigning'
 import { GUEST_MAY_KEYS, lastDay } from './model'
 import type { GuestOrg } from './orgs'
@@ -131,6 +132,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             shared
             guest
           />
+          <DocumentSignatures key={`signatures-${ready.documentId}`} client={client} orgId={org.orgId} documentId={ready.documentId} refreshKey={`${ready.signing?.revision}:${ready.signing?.approvals.length}`} />
         </div>
       )}
     </div>

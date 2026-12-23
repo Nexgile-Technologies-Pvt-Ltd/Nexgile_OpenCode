@@ -1591,6 +1591,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/platform-upgrades/routes.ts (the answers say that nothing may be changed), specs/platform-upgrades/read.ts (the job) and mcp/tools/index.ts',
   },
   {
+    key: 'specs.signatures',
+    description:
+      'Signatures (SGN-11): approvals that a person signs with a meaning after signing in again. While off, no approval policy can start to ask for signatures and nobody signs. A policy that asks for them goes on asking, so nothing is approved there until this is on again; an owner or admin can take the setting away. Signatures that were given are shown, checked and printed as before.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.signing.start', 'specs.signing.sign', 'guest.documents.startSigning'] },
+    enforcedIn: 'the route gates above, and specs/approvals.ts and specs/approval-templates.ts (a policy that starts to ask for signatures)',
+  },
+  {
     key: 'specs.closing',
     description:
       'Closing the old system of a parity plan (RPL-9): its list, the proofs and the later dates. While off, everything there is can be read, nobody changes it or closes a system (403 feature_disabled), and nobody is reminded of a date; a system that is closed stays closed, its project can only be read, and an Admin can open it again.',

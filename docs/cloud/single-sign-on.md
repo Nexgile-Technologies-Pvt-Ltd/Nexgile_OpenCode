@@ -188,6 +188,25 @@ same lockout counts failed callbacks of both. The provider must still be `active
 (otherwise `/sign-in?error=provider_unavailable`). Errors the person can see: those of [sign-in.md](sign-in.md), plus
 `sso_unavailable`, `attribute_missing` (the provider sent no usable email) and `seats_full`.
 
+## A new sign-in for a signature
+
+Where a spec asks for [signatures](../specs/signatures.md) (SGN-11), whoever signs has to sign in again right then. A person who came
+through the organisation's provider is sent there with a request for a new sign-in, and the answer has to say that it was one:
+
+| Protocol | What Nexgile asks | What the answer has to have |
+|---|---|---|
+| OpenID Connect | `prompt=login` and `max_age=0` | `auth_time` in the ID token: when the person signed in |
+| SAML | `ForceAuthn="true"` in the `AuthnRequest` | `AuthnInstant` in the `AuthnStatement` |
+
+The time has to be later than the moment at which the person chose what their signature means. When the provider lets them in on an
+earlier sign-in, or does not say when it asked them, they are signed in as always, but the signature is refused with "You were let in
+without being asked to sign in again" (`old_sign_in`). Nexgile measures the age of the sign-in on the provider's own clock, so clocks that
+differ do no harm.
+
+What to set at each provider: [Entra ID](single-sign-on-entra-id.md#signatures), [Okta](single-sign-on-okta.md#signatures),
+[Google Workspace](single-sign-on-google-workspace.md#signatures). Try it with one spec before you ask for signatures everywhere. To
+start such a sign-in by hand: `GET /api/v1/auth/sso/:orgSlug?prompt=login&maxAge=0&returnTo=<path>`.
+
 ## Accounts, membership and sessions
 
 - The identity is stored as provider `org:<providerId>` with the ID token's `sub`.

@@ -50,6 +50,8 @@ describe('bun run db:migrate', () => {
       'agent_jobs',
       'api_tokens',
       'approval_policy_templates',
+      'approval_signatures',
+      'approval_signing_requests',
       'audit_anchors',
       'audit_chain_heads',
       'audit_events',

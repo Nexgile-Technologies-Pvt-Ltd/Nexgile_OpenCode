@@ -279,6 +279,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   shared: 'specs',
   // What a project has on SAP and Salesforce, and the upgrades of the vendors (#1032, IMP-9).
   upgrades: 'specs',
+  // Specs product: SGN-11 (signatures of approvals).
+  signatures: 'specs',
   // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
   measurements: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).

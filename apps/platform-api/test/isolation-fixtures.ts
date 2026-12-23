@@ -1042,6 +1042,37 @@ function guestFixture(
   }
 }
 
+/**
+ * SGN-11: a fixture of a route of signatures. A's owner signed the requirements of a spec of A, and is about to sign them once
+ * more. Written as rows: a signature through the routes needs a second sign-in, which the walks do not make.
+ */
+function signatureFixture(
+  make: (s: { specId: string; documentId: string; requestId: string; signatureId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown },
+): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const { admin } = ctx.world.t
+      const [orgId, owner, documentId] = [ctx.orgA.id, ctx.members.A.owner.userId, p.documentIds[0] as string]
+      const [requestId, signatureId, approvalId, versionId] = Array.from({ length: 4 }, () => Bun.randomUUIDv7()) as [string, string, string, string]
+      const at = new Date(ctx.world.clock.now)
+      const printed = `Signed by A ${signatureId.slice(-8)}`
+      await admin`insert into spec_document_versions (id, org_id, project_id, document_id, kind, revision, markdown, markdown_sha256)
+        select ${versionId}, org_id, project_id, id, 'approval', revision, markdown, markdown_sha256 from spec_documents where id = ${documentId}`
+      await admin`insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, signed_name, created_at)
+        select ${approvalId}, ${orgId}, ${p.projectId}, ${p.specId}, 'requirements', ${owner}, 'person', id, revision, ${printed}, ${at} from spec_document_versions where id = ${versionId}`
+      await admin`insert into approval_signatures (id, org_id, project_id, spec_id, phase, approval_id, user_id, printed_name, meaning, signed_at, signed_local, time_zone, method, proved_at, session_id, document_id, version_id, revision, text_sha256, contracts, seal, seal_key)
+        select ${signatureId}, ${orgId}, ${p.projectId}, ${p.specId}, 'requirements', ${approvalId}, ${owner}, ${printed}, 'Approver of A', ${at}, '2026-12-23T10:00:00+01:00', 'Europe/Berlin', 'account', ${at}, ${Bun.randomUUIDv7()}, ${documentId}, id, revision, markdown_sha256, '[]'::jsonb, ${Buffer.alloc(32)}, ${'0'.repeat(16)}
+        from spec_document_versions where id = ${versionId}`
+      await admin`insert into approval_signing_requests (id, org_id, project_id, spec_id, phase, user_id, as_guest, meaning, input, time_zone, return_to, created_at, expires_at)
+        values (${requestId}, ${orgId}, ${p.projectId}, ${p.specId}, 'requirements', ${owner}, false, 'Approver of A', ${{ revision: 1 }}::jsonb, 'Europe/Berlin', '/', ${at}, ${new Date(at.getTime() + 900_000)})`
+      const input = make({ specId: p.specId, documentId, requestId, signatureId }, ctx)
+      return { input, ids: [...p.ids, requestId, signatureId, approvalId, versionId, printed], mixed: underB(ctx, input) }
+    },
+  }
+}
+const SIGNING_BY_B = { revision: 1, meaning: 'Approver of A', timeZone: 'Europe/Berlin', returnTo: '/' }
+
 function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
@@ -4231,6 +4262,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'guest.documents.approve': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { revision: 1 } })),
   'guest.documents.withdrawApproval': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
   'guest.documents.sendBack': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { reason: 'Sent back by B' } })),
+  // SGN-11: B's owner starts no signature of A's spec, reads, signs and cancels nobody's, and sees none of A's
+  'specs.signing.start': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), specId: s.specId, phase: 'requirements' }, body: SIGNING_BY_B })),
+  'guest.documents.startSigning': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: SIGNING_BY_B })),
+  'specs.signing.get': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), signingId: s.requestId } })),
+  'specs.signing.sign': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), signingId: s.requestId } })),
+  'specs.signing.cancel': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), signingId: s.requestId } })),
+  'specs.signatures.list': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId } })),
+  'specs.signatures.check': signatureFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, signatureId: s.signatureId } })),
   // RPO-8: another organisation's new code answers not_found, on every route
   'specs.newCode.list': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.newCode.leaveOut': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId }, body: { reason: 'Left out by B' } })),

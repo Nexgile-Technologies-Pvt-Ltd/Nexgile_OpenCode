@@ -12,6 +12,7 @@ import { ApiError } from '../../http/errors.ts'
 import { recordedListJson, recordedLists } from '../controls/frozen.ts'
 import { CONTRACTS_FOLDER, projectDocumentPath, specFilePath, type SpecDocumentKind } from '../repo-sync/layout.ts'
 import { decisionJson, sortDecisions, type StoredDecision } from '../scope/decisions.ts'
+import type { SignatureRow } from '../signatures/store.ts'
 import { readRelease, type ReleaseRow } from './store.ts'
 
 export type FrozenRow = ReleaseRow & { frozenAt: Date }
@@ -111,14 +112,21 @@ export interface HeldApproval {
   forUserId?: string | null
   forName?: string | null
   approvedAt: Date
+  /** SGN-11: signed after its person signed in again; the names above are those that were signed. */
+  signature?: HeldSignature | null
 }
+
+export type HeldSignature = Pick<SignatureRow, 'id' | 'meaning' | 'signedLocal' | 'timeZone' | 'method' | 'documentId' | 'revision' | 'sha256' | 'contracts'> & { signedAt: string }
 
 export async function heldApprovals(tx: OrgTx, releaseId: string): Promise<HeldApproval[]> {
   return await tx.named('specs.releases.held_approvals')<HeldApproval>`
-    select a.approval_id as "approvalId", a.spec_id as "specId", a.phase, a.step_name as step, a.user_id as "userId", left(coalesce(p.signed_name, u.display_name), 200) as name,
+    select a.approval_id as "approvalId", a.spec_id as "specId", a.phase, a.step_name as step, a.user_id as "userId", left(coalesce(g.printed_name, p.signed_name, u.display_name), 200) as name,
       p.guest_domain as "guestDomain", a.approved_at as "approvedAt",
-      p.for_user_id::text as "forUserId", (select left(f.display_name, 200) from users f where f.id = p.for_user_id) as "forName", coalesce(p.as_deputy, false) as "asDeputy"
+      p.for_user_id::text as "forUserId", coalesce(g.signed_for, (select left(f.display_name, 200) from users f where f.id = p.for_user_id)) as "forName", coalesce(p.as_deputy, false) as "asDeputy",
+      case when g.id is not null then jsonb_build_object('id', g.id, 'meaning', g.meaning, 'signedAt', g.signed_at, 'signedLocal', g.signed_local, 'timeZone', g.time_zone, 'method', g.method,
+        'documentId', g.document_id, 'revision', g.revision, 'sha256', g.text_sha256, 'contracts', g.contracts) end as signature
     from spec_release_approvals a left join users u on u.id = a.user_id left join spec_phase_approvals p on p.org_id = a.org_id and p.id = a.approval_id
+      left join approval_signatures g on g.org_id = a.org_id and g.approval_id = a.approval_id
     where a.org_id = ${tx.orgId} and a.release_id = ${releaseId} order by a.approved_at, a.approval_id`
 }
 
@@ -128,7 +136,8 @@ export const markOf = (a: Pick<HeldApproval, 'guestDomain' | 'asDeputy' | 'forUs
   ...(a.asDeputy ? { standingInFor: { userId: a.forUserId ?? null, displayName: a.forName ?? null } } : {}),
 })
 
-const approvalJson = (a: HeldApproval): ReleaseApproval => ({ specId: a.specId, phase: a.phase, step: a.step, userId: a.userId, name: a.name, ...markOf(a), approvedAt: a.approvedAt.toISOString() })
+const approvalJson = (a: HeldApproval): ReleaseApproval => ({ specId: a.specId, phase: a.phase, step: a.step, userId: a.userId, name: a.name, ...markOf(a), approvedAt: a.approvedAt.toISOString(), ...(a.signature ? { signature: signatureJson(a.signature) } : {}) })
+const signatureJson = ({ id, meaning, signedLocal, timeZone, method, sha256 }: HeldSignature): ReleaseApproval['signature'] => ({ id, meaning, signedLocal, timeZone, method, sha256 })
 
 /** What was decided about the requirements when the release was frozen (SCP-11), by document and requirement. */
 export const heldDecisions = async (tx: OrgTx, releaseId: string, documents: readonly Pick<HeldDocument, 'documentId'>[]): Promise<StoredDecision[]> =>

@@ -6,6 +6,7 @@
  *
  * The revision approved is the one of the page's latest read, which opening the dialog takes again; when the text moves
  * on meanwhile, the refusal (409 `stale_revision`) says so and the person looks again before they approve the newer one.
+ * SGN-11: where the policy asks for a signature they choose what it means and sign in again, and `SignReturn` signs.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,6 +22,9 @@ import { approveRevision } from '../specs/approvals/model'
 import { ShellLink, SpecsProblemNotice } from '../specs/components/parts'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
 import { sharedFileName } from '../specs/shares/model'
+import { leaveToSignIn, signingBody } from '../specs/signatures/model'
+import { MeaningField, meaningFor } from '../specs/signatures/SignatureFields'
+import { SignReturn } from '../specs/signatures/SignReturn'
 import { blockedKey, guestApprovalProblem, waitsForMe, type GuestProblem, type GuestSigningView } from './model'
 import { guestDocumentPath } from './paths'
 
@@ -109,6 +113,7 @@ export function GuestSigning(props: GuestSigningProps) {
           {signing.mayWithdraw && <SecondaryButton onClick={() => setOpen('withdraw')} data-guest-withdraw="">{t('web.guest.signing.withdraw')}</SecondaryButton>}
         </div>
       )}
+      <SignReturn client={props.client ?? platform} orgId={props.orgId} onSigned={props.onReload} />
       {open === 'approve' && <ApproveAsGuest {...props} signing={signing} file={file} onClose={close} onDone={done} />}
       {open === 'withdraw' && <WithdrawAsGuest {...props} file={file} onClose={close} onDone={done} />}
       {open === 'sendBack' && <SendBackAsGuest {...props} file={file} onClose={close} onDone={done} />}
@@ -134,14 +139,14 @@ function useOneCall(onReload: () => void) {
       open.current = false
     }
   }, [])
-  const run = async (call: () => Promise<GuestDocumentDetail>, done: (doc: GuestDocumentDetail) => void) => {
+  const run = async <T,>(call: () => Promise<T>, done: (answer: T) => void) => {
     if (running.current) return
     running.current = true
     setBusy(true)
     setProblem(null)
     try {
-      const doc = await call()
-      if (open.current) done(doc)
+      const answer = await call()
+      if (open.current) done(answer)
     } catch (error) {
       if (open.current) {
         setProblem(guestApprovalProblem(error))
@@ -160,7 +165,9 @@ function ApproveAsGuest({ orgId, doc, signing, file, client = platform, onClose,
   const { t } = useTranslation()
   const { session } = useSession()
   const id = useId()
-  const { busy, problem, run } = useOneCall(onReload)
+  const { busy: calling, problem, run } = useOneCall(onReload)
+  const [leaving, setLeaving] = useState(false)
+  const busy = calling || leaving
   const [note, setNote] = useState('')
   const [chosen, setChosen] = useState<string | null>(null)
   const name = session?.user.displayName?.trim() ?? ''
@@ -171,20 +178,29 @@ function ApproveAsGuest({ orgId, doc, signing, file, client = platform, onClose,
   const revision = approveRevision(signing.revision, problem?.revision)
   // somebody else may have closed the phase, or the access may have changed, while the dialog was open
   const possible = waitsForMe(signing.state)
+  const rule = signing.signature
+  const [picked, setPicked] = useState<string | null>(null)
+  const [touched, setTouched] = useState(false)
+  const meaning = meaningFor(rule, picked)
 
-  const approve = () =>
-    run(() => {
-      const trimmed = note.trim()
-      return client.call('guest.documents.approve', {
-        params: { orgId, documentId: doc.documentId },
-        body: {
-          revision: revision!,
-          ...(trimmed ? { note: trimmed } : {}),
-          ...(steps.length > 1 && stepId ? { stepId } : {}),
-          ...(signing.contracts.length > 0 ? { contracts: signing.contracts.map(({ documentId, revision: at }) => ({ documentId, revision: at })) } : {}),
-        },
-      })
-    }, onDone)
+  const body = () => {
+    const trimmed = note.trim()
+    return {
+      revision: revision!,
+      ...(trimmed ? { note: trimmed } : {}),
+      ...(steps.length > 1 && stepId ? { stepId } : {}),
+      ...(signing.contracts.length > 0 ? { contracts: signing.contracts.map(({ documentId, revision: at }) => ({ documentId, revision: at })) } : {}),
+    }
+  }
+  const sign = (means: string) =>
+    run(
+      () => client.call('guest.documents.startSigning', { params: { orgId, documentId: doc.documentId }, body: { ...body(), ...signingBody(means, window.location) } }),
+      (request) => {
+        setLeaving(true)
+        leaveToSignIn(request, () => setLeaving(false))
+      },
+    )
+  const approve = () => run(() => client.call('guest.documents.approve', { params: { orgId, documentId: doc.documentId }, body: body() }), onDone)
 
   // An approval shows a name: asked for alone, before anything else
   if (!name) return <GuestName client={client} onClose={onClose} />
@@ -197,13 +213,16 @@ function ApproveAsGuest({ orgId, doc, signing, file, client = platform, onClose,
       wide
       onClose={onClose}
       onSubmit={() => {
-        if (!busy && !tooLong && possible) void approve()
+        if (busy || tooLong || !possible) return
+        setTouched(true)
+        if (!rule) void approve()
+        else if (meaning !== null) void sign(meaning)
       }}
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
           <PrimaryButton type="submit" disabled={busy || tooLong || !possible} aria-disabled={busy || tooLong || !possible} data-guest-approve-confirm="">
-            {busy ? t('specs.approvals.approve.approving') : problem?.revision !== undefined ? t('web.guest.approve.newer') : t('web.guest.signing.approve')}
+            {rule ? t(busy ? 'specs.signatures.approve.leaving' : 'specs.signatures.approve.action') : busy ? t('specs.approvals.approve.approving') : problem?.revision !== undefined ? t('web.guest.approve.newer') : t('web.guest.signing.approve')}
           </PrimaryButton>
         </>
       }
@@ -220,6 +239,7 @@ function ApproveAsGuest({ orgId, doc, signing, file, client = platform, onClose,
         </fieldset>
       )}
       <TextArea id={`${id}-note`} label={t('specs.approvals.approve.note')} value={note} disabled={busy} onChange={setNote} rows={3} invalid={tooLong} hint={t('specs.approvals.approve.noteHint', { used: note.length, max: APPROVAL_LIMITS.noteChars })} />
+      {rule && <MeaningField rule={rule} value={meaning} onChange={setPicked} touched={touched} busy={busy} />}
       {!possible && !problem && !busy && <Notice>{t(STATE_KEYS[signing.state])}</Notice>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>

@@ -104,7 +104,7 @@ describe('shellModules', () => {
       ['/repo/apps/web/src/specs/home.tsx', { importedIds: [], dynamicallyImportedIds: [] }],
     ])
     expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
-    expect(SPECS_BOUNDARIES).toEqual(['/apps/web/src/specs/routes.tsx'])
+    expect(SPECS_BOUNDARIES).toEqual(['/apps/web/src/specs/routes.tsx', '/apps/web/src/guest/GuestPages.tsx'])
   })
 
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {

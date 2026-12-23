@@ -25,6 +25,7 @@ The roots are the connected repository's **Specs folder** and **Steering folder*
 | Project skills | `.nexgile/skills/<name>/SKILL.md`, whatever the two folders are: where the desktop app reads a repository's skills; the front matter's `name` line is set to the skill's name ([skills](skills.md)) |
 | Feature documents | `.nexgile/features/<name>.md`, whatever the two folders are ([features](features.md)) |
 | Where the spec's requirements come from | `<specs folder>/<slug>/sources.json`, only for a spec with [sources](sources.md) ([below](#sources)) |
+| Who signed the spec's approvals | `<specs folder>/<slug>/signatures.md`, only for a spec with [signatures](signatures.md), with the SHA-256 of each text that was signed. An import leaves it alone: a signature is given in Nexgile and nowhere else |
 | The images of a spec's documents | `<specs folder>/<slug>/assets/<attachment id>-<name>` ([attachments.md](attachments.md)) |
 
 Each Markdown file is the document's text byte for byte, without pending suggestions: a suggestion becomes part of the
@@ -266,7 +267,8 @@ An import reads the repository with read-only access (contents and metadata); it
 
 Anyone who can read a spec can download it, also while exports are turned off:
 
-- **Download** on a document: its Markdown as `<kind>.md` (`<name>.md` for a product or steering document).
+- **Download** on a document: its Markdown as `<kind>.md` (`<name>.md` for a product or steering document). When approvals of it are
+  signed, a section with the [signatures](signatures.md) follows the text, here and in one file of many documents.
 - **Download spec**: a zip of the spec's files at their repository paths, `workflow.json` included (`<slug>.zip`).
 - **Download project**: a zip of every spec and the product, steering and system design documents
   (`<project key>.zip`).

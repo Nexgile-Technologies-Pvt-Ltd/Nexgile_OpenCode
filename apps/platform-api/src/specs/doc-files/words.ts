@@ -68,7 +68,8 @@ export const phaseWord = (phase: Phase, t: Translate): string =>
 export function approverWord(a: Pick<SpecApprovals['history']['approvals'][number], 'userId' | 'displayName' | 'guest' | 'standingInFor'>, t: Translate): string {
   const someone = t('specs.comments.someone')
   if (a.guest) return t('specs.guests.nameWithMark', { name: a.displayName ?? someone, domain: a.guest.domain })
-  const name = a.userId === null ? t('specs.comments.deletedUser') : (a.displayName ?? someone)
+  // a signature keeps the name it was signed with, without the account too (SGN-11)
+  const name = a.displayName ?? (a.userId === null ? t('specs.comments.deletedUser') : someone)
   return a.standingInFor ? t('specs.deputies.nameFor', { name, person: a.standingInFor.displayName ?? someone }) : name
 }
 

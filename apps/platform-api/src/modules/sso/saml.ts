@@ -41,6 +41,8 @@ export const SAML_CLOCK_SKEW_MS = 120_000
 /** An assertion older than this (from its `IssueInstant`) is refused as expired, and a replay row lives no longer. */
 export const SAML_MAX_ASSERTION_AGE_MS = 3_600_000
 export const NAMEID_PERSISTENT = 'urn:oasis:names:tc:SAML:2.0:nameid-format:persistent'
+/** What a response may take from the provider to here before the time counts as part of the sign-in's age. */
+const SAML_DELIVERY_MS = 30_000
 const BEARER = 'urn:oasis:names:tc:SAML:2.0:cm:bearer'
 const MD = 'urn:oasis:names:tc:SAML:2.0:metadata'
 const DS = 'http://www.w3.org/2000/09/xmldsig#'
@@ -293,8 +295,9 @@ export class OrgSamlProvider implements Pick<IdentityProvider, 'id' | 'beginSign
     this.id = orgProviderName(config.providerId)
   }
 
-  private saml(requestId?: string): SAML {
+  private saml(requestId?: string, forceAuthn = false): SAML {
     return new SAML({
+      forceAuthn,
       issuer: this.config.endpoints.spEntityId,
       audience: this.config.endpoints.spEntityId,
       callbackUrl: this.config.endpoints.acsUrl,
@@ -313,9 +316,12 @@ export class OrgSamlProvider implements Pick<IdentityProvider, 'id' | 'beginSign
     })
   }
 
-  /** The provider's page: the AuthnRequest (id `_<state>`) by the HTTP-Redirect binding, `RelayState` the state. */
-  async beginSignIn(input: Pick<BeginSignInInput, 'state'>): Promise<{ authorizationUrl: string }> {
-    return { authorizationUrl: await this.saml(requestIdOf(input.state)).getAuthorizeUrlAsync(input.state, undefined, {}) }
+  /**
+   * The provider's page: the AuthnRequest (id `_<state>`) by the HTTP-Redirect binding, `RelayState` the state. For a sign-in
+   * that has to be a new one (`prompt=login`) it has `ForceAuthn`.
+   */
+  async beginSignIn(input: Pick<BeginSignInInput, 'state' | 'prompt'>): Promise<{ authorizationUrl: string }> {
+    return { authorizationUrl: await this.saml(requestIdOf(input.state), input.prompt === 'login').getAuthorizeUrlAsync(input.state, undefined, {}) }
   }
 
   /** Every check of the file comment but replay, for the response of the attempt whose state is `state`. */
@@ -378,7 +384,8 @@ export class OrgSamlProvider implements Pick<IdentityProvider, 'id' | 'beginSign
 
     const assertionId = assertion.$?.ID ?? ''
     if (!assertionId || assertionId.length > 256) throw new SamlRejectedError('signature_invalid', 'The assertion has no ID of at most 256 characters')
-    const issuedAt = timeOf(assertion.$?.IssueInstant) ?? nowMs
+    const stated = timeOf(assertion.$?.IssueInstant)
+    const issuedAt = stated ?? nowMs
     const ends = [first(assertion.Conditions)?.$?.NotOnOrAfter, ...confirmations.map((sc) => first(sc.SubjectConfirmationData)?.$?.NotOnOrAfter)]
       .map(timeOf)
       .filter((t): t is number => t !== null)
@@ -401,6 +408,8 @@ export class OrgSamlProvider implements Pick<IdentityProvider, 'id' | 'beginSign
         name: person.name,
         organizationHint: null,
         authenticatedAt: authnInstant === null ? null : new Date(authnInstant),
+        // the browser brings the response, whenever it likes: what it took is no part of a new sign-in
+        provedAgoMs: authnInstant === null || stated === null ? null : Math.max(0, stated - authnInstant) + Math.max(0, nowMs - stated - SAML_DELIVERY_MS),
         claims: { ...attributes, ...(persistent ? { nameID: profile.nameID } : {}) },
       },
       assertionId,

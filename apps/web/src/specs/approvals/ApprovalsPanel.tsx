@@ -18,6 +18,7 @@ import { changePath, projectOfPath, specImpactPath, specOfPath, urgentFixPath } 
 import { specsProblem } from '../specs-errors'
 import { historyOf, type HistoryEntry } from './model'
 import { nameWords } from './name-words'
+import { printedMoment } from '../signatures/model'
 import { useSpecApprovals } from './store'
 
 const ENTRY_KEYS: Record<HistoryEntry['kind'], string> = {
@@ -58,6 +59,7 @@ export function PolicySummary({ policy, phases = [] }: { policy: ApprovalPolicy;
             {rule.steps ? stepsInWords(rule.steps, t) : t('specs.approvals.panel.list', { count: rule.required })}
           </li>
         ))}
+        {policy.signature && <li data-policy-signed="">{t('specs.signatures.policy.summary')}</li>}
       </ul>
     )
   }
@@ -69,6 +71,7 @@ export function PolicySummary({ policy, phases = [] }: { policy: ApprovalPolicy;
       {policy.requireRehearsal && <> {t('specs.migration.summary.required')}</>}
       {policy.requireBreakingChangeReasons && <> {t('specs.contracts.approval.policySummary')}</>}
       {policy.requireImpactLookedAt && <> {t('specs.impact.policy.summary')}</>}
+      {policy.signature && <span data-policy-signed=""> {t('specs.signatures.policy.summary')}</span>}
     </p>
   )
 }
@@ -94,6 +97,7 @@ export function ApprovalsHistory({ approvals, now, impactHref }: { approvals: Sp
             {t(ENTRY_KEYS[entry.kind], { actor: entry.actor, file: entry.file, files: entry.also.join(', '), names: entry.also.join(', '), step: entry.step ?? '' })}
             {SOURCE_KEYS[entry.source] && <span className="text-foreground/70"> ({t(SOURCE_KEYS[entry.source]!)})</span>}
           </p>
+          {entry.signature && <p className="wrap-anywhere" data-history-signature={entry.signature.id}>{t('specs.signatures.history', { meaning: entry.signature.meaning, time: printedMoment(entry.signature) })}</p>}
           {entry.kind === 'reopened' && entry.also.length > 1 && <p className="text-foreground/70">{t('specs.approvals.history.alsoReopened', { files: entry.also.slice(1).join(', ') })}</p>}
           <ReopenedFor entry={entry} />
           {entry.impact && <KeptImpact impact={entry.impact} href={impactHref?.(entry.impact.approvalId) ?? null} />}

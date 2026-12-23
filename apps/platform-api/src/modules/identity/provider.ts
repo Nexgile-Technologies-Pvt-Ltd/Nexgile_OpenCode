@@ -20,6 +20,9 @@ import {
 } from '@nexgile/server-core/account/oidc'
 import type { IdentityConfig } from '../../config.ts'
 
+/** The `provider` of an identity made by a code sent to its address (ADR 0013); the subject is the address, lower case. */
+export const EMAIL_PROVIDER_ID = 'email'
+
 export interface VerifiedIdentity {
   /** 'nexgile' */
   provider: string
@@ -32,6 +35,18 @@ export interface VerifiedIdentity {
   organizationHint: { id?: string; name?: string } | null
   /** The ID token's `auth_time` (when the person last proved who they are), when the provider sends it. */
   authenticatedAt: Date | null
+  /**
+   * How long before this answer that was, in milliseconds on the provider's own clock (`iat` less `auth_time`, to the
+   * second), so no difference of clocks counts; null when the provider does not say. SGN-11 signs with nothing older.
+   */
+  provedAgoMs?: number | null
+}
+
+/** The age of a sign-in at the provider that a token states with its `iat` and `auth_time` (seconds). */
+export function provedAgo(claims: { iat?: unknown; auth_time?: unknown }): number | null {
+  const { iat, auth_time: at } = claims
+  if (typeof iat !== 'number' || typeof at !== 'number' || !Number.isFinite(iat) || !Number.isFinite(at)) return null
+  return Math.max(0, iat - at) * 1000
 }
 
 export interface BeginSignInInput {
@@ -41,6 +56,8 @@ export interface BeginSignInInput {
   codeChallenge: string
   prompt?: 'login' | 'select_account'
   loginHint?: string
+  /** Ask for a sign-in that is not older than this many seconds, and for its time (OIDC `max_age`). */
+  maxAge?: number
 }
 
 export interface CompleteSignInInput {
@@ -146,6 +163,7 @@ export class OidcIdentityProvider implements IdentityProvider {
         codeChallenge: input.codeChallenge,
         scopes: WEB_SCOPES,
         ...(input.prompt ? { prompt: input.prompt } : {}),
+        ...(input.maxAge !== undefined ? { maxAge: input.maxAge } : {}),
         ...(input.loginHint ? { loginHint: input.loginHint } : {}),
       }),
     }
@@ -197,6 +215,7 @@ export class OidcIdentityProvider implements IdentityProvider {
       name: profile.name ?? null,
       organizationHint: profile.organization ?? null,
       authenticatedAt: authTime,
+      provedAgoMs: provedAgo(claims),
     }
   }
 

@@ -25,6 +25,7 @@ import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { approverName } from '../approvals/model'
 import { nameWords } from '../approvals/name-words'
+import { printedMoment } from '../signatures/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -321,6 +322,7 @@ function Approvals({ contents }: { contents: ReleaseContents }) {
                       <span key={i} className="text-foreground/70 wrap-anywhere">
                         {a.step && <>{a.step}: </>}
                         {t('specs.releases.view.approvedBy', { name: approverName({ displayName: a.name, guest: a.guest, standingInFor: a.standingInFor }, nameWords(t, 'specs.releases.view.formerPerson')), time: dateTime(a.approvedAt) })}
+                        {a.signature && <span className="block" data-release-signature={a.signature.id}>{t('specs.signatures.history', { meaning: a.signature.meaning, time: printedMoment(a.signature) })}</span>}
                       </span>
                     ))}
                   </li>

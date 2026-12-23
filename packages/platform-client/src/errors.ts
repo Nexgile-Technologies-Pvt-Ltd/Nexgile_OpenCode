@@ -293,6 +293,8 @@ export const ERROR_CODES = {
   impact_not_looked_at: { status: 409, i18nKey: 'specs.approvals.errors.impactNone' },
   /** The person already has an open approval of this phase: nothing changed. */
   already_approved: { status: 409, i18nKey: 'specs.approvals.errors.alreadyApproved' },
+  /** SGN-11: the policy asks for a signature, which only a person who signs in again gives. */
+  signature_required: { status: 409, i18nKey: 'specs.approvals.errors.signatureRequired' },
   /** The phase is neither approved nor has open approvals, so there is nothing to reopen. */
   phase_not_approved: { status: 409, i18nKey: 'specs.approvals.errors.phaseNotApproved' },
   /** Finish approval while the open approvals are fewer than `required` (`details.count`, `details.required`). */

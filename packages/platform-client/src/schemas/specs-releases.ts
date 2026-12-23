@@ -37,6 +37,7 @@ import { DEMAND_LIMITS } from './specs-demands.ts'
 import { SPEC_ZIP_MEDIA_TYPE } from './specs-repo.ts'
 import { StandingInFor } from './specs-approvals.ts'
 import { RequirementDecision, SCOPE_LIMITS } from './specs-scope.ts'
+import { ApprovalSignature } from './specs-signature-parts.ts'
 import { VersionCompare } from './specs-versions.ts'
 import { SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
 
@@ -321,6 +322,8 @@ export const ReleaseApproval = z.strictObject({
   /** SGN-8: a deputy gave it, for this person. */
   standingInFor: StandingInFor.optional(),
   approvedAt: Timestamp,
+  /** SGN-11: it was signed; the names are those of the signature. */
+  signature: ApprovalSignature.optional(),
 })
 export type ReleaseApproval = z.infer<typeof ReleaseApproval>
 

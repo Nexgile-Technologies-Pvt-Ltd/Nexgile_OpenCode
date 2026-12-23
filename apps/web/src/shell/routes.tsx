@@ -90,7 +90,6 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
 }
 
 const AccountLayout = lazy(() => import('../account/AccountLayout'))
-const GuestPages = lazy(() => import('../guest/GuestPages'))
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
@@ -99,6 +98,11 @@ const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage')
 /** The Specs area with its strings, which the build keeps out of the shell's (build/locale-split.ts). */
 const SpecsArea = lazy(async () => {
   const [page] = await Promise.all([import('../specs/routes'), loadSpecsStrings(i18n)])
+  return page
+})
+/** A guest's pages show documents with the Specs area's parts, and need its strings. */
+const GuestPages = lazy(async () => {
+  const [page] = await Promise.all([import('../guest/GuestPages'), loadSpecsStrings(i18n)])
   return page
 })
 

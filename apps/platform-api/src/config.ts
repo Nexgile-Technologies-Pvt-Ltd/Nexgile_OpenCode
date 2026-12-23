@@ -430,13 +430,13 @@ export interface UsageConfig {
 export interface NotificationsConfig {
   /**
    * PLATFORM_UNSUBSCRIBE_KEY (or `_FILE`): base64 of 32 bytes that sign unsubscribe links, and seal the confirmed rules
-   * of an export (RUL-2, specs/rule-confirmations.ts). Required outside development and test; there, when unset, a
-   * random key is made at each start (links stop working on restart).
+   * of an export (RUL-2, specs/rule-confirmations.ts) and signatures (SGN-11, specs/signatures/record.ts). Required outside
+   * development and test; there, when unset, a random key is made at each start (links stop working on restart).
    */
   unsubscribeKey: Uint8Array
   /** True when `unsubscribeKey` was made at start (development and test only). */
   unsubscribeKeyGenerated: boolean
-  /** PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS (or `_FILE`): comma-separated earlier keys, still accepted for 90 days after a rotation. */
+  /** PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS (or `_FILE`): comma-separated earlier keys, still accepted for 90 days after a rotation, or for as long as there are signatures sealed with them. */
   previousUnsubscribeKeys: readonly Uint8Array[]
   /** PLATFORM_SSE_MAX: open notification streams one instance holds at most (default 10000). */
   sseMax: number

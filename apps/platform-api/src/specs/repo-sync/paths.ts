@@ -27,6 +27,8 @@ import { attachmentIdOfAssetPath } from '../attachment-names.ts'
 
 /** The file of a spec's sources (TRC-1), and of the features' (RUL-1). Here, since the layout and the sources both name it. */
 export const SOURCES_FILE = 'sources.json'
+/** SGN-11: who signed the approvals of a spec, in its folder. It is made for each export, and an import passes it over. */
+export const SIGNATURES_FILE = 'signatures.md'
 
 export interface ExportRoots {
   specsRoot: string

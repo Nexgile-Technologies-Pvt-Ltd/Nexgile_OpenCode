@@ -298,6 +298,9 @@ before the date ([scope.md](scope.md)).
 The project's list shows each spec's type, flow and where it stands, for example "Waiting for requirements.md
 approval", and you can filter it by type and by phase.
 
+Does an auditor want to know who signed? An approval can ask for a [signature](signatures.md): the approver says what it means and
+signs in again.
+
 Each new document starts from the project's template of its kind. A project's Owners and Admins change them under
 **Settings**, **Templates**, and an organisation's Owners and Admins set the ones new projects start with
 ([templates](templates.md)).

@@ -18,6 +18,8 @@ export const WIDEST_PAGE = { docx: 31_680, pdf: 288_000 } as const
 const LONGEST_WORD = 24
 /** The width of a character at the type size of a table (10 pt), in twentieths of a point. */
 const CHARACTER = 112
+/** How much wider the words of the first row are: a heading is bold. */
+const BOLD = 1.15
 export const CELL_PADDING = 220
 /** The type sizes a table is tried in, one after the other; null is the usual one. */
 const TABLE_SIZES = [
@@ -46,9 +48,9 @@ export function tableLayout(rows: readonly (readonly string[])[], page: PageSetu
   // the least a column needs is its longest word; past that it gets room by how much it holds
   const least: number[] = Array.from({ length: columns }, () => 3)
   const holds: number[] = Array.from({ length: columns }, () => 3)
-  for (const row of rows) {
+  for (const [i, row] of rows.entries()) {
     row.forEach((text, c) => {
-      for (const word of text.split(/\s+/)) least[c] = Math.max(least[c]!, Math.min(LONGEST_WORD, charactersWide(word)))
+      for (const word of text.split(/\s+/)) least[c] = Math.max(least[c]!, Math.min(LONGEST_WORD, charactersWide(word) * (i === 0 ? BOLD : 1)))
       holds[c] = Math.max(holds[c]!, Math.min(80, charactersWide(text)))
     })
   }
@@ -73,9 +75,9 @@ export function tableLayout(rows: readonly (readonly string[])[], page: PageSetu
   return { widths: minimum.map((w, c) => Math.max(200, Math.floor(w * squeeze + (spare * wants[c]!) / wanted))), halfPoints: size.halfPoints, sheet }
 }
 
-/** How wide a text is, in characters of the usual width: East Asian ones take two. */
+/** How wide a text is, in characters of the usual width: East Asian ones take two, the widest Latin letters one and a half. */
 function charactersWide(text: string): number {
   let n = 0
-  for (const char of text) n += /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/.test(char) ? 2 : 1
+  for (const char of text) n += /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/.test(char) ? 2 : /[MWmw@%]/.test(char) ? 1.5 : 1
   return n
 }

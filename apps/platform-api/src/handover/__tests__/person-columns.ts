@@ -14,6 +14,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
   [MADE]: [
     'api_tokens.revoked_by',
     'approval_policy_templates.updated_by',
+    'approval_signatures.user_id',
     'automation_pending_calls.decided_by',
     'automation_runs.requested_by',
     'automations.created_by',
@@ -340,7 +341,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_project_area_members.user_id',
     'workspace_access.user_id',
   ],
-  [RUNNING]: ['agent_jobs.requested_by', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by'],
+  [RUNNING]: ['agent_jobs.requested_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by'],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [
     'restricted_finding_people.user_id',
     'restricted_findings.reported_by',

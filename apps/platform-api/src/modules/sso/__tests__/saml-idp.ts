@@ -56,6 +56,8 @@ export interface AssertionOptions {
   notOnOrAfter?: number
   notBefore?: number
   issueInstant?: number
+  /** When the person signed in there; now by default, null leaves the statement's time out. */
+  authnInstant?: number | null
   nameId?: string
   nameIdFormat?: string
   /** Attributes by name, one or more values each. */
@@ -127,7 +129,7 @@ export function createTestIdp(options: { entityId?: string; ssoUrl?: string; key
       `<saml:Subject><saml:NameID Format="${o.nameIdFormat ?? PERSISTENT}">${xmlText(o.nameId ?? 'user-1')}</saml:NameID>` +
       `<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData${inResponseTo} NotOnOrAfter="${until}" Recipient="${xmlText(o.recipient ?? sp.acsUrl)}"/></saml:SubjectConfirmation></saml:Subject>` +
       `<saml:Conditions NotBefore="${iso(o.notBefore ?? now - 60_000)}" NotOnOrAfter="${until}"><saml:AudienceRestriction><saml:Audience>${xmlText(o.audience ?? sp.entityId)}</saml:Audience></saml:AudienceRestriction></saml:Conditions>` +
-      `<saml:AuthnStatement AuthnInstant="${iso(now)}" SessionIndex="s1"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>` +
+      `<saml:AuthnStatement${o.authnInstant === null ? '' : ` AuthnInstant="${iso(o.authnInstant ?? now)}"`} SessionIndex="s1"><saml:AuthnContext><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>` +
       `<saml:AttributeStatement>${attributes}</saml:AttributeStatement></saml:Assertion>`
     )
   }

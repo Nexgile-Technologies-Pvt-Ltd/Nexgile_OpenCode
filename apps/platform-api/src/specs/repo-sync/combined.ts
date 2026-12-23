@@ -27,6 +27,8 @@ import { isGatedFlow, type SpecFlow } from '@nexgile/spec-model/flows'
 import { ApiError } from '../../http/errors.ts'
 import { recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { translator } from '../doc-files/words.ts'
+import { standingSignatures, withSignatures } from '../signatures/print.ts'
 import type { ArchiveEnv } from './archive.ts'
 
 /** The file's name for each module after the project's key, and the words of its title. */
@@ -149,7 +151,10 @@ export async function buildCombinedDownload(
             select id, markdown from spec_documents where org_id = ${tx.orgId} and id = any(${arrayLiteral(listed.map((d) => d.id))}::uuid[])`
         ).map((d) => [d.id, d.markdown]),
       )
-      const document = (d: CombinedEntry): CombinedDocument => ({ title: combinedTitle(d), kind: d.kind, markdown: texts.get(d.id) ?? '' })
+      // SGN-11: who signed a text stands below it
+      const signatures = await standingSignatures(tx, listed.flatMap((d) => (d.specId === null ? [] : [d.id])))
+      const t = translator()
+      const document = (d: CombinedEntry): CombinedDocument => ({ title: combinedTitle(d), kind: d.kind, markdown: withSignatures(texts.get(d.id) ?? '', signatures.get(d.id), t) })
       const items = parts.map((part): CombinedDocument | CombinedGroup => (part.spec ? { title: part.spec.title, documents: part.documents.map(document) } : document(part.documents[0])))
       const date = now.toISOString().slice(0, 10)
       const file = combineDocuments({

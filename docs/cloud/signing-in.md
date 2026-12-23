@@ -61,6 +61,9 @@ Some actions, such as deleting an organisation, need a recent sign-in. When you 
 says "For this action, sign in again" and takes you to the sign-in after a moment; once you have signed in you are back
 on the same page and can try again.
 
+Signing an approval asks for a new sign-in each time, however short ago the last one was. "Sign in again" takes you to the way you signed
+in before, and back to the document you sign ([signatures](../specs/signatures.md#sign)).
+
 ## You and where you work
 
 Three things have a name, and the web app asks for each in its own place:

@@ -4220,6 +4220,36 @@ The routes are in that guide.
   document had, or that somebody turned down (`turned_down` of the screen), is not written again.
 - **Events**: eight audit actions `specs.lost_program.*` with ids and counts, never a name, a text or a value; all are sent as
   `lost_program.changed`.
+## Signatures
+
+`src/specs/signatures/` (SGN-11, #1085; migration `0328_approval_signatures.sql`): an approval that its person signs with a printed name,
+the time and a meaning, right after they signed in again ([docs/specs/signatures.md](../../docs/specs/signatures.md)). An approval policy
+asks for it with `signature: { meanings }`. Kill switch `specs.signatures`.
+
+| Route | Right | Notes |
+|---|---|---|
+| `POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/signing-requests` | as approving | Tries the approval first, so nobody signs in for one that is refused. 201 with `signInUrl`; ends the person's other open request for the phase |
+| `POST /api/v1/orgs/:orgId/guest/documents/:documentId/signing-requests` | as approving as a guest | The same |
+| `GET /api/v1/orgs/:orgId/signing-requests/:signingId` | whoever started it | `state`: `sign_in`, `old_sign_in`, `ready`, `signed`, `ended`. 404 for everybody else |
+| `POST …/signing-requests/:signingId/sign` | whoever started it | The approval with every check again, and the signature with it, in one transaction. 409 `conflict` (`details.reason`: the state, `name_missing`, `no_signature_asked`, `meaning_gone`) |
+| `DELETE …/signing-requests/:signingId` | whoever started it | |
+| `GET /api/v1/orgs/:orgId/documents/:documentId/signatures` | `specs.document.view` | The newest 200, also with the switch off |
+| `GET …/signatures/:signatureId/check` | `specs.document.view` | Works out the SHA-256 of the stored version again, and the seal |
+
+- **`requests.ts` decides who can sign**, in `signingState` (pure): a session made after the request, that gave no signature yet
+  (`approval_signatures.session_id` is unique), whose way of signing in says when it asked the person (`user_sessions.proved_at`), and not
+  earlier than the request. `proved_at` is worked out from the age of the sign-in on the provider's clock (`provedAgoMs` of
+  `VerifiedIdentity`), so the two clocks need not agree.
+- `approvePhaseOf` (`approvals.ts`) refuses 409 `signature_required` to everybody who comes without a request: a page, an API token, an
+  MCP client, an automation. An import approves no phase of such a spec.
+- **The seal** (`record.ts`) is an HMAC-SHA256 over everything that is printed, the texts and the sign-in. Its order is fixed for ever;
+  a new field needs another first word. The keys are those that seal confirmed rules (`PLATFORM_UNSUBSCRIBE_KEY` and `…_KEYS_PREVIOUS`, RUL-2): an old one
+  has to stay for as long as there are signatures sealed with it.
+- **Nobody changes or deletes a signature**: the application's role has no right to, and the trigger `approval_signatures_keep` refuses it to
+  the others. `keep.ts` keeps what a signature needs from the purge, and a release with a signed approval from being deleted.
+- `print.ts` writes them into every file. A file that a program reads, or whose bytes were signed, is never changed: `signatures.md`
+  stands beside it.
+- **Events**: the audit row `specs.phase.approved` has `signature_id`; its meaning and the name are never in it.
 
 ## Platform upgrades
 

@@ -60,6 +60,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `guest.documents.get` (GET /api/v1/orgs/:orgId/guest/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.list` (GET /api/v1/orgs/:orgId/guest/documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.sendBack` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/send-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `guest.documents.startSigning` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/signing-requests) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.documents.withdrawApproval` (POST /api/v1/orgs/:orgId/guest/documents/:documentId/withdraw-approval) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.accept` (POST /api/v1/guest-invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guest.invitations.accept` (POST /api/v1/guest-invitations/accept) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -984,6 +985,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.shares.mineGet` (GET /api/v1/orgs/:orgId/shared-documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.put` (PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
 | `specs.shares.remove` (DELETE /api/v1/orgs/:orgId/documents/:documentId/shares/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-7 |
+| `specs.signatures.check` (GET /api/v1/orgs/:orgId/documents/:documentId/signatures/:signatureId/check) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signatures.list` (GET /api/v1/orgs/:orgId/documents/:documentId/signatures) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signing.cancel` (DELETE /api/v1/orgs/:orgId/signing-requests/:signingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signing.get` (GET /api/v1/orgs/:orgId/signing-requests/:signingId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signing.sign` (POST /api/v1/orgs/:orgId/signing-requests/:signingId/sign) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
+| `specs.signing.start` (POST /api/v1/orgs/:orgId/specs/:specId/phases/:phase/signing-requests) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-11 |
 | `specs.skills.addBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.addFromLibrary` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/library) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-4 |
 | `specs.skills.builtinList` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/builtin) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
@@ -1361,6 +1368,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `auth.email.start` | request | 16 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
+| A request body of `guest.documents.startSigning` | request | 1 MiB | — | 413 `payload_too_large` | SGN-2 |
 | A request body of `legal.subprocessors.confirm` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.subscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
 | A request body of `legal.subprocessors.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | OPS-14 |
@@ -1420,6 +1428,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.rehearsals.create` | request | 1 MiB | — | 413 `payload_too_large` | RPL-2 |
 | A request body of `specs.returnedFiles.add` | request | 8 MiB | — | 413 `payload_too_large` | SGN-3 |
 | A request body of `specs.returnedFiles.read` | request | 50 MiB | — | 413 `payload_too_large` | SGN-3 |
+| A request body of `specs.signing.start` | request | 1 MiB | — | 413 `payload_too_large` | SGN-11 |
 | A request body of `specs.suggestions.create` | request | 128 KiB | — | 413 `payload_too_large` | SPC-04 |
 | A request body of `specs.templates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.terms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |
@@ -1698,6 +1707,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Vendor upgrades | project | 50 | — | 422 `limit_reached` (`details.limit`: `platform_upgrades`) | IMP-9 |
 | Files with the vendor's notes | upgrade | 20 | — | 400 `validation_failed` | IMP-9 |
 | Cases, rules, features and components that a test plan lists | upgrade | 500 each | — | the rest is counted | IMP-9 |
+| Meanings a signature can have, and characters of one | approval policy | 10 and 80 | — | 400 `validation_failed` | SGN-11 |
+| From choosing the meaning of a signature until signing | signature | 15 minutes | — | 409 `conflict` (`details.reason`: `ended`) | SGN-11 |
+| From signing in again until signing | signature | 5 minutes, and one signature | — | 409 `conflict` (`details.reason`: `sign_in`) | SGN-11 |
+| Signatures the page of a document lists | document | 200 | — | the newest are there; the page says so | SGN-11 |
 | Requirements a Scope board shows | spec or planned release | 3,000 | — | 422 `limit_reached` (`details.limit`: `requirements_per_scope`) | SCP-11 |
 | Requirements that one requirement needs | requirement | 50 | — | 422 `limit_reached` (`details.limit`: `needs_per_requirement`) | SCP-11 |
 | Question sets | project | 500 | — | 422 `limit_reached` (`details.limit`: `question_sets`) | SCP-6 |

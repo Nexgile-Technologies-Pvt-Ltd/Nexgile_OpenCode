@@ -20,6 +20,8 @@ import { ApiError } from '../http/errors.ts'
 
 /** SGN-1's kill switch: while off no steps can be set; the policies that have them keep counting by step. */
 export const APPROVAL_STEPS_FLAG = 'specs.approval_steps' satisfies FlagKey
+/** SGN-11's kill switch. */
+export const SIGNATURES_FLAG = 'specs.signatures' satisfies FlagKey
 
 /**
  * The stored policy (`specs.approval_policy`, and `specs.approval_steps` for its steps), or the default for a value that
@@ -41,11 +43,11 @@ const STEP_FIELDS = ['steps', 'phases', 'allowSamePerson', 'earlierApprovals', '
 
 /**
  * What `specs.approval_steps` keeps of a policy; null for nothing. Its steps, and REG-1.3's `blockOnOpenPoints` with REG-4's
- * `blockOnAssumptions` and IMP-1's `requireImpactLookedAt`: a release that does not know a field there leaves it out, where
+ * `blockOnAssumptions`, IMP-1's `requireImpactLookedAt` and SGN-11's `signature`: a release that does not know a field there leaves it out, where
  * one in `approval_policy` would make it read none of the policy, and every new spec has the first of them.
  */
 export function stepRulesOf(policy: ApprovalPolicy): ApprovalStepRules | null {
-  const out = Object.fromEntries((['blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', ...STEP_FIELDS] as const).filter((f) => policy[f] !== undefined).map((f) => [f, policy[f]])) as ApprovalStepRules
+  const out = Object.fromEntries((['blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'signature', ...STEP_FIELDS] as const).filter((f) => policy[f] !== undefined).map((f) => [f, policy[f]])) as ApprovalStepRules
   return Object.keys(out).length > 0 ? out : null
 }
 
@@ -72,7 +74,7 @@ export type PolicyPatch = Partial<UpdateApprovalPolicyBody>
 
 const WHO_FIELDS = ['approverRoles', 'approvers', 'required'] as const
 /** The fields of a policy, in the order the activity names them. */
-export const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', ...STEP_FIELDS] as const
+export const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireImpactLookedAt', 'signature', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', ...STEP_FIELDS] as const
 
 /** A rule with steps names their people and their total itself, for readers that know nothing of steps. */
 function withTotals<T extends PhaseApprovalRule>(rule: T): T {
@@ -88,7 +90,7 @@ function withTotals<T extends PhaseApprovalRule>(rule: T): T {
 /** `policy` with the fields of `patch` (`null` takes one away). Pure. 400 when a policy of steps gets a list of its own. */
 export function patchedPolicy(policy: ApprovalPolicy, patch: PolicyPatch): ApprovalPolicy {
   const next = { ...policy, ...patch } as Record<string, unknown>
-  for (const f of STEP_FIELDS) if (next[f] === null || next[f] === undefined) delete next[f]
+  for (const f of ['signature', ...STEP_FIELDS] as const) if (next[f] === null || next[f] === undefined) delete next[f]
   // what applies without the field is not kept
   if (next.allowSamePerson === false) delete next.allowSamePerson
   if (next.earlierApprovals === 'again_if_changed') delete next.earlierApprovals
@@ -132,6 +134,14 @@ export async function requireOrgMembers(tx: OrgTx, userIds: readonly string[], g
 /** 403 `feature_disabled` for a policy with steps, or rules of a phase, while the kill switch is off. */
 export function requireStepsFlag(enabled: ((key: FlagKey, ctx: { orgId: string; userId: string }) => boolean) | undefined, orgId: string, userId: string, policy: PolicyPatch): void {
   if ((policy.steps || policy.phases) && enabled && !enabled(APPROVAL_STEPS_FLAG, { orgId, userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: APPROVAL_STEPS_FLAG } })
+}
+
+/**
+ * 403 `feature_disabled` for a policy that starts to ask for signatures while the kill switch is off. One that asks already
+ * goes on asking: nobody signs until the switch is on again, and nothing is approved without the signature it asks for.
+ */
+export function requireSignatureFlag(enabled: ((key: FlagKey, ctx: { orgId: string; userId: string }) => boolean) | undefined, orgId: string, userId: string, policy: PolicyPatch): void {
+  if (policy.signature && enabled && !enabled(SIGNATURES_FLAG, { orgId, userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: SIGNATURES_FLAG } })
 }
 
 /** Stored step rules without a person in any step; null when they do not parse. */
