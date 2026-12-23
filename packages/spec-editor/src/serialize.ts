@@ -363,7 +363,7 @@ function taskListLineText(line: JSONContent, w: Writer): string {
     }
     case N.specListLine: {
       const marker = /^(?:[-*+]|\d{1,9}[.)])$/.test(str(attrs.marker)) ? str(attrs.marker) : ''
-      const text = inlineLine(line.content ?? [])
+      const text = listLineText(line.content ?? [], `${indent}${marker ? ' '.repeat(marker.length + 1) : ''}`)
       if (marker) return `${indent}${marker}${text ? ' ' + escapeAfterMarker(text) : ''}`
       // A line with no marker keeps inside the list only when it is indented (taskLineIndent).
       return indent + escapeLineStart(text, true)
@@ -373,6 +373,18 @@ function taskListLineText(line: JSONContent, w: Writer): string {
     default:
       return writeBlock(line, w, indent)
   }
+}
+
+/**
+ * A list line's text. SCP-10: a `_Key: value_` line that an accepted suggestion added below its words gets a line of its
+ * own, as the list's other lines of this kind have; every other line break is a space.
+ */
+function listLineText(content: readonly InlineJSON[], indent: string): string {
+  const [first, ...rest] = inlineLines(content)
+  if (!rest.some((line) => metaLine(line))) return inlineLine(content)
+  let text = first!.trim()
+  for (const line of rest) text += metaLine(line) ? `\n${indent}${line.trim()}` : ` ${line.trim()}`
+  return text
 }
 
 /** A title without an id must not start with what would read as one. */
