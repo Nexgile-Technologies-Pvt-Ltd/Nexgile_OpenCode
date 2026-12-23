@@ -15,11 +15,12 @@ import { shownState } from '../specs/change-requests/model'
 import { ChangeStateBadge } from '../specs/change-requests/parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../specs/components/parts'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
+import { projectPath } from '../specs/paths'
 import { sharedFileName } from '../specs/shares/model'
 import { specsProblem } from '../specs/specs-errors'
 import { GUEST_RECHECK_MS } from './recheck'
 import { GUEST_ROLE_KEYS, lastDay, LIST_STATE_KEYS, splitDocuments, waitsForMe } from './model'
-import type { GuestOrg } from './orgs'
+import type { GuestOrg, GuestOrgProject } from './orgs'
 import { guestChangePath, guestDocumentPath } from './paths'
 
 type Change = GuestChangeRequestList['items'][number]
@@ -72,7 +73,8 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
       </div>
       {list.status === 'loading' && <SkeletonRows rows={3} label={t('web.guest.home.loading')} />}
       {list.status === 'error' && <SpecsProblemNotice problem={specsProblem(list.error)} onRetry={() => void load()} />}
-      {list.status === 'ready' && list.items.length === 0 && (
+      {(org.projects?.length ?? 0) > 0 && <ProjectList items={org.projects!} org={org} />}
+      {list.status === 'ready' && list.items.length === 0 && !org.projects?.length && (
         <div data-guest-empty="">
           <Notice tone="info">{t('web.guest.home.empty', { org: org.name })}</Notice>
         </div>
@@ -82,6 +84,29 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
       {parts.others.length > 0 && <DocumentList id="guest-others" title={t(parts.waiting.length > 0 ? 'web.guest.home.others' : 'web.guest.home.all')} items={parts.others} org={org} />}
       {decided.length > 0 && <ChangeList id="guest-decided" title={t('web.guest.home.decided')} items={decided} org={org} />}
     </div>
+  )
+}
+
+/** SGN-10: the projects they have a role on, which open as they do for a member. */
+export function ProjectList({ items, org }: { items: readonly GuestOrgProject[]; org: Pick<GuestOrg, 'slug'> }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <section aria-labelledby="guest-projects" className="flex flex-col gap-2" data-guest-list="guest-projects">
+      <h2 id="guest-projects" className="text-label-lg font-semibold">{t('specs.guests.home.projects')}</h2>
+      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+        {items.map(item => (
+          <li key={item.id} className="flex flex-col gap-1 p-3 sm:p-4" data-guest-project={item.key}>
+            <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <ShellLink href={projectPath(org.slug, item.key)} className="min-w-0 break-words text-label-lg font-semibold underline-offset-2 hover:underline" data-guest-project-link="">
+                <span {...nameProps(item.name, 200)} />
+              </ShellLink>
+              <span className="font-mono text-label-sm text-foreground/70">{item.key}</span>
+            </p>
+            <p className="text-label-sm text-foreground/70">{t(GUEST_ROLE_KEYS[item.role])} · {t('web.guest.list.until', { date: lastDay(item.endsOn, i18n.language || 'en') })}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

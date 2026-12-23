@@ -58,7 +58,7 @@ import type { OrgTx, SpecProjectKind, Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { decide, decideGuest, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
-import { guestDocument } from '../authz/guest.ts'
+import { guestDocument, guestProjectRole } from '../authz/guest.ts'
 import { roleAllows } from '../authz/policy.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -224,7 +224,7 @@ export function viewableProjectCondition(tx: OrgTx, orgRole: OrgRole) {
   // KB-3: the organisation's knowledge project is never listed
   if (orgRole === 'owner' || orgRole === 'admin') return tx.fragment`p.kind <> 'org_knowledge'`
   // SGN-7: on a transaction made for it, with the projects the person has a role on a part of; `area_limit` shows no more of them
-  if (tx.areasOf) return tx.fragment`(p.kind <> 'org_knowledge' and (p.visibility = 'organisation' or pm.role is not null or p.id = any (array(select area_projects()))))`
+  if (tx.areasOf) return tx.fragment`(p.kind <> 'org_knowledge' and (p.visibility = 'organisation' or pm.role is not null or p.id = any (array(select a.project_id from area_projects_of(area_viewer()) a where ${areasOn(tx.orgId, tx.areasOf)} union all select o.id from guest_own_projects() o (id)))))`
   return tx.fragment`(p.kind <> 'org_knowledge' and (p.visibility = 'organisation' or pm.role is not null))`
 }
 
@@ -291,6 +291,8 @@ export interface ProjectAccess {
   heldRole: SpecsRole | null
   /** SGN-7: `role` is for parts of the project only (`AREA_ACTIONS`), on a transaction that shows no more than those. */
   areas?: true
+  /** SGN-10: a guest of the organisation, with this role on the whole project (`GUEST_PROJECT_ACTIONS`). */
+  guest?: true
 }
 const NO_ACCESS: ProjectAccess = { role: null, orgRole: null, heldRole: null }
 function accessOf(row: { orgRole: OrgRole; projectRole: SpecsRole | null; readOnly: boolean }, project: SpecsProjectRef): ProjectAccess {
@@ -316,7 +318,7 @@ export async function effectiveAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId
     left join spec_project_members pm on pm.project_id = ${project.id} and pm.user_id = m.user_id
     where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null`
   const row = rows[0]
-  return row ? withAreaRole(tx, actor.userId, project, accessOf(row, project)) : NO_ACCESS
+  return row ? withAreaRole(tx, actor.userId, project, accessOf(row, project)) : guestAccess(tx, actor.userId, project)
 }
 
 /** `access`, or what a role for parts of the project gives when there is no other (SGN-7). The database answers Viewer for a project that is read only. */
@@ -338,16 +340,28 @@ export const AREA_ACTIONS: ReadonlySet<SpecsAction> = new Set<SpecsAction>([
   'workItem.write',
 ])
 
+/**
+ * The most a guest's role on a whole project gives (SGN-10): the work in it. What is the project's Owners' and Admins' stays
+ * theirs, also what an Editor of the organisation does with its repositories.
+ */
+export const GUEST_PROJECT_ACTIONS: ReadonlySet<SpecsAction> = new Set<SpecsAction>([...AREA_ACTIONS, 'spec.create'])
+
+/** What somebody who is no member has on the project: the role they were given as a guest (SGN-10), or nothing. */
+async function guestAccess(tx: OrgTx, userId: string, project: SpecsProjectRef): Promise<ProjectAccess> {
+  const role = project.kind === undefined || project.kind === 'project' ? await guestProjectRole(tx, userId, project.id) : null
+  return role ? { ...NO_ACCESS, role, guest: true } : NO_ACCESS
+}
+
 /** The role `userId` has on parts of the project, with none on the whole of it (`area_projects_of` in the database decides), or null. */
 export async function areaRoleOf(tx: OrgTx, userId: string, project: SpecsProjectRef): Promise<SpecsRole | null> {
-  if (project.visibility !== 'private') return null
+  if (project.visibility !== 'private' || !areasOn(tx.orgId, userId)) return null
   const rows = await tx.named('specs.authz.area_role')<{ role: string }>`select role from area_projects_of(${userId}) where project_id = ${project.id}`
   return isSpecsRole(rows[0]?.role) ? rows[0].role : null
 }
 
 /** The projects `userId` has a role on parts of only, with that role. */
 export async function areaRoles(tx: OrgTx, userId: string): Promise<Map<string, SpecsRole>> {
-  const rows = await tx.named('specs.authz.area_role')<{ id: string; role: SpecsRole }>`select project_id as id, role from area_projects_of(${userId})`
+  const rows = await tx.named('specs.authz.area_role')<{ id: string; role: SpecsRole }>`select project_id as id, role from area_projects_of(${userId}) where ${areasOn(tx.orgId, userId)}`
   return new Map(rows.map((r) => [r.id, r.role]))
 }
 
@@ -377,7 +391,7 @@ export async function effectiveDocumentAccess(
     left join spec_document_shares ds on ds.org_id = m.org_id and ds.document_id = ${documentId} and ds.project_id = ${project.id} and ds.user_id = m.user_id
     where m.org_id = ${project.orgId} and m.user_id = ${actor.userId} and o.deleted_at is null`
   const row = rows[0]
-  if (!row) return { ...NO_ACCESS, shareRole: null }
+  if (!row) return { ...(await guestAccess(tx, actor.userId, project)), shareRole: null }
   const access = await withAreaRole(tx, actor.userId, project, accessOf(row, project))
   return { ...access, shareRole: row.readOnly && row.shareRole ? shareRoleOf(row.orgRole, 'viewer') : shareRoleOf(row.orgRole, row.shareRole) }
 }
@@ -457,6 +471,7 @@ async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, 
   if (!access.role && !shareRole) return guestActionsOn(tx, userId, info)
   const actions = new Set<SpecsAction>(actionsOfAccess(access))
   if (access.areas) for (const a of [...actions]) if (!AREA_ACTIONS.has(a)) actions.delete(a)
+  if (access.guest) for (const a of [...actions]) if (!GUEST_PROJECT_ACTIONS.has(a)) actions.delete(a)
   if (shareRole) for (const a of actionsOfShareRole(shareRole)) actions.add(a)
   if (info.locked) actions.delete('document.edit')
   // KB-3: the organisation's knowledge project has documents only
@@ -712,14 +727,14 @@ export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check' | 'c
  * The actions `actor` has on a project (for `allowed` in the project's answer), sorted; empty when none. On the
  * organisation's knowledge project (KB-3), only those of `ORG_KNOWLEDGE_ACTIONS`.
  */
-export async function allowedSpecsActions(tx: OrgTx, actor: Pick<SpecsActor, 'userId' | 'scopes'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; allowed: SpecsAction[]; areas?: true }> {
+export async function allowedSpecsActions(tx: OrgTx, actor: Pick<SpecsActor, 'userId' | 'scopes'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; allowed: SpecsAction[]; areas?: true; guest?: true }> {
   const access = await effectiveAccess(tx, actor, project)
-  const { role, areas } = access
+  const { role, areas, guest } = access
   if (!role) return { role: null, allowed: [] }
   const allowed = actionsOfAccess(access).filter(
-    (a) => (!actor.scopes || actor.scopes.includes(specsAction(a))) && (project.kind !== 'org_knowledge' || ORG_KNOWLEDGE_ACTIONS.has(a)) && (!areas || AREA_ACTIONS.has(a)),
+    (a) => (!actor.scopes || actor.scopes.includes(specsAction(a))) && (project.kind !== 'org_knowledge' || ORG_KNOWLEDGE_ACTIONS.has(a)) && (!areas || AREA_ACTIONS.has(a)) && (!guest || GUEST_PROJECT_ACTIONS.has(a)),
   )
-  return areas ? { role, allowed, areas } : { role, allowed }
+  return { role, allowed, ...(areas ? { areas } : {}), ...(guest ? { guest } : {}) }
 }
 
 export interface ProjectPerson {

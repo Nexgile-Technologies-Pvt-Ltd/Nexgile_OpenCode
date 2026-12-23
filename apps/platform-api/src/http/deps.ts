@@ -270,6 +270,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       ssoEnforcementOff: config.sso.enforcementOff,
       // SGN-2: whether guests are let in at all, and the audit row of what they read
       guestsOn: (orgId, userId) => flags.isEnabled('specs.guests', { orgId, userId }),
+      // SGN-10: and with a role on a whole project
+      projectGuestsOn: (orgId, userId) => flags.isEnabled('specs.project_guests', { orgId, userId }),
       onGuest: guestVisits({ db, now, audit: auditSink }),
     })
   // PLT-12: every product notifies through this, in the transaction of its event.

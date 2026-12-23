@@ -1190,6 +1190,16 @@ export const FLAGS = [
     enforcedIn: 'also authz/authorize.ts (every request of a guest) and specs/guests/routes.ts (an invitation link), per organisation',
   },
   {
+    key: 'specs.project_guests',
+    description:
+      'Guests with a role on a whole project (SGN-10): Viewer, Commenter or Editor of one project until a day that must be named. While off, nobody can be given such a role, and the guests who have one are answered like strangers on everything but the documents they were given one by one; their API tokens and connected tools reach nothing of the organisation. The days on which accesses end, the questions before them and the confirmation every few months go on working, also for members with an end date. Nobody loses what they were given.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'authz/authorize.ts (every request and tool call of such a guest), specs/guests/routes.ts (an invitation to a project, their organisations) and mcp/store.ts, per organisation and person. The switch specs.guests turns these guests off too',
+  },
+  {
     key: 'specs.agent_job_guesses',
     description:
       'Guess comments of Draft and Refine (GRN-6.2): while on, the prompt asks the agent to report where it had to guess, and each guess becomes a comment thread on its passage, by the agent for the person who asked. While off, the prompt asks for none and an answer\'s guesses are dropped (a job that ends while it is off writes no comment). Suggestions are not affected.',

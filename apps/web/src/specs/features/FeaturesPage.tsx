@@ -28,7 +28,7 @@ import { useMoveQuestion } from '../areas/PartReaders'
 import { WithProject } from '../pages/ProjectHomePage'
 import { MEASUREMENTS_FLAG } from '../measurements/flag'
 import { compareSystemsPath, cutoverPath, featurePath, measurementsPath, mergePath, parityPath, placesPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
-import { mayChangeFeatures, onPartsOnly, projectAllows } from '../permissions'
+import { mayChangeFeatures, projectAllows, seesLess } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
 import { FeatureTree, FeatureTreeControls, type FeatureTreeProps, type MoveOutcome } from './FeatureTree'
@@ -218,7 +218,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   }, [nodes, selected])
 
   // SGN-7: they are about the whole project
-  const links = onPartsOnly(project) ? [] : [
+  const links = seesLess(project) ? [] : [
     ...(parityOn ? [{ id: 'parity', href: parityPath(org.slug, project.key), label: t('specs.parity.link') }] : []),
     ...(cutoverOn ? [{ id: 'cutover', href: cutoverPath(org.slug, project.key), label: t('specs.cutover.link') }] : []),
     ...(mergeOn ? [{ id: 'merge', href: mergePath(org.slug, project.key), label: t('specs.productMerge.title') }] : []),

@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, RECOVERY_PAUSES, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -154,6 +154,11 @@ const HandoverPayload = z.strictObject({
   count: z.number().int().min(1),
 })
 /** No document at all: somebody who is no member is not told. */
+// SGN-10: the project a guest's access is about, and how many days before its end somebody is asked
+const GuestProjectOf = { projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/) }
+const guestProject = (p: { projectId: string }, orgId: string): ResourceRef => ({ type: 'spec_project', id: p.projectId, orgId })
+const AskDays = z.union([z.literal(14), z.literal(1)])
+
 const NO_DOCUMENT = '00000000-0000-0000-0000-000000000000'
 /** REG-1: an open point of a project (`OP-12`), for the link `/o/:orgSlug/specs/:projectKey/open-points/:pointKey`. */
 const OpenPointRef = z.strictObject({
@@ -317,7 +322,9 @@ export const NOTIFICATION_TYPES = {
       invitationId: Id,
       orgName: Display,
       inviterName: Display.nullable(),
-      role: z.enum(GUEST_ROLES),
+      /** SGN-10: a role on a whole project. */
+      wholeProject: z.literal(true).optional(),
+      role: z.enum(GUEST_GRANT_ROLES),
       endsOn: z.iso.date(),
       acceptUrl: z.url().max(2048),
       expiresAt: z.iso.datetime(),
@@ -341,6 +348,42 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ guestId: Id, guestName: Display.nullable(), domain: z.string().max(255), projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/) }),
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // SGN-10: a guest was given a role on a whole project. Then what is asked before an access ends (`days` before it), of who gave it:
+  // extend it, or let it end. Every few months the Owners of a project confirm its guests; those nobody confirmed are paused.
+  'guest.project_added': {
+    category: 'specs',
+    owner: 'SGN-10',
+    payload: z.strictObject({ ...GuestProjectOf, projectName: Display, role: z.enum(GUEST_PROJECT_ROLES), inviterName: Display.nullable(), endsOn: z.iso.date() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: guestProject },
+  },
+  'guest.access_ending': {
+    category: 'specs',
+    owner: 'SGN-10',
+    payload: z.strictObject({ ...GuestProjectOf, guestId: Id, guestName: Display.nullable(), domain: z.string().max(255), endsOn: z.iso.date(), days: AskDays }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.members.manage', of: guestProject },
+  },
+  'guest.review_due': {
+    category: 'specs',
+    owner: 'SGN-10',
+    payload: z.strictObject({ ...GuestProjectOf, guests: z.number().int().min(1).max(10_000), confirmBy: z.iso.date() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.members.manage', of: guestProject },
+  },
+  'guest.access_paused': {
+    category: 'specs',
+    owner: 'SGN-10',
+    payload: z.strictObject({ ...GuestProjectOf, guests: z.number().int().min(1).max(10_000) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.members.manage', of: guestProject },
+  },
+  'member.access_ending': {
+    category: 'organization',
+    owner: 'SGN-10',
+    payload: z.strictObject({ memberId: Id, memberName: Display.nullable(), endsOn: z.iso.date(), days: AskDays }),
+    defaults: { inApp: true, email: true },
   },
   // PLT-15 / RUN-08: the runner's thread notices (ThreadNoticeKind).
   'thread.needs_you': threadType({ inApp: true, email: true }),

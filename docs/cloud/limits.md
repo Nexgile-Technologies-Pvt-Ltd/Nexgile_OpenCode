@@ -516,6 +516,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.findings.makeWorkItem` (POST /api/v1/orgs/:orgId/security-findings/:findingId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.removePerson` (DELETE /api/v1/orgs/:orgId/security-findings/:findingId/people/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.findings.update` (PATCH /api/v1/orgs/:orgId/security-findings/:findingId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.guests.confirm` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/confirm) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.endGrant` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.invite` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guests) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/guests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
@@ -1482,8 +1483,12 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | One rehearsal: its checks with values, its rules with a count, and its values as CSV | rehearsal | 500 checks; 500 rules; 262,144 characters | — | 400 `validation_failed` | RPL-2 |
 | People one document is shared with | document | 100 | — | 422 `limit_reached` (`details.limit`: `shares_per_document`) | EDT-7 |
 | Guests and open invitations of one document or spec | document or spec | 50 | — | 422 `limit_reached` (`details.limit`: `guests_per_document`) | SGN-2 |
+| Guests and open invitations with a role on one whole project | project | 50 | — | 422 `limit_reached` (`details.limit`: `guests_per_project`) | SGN-10 |
 | Documents one invitation of a guest names | request | 20 | — | 400 `validation_failed` | SGN-2 |
 | The last day of a guest's access | access | 366 days away (90 when nobody says otherwise) | — | 400 `validation_failed` | SGN-2 |
+| The last day of a membership | member | 366 days away | — | 400 `validation_failed` | SGN-10 |
+| Answers of the agent a guest asks for, where the organisation allows it | guest and organisation | 100 (a setting, at most 10,000) | a month (UTC) | 429 `rate_limited` with `Retry-After` (`details.reason`: `guest_month`) | SGN-10 |
+| Months between two reviews of the guests of a project, and days to answer | organisation | 3 (a setting: 0 to 12, 0 for none); 14 | — | the access is paused until somebody confirms it | SGN-10 |
 | Mail domains guests may come from | organisation | 50 | — | 400 `validation_failed` | SGN-2 |
 | Invitations of guests, made or sent again | organisation | 50 an hour, 100 a day | 1 h, 1 day | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |

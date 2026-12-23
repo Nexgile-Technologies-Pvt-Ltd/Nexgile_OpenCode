@@ -1,0 +1,107 @@
+/**
+ * SGN-10: the database shows a guest with a role on a project nothing of the organisation itself, also when a read forgets to ask
+ * (docs/adr/0028-guests-of-a-project.md). Every table of an organisation has one of two restrictive policies: `area_limit`, which
+ * shows them the rows of their project, or `guest_limit`, which shows them none, or only their own.
+ *
+ * A new table fails here until it has one of them, or a line that says why it needs none.
+ *
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { guestRows } from '../../../../test/helpers/guests.ts'
+import { areaWorld, type AreaWorld } from '../../areas/__tests__/world.ts'
+import { createProject, putMember } from '../../store.ts'
+
+setDefaultTimeout(60_000)
+
+let s: AreaWorld
+beforeAll(async () => {
+  s = await areaWorld()
+}, 120_000)
+afterAll(() => s?.w.close(), 60_000)
+
+/** Tables of an organisation that a transaction of such a guest reads whole. */
+const WITHOUT: Record<string, string> = {
+  // each request and job of the guest writes to them or decides with them, and no route open to a guest answers their rows
+  activity_events: 'what happened in the organisation: written by a guest\'s changes too, read by its owners and admins',
+  audit_events: 'the audit log: written by a guest\'s changes too, read by the organisation\'s owners and admins',
+  email_outbox: 'emails to send: written in the transaction of what they tell of, read by the job that sends them',
+  jobs: 'work to do: written in the transaction that asks for it, read by the worker',
+  notifications: 'told in the transaction of what happened; the inbox reads the caller\'s own, by user',
+  objects: 'stored files by address: read with the attachment or knowledge file that the guest sees',
+  org_keys: 'wrapped keys, with which the platform opens what the guest may read; no route answers them',
+  org_plans: 'the limits of the plan, checked with each change',
+  org_slugs: 'the addresses the organisation had, one of which they came by',
+  organizations: 'its name and address, which stands above their project',
+  quota_notices: 'which notice of a limit was sent',
+  storage_usage: 'how much is stored, checked with each upload',
+  usage_daily: 'what is used, checked with each answer of the agent',
+  usage_events: 'what is used, written with each answer of the agent',
+  // the agent of a guest, where the organisation allows it, answers with them; the routes about them are closed
+  org_ai_connection_workspaces: 'which AI connection answers',
+  org_ai_connections: 'which AI connection answers; its key is encrypted',
+  org_ai_policies: 'which models may answer',
+  org_ai_settings: 'which AI connection answers',
+  org_word_templates: 'the template of the Word files a guest makes from a document',
+}
+
+describe('the filter for guests with a role on a project', () => {
+  test('is on every table of an organisation, or the table says why not', async () => {
+    const rows = (await s.w.t.admin`
+      select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+      where c.relkind in ('r', 'p') and not c.relispartition and has_table_privilege('nexgile_app', c.oid, 'select')
+        and (c.relname = 'organizations' or exists (select 1 from pg_attribute a where a.attrelid = c.oid and not a.attisdropped and a.attname = 'org_id'))
+        and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname and p.policyname in ('area_limit', 'guest_limit'))
+      order by 1`) as Array<{ name: string }>
+    expect(rows.map((r) => r.name)).toEqual(Object.keys(WITHOUT).sort())
+  })
+
+  test('only takes away, for reads of the platform, and lets everybody who is no such guest through first', async () => {
+    const rows = (await s.w.t.admin`
+      select tablename as name, permissive, cmd, roles::text as roles, qual from pg_policies where schemaname = 'public' and policyname = 'guest_limit' order by 1`) as Array<{ name: string; permissive: string; cmd: string; roles: string; qual: string }>
+    expect(rows.length).toBeGreaterThan(40)
+    for (const { name, permissive, cmd, roles, qual } of rows)
+      expect({ name, permissive, cmd, roles, open: /^\(+ SELECT guest_open\(\) AS guest_open\)/.test(qual) }).toEqual({ name, permissive: 'RESTRICTIVE', cmd: 'SELECT', roles: '{nexgile_app}', open: true })
+  })
+
+  test('what a transaction of the guest finds in each table is their project, their own, or what is named above', async () => {
+    const { A, P, w } = s
+    const guest = await w.signIn(`gerd-${crypto.randomUUID().slice(0, 8)}@client.test`)
+    await guestRows(w.t.admin, { orgId: A, projectId: s.project.id, by: P.lead.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const by = { userId: P.owner.userId, source: 'person' as const }
+        const other = await createProject(tx, s.sctx, by, { name: 'Elsewhere', key: 'VAULT', visibility: 'private', description: 'Of others' })
+        await putMember(tx, s.sctx, by, other.id, P.nora.userId, 'editor')
+      },
+      { userId: P.owner.userId },
+    )
+    const names = ((await w.t.admin`select tablename as name from pg_policies where schemaname = 'public' and policyname = 'guest_limit' and tablename <> 'users' order by 1`) as Array<{ name: string }>).map((r) => r.name)
+    // as the platform's login, which no superuser's rights help
+    const counts = (userId: string) =>
+      w.t.admin.begin(async (tx) => {
+        await tx`select set_config('app.org_id', ${A}, true), set_config('app.user_id', ${userId}, true)`
+        await tx`set local role nexgile_app`
+        const out: Record<string, number> = {}
+        for (const name of names) out[name] = Number(((await tx.unsafe(`select count(*)::int as n from ${name}`)) as Array<{ n: number }>)[0]!.n)
+        return { out }
+      }).then((r) => r.out)
+    const [member, theirs] = [await counts(P.lead.userId), await counts(guest.userId)]
+    expect(Object.values(member).some((n) => n > 0)).toBe(true)
+    // their project, its people and themselves; of the rest, nothing
+    const seen = Object.entries(theirs).filter(([, n]) => n > 0).map(([name]) => name)
+    expect(seen.sort()).toEqual(['memberships', 'org_guests', 'spec_project_members', 'spec_projects'])
+    expect([theirs.spec_projects, theirs.org_guests, theirs.spec_project_members]).toEqual([1, 1, 3])
+    expect(member.spec_projects).toBeGreaterThan(1)
+    expect(member.memberships).toBeGreaterThan(theirs.memberships!)
+    const people = async (userId: string) =>
+      (await w.t.db.withOrg(A, (tx) => tx.named('test.guest_people')<{ id: string }>`select id::text as id from users`, { userId, areas: true })).map((r) => r.id)
+    const known = await people(guest.userId)
+    expect(known).toContain(guest.userId)
+    expect(known).toContain(P.whole.userId)
+    // a member with nothing to do in the project, and somebody of another organisation
+    expect([known.includes(P.nora.userId), known.includes(P.outsider.userId)]).toEqual([false, false])
+    expect(await people(P.whole.userId)).toContain(P.nora.userId)
+  })
+})

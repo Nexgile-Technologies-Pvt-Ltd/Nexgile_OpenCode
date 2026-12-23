@@ -3922,6 +3922,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.guests.resend': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, invitationId: g.invitationId } })),
   'specs.guests.revoke': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, invitationId: g.invitationId } })),
   'specs.guests.updateGrant': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, grantId: g.grantId }, body: { role: 'viewer' } })),
+  'specs.guests.confirm': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId }, body: { grantIds: [g.grantId] } })),
   'specs.guests.endGrant': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), projectId: g.projectId, grantId: g.grantId } })),
   'guests.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) }, query: { limit: '100' } }), { mixed: false }),
   // under B's organisation A's guests are none: 200 with nobody ended (guests.integration.ts)

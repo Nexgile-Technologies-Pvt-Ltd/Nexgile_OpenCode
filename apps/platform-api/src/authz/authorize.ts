@@ -43,7 +43,7 @@ import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole } from '@nexgile/platform-
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Action } from './actions.ts'
-import { guestStay, type GuestStay } from './guest.ts'
+import { guestProjects, guestStay, type GuestStay } from './guest.ts'
 import { POLICY, roleAllows } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 
@@ -242,7 +242,7 @@ export async function decide(
       select m.role, o.suspended_at is not null as suspended, o.personal, o.slug,
         (select p.id from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as sso_provider_id
       from memberships m join organizations o on o.id = m.org_id
-      where m.org_id = ${target.orgId} and m.user_id = ${userId} and (o.deleted_at is null or ${deletedToo})`
+      where m.org_id = ${target.orgId} and m.user_id = ${userId} and (m.ends_at is null or m.ends_at > now()) and (o.deleted_at is null or ${deletedToo})`
     role = rows[0]?.role
     suspended = rows[0]?.suspended === true
     personal = rows[0]?.personal === true
@@ -289,6 +289,8 @@ export interface OrgScope {
   role: OrgRole
   /** Set for a guest of the organisation (SGN-2): only on a route whose `authz` says `guests: true`. */
   guest?: GuestStay
+  /** Set for a guest with a role on a whole project (SGN-10): only on a route of `GUEST_PROJECT_ROUTES`, and then without `guest`. */
+  projectGuest?: GuestStay
   /** The transaction the membership was read in; absent for `transaction: 'authz-only'` routes. */
   tx?: OrgTx
   /** An owner let in without the organisation's enforced identity provider (PLT-18): the caller records it. */
@@ -327,6 +329,8 @@ export interface InOrgOptions {
   guests?: 'read' | 'write'
   /** The route is made for people who have a role on a part of a project only (SGN-7, `AREA_ROUTES`). */
   areas?: boolean
+  /** The route is made for guests with a role on a whole project too (SGN-10, `GUEST_PROJECT_ROUTES`). */
+  projectGuests?: boolean
 }
 
 /** A guest let in: who, and the object the route is about (a document, a thread, a comment or a file of one; null: their own page). */
@@ -344,6 +348,8 @@ export interface DbAuthorizerOptions {
   ssoEnforcementOff?: boolean
   /** Whether guests are let in at all (OPS-16's `specs.guests`); on without it (tests). */
   guestsOn?(orgId: string, userId: string): boolean
+  /** Whether guests have roles on whole projects (OPS-16's `specs.project_guests`); on without it (tests). */
+  projectGuestsOn?(orgId: string, userId: string): boolean
   /** Called for each guest let in, before the answer leaves: the audit row of what they read (specs/guests/visits.ts). */
   onGuest?(visit: GuestVisit): Promise<void>
 }
@@ -366,10 +372,34 @@ export async function decideGuest(tx: OrgTx, userId: string, action: Action, tar
   return { decision: granted.has(action) ? allow : denied('resource', 403), stay }
 }
 
+/**
+ * The decision for a guest with a role on a whole project (SGN-10), in a transaction that shows no other project and nothing of
+ * the organisation (the policies `area_limit` and `guest_limit`). Without a resource the route reads across projects, and
+ * finds theirs. A token of theirs counts, narrowed by its scopes; a service token acts for nobody.
+ */
+export async function decideProjectGuest(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget, grants: ResourceGrantRegistry = defaultResourceGrants): Promise<{ decision: Decision; stay: GuestStay | null }> {
+  if (tx.orgId !== target.orgId) throw new Error(`decideProjectGuest(${action}): the transaction is for another organisation`)
+  const userId = memberIdOf(principal)
+  if (!userId || isServiceToken(principal) || tokenOrgMismatch(principal, target.orgId)) return { decision: NOT_MEMBER, stay: null }
+  const [first] = await guestProjects(tx, userId)
+  if (!first) return { decision: NOT_MEMBER, stay: null }
+  const stay: GuestStay = { guestId: first.guestId, emailDomain: first.emailDomain }
+  const scopes = scopesOf(principal)
+  if (scopes && !scopesCover(scopes, action)) return { decision: denied('scope', 403), stay }
+  const allow: Decision = { allow: true, role: 'viewer' }
+  const resource = target.resource
+  if (!resource) return { decision: allow, stay }
+  if (resource.orgId !== target.orgId) return { decision: denied('resource', 404), stay }
+  const granted = (await grants.get(resource.type)?.resolve(tx, principal, resource)) ?? null
+  if (!granted) return { decision: denied('resource', 404), stay }
+  return { decision: granted.has(action) ? allow : denied('resource', 403), stay }
+}
+
 /** The authorizer of the service: memberships and organisations in PostgreSQL. */
 export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authorizer {
   const grants = options.grants ?? defaultResourceGrants
   const decideOptions: DecideOptions = { ssoEnforcementOff: options.ssoEnforcementOff === true }
+  const projectGuestsOn = (orgId: string, userId: string) => options.guestsOn?.(orgId, userId) !== false && options.projectGuestsOn?.(orgId, userId) !== false
   const seen = (action: Action, decision: Decision): Decision => {
     options.onDecision?.(action, decision)
     return decision
@@ -379,6 +409,15 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
       const userId = memberIdOf(principal)
       if (!userId) return { allowed: false, decision: seen(action, NOT_MEMBER) as Denied }
       let refusal: Denied | null = null
+      const run = async (tx: OrgTx, scope: OrgScope & { tx: OrgTx }) => {
+        try {
+          return await fn(scope)
+        } catch (err) {
+          // SGN-7: the database keeps somebody with a role on a part from writing what belongs to none of their parts
+          if (tx.areasOf !== undefined && sqlState(err) === '42501' && err instanceof Error && err.message.includes('"area_limit"')) throw outsideArea(action)
+          throw err
+        }
+      }
       const value = await db.withOrg(
         target.orgId,
         async (tx) => {
@@ -387,17 +426,28 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
             refusal = decision
             return undefined
           }
-          try {
-            return await fn({ orgId: target.orgId, role: decision.role, tx, ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
-          } catch (err) {
-            // SGN-7: the database keeps somebody with a role on a part from writing what belongs to none of their parts
-            if (tx.areasOf !== undefined && sqlState(err) === '42501' && err instanceof Error && err.message.includes('"area_limit"')) throw outsideArea(action)
-            throw err
-          }
+          return run(tx, { orgId: target.orgId, role: decision.role, tx, ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
         { userId, files: fileReaderOf(principal), name: opts?.name ?? `authz.${action}`, isServiceToken: isServiceToken(principal), areas: opts?.areas === true },
       )
       if (!refusal) return { allowed: true, value: value as Awaited<ReturnType<typeof fn>> }
+      if ((refusal as Denied).reason === 'not_member' && opts?.projectGuests === true && !isServiceToken(principal) && projectGuestsOn(target.orgId, userId)) {
+        let decided: Decision = NOT_MEMBER
+        const theirs = await db.withOrg(
+          target.orgId,
+          async (tx) => {
+            const { decision, stay } = await decideProjectGuest(tx, principal, action, target, grants)
+            decided = decision
+            return decision.allow && stay ? run(tx, { orgId: target.orgId, role: decision.role, projectGuest: stay, tx }) : undefined
+          },
+          { userId, files: 'nobody', name: opts.name ?? `authz.${action}`, areas: true },
+        )
+        // one who is a guest of single documents only, or of this one beside a project, is asked about below
+        if ((decided as Decision).allow || !opts.guests) {
+          seen(action, decided)
+          return (decided as Decision).allow ? { allowed: true, value: theirs as Awaited<ReturnType<typeof fn>> } : { allowed: false, decision: decided as Denied }
+        }
+      }
       const guests = opts?.guests
       if (!guests || (refusal as Denied).reason !== 'not_member' || principal.kind !== 'user' || options.guestsOn?.(target.orgId, userId) === false) return { allowed: false, decision: refusal }
       const visits: GuestVisit[] = []
@@ -424,7 +474,11 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
       return seen(action, (await decideGuest(tx, userId, action, target, grants)).decision)
     },
     async check(tx, principal, action, target) {
-      return seen(action, await decide(tx, principal, action, target, grants, decideOptions))
+      const decision = await decide(tx, principal, action, target, grants, decideOptions)
+      const userId = memberIdOf(principal)
+      // SGN-10: on a transaction made for people with less than a membership (a tool of the MCP server), a guest of a project
+      if (decision.allow || decision.reason !== 'not_member' || !userId || tx.areasOf !== userId || !projectGuestsOn(target.orgId, userId)) return seen(action, decision)
+      return seen(action, (await decideProjectGuest(tx, principal, action, target, grants)).decision)
     },
   }
 }

@@ -26,7 +26,7 @@ import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { areasOn } from '../areas/reach.ts'
 import { getGuestDocument, listGuestDocuments, readGuestOrgs } from './documents.ts'
 import { guestAcceptUrl, sendInvitation } from './notices.ts'
-import { acceptInvitation, endGrant, endGuests, findOpenInvitation, inviteGuest, lookupInvitation, resendInvitation, revokeInvitation, updateGrant, updateGuestSettings, type GuestsEnv, type Invited } from './service.ts'
+import { acceptInvitation, confirmGrants, endGrant, endGuests, findOpenInvitation, inviteGuest, lookupInvitation, resendInvitation, revokeInvitation, updateGrant, updateGuestSettings, type GuestsEnv, type Invited } from './service.ts'
 import { grantJson, guestBlockOf, guestDomains, guestEntriesJson, guestEntry, guestsUsed, listGuestEntries, readGrant, readGuestSettings } from './store.ts'
 
 // PLT-11 counts `guests.max` apart from the members: a guest is not a seat.
@@ -126,6 +126,7 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
       async handle(ctx, { params, body }) {
         await invitationQuota(params.orgId)
         if (body.withArea && !areasOn(params.orgId, actorOf(ctx).userId)) throw new ApiError('feature_disabled')
+        if (body.wholeProject && !deps.flags.isEnabled('specs.project_guests', { orgId: params.orgId, userId: actorOf(ctx).userId })) throw new ApiError('feature_disabled')
         return answer(ctx, params.projectId, await inviteGuest(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, body))
       },
     },
@@ -162,6 +163,13 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
       async handle(ctx, { params }) {
         await endGrant(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, params.grantId)
         return undefined
+      },
+    },
+
+    'specs.guests.confirm': {
+      ...project,
+      async handle(ctx, { params, body }) {
+        return confirmGrants(env(ctx), orgScope(ctx).tx, actorOf(ctx), params.projectId, body.grantIds)
       },
     },
 
@@ -240,7 +248,8 @@ export function guestHandlers(deps: AppDeps): Handlers<typeof GUEST_ROUTES> {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const { userId } = actorOf(ctx)
         const orgs = await readGuestOrgs(deps.db, userId)
-        return { items: orgs.items.filter((o) => deps.flags.isEnabled('specs.guests', { orgId: o.orgId, userId })) }
+        const isOn = (flag: FlagKey, orgId: string) => deps.flags.isEnabled(flag, { orgId, userId })
+        return { items: orgs.items.filter((o) => isOn('specs.guests', o.orgId)).map(({ projects, ...o }) => (projects && isOn('specs.project_guests', o.orgId) ? { ...o, projects } : o)) }
       },
     },
 

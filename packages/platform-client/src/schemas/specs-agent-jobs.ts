@@ -545,9 +545,10 @@ export const AgentJobList = z.strictObject({
  * shared with selected workspaces only, and the project's agent workspace is not one of them (or does not exist yet).
  * `connection_failing`: a workspace reported an error of the default connection that lasts until a person changes it
  * (`AGENT_BLOCKING_CONNECTION_ERRORS`; replacing the key or editing the models clears it). `feature_disabled`: the kill
- * switch `specs.agent_drafting` is off.
+ * switch `specs.agent_drafting` is off. `guests_off`: the caller is a guest, and the organisation does not let its guests ask
+ * the agent (SGN-10).
  */
-export const AGENT_NOT_READY_REASONS = ['no_default_connection', 'connection_not_shared', 'connection_failing', 'feature_disabled'] as const
+export const AGENT_NOT_READY_REASONS = ['no_default_connection', 'connection_not_shared', 'connection_failing', 'feature_disabled', 'guests_off'] as const
 export type AgentNotReadyReason = (typeof AGENT_NOT_READY_REASONS)[number]
 
 /**

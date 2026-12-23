@@ -119,6 +119,8 @@ export type SpecsLimitName =
   | 'shares_per_document'
   // SGN-2: guests and open invitations of one document or spec (`GUEST_LIMITS.perTarget`)
   | 'guests_per_document'
+  // SGN-10: with a role on one whole project
+  | 'guests_per_project'
   // SSK-1: a project's skills (`MAX_SKILLS_PER_PROJECT`)
   | 'skills_per_project'
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)

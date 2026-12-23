@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   CODE_RULE_LIMITS,
+  MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_LIMITS,
   AGENT_JOB_LIMITS,
   AI_CONNECTIONS_PER_ORG,
@@ -1013,8 +1014,12 @@ function specsArea(c: PlatformConfig): LimitArea {
       },
       { what: 'People one document is shared with', key: 'document', limit: num(SPECS_SHARE_LIMITS.perDocument), window: '—', over: reached('shares_per_document'), owner: 'EDT-7' },
       { what: 'Guests and open invitations of one document or spec', key: 'document or spec', limit: num(GUEST_LIMITS.perTarget), window: '—', over: reached('guests_per_document'), owner: 'SGN-2' },
+      { what: 'Guests and open invitations with a role on one whole project', key: 'project', limit: num(GUEST_LIMITS.perProject), window: '—', over: reached('guests_per_project'), owner: 'SGN-10' },
       { what: 'Documents one invitation of a guest names', key: 'request', limit: num(GUEST_LIMITS.documentsPerInvitation), window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
       { what: "The last day of a guest's access", key: 'access', limit: `${num(GUEST_LIMITS.maxDays)} days away (${num(GUEST_LIMITS.defaultDays)} when nobody says otherwise)`, window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
+      { what: 'The last day of a membership', key: 'member', limit: `${num(MEMBERSHIP_DAYS_MAX)} days away`, window: '—', over: '400 `validation_failed`', owner: 'SGN-10' },
+      { what: 'Answers of the agent a guest asks for, where the organisation allows it', key: 'guest and organisation', limit: `${num(GUEST_LIMITS.agentAnswers)} (a setting, at most ${num(GUEST_LIMITS.agentAnswersMax)})`, window: 'a month (UTC)', over: '429 `rate_limited` with `Retry-After` (`details.reason`: `guest_month`)', owner: 'SGN-10' },
+      { what: 'Months between two reviews of the guests of a project, and days to answer', key: 'organisation', limit: `${num(GUEST_LIMITS.reviewMonths)} (a setting: 0 to ${num(GUEST_LIMITS.reviewMonthsMax)}, 0 for none); ${num(GUEST_LIMITS.reviewDays)}`, window: '—', over: 'the access is paused until somebody confirms it', owner: 'SGN-10' },
       { what: 'Mail domains guests may come from', key: 'organisation', limit: num(GUEST_LIMITS.domains), window: '—', over: '400 `validation_failed`', owner: 'SGN-2' },
       { what: 'Invitations of guests, made or sent again', key: 'organisation', limit: `${num(GUEST_INVITATIONS_PER_ORG_HOUR)} an hour, ${num(GUEST_INVITATIONS_PER_ORG_DAY)} a day`, window: '1 h, 1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'SGN-2' },
       { what: 'Feature documents not deleted', key: 'project', limit: num(MAX_FEATURES_PER_PROJECT), window: '—', over: reached('features_per_project'), owner: 'DOC-1' },

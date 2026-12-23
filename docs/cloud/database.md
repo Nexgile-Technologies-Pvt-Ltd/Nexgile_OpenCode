@@ -1274,6 +1274,15 @@ The base tables:
   product does that looks wrong and that no rule of a feature says. `open_points.relied_on_by` says who relies on it, of a rule that
   looks wrong too, and `test_item_id` is the work item that holds it with a test. `open_point_code`, on the tenant convention, has its
   files and lines. Expand only.
+- `0301_guest_projects.sql`, `0302_guest_project_indexes.sql` and `0303_guest_project_policies.sql` (SGN-10,
+  [../specs/guests.md](../specs/guests.md#a-role-on-a-whole-project), [ADR 0028](../adr/0028-guests-of-a-project.md)) let a guest have a role
+  on a whole project, and let accesses end by themselves. A row of `org_guest_grants` without a spec and a document is such a role;
+  the table gets who was asked about the end (`ending_told`), who confirmed it when (`confirmed_at`, `confirmed_by`,
+  `review_asked_at`) and since when it is paused (`paused_at`), `memberships` a last day (`ends_at`, `ends_set_by`, `ending_told`) and
+  `org_guest_settings` the months of the review and what guests may use of the agent. For such a guest `area_projects()` answers
+  every project but theirs, so `area_limit` closes the others; the restrictive policy `guest_limit` closes the tables of the
+  organisation that name no project. A new table of an organisation gets one of the two:
+  `src/specs/guests/__tests__/guest-tables.integration.ts` fails until then. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -163,6 +163,8 @@ export const SpecProjectDetail = SpecProject.extend({
    * who may move one; absent when nobody has.
    */
   hasParts: z.literal(true).optional(),
+  /** SGN-10: the caller is a guest of the organisation, with this role on the project: its members, settings and other projects are not theirs. */
+  guest: z.literal(true).optional(),
 })
 
 export const SpecProjectsPage = Page(SpecProjectListItem)
@@ -264,10 +266,15 @@ export const SpecProjectMember = z.strictObject({
 /** SGN-7: somebody with a role on a part of the project only, whom a comment there can mention and an item there be given to. */
 export const SpecProjectPartPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema })
 export type SpecProjectPartPerson = z.infer<typeof SpecProjectPartPerson>
+/** `domain`: of the mail address they accepted with, beside their name wherever they are one of several people. */
+export const SpecProjectGuestPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema, domain: z.string().max(253) })
+export type SpecProjectGuestPerson = z.infer<typeof SpecProjectGuestPerson>
 
 export const SpecProjectMembersPage = Page(SpecProjectMember).extend({
   /** With the first page, when there are any: they are no members of the project. */
   parts: z.array(SpecProjectPartPerson).max(500).optional(),
+  /** SGN-10: guests of the organisation with a role on the project. On the first page; absent when there are none. */
+  guests: z.array(SpecProjectGuestPerson).max(500).optional(),
 })
 
 export const PutSpecProjectMemberBody = z.strictObject({ role: SpecsRoleSchema })

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { GUEST_ROLES, RECOVERY_PAUSES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { GUEST_PROJECT_ROLES, GUEST_ROLES, RECOVERY_PAUSES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -125,6 +125,16 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     }
   }
   one('guest.invitation_accepted', { ...SAMPLE_PAYLOADS['guest.invitation_accepted'], guestName: null }, ctx)
+  // SGN-10: a role on a whole project, with and without the name of who gives it; and what is asked before an access ends
+  for (const role of GUEST_PROJECT_ROLES) {
+    for (const inviterName of ['Sam Rivera', null]) {
+      one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], wholeProject: true, role, inviterName }, ctx)
+      one('guest.project_added', { ...SAMPLE_PAYLOADS['guest.project_added'], role, inviterName }, { ...ctx, guest: true })
+    }
+  }
+  for (const guests of [1, 4]) for (const type of ['guest.review_due', 'guest.access_paused'] as const) one(type, { ...SAMPLE_PAYLOADS[type], guests }, ctx)
+  one('guest.access_ending', { ...SAMPLE_PAYLOADS['guest.access_ending'], guestName: null, days: 1 }, ctx)
+  one('member.access_ending', { ...SAMPLE_PAYLOADS['member.access_ending'], memberName: null, days: 1 }, ctx)
   // SGN-8: what became of a deputy, to either of the two; and why a deputy hears of a request
   for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
   for (const standsInFor of ['Kim Example', null]) {
@@ -216,9 +226,9 @@ describe('every type', () => {
 })
 
 describe("a person's personal space (ADR 0014)", () => {
-  // Nobody is invited to a personal space, joins it or is its guest, it has no single sign-on and it is not deleted by itself
+  // Nobody is invited to a personal space, joins it, leaves it on a day somebody set or is its guest, it has no single sign-on and it is not deleted by itself
   // (PERSONAL_SPACE_BLOCKED_ACTIONS), so these emails are never about one and keep the organisation's wording
-  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'org.deletion_scheduled' || type.startsWith('sso.') || type.startsWith('guest.')
+  const neverPersonal = (type: string) => type === 'invitation.received' || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type.startsWith('sso.') || type.startsWith('guest.')
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx

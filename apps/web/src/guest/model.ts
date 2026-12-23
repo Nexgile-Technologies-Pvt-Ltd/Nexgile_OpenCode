@@ -2,24 +2,32 @@
  * A guest's pages as data (SGN-2): the words for where an approval stands, the order of the list, how a guest's
  * approval reads, and the sentences of the refusals a guest can meet. No React here.
  */
-import type { GuestApprovalState, GuestDocument, GuestDocumentDetail, GuestRole } from '@nexgile/platform-client'
+import type { GuestApprovalState, GuestDocument, GuestDocumentDetail, GuestGrantRole, GuestRole } from '@nexgile/platform-client'
 import { dateTimeFormat } from '../format'
 import { codeOf, detailString, reasonOf } from '../shell/errors'
 import { approvalProblem, type ApprovalProblem } from '../specs/approvals/model'
 
 export type GuestSigningView = NonNullable<GuestDocumentDetail['signing']>
 
-export const GUEST_ROLE_KEYS: Readonly<Record<GuestRole, string>> = {
+export const GUEST_ROLE_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   approver: 'specs.guests.role.approver',
   commenter: 'specs.guests.role.commenter',
   viewer: 'specs.guests.role.viewer',
+  editor: 'specs.guests.role.editor',
 }
 
 /** What a guest may do, in words of their own (the list and the document's page). */
-export const GUEST_MAY_KEYS: Readonly<Record<GuestRole, string>> = {
+export const GUEST_MAY_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   approver: 'web.guest.may.approver',
   commenter: 'web.guest.may.commenter',
   viewer: 'web.guest.may.viewer',
+  editor: 'web.guest.may.editor',
+}
+
+/** What the invitation's page is headed: a document, or a whole project (SGN-10); neither is known before it was looked up. */
+export function guestInviteTitleKey(invitation: { wholeProject?: true | undefined } | null): string {
+  if (!invitation) return 'web.guest.invite.titleAny'
+  return invitation.wholeProject ? 'specs.guests.projectInviteTitle' : 'web.guest.invite.title'
 }
 
 /** Where the approval of a document stands, in the list. */

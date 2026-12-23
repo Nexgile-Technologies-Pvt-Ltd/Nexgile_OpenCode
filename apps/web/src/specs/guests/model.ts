@@ -2,33 +2,43 @@
  * Guests of a project in the web app (SGN-2.2, docs/specs/guests.md), without React: what an invitation says the
  * person will see, the days it can have, the rows' words, and the sentence of each refusal.
  */
-import { GUEST_LIMITS, type GuestEntry, type GuestGrant, type GuestRole } from '@nexgile/platform-client'
-import { codeOf, invalidFields, isHandledBySession, reasonOf } from '../../shell/errors'
+import { GUEST_LIMITS, GUEST_PROJECT_ROLES, GUEST_ROLES, type GuestEntry, type GuestGrant, type GuestGrantRole } from '@nexgile/platform-client'
+import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const GUESTS_FLAG = 'specs.guests'
+/** SGN-10: roles on a whole project, and members with a last day. */
+export const PROJECT_GUESTS_FLAG = 'specs.project_guests'
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
 
-/** What an invitation gives: one document, chosen ones of a spec, a spec with every document it has and gets, or a feature with everything under it (SGN-7). */
-export type InviteWhat = { kind: 'document'; title: string } | { kind: 'documents'; count: number; specTitle: string } | { kind: 'spec'; title: string } | { kind: 'feature'; title: string }
+/** What an invitation gives: one document, chosen ones of a spec, a spec with every document it has and gets, a feature with everything under it (SGN-7), or all of the project (SGN-10). */
+export type InviteWhat = { kind: 'project' } | { kind: 'document'; title: string } | { kind: 'documents'; count: number; specTitle: string } | { kind: 'spec'; title: string } | { kind: 'feature'; title: string }
 
-export const WILL_SEE_KEYS: Readonly<Record<GuestRole, string>> = {
+export const WILL_SEE_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   approver: 'specs.guests.invite.will.approver',
   commenter: 'specs.guests.invite.will.commenter',
   viewer: 'specs.guests.invite.will.viewer',
+  editor: 'specs.guests.invite.will.editor',
+}
+
+/** The roles an access may have: an Editor works on a whole project, an Approver decides about a spec or documents. */
+export function rolesOf(what: { wholeProject?: boolean | undefined; withArea?: boolean | undefined }): readonly GuestGrantRole[] {
+  return what.wholeProject ? GUEST_PROJECT_ROLES : GUEST_ROLES.filter(role => !what.withArea || role !== 'approver')
 }
 
 /** The one sentence of the dialog: what the person will see, until when, and what they can do. */
-export function willSee(t: Translate, role: GuestRole, what: InviteWhat, date: string): string {
+export function willSee(t: Translate, role: GuestGrantRole, what: InviteWhat, date: string): string {
   const seen =
-    what.kind === 'spec'
-      ? t('specs.guests.invite.what.spec', { title: what.title })
-      : what.kind === 'feature'
-        ? t('specs.guests.invite.what.feature', { title: what.title })
-        : what.kind === 'document'
-          ? t('specs.guests.invite.what.document', { title: what.title })
-          : t('specs.guests.invite.what.documents', { count: what.count, title: what.specTitle })
+    what.kind === 'project'
+      ? t('specs.guests.invite.what.project')
+      : what.kind === 'spec'
+        ? t('specs.guests.invite.what.spec', { title: what.title })
+        : what.kind === 'feature'
+          ? t('specs.guests.invite.what.feature', { title: what.title })
+          : what.kind === 'document'
+            ? t('specs.guests.invite.what.document', { title: what.title })
+            : t('specs.guests.invite.what.documents', { count: what.count, title: what.specTitle })
   return t(WILL_SEE_KEYS[role], { what: seen, date })
 }
 
@@ -80,7 +90,7 @@ export function guestsProblem(error: unknown): GuestsProblem {
   if (code === 'guest_not_allowed') return reason === 'domain' ? { key: 'specs.guests.errors.domain', at: 'email' } : { key: (reason && BLOCKED_KEYS[reason]) || 'specs.guests.errors.notAllowed' }
   if (code === 'conflict' && reason === 'already_member') return { key: 'specs.guests.errors.alreadyMember', at: 'email' }
   if (code === 'conflict' && reason === 'access_over') return { key: 'specs.guests.errors.accessOver' }
-  if (code === 'limit_reached') return { key: 'specs.guests.errors.limitPerDocument', values: { max: GUEST_LIMITS.perTarget } }
+  if (code === 'limit_reached') return detailString(error, 'limit') === 'guests_per_project' ? { key: 'specs.guests.errors.limitPerProject', values: { max: GUEST_LIMITS.perProject } } : { key: 'specs.guests.errors.limitPerDocument', values: { max: GUEST_LIMITS.perTarget } }
   if (code === 'quota_exceeded') return { key: 'specs.guests.errors.limitOfPlan' }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
@@ -119,8 +129,19 @@ export function grantsFor(entry: GuestEntry, document: { documentId: string; spe
   return { ...entry, grants: entry.grants.filter(grant => grant.document?.id === document.documentId || (grant.spec !== null && grant.spec.id === document.specId)) }
 }
 
+/** The accesses of these guests that somebody is to confirm, also those nobody confirmed in time (SGN-10). */
+export function toConfirm(items: readonly GuestEntry[]): GuestGrant[] {
+  return items.filter(entry => entry.state === 'active').flatMap(entry => entry.grants.filter(grant => !grant.over && (grant.confirmBy !== undefined || grant.pausedAt !== undefined)))
+}
+
+/** Until when **Extend** gives an access that is nearly over; null while it has more than two weeks. */
+export function extendTo(grant: Pick<GuestGrant, 'endsOn'>, now: number): string | null {
+  return grant.endsOn <= dayOf(now + GUEST_LIMITS.askDays[0] * DAY_MS) ? endDays(now).usual : null
+}
+
 /** What an access is to. */
-export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document' | 'withArea'>): string {
+export function grantTitle(t: Translate, grant: Pick<GuestGrant, 'spec' | 'document' | 'withArea' | 'wholeProject'>): string {
+  if (grant.wholeProject) return t('specs.guests.grant.project')
   if (grant.spec) return t('specs.guests.grant.spec', { title: grant.spec.title })
   const document = grant.document
   if (!document) return ''

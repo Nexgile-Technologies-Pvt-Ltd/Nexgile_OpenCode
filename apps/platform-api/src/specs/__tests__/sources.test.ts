@@ -434,6 +434,7 @@ describe('the specs module sources', () => {
         'guests.list guest.manage -',
         'guests.settings guest.manage -',
         'guests.updateSettings guest.manage -',
+        'specs.guests.confirm specs.members.manage spec_project',
         'specs.guests.endGrant specs.members.manage spec_project',
         'specs.guests.invite specs.members.manage spec_project',
         'specs.guests.list specs.members.manage spec_project',

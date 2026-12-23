@@ -224,6 +224,12 @@ describe('activityWords', () => {
       "Alice ended a guest's access",
     ])
     expect(about('access_ended', { actorUserId: null, source: 'system', data: { project_id: 'p', reason: 'expired' } })).toBe("A guest's access was over")
+    // SGN-10: a role on the whole project, a later last day (an earlier one is a change), and the review
+    expect(about('invited', { data: { project_id: 'p', role: 'editor', whole_project: true } })).toBe('Alice invited a guest to the whole project')
+    expect(about('access_changed', { data: { project_id: 'p', role: 'editor', ends_on: '2027-03-01', ended_on_before: '2027-01-01' } })).toBe("Alice extended a guest's access")
+    expect(about('access_changed', { data: { project_id: 'p', role: 'editor', ends_on: '2026-12-31', ended_on_before: '2027-01-01' } })).toBe('Alice changed what a guest may do')
+    expect(about('access_confirmed')).toBe('Alice confirmed that guests still need their access')
+    expect(about('access_paused', { actorUserId: null, source: 'system' })).toBe("A guest's access is paused, because nobody confirmed it")
   })
 
   test('SGN-9: what somebody looked after, passed on: by name while they are known, never what it is', () => {

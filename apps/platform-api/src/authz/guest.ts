@@ -7,7 +7,8 @@
  * project are live. Row-level security of a guest's own transaction (`Db.withGuest`) asks the same functions.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import type { GuestRole } from '@nexgile/platform-client'
+import type { GuestProjectRole, GuestRole, SpecProjectGuestPerson } from '@nexgile/platform-client'
+import { lastDayOf } from '../modules/orgs/last-day.ts'
 
 export interface GuestStay {
   guestId: string
@@ -42,6 +43,39 @@ export async function guestDocument(tx: OrgTx, userId: string, documentId: strin
 /** Every document a guest may see now. */
 export async function guestDocuments(tx: OrgTx, userId: string): Promise<GuestDocument[]> {
   return tx.named('authz.guest.documents')<GuestDocument>`select ${COLUMNS(tx)} from guest_documents(${userId}::uuid)`
+}
+
+/** SGN-10: a role a guest has on a whole project (docs/adr/0028-guests-of-a-project.md). */
+export interface GuestProject extends GuestStay {
+  projectId: string
+  role: GuestProjectRole
+  endsAt: Date
+}
+
+/** The projects a guest has a role on now. In a guest's transaction: their own only. */
+export async function guestProjects(tx: OrgTx, userId: string): Promise<GuestProject[]> {
+  return tx.named('authz.guest.projects')<GuestProject>`
+    select project_id as "projectId", role, guest_id as "guestId", email_domain as "emailDomain", ends_at as "endsAt" from guest_projects(${userId}::uuid)`
+}
+
+/** The guests with a role on the project now, by name: for its members, and for each other. */
+export async function guestsWithRole(tx: OrgTx, projectId: string): Promise<SpecProjectGuestPerson[]> {
+  return tx.named('authz.guest.of_project')<SpecProjectGuestPerson>`
+    select g.user_id as "userId", left(u.display_name, 200) as "displayName", g.role, g.email_domain as domain
+    from guests_of_project(${projectId}) g join users u on u.id = g.user_id order by lower(u.display_name) nulls last, g.user_id limit 500`
+}
+
+/** The role a guest has on the project, or null. */
+export async function guestProjectRole(tx: OrgTx, userId: string, projectId: string): Promise<GuestProjectRole | null> {
+  const [row] = await tx.named('authz.guest.project')<{ role: GuestProjectRole }>`select role from guest_projects(${userId}::uuid) where project_id = ${projectId}`
+  return row?.role ?? null
+}
+
+/** The projects the person of a `Db.withUser` transaction has a role on as a guest now, in every organisation, by name. */
+export async function guestRoleProjects(tx: Tx): Promise<Array<{ orgId: string; id: string; key: string; name: string; role: GuestProjectRole; endsOn: string }>> {
+  const rows = await tx.named('authz.guest.role_projects')<{ orgId: string; id: string; key: string; name: string; role: GuestProjectRole; endsAt: Date }>`
+    select org_id::text as "orgId", project_id::text as id, key, left(name, 200) as name, role, ends_at as "endsAt" from guest_role_projects() order by name, project_id limit 1000`
+  return rows.map(({ endsAt, ...p }) => ({ ...p, endsOn: lastDayOf(endsAt) }))
 }
 
 /** The organisations the person of a `Db.withUser` transaction is a guest of now. */

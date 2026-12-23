@@ -12,7 +12,7 @@ import { createWebNotifications, NOTIFICATIONS_KEY, type NotificationsPage } fro
 import { readStored } from '../host/methods/stored-preference'
 import type { NotificationApi, WebHostMethodContext } from '../host/methods/types'
 import { guestOrgs } from '../guest/orgs'
-import { guestNotificationLink } from '../guest/notification-link'
+import { guestItemLink } from '../guest/notification-link'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
@@ -125,9 +125,9 @@ function isGuestItem(item: Pick<InboxItem, 'orgId'>): boolean {
 
 /** The page of an item (null when it has none yet). */
 export function itemLink(item: InboxItem): string | null {
-  // the pages of an organisation are its members': a guest's item leads to the document on their own page
+  // the pages of an organisation are its members': a guest's item leads to their own, or to a project they have a role on
   const guest = isGuestItem(item) ? guestOrgs.byId(item.orgId) : undefined
-  if (guest) return guestNotificationLink(item, guest)
+  if (guest) return guestItemLink(item, guest, linkFor)
   return linkFor(item, orgOfItem(item))
 }
 

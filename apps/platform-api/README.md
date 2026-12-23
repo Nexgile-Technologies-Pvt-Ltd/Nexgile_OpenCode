@@ -1183,12 +1183,13 @@ about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
 | Method and path | Route id | Who |
 |---|---|---|
 | `GET /spec-projects/:projectId/guests` `?specId=&documentId=` | `specs.guests.list` | `specs.members.manage` (the project's Owners and Admins) |
-| `POST /spec-projects/:projectId/guests` `{ email, specId or documentIds, role, endsOn?, message? }` | `specs.guests.invite` (201) | the same |
+| `POST /spec-projects/:projectId/guests` `{ email, specId or documentIds or wholeProject, role, endsOn?, message? }` | `specs.guests.invite` (201) | the same |
 | `POST /spec-projects/:projectId/guest-invitations/:invitationId/resend`, `DELETE …/:invitationId` | `specs.guests.resend`, `specs.guests.revoke` (204) | the same |
 | `PATCH`, `DELETE /spec-projects/:projectId/guest-grants/:grantId` `{ role?, endsOn? }` | `specs.guests.updateGrant`, `specs.guests.endGrant` (204) | the same |
+| `POST /spec-projects/:projectId/guest-grants/confirm` `{ grantIds }` | `specs.guests.confirm` | the same |
 | `GET /guests` `?state=current\|ended&domain=&cursor=&limit=` | `guests.list` | `guest.manage` (the organisation's owners and admins) |
 | `POST /guests/end` `{ guestIds or domain }` | `guests.end` | the same |
-| `GET`, `PUT /guest-settings` `{ enabled, allowedDomains, allowWithSso }` | `guests.settings`, `guests.updateSettings` | the same |
+| `GET`, `PUT /guest-settings` `{ enabled, allowedDomains, allowWithSso, reviewMonths?, agent?, agentAnswers? }` | `guests.settings`, `guests.updateSettings` | the same |
 | `POST /api/v1/guest-invitations/lookup`, `…/accept` `{ token }` | `guest.invitations.lookup`, `guest.invitations.accept` | the signed-in person |
 | `GET /api/v1/me/guest-orgs` | `guest.orgs` | the signed-in person |
 | `GET /guest/documents`, `GET /guest/documents/:documentId` | `guest.documents.list`, `guest.documents.get` | a guest (404 for a member) |
@@ -1203,6 +1204,10 @@ about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
 - **Who is a guest now** is one rule, `guest_stays_of()` and `guest_documents_of()` in the database: a stay that has not
   ended, of a live account that is no member, in a live organisation whose settings let them in; a grant whose last day is
   not over, on a live document of a live spec in a project that is not archived.
+- **A role on a whole project** (SGN-10, [ADR 0028](../../docs/adr/0028-guests-of-a-project.md)) is a grant without a spec and a
+  document. Such a guest uses the project's own routes: `authorize()` lets them in when the route is in `GUEST_PROJECT_ROUTES`
+  (`src/authz/guest-project-routes.ts`), an API token of theirs too, and a tool when it is in `AREA_TOOLS`. The policies `area_limit`
+  and `guest_limit` close the other projects and the organisation, `specs/agent-chat/guest-limit.ts` counts the answers of the agent.
 - **Closing open pages.** Each change calls `notifyRightsChanged` (a project) or `notifyOrgRightsChanged` (the organisation);
   the live connection asks for the right again and closes with 4403 or 4404.
 - **Approvals.** `spec_phase_approvals` keeps `signed_name` and `guest_domain`. `guestApprovers` names the guests who may
@@ -1212,11 +1217,15 @@ about it in [docs/specs/guests.md](../../docs/specs/guests.md); the design is
 - **Audit.** `specs.guest.invited|invitation_resent|invitation_revoked|access_changed|access_ended`, `guest.accepted|ended|
   invitation_withdrawn|settings_changed`, and `guest.document_read` once a guest, document and day; ids and counts, never an
   address, a title or a message.
-- **Jobs.** `guests.expire`, every minute, ends what is over and closes open pages; `guests.cleanup`, daily, deletes
-  invitations 7 days after their link stopped working. Kill switch `specs.guests`.
+- **Jobs.** `guests.expire`, every minute, for each organisation with something due: ends accesses (`specs/guests/leave.ts` revokes the
+  tokens and lists what they looked after) and memberships (`modules/orgs/ending.ts`) whose last day is over, asks 14 days and 1 day
+  before, has the projects' Owners confirm their guests and pauses what nobody confirmed (`review.ts`); `guests.cleanup`, daily, deletes
+  invitations 7 days after their link stopped working. Kill switches `specs.guests` and
+  `specs.project_guests`.
 
 Tests: `src/specs/__tests__/guests.integration.ts` (inviting, row-level security, approving, the live connection, the
 organisation's rules, two organisations, the last day), `test/guest-routes.integration.ts` (every route as a guest),
+`src/specs/guests/__tests__/` and `test/guest-project-routes.integration.ts` (a role on a whole project, and what ends by itself),
 `test/isolation-fixtures.ts`, `src/notifications/email/__tests__/templates.test.ts` (what their emails leave out).
 
 **When somebody leaves (SGN-9, `src/handover/`, migration `0228_handover.sql`).** Lists what a person looks after and gives

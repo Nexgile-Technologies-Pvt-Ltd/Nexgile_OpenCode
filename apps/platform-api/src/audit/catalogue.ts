@@ -124,7 +124,7 @@ import {
   PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
-  GUEST_ROLES,
+  GUEST_GRANT_ROLES,
   HANDOVER_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
   QUALITY_ENTRY_SYSTEMS,
@@ -257,7 +257,7 @@ const ProgrammeReleaseDetails = z.strictObject({ project_id: Uuid, release_id: U
 const ProgrammeWeekDetails = z.strictObject({ project_id: Uuid, week_id: Uuid })
 const ProjectRequestDetails = z.strictObject({ project_id: Uuid, request: z.string().max(17).regex(PROJECT_REQUEST_KEY_PATTERN), side: z.enum(['asked', 'received']) })
 /** SGN-2: ids, roles and days; never an address, a name or a title. */
-const GuestRoleName = z.enum(GUEST_ROLES)
+const GuestRoleName = z.enum(GUEST_GRANT_ROLES)
 const GuestEnd = z.enum(['ended', 'expired'])
 const TestBugDetails = z.strictObject({
   projectId: Uuid,
@@ -673,11 +673,17 @@ export const AUDIT_ACTIONS = {
     description: 'A member left the organisation.',
     sample: { role: 'editor' },
   },
+  'member.end_changed': {
+    targetType: 'user',
+    details: z.strictObject({ from: z.iso.date().nullable(), to: z.iso.date().nullable() }),
+    description: 'The last day of a membership was set, moved or taken away (null: none), by the actor (SGN-10).',
+    sample: { from: '2027-03-31', to: '2027-06-30' },
+  },
   'member.removed': {
     targetType: 'user',
-    details: z.strictObject({ role: Role }),
+    details: z.strictObject({ role: Role, reason: z.literal('last_day').optional() }),
     activity: { verb: 'member.removed', visibility: 'org' },
-    description: 'A member was removed by an owner or admin.',
+    description: 'A member was removed by an owner or admin, or by the system because the last day of the membership was over (`last_day`, SGN-10).',
     sample: { role: 'viewer' },
   },
   'member.work_passed_on': {
@@ -1784,6 +1790,8 @@ export const AUDIT_ACTIONS = {
       documents: z.number().int().min(1).max(GUEST_LIMITS.documentsPerInvitation).optional(),
       /** SGN-7: each a feature with everything of its area. */
       with_area: z.literal(true).optional(),
+      /** SGN-10: a role on the whole project. */
+      whole_project: z.literal(true).optional(),
       role: GuestRoleName,
       ends_on: z.iso.date(),
       added: z.boolean(),
@@ -1805,9 +1813,21 @@ export const AUDIT_ACTIONS = {
   },
   'specs.guest.access_changed': {
     targetType: null,
-    details: z.strictObject({ project_id: Uuid, grant_id: Uuid, from: GuestRoleName, to: GuestRoleName, ends_on: z.iso.date() }),
-    description: 'What a guest (or an invited person) may do with a spec or document, or until when, was changed (SGN-2).',
+    details: z.strictObject({ project_id: Uuid, grant_id: Uuid, from: GuestRoleName, to: GuestRoleName, ends_on: z.iso.date(), ended_on_before: z.iso.date().optional() }),
+    description: 'What a guest (or an invited person) may do with a spec, a document or a project, or until when, was changed (SGN-2). `ended_on_before`: the last day before an extension (or a shorter access), whose giver is the actor (SGN-10).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', grant_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: 'viewer', to: 'commenter', ends_on: '2027-03-22' },
+  },
+  'specs.guest.access_confirmed': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, grants: z.number().int().min(1).max(GUEST_LIMITS.endAtOnce), resumed: z.number().int().min(0) }),
+    description: "An Owner or Admin of a project said that accesses of its guests are still right (SGN-10): how many, and how many of them were paused and give again what they gave.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', grants: 4, resumed: 1 },
+  },
+  'specs.guest.access_paused': {
+    targetType: null,
+    details: z.strictObject({ project_id: Uuid, grant_id: Uuid }),
+    description: 'Nobody confirmed the access of a guest in the days there were for it, so it gives nothing until somebody does (SGN-10, by the system).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', grant_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
   },
   'specs.guest.access_ended': {
     targetType: null,
@@ -1841,9 +1861,9 @@ export const AUDIT_ACTIONS = {
   },
   'guest.settings_changed': {
     targetType: 'organization',
-    details: z.strictObject({ enabled: z.boolean(), domains: z.number().int().min(0).max(GUEST_LIMITS.domains), allow_with_sso: z.boolean() }),
-    description: "The organisation's rules for guests were changed (SGN-2): whether it has any, from how many listed mail domains (0: every one), and whether beside its enforced sign-in.",
-    sample: { enabled: true, domains: 1, allow_with_sso: false },
+    details: z.strictObject({ enabled: z.boolean(), domains: z.number().int().min(0).max(GUEST_LIMITS.domains), allow_with_sso: z.boolean(), review_months: z.number().int().min(0).max(GUEST_LIMITS.reviewMonthsMax), agent: z.boolean(), agent_answers: z.number().int().min(1).max(GUEST_LIMITS.agentAnswersMax) }),
+    description: "The organisation's rules for guests were changed (SGN-2): whether it has any, from how many listed mail domains (0: every one), and whether beside its enforced sign-in; every how many months projects confirm their guests (0: never), and whether guests of a project may ask the agent and for how many answers a month (SGN-10).",
+    sample: { enabled: true, domains: 1, allow_with_sso: false, review_months: 3, agent: false, agent_answers: 100 },
   },
   'specs.project_request.sent': {
     targetType: 'project_request',

@@ -21,7 +21,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { SPECS_PANEL } from '../../components/SpecsScreen'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
-import { onPartsOnly } from '../../permissions'
+import { seesLess } from '../../permissions'
 import { AskAgent } from './AskAgentPanel'
 import { chatStoreFor, type ChatClient } from './store'
 
@@ -65,7 +65,7 @@ function ProjectChats({ org, project, client }: { org: CurrentOrg; project: Spec
   const pick = useMemo(() => ({ client, orgId: org.orgId, projectId: project.id }), [client, org.orgId, project.id])
   const skills = pick
   // AGT-6: Share on work item, for a role that may comment on the whole project (SGN-7)
-  const part = onPartsOnly(project)
+  const part = seesLess(project)
   const share = useMemo(() => ({ client, orgId: org.orgId, canShare: project.allowed.includes('document.comment') && !part }), [client, org.orgId, project.allowed, part])
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="ask">

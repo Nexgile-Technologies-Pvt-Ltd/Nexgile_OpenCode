@@ -41,6 +41,7 @@ const WITHOUT: Record<string, string> = {
 const AS_OWNER: Record<string, string> = {
   // what this issue decides with
   area_open: 'whether the person has a part at all',
+  area_projects: 'the decision itself, for the person of the transaction',
   area_projects_of: 'the decision itself: the projects a person has a part of',
   area_documents_of: 'the decision itself',
   area_specs_of: 'the decision itself',
@@ -74,6 +75,14 @@ const AS_OWNER: Record<string, string> = {
   guest_documents: 'what was given to one guest',
   guest_own_documents: 'what was given to the guest who asks',
   guest_people: 'the names on documents given to the guest who asks',
+  guest_projects: 'the projects a guest has a role on (SGN-10)',
+  guest_role_projects: 'their names, for the guest who asks',
+  guest_role_document: 'whether a document is of such a project, for the guest who asks',
+  guest_own_projects: 'the decision itself, for the guest of the transaction',
+  guest_open: 'whether the transaction is one of a guest with a role on a project',
+  guest_project_people: 'whose names a guest sees: the people of their projects',
+  guests_of_project: 'the guests of one project, asked for a project that the route read first as the person',
+  guest_agent_use: 'how much a guest has used the agent, asked by the agent for the person who asks it',
 }
 
 describe('the filter for people with a role on a part of a project', () => {

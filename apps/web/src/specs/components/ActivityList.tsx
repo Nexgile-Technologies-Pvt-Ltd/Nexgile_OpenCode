@@ -228,6 +228,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.guest.invitation_revoked': 'specs.project.activity.guestInvitationRevoked',
   'specs.guest.access_changed': 'specs.project.activity.guestAccessChanged',
   'specs.guest.access_ended': 'specs.project.activity.guestAccessEnded',
+  'specs.guest.access_confirmed': 'specs.project.activity.guestAccessConfirmed',
+  'specs.guest.access_paused': 'specs.project.activity.guestAccessPaused',
   // SGN-9: what somebody looked after, passed on in one step
   'specs.handover.passed_on': 'specs.project.activity.handoverPassedOn',
   // TRC-2: a new version of a file under requirements (named by nothing: the entry holds a count)
@@ -338,6 +340,9 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
+  // SGN-10: an extension reads as one, with its new last day
+  if (entry.verb === 'specs.guest.access_changed' && typeof entry.data.ends_on === 'string' && typeof entry.data.ended_on_before === 'string' && entry.data.ends_on > entry.data.ended_on_before) return { key: 'specs.project.activity.guestAccessExtended', values }
+  if (entry.verb === 'specs.guest.invited' && entry.data.whole_project === true) return { key: 'specs.project.activity.guestInvitedToProject', values }
   if (entry.verb === 'specs.area_member.changed' && entry.data.added === true && values.role) return { key: 'specs.project.activity.partGiven', values }
   if (entry.verb === 'specs.handover.passed_on') {
     const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null

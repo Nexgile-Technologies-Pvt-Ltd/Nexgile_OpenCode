@@ -869,6 +869,10 @@
  * looks wrong, the group of the impact report, the entries of a work item, the route that plans a test, the switch):
  * 2,429 bytes minified and 584 gzip (840,237 and 196,789 on Linux before them; 842,666 and 197,373 with them). The budget is now
  * 824 KB minified and 194 KB gzip (821 and 193 before).
+ *
+ * SGN-10 (2026-12-23): guests with a role on a project, the last day of an access and of a membership, and their review
+ * (project-guests.ts, guests.ts, members.ts) adds 2,919 bytes minified and 584 gzip (842,666 and 197,373 on Linux
+ * before it; 845,585 and 197,957 with it). The budget is now 827 KB minified and 194 KB gzip (824 and 194 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -884,7 +888,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 824 * 1024, gzipBytes: 194 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 827 * 1024, gzipBytes: 194 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

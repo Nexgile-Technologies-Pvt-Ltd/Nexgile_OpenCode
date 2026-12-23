@@ -26,7 +26,7 @@ import { invitationTokenHash } from '../../modules/orgs/invitation-token.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { isNotificationType, notificationTypeSpec, type NotificationType } from '../catalogue.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
-import { guestMayReceive } from '../guests.ts'
+import { guestReceives } from '../guests.ts'
 import { partMayReceive } from '../parts.ts'
 import type { NotificationMetrics } from '../metrics.ts'
 import { channelEnabled, preferencesFor, uuidArray } from '../preferences.ts'
@@ -212,14 +212,15 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     let guest = false
     if (row.user_id) {
       const [member] = await tx.named('email.member')<{ role: string }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${row.user_id}`
-      guest = !member
-      if (guest && !(await guestMayReceive(tx, o.authorizer, row.user_id, type, spec.payload.parse(data)))) return { ok: false, status: 'cancelled', reason: 'not_a_member' }
+      const through = member ? null : await guestReceives(tx, o.authorizer, row.user_id, type, spec.payload.parse(data))
+      if (!member && !through) return { ok: false, status: 'cancelled', reason: 'not_a_member' }
+      guest = through === 'document'
       const [person] = await tx.named('email.person')<{ primary_email: string | null; email_verified: boolean }>`
         select primary_email::text as primary_email, email_verified from users where id = ${row.user_id} and deleted_at is null and disabled_at is null`
       if (!person || !person.email_verified || !person.primary_email) return { ok: false, status: 'cancelled', reason: 'address_not_verified' }
       if (person.primary_email.toLowerCase() !== row.to_address.toLowerCase()) return { ok: false, status: 'cancelled', reason: 'address_changed' }
       if (!channelEnabled(type, 'email', tx.orgId, await preferencesFor(tx, [row.user_id], type))) return { ok: false, status: 'cancelled', reason: 'email_turned_off' }
-      if (spec.resource && !guest) {
+      if (spec.resource && member) {
         const payload = spec.payload.parse(data)
         const decision = await o.authorizer.check(tx, { kind: 'user', userId: row.user_id, sessionId: 'notifier' }, spec.resource.action, { orgId: tx.orgId, resource: spec.resource.of(payload as never, tx.orgId) })
         if (!decision.allow && !(await partMayReceive(tx, row.user_id, type, payload))) return { ok: false, status: 'cancelled', reason: 'no_access' }

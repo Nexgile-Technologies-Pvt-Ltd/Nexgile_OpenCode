@@ -55,14 +55,18 @@ export interface MemberRemoved {
   name: string | null
   /** Their organisation role before. */
   role: OrgRole
-  /** `left`: they removed themselves; `removed`: an owner or admin removed them. */
+  /** `left`: they removed themselves; `removed`: an owner or admin removed them, or the last day of their membership is over (SGN-10). */
   reason: 'left' | 'removed'
-  /** Who did it (the person themselves when they left), for the hooks' own audit rows. */
-  actor: { userId: string; requestId: string | null; ip: string | null; userAgent: string | null }
+  /** Who did it (the person themselves when they left; null: the last day was over), for the hooks' own audit rows (`auditActorOf`). */
+  actor: { userId: string | null; requestId: string | null; ip: string | null; userAgent: string | null }
   at: Date
   /** The audit sink of the removal, so the hooks' rows join the same transaction. */
   audit: AuditSink
 }
+
+/** The actor of a hook's audit row: the person who removed the member, or the job that ends memberships. */
+export const auditActorOf = (event: Pick<MemberRemoved, 'actor'>) => (event.actor.userId === null ? { type: 'system' as const, id: MEMBERSHIP_ENDS } : { type: 'user' as const, id: event.actor.userId })
+export const MEMBERSHIP_ENDS = 'memberships.end'
 
 export type MemberRemovedHook = (tx: OrgTx, event: MemberRemoved) => Promise<void>
 

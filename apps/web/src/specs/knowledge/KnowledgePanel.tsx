@@ -59,7 +59,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { useFlag } from '../../shell/flags'
 import { knowledgeFileHref, knowledgeNotePath, orgKnowledgePath, type KnowledgePlace } from '../paths'
 import { navigateShell, useShellPath } from '../../shell/router'
-import { loadOrgPeople } from '../org-people'
+import { loadOrgPeople, loadProjectPeople } from '../org-people'
 import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -573,6 +573,8 @@ export interface KnowledgePanelProps {
   reread?: number
   /** SGN-7: the person has a role on a part of the project only: no folders and no groups of like files. */
   part?: boolean
+  /** SGN-10: the person is a guest of the organisation, who sees the names of the project's people only. */
+  guest?: boolean
 }
 
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
@@ -600,7 +602,7 @@ function folderInAddress(): string | null {
   return id && Id.safeParse(id).success ? id.toLowerCase() : null
 }
 
-export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, onErased, onShowRemoved, reread = 0, part = false }: KnowledgePanelProps) {
+export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, canErase = false, onErased, onShowRemoved, reread = 0, part = false, guest = false }: KnowledgePanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -754,14 +756,17 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
   useEffect(() => {
     let live = true
-    loadOrgPeople(client, orgId).then(
-      ({ people }) => live && setNames(new Map(people.map((p) => [p.userId, p.displayName || p.email || '']))),
+    const named = guest && projectId !== null
+      ? loadProjectPeople(client, orgId, projectId).then((people) => people.map((p) => [p.userId, p.displayName ?? ''] as const))
+      : loadOrgPeople(client, orgId).then(({ people }) => people.map((p) => [p.userId, p.displayName || p.email || ''] as const))
+    named.then(
+      (people) => live && setNames(new Map(people)),
       () => undefined,
     )
     return () => {
       live = false
     }
-  }, [client, orgId])
+  }, [client, orgId, projectId, guest])
 
   const files = list.status === 'ready' ? list.files : []
   filesRef.current = files

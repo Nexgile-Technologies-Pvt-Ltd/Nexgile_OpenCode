@@ -43,6 +43,7 @@
  * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
  *   or without a usable id the project's requests;
  * - a deputy who was set, changed or ended (SGN-8, `specs.deputy.changed`): Deputies in the account;
+ * - a guest who accepted (SGN-2.2), and guests whose end or review comes (SGN-10, `guest.*`): the project's Guests settings;
  * - what somebody left or passed on (SGN-9, `handover.*`): `handoverNotificationLink` below;
  * - change request types (SCP-3, `specs.change_request.*`): the request, `/o/<slug>/specs/<KEY>/changes/<CR-n>`, or the
  *   project's requests without a usable key;
@@ -188,7 +189,10 @@ export function automationsNotificationLink(item: Pick<InboxItem, 'type' | 'payl
   return id && isAutomationId(id) ? automationPath(org.slug, key, id) : automationsPath(org.slug, key)
 }
 
-/** SGN-2.2: a guest accepted: the project's Guests settings (the person who invited is one of its Editors). */
+/**
+ * SGN-2.2: a guest accepted: the project's Guests settings (the person who invited is one of its Editors). SGN-10: the same for one
+ * whose end comes near, a list to confirm and accesses that were paused.
+ */
 export function guestsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
   const key = payloadString(item, 'projectKey')
   return key && isProjectKey(key) ? projectSettingsPath(org.slug, key, 'guests') : specsHomePath(org.slug)

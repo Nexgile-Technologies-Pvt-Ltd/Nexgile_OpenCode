@@ -47,6 +47,16 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
     case 'guest.document_added':
       return { documentId: crypto.randomUUID(), documents: 1, role: 'viewer', inviterName: 'A development member' }
+    case 'guest.project_added':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', projectName: 'Nexgile', role: 'editor', inviterName: 'A development member', endsOn: at(90 * day).slice(0, 10) }
+    case 'guest.access_ending':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', guestId: crypto.randomUUID(), guestName: 'A development guest', domain: 'client.test', endsOn: at(14 * day).slice(0, 10), days: 14 }
+    case 'guest.review_due':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', guests: 2, confirmBy: at(14 * day).slice(0, 10) }
+    case 'guest.access_paused':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', guests: 2 }
+    case 'member.access_ending':
+      return { memberId: crypto.randomUUID(), memberName: 'A development member', endsOn: at(14 * day).slice(0, 10), days: 14 }
     case 'guest.invitation_accepted':
       return { guestId: crypto.randomUUID(), guestName: 'A development guest', domain: 'client.test', projectId: crypto.randomUUID(), projectKey: 'NEX' }
     case 'quota.warning':

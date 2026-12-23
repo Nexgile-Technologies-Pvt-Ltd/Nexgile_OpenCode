@@ -20,6 +20,8 @@ type ThreadType = Extract<NotificationType, `thread.${string}`>
 
 const enc = encodeURIComponent
 const orgPath = (ctx: RenderContext) => `/o/${enc(ctx.orgSlug)}`
+/** The guests of a project, for those who invite them. */
+const guestsOf = (ctx: RenderContext, projectKey: string) => `${orgPath(ctx)}/specs/${enc(projectKey)}/settings/guests`
 const reason = (ctx: RenderContext): Msg => ({ key: ctx.guest ? `${P}.layout.reason_guest` : `${P}.layout.reason`, params: { orgName: ctx.orgName } })
 /** A guest's page of the organisation, or one of their documents there (SGN-2). */
 const guestPath = (ctx: RenderContext, documentId?: string) => `/shared/${enc(ctx.orgSlug)}${documentId ? `/${enc(documentId)}` : ''}`
@@ -118,7 +120,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [
-        { key: `${P}.guest.invitation_received.body_${data.role}`, params: { orgName: data.orgName, date: plainDate(data.endsOn) } },
+        { key: `${P}.guest.invitation_received.body${data.wholeProject ? '_project' : ''}_${data.role}`, params: { orgName: data.orgName, date: plainDate(data.endsOn) } },
         { key: `${P}.guest.invitation_received.sign_in` },
         { key: `${P}.guest.invitation_received.expires`, params: { date: longDate(data.expiresAt) } },
       ],
@@ -139,13 +141,71 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  // SGN-10: a guest of a whole project works in it as its people do, so the links are theirs
+  'guest.project_added': (data, ctx) => {
+    const params = { projectName: data.projectName, orgName: ctx.orgName }
+    const subject: Msg = data.inviterName
+      ? { key: `${P}.guest.project_added.subject`, params: { ...params, inviterName: data.inviterName } }
+      : { key: `${P}.guest.project_added.subject_anonymous`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.guest.project_added.body_${data.role}`, params: { ...params, date: plainDate(data.endsOn) } }],
+      action: { label: { key: `${P}.guest.project_added.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}` },
+      reason: reason(ctx),
+    }
+  },
+  'guest.access_ending': (data, ctx) => {
+    const params = { name: data.guestName ?? data.domain, projectKey: data.projectKey, date: plainDate(data.endsOn) }
+    const subject: Msg = { key: `${P}.guest.access_ending.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.guest.access_ending.body`, params: { ...params, domain: data.domain } }, { key: `${P}.guest.access_ending.nothing` }],
+      action: { label: { key: `${P}.guest.access_ending.action` }, href: guestsOf(ctx, data.projectKey) },
+      reason: reason(ctx),
+    }
+  },
+  'guest.review_due': (data, ctx) => {
+    const params = { count: data.guests, projectKey: data.projectKey, date: plainDate(data.confirmBy) }
+    const subject: Msg = { key: `${P}.guest.review_due.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.guest.review_due.body`, params }],
+      action: { label: { key: `${P}.guest.review_due.action` }, href: guestsOf(ctx, data.projectKey) },
+      reason: reason(ctx),
+    }
+  },
+  'guest.access_paused': (data, ctx) => {
+    const params = { count: data.guests, projectKey: data.projectKey }
+    const subject: Msg = { key: `${P}.guest.access_paused.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.guest.access_paused.body`, params }],
+      action: { label: { key: `${P}.guest.access_paused.action` }, href: guestsOf(ctx, data.projectKey) },
+      reason: reason(ctx),
+    }
+  },
+  'member.access_ending': (data, ctx) => {
+    const params = { orgName: ctx.orgName, date: plainDate(data.endsOn) }
+    const subject: Msg = data.memberName ? { key: `${P}.member.access_ending.subject`, params: { ...params, name: data.memberName } } : { key: `${P}.member.access_ending.subject_anonymous`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.member.access_ending.body`, params }],
+      action: { label: { key: `${P}.member.access_ending.action` }, href: `${orgPath(ctx)}/settings/members` },
+      reason: reason(ctx),
+    }
+  },
   'guest.invitation_accepted': (data, ctx) => {
     const subject: Msg = data.guestName ? { key: `${P}.guest.invitation_accepted.subject`, params: { guestName: data.guestName } } : { key: `${P}.guest.invitation_accepted.subject_anonymous` }
     return {
       subject,
       heading: subject,
       paragraphs: [{ key: `${P}.guest.invitation_accepted.body`, params: { domain: data.domain, projectKey: data.projectKey } }],
-      action: { label: { key: `${P}.guest.invitation_accepted.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/guests` },
+      action: { label: { key: `${P}.guest.invitation_accepted.action` }, href: guestsOf(ctx, data.projectKey) },
       reason: reason(ctx),
     }
   },

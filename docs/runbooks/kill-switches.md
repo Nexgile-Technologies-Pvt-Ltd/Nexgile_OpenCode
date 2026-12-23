@@ -1263,6 +1263,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   an access whose last day came meanwhile has ended. Per organisation with a rule. Guide:
   [../specs/guests.md](../specs/guests.md).
 
+### specs.project_guests
+
+- **When**: guests with a role on a whole project (SGN-10) misbehave: one sees something of another project or of the organisation, or
+  accesses end that should not.
+- **What people see**: such a guest is answered like a stranger, in the app and with an API token or a connected tool; documents
+  they were given one by one stay open to them. **A role in this project** is not offered in **Invite a guest**, and nobody can be
+  given a **last day** as a member. A document they have open closes when its live connection next checks, within about a minute.
+  **Keeps working**: the list of guests with **Extend**, **End access** and **Still needed**, and the job `guests.expire`: what is over
+  ends, also the memberships whose last day has come. `specs.guests` turns these guests off too.
+- **Command and back on**: `kill specs.project_guests`, then `set specs.project_guests --enabled true`. Nobody lost what they were
+  given. Per organisation with a rule. Guide: [../specs/guests.md](../specs/guests.md#a-role-on-a-whole-project).
+
 ### specs.knowledge_states
 
 - **When**: the states of knowledge files (REG-3) misbehave: files are shown as drafts that are none, a source's words are read

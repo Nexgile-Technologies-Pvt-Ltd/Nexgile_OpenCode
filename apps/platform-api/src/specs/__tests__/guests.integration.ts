@@ -1067,10 +1067,10 @@ describe("the organisation's rules", () => {
     const guest = await newGuest(s, { role: 'approver' })
     const waiting = await w.signIn(uniqueEmail('waiting', 'client.test'))
     const invited = await invite(P.lead, s, waiting.email)
-    expect(GuestSettings.parse((await w.call(P.owner, 'GET', `${org()}/guest-settings`)).body)).toEqual({ enabled: true, allowedDomains: [], allowWithSso: false, ssoEnforced: false })
+    expect(GuestSettings.parse((await w.call(P.owner, 'GET', `${org()}/guest-settings`)).body)).toEqual({ enabled: true, allowedDomains: [], allowWithSso: false, ssoEnforced: false, reviewMonths: 3, agent: false, agentAnswers: 100 })
     expect((await settings({ enabled: false }, P.lead)).status).toBe(403)
     expect(GuestSettings.parse((await settings({ enabled: false }, P.orgAdmin)).body)).toMatchObject({ enabled: false })
-    expect((await audits('guest.settings_changed')).at(-1)).toMatchObject({ actor: P.orgAdmin.userId, details: { enabled: false, domains: 0, allow_with_sso: false } })
+    expect((await audits('guest.settings_changed')).at(-1)).toMatchObject({ actor: P.orgAdmin.userId, details: { enabled: false, domains: 0, allow_with_sso: false, review_months: 3, agent: false, agent_answers: 100 } })
 
     expect([await mine(guest), await one(guest, doc)]).toEqual([404, 404])
     expect((await w.call(guest, 'GET', '/api/v1/me/guest-orgs')).body).toEqual({ items: [] })

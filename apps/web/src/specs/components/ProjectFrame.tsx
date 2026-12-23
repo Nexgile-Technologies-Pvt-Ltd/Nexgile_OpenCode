@@ -25,8 +25,10 @@ import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, us
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, productPath, projectHistoryPath, projectPath, projectSettingsPath, programmePath, releasesPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, specsHomePath, testsPath, topicsPath, workItemsPath } from '../paths'
-import { PART_TABS } from '../areas/places'
-import { onPartsOnly, visibleSettingsTabs } from '../permissions'
+import { lastDay } from '../../guest/model'
+import { useGuestOrgs } from '../../guest/orgs'
+import { GUEST_TABS, PART_TABS } from '../areas/places'
+import { seesLess, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
@@ -100,8 +102,9 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     { id: 'settings', label: t('specs.project.tabs.settings'), href: projectSettingsPath(orgSlug, project.key, firstTab) },
   ]
   // SGN-7: with a role on a part of the project only: the tabs whose lists are of that part
-  const part = onPartsOnly(project)
-  const tabs = part ? all.filter(tab => PART_TABS.has(tab.id)) : all
+  const part = seesLess(project)
+  const shown = project.guest ? GUEST_TABS : PART_TABS
+  const tabs = part ? all.filter(tab => shown.has(tab.id)) : all
   // AGT-1: the drawer's project and the list page its chip names
   const page = framePageOf(current)
   const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
@@ -160,6 +163,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
               <RoleBadge role={project.myRole} />
             </div>
             {project.areas && title === undefined && <PartNote areas={project.areas} />}
+            {project.guest && title === undefined && org && <GuestNote orgId={org.orgId} projectId={project.id} />}
             {project.description && title === undefined && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
           </div>
           {org && (
@@ -209,6 +213,20 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
       {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
       {children}
     </div>
+  )
+}
+
+/** SGN-10: that the person is a guest here, and until when. */
+function GuestNote({ orgId, projectId }: { orgId: string; projectId: string }) {
+  const { t, i18n } = useTranslation()
+  const { items } = useGuestOrgs(true)
+  const org = items.find(o => o.orgId === orgId)
+  const mine = org?.projects?.find(p => p.id === projectId)
+  if (!org || !mine) return null
+  return (
+    <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground" data-project-guest={mine.endsOn}>
+      {t('specs.guests.project.mine', { org: org.name, date: lastDay(mine.endsOn, i18n.language || 'en') })}
+    </p>
   )
 }
 
