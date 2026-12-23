@@ -30,6 +30,7 @@ import { docOf, loadDocumentInTx } from '../collab/persistence.ts'
 import { listThreads, type ThreadView } from '../comments.ts'
 import { combinedParts, combinedTitle, type CombinedEntry, type CombinedPart } from '../repo-sync/combined.ts'
 import { listSources } from '../requirement-sources.ts'
+import { chosenVariant, variantFileName, type ChosenVariant } from '../variants/store.ts'
 import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
 import { approverWord, fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
@@ -38,6 +39,8 @@ interface FileOptions {
   format: DocumentFileFormat
   include: DocumentFilePart[]
   timeZone: string
+  /** SCP-10: the text of one variant. */
+  variant?: string[]
 }
 /** A file of documents. */
 export interface DocumentsRequest extends FileOptions {
@@ -87,6 +90,7 @@ export interface FileScope {
   /** The title, and the file's name. */
   title: string
   name: string
+  variant: ChosenVariant | null
 }
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
@@ -102,7 +106,13 @@ export async function liveProject(tx: OrgTx, projectId: string): Promise<Project
 }
 
 /** What `of` names as `userId` may read it now: 404 when it is gone or not theirs, 422 over a limit. */
-export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string, projectId: string, of: DocumentsRequest['of'], t: Translate): Promise<FileScope> {
+export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string, projectId: string, { of, variant: codes }: Pick<DocumentsRequest, 'of' | 'variant'>, t: Translate): Promise<FileScope> {
+  const scope = await documentsOf(tx, check, userId, projectId, of, t)
+  const variant = codes ? await chosenVariant(tx, projectId, codes, 'body.variant') : null
+  return { ...scope, name: variantFileName(scope.name, variant), variant }
+}
+
+async function documentsOf(tx: OrgTx, check: SpecsCheck, userId: string, projectId: string, of: DocumentsRequest['of'], t: Translate): Promise<Omit<FileScope, 'variant'>> {
   const project = await liveProject(tx, projectId)
   const actor = { userId, source: 'person' as const }
   if ('documentId' in of) {
@@ -138,7 +148,7 @@ export async function resolveScope(tx: OrgTx, check: SpecsCheck, userId: string,
 /** Fills `folder` for `maker.ts`; 404 and 422 as `resolveScope`. A parity plan's list: `parity.ts`. */
 export async function collectFile(env: CollectEnv, orgId: string, userId: string, projectId: string, request: DocumentsRequest, folder: string, t: Translate): Promise<Collected> {
   const inOrg = <T>(run: (tx: OrgTx) => Promise<T>) => env.db.withOrg(orgId, run, { userId, name: 'specs.document_files.collect' })
-  const scope = await inOrg((tx) => resolveScope(tx, env.check, userId, projectId, request.of, t))
+  const scope = await inOrg((tx) => resolveScope(tx, env.check, userId, projectId, request, t))
   const entries = scope.parts.flatMap((part) => part.documents.map((document, i) => ({ document, spec: part.spec, first: i === 0 })))
   const one = entries.length === 1 && 'documentId' in request.of
   const inFile = new Set(entries.map((e) => e.document.id))
@@ -150,7 +160,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
   let sample = ''
   for (const [i, { document, spec, first }] of entries.entries()) {
     const file = `document-${i + 1}.json`
-    const { content, revision, words } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, dates, t))
+    const { content, revision, words, leftIds } = await inOrg((tx) => readContent(tx, env, userId, document, request.include, scope.variant, dates, t))
     if (sample.length < DETECT_MAX_CHARS) sample += `${words.slice(0, DETECT_MAX_CHARS)}\n`
     const attached = await pictures.take('markdown' in content.text ? content.text.markdown : JSON.stringify(content.text.json))
     content.pictures = attached.pictures
@@ -158,7 +168,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
     content.links = await inOrg((tx) => linksOf(tx, env, scope.project, document.id, inFile))
     await Bun.write(join(folder, file), JSON.stringify(content))
     if (request.include.includes('sources')) {
-      const rows = await inOrg((tx) => sourceRows(tx, userId, { id: document.id, projectId }, dates, t))
+      const rows = await inOrg((tx) => sourceRows(tx, userId, { id: document.id, projectId }, new Set(leftIds), dates, t))
       if (rows.length > 0) sources.push({ title: one ? null : spec ? `${spec.title}: ${combinedTitle(document)}` : combinedTitle(document), columns: sourceColumns(t), rows, empty: '' })
     }
     items.push({
@@ -182,7 +192,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
     format: request.format,
     head: {
       title: scope.title,
-      subtitles: [scope.project.name, [only.version, only.state, ...(one ? [] : [t('specs.docFiles.file.documents', { count: items.length })]), date].filter(Boolean).join(' · ')],
+      subtitles: [scope.project.name, ...(scope.variant ? [scope.variant.name] : []), [only.version, only.state, ...(one ? [] : [t('specs.docFiles.file.documents', { count: items.length })]), date].filter(Boolean).join(' · ')],
       ...only,
       project: scope.project.name,
       date,
@@ -204,13 +214,15 @@ const stateOf = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): st
 
 const versionLine = (d: CombinedEntry, spec: CombinedPart['spec'], t: Translate): string => [t('specs.docFiles.file.revision', { revision: d.revision }), stateOf(d, spec, t)].filter(Boolean).join(' · ')
 
-async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document: CombinedEntry, include: readonly DocumentFilePart[], dates: Intl.DateTimeFormat, t: Translate): Promise<{ content: DocFileDocument; revision: number; words: string }> {
+/** `leftIds`: the rules that are not for the variant, whose sources are not named then. */
+async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document: CombinedEntry, include: readonly DocumentFilePart[], variant: ChosenVariant | null, dates: Intl.DateTimeFormat, t: Translate): Promise<{ content: DocFileDocument; revision: number; words: string; leftIds: readonly string[] }> {
   const rest = { pictures: {}, links: {}, videos: [] }
   if (!include.includes('comments') && !include.includes('suggestions')) {
     const [row] = await tx.named('specs.document_files.text')<{ markdown: string; revision: number }>`
       select markdown, revision::float8 as revision from spec_documents where org_id = ${tx.orgId} and id = ${document.id} and deleted_at is null`
     if (!row) throw new ApiError('not_found')
-    return { content: { text: { markdown: row.markdown }, changes: null, comments: [], ...rest }, revision: row.revision, words: row.markdown }
+    const { markdown, leftIds } = variant ? variant.text(row.markdown, document.kind) : { markdown: row.markdown, leftIds: [] }
+    return { content: { text: { markdown }, changes: null, comments: [], ...rest }, revision: row.revision, words: markdown, leftIds }
   }
   const loaded = await loadDocumentInTx(tx, document.id)
   if (!loaded) throw new ApiError('not_found')
@@ -234,7 +246,7 @@ async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document:
         return commentOf(thread, at, blocks, dates, t) ?? []
       })
     }
-    return { content, revision: loaded.revision, words: node.textBetween(0, node.content.size, '\n') }
+    return { content, revision: loaded.revision, words: node.textBetween(0, node.content.size, '\n'), leftIds: [] }
   } finally {
     live.destroy()
   }
@@ -395,7 +407,7 @@ async function approvalGroups(inOrg: <T>(run: (tx: OrgTx) => Promise<T>) => Prom
 
 const sourceColumns = (t: Translate): string[] => [t('specs.docFiles.file.sources.requirement'), t('specs.docFiles.file.sources.kind'), t('specs.docFiles.file.sources.source'), t('specs.docFiles.file.sources.words')]
 
-async function sourceRows(tx: OrgTx, userId: string, document: { id: string; projectId: string }, dates: Intl.DateTimeFormat, t: Translate): Promise<string[][]> {
+async function sourceRows(tx: OrgTx, userId: string, document: { id: string; projectId: string }, without: ReadonlySet<string>, dates: Intl.DateTimeFormat, t: Translate): Promise<string[][]> {
   const all: RequirementSource[] = []
   let cursor: string | undefined
   do {
@@ -403,5 +415,5 @@ async function sourceRows(tx: OrgTx, userId: string, document: { id: string; pro
     all.push(...page.items)
     cursor = page.nextCursor ?? undefined
   } while (cursor)
-  return all.map((s) => [s.anchorText, sourceKindWord(s.kind, t), s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'), s.quote ?? s.code?.text ?? (s.passageRemovedAt ? t('specs.docFiles.file.sources.removed', { date: dates.format(new Date(s.passageRemovedAt)) }) : '')])
+  return all.filter((s) => !without.has(s.anchor)).map((s) => [s.anchorText, sourceKindWord(s.kind, t), s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'), s.quote ?? s.code?.text ?? (s.passageRemovedAt ? t('specs.docFiles.file.sources.removed', { date: dates.format(new Date(s.passageRemovedAt)) }) : '')])
 }

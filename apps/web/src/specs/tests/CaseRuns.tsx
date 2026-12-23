@@ -6,18 +6,22 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TestCaseExecution } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testRunPath } from '../paths'
+import { oneName } from '../variants/model'
 import { ResultBadge, RunStatusBadge } from './parts'
 
 export interface CaseRunsViewProps {
   orgSlug: string
   projectKey: string
   items: readonly TestCaseExecution[]
+  /** SCP-10: the variants of the project, for the names of those that runs were for. */
+  variants?: ProjectVariants
   status: 'loading' | 'ready' | 'error'
   hasMore: boolean
   loadingMore: boolean
@@ -49,6 +53,7 @@ export function CaseRunsView(props: CaseRunsViewProps) {
                 <span {...nameProps(x.runName, 200)} />
               </ShellLink>
               <RunStatusBadge status={x.runStatus} />
+              {x.variant.length > 0 && <span className="min-w-0 wrap-anywhere" dir="auto" data-case-run-variant={x.variant.join(',')}>{oneName(x.variant, props.variants ?? [])}</span>}
               <ResultBadge result={x.result} />
               <span className="text-foreground/70">{x.tester ? <span {...nameProps(x.tester.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.run.noTester')}</span>
               {x.finishedAt && <time dateTime={x.finishedAt} className="text-foreground/70">{relativeTime(x.finishedAt, props.now, i18n.language) ?? ''}</time>}
@@ -65,7 +70,7 @@ export function CaseRunsView(props: CaseRunsViewProps) {
   )
 }
 
-export function CaseRuns({ orgId, orgSlug, projectKey, caseId, client }: { orgId: string; orgSlug: string; projectKey: string; caseId: string; client: SpecsClient }) {
+export function CaseRuns({ orgId, orgSlug, projectKey, caseId, variants = [], client }: { orgId: string; orgSlug: string; projectKey: string; caseId: string; variants?: ProjectVariants; client: SpecsClient }) {
   const [runs, list] = usePagedList<TestCaseExecution>(`test-case-runs:${orgId}:${caseId}`, (cursor) =>
     client.call('specs.testCases.executions', { params: { orgId, caseId }, query: { limit: 50, ...(cursor ? { cursor } : {}) } }),
   )
@@ -74,6 +79,7 @@ export function CaseRuns({ orgId, orgSlug, projectKey, caseId, client }: { orgId
       orgSlug={orgSlug}
       projectKey={projectKey}
       items={runs.items}
+      variants={variants}
       status={runs.status}
       hasMore={runs.hasMore}
       loadingMore={runs.loadingMore}

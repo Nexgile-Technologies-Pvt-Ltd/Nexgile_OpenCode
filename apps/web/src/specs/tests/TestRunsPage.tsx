@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_RUN_STATUSES, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
@@ -25,6 +26,9 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testRunPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
+import { seesLess } from '../permissions'
+import { oneName } from '../variants/model'
+import { useProjectVariants } from '../variants/project-variants'
 import { testsRights, type TestsRights } from './model'
 import { NewTestRunDialog } from './NewTestRunDialog'
 import { FIELD, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
@@ -74,6 +78,8 @@ export interface TestRunsViewProps {
   list: RunsList
   rights: TestsRights
   people: readonly Person[]
+  /** SCP-10: the variants of the project, for the names of those that runs are for. */
+  variants?: ProjectVariants
   now: number
   onFilters(next: RunFilters): void
   onMore(): void
@@ -161,6 +167,7 @@ export function TestRunsView(props: TestRunsViewProps) {
                         <span {...nameProps(run.name, 200)} />
                       </ShellLink>
                       {run.environment && <p className="break-words text-foreground/70" data-run-row-environment=""><span {...nameProps(run.environment, 200)} /></p>}
+                      {run.variant.length > 0 && <p className="break-words text-foreground/70" dir="auto" data-run-row-variant={run.variant.join(',')}>{oneName(run.variant, props.variants ?? [])}</p>}
                     </td>
                     <td className="py-2 pr-3"><RunStatusBadge status={run.status} /></td>
                     <td className="py-2 pr-3">{run.owner ? <span className="break-words" {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/60">{t('specs.tests.run.noOwner')}</span>}</td>
@@ -198,6 +205,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const [members] = usePagedList<SpecProjectMember>(`people:${org.orgId}:${project.id}`, (cursor) =>
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
   const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   const rights = testsRights(list.allowed)
 
@@ -260,6 +268,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
         rights={rights}
         people={people}
         now={now}
+        variants={variants}
         onFilters={setFilters}
         onMore={() => void more()}
         onRetry={() => void load(filters)}
@@ -271,6 +280,7 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
           projectId={project.id}
           client={client}
           people={people}
+          variants={variants}
           onClose={() => setCreating(false)}
           onCreated={(answer) => {
             justCreated = { runId: answer.run.id, skipped: answer.skipped }

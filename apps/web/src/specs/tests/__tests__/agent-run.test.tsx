@@ -31,6 +31,7 @@ function run(extra: Partial<TestRun> = {}): TestRun {
     projectId: ID(900),
     name: 'Release 2.4 smoke',
     environment: 'staging',
+    variant: [],
     status: 'in_progress',
     owner: EDDIE,
     counts,

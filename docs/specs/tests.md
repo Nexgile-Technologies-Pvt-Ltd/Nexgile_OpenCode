@@ -18,6 +18,7 @@ build on these cases.
 | Labels | The project's work item labels, by name (a new name is added to the project's labels) | 20 per case |
 | Work items | Work items of the same project, by key (`NEX-12`) or id | 50 per case |
 | Acceptance criteria | `<spec slug>:<criterion id>` (`cart:2.3`), the form work items use, of a live spec of the project | 100 per case |
+| Variants | Where the project has [variants](variants.md#tests): for all, only for some countries, customers or editions, or not for some | those of the project |
 | Attachments | Images and files, as on work items ([attachments.md](attachments.md)) | 20 per case |
 
 A project holds at most 5,000 test cases (deleted ones not counted). A case also has a **history** (one entry per
@@ -197,6 +198,10 @@ at most 500. A run is **Draft** when made, **In progress** once started (**Start
   with `skipInactive` they are left out instead, and the answer names them (`skipped`), so **Select all** can say how
   many Draft cases it skipped. More cases are added while the run is Draft or In progress; a case the run has already
   keeps its execution, so adding never removes or resets a result.
+- **For one variant** (SCP-10): in a project with [variants](variants.md#tests) a run can be made for one country, customer or
+  edition (`variant`, such as `["DE"]`; it stays what it was made for). It takes only the cases that are for it: naming
+  another is refused as a Draft one is (`other_variant`), or left out with `skipInactive`. Its results are the case's latest
+  ones for that variant (`variantResults` on the case).
 - **The copy**: an execution copies its case's title, preconditions and steps when it is made. Editing the case later
   does not change what the run checked; the execution says **The case changed since** (`caseChanged`: the title,
   preconditions or steps differ now) or that the case was deleted (`caseDeleted`).

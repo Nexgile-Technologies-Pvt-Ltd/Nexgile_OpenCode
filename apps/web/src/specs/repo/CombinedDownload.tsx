@@ -8,6 +8,7 @@
  * - The answer is read with the platform client, then saved through a download link (`saveBlobAs`), so a refusal is a
  *   sentence on the page rather than a file holding an error. The button is busy until the file is saved, and a second
  *   click meanwhile sends nothing.
+ * - SCP-10: in a project with variants, `variant` is the one whose text the file holds (`useVariantChoice`).
  * - More specs than one file holds (200) is said at once, without a request; the server's own limits (200 specs, 2,000
  *   documents, 50 MB) have their sentence too.
  */
@@ -21,6 +22,7 @@ import { platform } from '../../shell/platform'
 import { SpecsProblemNotice } from '../components/parts'
 import { DocumentFileButton } from '../doc-files'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { useVariantChoice } from '../variants/VariantChoice'
 
 export type CombinedDownloadClient = Pick<PlatformClient, 'download'>
 
@@ -48,6 +50,7 @@ export interface CombinedRequest {
   projectKey: string
   module: CombinedDownloadModule
   specIds?: readonly string[] | undefined
+  variant?: readonly string[] | undefined
 }
 
 /** More specs than one file holds: said without a request. */
@@ -57,8 +60,8 @@ export function tooManySpecs(specIds: readonly string[] | undefined): SpecsProbl
 
 /** The file of `specs.downloads.combined` and its name; throws the client's error. */
 export async function fetchCombined(client: CombinedDownloadClient, request: CombinedRequest): Promise<{ blob: Blob; fileName: string }> {
-  const { orgId, projectId, projectKey, module, specIds } = request
-  const query = specIds ? { module, specIds: specIds.join(',') } : { module }
+  const { orgId, projectId, projectKey, module, specIds, variant } = request
+  const query = { module, ...(specIds ? { specIds: specIds.join(',') } : {}), ...(variant?.length ? { variant: variant.join(',') } : {}) }
   const res = await client.download('specs.downloads.combined', { params: { orgId, projectId }, query })
   return { blob: await res.blob(), fileName: combinedFileName(res.headers.get('content-disposition'), projectKey, module) }
 }
@@ -70,6 +73,8 @@ export interface CombinedDownloadProps {
   module: CombinedDownloadModule
   /** The specs the page's filter shows (Specs page), or undefined for every one. */
   specIds?: readonly string[] | undefined
+  /** SCP-10: the variant whose text the file holds; none for the common text. */
+  variant?: readonly string[] | undefined
   /** The button's words (default "Download as one file"). */
   label?: string
   disabled?: boolean
@@ -79,7 +84,7 @@ export interface CombinedDownloadProps {
   save?(blob: Blob, fileName: string): void
 }
 
-export function CombinedDownloadButton({ orgId, projectId, projectKey, module, specIds, label, disabled = false, describedBy, client = platform, save = saveBlobAs }: CombinedDownloadProps) {
+export function CombinedDownloadButton({ orgId, projectId, projectKey, module, specIds, variant, label, disabled = false, describedBy, client = platform, save = saveBlobAs }: CombinedDownloadProps) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -100,7 +105,7 @@ export function CombinedDownloadButton({ orgId, projectId, projectKey, module, s
     running.current = true
     setBusy(true)
     try {
-      const file = await fetchCombined(client, { orgId, projectId, projectKey, module, specIds })
+      const file = await fetchCombined(client, { orgId, projectId, projectKey, module, specIds, variant })
       save(file.blob, file.fileName)
     } catch (error) {
       if (mounted.current) setProblem(combinedProblem(error))
@@ -136,14 +141,16 @@ export function SpecsCombinedDownload({ orgId, projectId, projectKey, specIds, r
   const { t } = useTranslation()
   const id = `combined-download-${projectId}`
   const none = specIds !== undefined && specIds.length === 0
+  const variant = useVariantChoice(orgId, projectId, { disabled: !ready || none })
   return (
     <div className="flex flex-wrap items-start gap-2 text-label-sm" role="group" aria-labelledby={id} data-combined-download-group="specs">
       <span id={id} className="self-center font-medium">
         {specIds === undefined ? t('specs.repo.combined.specsAll') : t('specs.repo.combined.specsShown', { count: specIds.length })}
       </span>
-      <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="requirements" specIds={specIds} label={t('specs.repo.combined.requirements')} disabled={!ready || none} {...(client ? { client } : {})} />
-      <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="specs" specIds={specIds} label={t('specs.repo.combined.allDocuments')} disabled={!ready || none} {...(client ? { client } : {})} />
-      <DocumentFileButton orgId={orgId} target={{ of: 'page', projectId, modules: ['requirements', 'specs'], specIds }} disabled={!ready || none} />
+      {variant.field}
+      <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="requirements" specIds={specIds} variant={variant.codes} label={t('specs.repo.combined.requirements')} disabled={!ready || none} {...(client ? { client } : {})} />
+      <CombinedDownloadButton orgId={orgId} projectId={projectId} projectKey={projectKey} module="specs" specIds={specIds} variant={variant.codes} label={t('specs.repo.combined.allDocuments')} disabled={!ready || none} {...(client ? { client } : {})} />
+      <DocumentFileButton orgId={orgId} target={{ of: 'page', projectId, modules: ['requirements', 'specs'], specIds, variant: variant.codes }} disabled={!ready || none} />
     </div>
   )
 }
