@@ -95,6 +95,7 @@ import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work
 import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
 import { startTestBugs } from './testing/bugs.ts'
 import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
+import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
@@ -744,6 +745,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerAgentJobJobs(registry)
     // TST-4.2: tests.agent_run.execution (one execution's turn of Run with agent) and its watchdog
     registerTestAgentJobs(registry)
+    // DBR-10: specs.lost_programs.session (the agent goes through a program whose source is lost) and its watchdog
+    registerLostProgramJobs(registry)
     // DOC-1.2: specs.feature_update (one feature's update of one finish of a spec)
     registerFeatureUpdateJobs(registry)
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs

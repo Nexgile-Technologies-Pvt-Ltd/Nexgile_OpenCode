@@ -55,6 +55,8 @@
  * - requirements that several projects use (`SPECS_SHARED_REQUIREMENT_ROUTES`, `SHARED_REQUIREMENT_LIMITS`, SGN-6);
  * - what a customer measured of the system that runs today, and the targets set from it (`SPECS_MEASUREMENT_ROUTES`,
  *   `MEASUREMENT_LIMITS`, IMP-8);
+ * - programs whose source is lost: their screens, what was tried in them, and the document of it (`SPECS_LOST_PROGRAM_ROUTES`,
+ *   `LOST_PROGRAM_LIMITS`, DBR-10);
  * - one document shared with a member outside its project role, and "Shared with me" (`SPECS_SHARE_ROUTES`, `SPECS_SHARE_ROLES`, EDT-7);
  * - security findings that named people only see, and a project's security contacts (`SPECS_FINDING_ROUTES`, `SECURITY_FINDING_LIMITS`, IMP-10);
  * - the company's standards for designs: rules, what a design does with them, exceptions (`SPECS_STANDARDS_ROUTES`, `STANDARDS_API_LIMITS`, DSI-2);
@@ -138,6 +140,7 @@ export * from './schemas/specs-comparisons.ts'
 export * from './schemas/specs-recovery.ts'
 export * from './schemas/specs-places.ts'
 export * from './schemas/specs-parity-runs.ts'
+export * from './schemas/specs-lost-programs.ts'
 export * from './schemas/specs-measurements.ts'
 export * from './schemas/specs-shared-requirements.ts'
 export * from './schemas/specs-terms.ts'

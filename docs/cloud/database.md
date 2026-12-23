@@ -1323,16 +1323,23 @@ The base tables:
   checks of `requirement_sources` are replaced by ones that allow the kind `shared` (added `not valid`, then validated). Expand only.
 - `0313_bitbucket.sql` (RPO-4, [bitbucket.md](bitbucket.md)) lets `git_installations`, `repositories` and `webhook_deliveries` have the
   provider `bitbucket`. Expand only.
-- `0314_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
+- `0314_lost_programs.sql` (DBR-10, [../specs/lost-programs.md](../specs/lost-programs.md)) has five tables on the tenant convention
+  for programs whose source is lost. `lost_programs` is one of them, with its test system, the addresses of the real system and the
+  document that was made of it. `lost_program_screens` has a screen each: what is known of it (`entry`), what a person accepted
+  (`accepted`), what no page said (`missing`) and what a person did not want as a rule (`turned_down`). `lost_program_tries` has the
+  values that were tried, `lost_program_notes` the wishes, the questions and what is set aside, and `lost_program_sessions` the times
+  that the agent went through a program, one running in a project at most. `spec_attachments` takes the target `program_screen`
+  and `requirement_sources` the kind `observation`. Expand only.
+- `0315_test_evidence.sql` (DBR-7, [../specs/rule-evidence.md](../specs/rule-evidence.md#a-test-as-evidence)) adds
   `requirement_source_code.test_state`: `on` for lines of a test that runs as far as its file says, `off` for one that is switched off, null for
   other code and for lines that nobody compared since. `open_point_sides.kind` may be `code`: lines of a test that expects
   something else than a rule. Expand only.
-- `0315_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
+- `0316_test_case_imports.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-from-another-tool)) adds two tables on the
   tenant convention for test cases that came from a file of another tool. `test_case_origins`: the tool of a case, its key,
   folder and address there, and a digest of each part as it was imported, by which the next import tells a change here from a
   change there. A tool's key is there once per project. `test_case_import_tools`: the columns of each tool's last file. The
   file is not kept; the person who imported is set to null. Expand only.
-- `0316_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
+- `0317_test_case_rules.sql` (DBR-7, [../specs/tests.md](../specs/tests.md#cases-and-rules)) adds `test_case_rules`, on the
   tenant convention: the rule of a feature document (`feature_rules`) that a test case checks. `proposed` waits for a person,
   `accepted` counts, `declined` is kept so that the agent does not propose it again. The people are set to null. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their

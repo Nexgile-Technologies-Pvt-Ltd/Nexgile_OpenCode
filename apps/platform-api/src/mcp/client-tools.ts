@@ -112,7 +112,7 @@
  * person), chat-only.
  */
 import { AGENT_PROMPT_CONFIRM_ONLY_TOOL_NAMES, AGENT_PROMPT_NAMED_ONLY_TOOL_NAMES } from '@nexgile/platform-client'
-import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS, SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
@@ -228,8 +228,11 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
  */
 export const SPECS_TEST_AGENT_TOOLS: readonly SpecsMcpToolName[] = Object.freeze(['get_test_case', 'record_test_result', 'file_bug'] as const)
 
-/** TST-4: a tool only a test agent turn lists and calls. */
-export const isTestOnlyTool = (tool: string): boolean => (SPECS_MCP_TEST_ONLY_TOOLS as readonly string[]).includes(tool)
+/** DBR-10: what the token of a session that goes through a program whose source is lost lists: its own four tools. */
+export const SPECS_PROGRAM_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_PROGRAM_ONLY_TOOLS
+
+/** A tool that only a test agent turn (TST-4), or only a session through a program (DBR-10), lists and calls. */
+export const isTestOnlyTool = (tool: string): boolean => (SPECS_MCP_TEST_ONLY_TOOLS as readonly string[]).includes(tool) || (SPECS_MCP_PROGRAM_ONLY_TOOLS as readonly string[]).includes(tool)
 
 export const CLIENT_TOOL_ALLOW_LIST: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [SPECS_AGENT_CLIENT_ID]: Object.freeze([...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]),

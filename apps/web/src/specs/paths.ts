@@ -93,6 +93,8 @@
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/measurements'                 what was measured of the system that runs today, and the targets set from it (IMP-8)
+ *   '<KEY>/lost-programs'                the programs whose source is lost (DBR-10)
+ *   '<KEY>/lost-programs/<id>'           one of them: its screens, what is still to be looked at, its document
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
@@ -251,6 +253,8 @@ export type SpecsRoute =
   | { page: 'sharedRequirement'; key: string; sharedId: string }
   /** IMP-8: what was measured of the system that runs today. */
   | { page: 'measurements'; key: string }
+  | { page: 'lostPrograms'; key: string }
+  | { page: 'lostProgram'; key: string; programId: string }
   /** RPL-1.2: the parity plans of the project. */
   | { page: 'parity'; key: string }
   /** RPL-5: the plans for a switch-over. */
@@ -460,6 +464,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return fourth === undefined && isDocumentId(third) ? { page: 'sharedRequirement', key, sharedId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'measurements') return third === undefined ? { page: 'measurements', key } : NOT_FOUND
+  if (second === 'lost-programs') {
+    if (third === undefined) return { page: 'lostPrograms', key }
+    return fourth === undefined && UUID.test(third) ? { page: 'lostProgram', key, programId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'topics') return third === undefined ? { page: 'topics', key } : NOT_FOUND
   if (second === 'question-sets') {
     if (third === undefined) return { page: 'questionSets', key }
@@ -945,6 +953,16 @@ export function sharedRequirementsPath(orgSlug: string, key: string, sharedId?: 
 /** What was measured of the project's system, and the targets set from it (IMP-8). */
 export function measurementsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/measurements`
+}
+
+/** The programs of a project whose source is lost (DBR-10). */
+export function lostProgramsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/lost-programs`
+}
+
+/** One of them, or one of its screens (`#screen-<id>`). */
+export function lostProgramPath(orgSlug: string, key: string, programId: string, screenId: string | null = null): string {
+  return `${lostProgramsPath(orgSlug, key)}/${programId}${screenId ? `#screen-${screenId}` : ''}`
 }
 
 /** The features whose code changed since their rules were last right (RUL-7). */

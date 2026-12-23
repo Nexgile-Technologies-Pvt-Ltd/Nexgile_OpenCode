@@ -4172,6 +4172,24 @@ in another one is `@nexgile/spec-editor/block-changes`. Kill switch `specs.share
 - **Events**: `specs.shared_requirement.published` and `.withdrawn`, and `specs.source.different` (ids, versions and numbers), all sent as
   `shared_requirements.changed`.
 
+## Programs without source
+
+`src/specs/lost-programs/` (DBR-10, #1021; migration `0314_lost_programs.sql`): the screens, messages and limits of a program whose
+source is lost, as people and the agent saw them, and the feature document made of them
+([docs/specs/lost-programs.md](../../docs/specs/lost-programs.md)). What a screen, a limit, an entry of the list and a sentence are is
+`@nexgile/spec-model/program-screens`, without a database. Kill switch `specs.lost_programs`; a session needs `specs.tests_agent` too.
+The routes are in that guide.
+
+- `service.ts`: programs, screens, tried values and notes, and what the page shows. `productionOf` collects the addresses of the real
+  system for the whole project and fails closed: when a repository's file cannot be read, no session starts.
+- `session.ts`: one turn of the agent on the test agent's machine (`specs:testExecution`, `program` in the request), its watchdog, and
+  its end: the pictures are stored, and every claim of the agent is compared with the words of the pages the browser opened
+  (`missing`). `agent.ts` has what its four tools do (`src/mcp/tools/program.ts`, token in `src/mcp/program-turn.ts`).
+- `document.ts`: the rules of the accepted screens (`seenRules`), each with a source of the kind `observation`. A rule that the
+  document had, or that somebody turned down (`turned_down` of the screen), is not written again.
+- **Events**: eight audit actions `specs.lost_program.*` with ids and counts, never a name, a text or a value; all are sent as
+  `lost_program.changed`.
+
 ## Missing topics
 
 `src/specs/topics/` (SCP-12, #1063; migration `0275_missing_topics.sql`): which topics a project's documents speak of
@@ -5526,7 +5544,7 @@ text (`criteria`, document order, at most 2,000) besides the counts, for the cas
 tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests.md#in-the-web-app)).
 
 **Cases from another tool** (DBR-7, [docs/specs/tests.md](../../docs/specs/tests.md#cases-from-another-tool)): `imports/`, migration
-`0315_test_case_imports.sql`. The file is the body of `specs.testCases.import`, and what its columns mean is in the query.
+`0316_test_case_imports.sql`. The file is the body of `specs.testCases.import`, and what its columns mean is in the query.
 
 - `table.ts` (bytes to cells), `columns.ts` (the presets of qTest, ALM and Zephyr; which columns to propose), `cell-text.ts` (HTML of
   the tools to Markdown, the steps of one cell) and `cases.ts` (rows to cases; the rows that cannot be read) are pure. The file is read before a
@@ -5537,7 +5555,7 @@ tab is `apps/web/src/specs/tests/` ([docs/specs/tests.md](../../docs/specs/tests
   twice, limits, both sides changed, roles), and in the browser `apps/web/e2e/specs/specs-test-imports.e2e.ts`.
 
 **Rules of cases** (DBR-7, [docs/specs/tests.md](../../docs/specs/tests.md#cases-and-rules)): `rules.ts` and `rule-routes.ts`
-(`specs.testCaseRules.{list,decide,find,ofCase,link,unlink}`), migration `0316_test_case_rules.sql`.
+(`specs.testCaseRules.{list,decide,find,ofCase,link,unlink}`), migration `0317_test_case_rules.sql`.
 
 - A link names a row of `feature_rules`, so it follows the rule when its words change. `proposed` waits, `accepted` counts, `declined` is
   kept and never proposed again. The agent proposes with `propose_test_links` (`src/mcp/tools/propose-test-links.ts`).

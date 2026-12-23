@@ -255,6 +255,13 @@ describe('sending', () => {
     expect([...html.matchAll(/data-send-state="(\w+)"( checked="")?/g)].map((m) => [m[1], m[2] !== undefined])).toEqual([['concluded', true], ['without_evidence', true], ['read', false]])
     expect(textOf(html)).toContain('Concluded: no line of code says them (4) Without evidence (2) Read in the code (4) Rules that somebody has confirmed are not sent.')
   })
+  test('rules that were only seen on a screen go too, and are named only where there are any', () => {
+    const lost = area(12, 'Invoices', { rules: [0, 0, 0, 7] })
+    const html = render(<SendForm data={areasOf([lost], PEOPLE)} only={null} states={FIRST_STATES} picked={new Set()} choices={new Map()} added={[]} needed={1} busy={false} short={[]} onStates={nothing} onPicked={nothing} onChoices={nothing} onAdded={nothing} onNeeded={nothing} />)
+    expect([...html.matchAll(/data-send-state="(\w+)"( checked="")?/g)].map((m) => [m[1], m[2] !== undefined])).toEqual([['concluded', true], ['observed', true], ['without_evidence', true], ['read', false]])
+    expect(textOf(html)).toContain('Seen on a screen: the source of the program is lost (7)')
+    expect(form()).not.toContain('data-send-state="observed"')
+  })
   test('one choice for all, and each feature says whom it has from above', () => {
     const html = form({}, { '': [id(1)], [sales.feature.id]: [id(2)] })
     expect([...html.matchAll(/data-send-area-rules="(\d+)"/g)].map((m) => m[1])).toEqual(['5', '1'])

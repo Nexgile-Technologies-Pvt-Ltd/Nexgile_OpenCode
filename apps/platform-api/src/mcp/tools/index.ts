@@ -68,6 +68,8 @@
  * either. RPO-10 the same with `open_code_release` and `compare_code_releases`, not listed while `specs.code_releases` is off.
  * CIX-8 added the read tool `read_code_file_as_rules` (a process or a decision table of a repository in words), for every
  * client, not listed while `specs.rule_files` is off.
+ * DBR-10 added `read_program`, `record_screen`, `record_try` and `note_program` (program.ts), for the token of a session
+ * that goes through a program whose source is lost and for nobody else.
  * DBR-7 added the turn's `propose_test_links` (chat-only), not listed while `specs.test_case_rules` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -75,7 +77,7 @@ import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mc
 import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
 import { turnHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
+import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -104,6 +106,7 @@ import { listSkillsTool } from './list-skills.ts'
 import { listLiveFeaturesTool } from './list-live-features.ts'
 import { listParityTool } from './list-parity.ts'
 import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTool, writeProgrammeWeekTool } from './programme-week.ts'
+import { noteProgramTool, readProgramTool, recordScreenTool, recordTryTool } from './program.ts'
 import { CLOSING_OFF, closingToolOn, proposeClosingTool } from './propose-closing.ts'
 import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
 import { CUTOVER_OFF, cutoverToolOn, proposeCutoverTool } from './propose-cutover.ts'
@@ -262,6 +265,10 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   setWorkflowStateTool,
   fileBugTool,
   recordTestResultTool,
+  readProgramTool,
+  recordScreenTool,
+  recordTryTool,
+  noteProgramTool,
   submitFeedbackTool,
   createWorkItemTool,
   updateWorkItemTool,
@@ -278,7 +285,9 @@ const isCodeReleaseTool = (name: string) => name === 'open_code_release' || name
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
   // TST-4: a test agent turn's token gets its own three tools in place of its client's list
-  const allowed = ctx.testTurn ? SPECS_TEST_AGENT_TOOLS : allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
+  // DBR-10: so does the token of a session through a program whose source is lost
+  const ownTools = ctx.testTurn ? SPECS_TEST_AGENT_TOOLS : ctx.programTurn ? SPECS_PROGRAM_TOOLS : null
+  const allowed = ownTools ?? allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
   // AUTO-1: an automation's turn does not list the tools its run denies, nor an area of a long run (RPO-7.2) what its work
   // does not need; AGT-2.2: a chat-only tool is listed only for a
   // turn; AGT-4.2: an agent-only tool only for the chat's own client
@@ -297,7 +306,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   // DSI-1: API contracts only while their kill switch is on
   const contractsOff = (name: string) => name === 'propose_contract' && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.contracts', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // TST-4: a test agent turn lists its own tools only; its record_test_result is listed for no one else
-  const testTurnTool = (name: string) => (ctx.testTurn ? (SPECS_TEST_AGENT_TOOLS as readonly string[]).includes(name) : !isTestOnlyTool(name))
+  const testTurnTool = (name: string) => (ownTools ? (ownTools as readonly string[]).includes(name) : !isTestOnlyTool(name))
   // AGT-8: the web tools only while their kill switch is on (the organisation's own setting is checked by each call)
   const webOff = (name: string) => (name === 'search_web' || name === 'read_web_page') && ctx.agentTurn != null && !deps.app.flags.isEnabled('specs.agent_web_search', { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId })
   // RPO-5.1: opening a repository only for a turn (its answer is what the opening is for), and while its kill switch is on

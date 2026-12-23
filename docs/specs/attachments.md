@@ -144,6 +144,15 @@ differences:
   `specs.controls` is off, nothing can be uploaded.
 - Uploads use the create route above with `targetType: "control_proof"`.
 
+## Pictures of a program without source
+
+- A screen of a program whose source is lost ([lost-programs.md](lost-programs.md#pictures-and-recordings)) takes up to 100 pictures
+  (PNG, JPEG, GIF, WebP, 10 MB) and recordings (MP4, WebM, 100 MB), and no other file. The same picture is kept once for each screen.
+- People who may edit the project's documents add and delete them; everyone who reads the project sees them. The web app reminds
+  of customer data and paints over what the person covers, before the file is sent.
+- Deleting the screen or the program takes them with it. While the kill switch `specs.lost_programs` is off, nothing can be added.
+- Uploads use the create route above with `targetType: "program_screen"`.
+
 ## What is refused
 
 | What you see | Why |
@@ -154,7 +163,7 @@ differences:
 | This prototype is larger than 5 MB. / This video is larger than 100 MB. | The prototype or the video (of a document or of an execution's evidence) is over its size limit. |
 | This image is too large to show (at most 20,000 pixels a side). | The image's header says it is too wide, too tall or has too many pixels. |
 | This file looks like it holds a credential, so it wasn't attached. Remove it and try again. | A key, token or private key was found in a text file or a prototype. The file is deleted. |
-| No more files can be attached here. | 5 per comment, 20 per work item or test case, 10 per execution of a test run, 1 per proof of a control, or 200 images, prototypes and videos per document. |
+| No more files can be attached here. | 5 per comment, 20 per work item or test case, 10 per execution of a test run, 1 per proof of a control, 100 per screen of a program without source, or 200 images, prototypes and videos per document. |
 | You've uploaded many files in the last hour. Try again later. | 60 uploads per person an hour. |
 | Your organisation's storage is full | The organisation reached its storage quota. |
 | Uploads are paused for now. Try again later. | An operator turned uploads off (`cloud.uploads`). Images already there still show. |

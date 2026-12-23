@@ -1764,7 +1764,9 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
   answers 403 `feature_disabled`; an agent run that runs stops its current turn within 10 seconds and starts no other
   execution (it ends `stopped` / `feature_disabled`, the executions it did not reach stay Untested), and the test
   agent's `record_test_result` and `file_bug` refuse with `forbidden`. **Keeps working**: the results the agent
-  recorded and their evidence, Stop, the agent run's progress, and the whole Tests module (`specs.tests`).
+  recorded and their evidence, Stop, the agent run's progress, and the whole Tests module (`specs.tests`). The agent does not go
+  through [programs without source](#specslost_programs) either: a session that runs ends the same way, and people can still
+  write down what they see.
 - **Command and back on**: `kill specs.tests_agent`, then `set specs.tests_agent --enabled true`; **Run with agent**
   comes back, and a person starts the executions that stayed Untested again. Runbook:
   [../specs/tests.md](../specs/tests.md).
@@ -2045,6 +2047,20 @@ SRC-6 in [#1104](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCod
   the table.
 - **Command and back on**: `kill specs.config_tables`, then `set specs.config_tables --enabled true`. Changes that were
   known before are shown again at once. Guide: [../specs/config-tables.md](../specs/config-tables.md).
+
+### specs.lost_programs
+
+- **When**: programs without source (DBR-10) misbehave: the agent's browser goes where it must not, a session costs too much, or
+  a program holds what it must not.
+- **What stops**: nothing is added, changed, accepted, tried or uploaded, no document is written, and the agent does not start (the
+  routes answer 403 `feature_disabled`). A session that runs ends within 10 seconds, `stopped` / `feature_disabled`, and its tools
+  refuse. To stop only the agent, here and in test runs, use `specs.tests_agent`.
+- **What people see**: the page **Programs without source** says that it is turned off for now, and shows what is there without the
+  buttons to change it.
+- **What stays**: the programs, their screens, pictures and tries, and the documents with their rules (`observed`). People can
+  still read them, and delete a program, a screen, a try or a note.
+- **Command and back on**: `kill specs.lost_programs`, then `set specs.lost_programs --enabled true`. A session that was ended is
+  started again by a person. Guide: [../specs/lost-programs.md](../specs/lost-programs.md).
 
 ### specs.tracker_sync
 

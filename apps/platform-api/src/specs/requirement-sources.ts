@@ -67,6 +67,7 @@ import {
   type RequirementSourceShared,
   type RequirementSourceTarget,
   type RequirementSourceMeasurement,
+  type RequirementSourceObservation,
   type RequirementSourceTicket,
   type NamedSourceKind,
   type SourceValidity,
@@ -124,6 +125,7 @@ import { chosenCell, CONFIG_TABLES_FLAG, namedCell, type CellByName } from './co
 import { cellIdentity, cellLabel, cellsOfSources, insertSourceCell, takeValueOfNow, type NamedCell } from './config-tables/store.ts'
 import { FIGMA_FRAMES_FLAG } from './frames/read.ts'
 import { checkFrame, frameDeps, type CheckedFrame, type FrameDeps } from './frames/service.ts'
+import { observationsOf } from './lost-programs/store.ts'
 import { insertSourceMeasurement, measurementsOf, takeMeasurementOfNow, type MeasuredLimit } from './measurements/store.ts'
 import { frameAt, framesOf, insertSourceFrame, takeFrameOfNow, type ShownFrame } from './frames/store.ts'
 import { ticketSourcesOf, ticketWords } from '../trackers/quotes.ts'
@@ -278,6 +280,9 @@ export function saidSource({ commentId, words, by, at }: { commentId: string | n
 
 /** RUL-2: why an agent concluded a rule, as a source stores it. */
 export const conclusionSource = (reason: string): CheckedSource => ({ ...EMPTY, kind: 'conclusion', quote: cutChars(oneLine(redactSecretsInText(reason)), RULE_REASON_MAX_CHARS) })
+
+/** DBR-10: what was seen on a screen of a program whose source is lost, as the source of the rule that says it. */
+export const observationSource = (o: { screenId: string; program: string; screen: string; seen: string }): CheckedSource => ({ ...EMPTY, kind: 'observation', refId: o.screenId, label: cutChars(`${o.program}, ${o.screen}`, L.labelChars), quote: cutChars(o.seen, L.quoteChars) })
 
 /** IMP-8: what was measured of today's system, as the source of the target that was set from it; `quote` says it in words. */
 export const measurementSource = ({ series, limit, share }: { series: MeasuredLimit['seen'] } & Omit<MeasuredLimit, 'seen'>, quote: string): CheckedSource => ({ ...EMPTY, kind: 'measurement', label: cutChars(series.name, L.labelChars), quote, measured: { seen: series, limit, share } })
@@ -624,8 +629,8 @@ export interface NewSource {
   wordingKey?: string
 }
 
-/** RUL-2: the kinds that say something of the rule's words, and nothing once it has others. */
-const OF_WORDS: ReadonlySet<RequirementSourceKind> = new Set<RequirementSourceKind>(['code', 'conclusion'])
+/** RUL-2, DBR-10: the kinds that say something of the rule's words, and nothing once it has others. */
+const OF_WORDS: ReadonlySet<RequirementSourceKind> = new Set<RequirementSourceKind>(['code', 'conclusion', 'observation'])
 
 /** Whether a new source waits for its suggestion's decision (one found in the note of an accepted suggestion does not). */
 const proposed = (s: NewSource) => s.suggestionId !== null && s.origin !== 'note'
@@ -776,6 +781,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const measurements = role ? await measurementsOf(tx, rows.flatMap((r) => (r.kind === 'measurement' ? [r.id] : [])), !at && measurementChangesShown(tx.orgId)) : new Map<string, RequirementSourceMeasurement>()
   // whoever reads the text reads where it came from, whether they may open that project or not
   const shared = role ? await sharedOf(tx, reader.userId, rows.flatMap((r) => (r.kind === 'shared' ? [r.id] : [])), !at && sharedChangesShown(tx.orgId)) : new Map<string, RequirementSourceShared>()
+  // what was seen on the screens of a program whose source is lost, with its pictures: the page Programs without source
+  const observations = role ? await observationsOf(tx, rows.filter((r) => r.kind === 'observation')) : new Map<string, RequirementSourceObservation>()
   const points = new Map<string, { title: string; number: number; kind: OpenPointKind; state: OpenPointState }>()
   const pointIds = role ? refs('open_point') : []
   if (pointIds.length > 0) {
@@ -888,6 +895,11 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       case 'shared': {
         const from = shared.get(r.id)
         if (role) return full(from ? { shared: from } : {})
+        break
+      }
+      case 'observation': {
+        const observation = observations.get(r.id)
+        if (role) return full(observation ? { observation } : {})
         break
       }
       case 'ticket': {

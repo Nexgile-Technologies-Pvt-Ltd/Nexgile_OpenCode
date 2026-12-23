@@ -276,7 +276,9 @@ In the requirements, **Choose quality targets** asks how fast, how available and
 writes the answers as criteria with a number ([quality-targets.md](quality-targets.md)).
 
 Does the new system replace one that runs today? **What was measured** under **Features** takes a file with how long it takes
-and how much it works through, and makes targets of it with a margin you choose ([measurements.md](measurements.md)).
+and how much it works through, and makes targets of it with a margin you choose ([measurements.md](measurements.md)). When its source
+is lost, **Programs without source** keeps its screens, limits and messages, and writes rules from them
+([lost-programs.md](lost-programs.md)).
 
 Does another project have a requirement that holds here too, such as one of the security team? **Insert a shared requirement**
 puts its text into the requirements, and you hear of it when it changes ([shared-requirements.md](shared-requirements.md)).

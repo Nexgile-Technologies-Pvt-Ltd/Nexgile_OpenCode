@@ -2884,6 +2884,27 @@ function configTableFixture(make: (t: { tableId: string }) => { params?: Record<
   }
 }
 
+/** DBR-10: a program without source of A's private Specs project, with a screen, a value that was tried and a note. */
+function lostProgramFixture(make: (t: { programId: string; screenId: string; tryId: string; noteId: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, k] = [await aKnowledgeFile(ctx), ++n]
+      const t = { programId: Bun.randomUUIDv7(), screenId: Bun.randomUUIDv7(), tryId: Bun.randomUUIDv7(), noteId: Bun.randomUUIDv7() }
+      const made = { program: `A secret program ${k}`, screen: `A secret screen ${k}`, field: `A secret field ${k}`, answer: `A secret answer ${k}`, note: `A secret note ${k}` }
+      const entry = { fields: [{ name: made.field, kind: 'text', maxLength: null, options: [] }], buttons: [], messages: [] }
+      await ctx.world.t.db.withOrg(A(ctx), async (tx) => {
+        await tx.named('test.lost_program')`insert into lost_programs (id, org_id, project_id, name, kind, screen_number, created_at, updated_at) values (${t.programId}, ${tx.orgId}, ${p.projectId}, ${made.program}, 'pictures', 1, now(), now())`
+        await tx.named('test.lost_program.screen')`insert into lost_program_screens (id, org_id, project_id, program_id, number, name, name_key, entry, waits, by_agent, created_at, updated_at) values (${t.screenId}, ${tx.orgId}, ${p.projectId}, ${t.programId}, 1, ${made.screen}, ${made.screen.toLowerCase()}, (${{ v: entry }}::jsonb) -> 'v', true, false, now(), now())`
+        await tx.named('test.lost_program.try')`insert into lost_program_tries (id, org_id, project_id, screen_id, field, value, taken, answer, accepted, by_agent, created_at) values (${t.tryId}, ${tx.orgId}, ${p.projectId}, ${t.screenId}, ${made.field}, '1', false, ${made.answer}, true, false, now())`
+        await tx.named('test.lost_program.note')`insert into lost_program_notes (id, org_id, project_id, program_id, kind, text, by_agent, created_at) values (${t.noteId}, ${tx.orgId}, ${p.projectId}, ${t.programId}, 'question', ${made.note}, false, now())`
+      })
+      const { params, ...rest } = make(t)
+      const input = (orgId: string) => ({ params: { orgId, projectId: p.projectId, ...params }, ...rest })
+      return { input: input(A(ctx)), ids: [...p.ids, ...Object.values(t), ...Object.values(made)], mixed: input(B(ctx)) }
+    },
+  }
+}
+
 /** SRC-4.2: a fixture of a route that names a source of A that was counted and not started, of a space with a secret name. */
 function countedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
   return {
@@ -4742,6 +4763,23 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.versions.restoreTo': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { at: new Date(ctx.world.clock.now).toISOString(), revisions: {} } })),
   // JSY-5: the history a document had before Nexgile
   // DSI-5: the files in Figma of A's private project, a frame's picture, and the setting
+  'specs.lostPrograms.list': lostProgramFixture(),
+  'specs.lostPrograms.create': lostProgramFixture(() => ({ body: { name: 'Invoices', testAddress: null, isTest: false } })),
+  'specs.lostPrograms.get': lostProgramFixture((t) => ({ params: { programId: t.programId } })),
+  'specs.lostPrograms.update': lostProgramFixture((t) => ({ params: { programId: t.programId }, body: { version: 1, name: 'Invoices' } })),
+  'specs.lostPrograms.delete': lostProgramFixture((t) => ({ params: { programId: t.programId } })),
+  'specs.lostPrograms.addScreen': lostProgramFixture((t) => ({ params: { programId: t.programId }, body: { name: 'Orders', place: null, fields: [], buttons: [], messages: [] } })),
+  'specs.lostPrograms.updateScreen': lostProgramFixture((t) => ({ params: { programId: t.programId, screenId: t.screenId }, body: { version: 1, name: 'Orders', place: null, fields: [], buttons: [], messages: [] } })),
+  'specs.lostPrograms.deleteScreen': lostProgramFixture((t) => ({ params: { programId: t.programId, screenId: t.screenId } })),
+  'specs.lostPrograms.acceptScreen': lostProgramFixture((t) => ({ params: { programId: t.programId, screenId: t.screenId }, body: { version: 1 } })),
+  'specs.lostPrograms.addTry': lostProgramFixture((t) => ({ params: { programId: t.programId, screenId: t.screenId }, body: { field: 'Amount', value: '1', taken: true, answer: null } })),
+  'specs.lostPrograms.deleteTry': lostProgramFixture((t) => ({ params: { programId: t.programId, screenId: t.screenId, tryId: t.tryId } })),
+  'specs.lostPrograms.addNote': lostProgramFixture((t) => ({ params: { programId: t.programId }, body: { kind: 'wish', text: 'The screen for refunds' } })),
+  'specs.lostPrograms.updateNote': lostProgramFixture((t) => ({ params: { programId: t.programId, noteId: t.noteId }, body: { done: true, answer: 'As the law says' } })),
+  'specs.lostPrograms.deleteNote': lostProgramFixture((t) => ({ params: { programId: t.programId, noteId: t.noteId } })),
+  'specs.lostPrograms.startSession': lostProgramFixture((t) => ({ params: { programId: t.programId }, body: {} })),
+  'specs.lostPrograms.stopSession': lostProgramFixture((t) => ({ params: { programId: t.programId }, body: {} })),
+  'specs.lostPrograms.writeDocument': lostProgramFixture((t) => ({ params: { programId: t.programId }, body: {} })),
   'specs.configTables.list': configTableFixture(),
   'specs.configTables.check': configTableFixture((t) => ({ body: { file: CONFIG_FILE, tableId: t.tableId } })),
   'specs.configTables.create': configTableFixture(() => ({ body: { file: CONFIG_FILE, name: 'T_RATES', key: ['CODE'], takenOn: '2026-01-02' } })),

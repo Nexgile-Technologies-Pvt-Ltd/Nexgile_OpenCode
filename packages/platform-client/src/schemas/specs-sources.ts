@@ -51,6 +51,7 @@ import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './k
 import { CONFIG_TABLE_LIMITS, RequirementSourceConfigRow } from './specs-config-tables.ts'
 import { FIGMA_LIMITS, RequirementSourceFrame } from './specs-figma.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
+import { RequirementSourceObservation } from './specs-lost-programs.ts'
 import { RequirementSourceMeasurement } from './specs-measurements.ts'
 import { RequirementSourceShared } from './specs-shared-requirements.ts'
 import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
@@ -73,8 +74,10 @@ export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
  * that is set from it, never by itself.
  * `shared` (SGN-6): a requirement of another project whose text the place has (specs-shared-requirements.ts). It comes with
  * that text, never by itself.
+ * `observation` (DBR-10): what was seen on a screen of a program whose source is lost (specs-lost-programs.ts). It comes with
+ * the rule that is made from it, never by itself.
  */
-export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point', 'change', 'measurement', 'shared'] as const
+export const REQUIREMENT_SOURCE_KINDS = [...NAMED_SOURCE_KINDS, 'open_point', 'change', 'measurement', 'shared', 'observation'] as const
 export type RequirementSourceKind = (typeof REQUIREMENT_SOURCE_KINDS)[number]
 
 /** How a source came to be: named by the person or agent, found in the note of an old suggestion, or imported with the spec. */
@@ -485,6 +488,8 @@ export const RequirementSource = z.strictObject({
   measurement: RequirementSourceMeasurement.optional(),
   /** SGN-6: of a source of the kind `shared`. Absent for another kind. */
   shared: RequirementSourceShared.optional(),
+  /** DBR-10: of a source of the kind `observation`. Absent for another kind. */
+  observation: RequirementSourceObservation.optional(),
   /** TRC-5: of a statement taken from a reply to a question (`refId`, the comment): who wrote it, and when. Absent for any other. */
   said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
   createdBy: Id.nullable(),

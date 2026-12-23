@@ -134,8 +134,10 @@ export const CANCEL_WAIT_MS = 15_000
 /** How long `specs:runTestExecution` may take to answer (it checks the MCP address and opens the browser first). */
 export const START_CALL_TIMEOUT_MS = 120_000
 
-const PUSH = 'specs:testExecutionFinished'
-const SERVICE = 'specs-agent'
+export const RUNNER_FINISHED_PUSH = 'specs:testExecutionFinished'
+export const RUNNER_SERVICE = 'specs-agent'
+const PUSH = RUNNER_FINISHED_PUSH
+const SERVICE = RUNNER_SERVICE
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/
 const FINAL: ReadonlySet<TestAgentRunStatus> = new Set(['finished', 'stopped', 'failed'])
@@ -159,7 +161,7 @@ export interface TestAgentEnv {
   now: () => number
   logger: Logger
   /** `specs.tests_agent` and `specs.tests` for the organisation and the person who started the agent run. */
-  flagEnabled: (key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository' | 'specs.lost_programs', ctx: { orgId: string; userId?: string }) => boolean
   /** PLT-15's runner calls. */
   runnerCalls: RunnerCallDeps
   /** PLT-07's project agent workspace. */
@@ -207,7 +209,7 @@ export async function testAgentWaitsIdle(): Promise<void> {
   while (waits.size > 0) await Promise.allSettled([...waits])
 }
 
-function track(p: Promise<void>): void {
+export function trackWait(p: Promise<void>): void {
   waits.add(p)
   void p.finally(() => waits.delete(p))
 }
@@ -545,7 +547,8 @@ function logEnded(env: TestAgentEnv, row: AgentRunRow, detail?: string): void {
   })
 }
 
-const detailOf = (err: unknown): string => {
+/** A short code of a failure for a log line, never its text. */
+export const detailOf = (err: unknown): string => {
   if (err instanceof RunnerCallError) return `${err.reason}${err.detail ? `:${err.detail}` : ''}`.slice(0, 200)
   if (err instanceof ApiError) return err.code
   return err instanceof Error ? err.name : 'error'
@@ -558,21 +561,12 @@ export function testTurnTokenSeconds(timeoutMs: number): number {
   return Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(timeoutMs / 1000) + 60)
 }
 
-interface Turn {
+interface Turn extends TurnRepositories {
   row: AgentRunRow
   execution: ExecutionRow
   startedBy: string
   organisation: string
   projectKey: string
-  workspaceId: string | null
-  ownerUserId: string | null
-  repositoryIds: string[]
-  /** RPO-5.1: the project's repositories that are opened on demand. */
-  readingIds: string[]
-  workspaceReadingIds: string[]
-  workspaceRepositoryIds: string[]
-  /** BRN-4: the agent workspace of only the repositories the person who started the run may read (null: the project's). */
-  accessKey: string | null
   maxCostUsd: number
   /** The Run tests skill's instructions (TST-4.3): the project's copy, else the catalogue's. */
   skill: string
@@ -709,32 +703,43 @@ async function unreachable(env: TestAgentEnv, ctx: JobContext, turn: Turn, err: 
   throw err
 }
 
+/** The project's agent workspace and repositories, as a turn needs them. */
+export interface TurnRepositories {
+  workspaceId: string | null
+  ownerUserId: string | null
+  repositoryIds: string[]
+  /** RPO-5.1: the project's repositories that are opened on demand. */
+  readingIds: string[]
+  workspaceReadingIds: string[]
+  workspaceRepositoryIds: string[]
+  /** BRN-4: the agent workspace of only the repositories the person who started the run may read (null: the project's). */
+  accessKey: string | null
+}
+
+/** The agent workspace a turn runs in: the project's (made when it has none), or the one of only what the person may read. Null: the project has no owner to make it for. */
+export async function turnWorkspace(env: Pick<TestAgentEnv, 'db' | 'logger' | 'runners'>, of: { orgId: string; projectId: string }, turn: TurnRepositories, ids: Record<string, string>): Promise<string | null> {
+  if (turn.workspaceId && !turn.accessKey) {
+    await followProjectRepositories(env.runners, env.logger, of.orgId, turn.workspaceId, turn, ids)
+    return turn.workspaceId
+  }
+  if (!turn.ownerUserId) return null
+  const made = { orgId: of.orgId, ownerUserId: turn.ownerUserId, specProjectId: of.projectId, repositoryIds: turn.repositoryIds, readingRepositoryIds: turn.readingIds }
+  // BRN-4: the agent workspace of only the repositories the person who started the run may read
+  if (turn.accessKey) return (await env.runners.createAgentWorkspace({ ...made, accessKey: turn.accessKey })).id
+  const { id } = await env.runners.createAgentWorkspace(made)
+  await env.db.withOrg(of.orgId, (tx) => tx.named('tests.agent_run.keep_workspace')`update spec_projects set agent_workspace_id = ${id} where org_id = ${tx.orgId} and id = ${of.projectId}`, { name: 'tests.agent_run.keep_workspace' })
+  return id
+}
+
 async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<void> {
   const { row } = turn
-  let workspaceId = turn.workspaceId
-  if (turn.accessKey) {
-    // BRN-4: the agent workspace of only the repositories the person who started the run may read
-    if (!turn.ownerUserId) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
-    try {
-      workspaceId = (await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds, readingRepositoryIds: turn.readingIds, accessKey: turn.accessKey })).id
-    } catch (err) {
-      return unreachable(env, ctx, turn, err, `workspace:${detailOf(err)}`)
-    }
-  } else if (!workspaceId) {
-    if (!turn.ownerUserId) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
-    try {
-      const ws = await env.runners.createAgentWorkspace({ orgId: row.orgId, ownerUserId: turn.ownerUserId, specProjectId: row.projectId, repositoryIds: turn.repositoryIds, readingRepositoryIds: turn.readingIds })
-      workspaceId = ws.id
-      await env.db.withOrg(
-        row.orgId,
-        (tx) => tx.named('tests.agent_run.keep_workspace')`update spec_projects set agent_workspace_id = ${ws.id} where org_id = ${tx.orgId} and id = ${row.projectId}`,
-        { name: 'tests.agent_run.keep_workspace' },
-      )
-    } catch (err) {
-      return unreachable(env, ctx, turn, err, `workspace:${detailOf(err)}`)
-    }
-  } else {
-    await followProjectRepositories(env.runners, env.logger, row.orgId, workspaceId, turn, { agent_run_id: row.id })
+  let workspaceId: string
+  try {
+    const found = await turnWorkspace(env, row, turn, { agent_run_id: row.id })
+    if (found === null) return void (await endRun(env, row.orgId, row.id, 'failed', 'runner_unavailable', 'no_project_owner'))
+    workspaceId = found
+  } catch (err) {
+    return unreachable(env, ctx, turn, err, `workspace:${detailOf(err)}`)
   }
   const target: RunnerCallTarget = { orgId: row.orgId, workspaceId }
   const actingFor = { userId: turn.startedBy }
@@ -769,7 +774,7 @@ async function runTurn(env: TestAgentEnv, ctx: JobContext, turn: Turn): Promise<
   }
 }
 
-async function revokeToken(env: TestAgentEnv, row: Pick<AgentRunRow, 'id' | 'orgId'>, token: string): Promise<void> {
+export async function revokeToken(env: TestAgentEnv, row: Pick<AgentRunRow, 'id' | 'orgId'>, token: string): Promise<void> {
   try {
     await revokeInternalAgentToken(env.db, token, new Date(env.now()))
   } catch (err) {
@@ -777,7 +782,7 @@ async function revokeToken(env: TestAgentEnv, row: Pick<AgentRunRow, 'id' | 'org
   }
 }
 
-interface RunnerTurn {
+export interface RunnerTurn {
   target: RunnerCallTarget
   actingFor: { userId: string }
   runnerWs: RunnerWorkspace
@@ -852,7 +857,7 @@ async function callAndWait(env: TestAgentEnv, ctx: JobContext, turn: Turn, rt: R
   }
   ctx.log.info('Agent run turn started', { event: 'tests.agent_run.turn_started', agent_run_id: row.id, org_id: row.orgId, position: row.position, attempt: ctx.attempt, continued: start.continued })
   rt.onWait()
-  track(
+  trackWait(
     waitForResult(env, turn, rt, { it, first, abort })
       .catch((err) => {
         env.logger.error('Agent run wait failed', { event: 'tests.agent_run.wait_failed', agent_run_id: row.id, org_id: row.orgId, error: err instanceof Error ? err.name : 'error' })
@@ -872,7 +877,7 @@ interface Subscription {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, Math.max(0, ms)))
 
 /** Tells the runner to stop the run's turn (best effort; the turn's own limits stop it anyway). */
-async function cancelTurn(env: TestAgentEnv, row: AgentRunRow, rt: RunnerTurn): Promise<void> {
+export async function cancelTurn(env: TestAgentEnv, row: Pick<AgentRunRow, 'id' | 'orgId'>, rt: Pick<RunnerTurn, 'target' | 'actingFor' | 'runnerWs'>): Promise<void> {
   try {
     await env.runnerCalls.callRunner(rt.target, 'specs:cancelTestExecution', [rt.runnerWs.id, row.id], { service: SERVICE, actingFor: rt.actingFor, wake: false, timeoutMs: 10_000 })
   } catch (err) {
@@ -881,7 +886,7 @@ async function cancelTurn(env: TestAgentEnv, row: AgentRunRow, rt: RunnerTurn): 
 }
 
 /** Deletes the turn's files on the runner and, when the agent run ended, closes its session there (best effort). */
-async function releaseAndClose(env: TestAgentEnv, row: Pick<AgentRunRow, 'id' | 'orgId'>, rt: Pick<RunnerTurn, 'target' | 'actingFor' | 'runnerWs'>, executionId: string, close: boolean): Promise<void> {
+export async function releaseAndClose(env: TestAgentEnv, row: Pick<AgentRunRow, 'id' | 'orgId'>, rt: Pick<RunnerTurn, 'target' | 'actingFor' | 'runnerWs'>, executionId: string, close: boolean): Promise<void> {
   const opts = { service: SERVICE, actingFor: rt.actingFor, wake: false, timeoutMs: 10_000 }
   try {
     await env.runnerCalls.callRunner(rt.target, 'specs:releaseTestExecutionEvidence', [rt.runnerWs.id, { runId: row.id, executionId }], opts)
@@ -1249,7 +1254,7 @@ async function watchdog(payload: Record<string, unknown>, ctx: JobContext): Prom
     const actingFor = { userId: ended.startedBy }
     const ws = await runnerWorkspaceId(env.runnerCalls, target, { service: SERVICE, actingFor, wake: false }).catch(() => null)
     if (ws) {
-      await cancelTurn(env, ended, { target, actingFor, runnerWs: ws, token: '', onWait: () => {} })
+      await cancelTurn(env, ended, { target, actingFor, runnerWs: ws })
       await releaseAndClose(env, ended, { target, actingFor, runnerWs: ws }, ended.currentExecutionId as string, true)
     }
   }
@@ -1271,7 +1276,7 @@ export function testAgentEnvOf(deps: {
   config: { specsTestAgent: SpecsTestAgentConfig; specsAgent: { mcpUrl: string } }
   now: () => number
   logger: Logger
-  flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository', ctx: { orgId: string; userId?: string }): boolean }
+  flags: { isEnabled(key: 'specs.tests_agent' | 'specs.tests' | 'specs.open_repository' | 'specs.lost_programs', ctx: { orgId: string; userId?: string }): boolean }
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createAgentWorkspace' | 'setAgentWorkspaceRepositories'>
   objects: Pick<ObjectsService, 'putFromServer' | 'delete'>

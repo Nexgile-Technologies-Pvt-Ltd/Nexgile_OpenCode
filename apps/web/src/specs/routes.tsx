@@ -99,6 +99,8 @@ const ComparisonPage = lazy(() => import('./compare-systems/ComparisonPage'))
 const SharedRequirementsPage = lazy(() => import('./shared-requirements/SharedRequirementsPage'))
 const SharedRequirementPage = lazy(() => import('./shared-requirements/SharedRequirementPage'))
 const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
+const LostProgramsPage = lazy(() => import('./lost-programs/LostProgramsPage'))
+const LostProgramPage = lazy(() => import('./lost-programs/LostProgramPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
 const SecondLookPage = lazy(() => import('./second-look/SecondLookPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
@@ -290,6 +292,10 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <SharedRequirementPage key={`${route.key}/shared-requirements/${route.sharedId}`} projectKey={route.key} sharedId={route.sharedId} />
     case 'measurements':
       return <MeasurementsPage key={`${route.key}/measurements`} projectKey={route.key} />
+    case 'lostPrograms':
+      return <LostProgramsPage key={`${route.key}/lost-programs`} projectKey={route.key} />
+    case 'lostProgram':
+      return <LostProgramPage key={route.programId} projectKey={route.key} programId={route.programId} />
     case 'places':
       return <PlacesPage key={`${route.key}/places`} projectKey={route.key} />
     case 'topics':

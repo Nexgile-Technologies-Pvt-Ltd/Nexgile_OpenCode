@@ -18,7 +18,7 @@ The agent then looks for gaps:
 
 | Gap | Where it comes from |
 | --- | --- |
-| Something not settled | [open points](open-points.md) that are open or were proposed, with what the team goes on with, and the questions that agents left as comments in the features |
+| Something not settled | [open points](open-points.md) that are open or were proposed, with what the team goes on with, the questions that agents left as comments in the features, and the open questions of a [program without source](lost-programs.md#questions) |
 | A rule nobody read anywhere | rules that were [only concluded](rule-evidence.md#read-concluded-or-confirmed), and in a feature whose rules rest on code those without a line of it |
 | A number without a reason | rules with a number for which nobody gave a [reason](rule-evidence.md#why-a-rule-is-as-it-is) |
 | Code that no document is about | folders of the project's repositories, when the questions are about the whole product |

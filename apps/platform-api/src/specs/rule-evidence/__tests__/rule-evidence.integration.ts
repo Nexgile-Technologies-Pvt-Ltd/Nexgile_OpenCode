@@ -619,7 +619,7 @@ describe('RUL-2: read, concluded, confirmed', () => {
       ['REQ-BIL-003', { state: 'without_evidence', reason: null, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0 } }],
     ])
     expect((await confirm(documentId, list.items[2]!)).status).toBe(200)
-    const counts = { read: 1, concluded: 1, confirmed: 1, withoutEvidence: 0 }
+    const counts = { read: 1, concluded: 1, observed: 0, confirmed: 1, withoutEvidence: 0 }
     expect((await rules(documentId)).certainty).toEqual(counts)
     // the project's home, the report's tool and the document's text say the same
     const home = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)
@@ -698,7 +698,7 @@ describe('RUL-2: read, concluded, confirmed', () => {
       const principal = { kind: 'user', userId: P.owner.userId } as unknown as Parameters<typeof confirmRule>[2]
       expect(w.t.db.withOrg(A, (tx) => confirmRule(tx, { audit: w.deps.auditSink }, principal, actor, documentId, one!.id, { text: one!.text }, new Date()), { userId: P.owner.userId })).rejects.toMatchObject({ code: 'forbidden' })
     }
-    expect((await rules(documentId)).certainty).toEqual({ read: 0, concluded: 0, confirmed: 0, withoutEvidence: 3 })
+    expect((await rules(documentId)).certainty).toEqual({ read: 0, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 3 })
     for (const who of [P.editor, P.admin, P.owner]) {
       const res = await confirm(documentId, one!, who)
       expect([res.status, res.body?.error ?? null]).toEqual([200, null])
@@ -906,7 +906,7 @@ describe('RUL-2: read, concluded, confirmed', () => {
   test('a team that writes its features by hand sees no numbers', async () => {
     const projectId = await aProject()
     const documentId = await aFeature(projectId, FEATURE('A rule without an id.', 'Another.'))
-    expect((await rules(documentId)).certainty).toEqual({ read: 0, concluded: 0, confirmed: 0, withoutEvidence: 2 })
+    expect((await rules(documentId)).certainty).toEqual({ read: 0, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 2 })
     expect((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)).body.rules).toBeNull()
     const turn = await aTurn(projectId)
     expect((await tool(turn, 'read_spec_document', { document: documentId })).structuredContent.ruleCertainty).toBeUndefined()

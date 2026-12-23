@@ -2986,7 +2986,7 @@ describe('Reverse engineering (BRN-1.2)', () => {
     // the tool counts the documents the person created, and the report says the same
     const said = '17 rules: 14 read, 3 concluded, 0 confirmed'
     const coverage = chat.turns[1]!.calls.find((c) => c.name === 'get_code_coverage')!
-    expect(coverage.result).toMatchObject({ rules: { features: 5, counts: { read: 14, concluded: 3, confirmed: 0, withoutEvidence: 0 } } })
+    expect(coverage.result).toMatchObject({ rules: { features: 5, counts: { read: 14, concluded: 3, observed: 0, confirmed: 0, withoutEvidence: 0 } } })
     expect(answers[1]!.calls.find((c) => c.name === 'get_code_coverage')!.rules).toBe(said)
     const note = answers[1]!.calls.find((c) => c.name === 'propose_document')!
     expect(String(note.arguments.markdown)).toContain(`## Rules\n\n${said}.\n\nCheckout, Accounts, Sessions have rules I concluded`)

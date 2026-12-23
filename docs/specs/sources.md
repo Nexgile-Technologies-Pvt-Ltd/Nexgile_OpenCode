@@ -16,8 +16,9 @@ an answer in the document, not only in the note of an old suggestion.
   DevOps or a comment of it ([jira.md](jira.md#comments-and-attached-files)), a frame in Figma
   ([figma-frames.md](figma-frames.md)), a row of a configuration table ([config-tables.md](config-tables.md)), what was
   measured of the system that runs today, for a target that was set from it ([measurements.md](measurements.md)), a
-  requirement that another project shares ([shared-requirements.md](shared-requirements.md)), or lines
-  of code of a connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
+  requirement that another project shares ([shared-requirements.md](shared-requirements.md)), what was
+  seen on a screen of a program whose source is lost ([lost-programs.md](lost-programs.md)), or lines of code of a connected
+  repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
   confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed

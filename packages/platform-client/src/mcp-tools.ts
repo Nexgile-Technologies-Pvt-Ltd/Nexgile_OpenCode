@@ -69,6 +69,7 @@ import { REPOSITORY_NAME_LIMITS } from './repository-name-rule.ts'
 import { PARITY_RUN_LIMITS } from './schemas/specs-parity-runs.ts'
 import { PARITY_DECISIONS, PARITY_LEVELS, PARITY_LIMITS, PARITY_LOOK_AGAIN, PARITY_PROPOSAL_STATES, PARITY_SHOWS, PARITY_STATES, ParityCounts } from './schemas/specs-parity.ts'
 import { PROGRAMME_RELEASE_LIMITS, PROGRAMME_WEEK_WRITERS, ProgrammeNumbers } from './schemas/specs-programme-releases.ts'
+import { SeenProgramNote, SeenProgramScreen, SeenProgramTry } from './schemas/specs-lost-programs.ts'
 import { PROGRAMME_LIMITS } from './schemas/specs-programmes.ts'
 import { CLOSING_KINDS, CLOSING_LIMITS, ClosingProposedPoint } from './schemas/specs-closing.ts'
 import { MERGE_SIDES, MergeDifferenceText, PRODUCT_MERGE_LIMITS } from './schemas/specs-product-merges.ts'
@@ -2739,6 +2740,8 @@ export const RuleStatesNote = z.strictObject({
         wording: z.string().max(SPECS_MCP_LIMITS.ruleStateChars).nullable(),
         /** RUL-2: why an agent concluded the rule of today: no line of code says it, and nobody confirmed it. */
         concluded: z.string().max(REQUIREMENT_SOURCE_LIMITS.quoteChars).optional(),
+        /** What was seen of it on a screen of a program whose source is lost: uncertain too. */
+        observed: z.string().max(REQUIREMENT_SOURCE_LIMITS.quoteChars).optional(),
       }),
     )
     .max(SPECS_MCP_LIMITS.ruleStates),
@@ -2759,7 +2762,7 @@ export const RuleCertaintyNote = z.strictObject({
         ref: z.string().max(80).nullable(),
         words: z.string().max(200).optional(),
         state: z.enum(RULE_CERTAINTIES),
-        /** concluded: why. */
+        /** concluded: why. observed: what was seen. */
         reason: z.string().max(REQUIREMENT_SOURCE_LIMITS.quoteChars).optional(),
       }),
     )
@@ -4623,6 +4626,26 @@ const ProposeContractOutput = z.strictObject({
   routeCount: z.number().int().min(0),
 })
 
+/** DBR-10: what is known of the program that a session goes through. */
+const ReadProgramOutput = z.strictObject({
+  program: z.strictObject({ name: z.string(), about: z.string().nullable(), address: z.string().nullable() }),
+  screens: z.array(
+    z.strictObject({
+      name: z.string(),
+      address: z.string().nullable(),
+      fields: z.array(z.strictObject({ name: z.string(), kind: z.string(), maxLength: z.number().nullable(), options: z.array(z.string()), tried: z.array(z.strictObject({ value: z.string(), taken: z.boolean() })) })),
+      buttons: z.array(z.strictObject({ name: z.string(), leadsTo: z.string().nullable() })),
+      messages: z.array(z.string()),
+    }),
+  ),
+  /** Some screens come with their name only: there are more than one answer holds. */
+  cut: z.boolean(),
+  /** What nobody looked at yet, in words. */
+  wanted: z.array(z.string()),
+  wishes: z.array(z.string()),
+  questions: z.array(z.strictObject({ question: z.string(), answer: z.string().nullable() })),
+})
+
 // ---- The tools -----------------------------------------------------------------------------------------------------
 
 export interface SpecsMcpToolDefinition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
@@ -4646,6 +4669,8 @@ export interface SpecsMcpToolDefinition<I extends z.ZodType = z.ZodType, O exten
    * test run): no chat turn, no other client.
    */
   testOnly?: boolean
+  /** DBR-10: listed and answered only with the token of a session that goes through a program whose source is lost. */
+  programOnly?: boolean
   /** AGT-8: reaches pages outside the platform (MCP's `openWorldHint`): the web tools. */
   openWorld?: boolean
 }
@@ -4690,7 +4715,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * Figma that a document's places rest on, for every client), DBR-2 `read_config_tables` (the values that a system reads its
  * limits, rates and switches from, and which tables of the code look like such, for every client), SGN-4 the chat's own client's `read_programme_state` (where
  * the projects of a programme stand) and `write_programme_week` (the page about the week, which a person sends), CIX-8
- * `read_code_file_as_rules` (a process or a decision table of a repository in words, for every client), DBR-7 the chat's
+ * `read_code_file_as_rules` (a process or a decision table of a repository in words, for every client), DBR-10 `read_program`,
+ * `record_screen`, `record_try` and `note_program` of a session that goes through a program whose source is lost, alone, DBR-7 the chat's
  * `propose_test_links` (which rule a test case checks, for a person to accept).
  */
 export const SPECS_MCP_TOOLS = {
@@ -5447,6 +5473,51 @@ export const SPECS_MCP_TOOLS = {
     input: RecordTestResultInput,
     output: RecordTestResultOutput,
   }),
+  read_program: tool({
+    access: 'read',
+    agentOnly: true,
+    programOnly: true,
+    title: 'Read what is known of the program',
+    description:
+      'What is known of the program this session goes through: its screens with their fields, buttons and messages, how many values were tried in each field, what is still to be looked at, and the questions and wishes of the team. Read it first, and again when you do not know what to look at next.',
+    input: NoInput,
+    output: ReadProgramOutput,
+  }),
+  record_screen: tool({
+    access: 'write',
+    agentOnly: true,
+    programOnly: true,
+    title: 'Record a screen',
+    description:
+      'Record a screen of the program while the browser shows it: its fields, buttons and messages, word for word as the page writes them. A picture of the page is kept with it. Record it again when you learn more: what is known stays, and what is new is added. Name nothing that you did not see: every name is looked up in the pages you opened.',
+    input: z.strictObject({ ...SeenProgramScreen, requestId: RequestId.optional() }),
+    output: z.strictObject({
+      screen: z.string(),
+      /** It was not known before. */
+      isNew: z.boolean(),
+      /** What was added to what was known. */
+      added: z.array(z.string()),
+    }),
+  }),
+  record_try: tool({
+    access: 'write',
+    agentOnly: true,
+    programOnly: true,
+    title: 'Record a value that was tried',
+    description:
+      'Record what the program did with a value that you put into a field, right after it answered and while the page shows the answer. A picture of the page is kept with it. Two values on both sides of a limit show where it is: the last one it takes and the first one it refuses.',
+    input: z.strictObject({ ...SeenProgramTry, requestId: RequestId.optional() }),
+    output: z.strictObject({ screen: z.string(), field: z.string(), tries: z.number().int().min(0) }),
+  }),
+  note_program: tool({
+    access: 'write',
+    agentOnly: true,
+    programOnly: true,
+    title: 'Note a question or something to look at',
+    description: 'Note a question that the screens do not answer, for the people who know the program, or something that you could not reach and that somebody should look at.',
+    input: z.strictObject({ ...SeenProgramNote, requestId: RequestId.optional() }),
+    output: z.strictObject({ kind: z.enum(['wish', 'question']), text: z.string() }),
+  }),
   submit_feedback: tool({
     access: 'write',
     title: 'Send feedback',
@@ -5542,6 +5613,8 @@ export const SPECS_MCP_READ_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_
 export const SPECS_MCP_CHAT_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).chatOnly === true)
 /** TST-4: the tools only a test agent turn lists and calls (its one execution's result). */
 export const SPECS_MCP_TEST_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).testOnly === true)
+/** DBR-10: the tools only a session that goes through a program whose source is lost lists and calls. */
+export const SPECS_MCP_PROGRAM_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).programOnly === true)
 /** AGT-4.2: the tools only the Ask the agent chat's client lists and calls, with or without a turn (its files). */
 export const SPECS_MCP_AGENT_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).agentOnly === true)
 

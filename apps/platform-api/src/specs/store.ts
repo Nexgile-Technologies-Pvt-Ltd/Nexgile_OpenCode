@@ -109,6 +109,11 @@ export type SpecsLimitName =
   | 'shared_requirements'
   | 'shared_requirement_versions'
   | 'shared_requirement_places'
+  // DBR-10: programs whose source is lost, and what is seen of one (`LOST_PROGRAM_LIMITS`)
+  | 'lost_programs'
+  | 'lost_program_screens'
+  | 'lost_program_tries'
+  | 'lost_program_notes'
   | 'transition_records'
   | 'transition_features_per_step'
   // SCP-1: the lists of demands of a project, and the demands of one list (`DEMAND_LIMITS`)

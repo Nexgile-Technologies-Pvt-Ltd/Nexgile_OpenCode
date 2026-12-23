@@ -12,6 +12,7 @@
  * became a source says who wrote it and when.
  * What was measured of today's system (IMP-8, `MeasurementLines.tsx`) shows the limit it was set with, and the values since.
  * A requirement of another project (SGN-6, `shared-requirements/SharedLines.tsx`) says which one, and what is new there.
+ * What was seen on a screen of a program whose source is lost (DBR-10) opens at that screen, with its pictures.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,7 +22,7 @@ import { StateBadge } from '../knowledge/FileState'
 import { TrustBadge } from '../knowledge/FileTrust'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { configTablesPath, knowledgeFileHref, openPointPath, projectOfPath, workItemPath } from '../paths'
+import { configTablesPath, knowledgeFileHref, lostProgramPath, openPointPath, projectOfPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
@@ -63,6 +64,13 @@ export function configTableHref(source: Pick<RequirementSource, 'configRow'>, pa
 /** SGN-6: a source that is a requirement of another project. */
 export type SharedSource = RequirementSource & { shared: NonNullable<RequirementSource['shared']> }
 const isShared = (source: RequirementSource): source is SharedSource => source.shared !== undefined
+
+/** DBR-10: the screen that a source was seen on; null once it is gone, and outside its project. */
+export function observationHref(source: Pick<RequirementSource, 'observation'>, pathname: string): string | null {
+  const page = projectOfPath(pathname)
+  const seen = source.observation
+  return page && seen?.program && seen.screen ? lostProgramPath(page.orgSlug, page.key, seen.program.id, seen.screen.id) : null
+}
 
 export interface SourceItemProps {
   orgId: string
@@ -122,7 +130,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
   const version = source.fileVersion
   const assumption = assumptionOf(source)
   const newer = version !== null && source.fileCurrentVersion !== null && source.fileCurrentVersion > version
-  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : (passageHref(source, pathname) ?? openPointHref(source, pathname))
+  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : (passageHref(source, pathname) ?? openPointHref(source, pathname) ?? observationHref(source, pathname))
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
       <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : SOURCE_KIND_KEYS[source.kind])}</p>
@@ -171,6 +179,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       {source.kind === 'knowledge' && <SourceValidity name={name} validity={source.validity} busy={dating !== null} {...(onDays && source.fileState === 'here' ? { onSet: (body: KnowledgeValidityBody) => onDays(source, body) } : {})} />}
       {source.fileState === 'deleted' && <p className="text-foreground/70" data-source-file="deleted">{t('specs.sources.fileDeleted')}</p>}
       {source.passageRemovedAt && <p className="text-foreground/70" data-source-file="removed">{t('specs.sources.passageRemoved', { date: formatDate(source.passageRemovedAt) })}</p>}
+      {source.observation && !source.observation.screen && <p className="text-foreground/70" data-source-screen="deleted">{t('specs.sources.screenGone')}</p>}
       {source.fileState === 'not_in_project' && source.name !== null && <p className="text-foreground/70" data-source-file="not_in_project">{t('specs.sources.fileNotHere')}</p>}
       {source.headingPath && source.headingPath.length > 0 && (
         <p className="min-w-0 break-words text-foreground/70" dir="auto" data-source-headings="">

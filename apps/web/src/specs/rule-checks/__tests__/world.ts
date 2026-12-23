@@ -13,6 +13,7 @@ export const check = (n: number, over: Partial<RuleCheck> = {}): RuleCheck =>
     before: null,
     after: null,
     concluded: null,
+    observed: null,
     code: 0,
     changed: null,
     sentBy: { id: id(2), name: 'Eddie Editor' },
@@ -32,10 +33,10 @@ export const page = (items: RuleCheck[], waiting = items.length, answered = 0) =
 
 export const done = (before: RuleCheck, over: Partial<AnsweredRuleCheck> = {}): AnsweredRuleCheck => ({ check: { ...before, answer: answer('confirmed', { wording: before.rule.text }) }, counts: { waiting: 0, answered: 1 }, confirmed: true, passedTo: null, notSuggested: null, ...over })
 
-export const area = (n: number, title: string, over: Partial<RuleCheckArea> & { rules?: [concluded: number, without: number, read: number] } = {}): RuleCheckArea => {
+export const area = (n: number, title: string, over: Partial<RuleCheckArea> & { rules?: [concluded: number, without: number, read: number, observed?: number] } = {}): RuleCheckArea => {
   const { rules = [3, 2, 4], ...rest } = over
-  const [concluded, withoutEvidence, read] = rules
-  return { feature: { id: id(n), name: title.toLowerCase(), title }, parentId: null, level: 1, counts: { read, concluded, confirmed: 1, withoutEvidence }, waiting: 0, proposed: [], ...rest }
+  const [concluded, withoutEvidence, read, observed = 0] = rules
+  return { feature: { id: id(n), name: title.toLowerCase(), title }, parentId: null, level: 1, counts: { read, concluded, observed, confirmed: 1, withoutEvidence }, waiting: 0, proposed: [], ...rest }
 }
 export const person = (n: number, name: string, waiting = 0) => ({ id: id(n), name, role: 'commenter' as const, waiting })
 export const areasOf = (areas: RuleCheckArea[], people: ReturnType<typeof person>[]) => RuleCheckAreas.parse({ areas, people })

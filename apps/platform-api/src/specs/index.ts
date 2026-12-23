@@ -62,6 +62,7 @@ import type {
   SPECS_CUTOVER_ROUTES,
   SPECS_RECOVERY_ROUTES,
   SPECS_PARITY_RUN_ROUTES,
+  SPECS_LOST_PROGRAM_ROUTES,
   SPECS_MEASUREMENT_ROUTES,
   SPECS_SHARED_REQUIREMENT_ROUTES,
   SPECS_CLOSING_ROUTES,
@@ -155,6 +156,7 @@ import { recoveryHandlers } from './recovery/routes.ts'
 import { closingHandlers } from './parity/closing/routes.ts'
 import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
+import { lostProgramHandlers } from './lost-programs/routes.ts'
 import { measurementHandlers } from './measurements/routes.ts'
 import { sharedRequirementHandlers } from './shared-requirements/routes.ts'
 import { placeHandlers } from './places/routes.ts'
@@ -224,6 +226,7 @@ export function specsHandlers(
     typeof SPECS_PARITY_RUN_ROUTES &
     typeof SPECS_MEASUREMENT_ROUTES &
     typeof SPECS_SHARED_REQUIREMENT_ROUTES &
+    typeof SPECS_LOST_PROGRAM_ROUTES &
     typeof SPECS_CLOSING_ROUTES &
     typeof SPECS_RECHECK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -311,6 +314,7 @@ export function specsHandlers(
     ...parityRunHandlers(deps),
     ...measurementHandlers(deps),
     ...sharedRequirementHandlers(deps),
+    ...lostProgramHandlers(deps),
     ...closingHandlers(deps),
     ...recheckHandlers(deps),
     ...productMergeHandlers(deps),

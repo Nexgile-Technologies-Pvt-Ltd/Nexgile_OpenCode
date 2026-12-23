@@ -646,6 +646,24 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledgeRemovals.get` (GET /api/v1/orgs/:orgId/knowledge-removals/:removalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.list` (GET /api/v1/orgs/:orgId/knowledge-removals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.knowledgeRemovals.preview` (GET /api/v1/orgs/:orgId/knowledge/:fileId/legal-deletion) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.lostPrograms.acceptScreen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens/:screenId/accept) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.addNote` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/notes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.addScreen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.addTry` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens/:screenId/tries) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.deleteNote` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/notes/:noteId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.deleteScreen` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens/:screenId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.deleteTry` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens/:screenId/tries/:tryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.startSession` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/session) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.startSession` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/session) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.stopSession` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/session/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.updateNote` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/notes/:noteId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.updateScreen` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/screens/:screenId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
+| `specs.lostPrograms.writeDocument` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs/:programId/document) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-10 |
 | `specs.measurements.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-8 |
@@ -1622,6 +1640,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Features the table of the transition steps lists | plan | 2,000 | — | the rest is left out, and the table says so | RPL-3 |
 | Features or rules one is paired with | item of a parity plan | 20 | — | 400 `validation_failed` | RPL-1 |
 | Features or rules decided on, or proposals answered, at once | request | 100 | — | 400 `validation_failed` | RPL-1 |
+| Programs whose source is lost | project | 50 | — | 422 `limit_reached` (`details.limit`: `lost_programs`) | DBR-10 |
+| Screens of such a program | program | 100 | — | 422 `limit_reached` (`details.limit`: `lost_program_screens`) | DBR-10 |
+| Fields, buttons and messages of a screen | screen | 100, 100 and 100 | — | 400 `validation_failed` | DBR-10 |
+| Values tried on a screen | screen | 300 | — | 422 `limit_reached` (`details.limit`: `lost_program_tries`) | DBR-10 |
+| Pictures and recordings of a screen | screen | 100 | — | 422 `limit_reached` (`details.limit`: `attachments_per_program_screen`) | DBR-10 |
+| Wishes, questions and entries set aside of such a program | program | 200 | — | 422 `limit_reached` (`details.limit`: `lost_program_notes`) | DBR-10 |
+| Sessions in which the test agent goes through such a program, at the same time | project | 1 | — | 409 `conflict` with `reason: session_running` | DBR-10 |
 | Rows of one file of measurements, and its size | file | 50,000 and 6 MiB | — | 400 `validation_failed`, `too_many_rows`; 413 `payload_too_large` | IMP-8 |
 | Names in one file of measurements | file | 200 | — | 400 `validation_failed`, `too_many_names` | IMP-8 |
 | Imported files of measurements | project | 200 | — | 422 `limit_reached` (`details.limit`: `measurement_imports`) | IMP-8 |

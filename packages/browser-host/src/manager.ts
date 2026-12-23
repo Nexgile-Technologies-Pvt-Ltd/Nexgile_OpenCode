@@ -77,6 +77,7 @@ import {
   type BrowserWaitResult,
   type IBrowserPaneManager,
 } from '@nexgile/server-core/handlers'
+import { realSystemRefusal } from '@nexgile/server-core/browser/real-system'
 import { readTypedSecretsProject, type TypedSecretsProject, type TypedText } from '@nexgile/server-core/browser/typed-secrets'
 import {
   BROWSER_DEVICE_INFO,
@@ -752,7 +753,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** Whether the site rules let the instance open `url` (pages and frames). */
   private siteDecision(instance: HeadlessInstance, url: string): SitePolicyDecision {
-    return this.sites.decide(url, this.projectFolderFor(instance))
+    return realSystemRefusal(instance.boundSessionId ?? instance.ownerSessionId, url) ?? this.sites.decide(url, this.projectFolderFor(instance))
   }
 
   private requireForSession(sessionId: string, browserSession: string | undefined): HeadlessInstance {

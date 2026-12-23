@@ -405,6 +405,21 @@
   "library_skills": {
     "optional": true
   },
+  "lost_program_notes": {
+    "optional": true
+  },
+  "lost_program_screens": {
+    "optional": true
+  },
+  "lost_program_sessions": {
+    "optional": true
+  },
+  "lost_program_tries": {
+    "optional": true
+  },
+  "lost_programs": {
+    "optional": true
+  },
   "measurement_imports": {
     "optional": true
   },

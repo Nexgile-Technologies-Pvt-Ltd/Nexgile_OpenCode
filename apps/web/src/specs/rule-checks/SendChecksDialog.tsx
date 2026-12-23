@@ -27,7 +27,7 @@ export interface SendableRule {
   state: Checkable
 }
 
-export const FIRST_STATES: readonly Checkable[] = ['concluded', 'without_evidence']
+export const FIRST_STATES: readonly Checkable[] = ['concluded', 'observed', 'without_evidence']
 
 export interface SendFormProps {
   data: RuleCheckAreas
@@ -78,7 +78,7 @@ export function SendForm({ data, only, states, picked, choices, added, needed, b
     <div className="flex min-w-0 flex-col gap-5">
       <fieldset className="flex min-w-0 flex-col gap-1.5">
         <legend className="mb-1 text-label font-medium">{t('specs.ruleChecks.send.which')}</legend>
-        {(['concluded', 'without_evidence', 'read'] as const).map((state) => (
+        {(['concluded', 'observed', 'without_evidence', 'read'] as const).filter((state) => state !== 'observed' || count(state) > 0).map((state) => (
           <label key={state} className="flex min-w-0 items-start gap-2 text-label-sm">
             <input type="checkbox" className="mt-0.5 shrink-0" checked={states.includes(state)} disabled={busy} onChange={(event) => toggleState(state, event.target.checked)} data-send-state={state} />
             <span className="min-w-0 wrap-anywhere">{t(CHECKABLE_WORDS[state])} <span className="text-foreground/70">({n(count(state))})</span></span>

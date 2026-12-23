@@ -78,9 +78,11 @@ import {
   ATTACHMENT_HTML_TYPE,
   ATTACHMENT_IMAGE_TYPES,
   ATTACHMENT_LIMITS,
+  ATTACHMENT_VIDEO_TYPES,
   attachmentMaxBytes,
   attachmentUrl,
   isAttachmentEmbedType,
+  isAttachmentImageType,
   isAttachmentVideoType,
   isDocumentAttachmentType,
   isEvidenceAttachmentType,
@@ -106,6 +108,7 @@ import { recordSpecsEvent, type SpecsEventSource } from './activity.ts'
 import { htmlNetworkReaches, inspectAttachment, VIDEO_HEAD_BYTES, type InspectVerdict } from './attachment-inspect.ts'
 import { allowedSpecsActions, findLiveDocumentProject, isReadOnly, specsCheckOf, specsResolver, type SpecsAction, type SpecsCheck } from './authz.ts'
 import { controlsOff, controlsOn } from './controls/switch.ts'
+import { lostProgramsOff, lostProgramsOn } from './lost-programs/switch.ts'
 import { closingOff, closingOn } from './parity/closing/switch.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, WRITES } from './http.ts'
 import { findItem, itemResource, requireItem } from './work-items/records.ts'
@@ -291,6 +294,7 @@ async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'tar
   if (a.targetType === 'test_bug') return (await liveTestBug(tx, a.targetId)) !== null
   if (a.targetType === 'control_proof') return (await fileProof(tx, a.targetId)) !== null
   if (a.targetType === 'closing_point') return (await closingPoint(tx, a.targetId)) !== null
+  if (a.targetType === 'program_screen') return (await programScreen(tx, a.targetId)) !== null
   return true
 }
 
@@ -310,6 +314,14 @@ async function closingPoint(tx: OrgTx, id: string, opts: { forUpdate?: boolean }
   const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
   const rows = await tx.named('specs.attachments.closing_point')<{ projectId: string; confirmed: boolean }>`
     select project_id as "projectId", second_at is not null as confirmed from parity_closing_points where id = ${id} and org_id = ${tx.orgId} and proof_kind = 'file' ${lock}`
+  return rows[0] ?? null
+}
+
+/** DBR-10: a screen of a program whose source is lost, with its project (locked for an upload's count). */
+async function programScreen(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string } | null> {
+  if (!UUID.test(id)) return null
+  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const rows = await tx.named('specs.attachments.program_screen')<{ projectId: string }>`select project_id as "projectId" from lost_program_screens where id = ${id} and org_id = ${tx.orgId} ${lock}`
   return rows[0] ?? null
 }
 
@@ -362,7 +374,7 @@ async function checkRead(tx: OrgTx, userId: string, a: AttachmentRow, check: Spe
   else if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug') {
     // a project role only: a document shared with someone (EDT-7) gives nothing on the project's test cases
     if (!(await mayOnTests(tx, userId, a.projectId, 'tests.read'))) throw new ApiError('not_found')
-  } else if (a.targetType === 'control_proof' || a.targetType === 'closing_point') await check(tx, actor, 'document.read', { projectId: a.projectId })
+  } else if (a.targetType === 'control_proof' || a.targetType === 'closing_point' || a.targetType === 'program_screen') await check(tx, actor, 'document.read', { projectId: a.projectId })
   else await check(tx, actor, 'document.read', { projectId: a.projectId, documentId: a.documentId as string, shared: true })
 }
 
@@ -479,7 +491,7 @@ export function createAttachmentMetrics(registry: MetricsRegistry): AttachmentMe
 // ── activity ────────────────────────────────────────────────────────────────
 
 async function specIdOf(tx: OrgTx, a: AttachmentRow): Promise<string | null> {
-  if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug' || a.targetType === 'control_proof' || a.targetType === 'closing_point') return null
+  if (a.targetType === 'test_case' || a.targetType === 'test_execution' || a.targetType === 'test_bug' || a.targetType === 'control_proof' || a.targetType === 'closing_point' || a.targetType === 'program_screen') return null
   const rows = a.documentId
     ? await tx.named('specs.attachments.spec_of_document')<{ specId: string | null }>`select spec_id as "specId" from spec_documents where id = ${a.documentId} and org_id = ${tx.orgId}`
     : await tx.named('specs.attachments.spec_of_item')<{ specId: string | null }>`select spec_id as "specId" from work_items where id = ${a.targetId} and org_id = ${tx.orgId}`
@@ -536,12 +548,36 @@ export async function addImportedImage(
 export async function addServerEvidence(
   tx: OrgTx,
   audit: AuditSink,
-  a: { id: string; projectId: string; executionId: string; name: string; contentType: string; sizeBytes: number; sha256: string; objectId: string },
+  a: ServerFile & { executionId: string },
+  actor: { userId: string | null; source: SpecsEventSource },
+): Promise<void> {
+  await insertServerFile(tx, audit, { type: 'test_execution', id: a.executionId }, a, actor)
+}
+
+/** DBR-10: a picture that a session with the agent took of a screen, stored by the server as {@link addServerEvidence} does. */
+export const addServerPicture = (tx: OrgTx, audit: AuditSink, a: ServerFile & { screenId: string }, actor: { userId: string | null; source: SpecsEventSource }): Promise<void> =>
+  insertServerFile(tx, audit, { type: 'program_screen', id: a.screenId }, a, actor)
+
+interface ServerFile {
+  id: string
+  projectId: string
+  name: string
+  contentType: string
+  sizeBytes: number
+  sha256: string
+  objectId: string
+}
+
+async function insertServerFile(
+  tx: OrgTx,
+  audit: AuditSink,
+  target: { type: 'test_execution' | 'program_screen'; id: string },
+  a: ServerFile,
   actor: { userId: string | null; source: SpecsEventSource },
 ): Promise<void> {
   await tx.named('specs.attachments.insert_server_evidence')`
     insert into spec_attachments (id, org_id, project_id, target_type, target_id, document_id, name, content_type, size_bytes, sha256, object_id, status, created_by, created_at, ready_at)
-    values (${a.id}, ${tx.orgId}, ${a.projectId}, 'test_execution', ${a.executionId}, null, ${a.name}, ${a.contentType}, ${a.sizeBytes}, ${a.sha256},
+    values (${a.id}, ${tx.orgId}, ${a.projectId}, ${target.type}, ${target.id}, null, ${a.name}, ${a.contentType}, ${a.sizeBytes}, ${a.sha256},
             ${a.objectId}, 'ready', ${actor.userId}, now(), now())`
   await recordAttachment(tx, audit, 'specs.attachment.added', (await readAttachment(tx, a.id))!, actor)
 }
@@ -613,6 +649,7 @@ const LIMITS: Record<AttachmentTargetType, { max: number; limit: string }> = {
   test_bug: { max: ATTACHMENT_LIMITS.perTestBug, limit: 'attachments_per_test_bug' },
   control_proof: { max: ATTACHMENT_LIMITS.perControlProof, limit: 'attachments_per_control_proof' },
   closing_point: { max: ATTACHMENT_LIMITS.perClosingPoint, limit: 'attachments_per_closing_point' },
+  program_screen: { max: ATTACHMENT_LIMITS.perProgramScreen, limit: 'attachments_per_program_screen' },
   comment: { max: ATTACHMENT_LIMITS.perComment, limit: 'attachments_per_comment' },
   document: { max: ATTACHMENT_LIMITS.imagesPerDocument, limit: 'images_per_document' },
 }
@@ -676,6 +713,12 @@ async function lockTarget(tx: OrgTx, principal: Principal, userId: string, proje
     if (!found || found.projectId !== projectId) throw new ApiError('not_found')
     await check(tx, actor, 'document.edit', { projectId })
     if (found.confirmed) throw new ApiError('conflict', 'Somebody confirmed the proof: give another one to change its file.', { details: { reason: 'closing_confirmed' } })
+    return { documentId: null }
+  }
+  if (targetType === 'program_screen') {
+    const found = await programScreen(tx, targetId, { forUpdate: true })
+    if (!found || found.projectId !== projectId) throw new ApiError('not_found')
+    await check(tx, actor, 'document.edit', { projectId })
     return { documentId: null }
   }
   const item = await findItem(tx, targetId)
@@ -906,6 +949,11 @@ export async function sweepAttachments(env: { db: Db; objects: Pick<ObjectsServi
         (select a.org_id, a.id, 'orphaned', null from spec_attachments a
          where a.target_type = 'closing_point' and a.status <> 'refused'
            and not exists (select 1 from parity_closing_points p where p.id = a.target_id and p.org_id = a.org_id and p.proof_kind = 'file')
+         limit ${batch})
+        union all
+        (select a.org_id, a.id, 'orphaned', null from spec_attachments a
+         where a.target_type = 'program_screen' and a.status <> 'refused'
+           and not exists (select 1 from lost_program_screens p where p.id = a.target_id and p.org_id = a.org_id)
          limit ${batch})`,
       { name: 'specs.attachments.sweep.due' },
     )
@@ -1097,12 +1145,19 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
         }
         if (body.targetType === 'control_proof' && !controlsOn(deps.flags, params.orgId, actor.userId)) throw controlsOff()
         if (body.targetType === 'closing_point' && !closingOn(deps.flags, params.orgId, actor.userId)) throw closingOff()
+        if (body.targetType === 'program_screen') {
+          if (!lostProgramsOn(deps.flags, params.orgId, actor.userId!)) throw lostProgramsOff()
+          // DBR-10: what somebody saw is a picture or a recording
+          if (!isAttachmentImageType(body.contentType) && !isAttachmentVideoType(body.contentType)) {
+            throw new ApiError('unsupported_media_type', 'A screen takes pictures and MP4 or WebM recordings.', { details: { accepted: [...ATTACHMENT_IMAGE_TYPES, ...ATTACHMENT_VIDEO_TYPES] } })
+          }
+        }
         if (body.targetType === 'test_execution') {
           // TST-3.2: evidence is a work item's types and videos (a screen recording); a prototype goes into a document
           if (isAttachmentEmbedType(body.contentType) && !isEvidenceAttachmentType(body.contentType)) {
             throw new ApiError('unsupported_media_type', 'HTML prototypes go into a document; evidence takes images, PDF, text files and MP4 or WebM videos.', { details: { accepted: [...ATTACHMENT_EVIDENCE_TYPES] } })
           }
-        } else if (body.targetType !== 'document' && isAttachmentEmbedType(body.contentType)) {
+        } else if (body.targetType !== 'document' && body.targetType !== 'program_screen' && isAttachmentEmbedType(body.contentType)) {
           throw new ApiError('unsupported_media_type', 'HTML prototypes and videos go into a document, not onto a comment, a work item or a test case.', { details: { accepted: [...ATTACHMENT_CONTENT_TYPES] } })
         }
         // each type's own limit (the class takes up to the largest, a video's)
@@ -1265,7 +1320,7 @@ export function attachmentHandlers(deps: AppDeps): Handlers<R> {
             // KB-3: the project of a document, the organisation's knowledge project too
             const project = await findLiveDocumentProject(tx, a.projectId)
             const allowed = project ? (await allowedSpecsActions(tx, actor, project)).allowed : []
-            const moderates: SpecsAction | null = a.targetType === 'comment' ? 'comment.moderate' : a.targetType === 'work_item' ? 'workItem.write' : a.targetType === 'control_proof' ? 'document.edit' : null
+            const moderates: SpecsAction | null = a.targetType === 'comment' ? 'comment.moderate' : a.targetType === 'work_item' ? 'workItem.write' : a.targetType === 'control_proof' || a.targetType === 'program_screen' ? 'document.edit' : null
             may = moderates !== null && allowed.includes(moderates)
           }
           if (!may) {

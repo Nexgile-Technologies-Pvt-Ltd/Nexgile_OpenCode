@@ -1,6 +1,7 @@
 /**
  * RUL-2: how far each rule of a feature document can be relied on (`@nexgile/spec-model/rule-certainty`): `read` in the
- * code, `concluded` by the agent, `confirmed` by a person, or `without_evidence` (docs/specs/rule-evidence.md).
+ * code, `concluded` by the agent, `observed` on a screen, `confirmed` by a person, or `without_evidence`
+ * (docs/specs/rule-evidence.md).
  *
  * The state is stored nowhere. `CERTAINTY` works it out from what is stored beside the rule, and every page, report and
  * answer reads it from there, so that their numbers are the same:
@@ -10,6 +11,8 @@
  * - **read**: lines of code were named for these words and compared with their file. A push that changes them later
  *   (`changed`, `gone`) leaves the rule read, with a mark: it was read at that commit. Lines that no host has compared
  *   yet, or that turned out wrong, show nothing, and nor do those of a test that is switched off (DBR-7);
+ * - **observed** (DBR-10): somebody saw it on a screen of a program whose source is lost, a source of the kind
+ *   `observation` for these words. Lines of code that say the same count more;
  * - else **without evidence**.
  *
  * What counts are the words without spaces and case (`wordingKey`): evidence that was named for "at most 5" says nothing
@@ -60,7 +63,7 @@ export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fra
     from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
   ) n`
 
-/** The newest conclusion for the words of `r` (`c`), and the lines of code named for it (`e`). */
+/** The newest conclusion for the words of `r` (`c`), the lines of code named for it (`e`), and what was seen of it on a screen (`o`). */
 const BASIS = (tx: OrgTx) => tx.fragment`
   left join lateral (
     select s.quote as reason from requirement_sources s
@@ -80,11 +83,20 @@ const BASIS = (tx: OrgTx) => tx.fragment`
     from requirement_sources s join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
     where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code'
       and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
-  ) e on true`
+  ) e on true
+  left join lateral (
+    select coalesce(s.quote, s.label, '') as seen from requirement_sources s
+    where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'observation'
+      and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null and (s.wording_key is null or s.wording_key = r.text_key)
+    order by s.activated_at desc, s.id desc limit 1
+  ) o on true`
 
 /** The one place that says which state a rule is in. */
 const CERTAINTY = (tx: OrgTx) => tx.fragment`
-  case when r.confirmed_key = r.text_key then 'confirmed' when c.reason is not null then 'concluded' when e.holds > 0 then 'read' else 'without_evidence' end`
+  case when r.confirmed_key = r.text_key then 'confirmed' when c.reason is not null then 'concluded' when e.holds > 0 then 'read' when o.seen is not null then 'observed' else 'without_evidence' end`
+
+/** Why an agent concluded the rule, or what was seen of an observed one. */
+const REASON = (tx: OrgTx) => tx.fragment`case ${CERTAINTY(tx)} when 'concluded' then c.reason when 'observed' then nullif(o.seen, '') end`
 
 /** How far one rule can be relied on, as its row and its sources say. */
 export interface RuleCertaintyRow {
@@ -93,6 +105,7 @@ export interface RuleCertaintyRow {
   ref: string | null
   text: string
   state: RuleCertainty
+  /** Of a concluded rule why, and of an observed one what was seen. */
   reason: string | null
   confirmedAt: Date | null
   confirmedBy: string | null
@@ -110,7 +123,7 @@ export interface RuleCertaintyRow {
 /** Every rule in the text of one feature (its rows read up to the text by the caller, `syncFeatureRules`), in its order. */
 export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<RuleCertaintyRow[]> {
   return tx.named('specs.rule_certainty.rules')<RuleCertaintyRow>`
-    select r.id, r.document_id as "documentId", r.ref, r.text, ${CERTAINTY(tx)} as state, c.reason,
+    select r.id, r.document_id as "documentId", r.ref, r.text, ${CERTAINTY(tx)} as state, ${REASON(tx)} as reason,
            r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", left(u.display_name, 200) as "confirmedByName", r.confirmed_text as "confirmedText",
            e.pieces, e.unchecked, e.changed, e.earlier, e.tests, e."testsOff"
     from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r ${BASIS(tx)}
@@ -141,7 +154,7 @@ export interface CheckableRule {
 export async function checkableRules(tx: OrgTx, projectId: string, documentIds: readonly string[] | null = null): Promise<CheckableRule[]> {
   if (documentIds?.length === 0) return []
   return tx.named('specs.rule_certainty.checkable')<CheckableRule>`
-    select r.id, r.document_id as "documentId", r.ref, r.anchor, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, c.reason,
+    select r.id, r.document_id as "documentId", r.ref, r.anchor, r.text, r.text_key as "textKey", r.section, r.heading, r.position, ${CERTAINTY(tx)} as state, ${REASON(tx)} as reason,
            e.pieces, e.evidence_key as "evidenceKey"
     from (${RULES(
       tx,
@@ -152,16 +165,24 @@ export async function checkableRules(tx: OrgTx, projectId: string, documentIds: 
     order by r.document_id, r.position, r.id`
 }
 
-/** The rules of a feature that an agent concluded, each with its reason: what a prompt or a brief calls uncertain. */
-export async function concludedRules(tx: OrgTx, documentId: string): Promise<Map<string, string>> {
-  return new Map((await rulesOfFeature(tx, documentId)).flatMap((r) => (r.state === 'concluded' && r.reason ? [[r.id, r.reason] as const] : [])))
+/** What a prompt or a brief calls uncertain: why an agent concluded a rule, or what was seen of it on a screen. */
+export type Uncertain = { concluded: string } | { observed: string }
+
+/** The rules of a feature that an agent concluded or that were seen only, each with the reason. */
+export async function uncertainRules(tx: OrgTx, documentId: string): Promise<Map<string, Uncertain>> {
+  const out = new Map<string, Uncertain>()
+  for (const r of await rulesOfFeature(tx, documentId)) {
+    if (r.state === 'concluded' && r.reason) out.set(r.id, { concluded: r.reason })
+    if (r.state === 'observed') out.set(r.id, { observed: r.reason ?? r.text })
+  }
+  return out
 }
 
 /** A rule's state as the API answers it. */
 export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
   return {
     state: r.state,
-    reason: r.state === 'concluded' ? r.reason : null,
+    reason: r.reason,
     confirmation:
       r.confirmedAt === null || r.confirmedText === null
         ? null

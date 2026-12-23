@@ -44,7 +44,7 @@ import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materi
 import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { ruleDecisions } from './open-points/behaviour-rows.ts'
 import { criterionWords } from './rule-change-rows.ts'
-import { certaintyOf, concludedRules, countsOf, keyOldEvidence, projectRuleCounts, RULE_CERTAINTY_FLAG, rulesOfFeature, wordingKey } from './rule-certainty.ts'
+import { certaintyOf, countsOf, keyOldEvidence, projectRuleCounts, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type Uncertain } from './rule-certainty.ts'
 import { noteRuleIds } from './rule-ids.ts'
 import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { uuidArray } from './work-items/rules.ts'
@@ -656,6 +656,8 @@ export interface PromptRule {
   feature: string
   /** RUL-2: why an agent concluded it: the prompt calls it uncertain. */
   concluded?: string
+  /** DBR-10: what was seen of it on a screen of a program whose source is lost: uncertain too. */
+  observed?: string
 }
 
 /** The rules in the text of the features a spec changes, for the drafting agent (at most `max`, feature by feature). */
@@ -668,10 +670,9 @@ export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max:
   for (const d of documents) {
     if (out.length >= max) break
     if (!(await syncFeatureRules(tx, d.id, at))) continue
-    const reasons = opts.certainty ? await concludedRules(tx, d.id) : new Map<string, string>()
+    const reasons = opts.certainty ? await uncertainRules(tx, d.id) : new Map<string, Uncertain>()
     for (const r of await ruleRows(tx, d.id)) {
-      const concluded = reasons.get(r.id)
-      if (r.goneAt === null && out.length < max) out.push({ id: r.id, ref: r.ref, text: r.text, feature: d.title, ...(concluded ? { concluded } : {}) })
+      if (r.goneAt === null && out.length < max) out.push({ id: r.id, ref: r.ref, text: r.text, feature: d.title, ...reasons.get(r.id) })
     }
   }
   return out

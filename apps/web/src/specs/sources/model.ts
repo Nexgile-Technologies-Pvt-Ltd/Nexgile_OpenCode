@@ -126,6 +126,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   conclusion: 'specs.sources.kind.conclusion',
   measurement: 'specs.sources.kind.measurement',
   shared: 'specs.sources.kind.shared',
+  observation: 'specs.sources.kind.observation',
 }
 /** The kinds a form asks for, a document of the project among them (REG-1). */
 export const TARGET_KIND_KEYS = { ...SOURCE_KIND_KEYS, document: 'specs.sources.kind.document' } as const

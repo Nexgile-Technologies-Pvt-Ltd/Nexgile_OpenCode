@@ -5,8 +5,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 
+/** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10). */
+const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t))
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'suggest_spec_change', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_test_links', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'read_ticket_file', 'propose_closing', 'propose_merge', 'propose_question_sets', 'set_workflow_state', 'file_bug', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes']
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { newCallScope } from '../audit.ts'
@@ -80,6 +82,10 @@ describe('writeToolsCalled', () => {
       'set_workflow_state',
       'file_bug',
       'record_test_result',
+      // DBR-10: a session through a program without source (its token alone)
+      'record_screen',
+      'record_try',
+      'note_program',
       'submit_feedback',
       // CAG-1: the coding agents' writes
       'create_work_item',
@@ -136,7 +142,7 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
   test('the specs agent client may call the read tools, and with specs:write the suggestions-only writes; the list names only tools that exist', () => {
     expect(allowListProblems()).toEqual([])
     const reads = allowedToolsOf(SPECS_AGENT_CLIENT_ID, ['specs:read'])!
-    expect([...reads].sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+    expect([...reads].sort()).toEqual([...CHAT_READS].sort())
     for (const t of reads) expect(SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access).toBe('read')
     for (const t of SPECS_MCP_WRITE_TOOLS) expect(clientMayCall(SPECS_AGENT_CLIENT_ID, t, ['specs:read'])).toBe(false)
     expect(CLIENT_TOOL_ALLOW_LIST[SPECS_AGENT_CLIENT_ID]!.filter((t) => SPECS_MCP_TOOLS[t as keyof typeof SPECS_MCP_TOOLS].access === 'write').sort()).toEqual([...CHAT_WRITES].sort())
@@ -178,12 +184,12 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     }
     // a chat turn's token with specs:write (AGT-2): the read tools, the suggestions-only writes and the proposal tools, never a status change
     const agent = await listed(SPECS_AGENT_CLIENT_ID)
-    expect(agent.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS, ...CHAT_WRITES].sort())
+    expect(agent.names.sort()).toEqual([...CHAT_READS, ...CHAT_WRITES].sort())
     expect(agent.forbidden.isError).toBe(true)
     expect(agent.forbidden.structuredContent?.code).toBe('forbidden')
     // with specs:read only (specs.agent_writes off): the read tools, and add_comment answers forbidden
     const reader = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment')
-    expect(reader.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+    expect(reader.names.sort()).toEqual([...CHAT_READS].sort())
     expect(reader.forbidden.structuredContent?.code).toBe('forbidden')
     // GRN-7: in a Plan first turn the same token lists the same tools, and a write tool of the chat says why it is refused;
     // a tool the chat's client never has and a call without a turn stay forbidden (another client's write needs specs:write
@@ -191,7 +197,7 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     planOnly = true
     try {
       const planner = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'add_comment')
-      expect(planner.names.sort()).toEqual([...SPECS_MCP_READ_TOOLS].sort())
+      expect(planner.names.sort()).toEqual([...CHAT_READS].sort())
       expect(planner.forbidden.structuredContent?.code).toBe('insufficient_scope')
       for (const tool of CHAT_WRITES) expect([tool, (await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], tool)).forbidden.structuredContent?.code]).toEqual([tool, 'insufficient_scope'])
       expect((await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'update_work_item_status')).forbidden.structuredContent?.code).toBe('forbidden')
@@ -222,7 +228,7 @@ describe('CLIENT_TOOL_ALLOW_LIST', () => {
     questionsOn = false
     const switchedOff = await listed(SPECS_AGENT_CLIENT_ID, ['specs:read'], 'ask_questions')
     expect(switchedOff.names).not.toContain('ask_questions')
-    expect(switchedOff.names.sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => t !== 'ask_questions').sort())
+    expect(switchedOff.names.sort()).toEqual(CHAT_READS.filter((t) => t !== 'ask_questions').sort())
     expect(switchedOff.forbidden.structuredContent?.code).toBe('forbidden')
     questionsOn = true
     // GRN-1.1: the workflow progress is the chat's own client's, with or without a turn; the save needs specs:write;

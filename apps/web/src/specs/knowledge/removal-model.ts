@@ -65,6 +65,7 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   parity_plan: 'specs.knowledge.removal.places.parityPlan',
   cutover_plan: 'specs.knowledge.removal.places.cutoverPlan',
   product_merge: 'specs.knowledge.removal.places.productMerge',
+  lost_program: 'specs.knowledge.removal.places.lostProgram',
   release: 'specs.knowledge.removal.places.release',
   automation: 'specs.knowledge.removal.places.automation',
   project: 'specs.knowledge.removal.places.project',

@@ -1057,7 +1057,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
       await notifyDecided(env, tx, actor, row.documentId, [decided], decision, id)
       if (decision === 'accept') await resolveAnswered(env, tx, actor, orgId, [decided])
       if (sourced) await activateSourcesInTx(tx, { documentId: row.documentId, suggestions: [{ id, changed: texts.changed }], before: texts.before, after: texts.after, stored: copied }, now)
-      else if (decision === 'reject') await dropSourcesInTx(tx, [id])
+      else if (decision === 'reject') await dropSourcesInTx(tx, [id], { rejected: true })
       return { row: decided }
     },
     { userId: actor.userId, name: 'specs.suggestions.decide' },
@@ -1267,7 +1267,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       if (input.decision === 'accept') await resolveAnswered(env, tx, actor, orgId, decided)
       // one changed since it was proposed was left out above, so none of these was
       if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: false })), ...texts, stored: copied }, now)
-      else if (input.decision === 'reject') await dropSourcesInTx(tx, chosen.map((r) => r.id))
+      else if (input.decision === 'reject') await dropSourcesInTx(tx, chosen.map((r) => r.id), { rejected: true })
       return { decided, skipped, outdated }
     },
     { userId: actor.userId, name: 'specs.suggestions.bulk_decide' },
