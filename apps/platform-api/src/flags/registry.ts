@@ -599,6 +599,16 @@ export const FLAGS = [
     enforcedIn: 'the four route gates above, and trackers/read.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
+    key: 'specs.agent_tracker_items',
+    description:
+      'The Specs tool list_tracker_items (JSY-1): the tickets copied from Jira in groups with their numbers, which the built-in skill Import from Jira reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to import from an attached export instead; the project settings offer no import with the agent. Reading tickets from Jira, their mapping and what was imported stay.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/tools/index.ts (its listing, and a call of it while unlisted) and mcp/tools/list-tracker-items.ts (each call, per organisation and person)',
+  },
+  {
     key: 'specs.done_work_items',
     description:
       "The Specs tool list_done_work_items (KB-4): the work items of a project done in a range of dates, with their pull requests, which the built-in skill Release notes reads. While off it is not listed for any client and a call answers feature_disabled, telling the agent to list Done items with list_work_items instead and to say their dates are not known. Nothing is stored.",

@@ -199,3 +199,41 @@ async function ticketTexts(tx: OrgTx, trackerId: string, ids: readonly string[])
       coalesce(facts->'labels', '[]'::jsonb) as labels, coalesce(facts->'components', '[]'::jsonb) as components, fields, changed_on as "changedOn"
     from tracker_items where org_id = ${tx.orgId} and tracker_id = ${trackerId} and external_id = any(${`{${ids.join(',')}}`}::bigint[])`
 }
+
+export interface LinkedTicket {
+  /** The same for each address of one ticket. */
+  id: string
+  /** The work item that links it. */
+  workItem: string | null
+}
+
+/**
+ * Which of these web addresses are tickets of a Jira that the project copies from, and the work item that each has: what
+ * keeps a second import from making a ticket's work item again. A ticket that was moved is known by its former keys too.
+ */
+export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly string[]): Promise<Map<string, LinkedTicket>> {
+  const out = new Map<string, LinkedTicket>()
+  if (urls.length === 0) return out
+  const addresses = await tx.named('trackers.addresses')<{ address: string }>`
+    select distinct address from tracker_projects where org_id = ${tx.orgId} and project_id = ${projectId} and state <> 'removing'`
+  for (const { address } of addresses) {
+    const keys = new Map(urls.flatMap((url) => (ticketKeyOf(address, url) ? [[url, ticketKeyOf(address, url)!]] : [])))
+    if (keys.size === 0) continue
+    const linked = await linkedTickets(tx, projectId, address)
+    const former = await tx.named('trackers.former_keys')<{ key: string; before: string }>`
+      select upper(i.key) as key, upper(h->>'from') as before
+      from tracker_projects t join tracker_items i on i.org_id = t.org_id and i.tracker_id = t.id and i.state = 'here', jsonb_array_elements(i.history) h
+      where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.address = ${address} and i.history @> '[{"what":"key"}]'::jsonb and h->>'what' = 'key'
+        and upper(i.key) in (select value from jsonb_array_elements_text(${JSON.stringify([...keys.values()])}::text::jsonb))`
+    for (const [url, key] of keys) {
+      const item = linked.get(key) ?? former.flatMap((f) => (f.key === key && linked.has(f.before) ? [linked.get(f.before)!] : []))[0]
+      out.set(url, { id: ticketAddress(address, key), workItem: item ?? null })
+    }
+  }
+  return out
+}
+
+/** Holds the imports of a project until the transaction ends, so that two Creates of the same tickets apply one after the other. */
+export async function lockImport(tx: OrgTx, projectId: string): Promise<void> {
+  await tx.named('trackers.import_lock')`select pg_advisory_xact_lock(hashtextextended(${`tracker_import:${tx.orgId}:${projectId}`}, 0))`
+}

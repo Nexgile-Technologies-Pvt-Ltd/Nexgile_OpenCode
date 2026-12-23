@@ -81,6 +81,7 @@ import type { ContractsEnv } from '../contracts/compare.ts'
 import { proposedText, type ContractProposal } from '../contracts/draft.ts'
 import { createContract } from '../contracts/store.ts'
 import { extractSourceOf, linkedTitles, lockExtraction, titleKey } from '../work-items/extract.ts'
+import { lockImport, ticketsAt } from '../../trackers/groups.ts'
 import { createPhase } from '../work-items/views.ts'
 import { agentSpendToday, dailyCostDecision, dailyCostLimitUsd, DAILY_COST_LIMIT_KEY, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
@@ -1147,10 +1148,14 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
             phaseId = (await phaseNamed(tx, chat.projectId, proposal.phase.name))?.id ?? (await createPhase(tx, input.workItems, changer, chat.projectId, { name: proposal.phase.name })).id
             return phaseId
           }
+          // JSY-1.2: a ticket copied from Jira that got its work item meanwhile is left out and named, too
+          const urls = proposal.items.flatMap((item) => (item.link ? [item.link.url] : []))
+          if (urls.length > 0) await lockImport(tx, chat.projectId)
+          const tickets = await ticketsAt(tx, chat.projectId, urls)
           const made: Array<{ id: string; key: string }> = []
           const duplicates: Array<{ key: string; title: string }> = []
           for (const item of proposal.items) {
-            const duplicate = linked?.get(titleKey(item.title))
+            const duplicate = linked?.get(titleKey(item.title)) ?? (item.link && tickets.get(item.link.url)?.workItem)
             if (duplicate) {
               duplicates.push({ key: duplicate, title: item.title })
               continue
@@ -1170,6 +1175,8 @@ export async function applyProposal(env: AgentChatEnv, input: ApplyInput): Promi
                 title: item.title,
                 ...(proposal.specId ? { specId: proposal.specId } : {}),
                 ...(item.type ? { type: item.type } : {}),
+                ...(item.status ? { status: item.status } : {}),
+                ...(item.status === 'blocked' && item.blockedReason ? { blockedReason: item.blockedReason } : {}),
                 ...(Object.keys(description).length > 0 ? { description } : {}),
                 ...(phase ? { phaseId: phase } : {}),
                 ...(item.assignee ? { assigneeId: item.assignee.id } : {}),

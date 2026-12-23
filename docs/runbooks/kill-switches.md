@@ -1220,6 +1220,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
   within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
 
+### specs.agent_tracker_items
+
+- **When**: importing tickets with the agent (JSY-1) misbehaves: the Specs tool `list_tracker_items` loads the database
+  (it counts every ticket of a Jira project in each call), or lists tickets or numbers that are wrong.
+- **What people see**: no client lists `list_tracker_items`; a call answers `feature_disabled`, which tells the agent to
+  import from an attached export instead. **Project settings > Jira tickets** has no **Import with the agent**.
+- **What stays**: reading tickets from Jira (`specs.trackers`), the copied tickets, what they become
+  (**What the tickets become**), work items that were imported, and the import from a file.
+- **Command and back on**: `kill specs.agent_tracker_items`, then `set specs.agent_tracker_items --enabled true`. Nothing is
+  stored, so nothing is lost meanwhile. Guide: [../specs/jira.md](../specs/jira.md).
+
 ### specs.quality_targets
 
 - **When**: quality targets (SCP-5) misbehave: **Choose quality targets** breaks or damages a document, the Checks tab
