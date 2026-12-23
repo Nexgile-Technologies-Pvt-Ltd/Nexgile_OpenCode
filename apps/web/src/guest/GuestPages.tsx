@@ -1,7 +1,8 @@
 /**
- * The pages of a guest, `/shared/:orgSlug` and `/shared/:orgSlug/:documentId` (SGN-2.2), and who gets them:
+ * The pages of a guest, `/shared/:orgSlug`, `/shared/:orgSlug/:documentId` (SGN-2.2) and
+ * `/shared/:orgSlug/changes/:requestId` (SCP-3), and who gets them:
  *
- * - a guest of the organisation: the list, or the document;
+ * - a guest of the organisation: the list, the document, or the change request they are to decide;
  * - a member of it (somebody who was a guest and joined since): the organisation's own pages, where their roles count;
  * - anyone else, and an organisation that does not exist: one page that says that nothing is shared here, with the
  *   address they are signed in with. It is the same for all of them, so it tells nothing about the organisation.
@@ -17,6 +18,7 @@ import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { sessionStore, useSession } from '../shell/session'
 import { SessionErrorScreen } from '../shell/SignedInRoute'
+import { GuestChangePage } from './GuestChangePage'
 import { GuestDocumentPage } from './GuestDocumentPage'
 import { GuestHomePage } from './GuestHomePage'
 import { guestOrgs, useGuestOrgs } from './orgs'
@@ -24,7 +26,7 @@ import { isGuestDocumentId } from './paths'
 
 export default function GuestPages({ params }: ShellPageProps) {
   const slug = params.orgSlug ?? ''
-  const documentId = params.documentId
+  const { documentId, requestId } = params
   const { session } = useSession()
   const state = useGuestOrgs(true)
   const [asked, setAsked] = useState<string | null>(null)
@@ -48,6 +50,8 @@ export default function GuestPages({ params }: ShellPageProps) {
   }, [memberSlug])
 
   if (org) {
+    if (requestId !== undefined && isGuestDocumentId(requestId)) return <GuestChangePage key={`${org.orgId}:${requestId}`} org={org} requestId={requestId.toLowerCase()} />
+    if (requestId !== undefined) return <NothingShared email={session?.user.email ?? null} />
     if (documentId === undefined) return <GuestHomePage key={org.orgId} org={org} />
     return isGuestDocumentId(documentId) ? <GuestDocumentPage key={`${org.orgId}:${documentId}`} org={org} documentId={documentId.toLowerCase()} /> : <NothingShared email={session?.user.email ?? null} />
   }

@@ -22,7 +22,8 @@ import { approvePhase, createWorkflowState, currentPhase, reopenPhase, type Spec
 import { ApiError } from '../../http/errors.ts'
 import { createHttpMetrics, MetricsRegistry } from '../../observability/metrics.ts'
 import { basePolicyOf, patchedPolicy, policyOf, stepRulesOf, withoutPerson } from '../approval-policy.ts'
-import { APPROVAL_CALLS, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprove, roleMayApprovePhase, roleMayReopen, sourceMayApprove } from '../approvals.ts'
+import { APPROVAL_CALLS, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprovePhase, roleMayReopen } from '../approvals.ts'
+import { roleMayApprove, sourceMayApprove } from '../approver-rules.ts'
 
 const ME = '01a2273d-97a2-7000-9e62-0000000000a1'
 const OTHER = '01a2273d-97a2-7000-9e62-0000000000a2'

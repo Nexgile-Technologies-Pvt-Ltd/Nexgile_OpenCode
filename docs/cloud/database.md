@@ -978,6 +978,12 @@ The base tables:
   account of a Jira is, for each address of a Jira. `tracker_hints`: ids of tickets that a webhook named and that wait to be
   read. All go with the copied project or the work item, a row of `tracker_people` with the member or the organisation.
   `work_item_events.source` may also be `tracker` (its check is added `not valid` and then validated). Expand only.
+- `0228_change_requests.sql` (SCP-3, [../specs/change-requests.md](../specs/change-requests.md)) adds `change_requests` (one
+  row per request of a project, with its places, its effect as it was when it was sent, the rule that decides and the
+  decision) and `change_request_decisions` (what each person said, in which step, with their reason), on the tenant
+  convention. Once a request is decided, triggers refuse every change of both, except that an accepted one becomes done
+  and that a deleted account, frozen version or original is set to null; rows go with their project.
+  `spec_phase_reopens.change_request_id` and `urgent_fix_id` say what a phase was reopened for. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

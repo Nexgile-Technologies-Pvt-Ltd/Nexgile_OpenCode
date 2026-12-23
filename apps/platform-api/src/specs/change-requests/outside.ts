@@ -1,0 +1,116 @@
+/**
+ * SCP-3 with SGN-2: a change request decided by one person from outside, a guest of the organisation who approves at
+ * least one document of the project now. They see the request they were asked to decide, its cost and its effect: the
+ * documents they were given by name, the others as a number, because a guest never learns of a document that was not
+ * given to them (docs/adr/0025-guests.md). Once their access ends they see nothing of it any more; what they decided
+ * stays with the name and the mail domain it was given with.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { changeRequestKey, type DecideChangeRequestBody, type GuestChangeRequest, type GuestChangeRequestList } from '@nexgile/platform-client'
+import { guestDocuments } from '../../authz/guest.ts'
+import { ApiError } from '../../http/errors.ts'
+import { guestSigner } from '../guests/approvers.ts'
+import type { SpecsChangeActor } from '../store.ts'
+import { decideLocked, requireChangeRequests, type ChangeRequestsEnv } from './service.ts'
+import { keptEffect, requestsWhere, verdictsOf, type ChangeRequestRow } from './store.ts'
+
+export interface OutsidePerson {
+  id: string
+  name: string | null
+  domain: string
+}
+
+/** The guests who may approve a document of the project now. */
+export async function outsideDeciders(tx: OrgTx, projectId: string): Promise<OutsidePerson[]> {
+  return tx.named('specs.change_requests.outside')<OutsidePerson>`
+    with candidates as (
+      select distinct g.user_id from org_guest_grants gr join org_guests g on g.org_id = gr.org_id and g.id = gr.guest_id and g.ended_at is null
+      where gr.org_id = ${tx.orgId} and gr.project_id = ${projectId} and gr.role = 'approver' and gr.ended_at is null and gr.ends_at > now())
+    select c.user_id::text as id, left(u.display_name, 200) as name, min(v.email_domain) as domain
+    from candidates c join users u on u.id = c.user_id cross join lateral guest_documents(c.user_id) v
+    where v.project_id = ${projectId} and v.role = 'approver' group by c.user_id, u.display_name order by lower(u.display_name), c.user_id`
+}
+
+interface Given {
+  documents: ReadonlySet<string>
+  /** The projects they approve something in. */
+  projects: string[]
+}
+
+async function givenTo(tx: OrgTx, userId: string): Promise<Given> {
+  const documents = await guestDocuments(tx, userId)
+  return { documents: new Set(documents.map((d) => d.documentId)), projects: [...new Set(documents.filter((d) => d.role === 'approver').map((d) => d.projectId))] }
+}
+
+/** The requests this guest is to decide, or decided, of the projects they still approve something in. */
+const asked = (tx: OrgTx, userId: string, given: Given, requestId: string | null) => tx.fragment`
+  r.outside_user_id = ${userId} and r.state <> 'draft' and r.project_id = any(${`{${given.projects.join(',')}}`}::uuid[]) and (${requestId}::uuid is null or r.id = ${requestId}::uuid)`
+
+async function projectNames(tx: OrgTx, ids: readonly string[]): Promise<Map<string, string>> {
+  const rows = await tx.named('specs.change_requests.project_names')<{ id: string; name: string }>`
+    select id, name from spec_projects where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[]) and archived_at is null`
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+
+export async function listForGuest(tx: OrgTx, userId: string): Promise<GuestChangeRequestList> {
+  const given = await givenTo(tx, userId)
+  const rows = await requestsWhere(tx, tx.fragment`${asked(tx, userId, given, null)} order by r.state = 'in_review' desc, r.sent_at desc, r.id limit 200`, { effect: false })
+  const names = await projectNames(tx, given.projects)
+  return {
+    items: rows.flatMap((r) => {
+      const projectName = names.get(r.projectId)
+      return projectName === undefined ? [] : [{ id: r.id, key: changeRequestKey(r.number), projectName, title: r.title, state: r.state as GuestChangeRequest['state'], decision: r.decision, sentAt: new Date(r.sentAt!).toISOString() }]
+    }),
+  }
+}
+
+async function guestJson(tx: OrgTx, userId: string, r: ChangeRequestRow, given: Given): Promise<GuestChangeRequest> {
+  const effect = keptEffect(r)
+  const projectName = (await projectNames(tx, [r.projectId])).get(r.projectId)
+  if (!effect || projectName === undefined) throw new ApiError('not_found')
+  const documents = effect.documents.filter((d) => given.documents.has(d.document.id))
+  const own = ((await verdictsOf(tx, [r.id])).get(r.id) ?? []).find((v) => v.userId === userId)
+  return {
+    id: r.id,
+    key: changeRequestKey(r.number),
+    projectName,
+    title: r.title,
+    state: r.state as GuestChangeRequest['state'],
+    decision: r.decision,
+    sentAt: new Date(r.sentAt!).toISOString(),
+    askedBy: r.askedBy,
+    why: r.why,
+    what: r.what,
+    effortDays: r.effortDays === null ? null : Number(r.effortDays),
+    cost: r.cost !== null && r.currency !== null ? { amount: Number(r.cost), currency: r.currency } : null,
+    newDate: r.newDate,
+    dateStays: r.dateStays,
+    risk: r.risk,
+    releaseName: r.releaseName,
+    documents,
+    hiddenDocuments: effect.documents.length - documents.length,
+    totals: effect.totals,
+    version: r.version,
+    verdict: own ? { decision: own.decision, reason: own.reason, at: new Date(own.createdAt).toISOString() } : null,
+  }
+}
+
+async function readAsked(tx: OrgTx, userId: string, requestId: string): Promise<{ r: ChangeRequestRow; given: Given }> {
+  const given = await givenTo(tx, userId)
+  const [r] = await requestsWhere(tx, asked(tx, userId, given, requestId))
+  if (!r) throw new ApiError('not_found')
+  return { r, given }
+}
+
+export async function getForGuest(tx: OrgTx, userId: string, requestId: string): Promise<GuestChangeRequest> {
+  const { r, given } = await readAsked(tx, userId, requestId)
+  return guestJson(tx, userId, r, given)
+}
+
+export async function decideAsGuest(tx: OrgTx, env: ChangeRequestsEnv, actor: SpecsChangeActor, requestId: string, body: DecideChangeRequestBody): Promise<GuestChangeRequest> {
+  requireChangeRequests(env, tx.orgId, actor.userId)
+  await tx.named('specs.change_requests.lock_asked')`select 1 from change_requests where org_id = ${tx.orgId} and id = ${requestId} and outside_user_id = ${actor.userId} for update`
+  const { r, given } = await readAsked(tx, actor.userId, requestId)
+  const signer = await guestSigner(tx, actor.userId)
+  return guestJson(tx, actor.userId, await decideLocked(tx, env, actor, r, { role: 'guest', signer }, body), given)
+}

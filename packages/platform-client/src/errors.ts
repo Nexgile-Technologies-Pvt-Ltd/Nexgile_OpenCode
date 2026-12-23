@@ -156,6 +156,8 @@ export const ERROR_CODES = {
   demands_refused: { status: 422, i18nKey: 'specs.demands.errors.refused' },
   // REG-1: open points.
   /** A point about the same passages is there already (`details.number` and `details.state`). */
+  change_request_required: { status: 409, i18nKey: 'specs.changes.errors.required' },
+  change_request_incomplete: { status: 422, i18nKey: 'specs.changes.errors.incomplete' },
   open_point_exists: { status: 409, i18nKey: 'specs.openPoints.errors.exists' },
   // SCP-4: releases (a project frozen as one version).
   /** Another release of the project has this name (`details.name`). */

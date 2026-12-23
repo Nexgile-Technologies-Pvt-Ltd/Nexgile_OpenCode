@@ -1,10 +1,10 @@
 /**
- * Where a notification leads for a guest (SGN-2.2): the document on their own page, with a comment's thread open. The
- * types a guest gets all name a document (`guests` in platform-api's notification catalogue); anything else leads to
- * the list of what the organisation shared with them.
+ * Where a notification leads for a guest (SGN-2.2): the document on their own page, with a comment's thread open;
+ * for a change request they are to decide (SCP-3), its page. The types a guest gets all name a document (`guests` in
+ * platform-api's notification catalogue); anything else leads to the list of what the organisation shared with them.
  */
 import type { InboxItem } from '../notifications/inbox-store'
-import { guestDocumentPath, guestHomePath, isGuestDocumentId } from './paths'
+import { guestChangePath, guestDocumentPath, guestHomePath, isGuestDocumentId } from './paths'
 
 /** A comment thread's id, as `specs/notification-links.ts` checks it. */
 const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -15,6 +15,10 @@ function text(item: Pick<InboxItem, 'payload'>, field: string): string | null {
 }
 
 export function guestNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
+  if (item.type.startsWith('specs.change_request.')) {
+    const requestId = text(item, 'requestId')
+    return requestId && isGuestDocumentId(requestId) ? guestChangePath(org.slug, requestId) : guestHomePath(org.slug)
+  }
   const documentId = text(item, 'documentId')
   if (!documentId || !isGuestDocumentId(documentId)) return guestHomePath(org.slug)
   const thread = item.type.startsWith('specs.comment.') ? text(item, 'threadId') : null

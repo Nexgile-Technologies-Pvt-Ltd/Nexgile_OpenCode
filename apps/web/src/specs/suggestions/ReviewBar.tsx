@@ -31,6 +31,7 @@ import type { ChatPlace } from '../agent/chat/answer'
 import { requestApprove, useSpecApprovals } from '../approvals/store'
 import type { SpecDocumentContext } from '../editor/registries'
 import { projectOfPath } from '../paths'
+import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { suggestionErrorKey } from './errors'
 import { filterOptions, inDocumentOrder, SOURCE_BADGE_KEYS, type FilterOptions, type PanelFilter } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
@@ -82,6 +83,8 @@ export interface ReviewBarViewProps {
   confirming: Decision | null
   /** The sentence of the last failure (an i18n key), with Retry. */
   error: string | null
+  /** The way on after the failure, when there is one (SCP-3's form of a change request). */
+  errorAction?: ReactNode
   /** Whether Retry can help (a failed or refused-for-now request), not an answer that stays the same. */
   retryable: boolean
   /** The live region's words. */
@@ -278,6 +281,7 @@ export function ReviewBarView(props: ReviewBarViewProps) {
       {props.error !== null && (
         <div role="alert" className="flex flex-wrap items-center gap-1.5 text-label-sm text-destructive" data-review-error={props.error}>
           <span>{t(props.error)}</span>
+          {props.errorAction}
           {props.retryable && (
             <SecondaryButton className={`h-6 px-1.5 text-label-sm ${props.busy || props.nextBusy ? OFF : ''}`} aria-disabled={props.busy || props.nextBusy || undefined} onClick={props.onRetry} data-review-retry="">
               {t('specs.suggestions.panel.retry')}
@@ -362,7 +366,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
   const [confirming, setConfirming] = useState<{ decision: Decision; id: string } | null>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   // Retry only where trying again can work: someone else's decision, an outdated suggestion or a lost right stay so
-  const [error, setError] = useState<{ key: string; retry: (() => void) | null } | null>(null)
+  const [error, setError] = useState<{ key: string; retry: (() => void) | null; id?: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const alive = useRef(true)
   useEffect(() => {
@@ -496,7 +500,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         } catch (err) {
           if (!alive.current) return
           const key = suggestionErrorKey(err)
-          setError({ key, retry: RETRYABLE_ERRORS.has(key) ? () => decide(decision, false, target, true) : null })
+          setError({ key, id: target.id, retry: RETRYABLE_ERRORS.has(key) ? () => decide(decision, false, target, true) : null })
         } finally {
           if (alive.current) setBusy(false)
           void records.refresh()
@@ -644,6 +648,7 @@ export function ReviewBar({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revie
         lockedFile={lockedFile}
         confirming={confirming !== null && confirming.id === shownId ? confirming.decision : null}
         error={error?.key ?? null}
+        errorAction={error?.id ? <WriteRequestLink errorKey={error.key} suggestionIds={[error.id]} documentId={ctx.documentId} /> : null}
         retryable={error?.retry != null}
         announcement={announcement}
         next={nextAllowed ? (next !== null && next.under === filtersKey ? next : { status: 'unknown', name: null, total: 0 }) : null}

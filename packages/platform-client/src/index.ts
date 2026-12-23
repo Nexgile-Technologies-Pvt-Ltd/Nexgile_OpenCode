@@ -40,6 +40,8 @@
  * - the rehearsals of a spec that moves data, and the checks they must hold (`SPECS_MIGRATION_ROUTES`, RPL-2);
  * - the open points of a project: contradictions with their owner, date and decision (`SPECS_OPEN_POINT_ROUTES`,
  *   `OPEN_POINT_LIMITS`, REG-1);
+ * - the change requests of a project: what changes after a frozen version, its effect, its cost and the decision
+ *   (`SPECS_CHANGE_REQUEST_ROUTES`, `CHANGE_REQUEST_LIMITS`, SCP-3);
  * - the business case of a feedback theme and the decisions about it (`SPECS_THEME_CASES_ROUTES`, SCP-8);
  * - new repositories from the organisation's templates (`SPECS_REPOSITORY_TEMPLATE_ROUTES`, SCP-9);
  * - what an old system did and a new one does (`SPECS_PARITY_ROUTES`, RPL-1);
@@ -153,6 +155,7 @@ export * from './schemas/specs-search.ts'
 export * from './schemas/specs-shares.ts'
 export * from './schemas/specs-sources.ts'
 export * from './schemas/specs-open-points.ts'
+export * from './schemas/specs-change-requests.ts'
 export * from './schemas/specs-migration.ts'
 export * from './schemas/specs-theme-cases.ts'
 export * from './schemas/specs-findings.ts'
