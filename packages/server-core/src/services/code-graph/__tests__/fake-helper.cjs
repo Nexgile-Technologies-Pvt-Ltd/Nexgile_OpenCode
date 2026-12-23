@@ -25,10 +25,14 @@ if (mode === 'build') {
     setTimeout(() => {
       const file = `graph-${Date.now()}-${process.pid}.db`
       fs.mkdirSync(request.store, { recursive: true })
-      for (const old of fs.readdirSync(request.store)) if (old.startsWith('graph-')) fs.rmSync(path.join(request.store, old))
       fs.writeFileSync(path.join(request.store, file), 'graph')
       const manifest = { engineId: request.engineId, root: request.root, commit: request.commit ?? null, file, bytes: 5, files: 10, symbols: 20, links: 30, builtAt: Date.now(), checkedAt: Date.now() }
       fs.writeFileSync(path.join(request.store, 'graph.json'), JSON.stringify(manifest))
+      // As the helper does: once the new graph is named, and Windows leaves one that a reader still has open
+      for (const old of fs.readdirSync(request.store)) {
+        if (!old.startsWith('graph-') || old === file) continue
+        try { fs.rmSync(path.join(request.store, old)) } catch { /* by a later build */ }
+      }
       send({ type: 'done', mode: 'full', changed: true, manifest, durationMs: 1, peakRssMb: 1 })
     }, plan.slowMs ?? 0)
   }

@@ -5,7 +5,7 @@
  * pushes made while the runner was stopped, a stale search, what was left out by reason (CIX-1), and the corner cases of the test plan (names, empty and
  * binary repositories, a runner killed during a checkout, limits, links, hooks, other branches).
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
@@ -26,6 +26,9 @@ import {
 } from '../code-index.ts'
 import { onLogEvent, setLogWriters } from '../log.ts'
 import { MetricsRegistry, setMetricsRegistry } from '../telemetry/metrics.ts'
+
+// A test here runs git dozens of times; on Windows each run takes many times as long as elsewhere
+if (process.platform === 'win32') setDefaultTimeout(30_000)
 
 let tmp: string
 let restoreWriters: () => void
