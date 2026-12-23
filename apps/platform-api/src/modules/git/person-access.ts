@@ -8,6 +8,7 @@
  *   permission other than `none` (read, triage, write, maintain or admin; an organisation's base permission counts).
  *   The question is asked with an installation token of the `person_access` set (metadata read), narrowed to the
  *   person's private repositories of that installation. A 404 (an unknown or renamed login) is no access.
+ * - An imported database (DBR-1.2): readable. It is on no Git host, and the project it belongs to already decided who sees it.
  * - A GitLab or generic repository: not read (no person identity on those hosts yet).
  *
  * The answer is kept 10 minutes in this process, per person, GitHub account and repository, so a turn started within
@@ -45,7 +46,7 @@ export interface PersonAccessDeps {
 interface RepositoryFacts {
   id: string
   fullName: string
-  provider: 'github' | 'gitlab' | 'generic'
+  provider: 'github' | 'gitlab' | 'generic' | 'import'
   private: boolean
   installationId: string | null
 }
@@ -128,7 +129,8 @@ export async function personRepositoryAccess(deps: PersonAccessDeps, input: { or
   for (const id of ids) {
     const r = byId.get(id)
     if (!r || verdict.has(id)) continue
-    if (r.provider !== 'github') verdict.set(id, 'not_github')
+    if (r.provider === 'import') verdict.set(id, true)
+    else if (r.provider !== 'github') verdict.set(id, 'not_github')
     else if (!r.private) verdict.set(id, true)
     else if (!linked) verdict.set(id, 'not_linked')
     else {

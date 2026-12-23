@@ -1,0 +1,6 @@
+{
+  "name": "Shop refunds",
+  "key": "RFD",
+  "description": "Returns and refunds of an online shop: the spec refunds, and eleven files of three departments in the knowledge folder Refunds, which contradict each other or the spec in three places and only seem to in three others.",
+  "kind": "greenfield"
+}

@@ -140,14 +140,16 @@ export interface RequirementSourcesTarget {
   projectId: string | null
   documentId: string
   kind: string
+  /** SGN-2.2: a guest is shown no sources (they name the organisation's own files and feedback): nothing is asked for. */
+  guest?: boolean
 }
 
 export function useRequirementSources(editor: Editor | null, target: RequirementSourcesTarget, client: SourcesClient = platform): void {
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
-  const { orgId, projectId, documentId, kind } = target
-  const on = useFlag('specs.requirement_sources', orgId) && SOURCED_KINDS.has(kind)
+  const { orgId, projectId, documentId, kind, guest = false } = target
+  const on = useFlag('specs.requirement_sources', guest ? null : orgId) && !guest && SOURCED_KINDS.has(kind)
   useEffect(() => {
     if (!on) return
     const store = sourcesStoreFor(client, orgId, documentId)

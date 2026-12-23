@@ -25,10 +25,11 @@ describe('the registry', () => {
     for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
   })
 
-  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist)', () => {
+  test('every flag a kill switch but the rollout flags, which default off and expire: cloud.beta_allowlist (step 4) and specs.hosted_model (ACC-5, off until prices exist) and specs.knowledge_connected_sources (SRC-4, off until who may read a file is copied)', () => {
     expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([
       ['cloud.beta_allowlist', false, '2027-05-29'],
       ['specs.hosted_model', false, '2027-06-17'],
+      ['specs.knowledge_connected_sources', false, '2027-06-20'],
     ])
     for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
   })
@@ -133,6 +134,10 @@ describe('the registry', () => {
       'specs.trackers.add': 'specs.trackers',
       'specs.trackers.update': 'specs.trackers',
       'specs.trackers.read': 'specs.trackers',
+      // SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
+      'specs.knowledgeConnections.places': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.createSource': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.start': ['specs.knowledge_sync', 'specs.knowledge_connected_sources'],
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',
@@ -272,6 +277,7 @@ describe('the registry', () => {
       'specs.openPoints.get': 'specs.open_points',
       'specs.openPoints.update': 'specs.open_points',
       'specs.openPoints.decide': 'specs.open_points',
+      'specs.openPoints.log': 'specs.open_points',
       'specs.openPoints.comment': 'specs.open_points',
       'specs.openPoints.link': 'specs.open_points',
       'specs.openPoints.unlink': 'specs.open_points',
@@ -285,6 +291,10 @@ describe('the registry', () => {
       'specs.documentFiles.createForDocument': 'specs.document_files',
       'specs.documentFiles.create': 'specs.document_files',
       'specs.wordTemplate.put': 'specs.document_files',
+      // DBR-1.2: new exports and comparisons (what is there can be read and deleted without it)
+      'specs.codeImports.create': 'specs.code_imports',
+      'specs.codeImports.addVersion': 'specs.code_imports',
+      'specs.codeImports.compare': 'specs.code_imports',
       'specs.returnedFiles.read': 'specs.returned_files',
       'specs.returnedFiles.add': 'specs.returned_files',
       // DRD-8: changing what is known of a file's pictures (reading it is not behind it)

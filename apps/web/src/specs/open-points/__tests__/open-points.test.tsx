@@ -6,7 +6,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { CreateOpenPointBody, OPEN_POINT_EVENTS, OPEN_POINT_KINDS, OPEN_POINT_LIMITS, OPEN_POINT_STATES, OpenPoint, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type OpenPointSide } from '@nexgile/platform-client'
+import { FIND_CONTRADICTIONS_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
+import { FIND_CONTRADICTIONS } from '../agent'
 import { linkBody } from '../LinkDialog'
 import { checkPoint, countOf, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
 import { HISTORY_SHOWN, PointView, type PointViewProps } from '../OpenPointPage'
@@ -41,8 +43,8 @@ const editor = pointRights(ALLOWED.editor)
 const commenter = pointRights(ALLOWED.commenter)
 const viewer = pointRights(ALLOWED.viewer)
 const noop = () => {}
-const show = (p: OpenPoint, props: Partial<PointViewProps> = {}, history: OpenPointEvent[] = [event()]) =>
-  render(<PointView at={AT} detail={{ point: p, history } satisfies OpenPointDetail} me={ME} rights={editor} members={[{ userId: ME, displayName: 'Mia Member' }, { userId: EDDIE, displayName: 'Eddie Editor' }]} now={NOW} busy={false} problem={null} commentProblem={null} said="" onAccept={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
+const show = (p: OpenPoint, props: Partial<PointViewProps> = {}, history: OpenPointEvent[] = [event()], log: OpenPointDetail['log'] = null) =>
+  render(<PointView at={AT} detail={{ point: p, history, log } satisfies OpenPointDetail} me={ME} rights={editor} members={[{ userId: ME, displayName: 'Mia Member' }, { userId: EDDIE, displayName: 'Eddie Editor' }]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
 const actions = (markup: string) => [...markup.matchAll(/data-point-action="([a-z]+)"/g)].map((m) => m[1])
 
 describe('words and filters', () => {
@@ -135,12 +137,31 @@ describe('the page of a point', () => {
   test('who may do what: an editor, the commenter who added it, another commenter, a viewer', () => {
     expect(actions(show(point()))).toEqual(['decide', 'dismiss', 'edit', 'link'])
     expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['accept', 'dismiss', 'edit', 'link'])
-    expect(actions(show(point({ state: 'decided', decision })))).toEqual(['reopen', 'link'])
+    expect(actions(show(point({ state: 'decided', decision })))).toEqual(['reopen', 'log', 'changes', 'link'])
     expect(actions(show(point(), { rights: commenter }))).toEqual(['edit', 'link'])
     expect(actions(show(point({ createdBy: EDDIE }), { rights: commenter }))).toEqual(['link'])
     expect(actions(show(point(), { rights: viewer }))).toEqual([])
     expect(show(point(), { rights: viewer })).not.toContain('data-point-text="comment"')
     expect([mayChangePoint(commenter, ME, point({ source: 'agent' })), mayChangePoint(commenter, ME, point({ state: 'decided', decision }))]).toEqual([false, false])
+  })
+
+  test('a decision: once it is in the decision log the page leads there; the agent is asked only while it is on, and by people who may edit', () => {
+    const closed = point({ state: 'decided', decision })
+    const log = { id: id(60), kind: 'system_design', name: 'op-12-refund-limit', title: 'Is the refund limit 14 or 30 days?', specSlug: null, specTitle: null }
+    const logged = show(closed, {}, undefined, log)
+    expect(actions(logged)).toEqual(['reopen', 'changes', 'link'])
+    expect(logged).toContain('href="/o/acme-dev/specs/NEX/design/op-12-refund-limit"')
+    expect(textOf(logged)).toContain('In the decision log: Is the refund limit 14 or 30 days?')
+    expect(actions(show(closed, { agentOn: false }))).toEqual(['reopen', 'log', 'link'])
+    expect(actions(show(closed, { agentOn: false }, undefined, log))).toEqual(['reopen', 'link'])
+    for (const rights of [commenter, viewer]) expect(actions(show(closed, { rights })).filter((a) => a === 'log' || a === 'changes')).toEqual([])
+    // everyone reads where the decision is
+    expect(show(closed, { rights: viewer }, undefined, log)).toContain('data-point-log=')
+    expect(actions(show(point({ state: 'dismissed', decision: { ...decision, decision: null, sideId: null } })))).toEqual(['reopen', 'link'])
+  })
+
+  test('the built-in skill is named as the catalogue names it', () => {
+    expect(FIND_CONTRADICTIONS).toBe(FIND_CONTRADICTIONS_SOURCE)
   })
 
   test('a commenter gives a point to nobody but themselves', () => {

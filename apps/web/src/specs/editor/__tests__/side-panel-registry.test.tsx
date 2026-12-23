@@ -49,6 +49,16 @@ afterEach(() => {
   while (cleanups.length) cleanups.pop()!()
 })
 
+describe('a guest (SGN-2.2)', () => {
+  test('sees only what is registered for guests, also on a shared document; a member sees the rest too', () => {
+    const report = () => undefined
+    const guest = ctx({ shared: true, guest: true })
+    const items = [panel({ id: 'plain' }), panel({ id: 'shared', shared: true }), panel({ id: 'both', shared: true, guest: true }), panel({ id: 'hidden', shared: true, guest: true, visible: () => false })]
+    const shown = (at: SpecDocumentContext) => items.filter(item => isShown(item, at, report)).map(item => item.id)
+    expect([shown(guest), shown(ctx({ shared: true })), shown(ctx())]).toEqual([['both'], ['shared', 'both'], ['plain', 'shared', 'both']])
+  })
+})
+
 describe('registering', () => {
   test('the same id twice throws; removing it frees the id', () => {
     const remove = registerSpecDocumentAction(action())

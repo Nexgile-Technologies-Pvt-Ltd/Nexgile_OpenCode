@@ -4,7 +4,7 @@
  * as well as relying on row-level security, so an id of another organisation finds nothing.
  */
 import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import type { GitProvider, OrgRole } from '@nexgile/platform-client'
+import type { OrgRole, SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
@@ -144,11 +144,11 @@ export interface RepositoryView {
   id: string
   gitRepositoryId: string
   fullName: string
-  provider: GitProvider
   defaultBranch: string | null
   removed: boolean
   specsRoot: string
   steeringRoot: string
+  provider: SpecsRepositoryProvider
   workspaceId: string | null
   connectedBy: string | null
   connectedAt: Date

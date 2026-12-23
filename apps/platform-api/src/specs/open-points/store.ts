@@ -76,10 +76,10 @@ export async function readPoint(tx: OrgTx, projectId: string, number: number, op
 }
 
 /** Serializes what counts a project's points: their numbers, their limit and whether a pair is there already. */
-export async function lockProjectPoints(tx: OrgTx, projectId: string): Promise<{ count: number; next: number }> {
+export async function lockProjectPoints(tx: OrgTx, projectId: string): Promise<{ count: number; next: number; proposed: number }> {
   await tx.named('specs.open_points.lock')`select pg_advisory_xact_lock(hashtextextended(${`open_points:${projectId}`}, 0))`
-  const [row] = await tx.named('specs.open_points.next')<{ count: number; next: number }>`
-    select count(*)::int as count, (coalesce(max(number), 0) + 1)::int as next from open_points where org_id = ${tx.orgId} and project_id = ${projectId}`
+  const [row] = await tx.named('specs.open_points.next')<{ count: number; next: number; proposed: number }>`
+    select count(*)::int as count, (coalesce(max(number), 0) + 1)::int as next, (count(*) filter (where state = 'proposed'))::int as proposed from open_points where org_id = ${tx.orgId} and project_id = ${projectId}`
   return row!
 }
 
@@ -173,6 +173,22 @@ export async function pointDocuments(tx: OrgTx, ids: readonly string[]): Promise
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(wanted)}::uuid[]) and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
   return new Map(rows.map((r) => [r.id, r]))
+}
+
+/**
+ * The decision document (DOC-3) that has a decided point's decision: the newest one the point concerns, as a whole or
+ * in a place, that was made since it was decided. One a person wrote and linked counts as well as the one made here.
+ */
+export async function decisionDocumentOf(tx: OrgTx, point: Pick<OpenPointRow, 'id' | 'projectId' | 'state' | 'decidedAt'>): Promise<OpenPointDocument | null> {
+  if (point.state !== 'decided' || !point.decidedAt) return null
+  const [row] = await tx.named('specs.open_points.decision_document')<{ id: string }>`
+    select d.id from spec_documents d
+    where d.org_id = ${tx.orgId} and d.project_id = ${point.projectId} and d.kind = 'system_design' and d.design_scope = 'decision' and d.deleted_at is null and d.created_at >= ${point.decidedAt}
+      and (exists (select 1 from open_point_links l where l.org_id = d.org_id and l.point_id = ${point.id} and l.document_id = d.id)
+        or exists (select 1 from requirement_sources r where r.org_id = d.org_id and r.ref_id = ${point.id} and r.document_id = d.id and r.kind in ('open_point', 'statement') and r.removed_at is null and r.activated_at is not null))
+    order by d.created_at desc, d.id desc limit 1`
+  const document = row ? (await pointDocuments(tx, [row.id])).get(row.id) : undefined
+  return document ? documentJson(document) : null
 }
 
 const documentJson = (d: OpenPointDocument): OpenPointDocument => ({ id: d.id, kind: d.kind, name: d.name, title: d.title, specSlug: d.specSlug, specTitle: d.specTitle })

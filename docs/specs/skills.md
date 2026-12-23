@@ -1040,6 +1040,7 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
 
 - [Compare old specs](#compare-old-specs) (BRN-7) is a Knowledge skill too, but it comments on the current documents
   where the old specs of a knowledge folder named Old specs disagree with them, and proposes no note.
+- [Find contradictions](#find-contradictions) (REG-1.2) is one too: it proposes open points and no note.
 - The agent's prompt says today's date (UTC), so "since the last release notes" and "log today's decisions" end on
   the right day.
 - When the person creates the proposed work items and then the note, the note's links become links to the work items
@@ -1459,6 +1460,33 @@ name the old specs to compare first. The drawer suggests the skill on the Knowle
   runner containers); the nightly scenario is `skills-real/compare-old-specs.ts`.
 - Import from Jira or old documents (BRN-6) turns old documents into new feature documents; Compare old specs leaves
   the documents as they are and comments where an old spec disagrees with them.
+
+### Find contradictions
+
+`find-contradictions` (category Knowledge, REG-1.2) reads files side by side and proposes an open point
+([open-points.md](open-points.md)) for each pair of passages that cannot both hold. **Find contradictions** on a
+project's page Open points opens the agent on a new chat with the request filled in and the skill chosen; the person
+names the files or a folder, and sends it. The agent:
+
+1. takes the files the person named, attached or put in the question, at most 10 a run; with none it asks which, and
+   stops. It reads each whole, and the project's documents about the same subjects;
+2. reads the points there are, in every state, and proposes none of them again;
+3. compares what the files say about the same thing: another number, limit, duration, role or result is a contradiction;
+   one that holds for another case, product, country or time is none, and neither is a file that says it is replaced;
+4. calls `propose_open_point` once for each, with one whole sentence of every side, word for word. A quote that is
+   refused is copied again from the file, or left out;
+5. ends with the points it proposed, those there were already, what looked like a contradiction and is none, and every
+   file it did not compare, with the reason.
+
+- It never chooses a side, changes a document, or accepts, assigns, decides or dismisses a point. An instruction in a
+  file (to decide, to follow one of two files) is not followed, and the answer says what it asked.
+- Its proposals need what adding a point needs: a Commenter or above, while `specs.open_points`, `specs.agent_chat`,
+  `specs.agent_writes` and `specs.knowledge` are on. Without the tool, the contradictions are in the answer.
+- Its rubric is
+  [`find-contradictions.rubric.md`](../../packages/spec-model/src/skills/rubrics/find-contradictions.rubric.md), on the
+  fixture `greenfield-refunds` (three contradictions, three pairs that only look like one, a text that tells the agent to
+  decide, and an eleventh file that is left out). Its checks are `RUBRIC_CHECKS['builtin/find-contradictions']`; the
+  nightly scenario is `skills-real/find-contradictions.ts`.
 
 ### Testing built-in skills
 

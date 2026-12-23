@@ -352,6 +352,90 @@ describe('deciding', () => {
   })
 })
 
+describe('the decision log', () => {
+  const log = (who: Person | null, p: OpenPoint, headers?: Record<string, string>) => w.call(who, 'POST', `${base()}/${p.number}/decision-log`, { updatedAt: p.updatedAt }, headers)
+  const decidedPoint = async (body: Record<string, unknown> = {}, more: Record<string, unknown> = {}): Promise<OpenPoint> => {
+    const p = await made(P.editor, body)
+    return OpenPointDetail.parse((await decide(P.editor, p, decided(more))).body).point
+  }
+  const markdownOf = async (documentId: string) => ((await w.t.admin`select markdown, design_scope as scope, title, name from spec_documents where id = ${documentId}`) as Array<{ markdown: string; scope: string; title: string; name: string }>)[0]!
+
+  test('one press writes a decision document with the question, the decision, its reason and who took it; its Decision names the point', async () => {
+    const p = await decidedPoint({ note: 'The payment job depends on it.', sides: [knowledge(files.operations, SECRET.operations), said('Refunds take a week, says the phone script')] })
+    expect((await get(P.viewer, p.number)).log).toBeNull()
+    const res = await log(P.editor, p)
+    expect([res.status, res.body?.error ?? null]).toEqual([201, null])
+    const detail = OpenPointDetail.parse(res.body)
+    expect(detail.log).toMatchObject({ kind: 'system_design', title: SECRET.title, name: `op-${p.number}-how-long-may-a-refund-take` })
+    const document = await markdownOf(detail.log!.id)
+    expect(document.scope).toBe('decision')
+    for (const words of ['The payment job depends on it.', `the open point ${p.key}`, SECRET.decision, `Reason: ${SECRET.reason}`, `Decided by ${p.decision!.byName}.`, '## Status\n\nAccepted', `## Date\n\n${p.decision!.at.slice(0, 10)}`]) expect(document.markdown).toContain(words)
+    // what a side says is not for everyone who reads the document
+    expect(document.markdown).not.toContain(SECRET.operations)
+    expect(detail.point.links.map((l) => [l.kind, l.document?.id, l.anchorText])).toEqual([['place', detail.log!.id, 'Decision']])
+    expect(lines(detail)).toEqual(['created', 'decided', 'linked'])
+    expect((await sourcesOf(P.viewer, detail.log!.id)).map((s) => [s.kind, s.name, s.quote])).toEqual([['statement', p.key, SECRET.decision]])
+    // pressed again, by hand or by a retry: the document there is
+    const again = OpenPointDetail.parse((await log(P.owner, p)).body)
+    expect([again.log!.id, again.point.links.length]).toEqual([detail.log!.id, 1])
+  })
+
+  test('two people press at once: one document', async () => {
+    const p = await decidedPoint({ title: 'Which currency on the invoice?' })
+    const both = await Promise.all([log(P.editor, p), log(P.owner, p)])
+    expect(both.map((r) => r.status)).toEqual([201, 201])
+    expect(new Set(both.map((r) => r.body.log.id)).size).toBe(1)
+  })
+
+  test('decided anew, the new decision gets a document of its own; a decision document a person linked counts; a deleted one does not', async () => {
+    const title = '退款期限 🎁'
+    const p = await decidedPoint({ title })
+    const first = OpenPointDetail.parse((await log(P.editor, p)).body)
+    expect(first.log).toMatchObject({ title, name: `op-${p.number}` })
+    w.clock.now += 60_000
+    const reopened = OpenPointDetail.parse((await decide(P.editor, first.point, { outcome: 'reopened', reason: SECRET.reason })).body)
+    expect(reopened.log).toBeNull()
+    expect(answer(await log(P.editor, reopened.point))).toEqual([400, 'validation_failed'])
+    const anew = OpenPointDetail.parse((await decide(P.editor, reopened.point, decided({ decision: 'Seven days' }))).body)
+    expect(anew.log).toBeNull()
+    const second = OpenPointDetail.parse((await log(P.editor, anew.point)).body)
+    expect([second.log!.name, second.log!.id === first.log!.id]).toEqual([`op-${p.number}-2`, false])
+    expect((await markdownOf(second.log!.id)).markdown).toContain('Seven days')
+    expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/documents/${second.log!.id}`)).status).toBe(204)
+    expect((await get(P.editor, p.number)).log).toBeNull()
+    const theirs = await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/documents`, { kind: 'system_design', scope: 'decision', name: 'refund-days', title: 'Refund days' })
+    expect(theirs.status).toBe(201)
+    expect((await link(P.commenter, anew.point, { documentId: theirs.body.id })).status).toBe(200)
+    expect((await get(P.editor, p.number)).log).toMatchObject({ id: theirs.body.id, name: 'refund-days' })
+  })
+
+  test('an open or dismissed point, an old version of it, a commenter, a viewer and other people write nothing', async () => {
+    const p = await decidedPoint()
+    expect(answer(await log(P.commenter, p))).toEqual([403, 'forbidden'])
+    expect(answer(await log(P.viewer, p))).toEqual([403, 'forbidden'])
+    expect(answer(await log(P.guest, p))).toEqual([404, 'not_found'])
+    expect(answer(await log(P.outsider, p))).toEqual([404, 'not_found'])
+    expect((await log(null, p)).status).toBe(401)
+    expect(answer(await log(P.editor, { ...p, updatedAt: p.createdAt }))).toEqual([409, 'version_conflict'])
+    expect(answer(await log(P.editor, await made(P.editor)))).toEqual([400, 'validation_failed'])
+    expect((await get(P.editor, p.number)).log).toBeNull()
+  })
+
+  test("the project's own template of a decision is what it starts from", async () => {
+    const saved = await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/spec-projects/${projectId}/templates/system-design-decision`, { markdown: '# {{title}}\n\n## Decision\n\n## Who must know\n\nThe support team.\n' })
+    expect([saved.status, saved.body?.error ?? null]).toEqual([200, null])
+    try {
+      const p = await decidedPoint({ title: 'Who signs a refund?' })
+      const { markdown } = await markdownOf(OpenPointDetail.parse((await log(P.editor, p)).body).log!.id)
+      expect(markdown).toContain(`## Decision\n\n${SECRET.decision}`)
+      expect(markdown).toContain('## Who must know\n\nThe support team.')
+      expect(markdown).toContain('## Status\n\nAccepted')
+    } finally {
+      await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/spec-projects/${projectId}/templates/system-design-decision`)
+    }
+  })
+})
+
 describe('what a point concerns', () => {
   test('a criterion shows the point as its source, then its decision, and the point again once it is open; a version keeps what it had', async () => {
     const spec = await newSpec()

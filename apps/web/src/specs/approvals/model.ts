@@ -56,6 +56,18 @@ export function nameOf(name: string | null | undefined, someone: string): string
   return trimmed ? trimmed : someone
 }
 
+/** The words around a name: "Someone" for a deleted account, and how a guest reads ("Bo Doe (guest, client.test)"). */
+export interface NameWords {
+  someone: string
+  guest(name: string, domain: string): string
+}
+
+/** Who gave an approval, or was asked for one: a guest with their mail domain, and that they are a guest (SGN-2). */
+export function approverName(person: { displayName: string | null; guest?: { domain: string } }, words: NameWords): string {
+  const name = nameOf(person.displayName, words.someone)
+  return person.guest ? words.guest(name, person.guest.domain) : name
+}
+
 function stepState(status: SpecPhaseStatus): StepState {
   if (status.state === 'approved') return 'approved'
   if (status.state === 'waiting') return 'waiting'
@@ -82,13 +94,13 @@ function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepActio
 }
 
 /** The workflow bar's steps; none for a Quick spec. `userId`: who looks, for their own approval of an earlier text. */
-export function stepsOf(approvals: SpecApprovals, someone: string, userId?: string): StepView[] {
+export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: string): StepView[] {
   if (!approvals.gated) return []
   return approvals.phases.map((status, index) => {
     const reviewers: string[] = []
     for (const request of status.reviewRequests) {
       for (const person of request.requestedOf) {
-        const name = nameOf(person.displayName, someone)
+        const name = approverName(person, words)
         if (!reviewers.includes(name)) reviewers.push(name)
       }
     }
@@ -104,7 +116,7 @@ export function stepsOf(approvals: SpecApprovals, someone: string, userId?: stri
       documentId: status.documentId,
       count: status.progress?.count ?? status.approvals.length,
       required: status.progress?.required ?? ruleOfPhase(approvals.policy, status.phase).required,
-      names: status.approvals.map((a) => nameOf(a.displayName, someone)),
+      names: status.approvals.map((a) => approverName(a, words)),
       approvedAt: status.approvedAt,
       reviewers,
       actions: actionsOf(status, approvals),
@@ -115,7 +127,7 @@ export function stepsOf(approvals: SpecApprovals, someone: string, userId?: stri
       contracts: status.contracts ?? [],
       steps,
       waitsFor: Number.isFinite(turn) ? steps.filter((s) => s.state !== 'done' && s.order < turn).map((s) => s.name) : [],
-      outdatedNames: outdated.map((a) => nameOf(a.displayName, someone)),
+      outdatedNames: outdated.map((a) => approverName(a, words)),
       myOutdated: mine ? { versionId: mine.versionId } : null,
     }
   })
@@ -247,18 +259,19 @@ const WITHDRAWN_KINDS: Record<WithdrawReason, HistoryKind> = {
 }
 
 /** The Approvals panel's history, newest first: approvals, their withdrawals, reopens and review requests. */
-export function historyOf(approvals: SpecApprovals, someone: string, limit = 200): HistoryEntry[] {
+export function historyOf(approvals: SpecApprovals, words: NameWords, limit = 200): HistoryEntry[] {
+  const { someone } = words
   const out: HistoryEntry[] = []
   const names = new Map<string, string>()
-  for (const a of approvals.history.approvals) if (a.userId && a.displayName) names.set(a.userId, a.displayName)
+  for (const a of approvals.history.approvals) if (a.userId && a.displayName) names.set(a.userId, approverName(a, words))
   for (const r of approvals.history.reopens) if (r.reopenedBy && r.reopenedByName) names.set(r.reopenedBy, r.reopenedByName)
   for (const a of approvals.history.approvals) {
     const file = SPEC_DOC_FILE_NAMES[a.phase]
-    const actor = nameOf(a.displayName, someone)
+    const actor = approverName(a, words)
     out.push({ id: `a:${a.id}`, kind: a.step ? 'approvedInStep' : 'approved', at: a.createdAt, phase: a.phase, file, actor, text: a.note, source: a.source, also: [], ...(a.step ? { step: a.step.name } : {}), ...(a.contracts?.length ? { contracts: a.contracts } : {}) })
     if (a.withdrawnAt) {
       const kind = WITHDRAWN_KINDS[a.withdrawReason ?? 'withdrawn']
-      const by = a.withdrawnBy ? nameOf(names.get(a.withdrawnBy) ?? (a.withdrawnBy === a.userId ? a.displayName : null), someone) : actor
+      const by = a.withdrawnBy ? a.withdrawnBy === a.userId ? actor : nameOf(names.get(a.withdrawnBy), someone) : actor
       // a reopen's own entry says who reopened; its withdrawals are listed under it
       if (kind !== 'reopenedWithdrawn') out.push({ id: `w:${a.id}`, kind, at: a.withdrawnAt, phase: a.phase, file, actor: kind === 'withdrawn' ? by : actor, text: null, source: 'person', also: [] })
     }
@@ -277,7 +290,7 @@ export function historyOf(approvals: SpecApprovals, someone: string, limit = 200
     })
   }
   for (const s of approvals.history.sendBacks ?? []) {
-    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: SPEC_DOC_FILE_NAMES[s.phase], actor: nameOf(s.sentByName, someone), text: null, source: s.source, also: [], step: s.stepName ?? '' })
+    out.push({ id: `s:${s.id}`, kind: 'sentBack', at: s.createdAt, phase: s.phase, file: SPEC_DOC_FILE_NAMES[s.phase], actor: approverName({ displayName: s.sentByName, guest: s.guest }, words), text: null, source: s.source, also: [], step: s.stepName ?? '' })
   }
   for (const q of approvals.history.reviewRequests) {
     out.push({
@@ -289,7 +302,7 @@ export function historyOf(approvals: SpecApprovals, someone: string, limit = 200
       actor: nameOf(q.requestedByName, someone),
       text: null,
       source: 'person',
-      also: q.requestedOf.map((p) => nameOf(p.displayName, someone)),
+      also: q.requestedOf.map((p) => approverName(p, words)),
     })
   }
   return out.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : x.id < y.id ? 1 : -1)).slice(0, limit)

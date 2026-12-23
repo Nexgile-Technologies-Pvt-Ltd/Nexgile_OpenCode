@@ -282,6 +282,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.cloudRuns.list` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.options` (GET /api/v1/orgs/:orgId/work-items/:key/cloud-run-options) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
 | `specs.cloudRuns.stop` (POST /api/v1/orgs/:orgId/cloud-runs/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | HND-02 |
+| `specs.codeImports.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.addVersion` (POST /api/v1/orgs/:orgId/code-imports/:importId/versions) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.compare` (POST /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.compare` (POST /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.comparison` (GET /api/v1/orgs/:orgId/code-imports/:importId/comparison) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-imports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/code-imports) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.delete` (DELETE /api/v1/orgs/:orgId/code-imports/:importId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.file` (GET /api/v1/orgs/:orgId/code-imports/:importId/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.get` (GET /api/v1/orgs/:orgId/code-imports/:importId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.git.fetch` (POST /api/v1/git/database/:repository/git-upload-pack) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.git.refs` (GET /api/v1/git/database/:repository/info/refs) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/code-imports) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
+| `specs.codeImports.version` (GET /api/v1/orgs/:orgId/code-imports/:importId/versions/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-1.2 |
 | `specs.codeRules.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.noteSeen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules/note-seen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
 | `specs.codeRules.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/repositories/:repositoryId/code-rules) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CIX-5 |
@@ -451,12 +465,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledgeConnections.check` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.create` (POST /api/v1/orgs/:orgId/knowledge-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.createSource` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.delete` (DELETE /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.get` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.list` (GET /api/v1/orgs/:orgId/knowledge-connections) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.pause` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.places` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
+| `specs.knowledgeConnections.preview` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.resume` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/resume) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.setCredential` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/credential) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.start` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.update` (PATCH /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -467,6 +485,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.openPoints.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.link` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.log` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/decision-log) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.unlink` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.orgTemplates.get` (GET /api/v1/orgs/:orgId/spec-templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
@@ -947,6 +966,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.approvalTemplates.create` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.approvalTemplates.update` | request | 160 KiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.cloudRuns.create` | request | 4 KiB | — | 413 `payload_too_large` | HND-02 |
+| A request body of `specs.codeImports.git.fetch` | request | 1 MiB | — | 413 `payload_too_large` | DBR-1.2 |
 | A request body of `specs.contracts.create` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.contracts.replace` | request | 6 MiB | — | 413 `payload_too_large` | SPC-01 |
 | A request body of `specs.feedback.publicSubmit` | request | 128 KiB | — | 413 `payload_too_large` | SAG-05 |
@@ -1067,6 +1087,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `agent_chat_attachment` | object | 25 MiB, kept until deleted | — | 413 `payload_too_large` | AGT-4.2 |
 | One object of class `spec_document_file` | object | 500 MiB, kept 7 days | — | 413 `payload_too_large` | SGN-3 |
 | One object of class `word_template` | object | 20 MiB, kept until deleted | — | 413 `payload_too_large` | SGN-3 |
+| One object of class `code_import_upload` | object | 128 MiB, kept 1 day | — | 413 `payload_too_large` | DBR-1.2 |
 
 ## Notifications and email
 
@@ -1103,6 +1124,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Comparing lines again while the repository does not answer | suggestion or document | 12 tries | — | they stay not checked yet | RUL-1 |
 | Sentences of a knowledge file in one answer of **Add source** | request | 50 | — | the first are answered, with `more` | TRC-1 |
 | Open points, decided and dismissed ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `open_points`) | REG-1 |
+| Open points an agent proposed that wait for a person | project | 100 | — | 422 `limit_reached` (`details.limit`: `open_points_proposed`) | REG-1 |
 | Sides of an open point | point | 2 to 6 | — | 400 `validation_failed` | REG-1 |
 | Specs, documents and places an open point concerns | point | 50 | — | 422 `limit_reached` (`details.limit`: `open_point_links`) | REG-1 |
 | Lines of the history of an open point, comments among them | point | 1,000 | — | 422 `limit_reached` (`details.limit`: `open_point_history`) | REG-1 |
@@ -1269,6 +1291,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Mappings of tickets kept as a set | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `tracker_mapping_sets_per_org`) | JSY-1 |
 | How often a Jira project is read | Jira project | 1 | 1 hour | the next is due an hour later | JSY-1 |
 | Readings started by hand (**Read now**) | Jira project | 1 | 5 min | 429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one | JSY-1 |
+| Finding spaces and pages to connect (each answer is a part of the list) | organisation | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-4.2 |
+| Counts of what a new source would copy | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-4.2 |
+| A count that nobody started | source | 1 | 1 day | it is deleted with what it listed | SRC-4.2 |
 | Ids of one source's full run (`seen`) | request | 10,000 | — | 400 `validation_failed` | SRC-1 |
 | A source's name, an original's id, its address and its version | source or file | 100, 500, 2,048 and 200 characters | — | 400 `validation_failed` | SRC-1 |
 | A feedback item's title and text | item | 200 and 10,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |
@@ -1304,6 +1329,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Breaking changes and other changes a comparison lists, each | comparison | 500 | — | the rest are counted in `omitted` | DSI-1 |
 | API contracts compared in a drift check, and the differences named for each | drift check | 10 and 10 | — | the rest are counted | DSI-1 |
 | API contracts a cloud run gets as files (its spec's first, then those they refer to) | cloud run | 60, 8 MiB | — | the rest are left out and named | DSI-1 |
+| Imported databases | spec project | 10 | — | 422 `limit_reached` (`details.limit`: `code_imports_per_project`) | DBR-1.2 |
+| Versions of an imported database | import | 200 | — | 422 `limit_reached` (`details.limit`: `code_import_versions`) | DBR-1.2 |
+| An export's text, unpacked | upload | 128 MiB | — | the version is marked `failed` (`too_large`); the version before stays | DBR-1.2 |
+| Reading an export | upload | 5 min | — | the version is marked `failed` (`too_slow`); the version before stays | DBR-1.2 |
+| SQL files read of each other repository of the project for a comparison, and the size of one | comparison | 2,000, 2 MiB | — | the rest are left out; the comparison says so | DBR-1.2 |
+| Entries of each list of an import or a comparison (changed files, hidden places, routines) | answer | 1,000 | — | the rest are counted | DBR-1.2 |
+| A file of an imported database shown in the web app | file | 4 MiB | — | cut there; the page says so | DBR-1.2 |
 | Frozen releases (not deleted) | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `frozen_releases_per_project`) | SCP-4 |
 | Planned releases | spec project | 200 | — | 422 `limit_reached` (`details.limit`: `planned_releases_per_project`) | SCP-4 |
 | A release's name, note and the reason it is deleted for | release | 100, 2,000 and 1,000 characters | — | 400 `validation_failed` | SCP-4 |

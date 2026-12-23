@@ -31,7 +31,7 @@ import { combinedParts, combinedTitle, type CombinedEntry, type CombinedPart } f
 import { listSources } from '../requirement-sources.ts'
 import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
-import { fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
+import { approverWord, fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
 
 /** What a file is made of: `spec_document_files.request`. */
 export interface DocumentFileRequest {
@@ -349,7 +349,7 @@ async function approvalGroups(inOrg: <T>(run: (tx: OrgTx) => Promise<T>) => Prom
             .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
             .map((a) => [
               a.step?.name ? `${phaseWord(p.phase, t)}: ${a.step.name}` : phaseWord(p.phase, t),
-              a.userId === null ? t('specs.comments.deletedUser') : (a.displayName ?? t('specs.comments.someone')),
+              approverWord(a, t),
               dates.format(new Date(a.createdAt)),
               a.outdated ? t('specs.docFiles.file.approvals.outdated', { revision: a.revision }) : String(a.revision),
               a.note ?? '',

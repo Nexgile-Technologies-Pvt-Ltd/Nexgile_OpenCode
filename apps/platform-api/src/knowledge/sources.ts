@@ -4,7 +4,7 @@
  * - A source belongs to a project or to the organisation's own files (`projectId` null), like a folder; a place has at
  *   most 50 (`KNOWLEDGE_SOURCES_PER_PLACE`, 422 `limit_reached` with `details.limit` `knowledge_sources`), one name
  *   each, in any case (409 `name_taken`). The API makes sources of kind `api`; a source of another kind is run by its
- *   connector, and every change of it here answers 409 (`reason: 'source_managed'`).
+ *   connector, and every change of it by a script answers 409 (`reason: 'source_managed'`).
  * - `pushFiles` finds a file by its source and the original's id (`externalId`), never by its name. The bytes the file
  *   has already (same SHA-256 and type) make no version and get no upload address: `unchanged`, or, when they were
  *   asked for before and never came, a new address for the same version. Other bytes are the next version. The name,
@@ -168,7 +168,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
     order by lower(s.name), s.id`
 }
 
-/** The sources of a project (or of the organisation's own files, with null), by name. */
+/** The sources of a project (or of the organisation's own files, with null), by name; also the ones that were only counted (SRC-4.2). */
 export async function listSources(tx: OrgTx, projectId: string | null): Promise<KnowledgeSource[]> {
   return (await readSources(tx, { projectId })).map(sourceJson)
 }
@@ -204,7 +204,7 @@ async function requireSource(tx: OrgTx, sourceId: string): Promise<SourceRow> {
 }
 
 /** 409 for a source a connector runs: only the connector changes it and its files. */
-function requireApiSource(kind: string): void {
+export function requireApiSource(kind: string): void {
   if (kind !== API_SOURCE) throw new ApiError('conflict', 'This source is kept by a connection, not by a script.', { details: { reason: 'source_managed' } })
 }
 
@@ -275,14 +275,19 @@ export async function createSource(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   return sourceJson(await requireSource(tx, id))
 }
 
+/** Gives a source its name, or 409 `name_taken`. */
+export async function nameSource(tx: OrgTx, sourceId: string, name: string): Promise<void> {
+  await tx.named('knowledge.sources.rename')`
+    update knowledge_sources set name = ${name}, updated_at = now() where id = ${sourceId} and org_id = ${tx.orgId}`.catch(mapUnique)
+}
+
 /** Rename a source; the same name changes nothing and records nothing. */
 export async function renameSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: { name: string }): Promise<KnowledgeSource> {
   await lockKnowledge(tx)
   const source = await requireSource(tx, sourceId)
   requireApiSource(source.kind)
   if (source.name === body.name) return sourceJson(source)
-  await tx.named('knowledge.sources.rename')`
-    update knowledge_sources set name = ${body.name}, updated_at = now() where id = ${sourceId} and org_id = ${tx.orgId}`.catch(mapUnique)
+  await nameSource(tx, sourceId, body.name)
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_renamed', source, { project_id: source.projectId })
   return sourceJson(await requireSource(tx, sourceId))
 }

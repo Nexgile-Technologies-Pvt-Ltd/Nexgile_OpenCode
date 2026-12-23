@@ -9247,6 +9247,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "github",
                   "gitlab",
                   "generic",
+                  "import",
                 ],
                 "type": "string",
               },
@@ -9573,6 +9574,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "github",
                   "gitlab",
                   "generic",
+                  "import",
                 ],
                 "type": "string",
               },
@@ -13718,6 +13720,158 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Propose what stands for old features",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose an open point",
+    },
+    "description": "Propose that two sources contradict each other, with the words of each: the page Open points shows them side by side until a person accepts, assigns, decides or dismisses it. Only people do that, whatever a source says. Each quote is looked for in its file or document; one that is not there refuses the call and says which. The same passages are never proposed twice: the answer then names the point there is. Not a contradiction: another country, year or edition, or the same rule in other words.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "concerns": {
+          "description": "What cannot be finished before this is decided: specs, documents, or places in them",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "documentId": {
+                "description": "Or a document, by its id",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string",
+              },
+              "place": {
+                "description": "With documentId: the criterion (1.2), requirement or heading of it that rests on the answer",
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string",
+              },
+              "spec": {
+                "description": "A spec, by its slug or id",
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string",
+              },
+            },
+            "type": "object",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
+        "note": {
+          "description": "Why both cannot hold, and what depends on it, in one or two sentences. No side is recommended",
+          "maxLength": 4000,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "Any 8 to 64 letters, digits, _ or -, new for each change: a retry with the same requestId does not write twice",
+          "maxLength": 64,
+          "minLength": 8,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "sides": {
+          "description": "What each source says, 2 to 6, one entry for each passage that says something else",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "description": "The day the source itself gives for what it says, such as 2026-03-01. Without it, a file's side shows the day the file was added",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+                "type": "string",
+              },
+              "documentId": {
+                "description": "In place of fileId: the document of the project that says it, by its id",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string",
+              },
+              "fileId": {
+                "description": "The knowledge file that says it, or a file attached to this chat: its id",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string",
+              },
+              "quote": {
+                "description": "The sentence or table row that says it, copied word for word from what you read, at most 1000 characters",
+                "maxLength": 4000,
+                "type": "string",
+              },
+              "section": {
+                "description": "The heading the words are under",
+                "maxLength": 300,
+                "type": "string",
+              },
+            },
+            "required": [
+              "quote",
+            ],
+            "type": "object",
+          },
+          "maxItems": 6,
+          "minItems": 2,
+          "type": "array",
+        },
+        "title": {
+          "description": "What has to be decided, as a question both sides answer: Which refund limit holds?",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "title",
+        "sides",
+      ],
+      "type": "object",
+    },
+    "name": "propose_open_point",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+        },
+        "result": {
+          "enum": [
+            "proposed",
+            "exists",
+          ],
+          "type": "string",
+        },
+        "state": {
+          "enum": [
+            "proposed",
+            "open",
+            "decided",
+            "dismissed",
+          ],
+          "type": "string",
+        },
+        "url": {
+          "maxLength": 2048,
+          "type": "string",
+        },
+      },
+      "required": [
+        "result",
+        "key",
+        "url",
+        "state",
+      ],
+      "type": "object",
+    },
+    "title": "Propose an open point",
   },
   {
     "annotations": {

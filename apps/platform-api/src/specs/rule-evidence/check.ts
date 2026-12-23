@@ -111,13 +111,13 @@ export interface CodeRepository extends ConnectedRepository {
   silent: boolean
 }
 
-/** The project's connected repositories, first connected first (the first is the one meant when none is named). */
+/** The project's connected repositories, first connected first and imported databases last (the first is the one meant when none is named). */
 export async function codeRepositories(tx: OrgTx, projectId: string): Promise<CodeRepository[]> {
   const rows = await tx.named('specs.rule_evidence.repositories')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider, r.full_name as "fullName",
            r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot", (r.removed_at is not null) as removed
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by c.created_at, c.id limit ${REPOSITORIES_MAX}`
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by (r.provider = 'import'), c.created_at, c.id limit ${REPOSITORIES_MAX}`
   return rows.map((r) => {
     const [owner, name] = r.fullName.split('/')
     return { ...r, owner: owner ?? '', name: name ?? '', silent: r.removed || r.provider === 'generic' }

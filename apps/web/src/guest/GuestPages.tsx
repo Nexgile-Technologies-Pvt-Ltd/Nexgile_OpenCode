@@ -1,0 +1,83 @@
+/**
+ * The pages of a guest, `/shared/:orgSlug` and `/shared/:orgSlug/:documentId` (SGN-2.2), and who gets them:
+ *
+ * - a guest of the organisation: the list, or the document;
+ * - a member of it (somebody who was a guest and joined since): the organisation's own pages, where their roles count;
+ * - anyone else, and an organisation that does not exist: one page that says that nothing is shared here, with the
+ *   address they are signed in with. It is the same for all of them, so it tells nothing about the organisation.
+ */
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Notice, PageColumn, SecondaryButton } from '../pages/page-parts'
+import { signInStartUrl } from '../pages/SignInPage'
+import { LoadingScreen } from '../shell/LoadingScreen'
+import { usePageHeadingFocus } from '../shell/page-heading'
+import { currentReturnTo } from '../shell/return-to'
+import { navigateShell } from '../shell/router'
+import type { ShellPageProps } from '../shell/routes'
+import { sessionStore, useSession } from '../shell/session'
+import { SessionErrorScreen } from '../shell/SignedInRoute'
+import { GuestDocumentPage } from './GuestDocumentPage'
+import { GuestHomePage } from './GuestHomePage'
+import { guestOrgs, useGuestOrgs } from './orgs'
+import { isGuestDocumentId } from './paths'
+
+export default function GuestPages({ params }: ShellPageProps) {
+  const slug = params.orgSlug ?? ''
+  const documentId = params.documentId
+  const { session } = useSession()
+  const state = useGuestOrgs(true)
+  const [asked, setAsked] = useState<string | null>(null)
+  const org = guestOrgs.bySlug(slug)
+  const member = session?.memberships.find(m => m.slug === slug)
+
+  // what the tab knows may be older than the invitation: asked once more before the page says that nothing is here
+  const missing = !org && !member && state.status === 'ready' && asked !== slug
+  useEffect(() => {
+    if (!missing) return
+    let live = true
+    void guestOrgs.refresh().then(() => live && setAsked(slug))
+    return () => {
+      live = false
+    }
+  }, [missing, slug])
+
+  const memberSlug = !org && state.status !== 'unknown' ? member?.slug : undefined
+  useEffect(() => {
+    if (memberSlug !== undefined) navigateShell(`/o/${encodeURIComponent(memberSlug)}/specs`, { replace: true })
+  }, [memberSlug])
+
+  if (org) {
+    if (documentId === undefined) return <GuestHomePage key={org.orgId} org={org} />
+    return isGuestDocumentId(documentId) ? <GuestDocumentPage key={`${org.orgId}:${documentId}`} org={org} documentId={documentId.toLowerCase()} /> : <NothingShared email={session?.user.email ?? null} />
+  }
+  if (state.status === 'error') return <SessionErrorScreen error={state.error} onRetry={() => void guestOrgs.refresh()} />
+  if (state.status === 'unknown' || missing || member) return <LoadingScreen />
+  return <NothingShared email={session?.user.email ?? null} />
+}
+
+export function NothingShared({ email }: { email: string | null }) {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const [leaving, setLeaving] = useState(false)
+  return (
+    <PageColumn>
+      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.guest.nothing.title')}</h1>
+      <Notice tone="info">
+        {t('web.guest.nothing.description')}{' '}
+        {email && t('web.invite.signedInAs', { email })}
+      </Notice>
+      <div data-guest-nothing="">
+        <SecondaryButton
+          disabled={leaving}
+          onClick={() => {
+            setLeaving(true)
+            void sessionStore.signOut({ next: signInStartUrl(currentReturnTo(), 'select_account') })
+          }}
+        >
+          {t('web.invite.useAnotherAccount')}
+        </SecondaryButton>
+      </div>
+    </PageColumn>
+  )
+}

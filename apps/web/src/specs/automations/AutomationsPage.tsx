@@ -17,6 +17,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { Plus, Zap } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
@@ -170,7 +171,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
       (page) => {
         if (!live) return
         setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName])))
-        setConnected(page.items.filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
+        setConnected(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
       },
       () => live && setConnected([]),
     )

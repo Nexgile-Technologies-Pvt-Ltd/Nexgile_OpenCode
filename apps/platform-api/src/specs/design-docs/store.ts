@@ -22,7 +22,7 @@
  * connected or disconnected.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type GitProvider, type LinkCheckState, type RepositoryLinkCheck } from '@nexgile/platform-client'
+import { DESIGN_DOC_LIMITS, type Backlink, type DesignDocumentSummary, type DocumentLink, type DocumentLinkCounts, type SpecsRepositoryProvider, type LinkCheckState, type RepositoryLinkCheck } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
 import { CONTRACT_FOLDER } from '@nexgile/spec-model/contracts/files'
@@ -245,21 +245,21 @@ export async function documentRepositoryOf(tx: OrgTx, documentId: string): Promi
   return doc ?? null
 }
 
-/** RPO-2.1: whether a code link of the document points into a GitLab repository, whose check does not need GitHub's App. */
-export async function linksIntoGitLab(tx: OrgTx, documentId: string): Promise<boolean> {
-  const rows = await tx.named('specs.design_docs.links_into_gitlab')`
+/** RPO-2.1: whether a code link of the document points into a GitLab repository or an imported database, whose check does not need GitHub's App. */
+export async function linksOutsideGitHub(tx: OrgTx, documentId: string): Promise<boolean> {
+  const rows = await tx.named('specs.design_docs.links_outside_github')`
     select 1 from spec_documents d
     where d.org_id = ${tx.orgId} and d.id = ${documentId} and exists (
       select 1 from spec_document_links l
       join spec_project_repositories c on c.org_id = l.org_id and c.id = ${linkRepositorySql(tx)}
       join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-      where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null and r.provider = 'gitlab')`
+      where l.org_id = d.org_id and l.document_id = d.id and l.kind = 'code' and l.target_path is not null and r.provider in ('gitlab', 'import'))`
   return rows.length > 0
 }
 
 /** RPO-1: the last check against each other repository the document's links name, by its name; none without such links. */
 async function otherChecksOf(tx: OrgTx, documentId: string): Promise<{ checks: RepositoryLinkCheck[]; next: Date[] }> {
-  const rows = await tx.named('specs.design_docs.link_repository_checks')<CheckRow & { repositoryId: string; fullName: string; provider: GitProvider }>`
+  const rows = await tx.named('specs.design_docs.link_repository_checks')<CheckRow & { repositoryId: string; fullName: string; provider: SpecsRepositoryProvider }>`
     select c.repository_id as "repositoryId", g.full_name as "fullName", g.provider, c.commit_sha as "commitSha", c.checked_at as "checkedAt", c.attempted_at as "attemptedAt",
            c.next_check_at as "nextCheckAt", c.error
     from spec_document_link_repository_checks c
@@ -299,7 +299,7 @@ interface CheckRow {
  * or a retry's), so a page can read the links again once it has run.
  */
 export async function linkCheckOf(tx: OrgTx, documentId: string): Promise<Omit<LinkCheckState, 'paused'>> {
-  const [row] = await tx.named('specs.design_docs.link_check')<CheckRow & { provider: GitProvider | null }>`
+  const [row] = await tx.named('specs.design_docs.link_check')<CheckRow & { provider: SpecsRepositoryProvider | null }>`
     select c.repository_id as "repositoryId", c.commit_sha as "commitSha", c.checked_at as "checkedAt", c.attempted_at as "attemptedAt", c.next_check_at as "nextCheckAt", c.error,
            (select g.provider from spec_project_repositories p join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
             where p.org_id = c.org_id and p.id = c.repository_id) as provider

@@ -1,0 +1,28 @@
+/**
+ * REG-1.2: the two ways from the open points to the agent. Both open the agent drawer on a new chat with the request
+ * filled in and send nothing: the person reads it, may add to it, and sends it.
+ *
+ * - **Find contradictions** on the page of the points: with the project's copy of the built-in skill chosen. A project
+ *   without its copy gets the request alone, whose words are the skill's own.
+ * - **Ask the agent for the changes** on a decided point: which documents still say something else, and a suggestion for
+ *   each, that a person accepts or rejects.
+ *
+ * Shown while Ask the agent and the agent's writes are on (`specs.agent_chat`, `specs.agent_writes`); finding
+ * contradictions needs the knowledge files too (`specs.knowledge`).
+ */
+import { useFlag } from '../../shell/flags'
+import { openChatWithSkill } from '../tests/draft-with-agent'
+
+/** The built-in skill's source (`FIND_CONTRADICTIONS_SOURCE` of `@nexgile/spec-model`, whose catalogue stays out of the web app; a test keeps them equal). */
+export const FIND_CONTRADICTIONS = 'builtin/find-contradictions'
+
+/** Which of the two the organisation's switches allow. */
+export function usePointsAgent(orgId: string): { changes: boolean; find: boolean } {
+  const chat = useFlag('specs.agent_chat', orgId)
+  const writes = useFlag('specs.agent_writes', orgId)
+  const knowledge = useFlag('specs.knowledge', orgId)
+  return { changes: chat && writes, find: chat && writes && knowledge }
+}
+
+/** Opens the drawer with a request. `source`: the built-in skill whose project copy is chosen; null: none. */
+export const askAboutPoints = (at: { orgId: string; projectId: string }, request: string, source: string | null, from: Element) => openChatWithSkill({ ...at, request, source, from })

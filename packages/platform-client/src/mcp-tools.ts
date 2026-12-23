@@ -38,6 +38,7 @@ import {
   KnowledgeOriginFields,
 } from './schemas/specs-knowledge.ts'
 import { CODE_INDEX_STATES, CodeIndexRepository } from './schemas/code-index.ts'
+import { SPECS_REPOSITORY_PROVIDERS } from './schemas/git.ts'
 import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-docs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
@@ -262,6 +263,8 @@ export const SPECS_MCP_LIMITS = {
   parityProposals: 20,
   parityPartners: 10,
   parityComparedRules: 300,
+  /** REG-1 `propose_open_point`: the specs, documents and places one point concerns. */
+  openPointConcerns: 20,
   /** CAG-1's `create_knowledge_note`: the Markdown that arrives as suggestions, and its top-level sections (a proposal's limits). */
   noteMarkdownChars: AGENT_CHAT_LIMITS.documentMarkdownChars,
   noteSections: AGENT_CHAT_LIMITS.sectionsPerDocument,
@@ -408,6 +411,8 @@ function momentOf(v: string): Date | null {
   return at === null || Number.isNaN(at.getTime()) || at.getTime() < 0 ? null : at
 }
 
+/** A day of a calendar, `2026-03-01`. */
+const Day = z.iso.date()
 const DayOrMoment = z
   .string()
   .max(40)
@@ -741,6 +746,62 @@ const ProposeTermsInput = z.strictObject({
     .min(1)
     .max(SPECS_MCP_LIMITS.proposedTerms)
     .describe('1 to 30 terms, one for each thing'),
+  requestId: RequestId.optional(),
+})
+
+/** REG-1: what one side of a proposed point says: words of a file or of a document, which the server looks for in it. */
+const ProposedSide = z
+  .strictObject({
+    fileId: Id.optional().describe("The knowledge file that says it, or a file attached to this chat: its id"),
+    documentId: Id.optional().describe('In place of fileId: the document of the project that says it, by its id'),
+    section: z.string().max(REQUIREMENT_SOURCE_LIMITS.labelChars).optional().describe('The heading the words are under'),
+    quote: z
+      .string()
+      .max(REQUIREMENT_SOURCE_LIMITS.quoteChars * 4)
+      .describe('The sentence or table row that says it, copied word for word from what you read, at most 1000 characters'),
+    date: Day.optional().describe("The day the source itself gives for what it says, such as 2026-03-01. Without it, a file's side shows the day the file was added"),
+  })
+  .refine((s) => (s.fileId === undefined) !== (s.documentId === undefined), { message: 'must name a file (fileId) or a document (documentId)' })
+
+const ProposeOpenPointInput = z.strictObject({
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(OPEN_POINT_LIMITS.titleChars)
+    .refine(oneLine, { message: 'must not contain control characters' })
+    .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+    .describe('What has to be decided, as a question both sides answer: Which refund limit holds?'),
+  sides: z.array(ProposedSide).min(OPEN_POINT_LIMITS.sidesMin).max(OPEN_POINT_LIMITS.sidesMax).describe('What each source says, 2 to 6, one entry for each passage that says something else'),
+  note: z
+    .string()
+    .trim()
+    .max(OPEN_POINT_LIMITS.noteChars)
+    .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+    .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+    .optional()
+    .describe('Why both cannot hold, and what depends on it, in one or two sentences. No side is recommended'),
+  concerns: z
+    .array(
+      z
+        .strictObject({
+          spec: SpecRef.optional().describe('A spec, by its slug or id'),
+          documentId: Id.optional().describe('Or a document, by its id'),
+          place: z
+            .string()
+            .trim()
+            .min(1)
+            .max(REQUIREMENT_SOURCE_LIMITS.anchorChars)
+            .refine(oneLine, { message: 'must not contain control characters' })
+            .optional()
+            .describe('With documentId: the criterion (1.2), requirement or heading of it that rests on the answer'),
+        })
+        .refine((c) => (c.spec === undefined) !== (c.documentId === undefined), { message: 'must name a spec or a document (documentId)' })
+        .refine((c) => c.place === undefined || c.documentId !== undefined, { message: 'needs the documentId it is in', path: ['place'] }),
+    )
+    .max(SPECS_MCP_LIMITS.openPointConcerns)
+    .optional()
+    .describe('What cannot be finished before this is decided: specs, documents, or places in them'),
   requestId: RequestId.optional(),
 })
 
@@ -2318,7 +2379,6 @@ const SuggestQualityTargetsOutput = z.strictObject({
   criteria: z.array(z.strictObject({ id: z.string(), text: z.string(), measuredBy: z.string().nullable() })).max(SPECS_MCP_LIMITS.qualityTargets),
 })
 
-const Day = z.iso.date()
 const ListOpenPointsOutput = z.strictObject({
   project: z.strictObject({ id: Id, key: z.string(), name: z.string() }),
   points: z
@@ -2361,6 +2421,14 @@ const ListOpenPointsOutput = z.strictObject({
   nextCursor: z.string().nullable(),
   /** With `point`: what happened to it, oldest first. */
   history: z.array(z.strictObject({ event: z.enum(OPEN_POINT_EVENTS), at: Timestamp, by: z.string().nullable(), body: z.string().nullable(), reason: z.string().nullable() })).max(SPECS_MCP_LIMITS.openPointHistory).optional(),
+})
+
+const ProposeOpenPointOutput = z.strictObject({
+  /** `proposed`: it waits for a person; `exists`: this point is about the same passages, whatever became of it, and nothing was added. */
+  result: z.enum(['proposed', 'exists']),
+  key: z.string(),
+  url: Url,
+  state: z.enum(OPEN_POINT_STATES),
 })
 
 const ListTermsOutput = z.strictObject({
@@ -2852,7 +2920,7 @@ const GetCodeIndexStatusOutput = z.strictObject({
       z.strictObject({
         repositoryId: Id,
         fullName: z.string().min(3).max(512),
-        provider: z.enum(['github', 'gitlab', 'generic']),
+        provider: z.enum(SPECS_REPOSITORY_PROVIDERS),
         /** Removed from the organisation's GitHub App installation: reconnect it. */
         removed: z.boolean(),
         state: z.enum(CODE_INDEX_TOOL_STATES),
@@ -3177,8 +3245,9 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * `list_parity` (what an old system did and whether the new one does it, as people decided; no tool decides), and the
  * chat's `read_parity_folder` and `propose_parity` (what stands for each old feature, for a person to accept),
  * SCP-1 the chat's `read_demand_section` (the next section of a tender nobody read) and `propose_demands` (what it asks for),
- * REG-1 `list_open_points` (what is not settled in a project, for every client),
- * JSY-1 `list_tracker_items` (the copied tickets of the organisation's Jira in groups, for an import; nothing changes there).
+ * JSY-1 `list_tracker_items` (the copied tickets of the organisation's Jira in groups, for an import; nothing changes there),
+ * REG-1 `list_open_points` (what is not settled in a project, for every client) and the chat's `propose_open_point` (two
+ * sources that say different things, with the words of both).
  */
 export const SPECS_MCP_TOOLS = {
   whoami: tool({
@@ -3645,6 +3714,15 @@ export const SPECS_MCP_TOOLS = {
       "For features of the old system of a parity plan: which features of the new one do the same, with the rules you compared, or that none does. Pair by what the rules ask for, not by the name alone, and leave a doubtful pair out: none is a good answer. A rule whose number, role, condition or result differs is different, never same. Send every feature of the page from read_parity_folder in one call. Nothing is paired or decided until a person accepts it on the parity page.",
     input: ProposeParityInput,
     output: ProposeParityOutput,
+  }),
+  propose_open_point: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose an open point',
+    description:
+      "Propose that two sources contradict each other, with the words of each: the page Open points shows them side by side until a person accepts, assigns, decides or dismisses it. Only people do that, whatever a source says. Each quote is looked for in its file or document; one that is not there refuses the call and says which. The same passages are never proposed twice: the answer then names the point there is. Not a contradiction: another country, year or edition, or the same rule in other words.",
+    input: ProposeOpenPointInput,
+    output: ProposeOpenPointOutput,
   }),
   propose_terms: tool({
     access: 'write',

@@ -21,6 +21,9 @@ import {
   SPEC_AGENT_SOURCES_MAX,
   parseSpecAgentGuesses,
   parseSpecAgentNamedSources,
+  parseSpecAgentOpenPoints,
+  SPEC_AGENT_OPEN_POINTS_MAX,
+  withOpenPointKeys,
   SPEC_AGENT_NAMED_SOURCES_MAX,
   specAgentCitations,
   SPEC_AGENT_GUESSES_MAX,
@@ -521,6 +524,64 @@ describe('the named sources of an answer (TRC-1.2)', () => {
     expect(p).toContain('the two blocks below');
     expect(buildSpecAgentJobPrompt({ ...base, guesses: true })).toContain('the guesses block below');
     expect(buildSpecAgentJobPrompt({ ...base, namedSources: true })).toContain('the sources block below');
+  });
+});
+
+describe('the open points of an answer (REG-1.2)', () => {
+  const [A, B] = ['0193a000-0000-7000-8000-00000000f11a', '0193a000-0000-7000-8000-00000000f11b'];
+  const sides = [{ fileId: A, section: 'Refunds', quote: 'Refunds are paid within 14 days.' }, { fileId: B, quote: 'We pay a refund within 30 days.' }];
+  const one = (over: Record<string, unknown> = {}) => JSON.stringify({ n: 1, title: 'Which limit holds?', sides, ...over });
+  const answer = (...lines: string[]) => `\`\`\`\`markdown\n# R\n\`\`\`\`\n\n\`\`\`open-points\n${lines.join('\n')}\n\`\`\`\n`;
+
+  it('reads one object a line, or one array, with two to six sides that have words', () => {
+    const want = { n: 1, title: 'Which limit holds?', sides };
+    expect(parseSpecAgentOpenPoints(answer(one()))).toEqual([want]);
+    expect(parseSpecAgentOpenPoints(answer(`[${one({ note: ' Support asks. ' })}]`))).toEqual([{ ...want, note: 'Support asks.' }]);
+    const document = { documentId: A, quote: 'WHEN a refund is accepted' };
+    expect(parseSpecAgentOpenPoints(answer(one({ sides: [sides[0], document] })))[0]!.sides[1]).toEqual(document);
+    expect(parseSpecAgentOpenPoints(answer(one({ sides: Array.from({ length: 9 }, (_, i) => ({ fileId: A, quote: `Words ${i}` })) })))[0]!.sides).toHaveLength(6);
+  });
+
+  it('leaves out one without a number, a title or two sides, and a second one of the same number', () => {
+    const bad = [{ n: undefined }, { n: '1' }, { n: 0 }, { n: 1.5 }, { title: ' ' }, { title: 7 }, { sides: [sides[0]] }, { sides: 'both' }, { sides: [sides[0], { fileId: B }] }, { sides: [sides[0], { quote: 'No file.' }] }];
+    expect(parseSpecAgentOpenPoints(answer(...bad.map((b) => one(b)), 'not json', 'null'))).toEqual([]);
+    expect(parseSpecAgentOpenPoints(answer(one(), one({ title: 'Another question' }), one({ n: 2 }))).map((p) => [p.n, p.title])).toEqual([[1, 'Which limit holds?'], [2, 'Which limit holds?']]);
+  });
+
+  it('none without a closed block, nor from a block inside the document; at most the limit', () => {
+    expect(parseSpecAgentOpenPoints(`\`\`\`open-points\n${one()}\n`)).toEqual([]);
+    expect(parseSpecAgentOpenPoints(`\`\`\`\`markdown\n\`\`\`open-points\n${one()}\n\`\`\`\n\`\`\`\`\n`)).toEqual([]);
+    const many = Array.from({ length: SPEC_AGENT_OPEN_POINTS_MAX + 5 }, (_, i) => one({ n: i + 1 }));
+    expect(parseSpecAgentOpenPoints(answer(...many))).toHaveLength(SPEC_AGENT_OPEN_POINTS_MAX);
+  });
+
+  it("the document gets each point's key in place of the agent's number; a question that was not kept has none", () => {
+    const keys = new Map([[1, 'OP-12'], [3, 'OP-4']]);
+    expect(withOpenPointKeys('Pay it within [open: which limit holds, 14 or 30 days, #1].', keys)).toBe('Pay it within [open: which limit holds, 14 or 30 days, OP-12].');
+    expect(withOpenPointKeys('a [open: who signs, #2] b [Open: which currency , #3 ] c', keys)).toBe('a [open: who signs] b [Open: which currency, OP-4] c');
+    // what is no such mark stays as it is
+    for (const text of ['[open: which limit holds, OP-7]', 'see #1', '[a link, #1](https://x.test)', '[open: over\ntwo lines, #1]', '[open: 退款期限, #x]']) expect(withOpenPointKeys(text, keys)).toBe(text);
+  });
+
+  it('the prompt asks for the block only with openPoints, and names the list tool only with the tools', () => {
+    const tools = { organisation: 'acme', project: 'NEX', knowledge: true };
+    const asked = buildSpecAgentJobPrompt({ ...base, openPoints: true });
+    expect(asked).toContain('tagged `open-points`');
+    expect(asked).toContain('do not choose one');
+    expect(asked).toContain('[open: <what has to be decided>, #1]');
+    expect(asked).toContain('the open-points block below');
+    expect(asked).not.toContain('list_open_points');
+    expect(buildSpecAgentJobPrompt({ ...base, openPoints: true, tools })).toContain('When list_open_points has the question already');
+    const before = buildSpecAgentJobPrompt({ ...base, tools });
+    expect(before).not.toContain('open_points');
+    expect(before).not.toContain('open-points');
+    expect(buildSpecAgentJobPrompt({ ...base, openPoints: false, tools })).toBe(before);
+  });
+
+  it('every block of an answer is announced, up to four', () => {
+    const rules = { featureRules: [{ feature: 'Refunds', ref: '1.1', text: 'Refunds take 14 days.' }] };
+    expect(buildSpecAgentJobPrompt({ ...base, namedSources: true, openPoints: true, guesses: true })).toContain('the three blocks below');
+    expect(buildSpecAgentJobPrompt({ ...base, namedSources: true, openPoints: true, guesses: true, ...rules })).toContain('the four blocks below');
   });
 });
 

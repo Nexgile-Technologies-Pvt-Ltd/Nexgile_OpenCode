@@ -12,10 +12,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Plus } from 'lucide-react'
-import type { KnowledgeConnection } from '@nexgile/platform-client'
+import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
-import { useFlag } from '../../shell/flags'
+import { flagsStore, useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { LoadFailed } from '../components/LoadFailed'
@@ -24,6 +24,7 @@ import { ListEmpty } from '../components/SettingsList'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { usePagedList } from '../components/use-paged-list'
+import { ShellLink } from '../../specs/components/parts'
 import { reportSettingsProblem } from '../settings-crash'
 import { connectionProblem, FAMILY_KEYS, familyOf, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
@@ -37,6 +38,9 @@ export default function ConnectionsPage() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const enabled = useFlag('specs.knowledge_connections', org.orgId)
+  useFlag('specs.knowledge_connected_sources', org.orgId)
+  // behind a rollout flag (SRC-4.2): said only once the platform answered that it is on
+  const canChoose = enabled && flagsStore.isSetOn(org.orgId, 'specs.knowledge_connected_sources')
   const [snapshot, list] = usePagedList<KnowledgeConnection>(`connections:${org.orgId}`, async () => ({
     items: (await platform.call('specs.knowledgeConnections.list', { params: { orgId: org.orgId } })).connections,
     nextCursor: null,
@@ -125,6 +129,12 @@ export default function ConnectionsPage() {
       {snapshot.status === 'error' && snapshot.items.length === 0 && <LoadFailed error={snapshot.error} onRetry={() => void list.load()} />}
       {snapshot.status === 'ready' && snapshot.items.length === 0 && (
         <ListEmpty icon={Cable} title={t('web.settings.connections.empty')}>{t('web.settings.connections.emptyHint')}</ListEmpty>
+      )}
+      {canChoose && snapshot.items.some(c => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind)) && (
+        <p className="text-label-sm" data-connection-choose="">
+          {t('web.settings.connections.chooseNext')}{' '}
+          <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/knowledge`} className="font-medium text-accent underline underline-offset-2">{t('web.settings.connections.chooseNextLink')}</ShellLink>
+        </p>
       )}
       {snapshot.items.map(connection => (
         <div key={connection.id} className="flex flex-col gap-2">

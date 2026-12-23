@@ -305,6 +305,15 @@ export class RepoCodeIndexes {
     }))).then(() => undefined)
   }
 
+  /** Lets go of a repository that is no longer connected, once its running job ended, so that nothing of it is written any more. */
+  async forget(repository: string): Promise<void> {
+    const repo = this.repos.get(repository)
+    if (!repo || this.rootOf(repository)) return
+    await this.waitIdle(repo, Number.POSITIVE_INFINITY)
+    repo.index?.dispose()
+    this.repos.delete(repository)
+  }
+
   async search(request: { repository: string; query: string; maxHits: number; maxChars: number }): Promise<CodeIndexSearchResult> {
     const repo = this.repo(request.repository)
     // A repository no job has touched yet (a search before the start's catch-up) gets one now.

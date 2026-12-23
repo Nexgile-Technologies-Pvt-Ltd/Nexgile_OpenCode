@@ -309,8 +309,10 @@ export const ReleaseApproval = z.strictObject({
   /** The step of the approval policy it was given in, as it was called; null for a policy without steps. */
   step: z.string().max(60).nullable(),
   userId: Id.nullable(),
-  /** Null once the person's account is gone. */
+  /** Null once the person's account is gone; a guest's is the name they signed with. */
   name: z.string().max(200).nullable(),
+  /** SGN-2: a guest gave it, from this mail domain. */
+  guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   approvedAt: Timestamp,
 })
 export type ReleaseApproval = z.infer<typeof ReleaseApproval>
@@ -438,6 +440,7 @@ export const ReleaseApprovalChange = z.strictObject({
   step: z.string().max(60).nullable(),
   userId: Id.nullable(),
   name: z.string().max(200).nullable(),
+  guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   approvedAt: Timestamp,
 })
 export type ReleaseApprovalChange = z.infer<typeof ReleaseApprovalChange>

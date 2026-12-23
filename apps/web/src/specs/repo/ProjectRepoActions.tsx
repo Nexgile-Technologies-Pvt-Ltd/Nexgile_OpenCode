@@ -10,6 +10,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { Download } from 'lucide-react'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { SPECS_CONTROL } from '../components/SpecsScreen'
+import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { ExportDialog } from './ExportDialog'
@@ -29,7 +30,7 @@ export function ProjectRepoActions({ client, orgId, project, onImported }: { cli
     let stale = false
     client.call('specs.repositories.list', { params: { orgId, projectId: project.id }, query: { limit: 100 } }).then(
       (page) => {
-        if (!stale) setRepositories(page.items.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch, removed: r.removed, specsRoot: r.specsRoot })))
+        if (!stale) setRepositories(hostedRepositories(page.items).map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch, removed: r.removed, specsRoot: r.specsRoot })))
       },
       // without the list the buttons stay hidden; the spec page's line still offers them
       () => undefined,

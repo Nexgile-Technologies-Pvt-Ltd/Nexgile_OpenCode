@@ -10,7 +10,8 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import type { ApprovalCallTarget } from './ApproveDialog'
-import { approvalProblem, nameOf, type ApprovalProblem, type StepView } from './model'
+import { approvalProblem, approverName, type ApprovalProblem, type StepView } from './model'
+import { nameWords } from './name-words'
 
 export function RequestReviewDialog({ target, step, approvers, selfId, onClose, onDone }: {
   target: ApprovalCallTarget
@@ -35,8 +36,8 @@ export function RequestReviewDialog({ target, step, approvers, selfId, onClose, 
       open.current = false
     }
   }, [])
-  const someone = t('specs.approvals.someone')
-  const people = [...approvers].sort((a, b) => Number(a.userId === selfId) - Number(b.userId === selfId) || nameOf(a.displayName, someone).localeCompare(nameOf(b.displayName, someone)))
+  const words = nameWords(t)
+  const people = [...approvers].sort((a, b) => Number(a.userId === selfId) - Number(b.userId === selfId) || approverName(a, words).localeCompare(approverName(b, words)))
   const fault = chosen.length === 0 ? 'specs.approvals.review.pickOne' : chosen.length > APPROVAL_LIMITS.reviewRequestPeople ? 'specs.approvals.review.tooMany' : null
 
   async function send() {
@@ -87,7 +88,7 @@ export function RequestReviewDialog({ target, step, approvers, selfId, onClose, 
                     onChange={(event) => setChosen((now) => (event.target.checked ? [...now, person.userId] : now.filter((p) => p !== person.userId)))}
                     data-review-person={person.userId}
                   />
-                  <span>{nameOf(person.displayName, someone)}{person.userId === selfId && <span className="text-foreground/70"> {t('specs.approvals.review.you')}</span>}</span>
+                  <span>{approverName(person, words)}{person.userId === selfId && <span className="text-foreground/70"> {t('specs.approvals.review.you')}</span>}</span>
                 </label>
               ))}
             </fieldset>

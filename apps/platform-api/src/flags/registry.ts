@@ -584,8 +584,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry'] },
-    enforcedIn: 'the route gate of Sync now and Try the failed ones again, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
+    enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting a new source, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.knowledge_connections',
@@ -595,8 +595,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume'] },
-    enforcedIn: 'the route gate of the five routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource'] },
+    enforcedIn: 'the route gate of the seven routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
   },
   {
     key: 'specs.trackers',
@@ -849,7 +849,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
+    gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
     enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
   },
   {
@@ -872,6 +872,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.documentFiles.createForDocument', 'specs.documentFiles.create', 'specs.wordTemplate.put'] },
     enforcedIn: 'specs/doc-files/files.ts (makeFile: the job)',
+  },
+  {
+    key: 'specs.code_imports',
+    description:
+      "Database exports imported as code (DBR-1.2): while off, no export is imported (403 feature_disabled), one that waits fails, nothing is compared with the project's repositories, and no runner fetches an import. The imports that exist can still be read and deleted.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-22',
+    gates: { routes: ['specs.codeImports.create', 'specs.codeImports.addVersion', 'specs.codeImports.compare'] },
+    enforcedIn: 'specs/code-imports/service.ts (readVersion: the job), comparison.ts (compareImport), routes.ts (what a runner’s Git asks)',
   },
   {
     key: 'specs.contracts',
@@ -1265,6 +1276,17 @@ export const FLAGS = [
     created: '2026-12-19',
     expires: '2027-06-17',
     enforcedIn: 'modules/ai-settings/hosted-model.ts (readiness, the runner AI settings answer, the heartbeat)',
+  },
+  {
+    key: 'specs.knowledge_connected_sources',
+    description:
+      'Choosing a place of a connected document system to copy (SRC-4.2): while on for an organisation, its Owners and Admins find a space or a page through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
   },
   {
     key: 'cloud.uploads',

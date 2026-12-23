@@ -861,6 +861,10 @@ if (github) {
   g.onSynced(() => {
     graph?.synced()
     void index.catchUp()
+    // DBR-1.2: a deleted import leaves no files and no index behind; what fails now is tried again after the next sync
+    for (const copy of g.checkouts.removedCopies()) {
+      void index.removeFiles(copy.nameWithOwner).then(() => { g.checkouts.forgetCopy(copy) }, error => logEvent('github.checkout', { repository: copy.nameWithOwner, action: 'remove_copy', result: 'error', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn'))
+    }
     void reporter?.flush()
   })
 }

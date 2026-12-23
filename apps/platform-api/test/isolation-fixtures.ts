@@ -57,6 +57,8 @@ import { createRelease } from '../src/specs/releases/store.ts'
 import { createTestBug, linkBugWorkItem } from '../src/testing/bugs.ts'
 import { createAutomation, runNow, type AutomationsEnv } from '../src/automations/service.ts'
 import { indexSpec } from '../src/specs/search/indexer.ts'
+import { importExport } from './helpers/code-imports.ts'
+import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
@@ -642,6 +644,22 @@ function ruleChangeFixture(make: (c: { featureId: string; specId: string; ruleId
     },
   }
 }
+
+/** DBR-1.2: an imported database of A's project, with names only A knows. */
+function codeImportFixture(make: (i: { importId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const secret = `ledger_of_a_${crypto.randomUUID().slice(0, 8)}`
+      const text = exportText('postgresql', [{ kind: 'procedure', schema: 'sales', name: secret, text: `create procedure sales.${secret}() language sql as $$ select 1 $$;` }], { name: secret })
+      const { importId, versionId } = await importExport(ctx.world.deps, { orgId: ctx.orgA.id, projectId: p.projectId, userId: ctx.members.A.owner.userId, text })
+      const input = make({ importId, projectId: p.projectId }, ctx)
+      return { input, ids: [...p.ids, importId, versionId, secret], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+const AN_EXPORT = { fileName: 'by-b.txt', contentType: 'text/plain', sizeBytes: 10, sha256: 'a'.repeat(64) }
 
 /** SGN-5: a request from one project of A to another, with words only A knows; `side` is the project in the path. */
 function projectRequestFixture(side: 'asked' | 'received', body?: (toProjectId: string) => unknown, query?: Record<string, string>, own = true): IsolationFixture {
@@ -1976,6 +1994,20 @@ function trackerFixture(more: { query?: Record<string, string>; body?: unknown }
   }
 }
 
+/** SRC-4.2: a fixture of a route that names a source of A that was counted and not started, of a space with a secret name. */
+function countedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const s = await aKnowledgeSource(ctx)
+      const c = await aDocumentConnection(ctx)
+      const space = { id: '1', key: `ASECRET${++n}`, name: `a-secret-space-${n}` }
+      await ctx.world.t.admin`update knowledge_sources set kind = 'confluence_cloud', state = 'preview', connection_id = ${c.id}, settings = ${{ space }}::jsonb where id = ${s.sourceId}`
+      await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, next_step_at, started_at) values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${s.sourceId}, 'full', 'counted', now(), now())`
+      return { input: { params: { orgId: A(ctx), sourceId: s.sourceId }, ...more }, ids: [...s.ids, ...c.ids, space.key, space.name], mixed: { params: { orgId: B(ctx), sourceId: s.sourceId }, ...more } }
+    },
+  }
+}
+
 /** KB-3: a note of A's project written in the editor (its document's title and text are secrets of A). */
 async function aKnowledgeNote(ctx: TwoOrgContext): Promise<{ fileId: string; documentId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -2836,6 +2868,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   })),
   'specs.openPoints.update': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { title: 'Renamed by B', updatedAt: p.updatedAt } })),
   'specs.openPoints.decide': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { outcome: 'decided', decision: 'Decided by B', reason: 'By B', updatedAt: p.updatedAt } })),
+  'specs.openPoints.log': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { updatedAt: p.updatedAt } })),
   'specs.openPoints.comment': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { body: 'B was here' } })),
   'specs.openPoints.link': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { specId: crypto.randomUUID() } })),
   'specs.openPoints.unlink': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number, linkId: p.linkId } })),
@@ -3214,6 +3247,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.setCredential': documentConnectionFixture({ body: { credential: { secret: 'intruder-secret' } } }),
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
+  'specs.knowledgeConnections.places': documentConnectionFixture({ query: { kind: 'space' } }),
+  'specs.knowledgeConnections.createSource': documentConnectionFixture({ body: { projectId: null, choice: { space: 'HANDBOOK' } } }),
+  'specs.knowledgeConnections.preview': countedSourceFixture(),
+  'specs.knowledgeConnections.start': countedSourceFixture({ body: {} }),
   'specs.knowledge.sources.sync': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.notCopied': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
   'specs.knowledge.sources.retry': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, sourceId: s.sourceId } }), true),
@@ -3251,6 +3288,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     params: { orgId: A(ctx), documentId: p.documentIds[0] as string },
     body: { items: [{ key: '0'.repeat(32), kind: 'comment', author: 'B', at: null, text: 'B was here', words: '', answers: [], paragraph: null, anchor: null, threadId: null, as: 'comment' }] },
   })),
+  'specs.codeImports.list': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId } })),
+  'specs.codeImports.create': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), projectId: i.projectId }, body: AN_EXPORT })),
+  'specs.codeImports.get': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.delete': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.addVersion': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, body: AN_EXPORT })),
+  'specs.codeImports.version': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId, number: '1' } })),
+  'specs.codeImports.file': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId }, query: { path: 'README.md' } })),
+  'specs.codeImports.comparison': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.compare': codeImportFixture((i, ctx) => ({ params: { orgId: A(ctx), importId: i.importId } })),
+  'specs.codeImports.git.refs': { exempt: "a runner's import token names its workspace and organisation; another workspace's import is 404 (code-imports.integration.ts)" },
+  'specs.codeImports.git.fetch': { exempt: "a runner's import token names its workspace and organisation; another workspace's import is 404 (code-imports.integration.ts)" },
   'specs.wordTemplate.get': wordTemplateFixture(),
   'specs.wordTemplate.put': wordTemplateFixture({ query: { name: 'by-b.dotx' } }),
   'specs.wordTemplate.delete': wordTemplateFixture(),

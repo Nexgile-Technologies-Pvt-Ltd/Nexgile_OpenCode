@@ -19,10 +19,11 @@
  * stays behind). Lookups are made once per document, file and project.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { AgentChatCitation } from '@nexgile/platform-client'
+import type { AgentChatCitation, SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { agentChatHeadingSlugs, type ParsedAgentChatCitation } from '@nexgile/shared/specs/agent-chat-prompt'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { documentAccess, effectiveRole, findLiveProject } from '../authz.ts'
+import { importedFileUrl, repositoryUrlSql } from '../code-imports/address.ts'
 import { storedNotRead } from './store.ts'
 import { webPagesByKey, webReadsOf } from './web-reads.ts'
 
@@ -62,7 +63,7 @@ interface DocInfo {
 }
 
 interface RepoInfo {
-  provider: 'github' | 'gitlab' | 'generic'
+  provider: SpecsRepositoryProvider
   fullName: string
   htmlUrl: string
   defaultBranch: string | null
@@ -79,9 +80,13 @@ export function codeUrl(repo: RepoInfo, path: string, line: number | null, commi
     return null
   }
   if (base.protocol !== 'https:' && base.protocol !== 'http:') return null
-  const ref = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : (repo.defaultBranch ?? 'HEAD')
+  const sha = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : null
+  const lines = line ? `#L${line}` : ''
   // GitLab's own pages of a project are under `/-/`
-  const url = `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${encodePath(ref)}/${encodePath(path)}${line ? `#L${line}` : ''}`
+  const url =
+    repo.provider === 'import'
+      ? importedFileUrl(repo.htmlUrl, { path, commit: sha, lines })
+      : `${repo.htmlUrl.replace(/\/+$/, '')}/${repo.provider === 'gitlab' ? '-/' : ''}blob/${encodePath(sha ?? repo.defaultBranch ?? 'HEAD')}/${encodePath(path)}${lines}`
   return url.length <= 2048 ? url : null
 }
 
@@ -248,10 +253,10 @@ async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string):
   return rows[0]?.name ?? null
 }
 
-/** The repositories connected to the project (not removed), by `owner/name` in lower case. */
+/** The repositories connected to the project (not removed), by `owner/name` in lower case. A file of an imported database (DBR-1.2) opens in the web app. */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<Map<string, RepoInfo>> {
   const rows = await tx.named('specs.agent_chat.citation_repositories')<RepoInfo>`
-    select r.provider, r.full_name as "fullName", r.html_url as "htmlUrl", r.default_branch as "defaultBranch"
+    select r.full_name as "fullName", r.default_branch as "defaultBranch", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
     from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null`
   return new Map(rows.map((r) => [r.fullName.toLowerCase(), r]))

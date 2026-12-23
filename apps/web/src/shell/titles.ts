@@ -26,6 +26,10 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   orgNew: 'web.titles.newOrg',
   oauthDone: 'web.titles.oauthDone',
   invite: 'web.titles.invite',
+  guestInvite: 'web.titles.guestInvite',
+  guestHome: 'web.titles.shared',
+  // The document's own title, once it is read: GuestDocumentPage
+  guestDocument: 'web.titles.sharedDocument',
   // The tab's name: AccountLayout
   account: null,
   accountTab: null,

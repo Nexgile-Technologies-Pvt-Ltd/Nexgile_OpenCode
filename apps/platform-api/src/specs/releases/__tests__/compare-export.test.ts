@@ -38,7 +38,7 @@ describe('compareDocuments', () => {
 })
 
 describe('compareApprovals', () => {
-  const approval = (id: string, over: Partial<HeldApproval> = {}) => ({ approvalId: id, specId: 's', phase: 'design', step: null, userId: 'u1', name: 'Ann', approvedAt: new Date(0), ...over })
+  const approval = (id: string, over: Partial<HeldApproval> = {}) => ({ approvalId: id, specId: 's', phase: 'design', step: null, userId: 'u1', name: 'Ann', guestDomain: null, approvedAt: new Date(0), ...over })
   test('one given again after a reopening is neither gained nor lost; another person, phase or step is', () => {
     expect(compareApprovals([approval('1')], [approval('2')])).toEqual({ gained: [], lost: [] })
     for (const over of [{ userId: 'u2' }, { phase: 'tasks' }, { step: 'Legal' }, { specId: 's2' }]) {
@@ -90,7 +90,10 @@ test('CONTENTS.md: names with the signs of Markdown and HTML stay words; nobody 
     documents: [{ ...held('1', { title: 'Tech\n| x' }), path: 'docs/steering/tech.md', content: '', fileSha256: 'abc' }],
     assets: [],
     specs: [{ id: 's', slug: 's', title: 'Checkout', type: 'feature', phases: [{ phase: 'design', approved: true }] }],
-    approvals: [{ approvalId: 'a', specId: 's', phase: 'design', step: 'Legal', userId: null, name: null, approvedAt: new Date(0) }],
+    approvals: [
+      { approvalId: 'a', specId: 's', phase: 'design', step: 'Legal', userId: null, name: null, guestDomain: null, approvedAt: new Date(0) },
+      { approvalId: 'b', specId: 's', phase: 'design', step: 'Customer', userId: 'g', name: 'Mara | Klein', guestDomain: 'client.example', approvedAt: new Date(0) },
+    ],
     takenOver: [],
   })
   expect(text).toStartWith('# June \\| \\*2026\\*\n\nOne  \n&lt;script>alert(1)&lt;/script>\n\n| What | Value |\n|---|---|\n')
@@ -98,5 +101,7 @@ test('CONTENTS.md: names with the signs of Markdown and HTML stay words; nobody 
   expect(text).toContain('| Repository | acme/shop, tag v2 |')
   expect(text).toContain('| `docs/steering/tech.md` | Tech \\| x (Steering) |  |  | `abc` |')
   expect(text).toContain('| Checkout | Design | Legal | An account that is not there any more | 1970-01-01 00:00 UTC |')
+  // SGN-2.2: a guest's approval says that it is one
+  expect(text).toContain('| Checkout | Design | Customer | Mara \\| Klein (guest, client.example) | 1970-01-01 00:00 UTC |')
   expect(text).not.toContain('<script')
 })

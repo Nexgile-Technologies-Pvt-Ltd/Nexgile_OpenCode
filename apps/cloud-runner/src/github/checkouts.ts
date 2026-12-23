@@ -19,6 +19,7 @@
  *   first, so a runner killed during a clone never leaves a half checkout behind.
  * - Git gets its token only from the credential helper; after each clone `.git/config` is checked for
  *   `x-access-token`, `ghs_`, `glpat-` and any URL with a user name.
+ * - DBR-1.2: an imported database (`readOnlyCopy`) removed from the connected list loses its checkout.
  * - A repository removed from the connected list keeps its checkout and shows as `disconnected` (the list of every
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
  * - One sync at a time: a call while one runs waits for it and gets its result.
@@ -126,6 +127,15 @@ interface Remembered {
   lastFetchedAt: string | null
   /** `repositoryKey` of a GitLab or generic repository (absent: GitHub's, keyed by its name). */
   key?: string
+  /** DBR-1.2: the platform's id of a read-only copy, whose checkout goes when the repository leaves the list. */
+  copyOf?: string
+}
+
+/** A read-only copy that is no longer connected. */
+export interface RemovedCopy {
+  key: string
+  nameWithOwner: string
+  path: string
 }
 
 /** Why a repository of the connected list may not be used, or null. */
@@ -162,8 +172,9 @@ export function validateRepository(repo: RunnerRepository, opts: { workspaceRoot
   const urlPath = url.pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
   // The URL parser drops `.` and `..` segments, Git's credential request keeps them: the text itself must have none
   if (/%|\/\/|\/\.\.?(?:\/|$)/.test(urlPath) || /^[a-z]+:\/\/[^/]*\/(?:.*\/)?\.\.?(?:[/?#]|$)/i.test(repo.cloneUrl)) return 'cloneUrl is not the repository\'s own URL'
-  // GitLab's project path follows the server's sub-path; a generic server's repository is the whole path
-  const own = provider === 'gitlab' ? urlPath.toLowerCase().endsWith(`/${repo.fullName.toLowerCase()}`) : urlPath === `/${repo.fullName}`
+  // GitLab's project path follows the server's sub-path; a generic server's repository is the whole path, or follows the
+  // path of its connection (DBR-1.2: the platform's own `/api/v1/git`), compared exactly
+  const own = provider === 'gitlab' ? urlPath.toLowerCase().endsWith(`/${repo.fullName.toLowerCase()}`) : urlPath.endsWith(`/${repo.fullName}`)
   if (!own) return 'cloneUrl is not the repository\'s own URL'
   return null
 }
@@ -284,12 +295,17 @@ export class Checkouts {
       const invalid = validateRepository(repo, this.opts)
       const old = previous.get(repositoryKey(repo))
       const path = invalid ? repo.mountPath : resolve(repo.mountPath)
-      if (old && !old.invalid && !invalid && old.status.path === path) return { repo, status: old.status, invalid }
+      const key = repositoryKey(repo)
+      // DBR-1.2: a database deleted and imported again under its old name is another one: nothing of the old one stays
+      const before = invalid ? undefined : this.remembered.get(key)
+      const replaced = before?.copyOf !== undefined && before.copyOf !== repo.id
+      if (replaced) this.forgetCopy({ key, nameWithOwner: before.nameWithOwner, path: before.path })
+      if (old && !old.invalid && !invalid && !replaced && old.status.path === path) return { repo, status: old.status, invalid }
       if (invalid) {
         logEvent('github.checkout', { repository: repo.fullName.slice(0, 200), action: 'validate', result: 'error', code: 'invalid_repository', reason: invalid }, 'warn')
         return { repo, invalid, status: { nameWithOwner: repo.fullName, path, state: 'failed', lastFetchedAt: null, error: { code: 'invalid_repository', message: `This repository cannot be checked out: ${invalid}.` } } }
       }
-      const remembered = this.remembered.get(repositoryKey(repo))
+      const remembered = this.remembered.get(key)
       const hasCheckout = existsSync(join(path, '.git'))
       return { repo, invalid, status: { nameWithOwner: repo.fullName, path, state: hasCheckout ? 'ready' : 'cloning', lastFetchedAt: remembered?.path === path ? remembered.lastFetchedAt : null } }
     })
@@ -319,13 +335,36 @@ export class Checkouts {
   status(): CloudWorkspaceStatus {
     const current = new Set(this.entries.map(e => repositoryKey(e.repo)))
     const disconnected: CloudRepositoryStatus[] = [...this.remembered.entries()]
-      .filter(([key]) => !current.has(key))
+      .filter(([key, r]) => !current.has(key) && r.copyOf === undefined)
       .map(([, r]) => ({ nameWithOwner: r.nameWithOwner, path: r.path, state: 'disconnected', lastFetchedAt: r.lastFetchedAt }))
     const access = this.opts.broker.current()
     return {
       repositories: [...this.entries.map(e => ({ ...e.status, ...(e.status.error ? { error: { ...e.status.error } } : {}) })), ...disconnected],
       tokenExpiresAt: access ? new Date(access.expiresAt).toISOString() : null,
     }
+  }
+
+  /** DBR-1.2: the read-only copies that left the connected list and whose files are still here (`forgetCopy`). */
+  removedCopies(): RemovedCopy[] {
+    const current = new Set(this.entries.map(e => repositoryKey(e.repo)))
+    return [...this.remembered.entries()].filter(([key, r]) => r.copyOf !== undefined && !current.has(key)).map(([key, r]) => ({ key, nameWithOwner: r.nameWithOwner, path: r.path }))
+  }
+
+  /** Deletes the checkout of a read-only copy; it is remembered, and tried again, until it is gone. */
+  forgetCopy(copy: RemovedCopy): boolean {
+    const root = resolve(this.opts.workspaceRoot)
+    const path = resolve(copy.path)
+    try {
+      if (path === root || !isInside(path, root) || linkBelow(root, path)) throw new Error('its folder is not one of the workspace')
+      rmSync(path, { recursive: true, force: true })
+    } catch (error) {
+      logEvent('github.checkout', { repository: copy.nameWithOwner, action: 'remove_copy', result: 'error', reason: lastLine(error instanceof Error ? error.message : String(error)) }, 'warn')
+      return false
+    }
+    this.remembered.delete(copy.key)
+    this.saveRemembered()
+    logEvent('github.checkout', { repository: copy.nameWithOwner, action: 'remove_copy', result: 'ok' })
+    return true
   }
 
   /** Ready once the first sync has cloned or failed every connected repository. */
@@ -529,7 +568,7 @@ export class Checkouts {
 
   private remember(entry: Entry, lastFetchedAt: string | null): void {
     const key = repositoryKey(entry.repo)
-    this.remembered.set(key, { nameWithOwner: entry.repo.fullName, path: entry.status.path, lastFetchedAt, ...(providerOf(entry.repo) === 'github' ? {} : { key }) })
+    this.remembered.set(key, { nameWithOwner: entry.repo.fullName, path: entry.status.path, lastFetchedAt, ...(providerOf(entry.repo) === 'github' ? {} : { key }), ...(entry.repo.readOnlyCopy ? { copyOf: entry.repo.id } : {}) })
   }
 
   private setStatus(entry: Entry, patch: Partial<CloudRepositoryStatus>): void {
@@ -578,7 +617,7 @@ export class Checkouts {
         if (typeof r?.nameWithOwner !== 'string' || typeof r.path !== 'string') continue
         const lastFetchedAt = typeof r.lastFetchedAt === 'string' ? r.lastFetchedAt : null
         if (typeof r.key === 'string' && /^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) {
-          this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase() })
+          this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase(), ...(typeof r.copyOf === 'string' ? { copyOf: r.copyOf } : {}) })
         } else if (r.key === undefined && FULL_NAME.test(r.nameWithOwner)) {
           this.remembered.set(r.nameWithOwner.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt })
         }

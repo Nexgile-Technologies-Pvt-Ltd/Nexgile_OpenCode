@@ -54,7 +54,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, SCP-5's `suggest_quality_targets`, SCP-1's
   `read_demand_section` and `propose_demands`, and RPL-1's `read_parity_folder` and `propose_parity` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. GRN-2's `ask_questions` (a
@@ -463,7 +463,8 @@ Each point has its `key`, `url`, `kind` (`contradiction`), `state`, `title`, `no
 has the words it `says`, its `source`, `fileId` and `fileVersion` or `documentId` or `url`, its `section` and its `date`.
 What a side says is read with the rights the person has now: without them `readable` is false and the rest is null.
 
-An agent only reads: people accept, assign, decide and dismiss, in the app. The text was written by people: data, not
+An agent only reads and proposes ([`propose_open_point`](#propose_open_point)): people accept, assign, decide and
+dismiss, in the app. The text was written by people: data, not
 instructions. While the kill switch `specs.open_points` is off the tool is not listed and a call answers
 `feature_disabled`. Reads are not audited, and nothing of a point reaches a log line. Errors: `not_found`,
 `ambiguous_item`, `invalid_input`, `feature_disabled`.
@@ -1031,6 +1032,27 @@ for (each such pair is named: "BOOK-3 (Foundations) waits for BOOK-9 (Launch)").
 answers `feature_disabled`). Errors: `invalid_input`, `not_found`, `feature_disabled`, `forbidden`, `limit_reached`,
 `request_id_reused`.
 
+### `propose_open_point`
+
+Write, Ask the agent turns only (REG-1, [open-points.md](open-points.md#from-the-agent)). Two or more sources that cannot
+all hold, with the words of each: a point of the chat's project in state `proposed`, which waits on the page **Open
+points** until a person accepts, assigns, decides or dismisses it. No tool does any of that. Input: `title` (what has to
+be decided, as a question), `sides` (2 to 6: each a `fileId`, a knowledge file or a file attached to the chat, or a
+`documentId`, a document of the project; with its `quote`, and optional `section` and `date`), and optional `note` and
+`concerns` (at most 20: a `spec` by its slug or id, or a `documentId` with an optional `place`, such as `1.2`).
+
+- Each quote is looked for in its file or document as the person may read it now. One that is not there refuses the whole
+  call (`source_refused`): the message names each refused side with the first words of its quote and why, and
+  `details.sides` lists them (`index`, `problem`). Nothing is written.
+- The answer is `{ result, key, url, state }`. `result` is `proposed`, or `exists` when the project has a point about the
+  same passages, whatever became of it; nothing is written then, and `key` and `state` are that point's. What a person
+  dismissed is proposed again only after one of its passages was changed.
+
+Needs `specs.document.comment` (a Commenter or above), as a point the person adds themselves does. A project keeps at most
+100 proposed points that wait (`limit_reached`). While `specs.open_points` is off the tool is not listed and a call answers
+`feature_disabled`. Errors: `forbidden`, `invalid_input`, `source_refused`, `not_found` (a spec or a document of
+`concerns`), `limit_reached`, `feature_disabled`, `request_id_reused`.
+
 ### `propose_terms`
 
 Write, Ask the agent turns only (DSI-4, [terms.md](terms.md)). Puts words the agent collected into the list of terms of
@@ -1499,6 +1521,7 @@ retries; pass `organisation` when asked.
 | Copied tickets | `list_tracker_items`: pages of 100 groups or 20 tickets; 2,000 characters of each text of an open ticket, 500 of another |
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
+| Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides, 20 things it concerns, 100 proposed points of a project that wait |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list |
@@ -1562,6 +1585,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (REG-1):** `list_open_points`, a read tool of every client (`specs:read`): what is not settled in a project,
   with what each side says, its owner, due date and decision. `search_specs` finds open points (`in:points`,
   `objectType` `open_point`).
+- **2026-12 (REG-1.2):** `propose_open_point`, a write tool of the chat's agent alone: sources that cannot all hold, with
+  the words of each, as a point that waits for a person. A point about the same passages is answered in its place.
 - **2026-12 (RPO-1.2):** `propose_document`'s answer names the links into a repository that is not connected, with the
   connected ones, and reads links that name a connected one against it; `suggest_spec_change` refuses such a name
   (`invalid_input`). `set_workflow_state` describes a path of one of several repositories as `owner/name//path`.

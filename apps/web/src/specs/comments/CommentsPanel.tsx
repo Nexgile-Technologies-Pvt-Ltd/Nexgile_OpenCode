@@ -18,6 +18,7 @@ import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
 import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import type { SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
+import { guestMayFollow } from '../editor/guest-links'
 import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { parseCommentInline } from './markdown'
@@ -182,8 +183,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const [copied, setCopied] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [fromWord, setFromWord] = useState(false)
-  // no file is made from a knowledge note (`documentFileShown`), so none comes back
-  const offersWord = useFlag(RETURNED_FILES_FLAG, ctx.orgId) && ctx.kind !== 'knowledge' && ctx.allowed.includes('document.comment')
+  // no file is made from a knowledge note (`documentFileShown`), so none comes back; a guest has no files (SGN-2.2)
+  const offersWord = useFlag(RETURNED_FILES_FLAG, ctx.guest ? null : ctx.orgId) && !ctx.guest && ctx.kind !== 'knowledge' && ctx.allowed.includes('document.comment')
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -259,6 +260,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         canModerate: ctx.allowed.includes('comment.moderate'),
         // SPC-17's uploads are the project's: not on a document shared with the person (EDT-7)
         canAttach: ctx.shared !== true,
+        ...(ctx.guest ? { mayFollow: (href: string) => guestMayFollow(href, ctx.orgId, window.location.origin) } : {}),
         placed: placed.has(selected.id),
         people,
         drafts,

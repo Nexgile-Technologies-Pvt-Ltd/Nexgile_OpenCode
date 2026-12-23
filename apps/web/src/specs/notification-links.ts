@@ -134,14 +134,21 @@ export function automationsNotificationLink(item: Pick<InboxItem, 'type' | 'payl
   return id && isAutomationId(id) ? automationPath(org.slug, key, id) : automationsPath(org.slug, key)
 }
 
+/** SGN-2.2: a guest accepted: the project's Guests settings (the person who invited is one of its Editors). */
+export function guestsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
+  const key = payloadString(item, 'projectKey')
+  return key && isProjectKey(key) ? projectSettingsPath(org.slug, key, 'guests') : specsHomePath(org.slug)
+}
+
 let registered = false
 
-/** Registers the `specs.` and `automations.` links once (both importers call it). */
+/** Registers the `specs.`, `automations.` and `guest.` links once (both importers call it). */
 export function registerSpecsNotificationLinks(): void {
   if (registered) return
   registered = true
   registerNotificationLink('specs.', specsNotificationLink)
   registerNotificationLink('automations.', automationsNotificationLink)
+  registerNotificationLink('guest.', guestsNotificationLink)
 }
 
 registerSpecsNotificationLinks()

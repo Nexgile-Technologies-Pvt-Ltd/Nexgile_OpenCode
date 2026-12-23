@@ -499,10 +499,11 @@ export async function projectAdmins(tx: OrgTx, projectId: string): Promise<strin
   return rows.map((r) => r.userId)
 }
 
-/** Whether a repository (a `git_repositories` id) is connected to the project. */
+/** Whether a repository (a `git_repositories` id) is connected to the project; an imported database is none (nobody pushes to it). */
 export async function repositoryOfProject(tx: OrgTx, projectId: string, gitRepositoryId: string): Promise<boolean> {
   const rows = await tx.named('automations.project_repository')<{ id: string }>`
-    select id from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId} and git_repository_id = ${gitRepositoryId}`
+    select c.id from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider <> 'import'
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.git_repository_id = ${gitRepositoryId}`
   return rows.length > 0
 }
 

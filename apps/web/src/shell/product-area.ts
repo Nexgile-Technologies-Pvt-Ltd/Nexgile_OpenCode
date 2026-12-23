@@ -10,8 +10,11 @@
  * - `rootPathFor(session)`: `/` opens the home organisation's Specs home when the person last used Specs there and
  *   `specs.enabled` is on for that organisation, else its Agents home (`homePathFor`). With Specs stored and the
  *   organisation's flags not read yet, it reads them first (one `GET /api/v1/orgs/:orgId/flags`); a read that fails
- *   counts as on, as every flag of the web app does (`flags.ts`).
+ *   counts as on, as every flag of the web app does (`flags.ts`). Someone who belongs to no organisation and is a
+ *   guest of one (SGN-2.2) goes to what it shared with them instead of `/welcome`.
  */
+import { guestOrgs, type GuestOrgsStore } from '../guest/orgs'
+import { guestHomePath } from '../guest/paths'
 import { flagsStore, type FlagsStore } from './flags'
 import { homeOrgFor, homePathFor, type ShellSession } from './session'
 
@@ -76,10 +79,16 @@ export function rememberArea(userId: string, orgId: string, area: ProductArea, s
 export interface RootPathDeps {
   lastArea?: (userId: string, orgId: string) => ProductArea | null
   flags?: Pick<FlagsStore, 'hasAnswer' | 'load' | 'isOn'>
+  guests?: Pick<GuestOrgsStore, 'load'>
 }
 
 /** Where `/` sends a signed-in person: `homePathFor`, with the last product used in the home organisation. */
 export async function rootPathFor(session: ShellSession, deps: RootPathDeps = {}): Promise<string> {
+  if (session.memberships.length === 0) {
+    // an answer that does not come is no reason to stay on `/`: `/welcome` lists them too
+    const first = (await (deps.guests ?? guestOrgs).load()).items[0]
+    if (first) return guestHomePath(first.slug)
+  }
   const flags = deps.flags ?? flagsStore
   const org = homeOrgFor(session)
   const stored = org ? (deps.lastArea ?? lastAreaOf)(session.user.id, org.orgId) : null

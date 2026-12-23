@@ -135,7 +135,7 @@ export function contentsFile(of: Described): string {
   if (of.approvals.length > 0) {
     parts.push(
       '## Approvals',
-      table(['Spec', 'Phase', 'Step', 'Person', 'When'], of.approvals.map((a) => [words(titles.get(a.specId) ?? a.specId), KIND_WORDS[a.phase] ?? words(a.phase), a.step ? words(a.step) : '', a.name ? words(a.name) : 'An account that is not there any more', minute(a.approvedAt)])),
+      table(['Spec', 'Phase', 'Step', 'Person', 'When'], of.approvals.map((a) => [words(titles.get(a.specId) ?? a.specId), KIND_WORDS[a.phase] ?? words(a.phase), a.step ? words(a.step) : '', a.name ? words(a.guestDomain ? `${a.name} (guest, ${a.guestDomain})` : a.name) : 'An account that is not there any more', minute(a.approvedAt)])),
     )
   }
   if (of.takenOver.length > 0) {

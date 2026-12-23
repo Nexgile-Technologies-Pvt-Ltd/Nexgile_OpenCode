@@ -11,9 +11,9 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
 import { readerOf } from '../requirement-sources.ts'
-import { addPoint, commentPoint, decidePoint, linkPoint, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, updatePoint, type OpenPointsEnv } from './service.ts'
+import { addPoint, commentPoint, decidePoint, linkPoint, logDecision, OPEN_POINTS_FLAG, pointDetail, requireOpenPoints, unlinkPoint, updatePoint, type OpenPointsEnv } from './service.ts'
 import { listPointRows, pointsFor, readPoint } from './store.ts'
 
 export function openPointsEnv(deps: AppDeps): OpenPointsEnv {
@@ -84,6 +84,14 @@ export function openPointHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
       async handle(ctx, { params, body }) {
         return decidePoint(orgScope(ctx).tx, env(), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body)
+      },
+    },
+
+    'specs.openPoints.log': {
+      ...write,
+      authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectResource },
+      async handle(ctx, { params, body }) {
+        return logDecision(orgScope(ctx).tx, env(), specsContext(deps, ctx), readerIn(ctx, params), actorOf(ctx), params.projectId, params.number, body.updatedAt)
       },
     },
 

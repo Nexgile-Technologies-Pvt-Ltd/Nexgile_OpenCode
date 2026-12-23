@@ -30,6 +30,7 @@ import { ApiError } from '../../http/errors.ts'
 import { githubUnavailable } from '../git/handlers.ts'
 import type { GitServices } from '../git/index.ts'
 import type { KeyServices } from '../keys/index.ts'
+import { IMPORT_TOKEN_USER, importsBaseUrl, signImportToken } from '../../specs/code-imports/token.ts'
 import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
 import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
@@ -49,7 +50,9 @@ export interface RunnerDeliveriesOptions {
   git: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
   /** PLT-06's GitLab and generic connections; null: none (their repositories get no entry). */
   gitTokens?: () => GitTokenDeps | null
-  keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
+  keys: Pick<KeyServices, 'workspaceKeys' | 'secrets' | 'signWithPlatformKey'>
+  /** DBR-1.2: whether runners may read the organisation's imported databases (`specs.code_imports`; default yes). */
+  importsEnabled?: (orgId: string) => boolean
   provider: () => RunnerProvider | null
   now: () => number
 }
@@ -112,19 +115,32 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     }
     const byInstallation = new Map<string, WorkspaceRepository[]>()
     const byConnection = new Map<string, WorkspaceRepository[]>()
+    const imports = chosen.filter((r) => r.provider === 'import')
     for (const r of chosen) {
-      if (!r.installationId) continue
+      if (!r.installationId || r.provider === 'import') continue
       const into = r.provider === 'github' ? byInstallation : byConnection
       const list = into.get(r.installationId) ?? []
       list.push(r)
       into.set(r.installationId, list)
     }
-    if (byInstallation.size === 0 && byConnection.size === 0) return { credentials: [] }
-    if (byInstallation.size + byConnection.size > MAX_GIT_CREDENTIALS) {
+    if (byInstallation.size === 0 && byConnection.size === 0 && imports.length === 0) return { credentials: [] }
+    if (byInstallation.size + byConnection.size + (imports.length > 0 ? 1 : 0) > MAX_GIT_CREDENTIALS) {
       throw new ApiError('conflict', `The workspace's repositories come from more than ${MAX_GIT_CREDENTIALS} Git installations and connections.`, { details: { reason: 'too_many_installations' } })
     }
     const credentials: GitCredential[] = []
     const unavailable: GitCredentialUnavailable[] = []
+    // DBR-1.2: the imported databases of the workspace, read from this service with a token of its own (git-http.ts)
+    if (imports.length > 0) {
+      const names = imports.map((r) => r.fullName).sort()
+      const baseUrl = reachable(importsBaseUrl(o.config))
+      const host = gitHostOf(baseUrl)
+      if (o.importsEnabled && !o.importsEnabled(p.orgId)) {
+        unavailable.push({ provider: 'generic', host, repositories: names, reason: 'credential_invalid', message: 'Imported databases are turned off for now.' })
+      } else {
+        const { token, expiresAt } = await signImportToken(o.keys, o.config.publicUrl, { orgId: p.orgId, workspaceId: p.workspaceId }, o.now())
+        credentials.push({ provider: 'generic', host, username: IMPORT_TOKEN_USER, token, expiresAt, repositories: names, baseUrl, scopes: [] })
+      }
+    }
     // PLT-06: GitLab and generic connections first (no host is called: their tokens are stored)
     if (byConnection.size > 0) {
       const tokens = o.gitTokens?.() ?? null

@@ -10,6 +10,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecProjectRepository } from '@nexgile/platform-client'
+import { hostedRepositories } from '../database/model'
 import { FeaturePicker, type PickableFeature } from '../features/FeatureDialogs'
 import { SpecFlowPicker } from '@/components/specs/SpecFlowPicker'
 import { SpecTypeToggle } from '@/components/specs/SpecTypeToggle'
@@ -160,8 +161,9 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
     client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
       (page) => {
         if (!open.current) return
-        setRepositories(page.items)
-        setValues(now => ({ ...now, repositoryId: now.repositoryId || onlyRepository(page.items) }))
+        const hosted = hostedRepositories(page.items)
+        setRepositories(hosted)
+        setValues(now => ({ ...now, repositoryId: now.repositoryId || onlyRepository(hosted) }))
       },
       () => { if (open.current) setRepositories([]) },
     )

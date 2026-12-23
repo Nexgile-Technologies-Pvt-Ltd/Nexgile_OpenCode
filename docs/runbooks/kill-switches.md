@@ -640,8 +640,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **When**: open points (REG-1) misbehave: a side shows to somebody who may not read its source, people are told of
   points too often, or decisions end up as the source of the wrong criterion.
 - **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
-  off, every route answers `feature_disabled`, the search leaves them out, agents have no `list_open_points`, and nobody
-  is reminded of a due date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  off, every route answers `feature_disabled`, the search leaves them out, agents have neither `list_open_points` nor
+  `propose_open_point`, drafts are not asked where their sources contradict each other, and nobody is reminded of a due
+  date. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
   the decision it rests on.
 - **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
@@ -671,6 +672,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   import, deleting one, and the approval of the Design phase with them.
 - **Command and back on**: `kill specs.contracts` (or `set specs.contracts --deny-org <slug>` for one organisation),
   then `set specs.contracts --enabled true`. Docs: [api-contracts.md](../specs/api-contracts.md).
+
+### specs.code_imports
+
+- **When**: importing database exports as code (DBR-1.2) harms the service: reading an upload takes the worker's memory or time,
+  an import holds what it should have hidden, or runners fetch what they should not.
+- **What people see**: **Import an export** and **Compare again** answer "This feature is turned off for now."; an export that
+  was waiting is shown as failed, and a workspace that starts gets no copy of the imports (it says so at the
+  repository). **Keeps working**: reading and deleting the imports that exist, their last comparison, and the copies
+  that running workspaces already have.
+- **Command and back on**: `kill specs.code_imports` (or `set specs.code_imports --deny-org <slug>` for one organisation),
+  then `set specs.code_imports --enabled true`. Docs: [database-export.md](../cloud/database-export.md).
 
 ### specs.document_files
 
@@ -911,8 +923,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   invitations go out in numbers.
 - **What people see**: **Invite a guest** answers 403 `feature_disabled`, an invitation link says it does not work, and a
   guest is answered like anyone who is not a member: their page and every document of it say they do not exist. A
-  document a guest has open right now stays open until its connection breaks (a deploy, a laptop that sleeps). To close
-  open documents within seconds, turn guests off in the organisation's settings (**Settings > Guests**), or end the
+  document a guest has open right now closes in the web app within about a minute, when the page reads it again; its live
+  connection itself lasts until it breaks (a deploy, a laptop that sleeps). To close open documents and connections within
+  seconds, turn guests off in the organisation's settings (**Settings > Guests**), or end the
   accesses there. **Keeps working**: the lists of guests, ending an access,
   withdrawing an invitation, the settings, and everything guests wrote or approved.
 - **Command and back on**: `kill specs.guests`, then `set specs.guests --enabled true`. Nobody lost what they were given;
@@ -1011,8 +1024,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
   customer's system, brings wrong files or marks files as withdrawn by mistake.
-- **What people see**: **Sync now** and **Try the failed ones again** answer 403 `feature_disabled` (`details.flag`),
-  which the page says in words, and no source is synced on its schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
+- **What people see**: **Sync now**, **Try the failed ones again**, and counting and starting a new source (SRC-4.2)
+  answer 403 `feature_disabled` (`details.flag`), which the page says in words, and no source is synced on its schedule.
+  A sync or a count that is running stops within one page or one file, waits, and looks at the switch again every 10
   minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
   how often a source is synced can still be changed, and the question before many files are marked as gone can be
   answered; files that scripts push (`specs.knowledge_sources`). Its sources do not count as late meanwhile.
@@ -1025,15 +1039,33 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: connections to SharePoint and Confluence (SRC-2) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
-- **What people see**: making, checking and resuming a connection, choosing its places and changing its credential answer
-  403 `feature_disabled` (`details.flag`), and a sync cannot open its connection. Nothing calls a customer's document
-  system. **Keeps working**: the list of connections; pausing and removing one, with or without its copies, so that an
-  Admin can always take a credential away; the files that were copied, search and the agents' reads.
+- **What people see**: making, checking and resuming a connection, choosing its places, changing its credential, and
+  finding or counting a space or page through it (SRC-4.2) answer 403 `feature_disabled` (`details.flag`), and a sync
+  cannot open its connection. Nothing calls a customer's document system. **Keeps working**: the list of connections;
+  pausing and removing one, with or without its copies, so that an Admin can always take a credential away; removing one
+  of its sources; starting one that was counted (its files wait); the files that were copied, search and the agents' reads.
 - **To stop one connection only**, its Owner or Admin pauses it. To stop the copying of every source and keep the
   connections, use `specs.knowledge_sync`.
 - **Command and back on**: `kill specs.knowledge_connections` (or `set specs.knowledge_connections --deny-org <slug>` for
   one organisation), then `set specs.knowledge_connections --enabled true`. Credentials stay stored, so every connection
   goes on as it was. Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-to-a-document-system-does-not-work).
+
+### specs.knowledge_connected_sources
+
+Not a kill switch: the rollout of **Connect a place** (SRC-4.2), off by default. While it is on for an organisation, its
+Owners and Admins choose a space or page of a connected Confluence, see how many files would be copied, and start the
+copying. The copies are for everyone who reads the project, whoever may open the page in Confluence: do not turn it on for
+customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
+
+- **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
+  `set specs.knowledge_connected_sources --enabled true --percent 100`.
+- **When to take it away**: people choose places they should not, or the search for spaces and pages troubles a customer's
+  Confluence. `kill specs.knowledge_connected_sources`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the button **Connect a place** is gone after a reload (at most a minute without one), and finding a
+  place, counting and starting answer 403 `feature_disabled`. **Keeps working**: every source that was started goes on,
+  and can be paused with its connection or removed. A count that nobody started is deleted after a day. To stop the
+  copying too, use `specs.knowledge_sync`.
+- **Back on**: `set specs.knowledge_connected_sources --enabled true` (with the earlier `--percent` or allow-list).
 
 ### specs.knowledge_documents
 

@@ -14,6 +14,7 @@ import type {
   SPECS_COMMENTS_ROUTES,
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
+  SPECS_CODE_IMPORT_ROUTES,
   SPECS_DOCUMENT_FILE_ROUTES,
   SPECS_RETURNED_FILE_ROUTES,
   SPECS_DRIFT_ROUTES,
@@ -64,6 +65,7 @@ import { collabHandlers } from './collab/handlers.ts'
 import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
+import { codeImportHandlers } from './code-imports/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
 import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
@@ -135,6 +137,7 @@ export function specsHandlers(
     typeof SPECS_DRIFT_ROUTES &
     typeof SPECS_ATTACHMENT_ROUTES &
     typeof SPECS_DOCUMENT_FILE_ROUTES &
+    typeof SPECS_CODE_IMPORT_ROUTES &
     typeof SPECS_RETURNED_FILE_ROUTES &
     typeof SPECS_TEMPLATE_ROUTES &
     typeof SPECS_REPOSITORY_TEMPLATE_ROUTES &
@@ -186,6 +189,7 @@ export function specsHandlers(
     ...driftHandlers(deps),
     ...attachmentHandlers(deps),
     ...documentFileHandlers(deps),
+    ...codeImportHandlers(deps),
     ...returnedFileHandlers(deps),
     ...templateHandlers(deps),
     ...repositoryTemplateHandlers(deps),

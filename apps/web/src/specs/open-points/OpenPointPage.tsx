@@ -4,7 +4,8 @@
  *
  * Who may edit the project's documents accepts what an agent proposed, decides, dismisses, opens again and assigns. A
  * person who may only comment adds comments and links, and changes the points they added themselves while nobody decided
- * them. Each change sends the version the page shows: when someone was faster, the page says so and shows the point as
+ * them. A decided point goes to the project's decision log with one press, and to the agent for the changes it asks for
+ * (agent.ts). Each change sends the version the page shows: when someone was faster, the page says so and shows the point as
  * it is now. It is read again when someone changes it.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -25,9 +26,10 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { openPointsPath } from '../paths'
+import { designDocPath, openPointsPath } from '../paths'
 import { Submitter } from '../submission'
 import { useVersionTimes } from '../versions/parts'
+import { askAboutPoints, usePointsAgent } from './agent'
 import { DecideDialog, EditDialog, ReasonDialog, TextArea, type Outcome, type TextChange } from './dialogs'
 import { LinkDialog } from './LinkDialog'
 import { eventText, eventWords, mayChangePoint, pointProblem, pointRights, today, type PointProblem, type PointRights } from './model'
@@ -70,7 +72,13 @@ export interface PointViewProps {
   commentProblem: PointProblem | null
   /** The last change in words, read out. */
   said: string
+  /** Whether the agent can be asked for the changes a decision needs. */
+  agentOn: boolean
   onAccept(): void
+  /** Writes the decision to the project's decision log. */
+  onLog(): void
+  /** Asks the agent for the changes the decision needs. */
+  onAskAgent(from: Element): void
   onOpen(dialog: PointDialog): void
   onChange(change: Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>): void
   onUnlink(link: OpenPointLink): void
@@ -78,11 +86,11 @@ export interface PointViewProps {
   onComment(body: string): Promise<boolean>
 }
 
-export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, onAccept, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, agentOn, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
-  const { point, history } = detail
+  const { point, history, log } = detail
   const mayChange = mayChangePoint(rights, me, point)
   const undecided = point.state === 'open' || point.state === 'proposed'
   const mine = point.createdBy === me && point.source === 'person'
@@ -121,6 +129,13 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
             {decided.decision && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-label" dir="auto" data-point-decision="">{decided.decision}</p>}
             {decided.reason && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-label-sm" dir="auto" data-point-reason="">{t('specs.openPoints.because', { reason: decided.reason })}</p>}
             <p className="text-label-sm text-foreground/70">{t('specs.openPoints.page.decidedBy', { name: decided.byName ?? t('specs.members.unnamed'), day: formatDate(decided.at) })}</p>
+            {log && <p className="min-w-0 text-label-sm wrap-anywhere" data-point-log={log.id}>{t('specs.openPoints.log.in')} <ShellLink href={designDocPath(at.orgSlug, at.projectKey, log.name ?? '')} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><span dir="auto">{log.title}</span></ShellLink></p>}
+            {rights.edit && point.state === 'decided' && (!log || agentOn) && (
+              <div className="flex flex-wrap gap-2">
+                {!log && <SecondaryButton onClick={onLog} disabled={busy} data-point-action="log">{t('specs.openPoints.log.write')}</SecondaryButton>}
+                {agentOn && <SecondaryButton onClick={(e) => onAskAgent(e.currentTarget)} disabled={busy} data-point-action="changes">{t('specs.openPoints.agent.changes')}</SecondaryButton>}
+              </div>
+            )}
           </section>
         )}
         <section aria-labelledby={`${id}-sides`} className="flex min-w-0 flex-col gap-2">
@@ -239,6 +254,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   /** A change went through that may take away the button it was made with. */
   const changed = useRef(false)
   const on = useFlag('specs.open_points', org.orgId)
+  const agentOn = usePointsAgent(org.orgId).changes
   const members = useMembers(org, project.id, client)
   const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
   const rights: PointRights = on ? pointRights(project.allowed) : { comment: false, edit: false }
@@ -355,6 +371,16 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           problem={problem}
           commentProblem={commentProblem}
           said={said}
+          agentOn={agentOn}
+          onLog={() => {
+            const idempotencyKey = createIdempotencyKey()
+            void run(async () => {
+              const detail = await client.call('specs.openPoints.log', { params, body: { updatedAt: point.updatedAt } }, { idempotencyKey })
+              changed.current = true
+              return detail
+            }, t('specs.openPoints.said.logged'))
+          }}
+          onAskAgent={(from) => void askAboutPoints({ orgId: org.orgId, projectId: project.id }, t('specs.openPoints.agent.changesRequest', { key: point.key }), null, from)}
           onAccept={() => {
             const idempotencyKey = createIdempotencyKey()
             void run(async () => {

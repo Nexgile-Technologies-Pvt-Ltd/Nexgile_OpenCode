@@ -33,10 +33,13 @@ import { chooseNodes, chosenAmong, chosenNodes, chosenPages, dropOldAttachments,
 import { confluenceVersions } from './versions.ts'
 
 const Id = z.string().regex(/^\d{1,30}$/)
-/** `knowledge_sources.settings` of a Confluence source: a space, and of it all, one page with those below, or a label's pages. */
+/**
+ * `knowledge_sources.settings` of a Confluence source: a space, and of it all, one page with those below, or a label's pages.
+ * The names are what they were called when they were chosen, to show a person.
+ */
 export const ConfluenceSettings = z.strictObject({
-  space: z.strictObject({ id: Id, key: z.string().min(1).max(255) }),
-  page: z.strictObject({ id: Id }).optional(),
+  space: z.strictObject({ id: Id, key: z.string().min(1).max(255), name: z.string().max(255).optional() }),
+  page: z.strictObject({ id: Id, title: z.string().max(255).optional() }).optional(),
   /** Its name; Cloud also has an id for it, which saves looking the name up. */
   label: z.strictObject({ name: z.string().min(1).max(255), id: Id.optional() }).optional(),
 }).refine((s) => !(s.page && s.label), 'a page or a label')
@@ -103,13 +106,13 @@ async function eachOf<T, R>(items: readonly T[], run: (item: T) => Promise<R>): 
 }
 
 /** The address a person opens: the site's own and a path the answer names. */
-const addressOf = (base: string, path: unknown): string | null => (typeof path === 'string' && path.startsWith('/') ? `${base}${path}` : null)
+export const addressOf = (base: string, path: unknown): string | null => (typeof path === 'string' && path.startsWith('/') ? `${base}${path}` : null)
 const isGlobalLabel = (label: Json, name: string) => textOf(label.name)?.toLowerCase() === name.toLowerCase() && (label.prefix === undefined || label.prefix === 'global')
 
 // ── Confluence Cloud ─────────────────────────────────────────────────────────
 
 /** The next page of a list of version 2: a path from the site's root, where the API's address ends in `/wiki` already. */
-function nextV2(answer: Json): string | null {
+export function nextV2(answer: Json): string | null {
   const next = textOf(recordOf(answer._links).next)?.replace(/^\/wiki(?=\/)/, '')
   return next?.startsWith('/api/v2/') ? next : null
 }
@@ -220,7 +223,7 @@ function bodyOf(title: unknown, storage: unknown, version: unknown, modifiedAt: 
 // ── Confluence Data Center ───────────────────────────────────────────────────
 
 /** The next page of a list: a path below the base address. */
-function nextV1(answer: Json): string | null {
+export function nextV1(answer: Json): string | null {
   const next = textOf(recordOf(answer._links).next)
   return next?.startsWith('/rest/api/') ? next : null
 }

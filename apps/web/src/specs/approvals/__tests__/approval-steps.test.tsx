@@ -11,13 +11,15 @@ import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
 import { ApproveSummary } from '../ApproveDialog'
 import { ChangesList } from '../ChangesSinceApproval'
-import { completesPhase, stepsOf, stepsToApprove } from '../model'
+import { completesPhase, stepsOf, stepsToApprove, type NameWords } from '../model'
 import { draftOf, shortOf, type PolicyCandidate } from '../policy-draft'
 import { PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
 import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const [LENA, SAM, SUE] = [id(11), id(12), id(13)]
+/** The words around a name, as the pages give them. */
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})` }
 const AT = '2026-12-02T10:00:00.000Z'
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
 
@@ -89,11 +91,11 @@ describe('the workflow bar with steps', () => {
     const mine = bar(value, LENA)
     expect(textOf(mine)).toContain('Approved an earlier text: Lena Legal. The text changed since your approval.')
     expect(actionsIn(mine)).toEqual(['approve: Approve requirements.md again'])
-    expect(stepsOf(value, 'Someone', LENA)[0]!.myOutdated).toEqual({ versionId: id(201) })
+    expect(stepsOf(value, WORDS, LENA)[0]!.myOutdated).toEqual({ versionId: id(201) })
     const other = bar(value, SAM)
     expect(textOf(other)).toContain('Approved an earlier text: Lena Legal')
     expect(textOf(other)).not.toContain('since your approval')
-    expect(stepsOf(value, 'Someone', SAM)[0]!.myOutdated).toBeNull()
+    expect(stepsOf(value, WORDS, SAM)[0]!.myOutdated).toBeNull()
   })
 
   test('owners and admins read which step nobody can complete, and why', () => {
@@ -111,7 +113,7 @@ describe('the workflow bar with steps', () => {
 })
 
 describe('approving in a step', () => {
-  const inOne = () => stepsOf(view({ mayApprove: true, steps: [status('Legal', 'done'), status('Security', 'open', { count: 1, required: 2, mine: true, mayApprove: true })], progress: { count: 2, required: 3 } }), 'Someone', SAM)[0]!
+  const inOne = () => stepsOf(view({ mayApprove: true, steps: [status('Legal', 'done'), status('Security', 'open', { count: 1, required: 2, mine: true, mayApprove: true })], progress: { count: 2, required: 3 } }), WORDS, SAM)[0]!
   const summary = (s: ReturnType<typeof inOne>, stepId: string) => textOf(render(<ApproveSummary step={s} policy={{ ...POLICY, required: s.required }} revision={3} stepId={stepId} />))
 
   test('the dialog says the step it counts in, the total, and whether it completes the phase', () => {
@@ -120,18 +122,18 @@ describe('approving in a step', () => {
     expect(text).toContain('This phase has 2 of 3 approvals.')
     expect(text).toContain('Your approval completes this phase')
     // the last approval of a step that is not the last step
-    const early = stepsOf(view({}), 'Someone', SAM)[0]!
+    const early = stepsOf(view({}), WORDS, SAM)[0]!
     expect(completesPhase(early, 'security')).toBe(false)
     expect(summary(early, 'security')).toContain('Your approval is counted.')
   })
 
   test('the total alone does not complete a phase: more approvals than a step needs do not count for another', () => {
-    const lowered = stepsOf(view({ steps: [status('Legal', 'done', { count: 3 }), status('Security', 'open', { count: 0, required: 2 })], progress: { count: 1, required: 3 } }), 'Someone', SAM)[0]!
+    const lowered = stepsOf(view({ steps: [status('Legal', 'done', { count: 3 }), status('Security', 'open', { count: 0, required: 2 })], progress: { count: 1, required: 3 } }), WORDS, SAM)[0]!
     expect(completesPhase(lowered, 'security')).toBe(false)
   })
 
   test('someone of two open steps chooses between them; the ones of other people are not offered', () => {
-    const both = stepsOf(view({ steps: [status('Legal', 'open', { mayApprove: true }), status('Privacy', 'open', { mayApprove: true }), status('Security', 'open')] }), 'Someone', SAM)[0]!
+    const both = stepsOf(view({ steps: [status('Legal', 'open', { mayApprove: true }), status('Privacy', 'open', { mayApprove: true }), status('Security', 'open')] }), WORDS, SAM)[0]!
     expect(stepsToApprove(both).map((s) => s.id)).toEqual(['legal', 'privacy'])
   })
 

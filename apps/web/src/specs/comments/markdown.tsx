@@ -94,7 +94,7 @@ export function parseCommentMarkdown(body: string): CommentBlock[] {
   return blocks
 }
 
-function Inline({ parts, mentionLabel }: { parts: CommentInline[]; mentionLabel: (name: string) => string }): ReactNode {
+function Inline({ parts, mentionLabel, mayFollow }: { parts: CommentInline[]; mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }): ReactNode {
   return parts.map((p, i) => {
     switch (p.type) {
       case 'text':
@@ -110,7 +110,7 @@ function Inline({ parts, mentionLabel }: { parts: CommentInline[]; mentionLabel:
           </code>
         )
       case 'link':
-        return p.href ? (
+        return p.href && (mayFollow?.(p.href) ?? true) ? (
           <a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline underline-offset-2">
             {p.text}
           </a>
@@ -137,15 +137,15 @@ function Inline({ parts, mentionLabel }: { parts: CommentInline[]; mentionLabel:
   })
 }
 
-/** A comment body, drawn. */
-export function CommentMarkdown({ body, mentionLabel }: { body: string; mentionLabel: (name: string) => string }) {
+/** A comment body, drawn. A link `mayFollow` refuses is text (SGN-2.2: a guest's, `editor/guest-links.ts`). */
+export function CommentMarkdown({ body, mentionLabel, mayFollow }: { body: string; mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-comment-body="">
       {parseCommentMarkdown(body).map((b, i) => {
         if (b.type === 'paragraph')
           return (
             <p key={i}>
-              <Inline parts={b.content} mentionLabel={mentionLabel} />
+              <Inline parts={b.content} mentionLabel={mentionLabel} mayFollow={mayFollow} />
             </p>
           )
         if (b.type === 'code')
@@ -159,7 +159,7 @@ export function CommentMarkdown({ body, mentionLabel }: { body: string; mentionL
           <Tag key={i} className={`${b.ordered ? 'list-decimal' : 'list-disc'} pl-4`}>
             {b.items.map((item, j) => (
               <li key={j}>
-                <Inline parts={item} mentionLabel={mentionLabel} />
+                <Inline parts={item} mentionLabel={mentionLabel} mayFollow={mayFollow} />
               </li>
             ))}
           </Tag>

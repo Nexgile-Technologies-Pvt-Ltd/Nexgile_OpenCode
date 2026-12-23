@@ -7,6 +7,7 @@ import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { comparedSideChanged } from './code-imports/comparison.ts'
 import { enqueueLinkCheck } from './design-docs/jobs.ts'
 import { repositoryConnected, repositoryLeft } from './design-docs/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
@@ -36,6 +37,7 @@ export function repositoryHandlers(deps: AppDeps): Pick<Handlers<R>, RepositoryR
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const row = await connectRepository(tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, body)
+        await comparedSideChanged(tx, deps.db, { projectId: params.projectId }, new Date(deps.now()))
         // RPO-1: the links that named the repository before it was connected point into it now
         for (const documentId of await repositoryConnected(tx, params.projectId, row.id)) await enqueueLinkCheck(deps.db, tx, documentId, deps.now(), 'revision')
         return repositoryJson((await getRepository(tx, row.id)) as RepositoryView)
@@ -52,6 +54,7 @@ export function repositoryHandlers(deps: AppDeps): Pick<Handlers<R>, RepositoryR
         await disconnectRepository(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.repositoryId)
         // RPO-2.1: the kept list of its files, unless another project is connected to it
         await forgetTrees(orgScope(ctx).tx)
+        await comparedSideChanged(orgScope(ctx).tx, deps.db, { projectId: params.projectId }, new Date(deps.now()))
         return undefined
       },
     },

@@ -9,7 +9,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -147,6 +147,11 @@ describe('validateRepository: GitLab and generic entries', () => {
     expect(validateRepository({ ...base, cloneUrl: 'http://127.0.0.1:4111/acme/platform/api.git' }, { ...opts, allowHttp: true })).toBeNull()
     expect(validateRepository({ ...base, provider: 'generic', fullName: 'scm/tools', cloneUrl: 'https://git.example.org/scm/tools.git', mountPath: '/data/workspace/scm/tools' }, opts)).toBeNull()
     expect(validateRepository({ ...base, provider: 'generic', fullName: 'tools', cloneUrl: 'https://git.example.org/tools', mountPath: '/data/workspace/tools' }, opts)).toBeNull()
+    // or what follows the path of its connection: the platform's imported databases (DBR-1.2)
+    const imported = { ...base, provider: 'generic' as const, readOnlyCopy: true, fullName: 'database/shop', cloneUrl: 'https://app.example.com/api/v1/git/database/shop.git', mountPath: '/data/workspace/database/shop' }
+    expect(validateRepository(imported, opts)).toBeNull()
+    expect(validateRepository({ ...imported, cloneUrl: 'https://app.example.com/api/v1/git/xdatabase/shop.git' }, opts)).toContain('own URL')
+    expect(validateRepository({ ...imported, cloneUrl: 'https://app.example.com/api/v1/git/database/Shop.git' }, opts)).toContain('own URL')
   })
 
   test('refuses names, URLs and hosts it cannot trust', () => {
@@ -312,4 +317,47 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts: GitLab repositories against the fake 
     const state = JSON.parse(readFileSync(join(dir, 'alike-state.json'), 'utf8')) as { repositories: Array<{ key?: string }> }
     expect(state.repositories.map(r => r.key ?? 'github (by name)').sort()).toEqual(['github (by name)', `gitlab:${glHost()}/acme/hello-world`])
   }, 60_000)
+  test('DBR-1.2: a read-only copy is cloned under the path of its connection, and its files go when it leaves the list or another one takes its name', async () => {
+    const root = freshRoot('copy')
+    answer = { credentials: [{ ...credential(TOKEN_A, ['acme/hello-world']), provider: 'generic', scopes: undefined }] }
+    hostTokens.invalidate()
+    const copy = (id: string) => glRepo('acme/hello-world', root, { id, provider: 'generic', readOnlyCopy: true })
+    const kept = glRepo('acme/kept', root, { id: 'kept', provider: 'generic' })
+    const path = join(root, 'acme', 'hello-world')
+    const first = make(root)
+    first.checkouts.setRepositories([copy('one')], '1')
+    expect((await first.checkouts.sync()).repositories).toMatchObject([{ state: 'ready', path }])
+    expect(first.checkouts.removedCopies()).toEqual([])
+    writeFileSync(join(path, 'left.txt'), 'of the first one')
+
+    // deleted and imported again under the same name: another database, so nothing of the old one stays
+    first.checkouts.setRepositories([copy('two')], '2')
+    expect(existsSync(join(path, 'left.txt'))).toBe(false)
+    expect((await first.checkouts.sync()).repositories).toMatchObject([{ state: 'ready' }])
+
+    // deleted while the runner was stopped: it is not shown as disconnected, and its files go, not those beside it
+    mkdirSync(join(root, 'acme', 'kept'), { recursive: true })
+    writeFileSync(join(root, 'acme', 'kept', 'own.txt'), 'work')
+    const second = make(root)
+    second.checkouts.setRepositories([kept], '3')
+    expect(second.checkouts.status().repositories.map((r) => r.nameWithOwner)).toEqual(['acme/kept'])
+    const removed = second.checkouts.removedCopies()
+    expect(removed).toEqual([{ key: `generic:${glHost()}/acme/hello-world`, nameWithOwner: 'acme/hello-world', path }])
+    expect(second.checkouts.forgetCopy(removed[0]!)).toBe(true)
+    expect([existsSync(path), readFileSync(join(root, 'acme', 'kept', 'own.txt'), 'utf8')]).toEqual([false, 'work'])
+    expect(second.checkouts.removedCopies()).toEqual([])
+    const third = make(root)
+    third.checkouts.setRepositories([kept], '4')
+    expect(third.checkouts.removedCopies()).toEqual([])
+  }, 60_000)
+
+  test('DBR-1.2: a remembered path outside the workspace, or behind a link, is never deleted', () => {
+    const root = freshRoot('copy-paths')
+    const outside = join(dir, 'outside')
+    mkdirSync(join(outside, 'data'), { recursive: true })
+    symlinkSync(outside, join(root, 'link'))
+    const { checkouts } = make(root)
+    for (const path of [outside, root, join(root, '..'), join(root, 'link', 'data')]) expect({ path, gone: checkouts.forgetCopy({ key: 'generic:x/y', nameWithOwner: 'acme/x', path }) }).toEqual({ path, gone: false })
+    expect(existsSync(join(outside, 'data'))).toBe(true)
+  })
 })

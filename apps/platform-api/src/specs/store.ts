@@ -80,6 +80,9 @@ export type SpecsLimitName =
   // DOC-1: a project's feature documents (`MAX_FEATURES_PER_PROJECT`), and the features one spec changes (`MAX_FEATURES_PER_SPEC`)
   | 'features_per_project'
   | 'features_per_spec'
+  // DBR-1.2: a project's database exports, and the versions of one (`CODE_IMPORT_LIMITS`)
+  | 'code_imports_per_project'
+  | 'code_import_versions'
   // DSI-1: a spec's API contracts (`MAX_CONTRACTS_PER_SPEC`)
   | 'contracts_per_spec'
   // RPL-2: the rehearsals of a spec that moves data (`REHEARSAL_LIMITS.perSpec`)
@@ -418,7 +421,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   await requireProject(tx, projectId, { forUpdate: true })
   const slug = unscripted ? await slugOfUnscriptedName(tx, projectId, input.name, title) : latin
   if (input.repositoryId) {
-    const repo = await tx.named('specs.spec.repository')`select 1 from spec_project_repositories where id = ${input.repositoryId} and project_id = ${projectId} and org_id = ${tx.orgId}`
+    const repo = await tx.named('specs.spec.repository')`select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider <> 'import'
+      where c.id = ${input.repositoryId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`
     if (repo.length === 0) throw new ApiError('not_found', 'The repository is not connected to this project.')
   }
   const kinds = SPEC_DOC_KINDS_BY_TYPE[input.type]
@@ -722,6 +726,8 @@ export interface ConnectRepositoryInput {
   gitRepositoryId: string
   specsRoot?: string
   steeringRoot?: string
+  /** DBR-1.2: the import that connects its own repository (code-imports/service.ts); a person cannot connect one to another project. */
+  imported?: boolean
 }
 
 /**
@@ -731,7 +737,7 @@ export interface ConnectRepositoryInput {
 export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: ConnectRepositoryInput): Promise<SpecProjectRepositoryRow> {
   await requireProject(tx, projectId)
   const repo = await tx.named('specs.repository.find')`
-    select 1 from repositories where id = ${input.gitRepositoryId} and org_id = ${tx.orgId} and removed_at is null`
+    select 1 from repositories where id = ${input.gitRepositoryId} and org_id = ${tx.orgId} and removed_at is null and (provider = 'import') = ${input.imported ?? false}`
   if (repo.length === 0) throw new ApiError('not_found', 'The organisation has no such repository.')
   const at = new Date(ctx.now())
   const id = Bun.randomUUIDv7()
@@ -758,6 +764,10 @@ export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: Spe
 /** Disconnect a repository (`connectionId` is the connection's id); specs that named it keep their documents. 404 when not connected. */
 export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, connectionId: string): Promise<void> {
   await requireProject(tx, projectId)
+  const imported = await tx.named('specs.repository.imported')`
+    select 1 from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.provider = 'import'
+    where c.id = ${connectionId} and c.project_id = ${projectId} and c.org_id = ${tx.orgId}`
+  if (imported.length > 0) throw new ApiError('conflict', 'This repository is an imported database: delete the import instead.', { details: { reason: 'imported' } })
   const rows = await tx.named('specs.repository.delete')<{ gitRepositoryId: string }>`
     delete from spec_project_repositories where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId}
     returning git_repository_id as "gitRepositoryId"`

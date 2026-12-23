@@ -429,9 +429,12 @@ automation, the MCP client and version, the token's id and name) come from the a
   a document's words in its text (`documentPassages` of `@nexgile/spec-model`). A point about the same passages is refused
   409 `open_point_exists` (`samePassages`). Every change names the `updatedAt` it saw, under a row lock (409
   `version_conflict`, `already_decided`, with the point in `details.current`). A criterion a point concerns has a
-  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`). The routes
-  take a session only; agents read with `list_open_points`. Kill switch `specs.open_points`. Tests:
-  `src/specs/__tests__/open-points.integration.ts`, `open-points-agent.integration.ts`.
+  `requirement_sources` row of the kind `open_point`, which the decision replaces (`placesFollowDecision`), and
+  `POST …/decision-log` writes the decision as a decision document (`logDecision`, `decidedDocMarkdown`). The routes
+  take a session only; agents read with `list_open_points` and propose through `agent.ts`: the chat with
+  `propose_open_point`, a draft with an `open-points` block after its document (`agent-jobs/document-kinds.ts`). Kill
+  switch `specs.open_points`. Tests: `src/specs/__tests__/open-points.integration.ts`,
+  `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,
@@ -2747,6 +2750,33 @@ file name or text). Log lines: `specs.contracts.stopped`, `specs.contracts.unava
 Tests: `contracts.integration.ts`, `contracts-approval.integration.ts`, `contracts-agent.integration.ts` and
 `contracts-repo.integration.ts` (PostgreSQL), and the engine's own in `packages/spec-model/src/contracts/__tests__/`.
 
+## Imported databases
+
+`src/specs/code-imports/` keeps the definitions of a database, uploaded as the one file that a script of `scripts/db-export`
+wrote, as a read-only repository of a project (DBR-1.2, [docs/cloud/database-export.md](../../docs/cloud/database-export.md#import-it)),
+behind the kill switch `specs.code_imports`. Migration `0215_code_imports.sql`; routes `SPECS_CODE_IMPORT_ROUTES`. An import is a
+row of `repositories` with the provider `import`, so the index, the coverage, links and evidence are those of any repository.
+
+- `service.ts` starts an upload (PLT-17's storage, object class `code-imports`), and its job reads it once storage checked it;
+  `object-class.ts` ties the two. `thread.ts` and `worker.ts` run `reading.ts` on a thread of its own, 5 minutes at most:
+  unpack with limits, read the export (`@nexgile/shared/db-export`), hide secrets, and make the Git objects of one commit.
+- `git-objects.ts` writes blobs, trees, commits and packs without a Git program. `store.ts` keeps each object once, compressed
+  (`code_import_objects`), so a later version adds what changed.
+- `host.ts` answers what `repo-sync/hosts.ts` asks of a Git host (the head, a tree, a blob) from those rows. `git-http.ts` is
+  what a runner's `git clone` and `git fetch` ask, with a token of `token.ts` that names one workspace; a push is refused with
+  a sentence.
+- `comparison.ts` compares the routines with the SQL files of the project's other repositories (`compare-worker.ts`), after a
+  version, a push, a connected or disconnected repository, or when a person asks; asks within a minute are one job.
+  `code_import_files` keeps names, lines and signs of a file's routines, never its text.
+- `address.ts` is the address of an import and of its files in the web app, for links in answers and evidence.
+
+Audit and activity: `specs.code_import.version_added` and `.deleted` (ids and counts; never a name of the database, an object or
+a file). Log lines: `specs.code_import.ready`, `specs.code_import.failed`.
+
+Tests: `code-imports.integration.ts` (PostgreSQL and a real Git: import, a second version, evidence for a rule that is only in a
+trigger, the comparison, clone, fetch and a refused push, rights, the switch, delete), `reading.test.ts` (archive attacks,
+limits, masking, paths), and the web app's `specs-database-import.e2e.ts`.
+
 ## Repository sync
 
 `src/specs/repo-sync/` sends a project's specs to a connected repository as a pull request, downloads them in the
@@ -3697,10 +3727,28 @@ anyone else gets 404, signed out 401.
   - *Pausing and removing*: pausing ends the open syncs of its sources (`connection_paused`).
     Removing deletes the row with its credential at once; `copies=keep` leaves the files and marks the source
     `disconnected`, `copies=delete` queues `knowledge.source_remove` (`removal.ts`), which deletes them 50 at a time.
+  - *Choosing a place* (SRC-4.2, `choose.ts`; behind the rollout flag `specs.knowledge_connected_sources`, off). A kind
+    whose documents a person can choose has a `SourcePicker` (`picker.ts`), registered in `connectors/registry.ts`; so far
+    only Confluence has one (`connectors/confluence-picker.ts`). `find` answers one part of a list of spaces, or of pages
+    in one, with the document system's own cursor (never a path or an address), and says of a place that cannot be chosen
+    why (`KNOWLEDGE_PLACE_REASONS`). `choose` looks the choice up once more and answers what the source shall read; what
+    it reads is never only what the client said. `KNOWLEDGE_CHOOSABLE_KINDS` tells the page which kinds have a picker.
+    - Counting stores a source in the state `preview`, which `listSources` leaves out for everybody but Owners and Admins.
+      Its first run lists and stops in the state `counted`. `previewOf` answers the numbers by type and by reason, and the
+      limit they are over; each original that was listed is in exactly one of them. `startCounted` (`sync.ts`) lets the same
+      run copy what it listed. A count that nobody started is deleted after 24 hours.
+    - One choice is one source in a place (409 `source_exists`); counting it again replaces a count nobody started.
+    - Removing one source: `specs.knowledge.sources.delete` with `copies=keep|delete`, for Owners and Admins, session only.
+    - Routes: `specs.knowledgeConnections.{places,createSource,preview,start}`. Limits: 1,200 requests for places and 60
+      counts an hour for an organisation. Audit: `specs.knowledge.source_counted`, `source_created`, `source_removed`. What a
+      person looked for, and names and titles, are in no log and no audit row.
+    - Tests: `__tests__/confluence-picker.test.ts`, `__tests__/knowledge-choose.integration.ts`, and
+      `apps/web/e2e/specs/specs-knowledge-connections.e2e.ts` in the browser. In `apps/web`, the dialog is
+      `specs/knowledge/ChoosePlaceDialog.tsx` with its rules in `choose-model.ts`.
   - *Routes*: `/api/v1/orgs/:orgId/knowledge-connections` (`specs.knowledgeConnections.{list,create,get,update,delete,check,setCredential,pause,resume}`),
     action `knowledge.connect` (Owners and Admins), session only. A project's Editor sees `connectionName` at a source.
     Limits: 20 connections, 50 places each, 20 tries and 60 checks an hour for an organisation. Kill switch
-    `specs.knowledge_connections` (default on): the five routes that call answer 403 `feature_disabled`; the list,
+    `specs.knowledge_connections` (default on): the routes that call answer 403 `feature_disabled`; the list,
     pausing and removing go on. Audit: `specs.knowledge.connection_*`, `source_disconnected`, `source_removed`, with
     kinds, words and counts only.
   - *On a developer's machine* `KNOWLEDGE_CONNECTIONS_FAKE_URL` (refused outside development and test) sends the made-up
