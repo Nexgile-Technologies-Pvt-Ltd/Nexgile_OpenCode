@@ -815,9 +815,12 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     if (method === 'PUT' && rest === '/content') {
       if (!mayWrite(role)) return denied()
       const by = system
+      if (item?.deleted || (!item && !wanted)) return notFound()
+      if (item && request.url.searchParams.get('@microsoft.graph.conflictBehavior') === 'fail') return graphError(409, 'nameAlreadyExists', 'The specified item name already exists.', now())
+      if (item?.checkedOutBy) return graphError(423, 'resourceLocked', 'The resource you are attempting to access is locked', now())
       if (item) lib.change(pathOf(item), request.body, by)
       else lib.addFile(wanted.split('/').map(decodeURIComponent).join('/'), request.body, { by })
-      return { status: item ? 200 : 201, body: itemJson(lib, byPath(lib, wanted)!, null) }
+      return { status: item ? 200 : 201, body: itemJson(lib, item ?? byPath(lib, wanted)!, null) }
     }
     if (!item || item.deleted) return notFound()
     if (isClosed(item)) return denied()

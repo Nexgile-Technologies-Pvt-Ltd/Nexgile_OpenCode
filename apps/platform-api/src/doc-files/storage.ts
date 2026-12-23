@@ -40,7 +40,7 @@ export interface StoragePage {
 const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
 const plain = (text: string) => text.replace(NOT_XML, '')
 const escaped = (text: string) => plain(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-const attribute = (text: string) => escaped(text).replaceAll('"', '&quot;').replace(/[\r\n\t]+/g, ' ')
+const attribute = (text: string) => escaped(text).replaceAll('"', '&quot;').replace(/\s+/g, ' ')
 /** `]]>` ends a CDATA part, so it is cut in two. */
 const cdata = (text: string) => `<![CDATA[${plain(text).replaceAll(']]>', ']]]]><![CDATA[>')}]]>`
 
