@@ -7,7 +7,8 @@
  * - `fetchObjects`: the objects named by their ids, and what they lead to. `filter` leaves out what is not needed:
  *   `blob:none` answers a commit with all of its trees and no file, so the list of files of a repository with 50,000 of
  *   them is one request of some megabytes; `tree:0` answers a commit alone. A file is asked for by its blob's id.
- *   Nothing of the history comes along (`deepen 1`), unless `since` names a commit: then the commits after it do.
+ *   Nothing of the history comes along (`deepen 1`), unless `since` names a commit (then the commits after it do) or `depth`
+ *   says how many commits back it goes.
  *
  * The answer is a pack: objects one after another, some of them as the difference from an earlier one. `thin-pack` is never
  * asked for, so every object it builds on is in it. The sizes in it are the server's words: an object is not unpacked when
@@ -177,16 +178,17 @@ export async function lsRefs(remote: GitRemote, prefixes: readonly string[]): Pr
 /**
  * The objects with the ids `wants` and those they lead to, without the history. `filter`: see the file comment; without
  * one, everything (for blobs). `maxBytes`: of the pack; `maxObjectBytes`: an object larger than this is `too_large`.
- * `since`: the history up to a commit that the repository has, without that commit and what leads to it.
+ * `since`: the history up to a commit that the repository has, without that commit and what leads to it. `depth`: so many commits
+ * of the history, one after another.
  */
 export async function fetchObjects(
   remote: GitRemote,
   wants: readonly string[],
-  opts: { filter?: 'blob:none' | 'tree:0'; since?: string; maxBytes?: number; maxObjectBytes?: number } = {},
+  opts: { filter?: 'blob:none' | 'tree:0'; since?: string; depth?: number; maxBytes?: number; maxObjectBytes?: number } = {},
 ): Promise<Map<string, GitObjectRead>> {
   if (wants.length === 0) return new Map()
   if (![...wants, ...(opts.since ? [opts.since] : [])].every((w) => SHA.test(w))) throw new TypeError('Git objects are asked for by their whole ids')
-  const args = ['ofs-delta', 'no-progress', ...(opts.since ? [] : ['deepen 1']), ...(opts.filter ? [`filter ${opts.filter}`] : []), ...[...new Set(wants)].map((w) => `want ${w}`), ...(opts.since ? [`have ${opts.since}`] : []), 'done']
+  const args = ['ofs-delta', 'no-progress', ...(opts.since ? [] : [`deepen ${opts.depth ?? 1}`]), ...(opts.filter ? [`filter ${opts.filter}`] : []), ...[...new Set(wants)].map((w) => `want ${w}`), ...(opts.since ? [`have ${opts.since}`] : []), 'done']
   const body = await ask(remote, command('fetch', args), { maxBytes: opts.maxBytes ?? PACK_MAX_BYTES })
   let inPack = false
   const parts: Uint8Array[] = []
@@ -359,6 +361,32 @@ export function parentsOfCommit(content: Uint8Array): string[] {
   const text = utf8.decode(content)
   const end = text.indexOf('\n\n')
   return [...(end < 0 ? text : text.slice(0, end)).matchAll(/^parent ([0-9a-f]{40})$/gm)].map((m) => m[1]!)
+}
+
+/** When a commit's content says that it was made. */
+function timeOfCommit(content: Uint8Array): Date {
+  const seconds = /^committer .*> (\d+) [+-]\d{4}$/m.exec(utf8.decode(content))?.[1]
+  return new Date(Number(seconds ?? 0) * 1_000)
+}
+
+/** The commits among some objects, the newest first and none before one that was made on it, whatever the clocks said (as `git log --date-order`). */
+export function newestFirst(objects: ReadonlyMap<string, GitObjectRead>): Array<{ sha: string; at: Date }> {
+  const commits = new Map<string, { sha: string; at: Date; parents: string[]; children: number }>()
+  for (const [sha, o] of objects) if (o.type === 'commit') commits.set(sha, { sha, at: timeOfCommit(o.content), parents: parentsOfCommit(o.content), children: 0 })
+  for (const c of commits.values()) for (const p of c.parents) if (commits.has(p)) commits.get(p)!.children++
+  // the oldest first, so that the next one is taken from the end
+  const ready = [...commits.values()].filter((c) => c.children === 0).sort((a, b) => a.at.getTime() - b.at.getTime())
+  const out: Array<{ sha: string; at: Date }> = []
+  for (let c = ready.pop(); c; c = ready.pop()) {
+    out.push({ sha: c.sha, at: c.at })
+    for (const p of c.parents) {
+      const parent = commits.get(p)
+      if (!parent || --parent.children > 0) continue
+      const after = ready.findLastIndex((r) => r.at.getTime() <= parent.at.getTime())
+      ready.splice(after + 1, 0, parent)
+    }
+  }
+  return out
 }
 
 /** Git writes a folder's mode with five digits. */

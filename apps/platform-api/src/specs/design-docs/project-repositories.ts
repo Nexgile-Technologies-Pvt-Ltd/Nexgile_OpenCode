@@ -13,7 +13,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string, limit: n
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.clone_url as "cloneUrl", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
            (r.removed_at is not null) as removed, c.code_folders as "codeFolders", c.code_rules_note as "codeRulesNote", c.code_areas as "codeAreas",
-           c.code_page as "codePage"
+           c.code_page as "codePage", (select f.base_id from project_forks f where f.org_id = c.org_id and f.repository_id = c.id) as "forkOf"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     order by (r.provider = 'import'), c.created_at, c.id

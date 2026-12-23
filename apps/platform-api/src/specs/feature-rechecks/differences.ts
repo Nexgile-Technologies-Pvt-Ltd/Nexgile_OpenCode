@@ -44,6 +44,8 @@ export interface DifferenceHunk {
   from: number
   /** Lines with ` `, `-` or `+` before them. */
   lines: string[]
+  /** The number of each line in the file of before and in the file of now; null where it is not there. */
+  numbers: Array<[before: number | null, now: number | null]>
 }
 
 export interface Difference {
@@ -313,8 +315,8 @@ function commonSigns(a: string, from: number, b: string, to: number): number {
 const sameSteps = (a: Run, lines: readonly number[], b: Run, linesThere: readonly number[]): boolean =>
   lines.length !== linesThere.length || lines.every((line, k) => sameStep(a.file[a.side], lines[0]!, line, b.file[b.side], linesThere[0]!, linesThere[k]!))
 
-/** Marks runs of lines that were taken out here and put in there; answers those lines of each side of a file. */
-function findMoves(files: readonly Compared[]): Map<Side, number[]> {
+/** Marks runs of lines that were taken out here and put in there; answers those lines of each side of a file, and the files that exchanged lines with one of the feature's. */
+function findMoves(files: readonly Compared[]): { touched: Map<Side, number[]>; partners: Set<Compared> } {
   const places = new Map<string, Array<{ run: Run; line: number }>>()
   for (const run of files.flatMap((f) => runsOf(f, 'after'))) {
     run.starts.forEach((start, line) => {
@@ -326,7 +328,8 @@ function findMoves(files: readonly Compared[]): Map<Side, number[]> {
     })
   }
   const touched = new Map<Side, number[]>()
-  if (places.size === 0) return touched
+  const partners = new Set<Compared>()
+  if (places.size === 0) return { touched, partners }
   const take = (run: Run, first: number, last: number) => {
     const side = run.file[run.side]
     const lines = run.lines.slice(first, last + 1)
@@ -355,10 +358,11 @@ function findMoves(files: readonly Compared[]): Map<Side, number[]> {
       if (!sameSteps(run, run.lines.slice(i, best.last + 1), best.at.run, best.at.run.lines.slice(best.at.line, there + 1))) continue
       if (there >= best.at.line) take(best.at.run, best.at.line, there)
       take(run, i, best.last)
+      if (!run.file.other || !best.at.run.file.other) for (const file of [run.file, best.at.run.file]) partners.add(file)
       i = best.last
     }
   }
-  return touched
+  return { touched, partners }
 }
 
 // ── what is left ────────────────────────────────────────────────────────────
@@ -376,14 +380,12 @@ function hunksOf(file: Compared): DifferenceHunk[] {
     const first = Math.max(end + 1, at - CONTEXT)
     end = Math.min(steps.length - 1, last + CONTEXT)
     const shown = steps.slice(first, end + 1)
+    // of what only moved or is written differently, the lines of now are what stands around the change
+    const kept = shown.filter((s) => s.kind !== 'removed' || isLeft(s))
     hunks.push({
       from: (pair.path === null ? shown[0]!.a : shown[0]!.b) + 1,
-      lines: shown.flatMap((s) => {
-        if (s.kind === 'same') return [` ${after.lines[s.b]!}`]
-        if (isLeft(s)) return [s.kind === 'removed' ? `-${before.lines[s.a]!}` : `+${after.lines[s.b]!}`]
-        // of what only moved or is written differently, the lines of now are what stands around the change
-        return s.kind === 'added' ? [` ${after.lines[s.b]!}`] : []
-      }),
+      lines: kept.map((s) => (s.kind === 'removed' ? `-${before.lines[s.a]!}` : `${isLeft(s) ? '+' : ' '}${after.lines[s.b]!}`)),
+      numbers: kept.map((s) => [s.kind === 'added' ? null : s.a + 1, s.kind === 'removed' ? null : s.b + 1]),
     })
   }
   return hunks
@@ -391,12 +393,24 @@ function hunksOf(file: Compared): DifferenceHunk[] {
 
 const isLeftIn = (side: Side) => side.states.some((s) => s === 'changed')
 /** Whether lines that are left could be at home in another file: only then the other files are worth reading. */
-export const mayHaveMoved = (d: Differences): boolean => d.changed.some((c) => c.hunks.some((h) => codeSigns(h.lines.filter((l) => l[0] !== ' ').map((l) => l.slice(1)).join('')).length >= MOVED_SIGNS))
+export const mayHaveMoved = (d: Pick<Differences, 'changed'>): boolean => d.changed.some((c) => c.hunks.some((h) => codeSigns(h.lines.filter((l) => l[0] !== ' ').map((l) => l.slice(1)).join('')).length >= MOVED_SIGNS))
+
+/** What is compared of each line of a file; empty for one that says nothing. */
+export function comparedLines(lines: readonly string[], path: string): string[] {
+  const { signs, states } = sideOf(lines, path)
+  return signs.map((s, i) => (states[i] === 'silent' ? '' : s))
+}
 
 /** What the files of a feature say differently than before (see the file comment). */
 export function differencesOf(files: readonly FilePair[], others: readonly FilePair[] = []): Differences {
+  const { changed, lines, moved } = differencesWith(files, others)
+  return { changed: changed.map((c) => c.difference), lines, moved }
+}
+
+/** The same with the pair that each difference is of, and those of `others` that lines went to or came from. */
+export function differencesWith<P extends FilePair>(files: readonly P[], others: readonly P[] = []): Omit<Differences, 'changed'> & { changed: Array<{ pair: P; difference: Difference }>; used: P[] } {
   const compared = [...files.map((f) => compareFile(f, false)), ...others.map((f) => compareFile(f, true))]
-  const touched = findMoves(compared)
+  const { touched, partners } = findMoves(compared)
   for (const file of compared) {
     if (!file.other) continue
     // the rest of a file that is not the feature's is somebody else's
@@ -407,14 +421,16 @@ export function differencesOf(files: readonly FilePair[], others: readonly FileP
       })
     }
   }
-  const changed = compared.flatMap((file): Difference[] => {
+  const changed = compared.flatMap((file) => {
     if (!isLeftIn(file.before) && !isLeftIn(file.after)) return []
     const { path, previousPath } = file.pair
-    return [{ path: path ?? previousPath!, previousPath: path !== null && previousPath !== path ? previousPath : null, removed: path === null, hunks: hunksOf(file) }]
+    const difference: Difference = { path: path ?? previousPath!, previousPath: path !== null && previousPath !== path ? previousPath : null, removed: path === null, hunks: hunksOf(file) }
+    return [{ pair: file.pair as P, difference }]
   })
   return {
     changed,
-    lines: changed.reduce((n, c) => n + c.hunks.reduce((m, h) => m + h.lines.filter((l) => l[0] !== ' ').length, 0), 0),
+    used: compared.flatMap((f) => (f.other && partners.has(f) ? [f.pair as P] : [])),
+    lines: changed.reduce((n, { difference: c }) => n + c.hunks.reduce((m, h) => m + h.lines.filter((l) => l[0] !== ' ').length, 0), 0),
     moved: compared.some((f) => !f.other && [f.before, f.after].some((side) => side.states.some((s) => s === 'moved' || s === 'format'))),
   }
 }

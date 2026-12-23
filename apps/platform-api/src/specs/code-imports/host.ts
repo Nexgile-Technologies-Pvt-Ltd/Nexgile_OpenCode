@@ -72,6 +72,12 @@ export function importHost(db: Db, orgId: string, gitRepositoryId: string): GitH
         const file = (path: string) => ({ path, status: !before.has(path) ? ('added' as const) : !after.has(path) ? ('removed' as const) : ('modified' as const), previousPath: null, additions: 0, deletions: 0, patch: null })
         return { status: to.number > from.number ? 'ahead' : to.number < from.number ? 'behind' : 'identical', files: paths.slice(0, MAX_CHANGED).map(file), truncated: paths.length > MAX_CHANGED, totalCommits: Math.max(0, to.number - from.number) }
       }),
+    historyPage: (_repo, sha) =>
+      inImport(async (tx, id) => {
+        const all = await versions(tx, id)
+        const from = all.findIndex((v) => v.commitSha === sha)
+        return from < 0 ? null : { commits: all.slice(from).map((v) => ({ sha: v.commitSha, at: v.readyAt })), next: null }
+      }),
     lastChangeOf: (_repo, ref, path) =>
       inImport(async (tx, id) => {
         const all = await versions(tx, id)

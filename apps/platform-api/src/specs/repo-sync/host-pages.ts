@@ -1,5 +1,5 @@
 /**
- * RPO-3.2: where a commit, the lines of a file and a pull request are opened on a repository's Git host, whichever it is.
+ * RPO-3.2: where a commit, a folder, the lines of a file and a pull request are opened on a repository's Git host, whichever it is.
  * Null when the repository's own address is not http(s), and for a host whose pages are not known (a generic server).
  *
  * - GitHub: `…/commit/<sha>`, `…/blob/<sha>/<path>#L3-L9`, `…/pull/12`.
@@ -67,6 +67,15 @@ export function filePage(repo: HostedRepository, file: FileOnHost, max = 4096): 
     else return null
   }
   return url.length <= max ? url : null
+}
+
+/** A folder at a commit, `''` for the whole repository; null for a host whose pages are not known and for an imported database, which has none. */
+export function folderPage(repo: HostedRepository, folder: { path: string; commit: string }, max = 4096): string | null {
+  const page = pageOf(repo)
+  if (!page || repo.provider === 'import') return null
+  const at = `${encodeURIComponent(folder.commit)}${folder.path === '' ? '' : `/${encodePath(folder.path)}`}`
+  const url = repo.provider === 'github' ? `${page}/tree/${at}` : repo.provider === 'gitlab' ? `${page}/-/tree/${at}` : filePage(repo, folder, max)
+  return url !== null && url.length <= max ? url : null
 }
 
 /** Of either product, which the address of the repository tells apart. */
