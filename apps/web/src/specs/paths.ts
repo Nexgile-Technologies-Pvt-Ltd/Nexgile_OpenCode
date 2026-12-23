@@ -82,6 +82,7 @@
  *   '<KEY>/changes/CR-<n>'               one change request
  *   '<KEY>/parity'                       the parity plans: old against new, `?plan=…&level=rule&show=…&q=…&item=…` (RPL-1)
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
+ *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
@@ -227,6 +228,8 @@ export type SpecsRoute =
   | { page: 'parity'; key: string }
   /** RPL-5: the plans for a switch-over. */
   | { page: 'cutover'; key: string }
+  /** RPL-8: the products that become this one. */
+  | { page: 'merge'; key: string }
   | { page: 'recovery'; key: string }
   /** RPL-7: where each feature is live. */
   | { page: 'places'; key: string }
@@ -406,6 +409,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   if (second === 'sources-to-check') return third === undefined ? { page: 'sourcesToCheck', key } : NOT_FOUND
   if (second === 'questions') return third === undefined ? { page: 'sourceQuestions', key } : NOT_FOUND
   if (second === 'switch-over') return third === undefined ? { page: 'cutover', key } : NOT_FOUND
+  if (second === 'merge') return third === undefined ? { page: 'merge', key } : NOT_FOUND
   if (second === 'recovery') return third === undefined ? { page: 'recovery', key } : NOT_FOUND
   if (second === 'requirements-without-source') return third === undefined ? { page: 'requirementsWithoutSource', key } : NOT_FOUND
   if (second === 'places') return third === undefined ? { page: 'places', key } : NOT_FOUND
@@ -818,6 +822,11 @@ export function parityPath(orgSlug: string, key: string): string {
 /** The project's plans for a switch-over (RPL-5); the agent's tool names the same address. */
 export function cutoverPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/switch-over`
+}
+
+/** The products that become this project (RPL-8); the agent's tool names the same address. */
+export function mergePath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/merge`
 }
 
 /** The project's long recovery runs, or one of them (RPO-7.3); the emails and the agent's tool name the same address. */

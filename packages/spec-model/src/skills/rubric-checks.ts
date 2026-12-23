@@ -384,6 +384,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'propose_difference_reasons',
   'propose_cutover',
   'propose_closing',
+  'propose_merge',
   'suggest_quality_targets',
   'read_ticket_file',
   'record_topics',

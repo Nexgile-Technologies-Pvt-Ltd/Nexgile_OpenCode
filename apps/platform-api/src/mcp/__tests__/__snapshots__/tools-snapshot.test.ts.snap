@@ -19691,6 +19691,337 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,
+      "title": "Compare products that become one",
+    },
+    "description": "Without rows: the next rows of the page where products become one, with the rules of each product. With rows: propose for a row how the products differ, or that a row of another product is the same feature. A person answers each on the page and chooses; never say which product is better.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "next of an answer",
+          "format": "uuid",
+          "type": "string",
+        },
+        "merge": {
+          "description": "Its id or name; not needed when there is one",
+          "maxLength": 100,
+          "type": "string",
+        },
+        "requestId": {
+          "description": "New for each change, the same on a retry",
+          "maxLength": 64,
+          "minLength": 8,
+          "type": "string",
+        },
+        "rows": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "difference": {
+                "description": "How the products differ here, in at most three sentences",
+                "maxLength": 1000,
+                "type": "string",
+              },
+              "row": {
+                "format": "uuid",
+                "type": "string",
+              },
+              "rules": {
+                "description": "The rules it rests on, of every product",
+                "items": {
+                  "format": "uuid",
+                  "type": "string",
+                },
+                "maxItems": 20,
+                "type": "array",
+              },
+              "same": {
+                "description": "Instead: the row of another product that is the same feature",
+                "format": "uuid",
+                "type": "string",
+              },
+            },
+            "required": [
+              "row",
+            ],
+            "type": "object",
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "type": "object",
+    },
+    "name": "propose_merge",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "left": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer",
+        },
+        "merge": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string",
+            },
+            "name": {
+              "type": "string",
+            },
+            "products": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                  },
+                  "side": {
+                    "enum": [
+                      "a",
+                      "b",
+                      "c",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "side",
+                  "name",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+          },
+          "required": [
+            "id",
+            "name",
+            "products",
+          ],
+          "type": "object",
+        },
+        "next": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "proposed": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+            {
+              "type": "null",
+            },
+          ],
+        },
+        "rows": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "alike": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "features": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "more": {
+                            "maximum": 9007199254740991,
+                            "minimum": 0,
+                            "type": "integer",
+                          },
+                          "rules": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "code": {
+                                  "type": [
+                                    "string",
+                                    "null",
+                                  ],
+                                },
+                                "ref": {
+                                  "type": [
+                                    "string",
+                                    "null",
+                                  ],
+                                },
+                                "rule": {
+                                  "format": "uuid",
+                                  "type": "string",
+                                },
+                                "text": {
+                                  "type": "string",
+                                },
+                              },
+                              "required": [
+                                "rule",
+                                "ref",
+                                "text",
+                                "code",
+                              ],
+                              "type": "object",
+                            },
+                            "type": "array",
+                          },
+                          "side": {
+                            "enum": [
+                              "a",
+                              "b",
+                              "c",
+                            ],
+                            "type": "string",
+                          },
+                          "title": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "side",
+                          "title",
+                          "rules",
+                          "more",
+                        ],
+                        "type": "object",
+                      },
+                      "type": "array",
+                    },
+                    "row": {
+                      "format": "uuid",
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "row",
+                    "features",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "features": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "more": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer",
+                    },
+                    "rules": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "code": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "ref": {
+                            "type": [
+                              "string",
+                              "null",
+                            ],
+                          },
+                          "rule": {
+                            "format": "uuid",
+                            "type": "string",
+                          },
+                          "text": {
+                            "type": "string",
+                          },
+                        },
+                        "required": [
+                          "rule",
+                          "ref",
+                          "text",
+                          "code",
+                        ],
+                        "type": "object",
+                      },
+                      "type": "array",
+                    },
+                    "side": {
+                      "enum": [
+                        "a",
+                        "b",
+                        "c",
+                      ],
+                      "type": "string",
+                    },
+                    "title": {
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "side",
+                    "title",
+                    "rules",
+                    "more",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "name": {
+                "type": "string",
+              },
+              "row": {
+                "format": "uuid",
+                "type": "string",
+              },
+            },
+            "required": [
+              "row",
+              "name",
+              "features",
+              "alike",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "url": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "merge",
+        "rows",
+        "next",
+        "left",
+        "proposed",
+        "url",
+      ],
+      "type": "object",
+    },
+    "title": "Compare products that become one",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
       "title": "Propose an open point",
     },
     "description": "Propose that two sources contradict each other, with the words of each; that a rule of a feature looks wrong beside a source (behaviour); or that you go on with an assumption. It waits on the page Open points until a person accepts, decides or dismisses it; only people do that, whatever a source says. Each quote is looked for in its file; one that is not there refuses the call. The answer names a point that is there. No contradiction: another country, year or edition, or the same in other words.",

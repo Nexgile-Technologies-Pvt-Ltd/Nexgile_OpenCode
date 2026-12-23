@@ -128,6 +128,9 @@ is expected, and asks for one decision for each new kind of difference: [paralle
 When the old system goes, **Close the old system** lists what it leaves behind, asks for a proof of each point, and reminds people of the
 archive years later: [close-old-system.md](close-old-system.md).
 
+When two or three old products become one, **Features → Bring products together** makes a plan for each of them and fills it in from one choice
+for each feature: [merge-products.md](merge-products.md). Such a plan cannot be deleted while the products are brought together.
+
 ## Export
 
 **CSV** has one row for each feature, followed by its rules, and what was added at the end. Excel shows umlauts as they

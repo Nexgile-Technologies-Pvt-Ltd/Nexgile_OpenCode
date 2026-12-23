@@ -44,6 +44,7 @@ import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_CLOSING_ROUTES } from './schemas/specs-closing.ts'
+import { SPECS_PRODUCT_MERGE_ROUTES } from './schemas/specs-product-merges.ts'
 import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
 import { SPECS_RECHECK_ROUTES } from './schemas/specs-rechecks.ts'
 import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
@@ -175,6 +176,7 @@ export const ROUTES = {
   ...SPECS_PLACE_ROUTES,
   ...SPECS_PARITY_RUN_ROUTES,
   ...SPECS_CLOSING_ROUTES,
+  ...SPECS_PRODUCT_MERGE_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,

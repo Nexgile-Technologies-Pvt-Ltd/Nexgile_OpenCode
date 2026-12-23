@@ -91,7 +91,7 @@ const HOLDS_NONE: Record<string, string> = {
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks feature_code_commits`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria work_item_dependencies work_item_links contract_scope_marks source_questions
-    recovery_documents recovery_jobs`,
+    recovery_documents recovery_jobs product_merge_sides`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
   'frames of a design in Figma, a source of its own that is no knowledge file': `figma_files figma_frames figma_frame_versions requirement_source_frames`,
   'folders and settings of a source, never a file of it': `knowledge_connections knowledge_folders knowledge_source_folders knowledge_sources knowledge_sync_runs`,
@@ -301,6 +301,8 @@ describe('what the report reads', () => {
     parity_run_groups: 'field pattern key state again',
     parity_closing_points: 'kind made_by proof_kind',
     parity_closing_dates: 'kind made_by role',
+    product_merge_rows: 'choice side difference_rules difference_from',
+    product_merge_features: 'side risk',
     cutover_plans: 'time_zone starts_at ends_at',
     cutover_steps: 'kind owner_name deputy_name starts_at waits_for',
     cutover_runs: 'kind outcome',

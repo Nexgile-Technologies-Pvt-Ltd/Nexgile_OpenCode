@@ -118,6 +118,7 @@ import {
   PLACE_CHANGES,
   TRANSITION_CHANGES,
   CLOSING_CHANGES,
+  PRODUCT_MERGE_CHANGES,
   PARITY_LEVELS,
   GUEST_LIMITS,
   GUEST_ROLES,
@@ -1436,6 +1437,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, change: z.enum(CLOSING_CHANGES), points: Count.optional() }),
     description: 'What has to be done to close the old system of a parity plan was changed: points added, changed, deleted, proved or confirmed by a second person, work items made from them, a proposal of the agent, or a later date added, changed, deleted or ticked. The entry holds no name, no proof and nothing that was written.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'proved', points: 1 },
+  },
+  'specs.product_merge.changed': {
+    targetType: 'product_merge',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(PRODUCT_MERGE_CHANGES), rows: Count.optional() }),
+    description: 'Something changed where two or three products become one: it was started, renamed or deleted, rows were chosen for, changed, joined or split, a proposal of the agent came or was answered, or the choices were carried out in the target. The entry holds no name of a feature, no reason and nothing that was written.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'chosen', rows: 3 },
   },
   'specs.closing.closed': {
     targetType: 'parity_plan',

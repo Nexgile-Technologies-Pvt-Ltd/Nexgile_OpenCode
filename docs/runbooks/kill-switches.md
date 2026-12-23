@@ -1718,6 +1718,16 @@ for everyone who reads the project, whoever may open the original: do not turn i
   run of the job `specs.closing.due` (every six hours) sends the reminders that waited. Guide:
   [../specs/close-old-system.md](../specs/close-old-system.md).
 
+### specs.product_merge
+
+- **When**: bringing products together (RPL-8) misbehaves: a change fails or loads the service, or features are made wrongly in a target.
+- **What stops**: nobody starts, changes or deletes a merge, chooses for a row or makes the target's features (403 `feature_disabled`), and the
+  agent loses `propose_merge`.
+- **What stays**: the rows, the choices and the proposed tree can be read. Features that were made stay in the target, and the lists of the old
+  products are ordinary parity plans, which `specs.parity` stops. While `specs.parity` is off, no merge is started and no features are made.
+- **Command and back on**: `kill specs.product_merge`, then `set specs.product_merge --enabled true`; a page shows the change when it is loaded again.
+  Guide: [../specs/merge-products.md](../specs/merge-products.md).
+
 ### specs.places
 
 - **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts

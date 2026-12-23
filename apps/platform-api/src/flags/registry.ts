@@ -1385,6 +1385,29 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/parity/closing/routes.ts (the answers say that nothing may be changed), specs/parity/closing/reminders.ts, specs/attachments.ts and mcp/tools/propose-closing.ts',
   },
   {
+    key: 'specs.product_merge',
+    description:
+      'Two or three products become one (RPL-8): their features side by side, what is chosen for each, and the feature tree of the target. While off, everything there is can be read and nothing changes (403 feature_disabled), and the agent describes no differences; the lists of the sides are parity plans, which have a switch of their own.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.productMerges.create',
+        'specs.productMerges.update',
+        'specs.productMerges.delete',
+        'specs.productMerges.updateRow',
+        'specs.productMerges.choose',
+        'specs.productMerges.join',
+        'specs.productMerges.split',
+        'specs.productMerges.answer',
+        'specs.productMerges.make',
+      ],
+    },
+    enforcedIn: 'the route gates above, specs/product-merges/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-merge.ts',
+  },
+  {
     key: 'specs.places',
     description:
       'Where each feature is live (RPL-7): the countries, customers or sites of a project, and the state of its features in them. While off, the places and states answer enabled: false and can be read and exported, search and the agent still read them, and nobody changes a place or a state (403 feature_disabled).',

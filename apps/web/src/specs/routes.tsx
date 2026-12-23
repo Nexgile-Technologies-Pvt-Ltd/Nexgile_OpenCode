@@ -84,6 +84,7 @@ import WorkItemsPage from './views/WorkItemsPage'
 // (with the catalogue of quality targets, which no other page of the area needs at once)
 const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
+const MergePage = lazy(() => import('./merge/MergePage'))
 const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
@@ -245,6 +246,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
     case 'parity':
       return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
+    case 'merge':
+      return <Suspense fallback={null}><MergePage key={`${route.key}/merge`} projectKey={route.key} /></Suspense>
     case 'cutover':
       return <Suspense fallback={null}><CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} /></Suspense>
     case 'recovery':

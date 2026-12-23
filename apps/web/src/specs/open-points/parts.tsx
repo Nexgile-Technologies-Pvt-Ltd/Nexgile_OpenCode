@@ -193,13 +193,13 @@ export function useMembers(org: CurrentOrg, projectId: string, client: SpecsClie
 }
 
 /** Who has a point settled. A person who may not assign others can take it or leave it. */
-export function OwnerOptions({ members, me, value, valueName, others }: { members: Members; me: string; value: string; valueName?: string | null; others: boolean }) {
+export function OwnerOptions({ members, me, value, valueName, others, nobody = true }: { members: Members; me: string; value: string; valueName?: string | null; others: boolean; nobody?: boolean }) {
   const { t } = useTranslation()
   const unnamed = t('specs.members.unnamed')
   const rest = others ? members.filter((m) => m.userId !== me) : []
   return (
     <>
-      <option value="">{t('specs.openPoints.owner.nobody')}</option>
+      {nobody && <option value="">{t('specs.openPoints.owner.nobody')}</option>}
       <option value={me}>{t('specs.openPoints.owner.me')}</option>
       {rest.map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? unnamed}</option>)}
       {value && value !== me && !rest.some((m) => m.userId === value) && <option value={value}>{valueName ?? unnamed}</option>}

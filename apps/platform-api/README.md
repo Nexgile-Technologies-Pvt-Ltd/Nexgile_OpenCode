@@ -3546,6 +3546,26 @@ managing who sees the project and taking back what is one's own go by the role p
 `version_conflict`). What does not fit the state is a 409 with one of `CLOSING_REFUSALS`. The reminder looks up who has the role on the day it is sent.
 At most 200 points and 500 dates a list (422 `limit_reached`). Kill switch `specs.closing`.
 
+**Products that become one (RPL-8, #1044; migration `0286_product_merges.sql`; guide
+[docs/specs/merge-products.md](../../docs/specs/merge-products.md)).** `src/specs/product-merges/`: `service.ts` (the merge and its rows), `load.ts` (its
+sides are ordinary parity plans; what is new in a side gets a row), `place.ts` and `tree.ts` (pure: which features stand in one row, and the
+target's tree), `make.ts` (makes the features and settles the sides' plans), `reads.ts` (the page), `store.ts` (the rows), `compare.ts` and
+`agent.ts` (what `propose_merge` reads and brings).
+
+| Route below `…/spec-projects/:projectId/product-merges` | Who | |
+| --- | --- | --- |
+| `GET`, `GET /:mergeId`, `GET /:mergeId/rows`, `GET /:mergeId/tree` | `specs.document.read` | The merges, one with its sums, its rows by page (`show`, `q`), the target's tree; also while the kill switch is off |
+| `POST`, `PATCH /:mergeId` | `specs.document.edit` (starting: `specs.document.read` on the old projects) | Two or three old projects, or folders of them; the name |
+| `DELETE /:mergeId` | `specs.project.manage` | The rows and choices; the sides' parity plans stay |
+| `POST /:mergeId/choices`, `/join`, `/split`, `/proposals`, `PATCH /:mergeId/rows/:rowId` | `specs.document.edit`, and `specs.document.read` on every side in the rows (403 `old_side_hidden`) | A choice for up to 100 rows; one row of several; two of one; the agent's proposals; what people type |
+| `POST /:mergeId/tree` | `specs.document.edit`, and `specs.document.read` on every side | Makes the features (`version` of the merge; `leaveOpen` while rows have no choice) |
+
+A read brings the merge up to date as it does its sides' plans: a feature that is new in a side gets its row, and a row without features goes; only
+then it holds the merge's row, as every change does. A change answers the changed
+rows with the merge's sums; rows and merge have versions (409 `version_conflict`). What does not fit is a 409 with one of
+`PRODUCT_MERGE_REFUSALS`. A side's plan cannot be deleted (409 `parity_in_merge`). At most 5 merges a project (422 `limit_reached`). Kill switch
+`specs.product_merge`; starting and making also need `specs.parity`.
+
 **The plan for a switch-over (RPL-5, #1041; migration `0234_cutover_plans.sql`; guide
 [docs/specs/switch-over.md](../../docs/specs/switch-over.md)).** `src/specs/cutover/`: `plans.ts` (the plan, its steps and the
 agent's proposal), `runs.ts` (a rehearsal or the real run, and its log), `record.ts` (both as a document), `store.ts` (the rows).

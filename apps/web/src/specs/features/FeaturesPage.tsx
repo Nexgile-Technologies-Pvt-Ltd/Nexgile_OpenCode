@@ -25,7 +25,7 @@ import { Layers3 } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { cutoverPath, featurePath, parityPath, placesPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
+import { cutoverPath, featurePath, mergePath, parityPath, placesPath, ruleCheckProgressPath, ruleChecksPath, whatChangedPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { DeleteFeatureDialog, NewFeatureDialog, RenameFeatureDialog } from './FeatureDialogs'
@@ -173,6 +173,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const { state, reload, move } = useFeatureTree(client, org.orgId, project.id)
   const parityOn = useFlag('specs.parity', org.orgId)
   const cutoverOn = useFlag('specs.cutover', org.orgId)
+  const mergeOn = useFlag('specs.product_merge', org.orgId)
   const placesOn = useFlag('specs.places', org.orgId)
   // RUL-3: one's own rules to check, and how far those that were sent are
   const checksOn = useFlag('specs.rule_checks', org.orgId)
@@ -211,6 +212,7 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   const links = [
     ...(parityOn ? [{ id: 'parity', href: parityPath(org.slug, project.key), label: t('specs.parity.link') }] : []),
     ...(cutoverOn ? [{ id: 'cutover', href: cutoverPath(org.slug, project.key), label: t('specs.cutover.link') }] : []),
+    ...(mergeOn ? [{ id: 'merge', href: mergePath(org.slug, project.key), label: t('specs.productMerge.title') }] : []),
     ...(placesOn ? [{ id: 'places', href: placesPath(org.slug, project.key), label: t('specs.places.link') }] : []),
     ...(rechecksOn ? [{ id: 'what-changed', href: whatChangedPath(org.slug, project.key), label: t('specs.whatChanged.link') }] : []),
     ...(checksOn && projectAllows(project, 'document.suggest') ? [{ id: 'rule-checks', href: ruleChecksPath(org.slug, project.key), label: t('specs.ruleChecks.title') }] : []),

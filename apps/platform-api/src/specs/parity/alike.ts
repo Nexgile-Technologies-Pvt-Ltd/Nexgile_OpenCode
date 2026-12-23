@@ -19,6 +19,8 @@ const partsOf = (text: string): string[] =>
     .replace(/\p{M}+/gu, '')
     .toLowerCase()
     .match(/[\p{L}\p{N}]+/gu) ?? []
+/** A name as it is compared: its words without case, accents and punctuation; nothing for one without letters or digits. */
+export const nameKeyOf = (name: string): string => partsOf(name).join(' ')
 const stemOf = (w: string) => (w.length > 4 ? w.replace(/(?:ies|es|s|en|n|e)$/, '') : w)
 
 /** The words of a rule as they are compared: lower case, without accents, without the ends of a plural. */
@@ -50,7 +52,7 @@ const bagOf = (f: AlikeFeature): Bag => {
   // the end of a path names what is in the file
   const code = (f.code ?? []).flatMap((p) => wordsOf(p.split('/').at(-1)!.replace(/\.[^.]*$/, '')))
   const numbers = f.rules.flatMap((r) => ruleNumbers(r).filter((n) => !n.article && !n.word).map((n) => `#${n.key}`))
-  return { id: f.id, name: partsOf(f.title).join(' '), title, all: new Set([...title, ...f.rules.flatMap(wordsOf), ...numbers, ...code]) }
+  return { id: f.id, name: nameKeyOf(f.title), title, all: new Set([...title, ...f.rules.flatMap(wordsOf), ...numbers, ...code]) }
 }
 
 /** More than any two features reach by their words. */

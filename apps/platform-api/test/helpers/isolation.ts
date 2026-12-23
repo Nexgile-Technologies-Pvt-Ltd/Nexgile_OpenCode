@@ -112,6 +112,10 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'pc2' || row_to_json(t)::text from parity_closing_points t where org_id = ${a}
       union all select 'pc3' || row_to_json(t)::text from parity_closing_dates t where org_id = ${a}
       union all select 'pc4' || row_to_json(t)::text from parity_closing_checks t where org_id = ${a}
+      union all select 'pm1' || row_to_json(t)::text from product_merges t where org_id = ${a}
+      union all select 'pm2' || row_to_json(t)::text from product_merge_sides t where org_id = ${a}
+      union all select 'pm3' || row_to_json(t)::text from product_merge_rows t where org_id = ${a}
+      union all select 'pm4' || row_to_json(t)::text from product_merge_features t where org_id = ${a}
       union all select 'pr1' || row_to_json(t)::text from parity_runs t where org_id = ${a}
       union all select 'pr2' || row_to_json(t)::text from parity_run_rules t where org_id = ${a}
       union all select 'pr3' || row_to_json(t)::text from parity_run_groups t where org_id = ${a}

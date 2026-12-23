@@ -336,6 +336,21 @@ export async function firstPlace(tx: OrgTx, projectId: string): Promise<string> 
 }
 
 /**
+ * RPL-8: puts features that were just made below `parentId` (null: the top), after the ones that are there, in this order.
+ * The caller holds the project's lock and checked the levels; making a feature was recorded, and this is part of it.
+ */
+export async function placeNew(tx: OrgTx, projectId: string, parentId: string | null, ids: readonly string[]): Promise<void> {
+  const there = arrangeFeatures(await liveFeatures(tx, projectId)).filter((f) => f.treeParentId === parentId && !ids.includes(f.id))
+  const last = there.at(-1)?.position ?? null
+  const fitted = there.length === 0 || last !== null ? keysBetween(last, null, ids.length) : null
+  const keys = fitted ? new Map(ids.map((id, i) => [id, fitted[i]!])) : new Map([...there.map((f) => f.id), ...ids].map((id, i, all) => [id, spreadKeys(all.length)[i]!]))
+  for (const [id, key] of keys) {
+    await tx.named('specs.feature_tree.place_new')`
+      update spec_documents set position = ${key} ${ids.includes(id) ? tx.fragment`, parent_id = ${parentId}` : tx.fragment``} where org_id = ${tx.orgId} and id = ${id}`
+  }
+}
+
+/**
  * `n` keys in order strictly between `a` and `b` (null: the start, the end), spread by halving so they stay short, or
  * null when `a` and `b` are not keys in order or a key would pass {@link SPREAD_AFTER_CHARS} characters.
  */

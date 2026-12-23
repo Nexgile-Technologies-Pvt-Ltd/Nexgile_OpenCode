@@ -99,7 +99,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, parity: true, cutover: true, closing: true, places: true, programmes: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, topics: true, parity: true, cutover: true, closing: true, productMerge: true, places: true, programmes: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -256,6 +256,8 @@ beforeAll(async () => {
                                     ? flags.cutover
                                     : key === 'specs.closing'
                                       ? flags.closing
+                                    : key === 'specs.product_merge'
+                                      ? flags.productMerge
                                     : key === 'specs.places'
                                       ? flags.places
                                     : key === 'specs.programmes'
@@ -2571,6 +2573,31 @@ describe('TST-2.1: the agent drafts test cases', () => {
       flags.writes = true
       flags.closing = true
       await w.t.admin`delete from parity_plans where id = ${planId}`
+    }
+  })
+
+  test('RPL-8: a turn that may write is told of propose_merge while products become one and a row has no choice, and not with specs.product_merge off', async () => {
+    const told = async () => (await draftTurn(P.editor, [], 'Compare the two shops')).req.prompt.includes('- propose_merge:')
+    const [mergeId, rowId] = [crypto.randomUUID(), crypto.randomUUID()]
+    try {
+      flags.writes = true
+      expect(await told()).toBe(false)
+      await w.t.admin`insert into product_merges (id, org_id, project_id, name) values (${mergeId}, ${A}, ${projectId}, 'One shop')`
+      await w.t.admin`insert into product_merge_rows (id, org_id, project_id, merge_id) values (${rowId}, ${A}, ${projectId}, ${mergeId})`
+      expect(await told()).toBe(true)
+      flags.writes = false
+      expect(await told()).toBe(false)
+      flags.writes = true
+      flags.productMerge = false
+      expect(await told()).toBe(false)
+      flags.productMerge = true
+      // every row has its choice
+      await w.t.admin`update product_merge_rows set choice = 'new', reason = 'x', decided_at = now() where id = ${rowId}`
+      expect(await told()).toBe(false)
+    } finally {
+      flags.writes = true
+      flags.productMerge = true
+      await w.t.admin`delete from product_merges where id = ${mergeId}`
     }
   })
 

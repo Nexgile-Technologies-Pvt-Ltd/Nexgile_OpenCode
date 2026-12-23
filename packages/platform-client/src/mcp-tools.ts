@@ -68,6 +68,7 @@ import { PARITY_DECISIONS, PARITY_LEVELS, PARITY_LIMITS, PARITY_LOOK_AGAIN, PARI
 import { PROGRAMME_RELEASE_LIMITS, PROGRAMME_WEEK_WRITERS, ProgrammeNumbers } from './schemas/specs-programme-releases.ts'
 import { PROGRAMME_LIMITS } from './schemas/specs-programmes.ts'
 import { CLOSING_KINDS, CLOSING_LIMITS, ClosingProposedPoint } from './schemas/specs-closing.ts'
+import { MERGE_SIDES, MergeDifferenceText, PRODUCT_MERGE_LIMITS } from './schemas/specs-product-merges.ts'
 import { CUTOVER_KINDS, CUTOVER_LIMITS, CutoverProposedStep } from './schemas/specs-cutover.ts'
 import { PLACE_LIMITS, PLACE_STATES } from './schemas/specs-places.ts'
 import { TRANSITION_LIMITS, TRANSITION_OWNERS, TRANSITION_PROBLEMS, TRANSITION_SHARES, TRANSITION_USES } from './schemas/specs-transition.ts'
@@ -339,6 +340,8 @@ export const SPECS_MCP_LIMITS = {
   parityComparedRules: 300,
   /** RPL-6 `propose_difference_reasons`: kinds of differences, and expected ones, of one answer; and reasons of one call. */
   runDifferences: 40,
+  /** RPL-8: rows of a merge of products that one call says something of. */
+  mergeRows: 20,
   /** REG-1 `propose_open_point`: the specs, documents and places one point concerns. */
   openPointConcerns: 20,
   /** SCP-1 `list_demands`: demands of one page, and how much of each. `propose_demand_links`: links of one call, and the places of a document an answer names. */
@@ -890,6 +893,24 @@ const ProposeCutoverInput = z.strictObject({
 const ProposeClosingInput = z.strictObject({
   plan: ParityPlanRef.optional().describe('The id or the name of the parity plan; not needed when the project has one'),
   points: z.array(ClosingProposedPoint).min(1).max(CLOSING_LIMITS.proposedPoints).optional(),
+  requestId: RequestId.optional(),
+})
+
+const ProposeMergeInput = z.strictObject({
+  merge: z.string().trim().min(1).max(PRODUCT_MERGE_LIMITS.nameChars).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Its id or name; not needed when there is one'),
+  after: Id.optional().describe('next of an answer'),
+  rows: z
+    .array(
+      z.strictObject({
+        row: Id,
+        difference: MergeDifferenceText.optional().describe('How the products differ here, in at most three sentences'),
+        rules: z.array(Id).max(PRODUCT_MERGE_LIMITS.differenceRules).optional().describe('The rules it rests on, of every product'),
+        same: Id.optional().describe('Instead: the row of another product that is the same feature'),
+      }),
+    )
+    .min(1)
+    .max(SPECS_MCP_LIMITS.mergeRows)
+    .optional(),
   requestId: RequestId.optional(),
 })
 
@@ -3346,6 +3367,27 @@ const ProposeClosingOutput = z.strictObject({
   url: z.string(),
 })
 
+const MergeToolFeature = z.strictObject({
+  side: z.enum(MERGE_SIDES),
+  title: z.string(),
+  rules: z.array(z.strictObject({ rule: Id, ref: z.string().nullable(), text: z.string(), code: z.string().nullable() })),
+  /** Rules that are not listed. */
+  more: z.number().int().min(0),
+})
+const ProposeMergeOutput = z.strictObject({
+  merge: z.strictObject({ id: Id, name: z.string(), products: z.array(z.strictObject({ side: z.enum(MERGE_SIDES), name: z.string() })) }),
+  /** Rows nobody looked at: those of several products to describe, and those of one with what reads most like them. Empty after a call that proposed. */
+  rows: z.array(z.strictObject({ row: Id, name: z.string(), features: z.array(MergeToolFeature), alike: z.array(z.strictObject({ row: Id, features: z.array(MergeToolFeature) })) })),
+  /** Read on after this row; null: this was the last page. */
+  next: Id.nullable(),
+  /** Rows that are still to look at. */
+  left: z.number().int().min(0),
+  /** For how many rows something was proposed; null: the call only read. */
+  proposed: z.number().int().min(1).nullable(),
+  /** Where the person answers it. */
+  url: z.string(),
+})
+
 const ProposeDifferenceReasonsOutput = z.strictObject({
   plan: z.strictObject({ id: Id, name: z.string() }),
   /** The kinds nobody decided on, the most cases first. */
@@ -4249,7 +4291,8 @@ function tool<I extends z.ZodType, O extends z.ZodType>(def: SpecsMcpToolDefinit
  * chat's `read_parity_folder` and `propose_parity` (what stands for each old feature, for a person to accept), RPL-5 the
  * chat's `propose_cutover` (the steps of a switch-over, for a person to accept), RPL-6 the chat's
  * `propose_difference_reasons` (why both systems answer differently, for a person to decide), RPL-9 the chat's
- * `propose_closing` (what has to be done to close the old system, for a person to accept),
+ * `propose_closing` (what has to be done to close the old system, for a person to accept), RPL-8 the chat's `propose_merge`
+ * (how products that become one differ, for a person to accept),
  * SCP-1 the chat's `read_demand_section` (the next section of a tender nobody read), `list_demands` (the demands that
  * count), `propose_demands` (what it asks for) and `propose_demand_links` (what answers a demand),
  * JSY-1 `list_tracker_items` (the copied tickets of the organisation's Jira in groups, for an import; nothing changes there),
@@ -4872,6 +4915,15 @@ export const SPECS_MCP_TOOLS = {
       'Without points: the list for closing the old system of a parity plan; read it first. With points: propose what the documents of both projects name, one point for each data to keep or delete, account, job, interface, certificate, licence and so on, with the passage word for word. fills: the point of the list it completes. unknown: what nobody wrote down, such as how long to keep it; never guess it. A person accepts them, proves each point and closes the system.',
     input: ProposeClosingInput,
     output: ProposeClosingOutput,
+  }),
+  propose_merge: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Compare products that become one',
+    description:
+      'Without rows: the next rows of the page where products become one, with the rules of each product. With rows: propose for a row how the products differ, or that a row of another product is the same feature. A person answers each on the page and chooses; never say which product is better.',
+    input: ProposeMergeInput,
+    output: ProposeMergeOutput,
   }),
   propose_open_point: tool({
     access: 'write',

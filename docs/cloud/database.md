@@ -1222,6 +1222,11 @@ The base tables:
   published next and what came of the last time. `published_pages`: each page or file that we made there, by its id. Such a row
   stays when its spec, project or target goes (the references are set to null), because the sync of the same place leaves our own
   pages out by it. Expand only.
+- `0286_product_merges.sql` (RPL-8, [../specs/merge-products.md](../specs/merge-products.md)) adds four tables on the tenant
+  convention for two or three products that become one. `product_merges`: one in the project of the target. `product_merge_sides`: its
+  old products, each with a parity plan of its own against that project. `product_merge_rows`: what the products do, with the choice for
+  it, its reason, the difference between the products and its feature in the target. `product_merge_features`: the old features of a row,
+  each an item of its side's plan, with what people typed about them. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
