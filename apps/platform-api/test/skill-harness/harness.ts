@@ -134,6 +134,8 @@ import { demandsAnswer, FORBIDDEN as DEMANDS_FORBIDDEN, isDemandTool, linksAnswe
 import { measuredEntry, whatToMeasure } from '../../src/mcp/tools/list-measurements.ts'
 import { QUALITY_WRONG_KIND } from '../../src/mcp/tools/quality-documents.ts'
 import { matchFound, type FoundClause, type KnownDemand } from '../../src/specs/demands/finds.ts'
+import { knownAnswer, proposedSetsAnswer, QUESTION_SETS_FORBIDDEN, setsToMake, type ProposedSet } from '../../src/mcp/tools/question-sets.ts'
+import { leftOutOf, type KnownQuestions, type LeftOutQuestion } from '../../src/specs/question-sets/known.ts'
 import { isTopicTool, NO_SYSTEMS, recordedAnswer, topicsAnswer, TOPICS_FORBIDDEN } from '../../src/mcp/tools/topics.ts'
 import { judgeTopics, TOPIC_DOCUMENT_KINDS, topicsLeft, topicsWithPassages, type FoundTopic, type TakenTopic } from '../../src/specs/topics/judge.ts'
 import type { KnownTopic } from '../../src/specs/topics/own.ts'
@@ -243,6 +245,8 @@ export interface SkillChatSwitches {
   demands?: boolean
   /** SCP-12: `specs.missing_topics`, `list_topics` and `record_topics` (absent: on). */
   topics?: boolean
+  /** SCP-6: `specs.question_sets`, `propose_question_sets` (absent: on). */
+  questionSets?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
   /** RPL-9: `specs.closing`, `propose_closing`. Absent: off, as in a project where nobody started the list (`SkillParityPlan.closing`). */
@@ -323,6 +327,8 @@ export interface SkillProjectStore {
   demands: SkillDemandList | null
   /** SCP-12: how the project's topics stand (`skillTopics`); null: nobody checked them. */
   topics: SkillTopics | null
+  /** SCP-6: what people were asked and what is open, and the sets the chats proposed with what was left out of them. */
+  questionSets?: { known: KnownQuestions; proposed: ProposedSet[]; leftOut: LeftOutQuestion[] }
   /** JSY-1.2: what a person kept on the mapping page of the copied Jira project (the fixture's `jira/`); null: Nexgile's proposal counts. */
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
@@ -1173,6 +1179,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       quality: switches.tools && switches.quality !== false,
       demands: switches.tools && switches.demands !== false,
       topics: switches.tools && switches.topics !== false,
+      questionSets: switches.tools && switches.questionSets !== false,
       openPoints: switches.tools && switches.points !== false,
       messages: conversation(),
       skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
@@ -2766,6 +2773,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${plan.id}&view=closing`,
         }
       }
+      case 'propose_question_sets': {
+        // SCP-6 (mcp/tools/question-sets.ts): what is known, what is left out and the answers are the tool's own
+        if (!may('document.edit')) throw new Refusal('forbidden', QUESTION_SETS_FORBIDDEN)
+        const url = `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/question-sets`
+        const kept = (store.questionSets ??= { known: { questions: [], points: [], topics: [] }, proposed: [], leftOut: [] })
+        const sets = input.sets as ProposedSet[] | undefined
+        if (!sets) return knownAnswer(kept.known, url).result
+        const leftOut = leftOutOf(sets, kept.known)
+        const made = setsToMake(sets, leftOut)
+        kept.leftOut.push(...leftOut)
+        kept.proposed.push(...made)
+        // another call of the chat finds them in a set that nobody sent
+        kept.known.questions.push(...made.flatMap((s) => s.questions.map((q) => ({ text: q.text, state: 'not_sent' as const, set: s.title, answers: [], point: q.openPoint ?? null }))))
+        return proposedSetsAnswer(sets, made.map((s, n) => ({ id: fixtureId('question-set', String(kept.proposed.length + n)), title: s.title, forRole: s.role, questions: s.questions.length })), leftOut, url).result
+      }
       case 'propose_merge': {
         // RPL-8 (mcp/tools/propose-merge.ts): the pages and the checks are the service's own
         const { merge } = store
@@ -3390,6 +3412,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.merge === true || t !== 'propose_merge') &&
       (switches.demands !== false || !isDemandTool(t)) &&
       (switches.topics !== false || !isTopicTool(t)) &&
+      (switches.questionSets !== false || t !== 'propose_question_sets') &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&

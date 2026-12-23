@@ -103,18 +103,20 @@ const GrantParams = ProjectParams.extend({ grantId: Id })
 const OrgParams = z.strictObject({ orgId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 
-/** One document, one spec with its documents, or a whole project that a guest may see. */
+/** What a guest may see: one document, one spec with its documents, a whole project, or the questions they are asked. */
 export const GuestGrant = z.strictObject({
   id: Id,
   projectId: Id,
   projectName: z.string().max(200),
-  /** One of the two; none with `wholeProject`. */
+  /** One of `spec`, `document` and `questions`; none with `wholeProject`. */
   spec: z.strictObject({ id: Id, title: z.string().max(800) }).nullable(),
   document: z.strictObject({ id: Id, title: z.string().max(800), kind: SpecDocumentKindSchema, specTitle: z.string().max(800).nullable() }).nullable(),
   /** SGN-7: the document is a feature, given with the features under it and the documents of the specs that change one of them. */
   withArea: z.literal(true).optional(),
   /** SGN-10: a role on the project itself. */
   wholeProject: z.literal(true).optional(),
+  /** SCP-6: the questions of a set (docs/specs/question-sets.md); they end with the last day of its answers. */
+  questions: z.strictObject({ setId: Id, title: z.string().max(200) }).nullable(),
   role: GuestGrantRoleSchema,
   /** The last day of the access. */
   endsOn: Day,
@@ -260,11 +262,13 @@ export const GuestInvitationLookup = z.strictObject({
   emailMatches: z.boolean(),
   message: z.string().max(GUEST_LIMITS.messageChars).nullable(),
   titles: z.array(z.string().max(800)).max(GUEST_LIMITS.documentsPerInvitation),
+  /** SCP-6: how many questions the person is asked; null for documents. */
+  questions: z.number().int().min(0).nullable(),
 })
 export type GuestInvitationLookup = z.infer<typeof GuestInvitationLookup>
 
-/** Where the guest goes: their documents of the organisation, or straight to the one document. */
-export const GuestInvitationAccepted = z.strictObject({ orgId: Id, orgSlug: z.string().max(100), documentId: Id.nullable(), /** SGN-10: the project they have a role on. */ projectKey: z.string().max(20).optional() })
+/** Where the guest goes: the questions they are asked, straight to the one document, or their documents of the organisation. */
+export const GuestInvitationAccepted = z.strictObject({ orgId: Id, orgSlug: z.string().max(100), documentId: Id.nullable(), /** SGN-10: the project they have a role on. */ projectKey: z.string().max(20).optional(), questionSetId: Id.nullable() })
 export type GuestInvitationAccepted = z.infer<typeof GuestInvitationAccepted>
 
 export const GuestOrgs = z.strictObject({ items: z.array(z.strictObject({ orgId: Id, slug: z.string().max(100), name: z.string().max(200), /** SGN-10: the projects they have a role on, by name. */ projects: z.array(z.strictObject({ id: Id, key: z.string().max(20), name: z.string().max(200), role: z.enum(GUEST_PROJECT_ROLES), endsOn: Day })).max(100).optional() })).max(100) })

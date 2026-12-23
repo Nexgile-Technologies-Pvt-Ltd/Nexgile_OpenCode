@@ -5,7 +5,8 @@ file. An editor has the agent look for what nobody has written down, and it writ
 (RUL-5). They answer one at a time, when they like, in their own words. The answers become proposed rules of the product's
 documents, which the same person reads before they count.
 
-For rules that are written down and that somebody has to confirm: [rule-checks.md](rule-checks.md).
+For rules that are written down and that somebody has to confirm: [rule-checks.md](rule-checks.md). To ask several people
+of different roles, also outside the project: [question-sets.md](question-sets.md).
 
 ## Asking
 

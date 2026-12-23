@@ -34,6 +34,8 @@ asked for it.
     settled, until when, and what the team goes on with until then. The topic shows the point and its state.
   - **Ask the agent for a text** opens a chat about this one topic. The agent asks what it needs to know, then suggests
     a text in the document where it belongs, for you to accept or reject.
+  - **Ask people** begins [questions for the people who know](question-sets.md) with this topic's question. The button above
+    the missing topics does so with all of them that have no open point yet.
   - **Not relevant** asks why. No later check asks about the topic again, and the reason stays readable. **It matters
     after all** takes that back.
 - A topic that has a place of its own in the product leads there: numbers for speed and load are

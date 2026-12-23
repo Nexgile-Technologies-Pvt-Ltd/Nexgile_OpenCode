@@ -101,6 +101,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.expert_interview.sent', { ...SAMPLE_PAYLOADS['specs.expert_interview.sent'], count: 1, actorName: null }, ctx)
   one('specs.expert_interview.done', { ...SAMPLE_PAYLOADS['specs.expert_interview.done'], count: 0, actorName: null }, ctx)
   one('specs.expert_interview.done', { ...SAMPLE_PAYLOADS['specs.expert_interview.done'], count: 1 }, ctx)
+  // SCP-6: one question, from somebody whose account is gone, and a set that was closed with answers missing
+  for (const type of ['specs.question_set.sent', 'specs.question_set.reminder'] as const) one(type, { ...SAMPLE_PAYLOADS[type], count: 1, actorName: null }, ctx)
+  for (const missing of [1, 4]) one('specs.question_set.done', { ...SAMPLE_PAYLOADS['specs.question_set.done'], reason: 'closed', missing }, ctx)
+  for (const kind of ['sent', 'reminder'] as const) for (const count of [1, 6]) for (const actorName of ['Sam Rivera', null]) one('guest.questions', { ...SAMPLE_PAYLOADS['guest.questions'], kind, count, actorName }, ctx)
+  for (const questions of [1, 6]) for (const inviterName of ['Sam Rivera', null]) one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role: 'viewer', questions, inviterName }, ctx)
   one('specs.source_questions.reminder', { ...SAMPLE_PAYLOADS['specs.source_questions.reminder'], count: 1 }, ctx)
   // SCP-3: a change request that waits, without the actor's name, and each decision on one
   one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)

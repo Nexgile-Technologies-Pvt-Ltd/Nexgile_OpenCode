@@ -58,7 +58,7 @@ export function knownPrompts(prompts: readonly string[]): ProjectHomePrompt[] {
 /** How many things need the person: the lists' counts together. */
 export function attentionTotal(home: Pick<ProjectHome, 'needsAttention'>): number {
   const n = home.needsAttention
-  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count + n.automationCalls.count + n.urgentFixes.count + n.ruleChecks.count + n.expertQuestions.count + n.contractClauses.count
+  return n.approvals.count + n.suggestions.count + n.comments.count + n.statusProposals.count + n.blockedItems.count + n.automationCalls.count + n.urgentFixes.count + n.ruleChecks.count + n.expertQuestions.count + n.contractClauses.count + n.questionSets.count
 }
 
 /** AUTO-3: an automation's call that waits for the person: its run's page, where Approve and Reject are. */

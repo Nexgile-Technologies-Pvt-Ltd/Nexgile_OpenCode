@@ -157,6 +157,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quality targets | SCP-5 (#1054) | Yes, version 2 (IMP-8, #1031: starts from what was measured of the system that runs today) |
 | Demand list | SCP-1 (#1046) | Yes, version 3 (SCP-2, #1049: what a clause of a contract delivers) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
+| Questions for each role | SCP-6 (#1055) | Yes, version 1 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
 | Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point), version 18 (CIX-8, #960: each row of a decision table and each condition of a process is a rule of its own), version 19 (RPO-7.3, #981: offers a long recovery run for a large product), version 20 (CIX-10, #962: a figure is followed back through the report, the view and the load that compute it), and version 21 (DBR-2, #1009: a number that stands in a configuration table is read there, and its row is a source of the rule), version 22 (DBR-9, #1020: rules from exports of ServiceNow, Power Platform and SAP, each with the object's id and the day of the export), and version 23 (LNG-4, #952: names in another language become the project's terms, and an abbreviation that nothing explains is asked about) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
@@ -1168,6 +1169,29 @@ offers to begin with the vision. An answer that runs it has the higher limits of
   `builtin-skills.test.ts` use two made-up projects: a wine shop with five topics left out on purpose, where all five are
   found and none of the ten covered ones is called missing, and an API. A bad run (a topic overlooked, a covered one called
   missing, text written unasked) fails its Musts. No run with a real model was made yet.
+
+### Questions for each role
+
+`questions-for-roles` (category Requirements, SCP-6, issue #1055) writes the questions that other people can answer
+([questions for people](question-sets.md)). **Let the agent propose** on the project's page Questions for people chooses it.
+The agent:
+
+1. reads what is known (`propose_question_sets` without sets): what people were asked and what they said, without their
+   names, the open points nobody was asked about, and the missing topics; then the documents these are about;
+2. takes the roles from the documents, and gives each question to the role that decides it. What two roles may see
+   differently goes to both, in the same words, so that the answers are put side by side;
+3. proposes a set for each role, with at most 15 short questions, the introduction, and for a question the open point it
+   comes from or the requirement an answer makes. The server leaves out what is answered, waits for somebody, or was
+   settled by a person, and says so;
+4. says which sets wait, and that nobody is asked before the person chooses the people and sends them.
+
+It writes no requirement and answers no question itself.
+
+- Its rubric is [`questions-for-roles.rubric.md`](../../packages/spec-model/src/skills/rubrics/questions-for-roles.rubric.md);
+  the checks are `roleQuestions` in `rubric-checks.ts`, from what the run was told is open (`SkillRun.roleQuestions`). The
+  scripted runs in `builtin-skills.test.ts` use the made-up wine shop: two sets that ask about both open points and four
+  missing topics pass; a set without an open point, a question a document answers, and a requirement written before anybody
+  answered fail their Musts. No run with a real model was made yet.
 
 ### Feedback skills
 

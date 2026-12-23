@@ -1,9 +1,10 @@
 /**
- * The pages of a guest, `/shared/:orgSlug`, `/shared/:orgSlug/:documentId` (SGN-2.2) and
- * `/shared/:orgSlug/changes/:requestId` (SCP-3), and who gets them:
+ * The pages of a guest, `/shared/:orgSlug`, `/shared/:orgSlug/:documentId` (SGN-2.2),
+ * `/shared/:orgSlug/changes/:requestId` (SCP-3) and `/shared/:orgSlug/questions/:setId` (SCP-6), and who gets them:
  *
- * - a guest of the organisation: the list, the document, or the change request they are to decide;
- * - a member of it (somebody who was a guest and joined since): the organisation's own pages, where their roles count;
+ * - a guest of the organisation: the list, the document, the change request they are to decide, or their questions;
+ * - a member of it (somebody who was a guest and joined since): the organisation's own pages, where their roles count,
+ *   and their questions on the page that members answer on;
  * - anyone else, and an organisation that does not exist: one page that says that nothing is shared here, with the
  *   address they are signed in with. It is the same for all of them, so it tells nothing about the organisation.
  */
@@ -21,12 +22,13 @@ import { SessionErrorScreen } from '../shell/SignedInRoute'
 import { GuestChangePage } from './GuestChangePage'
 import { GuestDocumentPage } from './GuestDocumentPage'
 import { GuestHomePage } from './GuestHomePage'
+import { GuestQuestionsPage } from './GuestQuestionsPage'
 import { guestOrgs, useGuestOrgs } from './orgs'
-import { isGuestDocumentId } from './paths'
+import { isGuestDocumentId, memberQuestionsPath } from './paths'
 
 export default function GuestPages({ params }: ShellPageProps) {
   const slug = params.orgSlug ?? ''
-  const { documentId, requestId } = params
+  const { documentId, requestId, setId } = params
   const { session } = useSession()
   const state = useGuestOrgs(true)
   const [asked, setAsked] = useState<string | null>(null)
@@ -46,12 +48,13 @@ export default function GuestPages({ params }: ShellPageProps) {
 
   const memberSlug = !org && state.status !== 'unknown' ? member?.slug : undefined
   useEffect(() => {
-    if (memberSlug !== undefined) navigateShell(`/o/${encodeURIComponent(memberSlug)}/specs`, { replace: true })
-  }, [memberSlug])
+    if (memberSlug !== undefined) navigateShell(setId !== undefined && isGuestDocumentId(setId) ? memberQuestionsPath(memberSlug, setId.toLowerCase()) : `/o/${encodeURIComponent(memberSlug)}/specs`, { replace: true })
+  }, [memberSlug, setId])
 
   if (org) {
     if (requestId !== undefined && isGuestDocumentId(requestId)) return <GuestChangePage key={`${org.orgId}:${requestId}`} org={org} requestId={requestId.toLowerCase()} />
-    if (requestId !== undefined) return <NothingShared email={session?.user.email ?? null} />
+    if (setId !== undefined && isGuestDocumentId(setId)) return <GuestQuestionsPage key={`${org.orgId}:${setId}`} org={org} setId={setId.toLowerCase()} />
+    if (requestId !== undefined || setId !== undefined) return <NothingShared email={session?.user.email ?? null} />
     if (documentId === undefined) return <GuestHomePage key={org.orgId} org={org} />
     return isGuestDocumentId(documentId) ? <GuestDocumentPage key={`${org.orgId}:${documentId}`} org={org} documentId={documentId.toLowerCase()} /> : <NothingShared email={session?.user.email ?? null} />
   }
