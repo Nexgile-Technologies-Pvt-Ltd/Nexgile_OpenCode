@@ -2900,6 +2900,8 @@ async function aKnowledgeSource(ctx: TwoOrgContext, own = false): Promise<{ proj
   const externalId = `a-secret-original-${n}`
   const url = `https://a-secret-site-${n}.test/original`
   const kctx = { audit: ctx.world.deps.auditSink, config: { projectMaxFiles: 1000, orgMaxBytes: 5 * 1024 ** 3 } }
+  // the calls before this one left their sources here, and the organisation's own place holds 50 of them
+  if (own) await ctx.world.t.admin`delete from knowledge_sources where org_id = ${A(ctx)} and project_id is null`
   const { source, file } = await ctx.world.t.db.withOrg(
     A(ctx),
     async (tx) => {
