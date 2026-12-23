@@ -150,6 +150,24 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'capped per document and per person, and messages per connection (SPECS_COLLAB_*).',
   },
   {
+    route: 'specs.codeImports.git.refs',
+    bound: 'public',
+    reason:
+      'What a runner\'s Git asks of an imported database (DBR-1.2): public only because no person calls it. Without a token the ' +
+      'platform signed for one workspace (an hour long) it answers 401 after a check of the signature, before it reads anything. ' +
+      'The runners of a deployment share a few addresses, and a workspace asks for each import of its project when it starts and ' +
+      'when there is a newer version: 60 a minute would stop the clones of a busy morning. 600 a minute per address.',
+  },
+  {
+    route: 'specs.codeImports.git.fetch',
+    bound: 'public',
+    reason:
+      'What a runner\'s Git asks of an imported database (DBR-1.2): public only because no person calls it. Without a token the ' +
+      'platform signed for one workspace (an hour long) it answers 401 after a check of the signature, before it reads anything. ' +
+      'The runners of a deployment share a few addresses, and a workspace asks for each import of its project when it starts and ' +
+      'when there is a newer version: 60 a minute would stop the clones of a busy morning. 600 a minute per address.',
+  },
+  {
     route: 'workspaces.rpc',
     bound: 'start_or_wake',
     reason:
