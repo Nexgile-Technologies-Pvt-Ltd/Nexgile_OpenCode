@@ -94,6 +94,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'automations.run_as_requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.run_as_requested.title' },
   { type: 'automations.paused', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.paused.title' },
   { type: 'specs.deputy.changed', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.deputy.changed.title' },
+  { type: 'specs.programme.joined', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.programme.joined.title' },
   { type: 'handover.left', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.handover.left.title' },
   { type: 'handover.passed_on', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.handover.passed_on.title' },
 ]

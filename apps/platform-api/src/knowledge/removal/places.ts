@@ -1,0 +1,435 @@
+/**
+ * SRC-19: where the words of removed files still stand: every text that people and agents write in Specs, read once from
+ * the first row to the last, and compared with the files' texts (shared-text.ts).
+ *
+ * `SCANS` is the list of what is read. One entry reads the rows of its first table in the order of their ids, a page a
+ * transaction, each with the texts of the tables below it. `old` are texts that only an earlier version or a recorded
+ * change has; they count when the text of today has nothing. The test of the tables (removal-tables.integration.ts) knows
+ * for each table of the database whether it is read here, goes with the file, or cannot hold its words, and fails for one
+ * it does not know. Files that people attached or uploaded are not opened: removed-files.md says so.
+ *
+ * Nothing here logs or stores a text: a place is an id with two numbers.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { KnowledgeRemovalPlaceKind } from '@nexgile/platform-client'
+import { type SharedRuns, type SharedText, textsIn } from './shared-text.ts'
+
+interface ScanRow {
+  id: string
+  /** What the place is, when that is not the row itself. */
+  object: string
+  projectId: string | null
+  documentId: string | null
+  text: unknown
+  old?: unknown
+}
+
+interface Scan {
+  kind: KnowledgeRemovalPlaceKind
+  /** The tables whose texts it reads. */
+  tables: readonly string[]
+  /** Rows a page. */
+  rows: number
+  read(tx: OrgTx, after: string, limit: number): Promise<ScanRow[]>
+}
+
+export const SCANS: readonly Scan[] = [
+  {
+    kind: 'document',
+    tables: ['spec_documents', 'spec_document_versions', 'requirement_sources', 'requirement_source_files', 'spec_past_versions', 'feature_rules', 'rule_checks', 'rule_check_answers', 'design_standard_exceptions'],
+    rows: 10,
+    read: (tx, after, limit) => tx.named('knowledge.places.documents')<ScanRow>`
+      select d.id::text as id, d.id::text as object, d.project_id as "projectId", d.id as "documentId", jsonb_build_array(d.title, d.markdown,
+        (select jsonb_agg(jsonb_build_array(r.quote, f.passage, f.was, f.now_passage)) from requirement_sources r left join requirement_source_files f on f.source_id = r.id and f.org_id = r.org_id
+          where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is null),
+        (select jsonb_agg(jsonb_build_array(p.quote, p.meaning)) from spec_past_versions p where p.org_id = d.org_id and p.document_id = d.id),
+        (select jsonb_agg(jsonb_build_array(c.wording, c.right_text, (select jsonb_agg(jsonb_build_array(a.wording, a.right_text)) from rule_check_answers a where a.org_id = c.org_id and a.check_id = c.id)))
+          from rule_checks c where c.org_id = d.org_id and c.document_id = d.id),
+        (select jsonb_agg(jsonb_build_array(e.reason, e.note)) from design_standard_exceptions e where e.org_id = d.org_id and e.document_id = d.id)) as text,
+        jsonb_build_array((select jsonb_agg(r.quote) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
+          (select jsonb_agg(jsonb_build_array(f.text, f.confirmed_text, f.retired_reason)) from feature_rules f where f.org_id = d.org_id and f.document_id = d.id)) as old
+      from spec_documents d where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
+  },
+  {
+    kind: 'suggestion',
+    tables: ['spec_suggestions'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.suggestions')<ScanRow>`
+      select s.id::text as id, s.id::text as object, s.project_id as "projectId", s.document_id as "documentId", jsonb_build_array(s.before_text, s.after_text, s.note, s.decision_note, s.anchor) as text
+      from spec_suggestions s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
+  },
+  {
+    kind: 'comment',
+    tables: ['spec_comment_threads', 'spec_comments'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.comments')<ScanRow>`
+      select t.id::text as id, t.id::text as object, t.project_id as "projectId", t.document_id as "documentId",
+        jsonb_build_array(t.anchor, (select jsonb_agg(c.body) from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id)) as text
+      from spec_comment_threads t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
+  },
+  {
+    kind: 'spec',
+    tables: ['specs', 'spec_phase_approvals', 'spec_phase_reopens', 'spec_rule_changes', 'spec_impact_reports'],
+    // its impact reports repeat the wording of up to some hundred rules
+    rows: 20,
+    read: (tx, after, limit) => tx.named('knowledge.places.specs')<ScanRow>`
+      select s.id::text as id, s.id::text as object, s.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(s.title,
+        (select jsonb_agg(jsonb_build_array(a.note, a.withdraw_reason)) from spec_phase_approvals a where a.org_id = s.org_id and a.spec_id = s.id),
+        (select jsonb_agg(r.reason) from spec_phase_reopens r where r.org_id = s.org_id and r.spec_id = s.id),
+        (select jsonb_agg(jsonb_build_array(c.criterion_text, c.reason)) from spec_rule_changes c where c.org_id = s.org_id and c.spec_id = s.id)) as text,
+        (select jsonb_agg(jsonb_build_array(i.names, i.starts, i.groups)) from spec_impact_reports i where i.org_id = s.org_id and i.spec_id = s.id) as old
+      from specs s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
+  },
+  {
+    kind: 'chat',
+    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_attachments', 'automation_pending_calls'],
+    rows: 10,
+    read: (tx, after, limit) => tx.named('knowledge.places.chats')<ScanRow>`
+      select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.title,
+        (select jsonb_agg(to_jsonb(m) - '{id,org_id,chat_id,role,status,model,created_at,finished_at,queued_at}'::text[]) from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
+        (select jsonb_agg(a.text) from spec_agent_chat_attachments a where a.org_id = c.org_id and a.chat_id = c.id),
+        (select jsonb_agg(jsonb_build_array(p.arguments, p.reason, p.result, p.note)) from automation_pending_calls p where p.org_id = c.org_id and p.chat_id = c.id)) as text
+      from spec_agent_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
+  },
+  {
+    kind: 'agent_job',
+    tables: ['agent_jobs'],
+    rows: 100,
+    read: (tx, after, limit) => tx.named('knowledge.places.agent_jobs')<ScanRow>`
+      select j.id::text as id, j.id::text as object, j.project_id as "projectId", j.document_id as "documentId", jsonb_build_array(j.instruction, j.selection, j.result, j.sources, j.knowledge_used, j.error_detail) as text
+      from agent_jobs j where j.org_id = ${tx.orgId} and j.id > ${after}::uuid order by j.id limit ${limit}`,
+  },
+  {
+    kind: 'work_item',
+    tables: ['work_items', 'work_item_comments', 'spec_work_item_shared_chats', 'work_item_events', 'work_item_runs', 'work_item_status_proposals', 'work_item_context_links'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.work_items')<ScanRow>`
+      select w.id::text as id, w.id::text as object, w.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(w.title, w.purpose, w.acceptance, w.out_of_scope, w.blocked_reason,
+        (select jsonb_agg(c.body) from work_item_comments c where c.org_id = w.org_id and c.item_id = w.id),
+        (select jsonb_agg(l.heading_text) from work_item_context_links l where l.org_id = w.org_id and l.item_id = w.id),
+        (select jsonb_agg(jsonb_build_array(s.title, s.messages)) from spec_work_item_shared_chats s where s.org_id = w.org_id and s.item_id = w.id)) as text,
+        jsonb_build_array((select jsonb_agg(jsonb_build_array(e.old, e.new)) from work_item_events e where e.org_id = w.org_id and e.item_id = w.id),
+          (select jsonb_agg(p.evidence) from work_item_status_proposals p where p.org_id = w.org_id and p.work_item_id = w.id),
+          (select jsonb_agg(jsonb_build_array(r.task_title, r.task_prompt)) from work_item_runs r where r.org_id = w.org_id and r.work_item_id = w.id)) as old
+      from work_items w where w.org_id = ${tx.orgId} and w.id > ${after}::uuid order by w.id limit ${limit}`,
+  },
+  {
+    kind: 'test_case',
+    tables: ['test_cases', 'test_comments', 'test_case_events'],
+    rows: 100,
+    read: (tx, after, limit) => tx.named('knowledge.places.test_cases')<ScanRow>`
+      select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.title, c.description, c.preconditions, c.steps,
+        (select jsonb_agg(m.body) from test_comments m where m.org_id = c.org_id and m.target_type = 'test_case' and m.target_id = c.id)) as text,
+        (select jsonb_agg(jsonb_build_array(e.old, e.new)) from test_case_events e where e.org_id = c.org_id and e.case_id = c.id) as old
+      from test_cases c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
+  },
+  {
+    kind: 'test_run',
+    tables: ['test_executions', 'test_execution_events'],
+    rows: 100,
+    read: (tx, after, limit) => tx.named('knowledge.places.test_runs')<ScanRow>`
+      select x.id::text as id, x.run_id::text as object, x.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(x.case_title, x.case_preconditions, x.case_steps, x.comment) as text,
+        (select jsonb_agg(jsonb_build_array(e.old, e.new)) from test_execution_events e where e.org_id = x.org_id and e.execution_id = x.id) as old
+      from test_executions x where x.org_id = ${tx.orgId} and x.id > ${after}::uuid order by x.id limit ${limit}`,
+  },
+  {
+    kind: 'test_run',
+    tables: ['test_runs', 'test_agent_runs'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.test_run_notes')<ScanRow>`
+      select r.id::text as id, r.id::text as object, r.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(r.name,
+        (select jsonb_agg(a.notes) from test_agent_runs a where a.org_id = r.org_id and a.run_id = r.id)) as text
+      from test_runs r where r.org_id = ${tx.orgId} and r.id > ${after}::uuid order by r.id limit ${limit}`,
+  },
+  {
+    kind: 'test_bug',
+    tables: ['test_bugs', 'test_comments', 'test_bug_events'],
+    rows: 100,
+    read: (tx, after, limit) => tx.named('knowledge.places.test_bugs')<ScanRow>`
+      select b.id::text as id, b.id::text as object, b.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(b.title, b.description, b.declined_reason,
+        (select jsonb_agg(m.body) from test_comments m where m.org_id = b.org_id and m.target_type = 'test_bug' and m.target_id = b.id)) as text,
+        (select jsonb_agg(jsonb_build_array(e.old, e.new)) from test_bug_events e where e.org_id = b.org_id and e.bug_id = b.id) as old
+      from test_bugs b where b.org_id = ${tx.orgId} and b.id > ${after}::uuid order by b.id limit ${limit}`,
+  },
+  {
+    kind: 'demand_list',
+    tables: ['demands', 'demand_answers', 'demand_requirements'],
+    rows: 500,
+    read: (tx, after, limit) => tx.named('knowledge.places.demands')<ScanRow>`
+      select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.body,
+        (select jsonb_agg(jsonb_build_array(a.answer, a.reason, a.note, a.note_detail)) from demand_answers a where a.org_id = d.org_id and a.demand_id = d.id),
+        (select jsonb_agg(jsonb_build_array(r.anchor_text, r.reason)) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id)) as text, to_jsonb(d.previous_body) as old
+      from demands d join demand_lists l on l.id = d.list_id and l.org_id = d.org_id
+      where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
+  },
+  {
+    kind: 'open_point',
+    tables: ['open_points', 'open_point_sides', 'open_point_events'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.open_points')<ScanRow>`
+      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.title, p.note, p.decision, p.reason, p.assumed, p.how_to_check, p.if_wrong,
+        (select jsonb_agg(s.quote) from open_point_sides s where s.org_id = p.org_id and s.point_id = p.id)) as text,
+        (select jsonb_agg(jsonb_build_array(e.body, e.reason)) from open_point_events e where e.org_id = p.org_id and e.point_id = p.id) as old
+      from open_points p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'feedback_item',
+    tables: ['feedback_items', 'feedback_quotes'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.feedback')<ScanRow>`
+      select f.id::text as id, f.id::text as object, f.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(f.title, f.body, f.metadata,
+        (select jsonb_agg(q.text) from feedback_quotes q where q.org_id = f.org_id and q.item_id = f.id)) as text
+      from feedback_items f where f.org_id = ${tx.orgId} and f.id > ${after}::uuid order by f.id limit ${limit}`,
+  },
+  {
+    kind: 'feedback_theme',
+    tables: ['feedback_themes', 'feedback_theme_cases', 'feedback_theme_decisions'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.themes')<ScanRow>`
+      select h.id::text as id, h.id::text as object, h.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(h.title, h.description, h.brief,
+        (select jsonb_agg(jsonb_build_array(c.problem, c.audience, c.value, c.measure, c.risks, c.do_nothing, c.result_note)) from feedback_theme_cases c where c.org_id = h.org_id and c.theme_id = h.id),
+        (select jsonb_agg(d.reason) from feedback_theme_decisions d where d.org_id = h.org_id and d.theme_id = h.id)) as text
+      from feedback_themes h where h.org_id = ${tx.orgId} and h.id > ${after}::uuid order by h.id limit ${limit}`,
+  },
+  {
+    kind: 'ticket',
+    tables: ['tracker_items'],
+    rows: 100,
+    read: (tx, after, limit) => tx.named('knowledge.places.tickets')<ScanRow>`
+      select i.id::text as id, i.id::text as object, t.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(i.title, i.body, i.fields, i.facts) as text, i.history as old
+      from tracker_items i join tracker_projects t on t.id = i.tracker_id and t.org_id = i.org_id
+      where i.org_id = ${tx.orgId} and i.id > ${after}::uuid order by i.id limit ${limit}`,
+  },
+  {
+    kind: 'term',
+    tables: ['spec_terms'],
+    rows: 500,
+    read: (tx, after, limit) => tx.named('knowledge.places.terms')<ScanRow>`
+      select t.id::text as id, t.id::text as object, t.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(t.term, t.meaning, t.exceptions) as text
+      from spec_terms t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
+  },
+  {
+    kind: 'template',
+    tables: ['spec_templates'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.templates')<ScanRow>`
+      select t.id::text as id, t.id::text as object, t.project_id as "projectId", null::uuid as "documentId", to_jsonb(t.markdown) as text
+      from spec_templates t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
+  },
+  {
+    kind: 'parity_plan',
+    tables: ['parity_items', 'parity_targets', 'parity_proposals', 'parity_events'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.parity')<ScanRow>`
+      select i.id::text as id, i.plan_id::text as object, i.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(i.old_name, i.old_text, i.reason, i.judged,
+        (select jsonb_agg(jsonb_build_array(t.name, t.text)) from parity_targets t where t.org_id = i.org_id and t.item_id = i.id),
+        (select jsonb_agg(p.note) from parity_proposals p where p.org_id = i.org_id and p.item_id = i.id)) as text,
+        (select jsonb_agg(e.data) from parity_events e where e.org_id = i.org_id and e.item_id = i.id) as old
+      from parity_items i where i.org_id = ${tx.orgId} and i.id > ${after}::uuid order by i.id limit ${limit}`,
+  },
+  {
+    kind: 'parity_plan',
+    tables: ['parity_plans', 'parity_steps'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.parity_plans')<ScanRow>`
+      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name,
+        (select jsonb_agg(jsonb_build_array(s.name, s.entry, s.exit, s.way_back)) from parity_steps s where s.org_id = p.org_id and s.plan_id = p.id)) as text
+      from parity_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'cutover_plan',
+    tables: ['cutover_plans', 'cutover_steps', 'cutover_runs', 'cutover_entries'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.cutover')<ScanRow>`
+      select p.id::text as id, p.id::text as object, p.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.contacts, p.proposal,
+        (select jsonb_agg(jsonb_build_array(s.name, s.check_text, s.undo_text, s.conditions)) from cutover_steps s where s.org_id = p.org_id and s.plan_id = p.id)) as text,
+        (select jsonb_agg(jsonb_build_array(r.plan, (select jsonb_agg(e.body) from cutover_entries e where e.org_id = r.org_id and e.run_id = r.id))) from cutover_runs r where r.org_id = p.org_id and r.plan_id = p.id) as old
+      from cutover_plans p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'release',
+    tables: ['spec_releases', 'spec_release_records', 'spec_release_documents'],
+    rows: 10,
+    read: (tx, after, limit) => tx.named('knowledge.places.releases')<ScanRow>`
+      select r.id::text as id, r.id::text as object, r.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(r.name, r.note, r.delete_reason,
+        (select jsonb_agg(jsonb_build_array(d.title, d.spec_title)) from spec_release_documents d where d.org_id = r.org_id and d.release_id = r.id),
+        (select jsonb_agg(c.entries) from spec_release_records c where c.org_id = r.org_id and c.release_id = r.id)) as text
+      from spec_releases r where r.org_id = ${tx.orgId} and r.id > ${after}::uuid order by r.id limit ${limit}`,
+  },
+  {
+    kind: 'automation',
+    tables: ['automations'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.automations')<ScanRow>`
+      select a.id::text as id, a.id::text as object, a.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(a.name, a.trigger, a.triggers, a.action) as text
+      from automations a where a.org_id = ${tx.orgId} and a.id > ${after}::uuid order by a.id limit ${limit}`,
+  },
+  {
+    kind: 'project',
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
+      select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
+        (select jsonb_agg(jsonb_build_array(c.name, c.starting_text)) from spec_design_categories c where c.org_id = p.org_id and c.project_id = p.id),
+        (select jsonb_agg(r.description) from repository_creations r where r.org_id = p.org_id and r.project_id = p.id),
+        (select jsonb_agg(h.detail) from handover_things h where h.org_id = p.org_id and h.project_id = p.id),
+        (select jsonb_agg(u.left_out_reason) from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_reason is not null)) as text
+      from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'skill',
+    tables: ['library_skills'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.skills')<ScanRow>`
+      select s.id::text as id, s.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(s.name, s.description) as text
+      from library_skills s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
+  },
+  {
+    kind: 'project_request',
+    tables: ['project_requests'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.requests')<ScanRow>`
+      select r.id::text as id, r.id::text as object, r.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(r.title, r.need, r.refusal_reason) as text
+      from project_requests r where r.org_id = ${tx.orgId} and r.id > ${after}::uuid order by r.id limit ${limit}`,
+  },
+  {
+    kind: 'urgent_fix',
+    tables: ['urgent_fixes'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.fixes')<ScanRow>`
+      select u.id::text as id, u.id::text as object, u.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(u.body, u.draft, u.no_test_reason, u.close_note) as text
+      from urgent_fixes u where u.org_id = ${tx.orgId} and u.id > ${after}::uuid order by u.id limit ${limit}`,
+  },
+  {
+    kind: 'change_request',
+    tables: ['change_requests', 'change_request_decisions'],
+    rows: 50,
+    read: (tx, after, limit) => tx.named('knowledge.places.change_requests')<ScanRow>`
+      select r.id::text as id, r.id::text as object, r.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(r.title, r.asked_by, r.why, r.what, r.places, r.risk, r.effect,
+        (select jsonb_agg(d.reason) from change_request_decisions d where d.org_id = r.org_id and d.request_id = r.id)) as text
+      from change_requests r where r.org_id = ${tx.orgId} and r.id > ${after}::uuid order by r.id limit ${limit}`,
+  },
+  {
+    kind: 'finding',
+    tables: ['restricted_findings'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.findings')<ScanRow>`
+      select f.id::text as id, f.id::text as object, f.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(f.title, f.description, f.evidence) as text
+      from restricted_findings f where f.org_id = ${tx.orgId} and f.id > ${after}::uuid order by f.id limit ${limit}`,
+  },
+]
+
+/** The organisation's own questions about quality targets have no id, and are few: read at once. */
+export const QUALITY_TABLE = 'quality_entries'
+
+const FIRST = '00000000-0000-0000-0000-000000000000'
+const VERSIONS_PAGE = 20
+/** Places kept of one file: a longer list helps nobody, and the report says that there are more. */
+export const REMOVAL_PLACES_MAX = 500
+
+export interface FoundPlace {
+  kind: KnowledgeRemovalPlaceKind
+  objectId: string
+  projectId: string | null
+  documentId: string | null
+  passages: number
+  chars: number
+  /** False when only an earlier version or a recorded change has the words. */
+  current: boolean
+}
+
+/** The places of one file, up to `REMOVAL_PLACES_MAX`. */
+class PlacesOfFile {
+  readonly places = new Map<string, FoundPlace>()
+  more = false
+
+  add(at: Omit<FoundPlace, 'passages' | 'chars'>, runs: SharedRuns): void {
+    const key = `${at.kind}:${at.objectId}`
+    const before = this.places.get(key)
+    if (!before) {
+      if (this.places.size >= REMOVAL_PLACES_MAX) this.more = true
+      else this.places.set(key, { ...at, ...runs })
+      return
+    }
+    // what stands in the text of today says more than what an earlier version had
+    if (before.current && !at.current) return
+    if (at.current && !before.current) this.places.set(key, { ...at, ...runs })
+    else if (at.current) this.places.set(key, { ...before, passages: before.passages + runs.passages, chars: Math.max(before.chars, runs.chars) })
+    else this.places.set(key, { ...before, passages: Math.max(before.passages, runs.passages), chars: Math.max(before.chars, runs.chars) })
+  }
+}
+
+export interface PlacesFound {
+  places: FoundPlace[]
+  /** There are more than `REMOVAL_PLACES_MAX`. */
+  more: boolean
+}
+
+/**
+ * Looks for the words of `files` (their ids, in the order `shared` was made with) in everything people and agents wrote in
+ * the organisation. Between two pages it lets other work of the process go on, and stops when `signal` says so.
+ */
+export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: readonly string[], shared: SharedText, signal: AbortSignal): Promise<PlacesFound[]> {
+  const found = files.map(() => new PlacesOfFile())
+  const look = (at: Omit<FoundPlace, 'passages' | 'chars'>, text: unknown) => {
+    for (const [file, runs] of shared.find(textsIn(text))) found[file]!.add(at, runs)
+  }
+  const pause = async () => {
+    await Bun.sleep(0)
+    signal.throwIfAborted()
+  }
+  for (const scan of SCANS) {
+    for (let after = FIRST; ; ) {
+      await pause()
+      const rows = await db.withOrg(orgId, (tx) => scan.read(tx, after, scan.rows), { name: 'knowledge.removal.places' })
+      for (const row of rows) {
+        const at = { kind: scan.kind, objectId: row.object, projectId: row.projectId, documentId: row.documentId }
+        look({ ...at, current: true }, row.text)
+        if (row.old) look({ ...at, current: false }, row.old)
+        if (scan.kind === 'document') await lookAtVersions(db, orgId, row, (text) => look({ ...at, current: false }, text), pause)
+      }
+      if (rows.length < scan.rows) break
+      after = rows[rows.length - 1]!.id
+    }
+  }
+  const questions = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.quality')<{ id: string; content: unknown }>`select entry_id as id, content from quality_entries where org_id = ${orgId}`, { name: 'knowledge.removal.places' })
+  for (const q of questions) look({ kind: 'quality_question', objectId: q.id, projectId: null, documentId: null, current: true }, q.content)
+  await lookAtCopies(db, orgId, files, shared, found, pause)
+  return found.map((f) => ({ places: [...f.places.values()], more: f.more }))
+}
+
+/** The document's earlier versions, a few at a time: each is as long as the document. */
+async function lookAtVersions(db: Pick<Db, 'withOrg'>, orgId: string, document: ScanRow, look: (text: unknown) => void, pause: () => Promise<void>): Promise<void> {
+  for (let before: { at: string; id: string } | null = null; ; ) {
+    await pause()
+    const at: string | null = before?.at ?? null
+    const rows: Array<{ id: string; at: string; markdown: string }> = await db.withOrg(
+      orgId,
+      (tx) => tx.named('knowledge.places.versions')<{ id: string; at: string; markdown: string }>`
+        select v.id::text as id, v.created_at::text as at, v.markdown from spec_document_versions v
+        where v.org_id = ${orgId} and v.document_id = ${document.id}::uuid and (${at}::text is null or (v.created_at, v.id) < (${at}::text::timestamptz, ${before?.id ?? FIRST}::uuid))
+        order by v.created_at desc, v.id desc limit ${VERSIONS_PAGE}`,
+      { name: 'knowledge.removal.places' },
+    )
+    for (const row of rows) look(row.markdown)
+    if (rows.length < VERSIONS_PAGE) return
+    before = rows[rows.length - 1]!
+  }
+}
+
+/** Other knowledge files that say nearly the same (REG-2 found them while the file was here). */
+async function lookAtCopies(db: Pick<Db, 'withOrg'>, orgId: string, files: readonly string[], shared: SharedText, found: readonly PlacesOfFile[], pause: () => Promise<void>): Promise<void> {
+  const copies = await db.withOrg(
+    orgId,
+    (tx) => tx.named('knowledge.places.copies')<{ id: string; projectId: string | null }>`
+      select distinct f.id, f.project_id as "projectId" from knowledge_similar_files s
+        join knowledge_files f on f.org_id = s.org_id and f.id in (s.file_id, s.other_id) and f.status <> 'deleted'
+      where s.org_id = ${orgId} and (s.file_id = any(${`{${files.join(',')}}`}::uuid[]) or s.other_id = any(${`{${files.join(',')}}`}::uuid[])) order by f.id`,
+    { name: 'knowledge.removal.places' },
+  )
+  for (const copy of copies) {
+    await pause()
+    const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.copy')<{ text: string }>`select text from knowledge_chunks where org_id = ${orgId} and file_id = ${copy.id} order by ordinal`, { name: 'knowledge.removal.places' })
+    for (const [file, runs] of shared.find(rows.map((r) => r.text))) found[file]!.add({ kind: 'knowledge_file', objectId: copy.id, projectId: copy.projectId, documentId: null, current: true }, runs)
+  }
+}

@@ -104,6 +104,11 @@ export function groupName(group: Pick<SourceGroup, 'anchor' | 'place'>, t: Trans
   return placeName({ id: group.anchor, kind: kindOfAnchorId(group.anchor), text: '', ...(writtenAnchorId(group.anchor).nth > 1 ? { repeated: true as const } : {}) }, t)
 }
 
+/** The place of a source as the server has it, also when the text has it no more. */
+export function placeOfSource({ anchor, anchorText }: Pick<RequirementSource, 'anchor' | 'anchorText'>): SourceAnchor {
+  return { id: anchor, kind: kindOfAnchorId(anchor), text: anchorText, line: 0, endLine: 0, ...(writtenAnchorId(anchor).nth > 1 ? { repeated: true as const } : {}) }
+}
+
 export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   knowledge: 'specs.sources.kind.knowledge',
   attachment: 'specs.sources.kind.attachment',
@@ -139,14 +144,16 @@ export function assumptionOf(source: Pick<RequirementSource, 'point'>): 'open' |
 }
 export const ASSUMPTION_KEYS = { open: 'specs.sources.assumption.open', wrong: 'specs.sources.assumption.wrong' } as const
 
-/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame), or was an assumption that turned out wrong (REG-4). */
+/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame), was withdrawn (TRC-3), or was an assumption that turned out wrong (REG-4). */
 export const toCheck = (source: RequirementSource): boolean =>
-  source.change !== null || source.frame?.state === 'changed' || source.frame?.state === 'gone' || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
+  source.change !== null || source.withdrawn?.toCheck === true || source.frame?.state === 'changed' || source.frame?.state === 'gone' || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
 
 /** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
-export function changedAtOf({ code, change, frame }: Pick<RequirementSource, 'change' | 'code' | 'frame'>): string | null {
+export function changedAtOf({ code, change, frame, withdrawn }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'withdrawn'>): string | null {
   const changed = code ?? frame ?? change
-  return changed?.now ? changed.changedAt : null
+  if (changed) return changed.now ? changed.changedAt : null
+  // the same words, in a file that does not count any more
+  return withdrawn?.at ?? null
 }
 
 /** A passage in pieces, those that the other one does not have marked. The space before a marked piece is not marked. */

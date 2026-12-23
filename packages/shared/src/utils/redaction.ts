@@ -189,6 +189,11 @@ const VALUE_ATTRIBUTE_RE = /(\svalue\s{0,20}=\s{0,20})("[^"]*"|'[^']*')/i;
 const SETTING_ELEMENT_RE = new RegExp(String.raw`(<setting(?:${ATTRIBUTE}){1,20}\s{0,200}>\s{0,200}<value(?:${ATTRIBUTE}){0,4}\s{0,20}>)([^<]{1,8000})`, 'gi');
 /** `<ClearTextPassword>…</ClearTextPassword>`. */
 const CREDENTIAL_ELEMENT_RE = new RegExp(String.raw`(<(?:[\w.-]{1,40}:)?[\w.-]{0,60}?(?:${CREDENTIAL_WORD})\s{0,20}>)([^<]{1,8000})(?=<)`, 'gi');
+/**
+ * A name and its value in two elements beside each other (CIX-7): `<field>Api_Key__c</field><value …>…</value>` of
+ * Salesforce's custom metadata, and `<name>…</name><value><stringValue>…` of its flows.
+ */
+const NAMED_VALUE_RE = /(<(field|name)>\s{0,20}([\w.]{1,120}?)(?:__c)?\s{0,20}<\/\2>\s{0,200}(?:<dataType>\w{1,40}<\/dataType>\s{0,200})?<value(?:\s[^<>]{0,200})?>\s{0,200}(?:<stringValue>)?)([^<]{1,8000})(?=<)/gi;
 /** `password="…"` with everything between the quotes, also after `As String` of Visual Basic. */
 const CREDENTIAL_ATTRIBUTE_RE = new RegExp(String.raw`((?:${CREDENTIAL_WORD})(?:\w{0,20}\s{1,20}as\s{1,20}string)?\s{0,20}=\s{0,20})("(?=\S)[^"\r\n]{1,4000}"|'(?=\S)[^'\r\n]{1,4000}')`, 'gi');
 const CONNECTION_ATTRIBUTE_RE = /(connectionstring\s{0,20}=\s{0,20})("[^"]{1,4000}"|'[^']{1,4000}')/gi;
@@ -222,6 +227,7 @@ export function redactSecretsInMarkup(text: string): string {
       const name = named?.[1] ?? named?.[2];
       return name === undefined ? all : head + maskSetting(name, value);
     })
+    .replace(NAMED_VALUE_RE, (_, head: string, _element: string, name: string, value: string) => head + maskSetting(name, value))
     .replace(CREDENTIAL_ELEMENT_RE, (all, head: string, value: string) => (value.trim() === '' ? all : head + maskKeepingLines(value)))
     .replace(CREDENTIAL_ATTRIBUTE_RE, (_, key: string, quoted: string) => key + inQuotes(quoted, maskKeepingLines))
     .replace(LOOSE_CREDENTIAL_RE, `$1${REDACTED_VALUE}`)

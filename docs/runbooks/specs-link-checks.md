@@ -45,6 +45,10 @@ The links of a spec or project document that point into the repository (code lin
   `reading_files` and `not_supported`) with the host's status code. Links that name another connected repository
   (`#[[file:owner/name//path]]`, RPO-1) are checked in the same job, one repository after another; each has the same
   facts in its own row of `spec_document_link_repository_checks`, so one unreadable repository does not hide the others.
+- **Links into submodules** (RPO-11). When the tree has a submodule on a link's way, the job reads `.gitmodules` at that commit
+  and, for a submodule whose repository the project is connected to, the tree at the pinned commit (`submodules.ts`). An error there that
+  a retry can cure fails the check like one of the document's own repository; `specs.submodules.unavailable` names the connection.
+  A submodule that is not connected costs no request and leaves its links `unchecked`. The switch is `specs.submodules`.
 - **Links found in another repository.** The Design page's "Check links that are missing here in the other
   repositories" is a request, not a job: it reads the connected repositories' trees (the same cache) and writes
   suggestions. Its log lines are `specs.links.elsewhere` (counts) and `specs.links.elsewhere_failed` (a repository that

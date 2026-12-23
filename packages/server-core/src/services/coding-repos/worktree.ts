@@ -12,6 +12,7 @@ import { basename, dirname, join } from 'node:path'
 import type { CreateWorktreeRequest, CreateWorktreeResult, GitHubRepo } from '@nexgile/shared/protocol'
 import { runGit, runGitResult } from '../git'
 import { commonGitDir, repoCommandDir, worktreeParentFor } from './discover'
+import { fillWorktreeSubmodules } from './worktree-submodules'
 import { gitHubRepoLister, isValidGitHost, isValidNameWithOwner, isValidProjectPath, listedRepoKey } from './github'
 
 const FETCH_TIMEOUT_MS = 60_000
@@ -179,5 +180,6 @@ export async function createWorktree(
   if (parent) mkdirSync(parent, { recursive: true })
   const added = await runGitResult(dir, ['worktree', 'add', '-b', branch, path, base], FETCH_TIMEOUT_MS)
   if (!added.ok) throw new WorktreeError(gitReason(added.stderr) || 'git worktree add failed', 'git-failed')
+  await fillWorktreeSubmodules(path)
   return { path, branch, base, cloned }
 }

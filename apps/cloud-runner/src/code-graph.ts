@@ -8,7 +8,8 @@
  *   root, above the repositories, and says which one it means when there are several.
  * - **When.** Each time the code index brought the worktree to a commit: the first graph at once, later ones only while
  *   somebody asks (`CodeGraphs.follow`).
- * - **For people.** `codeGraph:uses` answers from the same graphs as data (DBR-4), for platform-api's Uses page.
+ * - **For people.** `codeGraph:uses` (DBR-4) and `codeGraph:reach` (IMP-1) answer from the same graphs as data, for
+ *   platform-api's Uses page and impact reports.
  * - **Where.** `${NEXGILE_WORKSPACE_ROOT}/.code-graph` on the workspace's volume, so a runner that wakes answers at once.
  * - **Limits.** One build at a time, at low priority, with the memory the machine has free less a reserve for the
  *   agent. It waits up to 10 minutes for that memory, and is stopped when the agent needs it.
@@ -18,6 +19,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
+  answerCodeReach,
   answerCodeUses,
   CODE_GRAPH_ENGINE,
   CodeGraphs,
@@ -34,7 +36,7 @@ import {
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isPathInside } from '@nexgile/shared/config/trusted-folders'
 import { getCodeGraphEnabled, invalidateToolLists, setCodeGraphHost } from '@nexgile/shared/code-graph'
-import type { CodeUsesAnswer } from '@nexgile/shared/protocol'
+import type { CodeReachAnswer, CodeReachRequest, CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
 
@@ -62,6 +64,8 @@ export interface RunnerCodeGraphs {
   synced(): void
   /** What uses a table, a routine or a program, for people (DBR-4, `codeGraph:uses`). */
   uses(request: CodeUsesQuestion['request'], workspaceRootPath: string): Promise<CodeUsesAnswer>
+  /** What a change reaches, for the impact report of a spec (IMP-1, `codeGraph:reach`). */
+  reach(request: CodeReachRequest, workspaceRootPath: string): Promise<CodeReachAnswer>
   dispose(): Promise<void>
 }
 
@@ -71,6 +75,19 @@ function real(path: string): string {
   } catch {
     return resolve(path)
   }
+}
+
+/**
+ * For a chat that works above the repositories, as a Specs question does: the one it means by `repository`, the names to
+ * choose from, or null when none is there.
+ */
+export function repositoryBelow(roots: readonly CodeIndexRoot[], folder: string, repository: string | undefined): CodeIndexRoot | { choose: string[] } | null {
+  const above = real(folder)
+  const inside = roots.filter(root => isPathInside(above, real(root.mountPath)))
+  if (inside.length === 0) return null
+  const wanted = repository?.toLowerCase()
+  const named = wanted ? inside.filter(root => [root.repository.toLowerCase(), basename(root.repository).toLowerCase()].includes(wanted)) : inside
+  return named.length === 1 ? named[0]! : { choose: inside.map(root => root.repository).sort() }
 }
 
 /** The runner's code graphs, or null (the tools are then not offered) where the image has no engine or no Node.js. */
@@ -108,13 +125,8 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     const place = graphFolderOf(folder)
     const index = place && opts.roots().find(root => real(root.mountPath) === place.root)
     if (index) return graphOf(index, place.view)
-    // Above the repositories, as Specs questions are
-    const above = real(folder)
-    const inside = opts.roots().filter(root => isPathInside(above, real(root.mountPath)))
-    if (inside.length === 0) return null
-    const wanted = repository?.toLowerCase()
-    const named = wanted ? inside.filter(root => [root.repository.toLowerCase(), basename(root.repository).toLowerCase()].includes(wanted)) : inside
-    return named.length === 1 ? graphOf(named[0]!, real(named[0]!.mountPath)) : { choose: inside.map(root => root.repository).sort() }
+    const below = repositoryBelow(opts.roots(), folder, repository)
+    return below && 'mountPath' in below ? graphOf(below, real(below.mountPath)) : below
   }
   setCodeGraphAccess({ graphs, locate })
   setCodeGraphHost(() => !isFeatureDisabled(CODE_GRAPH_FEATURE))
@@ -138,6 +150,10 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     async uses(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }
       return await answerCodeUses({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
+    },
+    async reach(request, workspaceRootPath) {
+      if (!isOn()) return { state: 'failed', code: 'off' }
+      return await answerCodeReach({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
     },
     async dispose() {
       stopListening()

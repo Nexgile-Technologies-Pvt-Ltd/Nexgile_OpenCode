@@ -14,6 +14,7 @@ import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { GIT_CONNECTION_ROUTES } from './schemas/git-connections.ts'
 import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
+import { KNOWLEDGE_REMOVAL_ROUTES } from './schemas/knowledge-removals.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
@@ -43,6 +44,8 @@ import { SPECS_TEMPLATE_ROUTES } from './schemas/specs-templates.ts'
 import { SPECS_PARITY_ROUTES } from './schemas/specs-parity.ts'
 import { SPECS_TRANSITION_ROUTES } from './schemas/specs-transition.ts'
 import { SPECS_CUTOVER_ROUTES } from './schemas/specs-cutover.ts'
+import { SPECS_RECOVERY_ROUTES } from './schemas/specs-recovery.ts'
+import { SPECS_PLACE_ROUTES } from './schemas/specs-places.ts'
 import { SPECS_REPOSITORY_TEMPLATE_ROUTES } from './schemas/specs-repository-templates.ts'
 import { SPECS_TERM_ROUTES } from './schemas/specs-terms.ts'
 import { SPECS_QUALITY_ROUTES } from './schemas/specs-quality.ts'
@@ -56,7 +59,9 @@ import { SPECS_URGENT_FIX_ROUTES } from './schemas/specs-urgent-fixes.ts'
 import { HANDOVER_ROUTES } from './schemas/handover.ts'
 import { SPECS_DEPUTY_ROUTES } from './schemas/specs-deputies.ts'
 import { SPECS_PROJECT_REQUEST_ROUTES } from './schemas/specs-project-requests.ts'
+import { SPECS_PROGRAMME_ROUTES } from './schemas/specs-programmes.ts'
 import { SPECS_OVERLAP_ROUTES } from './schemas/specs-overlaps.ts'
+import { SPECS_IMPACT_ROUTES } from './schemas/specs-impact.ts'
 import { SPECS_AGENT_CHAT_ROUTES } from './schemas/specs-agent-chat.ts'
 import { SPECS_AGENT_JOB_ROUTES } from './schemas/specs-agent-jobs.ts'
 import { SPECS_STATUS_PROPOSAL_ROUTES } from './schemas/specs-status-proposals.ts'
@@ -153,6 +158,8 @@ export const ROUTES = {
   ...SPECS_PARITY_ROUTES,
   ...SPECS_TRANSITION_ROUTES,
   ...SPECS_CUTOVER_ROUTES,
+  ...SPECS_RECOVERY_ROUTES,
+  ...SPECS_PLACE_ROUTES,
   ...SPECS_TERM_ROUTES,
   ...SPECS_QUALITY_ROUTES,
   ...SPECS_DEMAND_ROUTES,
@@ -165,7 +172,9 @@ export const ROUTES = {
   ...SPECS_NEW_CODE_ROUTES,
   ...SPECS_URGENT_FIX_ROUTES,
   ...SPECS_PROJECT_REQUEST_ROUTES,
+  ...SPECS_PROGRAMME_ROUTES,
   ...SPECS_OVERLAP_ROUTES,
+  ...SPECS_IMPACT_ROUTES,
   ...SPECS_AGENT_JOB_ROUTES,
   ...SPECS_AGENT_CHAT_ROUTES,
   ...SPECS_STATUS_PROPOSAL_ROUTES,
@@ -197,6 +206,7 @@ export const ROUTES = {
   ...SPECS_ATTACHMENT_ROUTES,
   ...SPECS_KNOWLEDGE_ROUTES,
   ...KNOWLEDGE_CONNECTION_ROUTES,
+  ...KNOWLEDGE_REMOVAL_ROUTES,
   ...SKILLS_LIBRARY_ROUTES,
   ...SPECS_SEARCH_ROUTES,
   ...SPECS_SHARE_ROUTES,

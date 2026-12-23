@@ -844,11 +844,23 @@ describe('knowledge (SAG-02)', () => {
       expect(read.structuredContent.text).not.toContain('Company handbook')
       expect(read.content[0]?.text).toContain(`[A copy from the source Company handbook. The original: ${url}]\n\n# Leave policy`)
 
+      // TRC-3: a withdrawn file is left out and counted, until it is asked for
       await set(url, 'withdrawn')
-      expect((await search()).hit.sourceState).toBe('withdrawn')
+      await w.t.admin`update knowledge_files set withdrawn_at = '2026-11-03T09:30:00Z', withdrawn_reason = 'archived' where id = ${kept}`
+      const withdrawn = { at: '2026-11-03T09:30:00.000Z', reason: 'archived' }
+      const without = await call(c, 'search_knowledge', { project: f.project.key, query: word })
+      expect(without.structuredContent).toEqual({ hits: [], withdrawnLeftOut: 1 })
+      expect(without.content[0]?.text).toContain('1 withdrawn file left out: it does not say what holds now. Asked for what held before, search again with includeWithdrawn')
+      const asked = await call(c, 'search_knowledge', { project: f.project.key, query: word, includeWithdrawn: true })
+      expect(asked.structuredContent).toMatchObject({ hits: [{ fileId: kept, sourceState: 'withdrawn', withdrawn }] })
+      expect(asked.structuredContent).not.toHaveProperty('withdrawnLeftOut')
+      expect(asked.content[0]?.text).toContain('Withdrawn on 2026-11-03')
       const gone = await call(c, 'read_knowledge_file', { fileId: kept })
+      expect(gone.structuredContent).toMatchObject({ sourceState: 'withdrawn', withdrawn })
       expect(gone.structuredContent.text).toContain('25')
-      expect(gone.content[0]?.text).toContain('It is no longer there, so it may be out of date.')
+      expect(gone.content[0]?.text).toContain('Withdrawn on 2026-11-03')
+      expect(gone.content[0]?.text).toContain('It says what held before, not what holds now.')
+      await w.t.admin`update knowledge_files set withdrawn_at = null, withdrawn_reason = null where id = ${kept}`
 
       // an address that holds a secret goes no further than the file's own page
       await set('https://docs.example.test/leave?token=abcdefghijklmnop1234567890', 'current')

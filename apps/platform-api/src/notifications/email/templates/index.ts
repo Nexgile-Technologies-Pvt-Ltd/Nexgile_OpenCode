@@ -395,6 +395,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.overlap.asked': (data, ctx) => overlapEmail('asked', data, { personName: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'specs.deputy.changed': deputyEmail,
+  'specs.programme.joined': programmeJoinedEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
   'automations.paused': (data, ctx) => {
@@ -464,14 +465,14 @@ export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
 }
 
-/** TRC-2: a file that requirements of the project quote has other words now. Never which file, or a word of it. */
+/** TRC-2: a file that requirements of the project quote has other words now, or was withdrawn (TRC-3). Never which file, or a word of it. */
 function sourceChangedEmail(data: NotificationPayload<'specs.source.changed'>, ctx: RenderContext): EmailBody {
   const params = { projectKey: data.projectKey, count: data.count }
   const subject: Msg = { key: `${P}.specs.source.changed.subject`, params }
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.source.changed.body`, params }],
+    paragraphs: [{ key: data.withdrawn ? `${P}.specs.source.changed.withdrawnBody` : `${P}.specs.source.changed.body`, params }],
     action: { label: { key: `${P}.specs.source.changed.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/sources-to-check` },
     reason: reason(ctx),
   }
@@ -688,6 +689,19 @@ function projectRequestEmail(
     heading: subject,
     paragraphs: [{ key: `${P}.specs.project_request.${kind}.body`, params }, ...(ctx.detail === 'full' ? [{ key: `${P}.specs.project_request.otherProject`, params: { name: data.otherProject } }] : [])],
     action: { label: { key: `${P}.specs.project_request.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/requests/${enc(data.requestId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-4: the programme's name in full emails only. */
+function programmeJoinedEmail(data: NotificationPayload<'specs.programme.joined'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey }
+  const subject: Msg = { key: `${P}.specs.programme.joined.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [...(ctx.detail === 'full' ? [{ key: `${P}.specs.programme.joined.name`, params: { name: data.programme } }] : []), { key: `${P}.specs.programme.joined.body`, params }],
+    action: { label: { key: `${P}.specs.programme.joined.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/settings/programmes` },
     reason: reason(ctx),
   }
 }

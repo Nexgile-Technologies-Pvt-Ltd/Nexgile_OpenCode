@@ -34,6 +34,11 @@ describe('specsNotificationLink', () => {
     expect(link(type, FULL)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
   })
 
+  test('a project taken into a programme opens where its people say what the programme may read (SGN-4)', () => {
+    expect(link('specs.programme.joined', { projectKey: 'NEX', programmeId: 'x', programme: 'Tax' })).toBe('/o/acme-dev/specs/NEX/settings/programmes')
+    expect(link('specs.programme.joined', { projectKey: '../NEX' })).toBe('/o/acme-dev/specs')
+  })
+
   test('a request between projects opens on the side of the project it names; without a usable id, the list (SGN-5)', () => {
     const requestId = '00000000-0000-4000-8000-00000000ABCD'
     for (const type of ['received', 'changed', 'answered', 'warning'].map(k => `specs.project_request.${k}`)) {

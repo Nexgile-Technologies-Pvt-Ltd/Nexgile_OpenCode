@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_CUTOVER_ROUTES } from '@nexgile/platform-client'
+import { AGENT_JOB_KINDS, CODE_REPOSITORIES_ROUTES, GUEST_ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AGENT_JOB_ROUTES, SPECS_APPROVAL_ROUTES, SPECS_APPROVAL_TEMPLATE_ROUTES, SPECS_ATTACHMENT_ROUTES, SPECS_CHECKS_ROUTES, SPECS_CODE_IMPORT_ROUTES, SPECS_CODE_USES_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_COLLAB_ROUTES, SPECS_COMMENTS_ROUTES, SPECS_CONTRACT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_DESIGN_DOCS_ROUTES, SPECS_DOCUMENT_FILE_ROUTES, SPECS_DRIFT_ROUTES, SPECS_FEATURE_ROUTES, SPECS_FEATURE_RULE_ROUTES, SPECS_FINDING_ROUTES, SPECS_HOME_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_CHANGE_REQUEST_ROUTES, SPECS_NEW_CODE_ROUTES, SPECS_OPEN_POINT_ROUTES, SPECS_IMPACT_ROUTES, SPECS_OVERLAP_ROUTES, SPECS_PARITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_PROJECT_DOCS_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PRS_ROUTES, SPECS_QUALITY_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_REPO_ROUTES, SPECS_RETURNED_FILE_ROUTES, SPECS_ROUTES, SPECS_RULE_CHECK_ROUTES, SPECS_RULE_ID_ROUTES, SPECS_SHARE_ROUTES, SPECS_SKILLS_ROUTES, SPECS_SOURCES_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_STATUS_PROPOSAL_ROUTES, SPECS_SUGGESTIONS_ROUTES, SPECS_TEMPLATE_ROUTES, SPECS_TERM_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_URGENT_FIX_ROUTES, SPECS_VERSIONS_ROUTES, SPECS_VIEW_ROUTES, SPECS_WORKFLOW_ROUTES, SPECS_WORK_ITEM_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_PLACE_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -73,7 +73,9 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_URGENT_FIX_ROUTES),
       ...Object.keys(SPECS_OVERLAP_ROUTES),
       ...Object.keys(SPECS_NEW_CODE_ROUTES),
+      ...Object.keys(SPECS_IMPACT_ROUTES),
       ...Object.keys(SPECS_PROJECT_REQUEST_ROUTES),
+      ...Object.keys(SPECS_PROGRAMME_ROUTES),
       ...Object.keys(GUEST_ROUTES),
       ...Object.keys(SPECS_AGENT_JOB_ROUTES),
       ...Object.keys(SPECS_CHECKS_ROUTES),
@@ -108,6 +110,10 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_TRANSITION_ROUTES),
       // RPL-5: the plan for a switch-over, its rehearsals and its run
       ...Object.keys(SPECS_CUTOVER_ROUTES),
+      // RPO-7: long recovery runs
+      ...Object.keys(SPECS_RECOVERY_ROUTES),
+      // RPL-7: where each feature is live
+      ...Object.keys(SPECS_PLACE_ROUTES),
       // DBR-1.2: databases whose definitions were imported
       ...Object.keys(SPECS_CODE_IMPORT_ROUTES),
       // DBR-4.1: what uses a table, a column or a routine
@@ -228,6 +234,8 @@ describe('the specs module sources', () => {
         'specs.featureRules.confirm specs.document.read spec_document',
         'specs.featureRules.list specs.document.read spec_document',
         'specs.featureRules.unconfirm specs.document.read spec_document',
+        'specs.impact.get specs.document.read spec',
+        'specs.impact.look specs.document.edit spec',
         'specs.imports.apply specs.repo.import spec_import',
         'specs.imports.create specs.repo.import spec_project',
         'specs.imports.discard specs.repo.import spec_import',
@@ -355,6 +363,15 @@ describe('the specs module sources', () => {
         'specs.deputies.end org.read -',
         'specs.deputies.list org.read -',
         'specs.deputies.set org.read -',
+        // SGN-4: programmes: on the programme for its people, on the project for the project's
+        'specs.programmes.addProject specs.project.manage spec_project',
+        'specs.programmes.create specs.project.create -',
+        'specs.programmes.get specs.project.view spec_project',
+        'specs.programmes.leave specs.project.manage spec_project',
+        'specs.programmes.list org.read -',
+        'specs.programmes.ofProject specs.project.manage spec_project',
+        'specs.programmes.publish specs.project.manage spec_project',
+        'specs.programmes.removeProject specs.project.manage spec_project',
         // SGN-2: guests, for the Owners and Admins of a project, those of the organisation, and the guest
         'guest.changeRequests.decide org.read -',
         'guest.changeRequests.get org.read -',
@@ -522,6 +539,30 @@ describe('the specs module sources', () => {
         'specs.cutover.startRun specs.document.edit spec_project',
         'specs.cutover.run specs.document.read spec_project',
         'specs.cutover.act specs.document.read spec_project',
+        // RPO-7 (#978): what a run may cost is for who manages the project
+        'specs.recovery.list specs.document.read spec_project',
+        'specs.recovery.create specs.document.edit spec_project',
+        'specs.recovery.get specs.document.read spec_project',
+        'specs.recovery.areas specs.document.read spec_project',
+        'specs.recovery.setBudget specs.project.manage spec_project',
+        'specs.recovery.start specs.document.edit spec_project',
+        'specs.recovery.pause specs.document.edit spec_project',
+        'specs.recovery.continue specs.document.edit spec_project',
+        'specs.recovery.stop specs.document.edit spec_project',
+        'specs.recovery.updateArea specs.document.edit spec_project',
+        'specs.recovery.splitArea specs.document.edit spec_project',
+        'specs.recovery.mergeAreas specs.document.edit spec_project',
+        // RPL-7 (#1043): the names of the places are only for people with a role of their own on the project (the service)
+        'specs.places.get specs.document.read spec_project',
+        'specs.places.add specs.document.edit spec_project',
+        'specs.places.change specs.document.edit spec_project',
+        'specs.places.rename specs.document.edit spec_project',
+        'specs.places.delete specs.document.edit spec_project',
+        'specs.places.set specs.document.edit spec_project',
+        'specs.places.undo specs.document.edit spec_project',
+        'specs.places.answerStep specs.document.edit spec_project',
+        'specs.places.export specs.document.read spec_project',
+        'specs.places.ofFeature specs.document.read spec_document',
         // RPL-3 (#1039): the transition steps are part of the plan, which whoever may write a document changes
         'specs.transition.get specs.document.read spec_project',
         'specs.transition.addStep specs.document.edit spec_project',

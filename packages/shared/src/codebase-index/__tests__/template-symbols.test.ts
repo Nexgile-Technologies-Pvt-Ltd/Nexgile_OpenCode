@@ -182,6 +182,23 @@ function money($cents) {`,
     ['b.cfm', `<cfoutput>#title#</cfoutput>`, []],
     ['orders.cfc', `<cfcomponent>\n<cffunction name="approve" access="public">\n</cffunction>\n</cfcomponent>`, ['2 function approve']],
     ['shipping.cfc', `component {\n  public numeric function rateFor(required numeric weight) {\n    if (weight > 30) {}\n  }\n  private function tidy() {}\n}`, ['2 function rateFor', '5 function tidy']],
+    // Salesforce's pages (CIX-7)
+    ['pages/Approve.page', `<apex:page controller="ApproveController">
+<!-- <apex:outputPanel rendered="{!$Permission.Old}"/> -->
+<apex:form id="approval">
+  <apex:inputField value="{!order.Discount__c}" rendered="{!order.Discount__c > 0.1 && $Permission.See_Rebate}"/>
+  <apex:commandButton action="{!approve}" value="Approve" disabled="{!NOT(canApprove)}"/>
+</apex:form>
+</apex:page>`,
+      ['3 form approval [approve]', '4 condition order.Discount__c > 0.1 && $Permission.See_Rebate', '5 condition disabled when NOT(canApprove)']],
+    ['components/Total.component', `<apex:component><apex:outputText value="{!total}" rendered="{!NOT(ISBLANK(total))}"/></apex:component>`, []],
+    ['aura/Order/Order.cmp', `<aura:component>
+  <aura:method name="refresh"/>
+  <aura:if isTrue="{!v.isManager}"><lightning:button onclick="{!c.approve}"/></aura:if>
+  <aura:if isTrue="{!v.hasMessage}">text</aura:if>
+</aura:component>`,
+      ['2 function refresh', '3 condition v.isManager']],
+    ['aura/Shop/Shop.app', `<aura:application extends="force:slds"><c:order/></aura:application>`, []],
   ]
 
   for (const [path, text, symbols] of FILES) {
@@ -192,7 +209,7 @@ function money($cents) {`,
   }
 
   it('names every language of the reader', () => {
-    expect(TEMPLATE_LANGUAGES.length).toBe(17)
+    expect(TEMPLATE_LANGUAGES.length).toBe(19)
   })
 })
 

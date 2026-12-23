@@ -13,6 +13,8 @@ import { nameProps } from '../../../shell/display'
 import { SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { wordOf } from '../../places/model'
+import { PlaceChecks } from '../../places/parts'
 import { describedBy, Field } from '../parts'
 import type { ParityProblem } from '../model'
 import { laterSteps, OWNER_KEYS, placeOf, SHARE_KEYS, transitionProblem, USE_KEYS, withBelow } from './model'
@@ -76,7 +78,7 @@ const TEXT_KEYS = {
   wayBack: { label: 'specs.transition.step.wayBack', hint: 'specs.transition.step.wayBackHint' },
 } as const
 
-export function StepDialog({ client, params, steps, step, onClose, onSaved, onStale }: DialogProps & { steps: readonly TransitionStep[]; step?: TransitionStep }) {
+export function StepDialog({ client, params, steps, step, places, onClose, onSaved, onStale }: DialogProps & { steps: readonly TransitionStep[]; step?: TransitionStep; /** The places of the project a step can be for (RPL-7). */ places: Transition['places'] }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
@@ -93,6 +95,8 @@ export function StepDialog({ client, params, steps, step, onClose, onSaved, onSt
     wayBack: step?.wayBack ?? '',
     after: step ? placeOf(steps, step.id) : (steps.at(-1)?.id ?? ''),
   })
+  const [inPlaces, setInPlaces] = useState<ReadonlySet<string>>(() => new Set(step?.places))
+  const placeIds = places.list.filter((p) => inPlaces.has(p.id)).map((p) => p.id)
   const [asked, setAsked] = useState<{ steps: number; days: number } | null>(null)
   const set = (field: keyof typeof form) => (event: { target: { value: string } }) => setForm((now) => ({ ...now, [field]: event.target.value }))
   const name = form.name.trim()
@@ -105,7 +109,7 @@ export function StepDialog({ client, params, steps, step, onClose, onSaved, onSt
     return run(
       async () => {
         if (!step) {
-          return onSaved(await client.call('specs.transition.addStep', { params, body: { name, plannedOn: form.plannedOn || null, entry: words('entry'), exit: words('exit'), wayBack: words('wayBack'), after: form.after || null } }, { idempotencyKey: key }))
+          return onSaved(await client.call('specs.transition.addStep', { params, body: { name, plannedOn: form.plannedOn || null, entry: words('entry'), exit: words('exit'), wayBack: words('wayBack'), after: form.after || null, ...(placeIds.length > 0 ? { places: placeIds } : {}) } }, { idempotencyKey: key }))
         }
         // what the person changed, against the step as it was when the dialog opened; the version is the one there is now
         const was = first.current!
@@ -115,6 +119,7 @@ export function StepDialog({ client, params, steps, step, onClose, onSaved, onSt
           ...((form.doneOn || null) !== was.doneOn ? { doneOn: form.doneOn || null } : {}),
           ...Object.fromEntries(TEXTS.filter((f) => words(f) !== was[f]).map((f) => [f, words(f)])),
           ...(form.after !== placeOf(steps, step.id) ? { after: form.after || null } : {}),
+          ...(placeIds.length !== was.places.length || placeIds.some((p) => !was.places.includes(p)) ? { places: placeIds } : {}),
         }
         if (Object.keys(body).length === 0) return onClose()
         onSaved(await client.call('specs.transition.updateStep', { params: { ...params, stepId: step.id }, body: { version: step.version, ...body, ...(later ? { later } : {}) } }))
@@ -190,6 +195,9 @@ export function StepDialog({ client, params, steps, step, onClose, onSaved, onSt
           <textarea id={`${id}-${f}`} rows={2} className={AREA} value={form[f]} disabled={busy} onChange={set(f)} aria-invalid={faults[f] ? true : undefined} aria-describedby={describedBy(`${id}-${f}`, true, faults[f] !== null)} data-transition-text={f} />
         </Field>
       ))}
+      {places.list.length > 0 && (places.enabled || placeIds.length > 0) && (
+        <PlaceChecks legend={t('specs.places.step.places', { word: wordOf(places.word, t) })} hint={t('specs.places.step.placesHint')} places={places.list} chosen={inPlaces} busy={busy} onChange={setInPlaces} />
+      )}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

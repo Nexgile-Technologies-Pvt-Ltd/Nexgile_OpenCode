@@ -15,8 +15,8 @@ import { SPEC_DOC_KINDS_BY_TYPE, type SpecDocKind, type SpecType } from '@nexgil
 import { renderedTemplateBytes, specTemplateType } from '@nexgile/spec-model/templates'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
-import type { SpecDocumentRow, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
-import { AGENT_WORKSPACE_REPOSITORIES, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
+import type { SpecDocumentRow, SpecProjectKind, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
+import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MAX, DEFAULT_APPROVAL_POLICY, SPEC_PROJECT_KEY_PATTERN, type AgentReads } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
@@ -53,6 +53,9 @@ export const DEFAULT_SPECS_LIMITS: SpecsLimits = Object.freeze({
 /** Names of the limits as `details.limit` of `limit_reached` and the label of `specs_limit_reached_total`. */
 export type SpecsLimitName =
   | 'projects_per_org'
+  // SGN-4: an organisation's programmes, and the projects of one (`PROGRAMME_LIMITS`)
+  | 'programmes_per_org'
+  | 'projects_per_programme'
   | 'members_per_project'
   | 'specs_per_project'
   | 'documents_per_project'
@@ -77,6 +80,10 @@ export type SpecsLimitName =
   | 'cutover_steps'
   | 'cutover_runs'
   | 'cutover_entries'
+  // RPO-7: the areas of a long recovery run (`RECOVERY_LIMITS.areas`)
+  | 'recovery_areas'
+  // RPL-7: the places of a project (`PLACE_LIMITS`)
+  | 'places'
   // RPL-3: the steps and kinds of record of a parity plan, and the features one step names (`TRANSITION_LIMITS`)
   | 'transition_steps'
   | 'transition_records'
@@ -148,7 +155,7 @@ export function isLastOwnerViolation(err: unknown): boolean {
 // ---- reads ----
 
 export const PROJECT_COLUMNS = (tx: OrgTx) => tx.fragment`
-  id, org_id as "orgId", key, name, description, visibility, next_item_number as "nextItemNumber", created_by as "createdBy",
+  id, org_id as "orgId", key, name, description, visibility, kind, next_item_number as "nextItemNumber", created_by as "createdBy",
   archived_at as "archivedAt", created_at as "createdAt", updated_at as "updatedAt"`
 
 /**
@@ -178,11 +185,24 @@ async function requireProject(tx: OrgTx, projectId: string, opts: { forUpdate?: 
 
 // ---- projects ----
 
+/** What people make: a project, or a programme of several (SGN-4). */
+export type MadeProjectKind = Exclude<SpecProjectKind, 'org_knowledge'>
+
 export interface CreateProjectInput {
+  /** `project` when left out. */
+  kind?: MadeProjectKind
   name: string
   key: string
   description?: string | null
   visibility: 'private' | 'organisation'
+}
+
+/** 422 `limit_reached` when the organisation has as many live ones of the kind as it may (the caller holds the lock on creating). */
+async function requireRoomFor(tx: OrgTx, ctx: SpecsContext, kind: MadeProjectKind): Promise<void> {
+  const [row] = await tx.named('specs.project.count')<{ count: number }>`
+    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null and kind = ${kind}`
+  const [limit, max] = kind === 'programme' ? (['programmes_per_org', PROGRAMME_LIMITS.perOrg] as const) : (['projects_per_org', ctx.limits.maxProjectsPerOrg] as const)
+  if ((row?.count ?? 0) >= max) throw limitReached(ctx, limit, max)
 }
 
 /**
@@ -194,17 +214,15 @@ export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
   // One project creation of the organisation at a time, so the count below is exact.
   await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
-  // KB-3: the organisation's knowledge project is not a project of the limit
-  const [{ count }] = (await tx.named('specs.project.count')<{ count: number }>`
-    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null and kind = 'project'`) as [{ count: number }]
-  if (count >= ctx.limits.maxProjectsPerOrg) throw limitReached(ctx, 'projects_per_org', ctx.limits.maxProjectsPerOrg)
+  const kind = input.kind ?? 'project'
+  await requireRoomFor(tx, ctx, kind)
   // KB-3: a key the knowledge project has (nobody sees it) is given to this project
   await freeKeyForProject(tx, input.key)
   const id = Bun.randomUUIDv7()
   const at = new Date(ctx.now())
   const rows = await tx.named('specs.project.insert')<SpecProjectRow>`
-    insert into spec_projects (id, org_id, key, name, description, visibility, created_by, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${input.key}, ${input.name}, ${input.description ?? null}, ${input.visibility}, ${actor.userId}, ${at}, ${at})
+    insert into spec_projects (id, org_id, key, name, description, visibility, created_by, created_at, updated_at, kind)
+    values (${id}, ${tx.orgId}, ${input.key}, ${input.name}, ${input.description ?? null}, ${input.visibility}, ${actor.userId}, ${at}, ${at}, ${kind})
     on conflict (org_id, key) do nothing
     returning ${PROJECT_COLUMNS(tx)}`
   const project = rows[0]
@@ -723,9 +741,7 @@ export async function restoreProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   if (!project.archivedAt) throw new ApiError('conflict', 'The project is not archived.', { details: { reason: 'not_archived' } })
   const nowMs = ctx.now()
   if (project.archivedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')
-  const [{ count }] = (await tx.named('specs.project.count')<{ count: number }>`
-    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null and kind = 'project'`) as [{ count: number }]
-  if (count >= ctx.limits.maxProjectsPerOrg) throw limitReached(ctx, 'projects_per_org', ctx.limits.maxProjectsPerOrg)
+  if (project.kind !== 'org_knowledge') await requireRoomFor(tx, ctx, project.kind)
   const [{ specs }] = (await tx.named('specs.project.live_specs_restore')<{ specs: number }>`
     select count(*)::int as specs from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null`) as [{ specs: number }]
   const at = new Date(nowMs)

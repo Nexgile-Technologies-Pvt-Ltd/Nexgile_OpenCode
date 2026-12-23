@@ -64,6 +64,8 @@ import { perf, readFileAttachment } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { getUtilityModel } from '@nexgile/shared/config'
 import { isCodeGraphOffered } from '@nexgile/shared/code-graph'
+import { isCodeHistoryOffered } from '@nexgile/shared/code-history'
+import { largeFileHost, largeFileText } from '@nexgile/shared/large-files'
 import { buildAutoModeHost } from './auto-mode-host'
 import { buildSubagentModelPicker } from '../../decisions/subagent-models'
 import { assessPermissionRisks } from '../../decisions/permission-risks'
@@ -74,6 +76,7 @@ import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../
 import { validateArchiveTarget } from '../archive-guards'
 import { spawnedSessionOptions, spawnRequestError } from '../spawn-options'
 import { answerCodeGraph, getCodeGraphAccess } from '../../services/code-graph'
+import { answerCodeHistory, getCodeHistoryAccess } from '../../services/code-history'
 import { runGit } from '../../services/git'
 import { settleSpecApprovalAnswer, settleSpecWorkflowChoice } from './spec-request'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, threadBranchesOf, threadWaitsOn, waitForBackgroundSubtasks } from './delegation'
@@ -1375,6 +1378,19 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         const access = getCodeGraphAccess()
         if (!access || !isCodeGraphOffered()) return 'The code graph is turned off. Use the search and read tools for this.'
         return await answerCodeGraph(access, { tool, args, folder: managed.workingDirectory, workspaceRootPath: managed.workspace.rootPath })
+      },
+      // code_history (DBR-3): the commits that changed some lines, less what the agent may not read
+      codeHistoryFn: async (args) => {
+        const access = getCodeHistoryAccess()
+        if (!access || !isCodeHistoryOffered()) return 'The history of lines is turned off here. Say that you cannot look up why the code is as it is.'
+        return await answerCodeHistory(access, { args, folder: managed.workingDirectory, workspaceRootPath: managed.workspace.rootPath })
+      },
+      // fetch_large_file (RPO-11): the content of a file kept in Git LFS, from the repository's own host
+      fetchLargeFileFn: async (path) => {
+        const host = largeFileHost()
+        const folder = managed.workingDirectory
+        if (!host || !folder) return largeFileText({ ok: false, reason: 'off' })
+        return largeFileText(host.offered() ? await host.fetch({ folder, path }) : { ok: false, reason: 'off' })
       },
       // run_journeys (BRW-09): the project's own Playwright Test in this session's folder; the run's
       // reports and traces go in the session's folder, never the project

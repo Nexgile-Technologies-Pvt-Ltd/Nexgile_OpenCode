@@ -6,7 +6,8 @@
  * - the notification of that name to who looks after each spec and the people who may approve the document, one for a file
  *   and day, with a count. Never the passage or the file's name: an email has no rights check.
  *
- * Each change is told once (`told_at` of `requirement_source_files` and `requirement_source_frames`). A text that was only read better is told to nobody.
+ * Each change is told once (`told_at` of `requirement_source_files` and `requirement_source_frames`). A text that was only
+ * read better is told to nobody. What withdrawn.ts tells of (TRC-3) goes the same way.
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPEC_PHASES } from '@nexgile/platform-client'
@@ -22,7 +23,8 @@ export interface TellEnv {
   now?: () => number
 }
 
-interface Told {
+/** What is told of one document. */
+export interface Told {
   documentId: string
   projectId: string
   projectKey: string
@@ -57,27 +59,39 @@ const toldOf = (tx: OrgTx, of: ChangedFile) =>
 /** Tells of the changes of a file that nobody was told of yet; answers of how many. */
 export async function tellOfChanges(tx: OrgTx, env: TellEnv, of: ChangedFile): Promise<number> {
   const documents = await tx.named('specs.source_changes.tell')<Told>`
-    with told as (${toldOf(tx, of)}
+    with sources as (${toldOf(tx, of)}
     )
-    select d.id as "documentId", d.project_id as "projectId", p.key as "projectKey", d.spec_id as "specId", d.kind, ${ownerOf(tx)} as author,
-      s.approval_policy as policy, s.approval_steps as steps, (array_agg(t.id order by t.id))[1] as "sourceId", count(*)::int as count, (count(*) filter (where not t.read_better))::int as news
-    from told t join spec_documents d on d.id = t.document_id and d.org_id = ${tx.orgId} join spec_projects p on p.id = d.project_id and p.org_id = d.org_id
-      left join specs s on s.id = d.spec_id and s.org_id = d.org_id
-    where d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and p.archived_at is null
-    group by d.id, p.key, s.id order by d.id`
-  if (env.events) {
-    for (const d of documents) {
-      await recordSpecsEvent(tx, env.events, {
-        projectId: d.projectId, verb: 'specs.source.changed', objectType: 'requirement_source', objectId: d.sourceId, documentId: d.documentId, ...(d.specId ? { specId: d.specId } : {}),
-        source: 'system', auditActor: { type: 'system', id: 'fileId' in of ? 'knowledge.source_changed' : 'specs.figma.read' }, data: { project_id: d.projectId, document_id: d.documentId, count: d.count },
-      })
-    }
-  }
-  if (env.notifier) await notifyPeople(tx, env.notifier, 'fileId' in of ? of.fileId : of.figmaFileId, documents.filter((d) => d.news > 0), new Date((env.now ?? Date.now)()))
+    ${toldDocuments(tx)}`
+  await recordTold(tx, env, 'specs.source.changed', documents, 'fileId' in of ? undefined : 'specs.figma.read')
+  await notifyPeople(tx, env, documents.filter((d) => d.news > 0), { key: `source-changed:${'fileId' in of ? of.fileId : of.figmaFileId}` })
   return documents.reduce((n, d) => n + d.count, 0)
 }
 
-async function notifyPeople(tx: OrgTx, notifier: SpecsNotifier, fileId: string, documents: readonly Told[], at: Date): Promise<void> {
+/** The live documents of `sources (id, document_id, read_better)`, a `with` query before it: `Told`. */
+export const toldDocuments = (tx: OrgTx) => tx.fragment`
+  select d.id as "documentId", d.project_id as "projectId", p.key as "projectKey", d.spec_id as "specId", d.kind, ${ownerOf(tx)} as author,
+    s.approval_policy as policy, s.approval_steps as steps, (array_agg(t.id order by t.id))[1] as "sourceId", count(*)::int as count, (count(*) filter (where not t.read_better))::int as news
+  from sources t join spec_documents d on d.id = t.document_id and d.org_id = ${tx.orgId} join spec_projects p on p.id = d.project_id and p.org_id = d.org_id
+    left join specs s on s.id = d.spec_id and s.org_id = d.org_id
+  where d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and p.archived_at is null
+  group by d.id, p.key, s.id order by d.id`
+
+/** One entry of the activity for each document, by the job `by`. */
+export async function recordTold(tx: OrgTx, env: TellEnv, verb: 'specs.source.changed' | 'specs.source.withdrawn' | 'specs.source.returned', documents: readonly Told[], by = 'knowledge.source_changed'): Promise<void> {
+  if (!env.events) return
+  for (const d of documents) {
+    await recordSpecsEvent(tx, env.events, {
+      projectId: d.projectId, verb, objectType: 'requirement_source', objectId: d.sourceId, documentId: d.documentId, ...(d.specId ? { specId: d.specId } : {}),
+      source: 'system', auditActor: { type: 'system', id: by }, data: { project_id: d.projectId, document_id: d.documentId, count: d.count },
+    })
+  }
+}
+
+/** One notification a person: `key` and the day say which one is another. */
+export async function notifyPeople(tx: OrgTx, env: TellEnv, documents: readonly Told[], about: { key: string; withdrawn?: true }): Promise<void> {
+  const { notifier } = env
+  if (!notifier || documents.length === 0) return
+  const day = new Date((env.now ?? Date.now)()).toISOString().slice(0, 10)
   const projects = new Map(documents.map((d) => [d.projectId, d.projectKey]))
   // of each person, how many in each project
   const people = new Map<string, Map<string, number>>()
@@ -102,8 +116,8 @@ async function notifyPeople(tx: OrgTx, notifier: SpecsNotifier, fileId: string, 
       type: 'specs.source.changed',
       orgId: tx.orgId,
       recipients: group.map(([id]) => id),
-      payload: { projectId, projectKey: projects.get(projectId)!, count: Number(count) },
-      dedupeKey: `source-changed:${fileId}:${at.toISOString().slice(0, 10)}`,
+      payload: { projectId, projectKey: projects.get(projectId)!, count: Number(count), ...(about.withdrawn ? { withdrawn: true as const } : {}) },
+      dedupeKey: `${about.key}:${day}`,
     })
   }
 }

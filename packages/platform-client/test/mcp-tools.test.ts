@@ -46,10 +46,12 @@ const VALID: Record<string, Record<string, unknown>> = {
   read_frames: { organisation: 'acme', document: DOC, place: '2.1', cursor: '10' },
   list_skills: { organisation: 'acme', project: 'NEX' },
   read_skill: { organisation: 'acme', project: 'NEX', skill: 'review-requirements', cursor: '100000' },
+  get_spec_impact: { organisation: 'acme', project: 'NEX', spec: 'export', group: 'work_items' },
   list_open_points: { organisation: 'acme', project: 'NEX', state: 'all', spec: 'export', point: 'OP-12' },
   list_terms: { organisation: 'acme', project: 'NEX', query: 'client', meanings: true },
   list_quality_questions: { organisation: 'acme', project: 'NEX', system: 'web_shop', language: 'de', document: DOC },
   list_parity: { project: 'NEX', plan: 'The old shop', show: 'open', query: 'refund' },
+  list_live_features: { project: 'NEX', place: 'Côte d’Ivoire', query: 'pay an invoice', cursor: '10' },
   list_tracker_items: { organisation: 'acme', project: 'NEX', tracker: 'SHOP', groupBy: 'component', group: 'Kasse & Zahlung', show: 'open', cursor: '10042' },
   list_repository_templates: { organisation: 'acme', project: 'NEX', template: 'acme/service-template', name: 'shop-api' },
   read_shared_chats: { organisation: 'acme', item: ITEM, cursor: '100000' },
@@ -136,7 +138,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("seventy-nine tools (HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, REG-1's two, JSY-1's one, RPO-5.1's one and RPO-5.2's one), snake_case, each read or write, with a title and a description", () => {
+  test("eighty-one tools (DSI-5's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-7's one, REG-1's two, JSY-1's one, RPO-5.1's one and RPO-5.2's one), snake_case, each read or write, with a title and a description", () => {
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -159,9 +161,11 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_quality_questions',
       'read_parity_folder',
       'list_parity',
+      'list_live_features',
       'list_tracker_items',
       'list_repository_templates',
       'read_demand_section',
+      'get_spec_impact',
       'list_open_points',
       'list_demands',
       'read_shared_chats',
@@ -218,7 +222,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(79)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(81)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)

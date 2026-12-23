@@ -1,6 +1,6 @@
 /**
- * The definitions in pages and templates (CIX-3): JSP and its tag files, FreeMarker, Velocity and Facelets, and the
- * templates of Ruby, JavaScript, PHP, Python, Liquid and ColdFusion.
+ * The definitions in pages and templates (CIX-3): JSP and its tag files, FreeMarker, Velocity and Facelets, the
+ * templates of Ruby, JavaScript, PHP, Python, Liquid and ColdFusion, and the pages of Salesforce (CIX-7).
  *
  * Three things are kept of a page, because people ask for them and a page has no other names:
  *
@@ -75,7 +75,7 @@ const unescape = (text: string): string => text.replace(/&(?:lt|gt|quot|#34|apos
 /** A condition as a name: without the marks around an expression, on one line. */
 const conditionText = (raw: string): string => {
   const text = unescape(raw).replace(/\s+/g, ' ').trim()
-  const inside = /^[$#%*]!?\{([^{}]*)\}$/.exec(text)?.[1] ?? text
+  const inside = /^(?:[$#%*]!?\{|\{!)([^{}]*)\}$/.exec(text)?.[1] ?? text
   return inside.trim()
 }
 
@@ -222,13 +222,14 @@ function readTags(page: Page, coldFusion = false): void {
     else if (named && /^command(?:button|link)$/.test(name)) page.field(conditionText(tag.get('action') ?? ''))
     if (coldFusion && (name === 'cfif' || name === 'cfelseif')) page.condition(tag.source.replace(/^<\w+\s*/, '').replace(/\/?>$/, ''), tag.line)
     else if (coldFusion && name === 'cffunction' && tag.get('name')) page.define(tag.get('name')!, tag.line)
+    else if (tag.name.toLowerCase() === 'aura:method' && tag.get('name')) page.define(tag.get('name')!, tag.line)
     if (named) readLibraryTag(page, tag, name)
     for (const a of tag.attributes) {
       const attribute = a.name.toLowerCase()
-      if (attribute === 'rendered' || attribute === 'th:if') page.condition(a.value, a.line)
+      if (attribute === 'rendered' || attribute === 'th:if' || (attribute === 'istrue' && tag.name.toLowerCase().startsWith('aura:'))) page.condition(a.value, a.line)
       else if (attribute === 'th:unless') page.condition(a.value, a.line, { word: 'unless' })
       else if (attribute === 'sec:authorize') page.condition(a.value, a.line, { sure: true })
-      else if ((attribute === 'disabled' || attribute === 'readonly') && /^[$#%]\{/.test(a.value)) page.condition(a.value, a.line, { word: `${attribute} when` })
+      else if ((attribute === 'disabled' || attribute === 'readonly') && /^(?:[$#%]\{|\{!)/.test(a.value)) page.condition(a.value, a.line, { word: `${attribute} when` })
     }
   })
   page.endForm()
@@ -479,6 +480,8 @@ const LANGUAGES: Record<string, TemplateLanguage> = {
   'JSP': { comments: JSP_COMMENTS, notes: JSP_COMMENTS, read: readJava },
   'JSP tag library': { comments: [HTML_COMMENT], notes: [HTML_COMMENT], read: readTagLibrary },
   'Facelets': { comments: [HTML_COMMENT], notes: [HTML_COMMENT], read: page => readTags(page) },
+  'Visualforce': { comments: [HTML_COMMENT], notes: [HTML_COMMENT], read: page => readTags(page) },
+  'Aura': { comments: [HTML_COMMENT], notes: [HTML_COMMENT], read: page => readTags(page) },
   'FreeMarker': { comments: [['<#--', '-->'], ['[#--', '--]'], HTML_COMMENT], read: readFreeMarker },
   'Velocity': { comments: [['#*', '*#'], ['##', '\n'], HTML_COMMENT], read: readVelocity },
   'ERB': {

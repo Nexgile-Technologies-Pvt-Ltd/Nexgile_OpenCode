@@ -50,7 +50,7 @@ export function agentChatTurnSkillLines(input: AgentChatTurnSkillInput, withTool
 }
 
 /** What the instructions are built from, but the switches the turn sets for its two sessions. */
-export type AgentChatTurnBase = Omit<AgentChatPromptInput, 'toolsAvailable' | 'writesAvailable' | 'writeLimits' | 'questionsAvailable' | 'testCasesAvailable' | 'itemChangesAvailable' | 'wireframesAvailable' | 'contractsAvailable' | 'termsAvailable' | 'qualityAvailable' | 'demandsAvailable' | 'openPointsAvailable'>
+export type AgentChatTurnBase = Omit<AgentChatPromptInput, 'toolsAvailable' | 'writesAvailable' | 'writeLimits' | 'questionsAvailable' | 'testCasesAvailable' | 'itemChangesAvailable' | 'wireframesAvailable' | 'contractsAvailable' | 'termsAvailable' | 'qualityAvailable' | 'demandsAvailable' | 'openPointsAvailable' | 'impactAvailable'>
 
 export interface AgentChatTurnPromptInput {
   base: AgentChatTurnBase
@@ -75,6 +75,8 @@ export interface AgentChatTurnPromptInput {
   demands?: boolean
   /** REG-1: `specs.open_points` is on: the turn reads what is not settled, and proposes a contradiction when it may write. */
   openPoints?: boolean
+  /** IMP-1: `specs.impact` is on: the turn reads what a spec touches. */
+  impact?: boolean
   /** The conversation, the question last. */
   messages: AgentChatTurnMessage[]
   /** The lines before the question, with and without the tools (`agentChatTurnSkillLines`). */
@@ -92,7 +94,7 @@ export interface AgentChatTurnPromptInput {
 /** The turn's three prompts, each within `maxChars`. */
 export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt: string; promptWithoutTools: string; followUp: string } {
   const { base, messages } = input
-  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, contractsAvailable: input.contracts === true, termsAvailable: input.terms === true, qualityAvailable: input.quality === true, demandsAvailable: input.demands === true, openPointsAvailable: input.openPoints === true })
+  const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, contractsAvailable: input.contracts === true, termsAvailable: input.terms === true, qualityAvailable: input.quality === true, demandsAvailable: input.demands === true, openPointsAvailable: input.openPoints === true, impactAvailable: input.impact === true })
   const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
   const fit = (tools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(input.references(tools, budget)), input.maxChars)
   return {

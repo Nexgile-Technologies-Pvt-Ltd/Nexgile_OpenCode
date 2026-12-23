@@ -16,6 +16,7 @@
  * - RPO-2.1: the whole tree of a commit is read page by page by its caller (`readTreePage`, which gives the place the
  *   next page starts at), because 50,000 files take 500 calls: design-docs/tree-store.ts keeps what was read and goes on
  *   after a limit or a restart. The pages are of one commit, so a push between two of them mixes nothing.
+ *   RPO-11: `readFolder` is the same call with `recursive=false`: one folder of a commit that a submodule is pinned to.
  * - RPO-2.1: `compareCommits` is `GET /repository/compare?from&to&straight=false` (from the merge base, as GitHub's), with
  *   `GET /repository/merge_base` for the difference between `ahead` and `diverged`; `changedFiles` is the same call with
  *   `straight=true`: what differs between two commits. GitLab stops a comparison at a limit of its own (3,000 files on
@@ -394,18 +395,30 @@ export class GitLabHostClient implements GitHostClient {
     return this.treePage(commitSha, cursor, '')
   }
 
+  async readFolder(_repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry[] | null> {
+    const entries: GitTreeEntry[] = []
+    let cursor: string | null = null
+    do {
+      const page: TreePage | null = await this.treePage(commitSha, cursor, path, false)
+      if (!page) return null
+      entries.push(...page.entries)
+      cursor = page.next
+    } while (cursor && entries.length < this.maxTreeEntries)
+    return entries
+  }
+
   /**
    * One page of a commit's tree below `root` from `cursor` (`t:<page token>`, or `p:<page number>` on a GitLab without
    * keyset pages); null when `root` is no folder there (404).
    */
-  private async treePage(commitSha: string, cursor: string | null, root: string): Promise<TreePage | null> {
+  private async treePage(commitSha: string, cursor: string | null, root: string, recursive = true): Promise<TreePage | null> {
     const at = cursor?.slice(2)
     const res = await this.send({
       op: 'tree.list',
       path: '/repository/tree',
       query: {
         ref: commitSha,
-        recursive: true,
+        recursive,
         per_page: 100,
         pagination: 'keyset',
         path: root || undefined,

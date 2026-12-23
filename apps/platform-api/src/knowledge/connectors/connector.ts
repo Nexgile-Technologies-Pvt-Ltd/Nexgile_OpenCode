@@ -113,11 +113,22 @@ export interface SourceVersion {
   note?: string | null
 }
 
+/**
+ * TRC-3: what became of an original. `no_access`: it may be there still, but the connection does not see it any more;
+ * `out_of_scope`: it is there, and not among what was chosen for the source (any more).
+ */
+export type WentAway = 'archived' | 'deleted' | 'out_of_scope' | 'no_access'
+
 /** One job's view of a source: its settings and credential were read once. */
 export interface SourceReader {
   /** The page at `marker`; null: the first page of everything that is there. */
   changes(marker: string | null, opts: ListOptions): Promise<SourcePage>
   read(item: SourceItem, opts: CallOptions): Promise<SourceFile>
+  /**
+   * TRC-3: why an original that the listing does not name any more, or names as gone, went away; null: the source does not
+   * say. `not_found` is an answer here, never an error. Absent: this source cannot tell.
+   */
+  whyGone?(item: { externalId: string; /** The original it was attached to. */ attachedTo: string | null }, opts: CallOptions): Promise<WentAway | null>
   /** Every version the source keeps of an original, in any order (JSY-5); absent when it keeps none. */
   versions?(item: Pick<SourceItem, 'externalId'>, opts: CallOptions): Promise<readonly SourceVersion[]>
 }

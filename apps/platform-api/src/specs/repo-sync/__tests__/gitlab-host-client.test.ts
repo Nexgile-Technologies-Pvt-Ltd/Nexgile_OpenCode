@@ -128,6 +128,17 @@ describe('reading', () => {
     expect(whole.map((e) => e.path)).toContain('src/app.ts')
   })
 
+  test('RPO-11: one folder of a commit, without what is below its folders, page by page; the root; none for a file, a missing folder or commit', async () => {
+    const many = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`src/f${String(i).padStart(3, '0')}.ts`, 'x\n']))
+    const s = setup({ files: { ...many, 'src/deep/a/b.ts': 'b\n', 'README.md': '#\n' } })
+    const src = (await s.client.readFolder(REF, s.head(), 'src'))!
+    expect([src.length, src.filter((e) => e.type === 'tree').map((e) => e.path), src.some((e) => e.path.startsWith('src/deep/'))]).toEqual([151, ['src/deep'], false])
+    expect(gitlab.requests.filter((r) => r.includes('/repository/tree'))).toHaveLength(2)
+    expect((await s.client.readFolder(REF, s.head(), ''))!.map((e) => e.path).sort()).toEqual(['README.md', 'src'])
+    expect(await s.client.readFolder(REF, s.head(), 'none')).toBeNull()
+    expect(await s.client.readFolder(REF, 'f'.repeat(40), 'src')).toBeNull()
+  })
+
   test('RUL-1: one file at a commit in one call, with its blob; none for a folder, a missing file or an unknown commit; a larger one than asked for without its bytes', async () => {
     const s = setup({ files: { 'src/preise/Erstattung für Kunden.ts': 'const limit = 500\n', 'src/big.sql': 'x'.repeat(200_000) } })
     const head = s.head()

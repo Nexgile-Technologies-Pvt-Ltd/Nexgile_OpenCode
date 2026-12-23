@@ -1,0 +1,7 @@
+{
+  "name": "Order platforms",
+  "key": "PLT",
+  "description": "An order desk on Salesforce with a credit check on SAP, whose code is in the platforms-demo repository: what an order needs is spread over a validation rule, a flow and an Apex class. The project has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "platforms-demo"
+}

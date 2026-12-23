@@ -5,8 +5,8 @@
  * the code graph does is named with its language, so the agent asks the graph before it reads such files one by one.
  */
 import type { CoverageLeftOutReason } from '@nexgile/platform-client'
-import { fileTypeOf, INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
-import { ATTRIBUTES_FILE, IGNORE_FILE, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
+import { fileTypeOf, INDEXED_FILE_MAX_BYTES, METADATA_LABEL, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/codebase-index/file-rules'
+import { ATTRIBUTES_FILE, IGNORE_FILE, LFS_LABEL, WRAPPED_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { codeSpan } from './code-span.ts'
 
 /** Rows named in the text (the structured result has every one). */
@@ -48,12 +48,16 @@ function rowText(row: LeftOutRow): string {
       return inFolder(row.label, "left out by the project's settings", "left out by the project's settings")
     case 'ignored':
       if (row.label === IGNORE_FILE) return `left out by ${codeSpan(IGNORE_FILE)}`
+      // CIX-7: nothing to read for a rule there
+      if (row.label === METADATA_LABEL) return 'of Salesforce metadata without rules (page layouts, translations, and the version file beside each class)'
       return inFolder(row.label, "a tool's folder", 'ignored (settings of tools and keys)')
     case 'binary':
       return 'binary (pictures, fonts, archives, office files)'
     case 'lock_file':
       return row.files === 1 ? 'lock file' : 'lock files'
     case 'too_large':
+      // RPO-11: what is in the repository is a pointer of three lines
+      if (row.label === LFS_LABEL) return `kept in Git LFS: large ${row.files === 1 ? 'file' : 'files'}, not read (fetch_large_file gets one, where that tool is offered)`
       return `over the size limit (${SOURCE_FILE_MAX_BYTES / 1024 ** 2} MB for source code, ${INDEXED_FILE_MAX_BYTES / 1024} KB for other files)`
     case 'over_limit':
       return 'more than there is room for'

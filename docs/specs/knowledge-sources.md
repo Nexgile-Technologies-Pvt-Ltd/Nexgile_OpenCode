@@ -37,7 +37,7 @@ taken over: push only what every reader of the project may read.
 4. **Complete each upload**: `POST /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/complete`. The bytes are
    checked, the text is read, and search finds it within about a minute.
 5. **After a full run, say which documents are still there**: `POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen`
-   with every id. Files that are not named are marked **No longer at the source**. They are not deleted.
+   with every id. Files that are not named are marked as **withdrawn**. They are not deleted.
 
 For the organisation's own files, leave `/spec-projects/:projectId` out of the paths.
 
@@ -56,7 +56,8 @@ the page. Take the one you prefer, and change how it finds documents, ids and ad
 | `SOURCE_NAME` | The source's name on the page. `Handbook` when it is left out. |
 | `DOCUMENTS_URL` | Where people open the originals, with a `/` at the end, such as `https://docs.example.com/handbook/`. The path in the folder is added to it. Leave it out when they have no address. |
 
-A run prints one line, such as `50 documents: 3 sent, 47 unchanged, 1 no longer there, 0 back again`. It ends with an
+A run prints one line, such as `50 documents: 3 sent, 47 unchanged, 1 no longer there, 0 back again`. When a document was
+[deleted for legal reasons](removed-files.md#delete-for-legal-reasons), it leaves that one out and says how many there were. It ends with an
 error, and marks nothing as gone, when a document is refused or the folder is empty. Run it again after that: it sends
 only what is still missing.
 
@@ -105,7 +106,10 @@ const TYPES: Record<string, string> = {
 const org = `${NEXGILE_URL}/api/v1/orgs/${NEXGILE_ORG}`
 const place = NEXGILE_PROJECT ? `${org}/spec-projects/${NEXGILE_PROJECT}` : org
 
-/** One request with the token. Waits and repeats when the answer is 429; any other refusal ends the run. */
+/**
+ * One request with the token. Waits and repeats when the answer is 429. Documents that were deleted for legal reasons are
+ * never copied again: the answer is then `{ stayAway }` with their places in the request. Any other refusal ends the run.
+ */
 async function api(method: string, url: string, body?: unknown): Promise<any> {
   for (;;) {
     const res = await fetch(url, {
@@ -119,7 +123,14 @@ async function api(method: string, url: string, body?: unknown): Promise<any> {
       await new Promise((done) => setTimeout(done, seconds * 1000))
       continue
     }
-    if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${await res.text()}`)
+    if (!res.ok) {
+      const text = await res.text()
+      if (res.status === 409) {
+        const { details } = JSON.parse(text).error
+        if (details?.reason === 'deleted_for_legal_reasons') return { stayAway: details.files }
+      }
+      throw new Error(`${method} ${url}: ${res.status} ${text}`)
+    }
     return res.status === 204 ? null : res.json()
   }
 }
@@ -139,10 +150,10 @@ const source =
   sources.find((s: any) => s.name.toLowerCase() === SOURCE_NAME.toLowerCase()) ??
   (await api('POST', `${place}/knowledge-sources`, { name: SOURCE_NAME })).source
 
-const count = { sent: 0, unchanged: 0 }
+const count = { sent: 0, unchanged: 0, leftOut: 0 }
 for (let at = 0; at < paths.length; at += 20) {
   // 2. Say what there is, 20 documents a request
-  const batch = await Promise.all(
+  let batch = await Promise.all(
     paths.slice(at, at + 20).map(async (path) => {
       const bytes = await readFile(path)
       const id = idOf(path)
@@ -163,7 +174,15 @@ for (let at = 0; at < paths.length; at += 20) {
       return { bytes, file }
     }),
   )
-  const answer = await api('POST', `${place}/knowledge`, { files: batch.map((b) => b.file) })
+  const push = () => api('POST', `${place}/knowledge`, { files: batch.map((b) => b.file) })
+  let answer = await push()
+  if (answer.stayAway) {
+    const { stayAway } = answer
+    batch = batch.filter((_, i) => !stayAway.includes(i))
+    count.leftOut += stayAway.length
+    if (batch.length === 0) continue
+    answer = await push()
+  }
 
   // 3. Send the bytes that are wanted, and say that each upload is complete
   for (const upload of answer.uploads) {
@@ -178,7 +197,7 @@ for (let at = 0; at < paths.length; at += 20) {
 
 // 4. Every document was read, so the ones that are not named are gone
 const seen = await api('POST', `${org}/knowledge-sources/${source.id}/seen`, { externalIds: paths.map(idOf) })
-console.log(`${paths.length} documents: ${count.sent} sent, ${count.unchanged} unchanged, ${seen.withdrawn} no longer there, ${seen.returned} back again`)
+console.log(`${paths.length} documents: ${count.sent} sent, ${count.unchanged} unchanged, ${seen.withdrawn} no longer there, ${seen.returned} back again${count.leftOut > 0 ? `, ${count.leftOut} deleted here for legal reasons` : ''}`)
 ```
 
 ### Shell: `push-folder.sh`
@@ -198,8 +217,9 @@ place="$org${NEXGILE_PROJECT:+/spec-projects/$NEXGILE_PROJECT}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# One request with the token: its answer is in $tmp/answer. Waits and repeats when the answer is 429; any other
-# refusal ends the run. The token goes through a file handle, so it is not in the list of processes.
+# One request with the token: its answer is in $tmp/answer. Waits and repeats when the answer is 429. Returns 1 when
+# documents of the request were deleted for legal reasons, which are never copied again; any other refusal ends the run.
+# The token goes through a file handle, so it is not in the list of processes.
 api() {
   local status wait
   while true; do
@@ -214,6 +234,7 @@ api() {
         sleep "${wait:-60}"
         ;;
       *)
+        if [ "$status" = 409 ] && jq -e '.error.details.reason == "deleted_for_legal_reasons"' "$tmp/answer" >"$tmp/reason"; then return 1; fi
         echo "$1 $2: $status $(cat "$tmp/answer")" >&2
         exit 1
         ;;
@@ -268,6 +289,7 @@ fi
 
 sent=0
 unchanged=0
+left_out=0
 : >"$tmp/all"
 for ((at = 0; at < ${#paths[@]}; at += 20)); do
   # 2. Say what there is, 20 documents a request
@@ -286,7 +308,16 @@ for ((at = 0; at < ${#paths[@]}; at += 20)); do
   done
   cat "$tmp/files" >>"$tmp/all"
   jq -s '{files: .}' "$tmp/files" >"$tmp/body"
-  api POST "$place/knowledge" "$tmp/body"
+  if ! api POST "$place/knowledge" "$tmp/body"; then
+    # The answer names the places of those that stay away: send the rest
+    mapfile -t stay_away < <(jq -r '.error.details.files[]' "$tmp/answer")
+    for i in "${stay_away[@]}"; do unset "batch[$i]"; done
+    left_out=$((left_out + ${#stay_away[@]}))
+    if [ ${#batch[@]} -eq 0 ]; then continue; fi
+    batch=("${batch[@]}")
+    jq --slurpfile answer "$tmp/answer" '.files |= [to_entries[] | select(.key as $i | $answer[0].error.details.files | index($i) | not) | .value]' "$tmp/body" >"$tmp/rest"
+    api POST "$place/knowledge" "$tmp/rest"
+  fi
   cp "$tmp/answer" "$tmp/push"
   unchanged=$((unchanged + $(jq '[.files[] | select(.unchanged)] | length' "$tmp/push")))
 
@@ -305,7 +336,7 @@ done
 # 4. Every document was read, so the ones that are not named are gone
 jq -s '{externalIds: map(.source.externalId)}' "$tmp/all" >"$tmp/body"
 api POST "$org/knowledge-sources/$source/seen" "$tmp/body"
-echo "${#paths[@]} documents: $sent sent, $unchanged unchanged, $(jq .withdrawn "$tmp/answer") no longer there, $(jq .returned "$tmp/answer") back again"
+echo "${#paths[@]} documents: $sent sent, $unchanged unchanged, $(jq .withdrawn "$tmp/answer") no longer there, $(jq .returned "$tmp/answer") back again$([ "$left_out" -eq 0 ] || echo ", $left_out deleted here for legal reasons")"
 ```
 
 ## One document of a request
@@ -353,8 +384,9 @@ none has.
 | 403 `forbidden` | The token's person or role may read here and not write. | See [What you need](#what-you-need). |
 | 403 `feature_disabled` | An operator turned this off for now. | Try again later. |
 | 404 | The project, the source or the file is not there, or the token may not see it. | Check the ids. A source belongs to one project, or to the organisation. |
+| 409 `deleted_for_legal_reasons` (`details.reason`) | An Owner or Admin of the organisation [deleted these documents for legal reasons](removed-files.md#delete-for-legal-reasons). They are never copied again. `details.files` has their places in the request, from 0. | Send the request again without them. Delete them where they come from too. |
 | 409 `source_managed` (`details.reason`) | A connection keeps this source, not a script. | Make a source of your own. |
-| 409 `source_not_synced` (`details.reason`) | **Sync now** and `syncEveryMinutes` are for a connection's source. | Run the script instead. |
+| 409 `source_not_synced` (`details.reason`) | **Sync now**, `syncEveryMinutes` and `deleteAfterDays` are for a connection's source. | Run the script instead. |
 | 413, 415 | The file is too large, or of a type that is not taken. | Leave it out ([sizes and types](knowledge.md#adding-files)). |
 | 422 `limit_reached` | `details.limit` names what is full: files, bytes, folders or sources. | Delete what is not needed. |
 | 429 | Too many files or requests this hour. | Wait the seconds that `Retry-After` says, then send the same request again. |
@@ -399,9 +431,11 @@ them** first.
 
 ## When documents go away, and changes by hand
 
-- **A document is gone at the source**: `seen` marks its file, which people and agents can still read. To remove the
+- **A document is gone at the source**: `seen` marks its file as withdrawn. It does not count any more, but can still be found and read
+  ([knowledge.md](knowledge.md#withdrawn-files)); a document that is named again counts again. To remove the
   copy, `DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files?externalId=<id>`. A document that comes back is
-  current again with the next `seen` or push.
+  current again with the next `seen` or push. What quotes such a file keeps the words; the way to take them out too is
+  [Delete for legal reasons](removed-files.md).
 - **Do not send `seen` after a run that stopped half way**: every document it did not reach would be marked.
 - **On the page** a file with a source is not renamed, replaced or moved to another project, because the next run would
   undo it. It can be put in a folder, retried and deleted. A deleted one comes back with the next run while its

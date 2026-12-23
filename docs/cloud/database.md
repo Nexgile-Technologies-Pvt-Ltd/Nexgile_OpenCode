@@ -1048,6 +1048,52 @@ The base tables:
   `change_request_decisions.for_user_id` (set to null with the account) and `as_deputy`: whom a deputy decided a request
   for. The trigger that keeps decisions lets the first be set to null. `0244_change_request_deputies_index.sql` builds its
   index concurrently. Expand only.
+- `0245_programmes.sql` (SGN-4, [../specs/programmes.md](../specs/programmes.md)) lets `spec_projects.kind` be `programme`: a
+  space of its own for several projects, with the same members, documents and rights as a project. `programme_projects` on the
+  tenant convention says which projects are in it, who added each, and whether the project's own people publish its numbers
+  to it (`publishes`, `published_by`). It gives no right on a project: no policy and no role check reads it. Rows go with
+  either of the two. Expand only.
+- `0246_spec_impact.sql` (IMP-1, [../specs/impact.md](../specs/impact.md)) adds two tables on the tenant convention:
+  `spec_impact_reports`, what a spec touches as it was worked out for a person (at most 200 entries of each group, as JSON
+  with the ids of the projects they are in), of which the newest one of a spec is kept beside the one under way, and
+  `spec_impact_repositories`, the repositories it looked through with the files it touches, against which a push is compared.
+  Rows go with the spec. Expand only.
+- `0247_knowledge_removals.sql` (SRC-19, [../specs/removed-files.md](../specs/removed-files.md)) adds three tables on the tenant
+  convention for files that were deleted because their original had to go. `knowledge_removals`: one row a file, with the reason,
+  the numbers and how far the deletion is, and no name; `knowledge_removal_places`: where at least 40 characters of it still stand,
+  by id and without the words; `knowledge_never_copied`: digests of originals that no sync and no push brings back.
+  `knowledge_sources.delete_after_days` is a source's rule (null: the copies stay), `knowledge_files.source_gone_at` since when a file
+  is gone at its source, kept by a trigger. `passage_removed_at` of `requirement_sources` and `open_point_sides`, and
+  `spec_past_versions.proof_removed_at`, say since when the quoted words are gone from the row. `0248_knowledge_removals_indexes.sql`
+  builds two indexes concurrently. Expand only.
+- `0249_withdrawn_files.sql` (TRC-3, [../specs/knowledge.md](../specs/knowledge.md#withdrawn-files)) adds to `knowledge_files` since when
+  and why a file is withdrawn, who marked it and their note, and when people were told. Files that were withdrawn before get the date of
+  their last change and count as told. `knowledge_search_languages` and `knowledge_search_meaning` get two parameters in functions beside the old
+  ones, which answer as before: what sets a file aside, and which files are found. Expand only.
+- `0250_withdrawn_files_indexes.sql` adds three indexes, `concurrently`: the withdrawn files of an organisation, those whose people
+  were not told yet, and who marked one.
+- `0251_recovery_runs.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds `recovery_runs` (a long
+  recovery run of a project: its state, what it may cost and did cost, what the plan found in each repository; one that has
+  not ended for each project) and `recovery_areas` (the folders and files of each area in the run's order, with the work on
+  it), on the tenant convention. Rows go with their project; an area outlives the connection of its repository. Expand only.
+- `0252_feature_places.sql` (RPL-7, [../specs/places.md](../specs/places.md)) adds three tables on the tenant convention for
+  where each feature is live. `project_places`: the countries, customers or sites of a project, each in one group or none.
+  `feature_place_states`: the state of a feature in a place with the day it began; no row means not yet.
+  `feature_place_changes`: one row for each action, with the cells before and after by id, so that it can be taken back as one;
+  the service keeps the latest 100 of a project. `spec_projects.places_word` is what the team calls the places, and `parity_steps`
+  gets the places a transition step is for (`places`) and what a person said once it was over (`places_answer`).
+- `0253_specs_submodule_links.sql` (RPO-11, [../specs/design-documents.md](../specs/design-documents.md#links-into-submodules))
+  adds to `spec_document_links` where a linked file really is when the path leads into a submodule: the project's connection
+  to that repository (`submodule_repository_id`, set to null with it) and the path there (`submodule_path`, empty for the
+  whole repository). The link check writes both. `0254_specs_submodule_links_index.sql` builds the index concurrently.
+  Expand only.
+- `0255_figma_frames.sql` (DSI-5, [../specs/figma-frames.md](../specs/figma-frames.md)) adds four tables on the tenant convention for
+  frames in Figma that requirements rest on. `figma_files`: the files a project reads frames of, when each is asked for next
+  and until when Figma lets us wait, and the webhook of the file with its passcode, encrypted. `figma_frames`: a frame that a
+  source names. `figma_frame_versions`: what it showed (texts, parts, states) and its picture; only the newest and those that
+  a source rests on are kept. `requirement_source_frames`: the version each source rests on and what is different since.
+  `spec_projects.figma_ready_only` is the project's setting, and `requirement_sources.kind` may be `frame`; the check is
+  added `not valid` and then validated. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

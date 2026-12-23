@@ -52,7 +52,7 @@ function file(overrides: Partial<KnowledgeFile> = {}): KnowledgeFile {
     readingReport: [], pictures: 0,
     languages: [],
     language: null,
-    documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null },
+    documentState: { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }, withdrawn: null,
     personalData: null, replacedBy: null, reading: null, attachedTo: null, attachedFiles: 0,
     ...overrides,
   }
@@ -472,6 +472,7 @@ describe('the parts of the page', () => {
       externalId: 'leave.md',
       url: 'https://docs.example.test/leave',
       state: 'current',
+      deletesAt: null,
       connectionName: null,
       disconnected: false,
       version: '7',

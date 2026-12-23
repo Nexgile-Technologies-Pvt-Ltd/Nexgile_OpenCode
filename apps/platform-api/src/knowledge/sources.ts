@@ -64,12 +64,14 @@ import {
   type UploadResult,
 } from './files.ts'
 import { createFolder } from './folders.ts'
+import { comesBack, goes } from './withdrawals/store.ts'
 import { cutTo, type KnowledgeContentType, numberedName } from './limits.ts'
 import { ownerRefOf } from './object-class.ts'
 import { judgePersonalData, parseFindings, personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { neverCopied } from './removal/never-copied.ts'
+import { API_SOURCE } from './source-kind.ts'
 
-/** The kind of a source a script pushes to. */
-export const API_SOURCE = 'api'
+export { API_SOURCE }
 /** Step 9: files a source is given an upload address for, an hour. */
 export const SOURCE_FILES_PER_HOUR = 600
 const HOUR_MS = 3_600_000
@@ -97,6 +99,8 @@ interface SourceRow {
   withdrawalAskedAt: Date | null
   askedCount: number
   run: SyncRunRow | null
+  /** SRC-19: the rule for files that are gone there. */
+  deleteAfterDays: number | null
 }
 
 /** The run as the query's jsonb has it. */
@@ -136,6 +140,7 @@ const sourceJson = (r: SourceRow): KnowledgeSource => ({
           withdrawal: r.withdrawalId ? { id: r.withdrawalId, files: Number(r.askedCount), of: Number(r.fileCount) - Number(r.withdrawnCount), askedAt: iso(r.withdrawalAskedAt!) } : null,
           run: r.run ? { ...r.run, startedAt: iso(new Date(r.run.startedAt)), finishedAt: r.run.finishedAt ? iso(new Date(r.run.finishedAt)) : null } : null,
         },
+  deleteAfterDays: r.deleteAfterDays === null ? null : Number(r.deleteAfterDays),
   createdBy: r.createdBy,
   createdAt: iso(r.createdAt),
   updatedAt: iso(r.updatedAt),
@@ -152,7 +157,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
   return tx.named('knowledge.sources.list')<SourceRow>`
     select s.id, s.project_id as "projectId", s.kind, s.name, s.state, s.last_full_run_at as "lastFullRunAt", s.created_by as "createdBy",
       s.created_at as "createdAt", s.updated_at as "updatedAt", n.files as "fileCount", n.withdrawn as "withdrawnCount", c.name as "connectionName",
-      s.sync_every_minutes as "everyMinutes", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
+      s.sync_every_minutes as "everyMinutes", s.delete_after_days as "deleteAfterDays", s.next_sync_at as "nextAt", s.synced_at as "syncedAt",
       s.wait_until as "waitUntil", s.failed_runs as "failedRuns", s.withdrawal_id as "withdrawalId", s.withdrawal_asked_at as "withdrawalAskedAt", n.asked as "askedCount",
       (select count(*)::int from knowledge_sync_items i where i.org_id = s.org_id and i.source_id = s.id and ${notCopied(tx)}) as "notCopied", last.run
     from knowledge_sources s
@@ -227,6 +232,7 @@ type SourceVerb =
   | 'specs.knowledge.source_removed'
   | 'specs.knowledge.source_sync_asked'
   | 'specs.knowledge.source_sync_set'
+  | 'specs.knowledge.source_deletion_set'
   | 'specs.knowledge.source_synced'
   | 'specs.knowledge.source_withdrawal_asked'
   | 'specs.knowledge.source_withdrawal_answered'
@@ -303,15 +309,18 @@ export async function renameSource(tx: OrgTx, ctx: KnowledgeContext, actor: Know
 }
 
 /**
- * Delete a source. Its files stay here with their versions and links, as files without a source. SRC-2: a source whose
- * connection was removed (`disconnected`) is nobody's any more, so a person may delete it like a script's.
+ * Delete a source. Its files stay here with their versions and links, as files without a source; a withdrawn one stays
+ * withdrawn until a person says that it counts (TRC-3). SRC-2: a source whose connection was removed (`disconnected`) is
+ * nobody's any more, so a person may delete it like a script's.
  */
 export async function deleteSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string): Promise<void> {
   await lockKnowledge(tx)
   const source = await requireSource(tx, sourceId)
   if (source.state !== 'disconnected') requireApiSource(source.kind)
   await tx.named('knowledge.sources.let_go')`
-    update knowledge_files set source_id = null, external_id = null, source_url = null, source_state = null, source_missing = null where source_id = ${sourceId} and org_id = ${tx.orgId}`
+    update knowledge_files set source_id = null, external_id = null, source_url = null, source_state = case when source_state = 'withdrawn' then source_state end, source_missing = null,
+      withdrawn_reason = case when source_missing is null then withdrawn_reason end
+    where source_id = ${sourceId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.sources.delete')`delete from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
   await recordSource(tx, ctx, actor, 'specs.knowledge.source_deleted', source, { project_id: source.projectId, kind: source.kind, files: Number(source.fileCount) })
 }
@@ -332,13 +341,13 @@ export async function markSeen(tx: OrgTx, ctx: KnowledgeContext, actor: Knowledg
       from knowledge_files f left join named n on n.id = f.external_id
       where f.org_id = ${tx.orgId} and f.source_id = ${sourceId} and f.status <> 'deleted'
     ),
-    changed as (
-      update knowledge_files f set source_state = case when x.seen then 'current' else 'withdrawn' end
-      from found x
-      where f.id = x.id and f.org_id = ${tx.orgId} and x.source_state is distinct from (case when x.seen then 'current' else 'withdrawn' end)
-      returning x.seen
+    gone as (
+      update knowledge_files f set ${goes(tx, null)} from found x where f.id = x.id and f.org_id = ${tx.orgId} and not x.seen and x.source_state is distinct from 'withdrawn' returning 1
+    ),
+    back as (
+      update knowledge_files f set ${comesBack(tx, 'current')} from found x where f.id = x.id and f.org_id = ${tx.orgId} and x.seen and x.source_state is distinct from 'current' returning 1
     )
-    select (select count(*) from changed where not seen)::int as withdrawn, (select count(*) from changed where seen)::int as returned,
+    select (select count(*) from gone)::int as withdrawn, (select count(*) from back)::int as returned,
       (select count(*) from found where seen)::int as known`
   await tx.named('knowledge.sources.full_run')`update knowledge_sources set last_full_run_at = ${now} where id = ${sourceId} and org_id = ${tx.orgId}`
   const withdrawn = Number(counts?.withdrawn ?? 0)
@@ -520,6 +529,7 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
     }
     plans.push(planOf(file, await filePushed(tx, sourceId, file.source.externalId), policy))
   }
+  await refuseDeletedForGood(tx, plans)
   for (const source of sources.values()) {
     const sent = plans.filter((p) => p.send !== 'nothing' && p.file.source.sourceId === source.id).length
     if (sent > 0) await countSent(tx, source, sent, opts.now, opts.filesPerHour ?? SOURCE_FILES_PER_HOUR)
@@ -534,6 +544,19 @@ export async function pushFiles(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<
     if (upload) out.uploads.push(upload)
   }
   return out
+}
+
+/** SRC-19: 409 for originals that were deleted here for legal reasons; `details.files` are their places in the request. */
+async function refuseDeletedForGood(tx: OrgTx, plans: readonly Plan[]): Promise<void> {
+  const refused: number[] = []
+  for (const sourceId of new Set(plans.map((p) => p.file.source.sourceId))) {
+    const never = await neverCopied(tx, sourceId, plans.flatMap((p) => (p.file.source.sourceId === sourceId ? [p.file.source.externalId] : [])))
+    plans.forEach((p, i) => {
+      if (p.file.source.sourceId === sourceId && never.has(p.file.source.externalId)) refused.push(i)
+    })
+  }
+  if (refused.length === 0) return
+  throw new ApiError('conflict', 'Files that were deleted here for legal reasons cannot be sent again.', { details: { reason: 'deleted_for_legal_reasons', files: refused.sort((a, b) => a - b) } })
 }
 
 async function applyPush(tx: OrgTx, ctx: KnowledgeContext, objects: Pick<ObjectsService, 'createUpload' | 'renewUpload'>, actor: KnowledgeActor, projectId: string | null, { file, row, send }: Plan, folderId: string | null): Promise<{ fileId: string; upload: UploadResult['uploads'][number] | null }> {
@@ -602,7 +625,7 @@ export async function followOriginal(tx: OrgTx, ctx: KnowledgeContext, actor: So
   await updateFile(tx, ctx, actor, row.id, { name: now.name, ...(now.folder === undefined ? {} : { folderId: now.folder }), ...(now.description === undefined ? {} : { description: now.description }) }, { bySource: true })
   const url = now.url === undefined ? row.sourceUrl : now.url
   const origin = url !== row.sourceUrl || row.sourceState !== 'current'
-  if (origin) await tx.named('knowledge.sources.file_origin')`update knowledge_files set source_url = ${url}::text, source_state = 'current' where id = ${row.id} and org_id = ${tx.orgId}`
+  if (origin) await tx.named('knowledge.sources.file_origin')`update knowledge_files set source_url = ${url}::text, ${comesBack(tx, 'current')} where id = ${row.id} and org_id = ${tx.orgId}`
   if (!opts.newVersion) {
     const version = now.version === undefined ? row.sourceVersion : now.version
     const modifiedAt = now.modifiedAt === undefined ? row.sourceModifiedAt : now.modifiedAt === null ? null : new Date(now.modifiedAt)

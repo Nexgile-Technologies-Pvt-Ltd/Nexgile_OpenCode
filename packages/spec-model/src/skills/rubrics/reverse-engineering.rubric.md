@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 15
+version: 16
 points: 28
 pass: 23
 ---
@@ -72,6 +72,14 @@ the feature of `db/` keeps, without its limit of 10 percent. A run on it asks th
 feature before it proposes the feature (`reverseEngineeringTablesProblem`), says in the feature document what `HRFEED`
 does, and links its file in a design document (`reverseEngineeringPageRuleProblem` with
 `REVERSE_ENGINEERING_OUTSIDE_WRITER`).
+
+On the fixture `brownfield-platforms` (CIX-7; the project `PLT` with the `platforms-demo` repository, an order desk on
+Salesforce with a credit check on SAP), not scored in points: what an order needs is said in three places, a validation
+rule (a discount of more than 15 percent needs a reason), a flow (more than 10,000 goes to a manager) and an Apex class
+(cancelling ends after 14 days). A run on it says each of the three in a feature document's Requirements or Behaviour
+and rules, and a design document links the file of each (`reverseEngineeringPageRuleProblem` with each of
+`REVERSE_ENGINEERING_PLATFORM_RULES`).
+
 On the fixture of twelve made-up services (RPO-5.2; the project `SHP` with twelve repositories, of which the agent keeps
 five open: `apps/platform-api/test/skill-harness/services.ts`), not scored in points: an autonomous run saves an area for
 each repository, opens each of the others before it writes its feature, writes a feature and a design document for each,

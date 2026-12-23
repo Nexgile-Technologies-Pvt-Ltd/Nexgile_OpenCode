@@ -278,10 +278,10 @@ export class CodeGraphs {
   }
 
   /**
-   * Answers one question with a tool of the engine, or with `uses` for people. `view` is the asker's checkout.
+   * Answers one question with a tool of the engine, with `uses` or `reach` for people, or with the `comments` of a file. `view` is the asker's checkout.
    * `waitMs`: how long a first question waits for the first graph (`firstBuildWaitMs`).
    */
-  async ask(root: CodeGraphRoot, view: string, tool: CodeGraphTool | 'uses', args: Record<string, unknown>, options: { waitMs?: number } = {}): Promise<CodeGraphReply> {
+  async ask(root: CodeGraphRoot, view: string, tool: CodeGraphTool | 'uses' | 'reach' | 'comments', args: Record<string, unknown>, options: { waitMs?: number } = {}): Promise<CodeGraphReply> {
     const graph = this.graph(root)
     let manifest = readGraphManifest(graph.store)
     if (!manifest) {

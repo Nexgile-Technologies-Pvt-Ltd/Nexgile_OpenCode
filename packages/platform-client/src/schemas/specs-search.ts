@@ -9,6 +9,8 @@
  *   `parseSpecsSearchQuery` below. Every character is text: nothing in it is ever a syntax error.
  * - `projectId`: one project (404 when the caller cannot view it); without it, every project they can view.
  * - `type`: documents, comments or work items only (as `in:` in the query).
+ * - `place`: the id of one of a project's places (RPL-7): only that project is searched, and each result of a feature document says
+ *   which state the feature has there (`place`). 404 when the caller cannot view the project.
  * - `limit`: 1 to 50 results (20 by default); `cursor`: the `nextCursor` of the previous page. There are at most 10
  *   pages; the cursor of an eleventh page, or one that does not decode, is refused.
  *
@@ -24,6 +26,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { PLACE_STATES } from './specs-places.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema } from './specs.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
@@ -237,6 +240,7 @@ export const SpecsSearchQuery = z.strictObject({
     .refine((s) => codePoints(s) <= SPECS_SEARCH_LIMITS.queryChars, { message: `must be at most ${SPECS_SEARCH_LIMITS.queryChars} characters` }),
   projectId: Id.optional(),
   type: SpecsSearchObjectTypeSchema.optional(),
+  place: Id.optional(),
   cursor: z
     .string()
     .max(64)
@@ -270,6 +274,8 @@ export const SpecsSearchResult = z.strictObject({
   objectId: Id,
   projectId: Id,
   projectKey: z.string().max(6),
+  /** The name of the programme it belongs to (SGN-4); absent for what is a project's. */
+  programme: z.string().max(120).optional(),
   /** Documents and comments: the document (and its spec, unless it is a product, steering or system design document). */
   documentId: Id.optional(),
   documentKind: SpecDocumentKindSchema.optional(),
@@ -285,6 +291,8 @@ export const SpecsSearchResult = z.strictObject({
   /** The web app's address of the result, from the site root (`/o/<org>/specs/...`). */
   url: z.string().max(1000),
   updatedAt: Timestamp,
+  /** With `place`, for what is in a feature document: the feature's state in that place. */
+  place: z.strictObject({ state: z.enum(PLACE_STATES), since: z.iso.date().nullable() }).optional(),
 })
 export type SpecsSearchResult = z.infer<typeof SpecsSearchResult>
 

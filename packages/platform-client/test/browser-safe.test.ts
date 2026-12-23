@@ -661,6 +661,45 @@
  * the settings, the owner `nexgile`, the problems of a ticket that was refused, and the kill switch) add 3,793 bytes
  * minified and 975 gzip (688,251 and 160,151 on Linux before them, with RPO-8; 692,044 and 161,126 with them), past 674
  * KB by 1,868 bytes and past 157 KB gzip by 358. The budget is now 677 KB minified and 158 KB gzip.
+ *
+ * SGN-4 (2026-12-23): the schemas and routes of programmes and of what a project publishes to one
+ * (schemas/specs-programmes.ts) adds 2,651 bytes minified and 528 gzip (692,272 and 161,195 on Linux before it; 694,923
+ * and 161,723 with it). The budget is now 680 KB minified and 159 KB gzip (677 and 158 before).
+ *
+ * IMP-1 (2026-12-23): what a spec touches (the two `specs.impact` routes with the report, the tool `get_spec_impact`
+ * with its answer) add 4,068 bytes minified and 1,133 gzip (694,923 and 161,723 on Linux before them, with SGN-4.1;
+ * 698,991 and 162,856 with them), past 680 KB by 2,671 bytes and past 159 KB gzip by 40. The budget is now 683 KB
+ * minified and 160 KB gzip.
+ *
+ * SRC-19 (2026-12-23): files that had to be deleted (four routes with their schemas, the kinds of places where their
+ * words still stand, the rule of a source and three dates) add 3,055 bytes minified and 703 gzip (698,991 and 162,856 on
+ * Linux before them, with IMP-1; 702,046 and 163,559 with them), past 683 KB by 2,654 bytes. The budget is now 686 KB
+ * minified; 160 KB gzip holds.
+ *
+ * TRC-3 (2026-12-23): withdrawn knowledge files (`specs.knowledge.withdrawal.set`, the reasons, the mark of a file, of a hit and
+ * of a source with from when on it is asked about, another source in the place of one, the two fields of `search_knowledge`), which
+ * the Knowledge page, the Sources tab, Sources to check and the agents' tools read, adds 1,296 bytes minified and 346 gzip (703,338
+ * and 163,932 on Linux with it). The budget is now 688 KB minified and 161 KB gzip (686 and 160 before).
+ *
+ * RPO-7.1 (2026-12-23): long recovery runs (the twelve `specs.recovery` routes with their runs, areas, estimate and
+ * bodies, `RECOVERY_LIMITS`, the states, the reasons and refusals, the audit entry's changes and the kill switch's
+ * key), which the page of a run will read, add 6,506 bytes minified and 1,589 gzip (703,359 and 163,939 on Linux before
+ * them, with TRC-3; 709,865 and 165,528 with them). The budget is now 696 KB minified and 162 KB gzip (688 and 161
+ * before).
+ *
+ * RPL-7 (2026-12-23): the schemas and routes of the places of a project (schemas/specs-places.ts: the states, the actions
+ * and their undo, the steps that are over, a feature's own states) and the search's place add 6,108 bytes minified and
+ * 1,398 gzip (709,865 and 165,528 on Linux before them, with RPO-7.1; 715,973 and 166,926 with them). The budget is now 702
+ * KB minified and 164 KB gzip (696 and 162 before).
+ *
+ * RPO-11 (2026-12-23): the submodules of a repository in two answers, the switch and the report of pointers add 498 bytes
+ * minified and 181 gzip (715,973 and 166,926 on Linux before them, with RPL-7; 716,471 and 167,107 with them), within the
+ * 702 KB minified and 164 KB gzip.
+ *
+ * DSI-5 (2026-12-23): frames in Figma as sources of requirements (the six `specs.figma` routes and the webhook's with
+ * their answers, what a source says of its frame and what differs in it, and the reader of a frame's link) add 4,928
+ * bytes minified and 1,541 gzip (716,471 and 167,107 on Linux before them, with RPO-11; 721,399 and 168,648 with them),
+ * past 702 KB by 2,551 bytes and past 164 KB gzip by 712. The budget is now 705 KB minified and 165 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -676,7 +715,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 677 * 1024, gzipBytes: 158 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 705 * 1024, gzipBytes: 165 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

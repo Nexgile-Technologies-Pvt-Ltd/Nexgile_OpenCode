@@ -68,6 +68,7 @@ import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
 import DocumentFilePage from './doc-files/DocumentFilePage'
 import SecurityFindingPage from './security/SecurityFindingPage'
 import SecurityFindingsPage from './security/SecurityFindingsPage'
+import ProgrammePage from './programmes/ProgrammePage'
 import RequestPage from './requests/RequestPage'
 import RequestsPage from './requests/RequestsPage'
 import UrgentFixesPage from './urgent/UrgentFixesPage'
@@ -78,6 +79,7 @@ import WorkItemsPage from './views/WorkItemsPage'
 // (with the catalogue of quality targets, which no other page of the area needs at once)
 const ParityPage = lazy(() => import('./parity/ParityPage'))
 const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
+const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const QualityEntriesPage = lazy(() => import('./quality/QualityEntriesPage'))
 
 export { matchSpecsRoute, type SpecsRoute } from './paths'
@@ -89,7 +91,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
  */
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
-  const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'myWork'
+  const hasOwnSearch = route.page === 'home' || route.page === 'search' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
     || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
@@ -112,7 +114,11 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'search':
       return <SearchPage />
     case 'newProject':
-      return <NewProjectPage />
+      return <NewProjectPage key="project" />
+    case 'newProgramme':
+      return <NewProjectPage key="programme" kind="programme" />
+    case 'programme':
+      return <ProgrammePage key={`${route.key}/programme`} projectKey={route.key} />
     case 'myWork':
       return <MyWorkPage />
     case 'connectAgent':
@@ -209,6 +215,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <Suspense fallback={null}><ParityPage key={`${route.key}/parity`} projectKey={route.key} /></Suspense>
     case 'cutover':
       return <Suspense fallback={null}><CutoverPage key={`${route.key}/switch-over`} projectKey={route.key} /></Suspense>
+    case 'places':
+      return <Suspense fallback={null}><PlacesPage key={`${route.key}/places`} projectKey={route.key} /></Suspense>
     case 'demands':
       return <DemandsPage key={`${route.key}/demands`} projectKey={route.key} />
     case 'releases':

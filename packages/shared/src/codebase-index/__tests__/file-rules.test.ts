@@ -8,6 +8,7 @@ import {
   LeftOutCounter,
   leftOutLabel,
   manyUnknownTypes,
+  METADATA_LABEL,
   type PathVerdict,
 } from '../file-rules.ts'
 import { DEFAULT_WALK_LIMITS, isIndexableFileName } from '../walker.ts'
@@ -197,6 +198,29 @@ describe('classifyPath (CIX-1: every file has one reason)', () => {
     expect(leftOutLabel('web/node_modules/y/z.ts', 'dependency')).toBe('node_modules')
     expect(leftOutLabel('web/app.min.js', 'generated')).toBeNull()
     expect(leftOutLabel('assets/logo.png', 'binary')).toBeNull()
+  })
+
+  test('the metadata of Salesforce: what holds rules is indexed, what holds none is ignored with a label of its own (CIX-7)', () => {
+    const at = (path: string) => `force-app/main/default/${path}`
+    for (const path of [
+      'objects/Order__c/Order__c.object-meta.xml', 'objects/Order__c/fields/Amount__c.field-meta.xml', 'objects/Order__c/validationRules/A.validationRule-meta.xml', 'flows/A.flow-meta.xml',
+      'permissionsets/A.permissionset-meta.xml', 'profiles/Admin.profile-meta.xml', 'labels/CustomLabels.labels-meta.xml', 'customMetadata/A.B.md-meta.xml', 'classes/A.cls', 'triggers/A.trigger', 'pages/A.page',
+      'aura/A/A.cmp', 'aura/A/A.evt', 'aura/A/A.app', 'lwc/a/a.js',
+    ]) expect({ path, is: classifyPath(at(path), 900) }).toEqual({ path, is: 'indexed' })
+    for (const path of [
+      'layouts/A-B Layout.layout-meta.xml', 'translations/de.translation-meta.xml', 'objectTranslations/A-de/A-de.objectTranslation-meta.xml', 'classes/A.cls-meta.xml', 'triggers/A.trigger-meta.xml',
+      'lwc/a/a.js-meta.xml', 'tabs/A.tab-meta.xml', 'flexipages/A.flexipage-meta.xml', 'staticresources/logo.resource-meta.xml', 'LAYOUTS/OLD.LAYOUT',
+    ]) {
+      expect({ path, is: classifyPath(at(path), 900) }).toEqual({ path, is: 'ignored' })
+      expect(leftOutLabel(at(path), 'ignored')).toBe(METADATA_LABEL)
+    }
+    // a folder's rule comes first, and so does the size of a file that would be read
+    expect(classifyPath('node_modules/x/A.layout-meta.xml', 1)).toBe('dependency')
+    expect(classifyPath(at('objects/A/A.object-meta.xml'), 3_000_000)).toBe('indexed')
+    expect(classifyPath(at('objects/A/A.object-meta.xml'), 5_000_000)).toBe('too_large')
+    // another tool's folder and a secret keep what they said before
+    expect(leftOutLabel('.claude/settings.json', 'ignored')).toBe('.claude')
+    expect(leftOutLabel('deploy/server.key', 'ignored')).toBeNull()
   })
 
   test('the reasons are the ones the platform\'s answers name', async () => {

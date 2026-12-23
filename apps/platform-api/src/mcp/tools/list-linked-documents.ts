@@ -46,7 +46,7 @@ type InDocument = Pick<CoveringLink, 'documentId' | 'kind' | 'title' | 'specSlug
 /** What makes two links one entry: written differently to the same place (`../../src/a.ts` and `/src/a.ts`), in one repository. */
 const entryKey = (l: CoveringLink) => `${l.repository?.toLowerCase() ?? ''}//${l.target}#${l.lineFrom ?? ''}-${l.lineTo ?? ''}`
 
-const placeOf = (l: CoveringLink): Pick<LinkOut, 'target' | 'repository'> => ({ target: l.target, ...(l.repository ? { repository: l.repository } : {}) })
+const placeOf = (l: CoveringLink): Pick<LinkOut, 'target' | 'repository'> => ({ target: l.target || '.', ...(l.repository ? { repository: l.repository } : {}) })
 
 /** The given paths as links and evidence keep them, each once; ones that are not paths are left out. Pure. */
 const normalised = (paths: readonly string[]): string[] => [...new Set(paths.map((p) => normaliseRepoPath(p)).filter((p): p is string => p !== null))]

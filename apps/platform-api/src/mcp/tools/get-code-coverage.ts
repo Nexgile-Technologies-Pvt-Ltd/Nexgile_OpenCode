@@ -7,6 +7,9 @@
  * What is not counted is said too, by reason (CIX-1, `leftOut`), with a warning when many files are of a type nothing
  * here reads: a share of the files counted says little about such a repository.
  *
+ * RPO-11: a repository's submodules are named, with the reason when their files are not read; a folder of one that is not
+ * read counts for nothing here, and is not empty.
+ *
  * RPL-4: with `lastChanged` (at most 15 folders or files) it also says when each was last changed, for Get started's list of
  * a product's areas.
  *
@@ -20,6 +23,7 @@
  */
 import { coveredPercent, type CodeCoverage, type CodeCoverageError, type NewCode, type RuleCertaintyCounts, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
+import { submodulesText } from '@nexgile/shared/codebase-index/submodule-text'
 import { ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { projectCoverage, projectLastChanges, type LastChange } from '../../specs/design-docs/coverage.ts'
 import { personScopeCheck } from '../../specs/agent-jobs/person-scope.ts'
@@ -82,6 +86,8 @@ export function coverageText(projectKey: string, coverage: CodeCoverage, url?: s
     const left = leftOutText(r.leftOut, 'counted')
     if (left) out.push(`  ${left}`)
     if (r.partlyIndexed) out.push(`  The code search holds ${indexedFiles(r.partlyIndexed)} of it. ${indexedPartText(r.partlyIndexed)}`)
+    const submodules = submodulesText(r.submodules ?? [], codeSpan)
+    if (submodules) out.push(`  ${submodules}`)
     if (r.leftOut?.manyUnknown) out.push('  Many files of this repository are of a type the code index does not read, so this percentage says less than it seems: name those types in your answer, and read such files one by one when they matter.')
     if (r.uncovered.length > 0) out.push(`  Not covered: ${r.uncovered.map(codeSpan).join(', ')}${r.uncoveredTruncated ? ', and more' : ''}.`)
     if (r.folders.length > 0) {

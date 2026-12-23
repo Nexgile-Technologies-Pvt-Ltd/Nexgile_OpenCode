@@ -223,7 +223,7 @@ async function lookAgain(tx: OrgTx, reader: { userId: string; orgRole: OrgRole }
       jsonb_agg(jsonb_build_object('id', r.id, 'standard', f.name, 'number', r.number) order by ${RULE_ORDER(tx)}) as rules,
       exists (select 1 from design_standard_checks c where c.org_id = d.org_id and c.document_id = d.id and c.status = 'running') as running
     from spec_documents d
-    join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null and p.kind = 'project'
+    join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null and p.kind <> 'org_knowledge'
     left join spec_project_members pm on pm.org_id = d.org_id and pm.project_id = p.id and pm.user_id = ${reader.userId}
     left join specs sp on sp.org_id = d.org_id and sp.id = d.spec_id
     join ${FROM_RULES(tx)} on r.org_id = d.org_id

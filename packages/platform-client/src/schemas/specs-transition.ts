@@ -21,11 +21,15 @@
  *
  * A step moved to another day asks what the later steps do: without `later` the answer is 409 `transition_later_steps`
  * (`details.steps`, `details.days`) and nothing changed.
+ *
+ * RPL-7: a step can name the places it is for (a wave of a rollout). Once it is over, the page of the places proposes what that
+ * means for the state of its features there (`specs.places.answerStep`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls } from './common.ts'
 import { PARITY_STATES } from './specs-parity.ts'
+import { Place, PLACE_LIMITS } from './specs-places.ts'
 
 export const TRANSITION_LIMITS = {
   /** Steps of one plan (422 `limit_reached`, `transition_steps`). */
@@ -99,6 +103,10 @@ export const TransitionStep = z.strictObject({
   /** What changes with this step, by the id of the feature's item. */
   features: z.array(FeatureRule.extend({ itemId: Id })),
   records: z.array(RecordRule.extend({ recordId: Id })),
+  /** The places it is for, of `Transition.places`; none: the step is not about places (RPL-7). */
+  places: z.array(Id).max(PLACE_LIMITS.places),
+  /** What a person said about the states in its places once it was over; null: nothing yet. */
+  placesAnswer: z.enum(['set', 'left']).nullable(),
   /** The spec made from its rules for copying, while it exists. */
   spec: z.strictObject({ id: Id, slug: z.string(), name: z.string() }).nullable(),
 })
@@ -136,8 +144,16 @@ export const Transition = z.strictObject({
   features: z.array(TransitionFeature).max(TRANSITION_LIMITS.featuresListed),
   /** Features past the limit of the table. */
   featuresLeftOut: z.number().int().min(0),
+  /** The places of the project a step can name (RPL-7). `named`: false for somebody without a role of their own on the project. */
+  places: z.strictObject({ enabled: z.boolean(), named: z.boolean(), word: z.string().max(PLACE_LIMITS.wordChars).nullable(), list: z.array(Place).max(PLACE_LIMITS.places) }),
 })
 export type Transition = z.infer<typeof Transition>
+
+/** None, or places of the project. */
+const StepPlaces = z
+  .array(Id)
+  .max(PLACE_LIMITS.places)
+  .refine((ids) => new Set(ids.map((i) => i.toLowerCase())).size === ids.length, { message: 'names one twice' })
 
 export const AddTransitionStepBody = z.strictObject({
   name: Name,
@@ -145,6 +161,7 @@ export const AddTransitionStepBody = z.strictObject({
   entry: Words.optional(),
   exit: Words.optional(),
   wayBack: Words.optional(),
+  places: StepPlaces.optional(),
   /** The step it comes after; null: it is the first. Absent: it is the last. */
   after: Id.nullable().optional(),
 })
@@ -160,6 +177,7 @@ export const UpdateTransitionStepBody = z
     entry: Words.optional(),
     exit: Words.optional(),
     wayBack: Words.optional(),
+    places: StepPlaces.optional(),
     after: Id.nullable().optional(),
     /** What the steps after it do when its planned date moves: by the same days (`move`), or nothing (`keep`). */
     later: z.enum(TRANSITION_LATER).optional(),

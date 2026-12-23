@@ -100,11 +100,17 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
   versions and labels, until somebody deletes them or removes the connection with its copies.
 - **A list of all pages of a chosen space that the account can read**: their titles, addresses and places in the page
   tree, also when only some of them are copied. It is deleted when the connection is removed.
+- When a page is deleted in Confluence, your colleagues choose per source whether its copy stays, or is deleted with the next
+  sync or after up to 90 days. An Owner or Admin of your organisation can also delete one page here for legal reasons: then every
+  copy of it goes at once, and it is never copied again.
 - Backups hold what was deleted for 35 days more.
 
 **Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at
 Nexgile when they were copied to its shared knowledge. Who may open a page in Confluence is not taken over. So choose only
 spaces whose pages all of these people may read, and keep the account out of restricted pages.
+
+**When a page is archived, deleted or closed to the account,** the copy stays, and is marked with the day and the reason. For that Nexgile
+asks for the status of the page by its number, with the same rights ([knowledge.md](knowledge.md#withdrawn-files)).
 
 ## How to stop it
 

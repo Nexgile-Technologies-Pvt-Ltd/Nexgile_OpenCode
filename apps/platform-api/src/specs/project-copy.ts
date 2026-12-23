@@ -145,7 +145,7 @@ export async function copyProject(env: CopyEnv, actor: SpecsChangeActor, orgId: 
     async (tx) => {
       const source = await getProject(tx, sourceId)
       if (!source) throw new ApiError('not_found')
-      const project = await createProject(tx, env.specs, actor, { name: input.name, key: input.key, description: input.description ?? null, visibility: input.visibility }, { builtinSkills: !parts.includes('skills') })
+      const project = await createProject(tx, env.specs, actor, { kind: source.kind === 'programme' ? 'programme' : 'project', name: input.name, key: input.key, description: input.description ?? null, visibility: input.visibility }, { builtinSkills: !parts.includes('skills') })
       const copyId = Bun.randomUUIDv7()
       const at = new Date(env.specs.now())
       await tx.named('specs.project_copy.insert')`

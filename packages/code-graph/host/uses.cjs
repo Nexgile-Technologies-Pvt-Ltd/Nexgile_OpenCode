@@ -91,10 +91,9 @@ function oneOff(a, b) {
   return (left.length <= 1 && right.length <= 1) || (left.length === 2 && right.length === 2 && left[0] === right[1] && left[1] === right[0])
 }
 
-function usesOf({ graph, db }, view, args) {
-  const symbol = typeof args.symbol === 'string' ? args.symbol.trim().slice(0, 500) : ''
-  const steps = Math.min(MAX_STEPS, Math.max(1, Math.round(Number(args.steps)) || 3))
-  const hiddenAt = new Set(Array.isArray(args.hidden) ? args.hidden : [])
+/** What an answer is made of: the things a name names, and what uses them. The files at `hiddenFiles` are not there for it. */
+function reader({ graph, db }, view, hiddenFiles) {
+  const hiddenAt = new Set(Array.isArray(hiddenFiles) ? hiddenFiles : [])
   const hidden = new Set(hiddenAt.size === 0 ? [] : graph.getFiles().filter((_, index) => hiddenAt.has(index)).map(file => file.path))
   const seen = node => node && !hidden.has(node.filePath)
   const nodesOf = ids => [...graph.getNodesByIds([...ids]).values()]
@@ -308,40 +307,89 @@ function usesOf({ graph, db }, view, args) {
     }
   }
 
-  const answer = { name: short(symbol), target: null, column: null, matches: [], matchesTotal: 0, similar: [], rows: [], more: false }
-  if (!symbol) return answer
+  // -------------------------------------------------------------------------------------------------------------
+  // What a question is about
 
-  let column = typeof args.column === 'string' && args.column.trim() ? args.column.trim().slice(0, 200) : null
-  let all = things(symbol)
-  const dot = symbol.lastIndexOf('.')
-  if (all.length === 0 && !column && dot > 0) {
-    // `employees.salary`, of a table whose columns no file here declares
-    const tables = things(symbol.slice(0, dot)).filter(thing => !thing.first || ['table', 'view', 'data_set'].includes(what(thing.first)))
-    if (tables.length > 0) {
-      all = tables
-      column = symbol.slice(dot + 1)
-    }
-  }
   const isColumn = thing => thing.first && thing.first.kind === 'field' && SQL.has(thing.first.language)
-  const usesNow = thing => new Set(walk(isColumn(thing) ? tableOf(thing) ?? thing : thing, 1).rows.map(row => row.node.id)).size
   /** The table that a column's thing is in. */
-  function tableOf(thing) {
+  const tableOf = thing => {
     const over = holders([thing.first.id]).get(thing.first.id)?.[0]
     const table = over ? graph.getNode(over) : null
     if (!table || table.kind === 'file') return null
     // Every script that creates it
     return things(plain(table.qualifiedName)).find(other => other.nodes.some(node => node.id === table.id)) ?? thingOf([table])
   }
+  const usesNow = thing => new Set(walk(isColumn(thing) ? tableOf(thing) ?? thing : thing, 1).rows.map(row => row.node.id)).size
 
-  const wanted = typeof args.match === 'string' ? args.match : null
-  const chosen = all.length === 1 ? all[0]
-    : wanted ? all.find(thing => matchOf(thing) === wanted) ?? all.find(thing => thing.nodes.some(node => `${node.filePath}:${node.startLine}` === wanted))
-      // The file alone, or a line that moved since: enough where only one thing of it has the name
-      ?? (found => (found.length === 1 ? found[0] : undefined))(all.filter(thing => thing.nodes.some(node => node.filePath === wanted.replace(/:\d+$/, ''))))
-      : undefined
+  /** The things that `symbol` names (`all`), and the one that is meant: the only one, or the one `match` says. */
+  const pick = (symbol, column, match) => {
+    let all = things(symbol)
+    const dot = symbol.lastIndexOf('.')
+    if (all.length === 0 && !column && dot > 0) {
+      // `employees.salary`, of a table whose columns no file here declares
+      const tables = things(symbol.slice(0, dot)).filter(thing => !thing.first || ['table', 'view', 'data_set'].includes(what(thing.first)))
+      if (tables.length > 0) {
+        all = tables
+        column = symbol.slice(dot + 1)
+      }
+    }
+    const chosen = all.length === 1 ? all[0]
+      : match ? all.find(thing => matchOf(thing) === match) ?? all.find(thing => thing.nodes.some(node => `${node.filePath}:${node.startLine}` === match))
+        // The file alone, or a line that moved since: enough where only one thing of it has the name
+        ?? (found => (found.length === 1 ? found[0] : undefined))(all.filter(thing => thing.nodes.some(node => node.filePath === match.replace(/:\d+$/, ''))))
+        : undefined
+    if (!chosen || !isColumn(chosen)) return { all, thing: chosen, column }
+    const table = tableOf(chosen)
+    return table ? { all, thing: table, column: chosen.name } : { all, thing: chosen, column }
+  }
+
+  /** What uses `thing`, or its `column`: then only code whose own lines hold the column's name, with how many hold it not. */
+  const usersOf = (thing, column, steps) => {
+    if (!column) return { ...walk(thing, steps), column: null }
+    const names = naming(column)
+    const lines = new Map()
+    let without = 0
+    const found = walk(thing, steps, node => {
+      if (!lines.has(node.id)) lines.set(node.id, names.line(node, node.startLine))
+      return lines.get(node.id) !== null
+    })
+    for (const line of lines.values()) if (line === null) without++
+    // The line that names the column, which is what the reader looks for
+    for (const row of found.rows) if (row.step === 1) row.line = names.line(row.node, row.line) ?? row.line
+    return { ...found, column: { name: short(column), without, cut: names.cut } }
+  }
+
+  /** Rows as an answer has them. */
+  const said = rows => {
+    const inside = holderNames(rows.map(row => ({ first: row.node })))
+    return rows.map(({ node, how, line, step, through }) => ({
+      name: short(node.kind === 'file' ? path.posix.basename(node.filePath) : node.name),
+      what: what(node),
+      file: node.filePath,
+      line,
+      how,
+      steps: step,
+      through: through === null ? null : short(through),
+      in: inside.has(node.id) ? short(inside.get(node.id)) : null,
+      test: isTest(node.filePath),
+    }))
+  }
+
+  return { graph, db, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
+}
+
+function usesOf(entry, view, args) {
+  const { graph, seen, thingOf, matchOf, listed, usesNow, pick, usersOf, said } = reader(entry, view, args.hidden)
+  const symbol = typeof args.symbol === 'string' ? args.symbol.trim().slice(0, 500) : ''
+  const steps = Math.min(MAX_STEPS, Math.max(1, Math.round(Number(args.steps)) || 3))
+  const answer = { name: short(symbol), target: null, column: null, matches: [], matchesTotal: 0, similar: [], rows: [], more: false }
+  if (!symbol) return answer
+
+  const wanted = typeof args.column === 'string' && args.column.trim() ? args.column.trim().slice(0, 200) : null
+  const { all, thing, column } = pick(symbol, wanted, typeof args.match === 'string' ? args.match : null)
   answer.matchesTotal = all.length
 
-  if (!chosen) {
+  if (!thing) {
     const order = all.map(thing => ({ thing, test: thing.first ? isTest(thing.first.filePath) : false, uses: all.length <= MAX_MATCHES ? usesNow(thing) : 0 }))
       .sort((a, b) => Number(a.test) - Number(b.test) || b.uses - a.uses || matchOf(a.thing).localeCompare(matchOf(b.thing)))
     const counted = new Map(order.map(({ thing, uses }) => [thing, uses]))
@@ -359,49 +407,16 @@ function usesOf({ graph, db }, view, args) {
     return answer
   }
 
-  let thing = chosen
-  if (isColumn(chosen)) {
-    const table = tableOf(chosen)
-    if (table) {
-      column = chosen.name
-      thing = table
-    }
-  }
   answer.target = listed([thing])[0]
   answer.name = answer.target.name
   // One of several: the page offers the choice again
   if (all.length > 1) answer.matches = listed(all.slice(0, MAX_MATCHES))
 
-  let found
-  if (column) {
-    const names = naming(column)
-    const lines = new Map()
-    let without = 0
-    found = walk(thing, steps, node => {
-      if (!lines.has(node.id)) lines.set(node.id, names.line(node, node.startLine))
-      return lines.get(node.id) !== null
-    })
-    for (const line of lines.values()) if (line === null) without++
-    // The line that names the column, which is what the reader looks for
-    for (const row of found.rows) if (row.step === 1) row.line = names.line(row.node, row.line) ?? row.line
-    answer.column = { name: short(column), without, cut: names.cut }
-  } else {
-    found = walk(thing, steps)
-  }
-  const inside = holderNames(found.rows.map(row => ({ first: row.node })))
+  const found = usersOf(thing, column, steps)
+  answer.column = found.column
   answer.more = found.more
-  answer.rows = found.rows.map(({ node, how, line, step, through }) => ({
-    name: short(node.kind === 'file' ? path.posix.basename(node.filePath) : node.name),
-    what: what(node),
-    file: node.filePath,
-    line,
-    how,
-    steps: step,
-    through: through === null ? null : short(through),
-    in: inside.has(node.id) ? short(inside.get(node.id)) : null,
-    test: isTest(node.filePath),
-  }))
+  answer.rows = said(found.rows)
   return answer
 }
 
-module.exports = { usesOf, isTest }
+module.exports = { usesOf, reader, isTest, what, plain, short, MAX_STEPS, MAX_ROWS, CASELESS }

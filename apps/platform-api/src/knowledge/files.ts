@@ -34,6 +34,7 @@ import { SOURCE_DISCONNECTED } from './connections/kinds.ts'
 import { compareAgain, forgetCopies } from './copies/compare-job.ts'
 import { forgetState, readState, STATE_COLUMNS, stateJson, type StateRow } from './states/read.ts'
 import { copiesOn } from './copies/switch.ts'
+import { comesBack, forgotten, WITHDRAWN_COLUMNS, withdrawnJson, type WithdrawnRow } from './withdrawals/store.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
@@ -43,7 +44,7 @@ import { checkText, enforceText, type AskedText } from './personal-data/texts.ts
 import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } from './queue.ts'
 import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '../text-search/language.ts'
-import { forgetTexts, sourcesDue } from './version-texts.ts'
+import { forgetPassages, forgetTexts, replacedDue, sourcesDue } from './version-texts.ts'
 
 export interface KnowledgeActor {
   /** The person, or the one who owns or made the API token. */
@@ -77,7 +78,7 @@ export interface KnowledgeContext {
   onLimit?: (limit: string) => void
 }
 
-export interface FileRow extends StateRow {
+export interface FileRow extends StateRow, WithdrawnRow {
   id: string
   projectId: string | null
   name: string
@@ -113,6 +114,8 @@ export interface FileRow extends StateRow {
   externalId: string | null
   sourceUrl: string | null
   sourceState: 'current' | 'withdrawn' | null
+  /** SRC-19: when the source's rule deletes it, since it is gone there. */
+  deletesAt: Date | null
   sourceVersion: string | null
   sourceModifiedAt: Date | null
   sourceModifiedBy: string | null
@@ -132,6 +135,9 @@ export interface FileRow extends StateRow {
 
 const iso = (d: Date) => d.toISOString()
 
+/** SRC-19: when the rule of the source `s` deletes the file `f` (removal/gone.ts); null while it stays. */
+const DELETES_AT = (tx: OrgTx) => tx.fragment`case when f.source_state = 'withdrawn' and s.connection_id is not null and s.state in ('active', 'paused') then f.source_gone_at + make_interval(days => s.delete_after_days::int) end`
+
 /** `rule:line`, or `rule:line@page` for a scanned page, as `refuse.ts` stores it. */
 function refusedOf(reason: string | null): KnowledgeFile['refused'] {
   if (!reason) return null
@@ -148,6 +154,7 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
     externalId: r.externalId,
     url: r.sourceUrl,
     state: r.sourceState ?? 'current',
+    deletesAt: r.deletesAt ? iso(r.deletesAt) : null,
     connectionName: r.connectionName,
     disconnected: r.disconnected === true,
     version: r.sourceVersion,
@@ -185,6 +192,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     attachedFiles: r.attachedFiles,
     replacedBy: r.replacedBy && r.replacedByName ? { id: r.replacedBy, name: r.replacedByName } : null,
     documentState: stateJson(r, r.replacedBy !== null),
+    withdrawn: withdrawnJson(r),
   }
 }
 
@@ -208,11 +216,11 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
         select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
         where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
+      f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -309,6 +317,9 @@ export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: stri
       update knowledge_files set current_version = ${version}, status = 'uploading', failed_reason = null, refused_reason = null,
         description = coalesce(${description}::text, description), updated_at = now()
       where id = ${existing.id} and org_id = ${tx.orgId}`
+    // TRC-3: whoever adds a version of a withdrawn file by hand says that it counts; one of a source follows its source
+    await tx.named('knowledge.files.counts_again')`
+      update knowledge_files set ${comesBack(tx, null)} where id = ${existing.id} and org_id = ${tx.orgId} and source_id is null and source_state = 'withdrawn'`
     return { fileId: existing.id, version, created: false }
   }
   const fileId = Bun.randomUUIDv7()
@@ -562,11 +573,11 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
         select jsonb_build_object('part', max(p.part), 'total', max(p.total)) from knowledge_parts p
         where p.org_id = f.org_id and p.file_id = f.id and p.version = f.current_version having count(*) > 0) end as reading,
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
-      f.source_state as "sourceState", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
+      f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -764,29 +775,40 @@ export async function updateFile(
  * Step 3's `DELETE`: in one transaction the file is `deleted` (its name freed), its chunks and links are removed, so
  * it leaves search at once (and its source, SRC-1: the next push makes a new file), and `knowledge.purge` is queued to delete its stored versions. A note's document (KB-3) is
  * deleted with it: open editors lose it at their next rights check.
+ *
+ * `required` (SRC-19): it goes because its original had to, so nothing that rests on it keeps it. The caller
+ * (removal/remove.ts) has taken away what quotes it; its texts and the pairs of files like it wait for the job
+ * `knowledge.removal`, which looks where its words still stand and then removes the rows and the stored versions.
  */
-export async function deleteFile(tx: OrgTx, fileId: string): Promise<{ projectId: string | null; versions: number }> {
+export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: boolean } = {}): Promise<{ projectId: string | null; versions: number }> {
   const file = await requireFile(tx, fileId, { lock: true })
   // JSY-5: what a person took over from this file as a document's history rests on it
-  const entries = await provenBy(tx, fileId)
+  const entries = how.required ? 0 : await provenBy(tx, fileId)
   if (entries > 0) throw new ApiError('file_is_proof', undefined, { details: { entries } })
   await forgetProposalsOf(tx, fileId)
   await tx.named('knowledge.files.delete')`
-    update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, ${forgotten(tx)}, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
-  await forgetCopies(tx, fileId)
   await forgetState(tx, fileId)
-  await forgetTexts(tx, fileId)
+  if (how.required) {
+    await forgetPassages(tx, fileId)
+    await replacedDue(tx, fileId)
+  } else {
+    await forgetCopies(tx, fileId)
+    await forgetTexts(tx, fileId)
+  }
   await tx.named('knowledge.links.delete')`delete from knowledge_links where file_id = ${fileId} and org_id = ${tx.orgId}`
-  // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
-  await tx.named('knowledge.requirement_sources.name')`
-    update requirement_sources set label = left(${file.name}, ${REQUIREMENT_SOURCE_LIMITS.labelChars}) where file_id = ${fileId} and org_id = ${tx.orgId}`
-  // REG-1: and so do the sides of open points
-  await tx.named('knowledge.open_point_sides.name')`update open_point_sides set label = left(${file.name}, 300) where file_id = ${fileId} and org_id = ${tx.orgId}`
+  if (!how.required) {
+    // TRC-1: the requirements that rest on the file keep the name it had, with the words they quote
+    await tx.named('knowledge.requirement_sources.name')`
+      update requirement_sources set label = left(${file.name}, ${REQUIREMENT_SOURCE_LIMITS.labelChars}) where file_id = ${fileId} and org_id = ${tx.orgId}`
+    // REG-1: and so do the sides of open points
+    await tx.named('knowledge.open_point_sides.name')`update open_point_sides set label = left(${file.name}, 300) where file_id = ${fileId} and org_id = ${tx.orgId}`
+  }
   // KB-3: the note's document goes with it (soft: SPC-01's purge removes it, its comments and versions later)
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`
-  await enqueuePurge(tx, fileId)
+  if (!how.required) await enqueuePurge(tx, fileId)
   return { projectId: file.projectId, versions: versions[0]?.n ?? 0 }
 }
 

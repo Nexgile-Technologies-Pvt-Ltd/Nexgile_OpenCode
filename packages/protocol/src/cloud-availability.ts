@@ -815,8 +815,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'codebaseIndex:refresh': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: moves a repository\'s code index to a pushed commit of its default branch, or rebuilds it, from platform-api\'s code-index service (runner only).' },
   'codebaseIndex:search': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'SAG-07: searches a repository\'s code index for agent jobs, from platform-api\'s code-index service (runner only).' },
 
-  // codeGraph (1): What uses a piece of code or data (DBR-4), for platform-api only.
+  // codeGraph (2): What uses a piece of code or data (DBR-4), and what a change reaches (IMP-1), for platform-api only.
   'codeGraph:uses': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'DBR-4: what uses a table, a routine or a program, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
+  'codeGraph:reach': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'IMP-1: what a change to some code, tables or files reaches, for the impact report of a spec, from the repository\'s code graph as names, files and lines, from platform-api\'s code-index service (runner only).' },
 
   // codeReading (3): The repositories an agent opens on demand (RPO-5.1), for platform-api only.
   'codeReading:open': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'RPO-5.1: clones and indexes one of the project\'s repositories for a chat or a job of the Specs agent, from platform-api\'s specs-agent service (runner only).' },

@@ -17,12 +17,14 @@ import { FolderSync, Plus } from 'lucide-react'
 import type { KnowledgeSource, PlatformClient } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { ChoosePlaceDialog } from './ChoosePlaceDialog'
 import { KnowledgePreviewRow } from './KnowledgePreviewRow'
 import { KnowledgeSourceRow, type NotCopiedState } from './KnowledgeSourceRow'
 import type { KnowledgeScope } from './model'
+import { deleteAfterKey } from './removal-model'
 import { RemoveSourceDialog } from './RemoveSourceDialog'
 import { connectedSources, everyWords, isPreview, newsOf, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, waitingUntil, type ConnectedSource } from './sources-model'
 
@@ -55,6 +57,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { orgId, projectId } = scope
+  const canDelete = useFlag('specs.knowledge_removals', orgId)
   const [sources, setSources] = useState<ConnectedSource[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [rows, setRows] = useState<Readonly<Record<string, RowState>>>({})
@@ -167,6 +170,13 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
         const every = everyWords(after.sync.everyMinutes)
         return t('specs.knowledge.sources.announce.every', { source: source.name, every: t(every.key, { count: every.count }) })
       },
+    )
+
+  const setDeleteAfter = (source: ConnectedSource, days: number | null) =>
+    change(
+      source,
+      () => client.call('specs.knowledge.sources.update', { params: params(source), body: { deleteAfterDays: days } }),
+      (after) => t(deleteAfterKey(after.deleteAfterDays, 'announce'), { source: source.name, count: after.deleteAfterDays ?? 0 }),
     )
 
   async function answer(source: ConnectedSource, value: 'withdraw' | 'keep') {
@@ -303,12 +313,14 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
                 canManage={canManage}
                 canDecide={canDecide}
                 canConnect={canConnect}
+                canDelete={canDelete}
                 busy={row.busy ?? false}
                 problem={row.problem ?? null}
                 confirming={row.confirming ?? false}
                 notCopied={row.notCopied ?? null}
                 onSync={() => void sync(source)}
                 onEvery={(minutes) => void setEvery(source, minutes)}
+                onDeleteAfter={(days) => void setDeleteAfter(source, days)}
                 onAskWithdraw={() => setRow(source.id, { confirming: true })}
                 onCancelWithdraw={() => setRow(source.id, { confirming: false })}
                 onAnswer={(value) => void answer(source, value)}
@@ -332,6 +344,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
           client={client}
           {...(dialog.review ? { review: dialog.review } : {})}
           {...(dialog.change ? { change: dialog.change } : {})}
+          deleteAfter={(sources ?? []).find((s) => s.id === (dialog.review ?? dialog.change?.id))?.deleteAfterDays ?? null}
           onChanged={() => void refresh()}
           onStarted={(source, first) => {
             setDialog(null)

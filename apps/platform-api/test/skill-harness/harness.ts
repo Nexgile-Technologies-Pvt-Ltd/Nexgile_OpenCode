@@ -92,6 +92,7 @@ import { changedPlaces, documentPassages, isAmbiguousAnchor, quoteIndex, resolve
 import { checkCode, codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
 import { repeatedRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
+import { NOT_YET, type PlaceCell } from '@nexgile/spec-model/places'
 import { countRules, isMarked, NO_RULES, ruleCountsText, rulesIn, type RuleCertaintyCounts } from '@nexgile/spec-model/rule-certainty'
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
@@ -142,6 +143,7 @@ import { qualityTargetsOf } from '@nexgile/spec-model/quality-targets'
 import { parseSpecMarkdown } from '@nexgile/spec-editor/codec'
 import { checkProposals, featuresOfPage, folderPage, nextOf, type CheckedProposal, type NewFeature, type OldDetail, type OldFeature, type ProposedFeature } from '../../src/specs/parity/compare.ts'
 import { agentTransition } from '../../src/specs/parity/transition/agent.ts'
+import { countsIn, type AgentRule } from '../../src/specs/places/agent.ts'
 import type { ParityShop } from './parity-shop.ts'
 import { qualitySection } from '@nexgile/spec-editor/quality-section'
 import { specSchema } from '@nexgile/spec-editor/schema'
@@ -253,6 +255,8 @@ export interface SkillProjectStore {
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
   parity?: SkillParityPlan
+  /** RPL-7: where its features are live, for questions such as "What can a customer in France do today?" (a test sets it). */
+  places?: SkillPlaces
   /** REG-1.2: the project's open points: those the chats proposed, and what a person did with them since (`state`). */
   points: SkillOpenPoint[]
 }
@@ -317,6 +321,13 @@ export function skillRunDemandList(list: SkillDemandList, wanted: readonly Skill
     proposed: list.proposed,
     refused: list.refused,
   }
+}
+
+/** RPL-7: the places of a project and its features, each with its rules, the old features it stands for, and its state by the name of the place. */
+export interface SkillPlaces {
+  word: string
+  places: ReadonlyArray<{ id: string; name: string }>
+  features: ReadonlyArray<{ name: string; title: string; rules: readonly AgentRule[]; old: ReadonlyArray<{ name: string; system: string; rules: readonly AgentRule[] }>; states: Readonly<Record<string, PlaceCell>> }>
 }
 
 /** RPL-1.2: a parity plan: both sides, and the proposals by the old feature's item, which wait for a person. */
@@ -925,6 +936,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         securityFindingsAvailable: switches.tools && switches.security !== false,
         // RPL-1: a project with a parity plan (turns.ts)
         ...(switches.tools && switches.parity !== false && store.parity ? { parityAvailable: true } : {}),
+        // RPL-7: a project that says where its features are live (turns.ts)
+        ...(switches.tools && store.places ? { placesAvailable: true } : {}),
       },
       writes: switches.tools && switches.writes,
       writeLimits: AGENT_CHAT_WRITE_LIMITS,
@@ -2250,6 +2263,41 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           total,
           nextCursor: next === null ? null : String(next),
           url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/parity?plan=${store.parity.id}&view=steps`,
+        }
+      }
+      case 'list_live_features': {
+        // RPL-7 (mcp/tools/list-live-features.ts): which system counts in a place, with its rules alone, as specs/places/agent.ts tells it
+        const { word = null, places = [], features = [] } = store.places ?? {}
+        const cellOf = (f: SkillPlaces['features'][number], place: string): PlaceCell => f.states[place] ?? NOT_YET
+        const listed = places.map((p) => {
+          const count = (state: PlaceCell['state']) => features.filter((f) => cellOf(f, p.name).state === state).length
+          return { id: p.id, name: p.name, group: null, live: count('live'), pilot: count('pilot'), state: null, since: null }
+        })
+        const head = { project: { id: fixture.projectId, key: fixture.key, name: fixture.name }, word, named: true, feature: null, featuresInAll: features.length, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/places` }
+        const wanted = str('place')
+        if (!wanted) return { ...head, place: null, places: listed, features: [], total: 0, nextCursor: null }
+        const place = listed.find((p) => p.name.toLowerCase() === wanted.trim().toLowerCase() || p.id === wanted)
+        if (!place) throw new Refusal('not_found', `The project has no such place. It has: ${places.map((p) => p.name).join(', ')}.`)
+        const words = (str('query') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+        const found = features.filter((f) => {
+          const text = [f.title, ...f.rules.map((r) => r.text), ...f.old.flatMap((o) => [o.name, ...o.rules.map((r) => r.text)])].join(' ').toLowerCase()
+          return words.every((w) => text.includes(w))
+        })
+        return {
+          ...head,
+          place,
+          places: [],
+          features: found.slice(0, SPECS_MCP_LIMITS.placeFeatures).map((f) => {
+            const cell = cellOf(f, place.name)
+            const counts = countsIn(cell.state, f.old.length > 0)
+            return {
+              name: f.name, title: f.title, ...cell, counts,
+              now: counts === 'new' || counts === 'both' ? { rules: [...f.rules], more: 0 } : null,
+              old: counts === 'new' ? [] : f.old.map((o) => ({ name: o.name, system: o.system, rules: [...o.rules], more: 0 })),
+            }
+          }),
+          total: found.length,
+          nextCursor: null,
         }
       }
       case 'read_parity_folder': {

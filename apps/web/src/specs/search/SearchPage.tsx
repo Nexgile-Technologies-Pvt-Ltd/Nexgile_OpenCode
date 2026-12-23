@@ -21,9 +21,13 @@ import { KeyBadge, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
+import { cellWords, placeName } from '../places/model'
+import { PlaceOptions } from '../places/parts'
+import { useVersionTimes } from '../versions/parts'
 import { openSearchResult } from './jump'
 import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
 import { Snippet } from './Snippet'
+import { usePlaceChoice, type PlaceChoice } from './usePlaceChoice'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
 export interface SearchPageViewProps {
@@ -37,14 +41,17 @@ export interface SearchPageViewProps {
   /** Whether test cases are on (`specs.tests`): off, the page offers no `in:tests` chip. Default on. */
   /** The kinds of result whose switch is on. */
   on?: { tests: boolean; openPoints: boolean }
+  /** RPL-7: the places of the one project that is searched. */
+  place?: PlaceChoice | null
 }
 
 const CHIP = 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-start text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const ACTIVE_CHIP = 'border-accent/30 bg-accent-tint font-medium text-accent hover:bg-accent-tint-strong'
 const GROUP_ICONS = { document: FileText, comment: MessageSquareText, work_item: ListTodo, test_case: FlaskConical, open_point: CircleHelp }
 
-function ResultItem({ result, onOpen }: { result: SpecsSearchResult; onOpen(result: SpecsSearchResult): void }) {
+function ResultItem({ result, inPlace, onOpen }: { result: SpecsSearchResult; /** The name of the place the search is for. */ inPlace: string | null; onOpen(result: SpecsSearchResult): void }) {
   const { t } = useTranslation()
+  const { day } = useVersionTimes()
   const place = resultPlace(result)
   return (
     <li className="flex min-w-0 flex-col gap-1 px-4 py-3.5 hover:bg-fill-hover/50 sm:px-5" data-search-result={result.objectType}>
@@ -62,6 +69,7 @@ function ResultItem({ result, onOpen }: { result: SpecsSearchResult; onOpen(resu
           {result.objectType === 'comment' ? t('specs.search.result.commentOn', { title: result.title }) : result.title}
         </a>
         <KeyBadge projectKey={result.projectKey} />
+        {result.programme && <span className="inline-flex max-w-full items-center rounded-full bg-accent-tint px-2 py-0.5 text-caption wrap-anywhere text-accent" data-search-programme="">{result.programme}</span>}
         {result.objectType === 'comment' && result.anchor.resolved && (
           <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-sunken px-2 py-0.5 text-caption wrap-anywhere text-muted-foreground" data-search-resolved="">
             <Check aria-hidden="true" className="size-3 shrink-0" />
@@ -73,6 +81,9 @@ function ResultItem({ result, onOpen }: { result: SpecsSearchResult; onOpen(resu
         <p className="min-w-0 text-label-sm wrap-anywhere text-muted-foreground" data-search-place="">
           {result.specSlug ? `${result.specSlug} · ${place}` : place}
         </p>
+      )}
+      {inPlace !== null && result.place && (
+        <p className="min-w-0 text-label-sm font-medium wrap-anywhere" data-search-in-place={result.place.state}>{t('specs.search.result.inPlace', { place: inPlace, state: cellWords(result.place, t, day) })}</p>
       )}
       <Snippet snippet={result.snippet} />
     </li>
@@ -93,7 +104,7 @@ function moveBetweenResults(event: ReactKeyboardEvent<HTMLElement>) {
 const ALL_ON = { tests: true, openPoints: true }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore, onRetry, on = ALL_ON }: SearchPageViewProps) {
+export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore, onRetry, on = ALL_ON, place = null }: SearchPageViewProps) {
   const { t } = useTranslation()
   const query = searchableQuery(value)
   const present = queryFilters(value)
@@ -104,6 +115,8 @@ export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore
   const count = state.items.length
   const done = state.status === 'done'
   const loading = state.status === 'loading' && count === 0
+  const placeAt = place ? place.places.findIndex(p => p.id === place.chosen) : -1
+  const inPlace = place && placeAt >= 0 ? placeName(place.places[placeAt]!, placeAt + 1, t) : null
   const showEmpty = query === '' || (done && count === 0)
   const EmptyIcon = query === '' ? Search : SearchX
   return (
@@ -174,6 +187,15 @@ export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore
               ))}
             </div>
           </div>
+          {place && (
+            <div className="flex min-w-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+              <label htmlFor="specs-search-place" className="min-w-0 text-label-sm font-medium wrap-anywhere">{t('specs.search.page.place', { project: place.projectName })}</label>
+              <select id="specs-search-place" className={`${SPECS_FIELD} max-w-64 truncate`} value={place.chosen ?? ''} onChange={event => place.choose(event.target.value || null)} data-search-for-place="">
+                <option value="">{t('specs.search.page.placeAny')}</option>
+                <PlaceOptions places={place.places} />
+              </select>
+            </div>
+          )}
           <details className="group/syntax">
             <summary className="inline-flex min-h-7 w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-label-sm font-medium text-muted-foreground hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
               <CircleHelp aria-hidden="true" className="size-3.5" />
@@ -218,7 +240,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore
                 </h2>
                 <ul className="divide-y divide-border">
                   {results.map((result, index) => (
-                    <ResultItem key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} onOpen={onOpen} />
+                    <ResultItem key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} inPlace={inPlace} onOpen={onOpen} />
                   ))}
                 </ul>
               </section>
@@ -243,7 +265,8 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
   const org = useCurrentOrg()
   const [value, setValue] = useState(queryOfAddress)
   const query = searchableQuery(value)
-  const state = useSpecsSearch(org.orgId, query, { limit: PAGE_RESULTS, client })
+  const place = usePlaceChoice(org.orgId, query, client)
+  const state = useSpecsSearch(org.orgId, query, { limit: PAGE_RESULTS, client, place: place?.chosen ?? null })
   const on = { tests: useFlag('specs.tests', org.orgId), openPoints: useFlag('specs.open_points', org.orgId) }
   const written = useRef(query)
   // the address follows the words (replaced, so Back leaves the page rather than stepping through each key)
@@ -262,5 +285,5 @@ export default function SearchPage({ client = platform }: { client?: SpecsClient
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  return <SearchPageView orgSlug={org.slug} value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} on={on} />
+  return <SearchPageView orgSlug={org.slug} value={value} state={state} onChange={setValue} onOpen={result => openSearchResult(result)} onMore={state.more} onRetry={state.retry} on={on} place={place} />
 }

@@ -22,10 +22,10 @@
  * that thread for seconds.)
  *
  * **serve** keeps the graphs it was asked about open (read-only, at most `MAX_OPEN`), and answers with the engine's own
- * tools, to which it adds the links that are no calls (`dataLinks`), or, for a page that people read, with data
- * (`uses.cjs`). The reader's folder (`view`) may be another checkout
- * of the same repository than the one indexed: source is read from there, and the engine marks each file that differs
- * from the one it indexed. It ends when stdin closes.
+ * tools, to which it adds the links that are no calls (`dataLinks`), or with data: the graph's files, what people read on
+ * a page (`uses.cjs`, `reach.cjs`), the comments of a file that say why (`rationale`, a table no tool of the engine
+ * shows). The reader's folder (`view`) may be another checkout of the same repository than the one indexed: source is
+ * read from there, and the engine marks each file that differs from the one it indexed. It ends when stdin closes.
  */
 'use strict'
 
@@ -34,6 +34,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { randomBytes } = require('node:crypto')
 const { Worker, isMainThread, workerData } = require('node:worker_threads')
+const { reachOf } = require('./reach.cjs')
 const { usesOf } = require('./uses.cjs')
 
 const ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph'
@@ -42,6 +43,8 @@ const DATABASE = 'nxgraph.db'
 const MANIFEST = 'graph.json'
 /** Graphs a serving process keeps open. Each costs its page cache and a few prepared statements. */
 const MAX_OPEN = 4
+/** Comments of one file that are answered. */
+const MAX_COMMENTS = 200
 /** A question's line is short; anything longer is not one. */
 const MAX_LINE = 1024 * 1024
 
@@ -463,6 +466,8 @@ function serve() {
   const { ToolHandler } = require(path.join(root, 'dist', 'mcp', 'tools.js'))
   const { lookUp, aboutSymbol, aboutNames } = dataLinks(require(path.join(root, 'dist', 'graph', 'named-symbol-flow.js')).findAllSymbols)
   const followed = [...impactLinks, ...DATA_LINKS]
+  const { computeRisk } = require(path.join(root, 'dist', 'graph', 'risk.js'))
+  const { lookupCommunities } = require(path.join(root, 'dist', 'graph', 'change-impact.js'))
   /** `<database>\0<view>` → its open graph, oldest use first */
   const open = new Map()
   let queue = Promise.resolve()
@@ -499,8 +504,17 @@ function serve() {
         send({ type: 'answer', id, ok: true, text: JSON.stringify(entry.graph.getFiles().map(file => file.path)) })
         return
       }
+      if (tool === 'comments') {
+        const rows = entry.db.prepare('SELECT line, marker, text FROM rationale WHERE file_path = ? ORDER BY line, id LIMIT ?').all(String(args?.file ?? ''), MAX_COMMENTS)
+        send({ type: 'answer', id, ok: true, text: JSON.stringify(rows.map(({ line, marker, text }) => ({ line, marker, text }))) })
+        return
+      }
       if (tool === 'uses') {
         send({ type: 'answer', id, ok: true, text: JSON.stringify(usesOf(entry, view, args ?? {})) })
+        return
+      }
+      if (tool === 'reach') {
+        send({ type: 'answer', id, ok: true, text: JSON.stringify(reachOf(entry, view, args ?? {}, { computeRisk, lookupCommunities })) })
         return
       }
       const symbol = typeof args?.symbol === 'string' ? args.symbol : null

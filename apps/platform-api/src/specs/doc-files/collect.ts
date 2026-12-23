@@ -158,7 +158,7 @@ export async function collectFile(env: CollectEnv, orgId: string, userId: string
     content.links = await inOrg((tx) => linksOf(tx, env, scope.project, document.id, inFile))
     await Bun.write(join(folder, file), JSON.stringify(content))
     if (request.include.includes('sources')) {
-      const rows = await inOrg((tx) => sourceRows(tx, userId, { id: document.id, projectId }, t))
+      const rows = await inOrg((tx) => sourceRows(tx, userId, { id: document.id, projectId }, dates, t))
       if (rows.length > 0) sources.push({ title: one ? null : spec ? `${spec.title}: ${combinedTitle(document)}` : combinedTitle(document), columns: sourceColumns(t), rows, empty: '' })
     }
     items.push({
@@ -386,7 +386,7 @@ async function approvalGroups(inOrg: <T>(run: (tx: OrgTx) => Promise<T>) => Prom
 
 const sourceColumns = (t: Translate): string[] => [t('specs.docFiles.file.sources.requirement'), t('specs.docFiles.file.sources.kind'), t('specs.docFiles.file.sources.source'), t('specs.docFiles.file.sources.words')]
 
-async function sourceRows(tx: OrgTx, userId: string, document: { id: string; projectId: string }, t: Translate): Promise<string[][]> {
+async function sourceRows(tx: OrgTx, userId: string, document: { id: string; projectId: string }, dates: Intl.DateTimeFormat, t: Translate): Promise<string[][]> {
   const all: RequirementSource[] = []
   let cursor: string | undefined
   do {
@@ -394,5 +394,5 @@ async function sourceRows(tx: OrgTx, userId: string, document: { id: string; pro
     all.push(...page.items)
     cursor = page.nextCursor ?? undefined
   } while (cursor)
-  return all.map((s) => [s.anchorText, sourceKindWord(s.kind, t), s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'), s.quote ?? s.code?.text ?? ''])
+  return all.map((s) => [s.anchorText, sourceKindWord(s.kind, t), s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'), s.quote ?? s.code?.text ?? (s.passageRemovedAt ? t('specs.docFiles.file.sources.removed', { date: dates.format(new Date(s.passageRemovedAt)) }) : '')])
 }

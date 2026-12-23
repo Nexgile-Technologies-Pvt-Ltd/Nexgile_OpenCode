@@ -71,11 +71,13 @@ the file it rests on is reviewed and kept with the requirement:
 }
 ```
 
-- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement`, `code` or `conclusion`. `anchorText` finds the place
+- `kind` is `knowledge`, `attachment`, `web`, `work_item`, `comment`, `statement`, `code`, `frame` or `conclusion`. `anchorText` finds the place
   again when the text was renumbered.
 - **Lines of code** ([rule-evidence.md](rule-evidence.md)) are written as `"code": { "repository": "acme/shop", "path":
   "src/billing/refund.ts", "lines": { "from": 41, "to": 43 }, "commit": "c0ff…" }`, with `routine` and `part` when they
   were given, and never the code itself: it is in the repository already.
+- **A frame in Figma** ([figma-frames.md](figma-frames.md)) is written as its `url` with the frame's name as `label`, and
+  never what it showed.
 - **The features** have one file, `.nexgile/features/sources.json`, written only when one of them has a source. In place of
   `documents` it has `features`: the entries by the feature's file name. A line of code and a conclusion of a feature have
   `wording`, a hash of the words they were named for, and `confirmed` lists by feature the rules a person confirmed, each
@@ -310,6 +312,13 @@ and **Download spec** saves the zip. A document's toolbar has **Download**. A vi
 downloads only. **On the project's page**, **Export to repository**, **Import from repository** and **Download
 project** do the same for the whole project, and **Download as one file** (under the filters, and on the Product
 and Design pages) saves the page's documents as one Markdown file.
+
+### Repositories inside a repository
+
+A repository can hold others as submodules. Their code is read when the project is connected to them as well: connect each one
+here as you connect any repository (RPO-11). The Design page's **Code coverage** and the **Code index** dialog name each one that is
+not read and why, and an Admin gets **Connect** there, which leads to this setting. A submodule on another Git host, or one whose
+address is not a repository, cannot be read. How links and figures count: [design documents](design-documents.md#links-into-submodules).
 
 ### Folders that are not counted
 

@@ -791,6 +791,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.ruleChanges.create': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/rule-changes`, { criterionId: '1.1', ruleId: s.ruleId, action: 'change' }) },
   'specs.ruleChanges.update': { action: 'document.edit', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}/rule-changes/${s.ruleChangeId}`, { reason: 'The bank asks for it' }) },
   'specs.ruleChanges.delete': { action: 'document.edit', ok: 204, fresh: { ruleChange: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/rule-changes/${s.ruleChangeId}`) },
+  // IMP-1: what the spec touches (the rest of its cases: impact/__tests__/impact.integration.ts)
+  'specs.impact.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/impact`) },
+  'specs.impact.look': { action: 'document.edit', ok: 202, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/impact`, { names: [{ name: 'employees' }] }) },
   'specs.overlaps.list': { action: 'document.read', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/overlaps`) },
   'specs.overlaps.agree': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'PUT', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`, { how: 'Login flow goes first', key: AREA_KEY }) },
   'specs.overlaps.withdraw': { action: 'document.edit', ok: 200, fresh: { overlap: true }, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}/overlaps/${s.overlapId}/agreement`) },
@@ -1398,7 +1401,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_PLACE_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1431,6 +1434,8 @@ describe('the permission matrix over HTTP', () => {
             !id.includes('.copies.') &&
             // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)
             id !== 'specs.knowledge.state.set' &&
+            // TRC-3: a file is withdrawn by hand, with its own (src/knowledge/withdrawals/__tests__/withdrawals.integration.ts)
+            id !== 'specs.knowledge.withdrawal.set' &&
             // TRC-2: two versions of a file, for who may open it (src/specs/source-changes/__tests__/to-check.integration.ts)
             id !== 'specs.knowledge.versions.compare' &&
             // SRC-2: connections are of the organisation's Owners and Admins (src/knowledge/__tests__/knowledge-connections.integration.ts)
@@ -1439,6 +1444,9 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.trackers.') &&
             // JSY-2.1: and so is keeping one in step (src/trackers/sync/__tests__/sync.integration.ts)
             !id.startsWith('specs.trackerSync.') &&
+            // JSY-2.2: sending to Jira, and tickets for work items (src/trackers/send/__tests__/making.integration.ts)
+            !id.startsWith('specs.trackerSending.') &&
+            !['specs.workItems.makeTicket', 'specs.workItems.retryTicket', 'specs.workItems.ticketTargets'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)
             !(id in SPECS_THEME_CASES_ROUTES) &&
@@ -1460,6 +1468,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in GUEST_ROUTES) &&
             // SGN-8: whose deputy somebody may set depends on the person who is away, with its own (src/specs/deputies/__tests__/deputies.integration.ts)
             !(id in SPECS_DEPUTY_ROUTES) &&
+            // SGN-4: programmes, whose people and whose projects' people have different rights, with their own table (src/specs/programmes/__tests__/programmes.integration.ts)
+            !(id in SPECS_PROGRAMME_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
             // SCP-9: the organisation's repository templates and the repositories started from them, with their own (src/specs/__tests__/repository-templates.integration.ts)
@@ -1468,6 +1478,10 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_PARITY_ROUTES) &&
             // RPL-5's have their own role test (cutover.integration.ts)
             !(id in SPECS_CUTOVER_ROUTES) &&
+            // RPO-7's too (recovery-runs.integration.ts)
+            !(id in SPECS_RECOVERY_ROUTES) &&
+            // RPL-7's have their own role test, with who sees the names (places.integration.ts)
+            !(id in SPECS_PLACE_ROUTES) &&
             // RPL-3's have their own role test (transition.integration.ts)
             !(id in SPECS_TRANSITION_ROUTES) &&
             !(id in SPECS_AUTOMATIONS_ROUTES) &&

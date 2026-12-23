@@ -34,7 +34,7 @@ export function projectAllows(project: Pick<SpecProjectDetail, 'allowed'>, actio
 }
 
 /** The settings tabs the person may open, in order. */
-export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> & Partial<Pick<SpecProjectDetail, 'myRole'>>): SettingsTab[] {
+export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> & Partial<Pick<SpecProjectDetail, 'myRole' | 'kind'>>): SettingsTab[] {
   const tabs: SettingsTab[] = []
   if (projectAllows(project, 'project.manage')) tabs.push('general')
   if (projectAllows(project, 'project.view')) tabs.push('members')
@@ -67,6 +67,8 @@ export function visibleSettingsTabs(project: Pick<SpecProjectDetail, 'allowed'> 
   if (projectAllows(project, 'project.view')) tabs.push('urgent-fixes')
   // SGN-5: every member reads whether other projects may send requests; project.manage changes it
   if (projectAllows(project, 'project.view')) tabs.push('requests')
+  // SGN-4: which programmes the project is in, and what they may read, for its admins; a programme is in none
+  if (projectAllows(project, 'project.manage') && project.kind !== 'programme') tabs.push('programmes')
   // JSY-1.1: every member reads what is copied from Jira; the organisation's Owners and Admins change it (the answer says so)
   if (projectAllows(project, 'project.view')) tabs.push('tickets')
   // DSI-5: the same for the files in Figma

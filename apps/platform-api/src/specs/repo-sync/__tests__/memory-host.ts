@@ -69,7 +69,7 @@ export class InMemoryGitHostClient implements GitHostClient {
     return this.calls.get(op) ?? 0
   }
 
-  private putTree(base: Map<string, GitTreeEntry>, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string }>): string {
+  private putTree(base: Map<string, GitTreeEntry>, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string; sha?: string }>): string {
     const tree = new Map(base)
     for (const [path, f] of Object.entries(files)) {
       if (typeof f === 'string' || f instanceof Uint8Array) {
@@ -79,7 +79,7 @@ export class InMemoryGitHostClient implements GitHostClient {
         tree.set(path, { path, mode: '100644', type: 'blob', sha, size: bytes.byteLength })
       } else {
         const bytes = new TextEncoder().encode(f.content ?? '')
-        const sha = f.type === 'blob' ? gitBlobSha(bytes) : hex(`${f.type}:${path}`)
+        const sha = f.type === 'blob' ? gitBlobSha(bytes) : (f.sha ?? hex(`${f.type}:${path}`))
         if (f.type === 'blob') this.blobs.set(sha, bytes)
         tree.set(path, { path, mode: f.mode, type: f.type, sha, ...(f.type === 'blob' ? { size: bytes.byteLength } : {}) })
       }
@@ -96,7 +96,7 @@ export class InMemoryGitHostClient implements GitHostClient {
   }
 
   /** A person's push to `branch` (outside the export): a commit on its head changing `files`. */
-  push(branch: string, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string }>, message = 'a push'): string {
+  push(branch: string, files: Record<string, string | Uint8Array | { mode: string; type: GitTreeEntry['type']; content?: string; sha?: string }>, message = 'a push'): string {
     const head = this.branches.get(branch)
     const base = head ? this.trees.get(this.commits.get(head)!.treeSha)! : new Map<string, GitTreeEntry>()
     const sha = this.putCommit(this.putTree(base, files), head ? [head] : [], message)

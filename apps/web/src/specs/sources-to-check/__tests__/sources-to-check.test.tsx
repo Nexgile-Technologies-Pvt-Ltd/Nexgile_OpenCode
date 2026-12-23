@@ -1,7 +1,7 @@
 /**
  * TRC-2: the list of sources to check: what the counts say, who may do what with an entry (the server's `allowed`), the
  * words before and now, a file the reader cannot open, the note of "Still right", and what a finished action says when
- * somebody else was first.
+ * somebody else was first. TRC-3: a file that was withdrawn, with its question and its actions.
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement, type FormEvent } from 'react'
@@ -43,8 +43,8 @@ const buttons = (markup: string) => [...markup.matchAll(/data-check-action="(\w+
 describe('the counts', () => {
   const said = (counts: SourcesToCheck['counts']) => countWords(counts).map((w) => en(w.key, w.values)).join(' ')
   test('all of them, those in approved documents and those the reader cannot open; nothing is said of none', () => {
-    expect(said({ all: 12, approved: 3, hidden: 1 })).toBe('12 sources changed. 3 are in approved documents. 1 is in a file you cannot open.')
-    expect(said({ all: 1, approved: 0, hidden: 0 })).toBe('1 source changed.')
+    expect(said({ all: 12, approved: 3, hidden: 1 })).toBe('12 sources changed or were withdrawn. 3 are in approved documents. 1 is in a file you cannot open.')
+    expect(said({ all: 1, approved: 0, hidden: 0 })).toBe('1 source changed or was withdrawn.')
   })
   test('an entry that leaves the list leaves the counts it was in', () => {
     const [approved, draft, secret] = [entry(), entry({ source: ofFile() }, { approved: false }), entry({ source: hidden({ change: { ...CHANGE, was: null, now: null } }), allowed: [] })]
@@ -122,6 +122,28 @@ describe('an entry', () => {
     expect(textOf(row(entry({ source: secret, openers: ['Olivia Owner'], allowed: [] })))).toContain('Olivia Owner can open it.')
     expect(textOf(row(entry({ source: secret, allowed: [] })))).toContain('Ask somebody who looks after the project the file belongs to.')
   })
+  test('TRC-3: a file that was withdrawn: the question, when and why, the note and the words; another source can be chosen', () => {
+    const withdrawn = { at: '2026-12-20T10:00:00.000Z', reason: 'archived' as const, note: 'See the policy of the group.', toCheck: true }
+    const allowed = ['confirm', 'suggest', 'replace', 'reopen', 'remove'] as const
+    const item = entry({ source: source({ withdrawn }), allowed: [...allowed] })
+    const markup = row(item)
+    const said = textOf(markup)
+    for (const part of ['The source was withdrawn on Dec 20, 2026. Does this still hold?', 'The original was archived.', 'See the policy of the group.', 'A refund is paid within 14 days.']) expect(said).toContain(part)
+    expect(said).not.toContain('As it is now')
+    expect(buttons(markup)).toEqual(['confirm', 'replace', 'suggest', 'reopen', 'remove'])
+    expect(markup).toContain('aria-label="Choose another source: Refunds: requirements.md, Criterion 1.1"')
+    // its words changed before that: both are shown, and the words of now can be taken over
+    const both = row(entry({ source: source({ withdrawn, change: CHANGE }), allowed: [...allowed] }))
+    expect(textOf(both)).toContain('Does this still hold?')
+    expect(textOf(both)).toContain('As it is now')
+    expect(both).not.toContain('data-check-quote')
+    expect(buttons(both)).toEqual(['confirm', 'replace', 'suggest', 'reopen'])
+    // a reader who may not open the file reads that and when, and not why
+    const secret = textOf(row(entry({ source: hidden({ withdrawn: { ...withdrawn, reason: null, note: null } }), openers: ['Olivia Owner'], allowed: [] })))
+    expect(secret).toContain('A source was withdrawn that you cannot open. Olivia Owner can open it.')
+    expect(secret).toContain('Withdrawn on Dec 20, 2026')
+    expect(secret).not.toContain('The original')
+  })
   test('a document that is not a spec\'s is named by its title, with its own page', () => {
     const where = placeOfItem(entry({}, { kind: 'steering', name: 'tech', title: 'tech.md', specId: null, specSlug: null, specTitle: null, phase: null }), AT, en)
     expect(where).toMatchObject({ document: 'tech.md', place: 'Criterion 1.1' })
@@ -151,6 +173,13 @@ describe('"Still right"', () => {
     for (const part of ['Is this still right?', 'Refunds: requirements.md, Criterion 1.1', 'The text stays as it is.', 'Note (optional)', '0 of 500 characters.', 'This source changed again. Look at it once more.']) expect(said).toContain(part)
     expect(markup).toMatch(/<label for="([^"]+)-note"/)
     expect(markup).toContain('data-check-confirm')
+  })
+  test('TRC-3: of a withdrawn file the source stays, and the words say so', () => {
+    const said = textOf(render(createElement(StillRightDialog, { title: 'Criterion 1.1', withdrawn: true, busy: false, problem: null, onClose: noop, onConfirm: noop, Frame: Frame as never })))
+    expect(said).toContain('The text stays as it is and keeps this source. The file stays withdrawn.')
+    const me = '00000000-0000-4000-8000-0000000000b1'
+    const w = confirmedWords({ confirmed: { at: '2026-12-20T11:00:00.000Z', by: me, byName: 'Ana Editor', note: null } }, me, 'Criterion 1.1', true)
+    expect(en(w.key, w.values)).toBe('Criterion 1.1 still holds. Its source stays as it is.')
   })
   test('what it came to: done by this person, or by somebody who was faster', () => {
     const me = '00000000-0000-4000-8000-0000000000b1'

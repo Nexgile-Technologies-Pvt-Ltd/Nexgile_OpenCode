@@ -26,7 +26,9 @@ import type {
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
+  SPECS_PROGRAMME_ROUTES,
   GUEST_ROUTES,
+  SPECS_IMPACT_ROUTES,
   SPECS_OVERLAP_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_RULE_CHECK_ROUTES,
@@ -50,6 +52,8 @@ import type {
   SPECS_PARITY_ROUTES,
   SPECS_TRANSITION_ROUTES,
   SPECS_CUTOVER_ROUTES,
+  SPECS_RECOVERY_ROUTES,
+  SPECS_PLACE_ROUTES,
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
   SPECS_QUALITY_ROUTES,
@@ -81,8 +85,10 @@ import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
 import { featureHandlers } from './features.ts'
 import { findingHandlers } from './findings.ts'
+import { impactHandlers } from './impact/routes.ts'
 import { overlapHandlers } from './overlaps/routes.ts'
 import { deputyHandlers } from './deputies/routes.ts'
+import { programmeHandlers } from './programmes/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
 import { newCodeHandlers } from './new-code/routes.ts'
@@ -116,6 +122,8 @@ import { templateHandlers } from './templates.ts'
 import { parityHandlers } from './parity/routes.ts'
 import { transitionHandlers } from './parity/transition/routes.ts'
 import { cutoverHandlers } from './cutover/routes.ts'
+import { recoveryHandlers } from './recovery/routes.ts'
+import { placeHandlers } from './places/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
 import { qualityHandlers } from './quality.ts'
@@ -169,6 +177,8 @@ export function specsHandlers(
     typeof SPECS_PARITY_ROUTES &
     typeof SPECS_TRANSITION_ROUTES &
     typeof SPECS_CUTOVER_ROUTES &
+    typeof SPECS_RECOVERY_ROUTES &
+    typeof SPECS_PLACE_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
     typeof SPECS_DEMAND_ROUTES &
@@ -180,8 +190,10 @@ export function specsHandlers(
     typeof SPECS_URGENT_FIX_ROUTES &
     typeof SPECS_PROJECT_REQUEST_ROUTES &
     typeof SPECS_DEPUTY_ROUTES &
+    typeof SPECS_PROGRAMME_ROUTES &
     typeof GUEST_ROUTES &
-    typeof SPECS_OVERLAP_ROUTES
+    typeof SPECS_OVERLAP_ROUTES &
+    typeof SPECS_IMPACT_ROUTES
 > {
   return withProjectSpans({
     ...projectHandlers(deps),
@@ -233,6 +245,8 @@ export function specsHandlers(
     ...parityHandlers(deps),
     ...transitionHandlers(deps),
     ...cutoverHandlers(deps),
+    ...recoveryHandlers(deps),
+    ...placeHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),
     ...demandHandlers(deps),
@@ -244,8 +258,10 @@ export function specsHandlers(
     ...urgentFixHandlers(deps),
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),
+    ...programmeHandlers(deps),
     ...guestHandlers(deps),
     ...overlapHandlers(deps),
+    ...impactHandlers(deps),
   })
 }
 

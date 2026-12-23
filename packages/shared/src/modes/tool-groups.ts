@@ -43,7 +43,7 @@ const ALWAYS_TOOLS = new Set([
 /** App tools in a group (the other app tools are always available). */
 const APP_READ_TOOLS = new Set([
   'source_list_resources', 'source_read_resource', 'security_scan',
-  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact',
+  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact', 'code_history', 'fetch_large_file',
 ]);
 // `computer_use` controls the person's desktop apps: only modes that may run commands get it (not Explore,
 // Chat, Plan or a project's coordinator).

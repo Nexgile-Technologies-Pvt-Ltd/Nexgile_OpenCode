@@ -1,7 +1,7 @@
 /**
  * The frame of a project's pages (SPC-16): a way back to the Specs home (and to the project, on a spec), the project's
  * name (or the spec's title), key and the person's role as the page heading (focused when the page shows), and the
- * project's tabs (Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, Security findings, Open points, Sources to check, Demands, Releases, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
+ * project's tabs (the projects of a programme, Specs, Work items, Tests, Feedback, Product, Design, Skills, Knowledge, Ask, Automations, Security findings, Open points, Sources to check, Demands, Releases, History, Settings). Focus order on each page: this header, the tabs, the page's main action, its list.
  *
  * AGT-1: the header's **Agent** button opens the agent drawer (`agent/chat/AgentDrawer.tsx`, also Alt+J), and the frame
  * tells the drawer which project it is in and which list page shows (the chip, unless the page names something of its
@@ -14,7 +14,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
-import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, FolderOpen, GitPullRequestArrow, History, Layers3, ListTodo, MessageSquareText, Package, Palette, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
+import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, FolderOpen, GitPullRequestArrow, History, Layers3, ListTodo, MessageSquareText, Network, Package, Palette, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
 import { isMac } from '@/lib/platform'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -23,16 +23,17 @@ import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, productPath, projectHistoryPath, projectPath, projectSettingsPath, releasesPath, securityFindingsPath, skillsPath, sourcesToCheckPath, specsHomePath, testsPath, workItemsPath } from '../paths'
+import { askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, productPath, projectHistoryPath, projectPath, projectSettingsPath, programmePath, releasesPath, securityFindingsPath, skillsPath, sourcesToCheckPath, specsHomePath, testsPath, workItemsPath } from '../paths'
 import { visibleSettingsTabs } from '../permissions'
+import { PROGRAMMES_FLAG } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { KeyBadge, RoleBadge, ShellLink } from './parts'
 import { SPECS_PAGE } from './SpecsScreen'
 
-export type ProjectTab = 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'sourcesToCheck' | 'demands' | 'releases' | 'changes' | 'history' | 'settings'
+export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'sourcesToCheck' | 'demands' | 'releases' | 'changes' | 'history' | 'settings'
 
 const TAB_ICONS = {
-  specs: FileText, items: ListTodo, tests: FlaskConical, feedback: MessageSquareText, product: Boxes,
+  programme: Network, specs: FileText, items: ListTodo, tests: FlaskConical, feedback: MessageSquareText, product: Boxes,
   features: Layers3, design: Palette, skills: Sparkles, knowledge: BookOpen, ask: Bot,
   automations: Zap, security: ShieldAlert, openPoints: CircleHelp, sourcesToCheck: FileCheck2, demands: ClipboardList, releases: Package, changes: GitPullRequestArrow, history: History, settings: Settings2,
 } satisfies Record<ProjectTab, typeof FileText>
@@ -51,8 +52,12 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
   const demandsOn = useFlag('specs.demands', org?.orgId ?? null)
   const releasesOn = useFlag('specs.releases', org?.orgId ?? null)
   const changesOn = useFlag('specs.change_requests', org?.orgId ?? null)
+  const programmesOn = useFlag(PROGRAMMES_FLAG, org?.orgId ?? null)
+  const programme = project.kind === 'programme'
   const tabNav = useRef<HTMLElement>(null)
   const tabs: Array<{ id: ProjectTab; label: string; href: string }> = [
+    // SGN-4: the projects of a programme, before what is its own
+    ...(programme && programmesOn ? [{ id: 'programme' as const, label: t('specs.programmes.page.projects'), href: programmePath(orgSlug, project.key) }] : []),
     { id: 'specs', label: t('specs.project.tabs.specs'), href: projectPath(orgSlug, project.key) },
     { id: 'items', label: t('specs.project.tabs.items'), href: workItemsPath(orgSlug, project.key) },
     // TST-1: the project's test cases, while `specs.tests` is on
@@ -108,7 +113,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
     const tab = active.getBoundingClientRect()
     if (tab.left < frame.left) nav.scrollBy({ left: tab.left - frame.left - 4 })
     else if (tab.right > frame.right) nav.scrollBy({ left: tab.right - frame.right + 4 })
-  }, [current, testsOn, pointsOn, toCheckOn, demandsOn, releasesOn, changesOn, project.securityFindings])
+  }, [current, testsOn, pointsOn, toCheckOn, demandsOn, releasesOn, changesOn, programmesOn, project.securityFindings])
   return (
     <div className={SPECS_PAGE} data-project-page={project.key}>
       <header className="flex min-w-0 flex-col gap-3 sm:gap-4">
@@ -138,6 +143,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
                 {title ?? <span {...nameProps(project.name, PROJECT_NAME_MAX)} />}
               </h1>
               <KeyBadge projectKey={project.key} />
+              {programme && <span className="inline-flex w-fit shrink-0 items-center rounded-full bg-accent-tint px-2 py-0.5 text-label-sm text-accent" data-programme-badge="">{t('specs.programmes.one')}</span>}
               <span className="sr-only">{t('specs.project.yourRole')}</span>
               <RoleBadge role={project.myRole} />
             </div>

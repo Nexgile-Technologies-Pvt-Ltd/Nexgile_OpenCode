@@ -119,6 +119,9 @@ While both systems run, **Transition steps** beside the plan's list say where pe
 each kind of record, step by step: [transition.md](transition.md). **Plan the switch-over** beside them opens the plan for the
 hours in which the new system takes over: [switch-over.md](switch-over.md).
 
+When the new system starts in some countries, at some customers or at some sites first, **Places** says where each feature is
+live, and leads from a feature that is not live there to the old one that its pair names: [places.md](places.md).
+
 ## Export
 
 **CSV** has one row for each feature, followed by its rules, and what was added at the end. Excel shows umlauts as they

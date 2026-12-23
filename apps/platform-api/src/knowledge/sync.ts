@@ -58,7 +58,7 @@
  * counts and codes, never a name, an address, an original's id or a marker; an error of a connector is kept as its code.
  */
 import { sqlState, type Db, type OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SYNC_ASK_MINUTES, type KnowledgeSource } from '@nexgile/platform-client'
+import { KNOWLEDGE_PLACE_LIMITS, KNOWLEDGE_SYNC_ASK_MINUTES, type KnowledgeSource, type KnowledgeWithdrawalReason } from '@nexgile/platform-client'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobPlaces, JobRegistry } from '../jobs/registry.ts'
@@ -72,6 +72,9 @@ import { conversionPlaces, type ConversionPlaces } from './ingest.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { enqueueIngest, enqueueSyncStep, SYNC_COPY_JOB, SYNC_DUE_JOB, SYNC_LIST_JOB } from './queue.ts'
 import { personalDataOn, personalDataPolicy } from './personal-data/policy.ts'
+import { gonesDue } from './removal/gone.ts'
+import { neverCopied } from './removal/never-copied.ts'
+import { forgetListed } from './removal/remove.ts'
 import { API_SOURCE, ensureFolderPath, filePushed, followOriginal, freeName, getSource, recordSource, refusedStill, type PushedRow } from './sources.ts'
 import { storeSourceWords } from './states/store.ts'
 import { cleanWords } from './states/words.ts'
@@ -80,7 +83,8 @@ import { SYNC_FAILED_RUNS_TOLD, tellFailing, tellWithdrawal } from './sync-healt
 import { countFound, overLimits, roomAfter, RUN_COUNTED, SOURCE_PREVIEW, storeCount } from './sync-preview.ts'
 import { askAgainIn, cleanPage, cleanPerson, cleanVersion, FILTER_CODES, growingWaitMs, isFiltered, itemProblem, listedDigest, maxBytesOf, nextSyncAt, retryAfterAt, sourceItemOf, type CleanChange, type FileLimits, type ListedItem, type SourceFilters } from './sync-rules.ts'
 import { hasTree, PLACE_BATCH, placeOriginals, storeFolders, treeOf, type TreeRun } from './sync-tree.ts'
-import { withdrawGone } from './sync-withdrawal.ts'
+import { goneOriginals, withdrawGone } from './sync-withdrawal.ts'
+import { ASKED_FILES, whyGone } from './withdrawals/ask-source.ts'
 
 /** Step 3: originals of one source read at a time, and of all sources in one instance. */
 export const SYNC_COPIES_PER_SOURCE = 4
@@ -735,7 +739,11 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     const { counts, came } = await ctx.db.withOrg(
       orgId,
       async (tx) => {
-        const found = changes.length > 0 ? await storePage(tx, step, changes) : {}
+        // SRC-19: what was deleted here for legal reasons is not even listed: its name is the document's
+        const never = await neverCopied(tx, step.source.id, changes.flatMap((c) => (c.action === 'copy' ? [c.externalId] : [])))
+        await forgetListed(tx, step.source.id, [...never])
+        const wanted = changes.filter((c) => !never.has(c.externalId))
+        const found = wanted.length > 0 ? await storePage(tx, step, wanted) : {}
         await hold(tx, step, found)
         const next = page.marker === null ? null : packEncrypted(await d.keys.encryptForOrg(tx, { label: MARKER_LABEL, id: step.source.id }, page.marker))
         await storeFolders(tx, { runId: step.runId, sourceId: step.source.id }, folders, changes.filter((c) => c.action === 'withdraw').map((c) => c.externalId))
@@ -833,7 +841,9 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
     countItems(d, { failed })
     ctx.log.info('Knowledge sync copied files', { event: 'knowledge.sync_copied', source_id: step.source.id, run_id: step.runId, step: step.step, copied: turn.copied, failures: turn.failures.size, wait_ms: turn.waitMs })
     if (next === 'more') return 'went_on'
-    const { state: as, code, counts } = await finish(step, orgId, d, ctx)
+    const run = { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id }
+    const gone = await ctx.db.withOrg(orgId, (tx) => goneOriginals(tx, run, ASKED_FILES), { name: 'knowledge.sync.gone_originals' })
+    const { state: as, code, counts } = await finish(step, orgId, d, ctx, gone.length > 0 ? await whyGone(reader, gone, ctx.signal) : new Map())
     countItems(d, { withdrawn: counts.withdrawn })
     d.metrics?.runs.inc({ state: as })
     ctx.log.info('Knowledge sync ended', { event: 'knowledge.sync_ended', source_id: step.source.id, run_id: step.runId, run: step.kind, state: as, code, ...counts })
@@ -970,6 +980,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       orgId,
       async (tx) => {
         await lockKnowledge(tx)
+        if (await deletedForGood(tx, step, externalId)) return { state: 'left_out' as const }
         const held = await filePushed(tx, step.source.id, externalId)
         if (held && item.version !== null && held.sourceVersion === item.version && (await isKept(tx, held)) && held.contentType === item.contentType) {
           const state = (await follow(tx, tctx, step, held, item)) ? ('updated' as const) : ('unchanged' as const)
@@ -1041,6 +1052,7 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
           { ...upload.ref, partCount: upload.parts, sizeBytes: got.sizeBytes, sha256: got.sha256, fileName: now.name, contentType: now.contentType, createdBy: null, ownerRef: ownerRefOf(held?.id ?? upload.ref.objectId) },
           async (tx, object) => {
             await lockKnowledge(tx)
+            if ((await neverCopied(tx, step.source.id, [externalId])).size > 0) throw new DeletedForGood()
             const row = await filePushed(tx, step.source.id, externalId)
             await storeVersion(tx, tctx, step, row, externalId, now, { objectId: object.id, sizeBytes: got.sizeBytes, sha256: got.sha256 })
             state = row ? 'changed' : 'added'
@@ -1055,6 +1067,10 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       usage.bytes += got.sizeBytes - (item.size ?? 0)
       return { state, bytes: got.sizeBytes }
     } catch (err) {
+      if (err instanceof DeletedForGood) {
+        await ctx.db.withOrg(orgId, (tx) => deletedForGood(tx, step, externalId), { name: 'knowledge.sync.settle' })
+        return { state: 'left_out' }
+      }
       const code = codeOf(err)
       if (err instanceof ConnectorError && (ITEM_ERRORS as readonly string[]).includes(code)) {
         return await settleNow('left_out', code)
@@ -1154,6 +1170,17 @@ async function convertingFiles(tx: OrgTx, sourceId: string): Promise<number> {
   return Number(row?.n ?? 0)
 }
 
+/** SRC-19: an Admin deleted the file for legal reasons while a run was copying it. */
+class DeletedForGood extends Error {}
+
+/** Leaves the original out when it must not be copied again, and what its listing said with it. */
+async function deletedForGood(tx: OrgTx, step: Step, externalId: string): Promise<boolean> {
+  if ((await neverCopied(tx, step.source.id, [externalId])).size === 0) return false
+  await settle(tx, step, externalId, 'left_out', { code: 'deleted_for_good' })
+  await forgetListed(tx, step.source.id, [externalId])
+  return true
+}
+
 /** What became of an original, in its row and in the run's counts, or nothing when another worker has the run. */
 async function settle(tx: OrgTx, step: Step, externalId: string, state: ItemState, more: { code?: string | null; bytes?: number } = {}): Promise<void> {
   const rows = await tx.named('knowledge.sync.settle')`
@@ -1230,7 +1257,7 @@ interface Ended {
  * The end of a run that copied everything it could: withdrawals, or the question that comes before many of them; the
  * marker of the next run; and one entry in the activity.
  */
-async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContext): Promise<Ended> {
+async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContext, why: ReadonlyMap<string, KnowledgeWithdrawalReason>): Promise<Ended> {
   return ctx.db.withOrg(
     orgId,
     async (tx) => {
@@ -1242,7 +1269,7 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
         where i.org_id = ${orgId} and i.source_id = ${step.source.id} and i.run_id = ${step.runId} and i.action = 'copy' and i.item ? 'attachedTo'
           and f.org_id = i.org_id and f.source_id = i.source_id and f.external_id = i.external_id and f.status <> 'deleted' and f.attached_to is distinct from p.id`
       const now = ctx.now()
-      const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id, confirmed: step.confirmed }, now)
+      const { withdrawn, asked } = await withdrawGone(tx, { runId: step.runId, full: step.kind === 'full', sourceId: step.source.id, confirmed: step.confirmed }, why, now)
       await hold(tx, step, { withdrawn })
       await tx.named('knowledge.sync.marker')`
         update knowledge_sources s set change_marker = r.page_marker, synced_at = ${now}, failed_runs = 0, last_full_run_at = case when r.kind = 'full' then ${now} else s.last_full_run_at end
@@ -1250,6 +1277,7 @@ async function finish(step: Step, orgId: string, d: SyncDeps, ctx: SyncJobContex
         where s.id = ${step.source.id} and s.org_id = ${orgId} and r.id = ${step.runId} and r.org_id = s.org_id`
       const ended = asked ? ({ state: 'stopped', code: 'mass_withdrawal' } as const) : ({ state: 'done', code: null } as const)
       await endRun(tx, step, ended.state, ended.code, now)
+      await gonesDue(tx, step.source.id)
       const [run] = await tx.named('knowledge.sync.counts')<Record<ItemState | 'listed', number>>`
         select listed, added, changed, updated, unchanged, withdrawn, left_out, failed from knowledge_sync_runs where id = ${step.runId} and org_id = ${orgId}`
       const counts = Object.fromEntries((['listed', ...ITEM_STATES] as const).map((name) => [name, Number(run![name])])) as Record<ItemState | 'listed', number>

@@ -33,7 +33,7 @@ import { ADD_KINDS, SHARED_ADD_KINDS } from './add-source'
 import { AddSourceDialog } from './AddSourceDialog'
 import { EvidenceFiles } from './EvidenceFiles'
 import { useFrameWaits } from './FrameView'
-import { changedAtOf, groupSources, groupsToCheck, isSource, placeName, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
+import { changedAtOf, groupSources, groupsToCheck, isSource, placeName, placeOfSource, placesAsStored, sourceProblem, toCheck, type SourceGroup } from './model'
 import { SourceGroups, nameOf, type SourceItemProps } from './SourceList'
 import { coverageOf, useSourceRequired, type Coverage } from './coverage'
 import { mayConfirmSources, mayEditSources } from './rights'
@@ -134,6 +134,8 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   const snapshot = useSourcesSnapshot(store)
   const area = useRef<HTMLDivElement>(null)
   const [removing, setRemoving] = useState<RequirementSource | null>(null)
+  /** TRC-3: the withdrawn source whose place gets another one. */
+  const [replacing, setReplacing] = useState<RequirementSource | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const { version, shown, adding } = snapshot
   const mayEdit = mayEditSources(ctx) && editor !== null
@@ -181,12 +183,12 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
   // a source was taken away: the button that opened the dialog went with it, so the focus goes to the tab's heading
   const asked = useRef(false)
   useEffect(() => {
-    if (removing) asked.current = true
+    if (removing || replacing) asked.current = true
     else if (asked.current) {
       asked.current = false
       if (document.activeElement === null || document.activeElement === document.body) area.current?.querySelector<HTMLElement>('#spec-sources-heading')?.focus()
     }
-  }, [removing])
+  }, [removing, replacing])
 
   // TRC-7: the same after a source was added from the entry of a requirement, which goes from the list with it
   const wasAdding = useRef(false)
@@ -262,6 +264,7 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
         }}
         onPlace={version ? null : (anchor) => goToPlace(editor, kind, anchor)}
         onRemove={mayEdit && !version ? setRemoving : null}
+        onReplace={mayEdit && !version ? setReplacing : null}
         onStillRight={!version && mayConfirmSources(ctx) ? stillRight : null}
         codeOn={evidence}
         framesOn={frames}
@@ -304,6 +307,27 @@ export function SourcesPanel({ ctx, deps }: SourcesPanelProps) {
             setNotice(t('specs.sources.add.added', { place: place ? placeName(place, t) : source.anchor }))
           }}
           onClose={() => store.stopAdding()}
+        />
+      )}
+      {replacing && (
+        <AddSourceDialog
+          key={replacing.id}
+          client={client}
+          orgId={orgId}
+          projectId={projectId}
+          documentId={documentId}
+          kinds={kinds}
+          places={[placeOfSource(replacing)]}
+          place={replacing.anchor}
+          comments={comments.list()}
+          instead={{ id: replacing.id, name: nameOf(replacing, t) }}
+          onAdded={(source) => {
+            store.drop(replacing.id)
+            store.put(source)
+            setReplacing(null)
+            setNotice(t('specs.sources.replace.done', { place: placeName(placeOfSource(replacing), t) }))
+          }}
+          onClose={() => setReplacing(null)}
         />
       )}
       {removing && (

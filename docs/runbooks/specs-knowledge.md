@@ -299,6 +299,49 @@ of sources that are the same, changed and gone, never a word of them.
 - **Compare a file again**: `update knowledge_files set sources_due_at = now() where id = '<id>'`, as the organisation. It is safe at any time.
 - **Turn it off**: `specs.source_changes` ([kill-switches.md](kill-switches.md#specssource_changes)).
 
+## Files that had to be deleted
+
+SRC-19 ([removed-files.md](../specs/removed-files.md)). A file goes by the rule of its source (`knowledge.remove_gone`, after each sync, when a rule is set,
+and every ten minutes from `knowledge.removals_due`), or because an Owner or Admin deleted it for legal reasons. Its row, versions and
+search text go in that transaction, with the words quoted from it. The texts of its versions stay in `knowledge_version_texts` until the job
+`knowledge.removal` has looked where they are quoted. Then they go, `knowledge.purge` deletes the bytes, and the row in
+`knowledge_removals` says `removed`. Logs: `knowledge.gone_removed`, `knowledge.file_erased`, `knowledge.removal_finished`,
+`knowledge.removals_restarted` (a job was lost and started again): ids and numbers, never a name.
+
+- **An entry of Removed files stays "Being deleted"**: `select id, state, tries, taken_until, asked_at from knowledge_removals where state =
+  'removing' order by asked_at`, as the organisation. After four tries the look for quotes is given up, the text goes, and `places_state` is `unknown`.
+  Look at the job: `select status, attempts, last_error, run_at from jobs where kind = 'knowledge.removal' order by created_at desc limit 3`.
+- **A file that is gone at its source is not deleted**: `select f.source_state, f.source_missing, f.source_gone_at, s.delete_after_days, s.state from
+  knowledge_files f join knowledge_sources s on s.id = f.source_id where f.id = '<id>'`. It goes when it is `withdrawn`, the days since `source_gone_at` are over, a
+  sync ended after them (`s.synced_at`; not for a rule of 0 days), the source is `active` or `paused`, and no sync of it is open. `asked`: many files are gone at once, and an Owner or Admin has to answer first.
+- **Files were deleted that are still at the source**: turn off `specs.knowledge_removals` at once
+  ([kill-switches.md](kill-switches.md#specsknowledge_removals)). A sync with everything copies them again as new files; what was quoted from them stays gone.
+- **A file does not come although it is at the source**: was it deleted for legal reasons? A sync leaves it out without a word. `select count(*) from
+  knowledge_never_copied`, as the organisation, says how many originals there are. They cannot be read back from the table: it holds checksums. To let
+  one be copied again, an Owner asks for it in writing; then delete its row by `removal_id`, with a reviewer.
+- **After a restore of the database** such files are back: [backups.md](backups.md#a-restore-brings-deleted-files-back).
+- **Deleting takes long on a large organisation**: the look reads every text of the organisation once for as many removed files as
+  have 6 MB of text together, and a run ends after a while and queues the next one.
+
+## Withdrawn files
+
+TRC-3. `source_state` is `withdrawn`, since `withdrawn_at` and with `withdrawn_reason`, for a file whose original is gone, or that a person
+marked (`withdrawn_by`, `withdrawn_note`; such a file has no `source_id`). The end of a sync asks the source for the reason
+(`whyGone` of the connector) of 200 files at most and for 20 seconds. The job `knowledge.source_changed` tells people within 15 seconds and
+sets `withdrawn_told_at`; after `no_access` it waits for 7 days. A file that is back keeps its `withdrawn_*` columns until that job closed
+what was asked.
+
+- **A file is said to be withdrawn whose original is there**: `select source_state, withdrawn_at, withdrawn_reason, withdrawn_told_at, source_url from knowledge_files
+  where id = '<id>'`, as the organisation. `out_of_scope`: the folders, labels or dates chosen for the source leave it out. `no_access`: the account
+  of the connection may not open it; somebody gives the right back at the source, and the next sync does the rest. Never set the
+  columns by hand: the next full sync says it again.
+- **No reason is shown**: the source did not answer in time, or it is a script's, which cannot say why. The file is withdrawn all the same.
+- **Nobody was told**: `withdrawn_told_at` is null while it waits. Look at the job as in [the section above](#sources-of-a-changed-file);
+  `knowledge.withdrawals_failed` in the log names the organisation, and the next run tries again.
+- **An agent quotes an old rule as if it held**: `withdrawn_at` of that file must be set. The tools leave withdrawn files out unless they are asked for
+  them (`includeWithdrawn`), and then each answer names the date.
+- **Turn it off**: `specs.knowledge_withdrawals` ([kill-switches.md](kill-switches.md#specsknowledge_withdrawals)).
+
 ## Files with a password
 
 DRD-13. A PDF or an Office file that needs a password ends `failed` / `needs_password`. A person enters it (`specs.knowledge.unlock`),

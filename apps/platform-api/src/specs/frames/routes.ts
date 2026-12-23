@@ -7,7 +7,6 @@
 import { FIGMA_LIMITS, type SPECS_FIGMA_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { orgScope } from '../../authz/authorize.ts'
-import { roleAllows } from '../../authz/policy.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -15,7 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
 import { storageOrigins } from '../attachments.ts'
-import { SpecsForbidden, specsCheckOf } from '../authz.ts'
+import { mayChooseFromConnections, SpecsForbidden, specsCheckOf } from '../authz.ts'
 import { actorOf, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { FIGMA_FRAMES_FLAG } from './read.ts'
 import { addFile, askNow, figmaOfProject, frameDeps, removeFile, setReadyOnly } from './service.ts'
@@ -51,7 +50,7 @@ export function figmaHandlers(deps: AppDeps): Handlers<typeof SPECS_FIGMA_ROUTES
         throw err
       },
     )
-    return figmaOfProject(tx, projectId, { choose: roleAllows(role, 'knowledge.connect'), manage }, isOn(orgId), new Date(deps.now()))
+    return figmaOfProject(tx, projectId, { choose: mayChooseFromConnections(role), manage }, isOn(orgId), new Date(deps.now()))
   }
   const connect = { action: 'knowledge.connect', orgFrom: 'params.orgId', transaction: 'authz-only' } as const
 

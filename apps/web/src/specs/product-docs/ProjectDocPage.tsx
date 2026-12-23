@@ -27,6 +27,7 @@ import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { productPath } from '../paths'
+import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { specsProblem } from '../specs-errors'
 import './product-document.css'
 // SPC-04: Suggesting works in these documents as in a spec's (front matter aside)
@@ -161,6 +162,8 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
               </div>
             </dl>
           </div>
+          {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}
+          {ready.kind === 'feature' && <FeaturePlacesPanel key={`places:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
           {session && (
             <SpecDocumentEditor
               key={ready.id}

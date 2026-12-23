@@ -114,7 +114,7 @@ project, or of the organisation for its own files) got `specs.knowledge_source.w
 Knowledge page:
 
 - **No, keep them as they are**: the files stay current and are not asked about again, until the source names them again.
-- **Yes, they are gone**: they are marked as "No longer at the source". The copies stay and can still be read.
+- **Yes, they are gone**: they are marked as withdrawn ([specs-knowledge.md](specs-knowledge.md#withdrawn-files)). The copies stay and can still be read.
 
 Later syncs go on meanwhile; the question then counts the files that are gone by then. An operator does not answer it. If
 the right was lost by accident, the owner of the system gives it back: the next full list finds the files again, and the

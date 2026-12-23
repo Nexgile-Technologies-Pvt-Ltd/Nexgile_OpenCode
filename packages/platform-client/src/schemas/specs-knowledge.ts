@@ -29,6 +29,7 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/changes   specs.knowledge.versions.compare    knowledge.read (where a later version's text differs; TRC-2)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/withdrawal                  specs.knowledge.withdrawal.set      knowledge.manage (marks a file without a source as withdrawn, or takes that back; TRC-3)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -97,6 +98,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeFileWithdrawn, KnowledgeMarkWithdrawnBody, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { ObjectCompleted } from './objects.ts'
 import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
 import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
@@ -528,8 +530,10 @@ export const KnowledgeFileSource = z.strictObject({
   externalId: z.string().max(KNOWLEDGE_EXTERNAL_ID_MAX_CHARS),
   /** The original's address (`https`), or null when the source gave none. */
   url: z.string().max(KNOWLEDGE_SOURCE_URL_MAX_CHARS).nullable(),
-  /** `withdrawn`: the last full run did not name it; the copy here stays. */
+  /** `withdrawn`: the last full run did not name it; the copy here stays, or goes at `deletesAt`. */
   state: z.enum(['current', 'withdrawn']),
+  /** SRC-19: when the source's rule deletes this withdrawn copy; null while no rule does. */
+  deletesAt: Timestamp.nullable(),
   /** SRC-2: the connection it came through; null for a script's file, and once the connection is removed. */
   connectionName: z.string().max(100).nullable(),
   /** SRC-2: its connection was removed: the copy stays as it is. */
@@ -601,9 +605,13 @@ export const KnowledgeFile = z.strictObject({
   replacedBy: KnowledgeFileRef.nullable(),
   /** REG-3: whether it is a draft, valid or replaced. */
   documentState: KnowledgeDocumentState,
+  /** TRC-3: since when and why it no longer counts as what holds now; null: it counts. */
+  withdrawn: KnowledgeFileWithdrawn.nullable(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
+/** SRC-19: the longest a source's rule may keep the copy of a file that is gone there. */
+export const KNOWLEDGE_DELETE_AFTER_DAYS_MAX = 90
 /** SRC-5: how often a connected source is synced, in minutes. */
 export const KNOWLEDGE_SYNC_MINUTES = { min: 15, default: 60, max: 1440 } as const
 /** SRC-5: Sync now starts a run of a source at most this often (429 `rate_limited`). */
@@ -689,6 +697,8 @@ export const KnowledgeSource = z.strictObject({
   connectionName: z.string().max(100).nullable(),
   /** Null for a source a script pushes to. */
   sync: KnowledgeSync.nullable(),
+  /** SRC-19: a file that is gone at the source is deleted here that many days later; null: the copy stays, marked as withdrawn. */
+  deleteAfterDays: z.number().int().min(0).max(KNOWLEDGE_DELETE_AFTER_DAYS_MAX).nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -700,10 +710,18 @@ export type KnowledgeSourceList = z.infer<typeof KnowledgeSourceList>
 /** A source made through the API is of kind `api`; a name is one source's in its place, in any case (409 `name_taken`). */
 export const KnowledgeSourceBody = z.strictObject({ name: KnowledgeSourceName })
 export type KnowledgeSourceBody = z.infer<typeof KnowledgeSourceBody>
-/** A script's source is renamed; a connected one is not, but how often it is synced is set (409 `conflict` for the other way round). */
+/**
+ * A script's source is renamed; a connected one is not, but how often it is synced is set, and (SRC-19, for the Owners and
+ * Admins of its place with a session) after how many days a file goes that is gone there (409 `conflict` for the other way
+ * round).
+ */
 export const KnowledgeSourceUpdateBody = z
-  .strictObject({ name: KnowledgeSourceName.optional(), syncEveryMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max).optional() })
-  .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined, { message: 'must change something' })
+  .strictObject({
+    name: KnowledgeSourceName.optional(),
+    syncEveryMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max).optional(),
+    deleteAfterDays: z.number().int().min(0).max(KNOWLEDGE_DELETE_AFTER_DAYS_MAX).nullable().optional(),
+  })
+  .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined || b.deleteAfterDays !== undefined, { message: 'must change something' })
 export type KnowledgeSourceUpdateBody = z.infer<typeof KnowledgeSourceUpdateBody>
 export const KnowledgeSourceResult = z.strictObject({ source: KnowledgeSource })
 /** Without `copies`: `keep`. `delete` is only for a source a connection keeps. */
@@ -929,6 +947,8 @@ export const KnowledgeHit = z.strictObject({
   replacedBy: KnowledgeFileRef.optional(),
   /** REG-3: absent while nothing says that it is a draft, valid or replaced. */
   documentState: KnowledgeStateMark.optional(),
+  /** TRC-3: absent for a file that counts. Such hits come after those that count. */
+  withdrawn: KnowledgeWithdrawnMark.optional(),
   ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
@@ -1507,6 +1527,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/state',
     params: FileParams,
     body: KnowledgeStateBody,
+    response: KnowledgeFileResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.withdrawal.set': defineRoute({
+    id: 'specs.knowledge.withdrawal.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/withdrawal',
+    params: FileParams,
+    body: KnowledgeMarkWithdrawnBody,
     response: KnowledgeFileResult,
     auth: 'session',
     scope: 'org',

@@ -134,13 +134,14 @@ describe('session tool filtering helpers', () => {
     it('default profile: every tool except the Coding-only PR tools', () => {
       expect(names({ profile: 'default' })).toEqual(names());
       expect(names({ profile: 'default', includeDecide: true })).toEqual(names({ includeDecide: true }));
-      // The code graph tools are off unless the host keeps code graphs (includeCodeGraph).
+      // The code graph tools are off unless the host keeps code graphs (includeCodeGraph), code_history unless it
+      // answers that (includeCodeHistory), and fetch_large_file unless it fetches files kept in Git LFS (includeLargeFiles).
       // Office tools are off unless Office add-ins are on; computer_use is off unless the user turned it on;
       // report_to_project and message_project only in a session that runs a project's thread (THR-04,
       // THR-10). attempt_completion is in every chat, as in the Coding Agent. team_message and
       // team_tasks only to a team's members and to chats that can start a team (includeTeamTools).
-      expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeThreadReport: true, includeAttemptCompletion: true, includeTeamTools: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
-      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !CODE_GRAPH_TOOL_NAMES.has(name) && !THREAD_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name)));
+      expect(names({ includeDecide: true, includeOffice: true, includeComputerUse: true, includeCodeGraph: true, includeCodeHistory: true, includeLargeFiles: true, includeThreadReport: true, includeAttemptCompletion: true, includeTeamTools: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name)));
+      expect(names({ includeDecide: true })).toEqual(SESSION_TOOL_DEFS.map(d => d.name).filter(name => !CODING_ONLY_TOOLS.has(name) && !OFFICE_TOOLS.has(name) && name !== 'computer_use' && !CODE_GRAPH_TOOL_NAMES.has(name) && name !== 'code_history' && name !== 'fetch_large_file' && !THREAD_ONLY_TOOLS.has(name) && !TEAM_TOOLS.has(name)));
       expect([...TEAM_TOOLS]).toEqual(['team_message', 'team_tasks']);
       expect(names({ profile: 'coding', includeTeamTools: true })).toEqual(expect.arrayContaining(['team_message', 'team_tasks']));
       expect(names({ profile: 'coding' })).not.toContain('team_message');

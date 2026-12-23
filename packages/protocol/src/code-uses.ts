@@ -7,7 +7,7 @@
  * An answer holds names, files and lines, never source. No graph is an answer too (`building`, `failed`), as for the
  * agent's tools. The runner checks the request first (`checkCodeUsesRequest`). Browser-safe: types and checks only.
  */
-import { CodeIndexRequestError, record, repositoryOf, wholeNumber } from './code-request'
+import { CodeIndexRequestError, line, record, repositoryOf, wholeNumber } from './code-request'
 
 export const CODE_USES_LIMITS = {
   /** The name asked about. */
@@ -115,16 +115,6 @@ export type CodeUsesAnswer =
   | { state: 'building'; phase: 'waiting' | 'starting' | 'scanning' | 'parsing' | 'resolving' | 'linking' | 'finishing'; current: number; total: number }
   | { state: 'failed'; code: CodeUsesFailure }
   | { state: 'error'; code: 'timeout' | 'engine_error' }
-
-/** A text of a request: one line, at most `max` characters; undefined when absent. */
-function line(value: unknown, name: string, max: number): string | undefined {
-  if (value === undefined) return undefined
-  // eslint-disable-next-line no-control-regex
-  if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/.test(value)) {
-    throw new CodeIndexRequestError('invalid_argument', `${name} must be one line of 1 to ${max} characters.`)
-  }
-  return value.trim()
-}
 
 /** Checks a `codeGraph:uses` request and fills in the defaults. */
 export function checkCodeUsesRequest(raw: unknown, repositories: readonly string[]): CodeUsesRequest & Required<Pick<CodeUsesRequest, 'steps' | 'tests' | 'offset' | 'limit'>> {

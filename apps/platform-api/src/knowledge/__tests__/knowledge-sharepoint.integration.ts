@@ -296,6 +296,31 @@ describe('what changes at the source', () => {
     }
   })
 
+  test('TRC-3: why a file is gone: deleted, closed to us, or in a folder that was not chosen; a right that comes back brings the files back', async () => {
+    for (const path of ['Rules/A.md', 'Rules/B.md', 'Rules/Pay/C.md', 'Rules/Pay/D.md', 'Rules/E.md']) library.addFile(path, path)
+    const id = await librarySource(library, 'Rules')
+    expect((await sync(id, o())).run).toMatchObject({ state: 'done', added: 5 })
+    const ids = Object.fromEntries((await files(id)).map((f) => [f.name, f.id]))
+    const why = async () =>
+      ((await w.t.admin`select name::text, source_state as state, withdrawn_reason as reason from knowledge_files where source_id = ${id} and status <> 'deleted' order by name`) as Array<{ name: string; state: string; reason: string | null }>).map((f) => `${f.name} ${f.state}${f.reason ? ` ${f.reason}` : ''}`)
+    library.remove('Rules/A.md')
+    library.close('Rules/Pay')
+    library.move('Rules/B.md', 'Elsewhere')
+    library.rename('Rules/E.md', 'Expenses.md')
+    server.forget()
+    expect(await again(id)).toMatchObject({ state: 'done', withdrawn: 4 })
+    expect(await why()).toEqual(['A.md withdrawn deleted', 'B.md withdrawn out_of_scope', 'C.md withdrawn no_access', 'D.md withdrawn no_access', 'Expenses.md current'])
+    // each file is asked for once, by its id, and nothing is read of it but that; the list says itself where B.md is now
+    const asked = server.seen.filter((s) => /\/items\/[^/?]+\?\$select=id$/.test(decodeURIComponent(s.path)))
+    expect([asked.length, served().length]).toEqual([3, 0])
+    library.close('Rules/Pay', false)
+    library.move('Elsewhere/B.md', 'Rules')
+    expect(await again(id)).toMatchObject({ state: 'done', withdrawn: 0 })
+    expect(await why()).toEqual(['A.md withdrawn deleted', 'B.md current', 'C.md current', 'D.md current', 'Expenses.md current'])
+    expect(Object.fromEntries((await files(id)).map((f) => [f.name === 'Expenses.md' ? 'E.md' : f.name, f.id]))).toEqual(ids)
+    expect((await files(id)).map((f) => f.versions)).toEqual([1, 1, 1, 1, 1])
+  })
+
   test('a file that changes after it was listed is read as it is, and is no news the next time; one that goes is named', async () => {
     library.addFile('A.md', 'first')
     library.addFile('B.md', 'b')

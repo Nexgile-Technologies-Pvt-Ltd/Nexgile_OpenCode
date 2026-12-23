@@ -36,6 +36,9 @@ the search and read tools instead: an error would teach the model to stop using 
 says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold
 secrets, are left out of every answer.
 
+A question about why code is as it is has a tool of its own, [`code_history`](code-history.md). It also shows the notes that
+the engine finds in comments, which these four tools do not.
+
 ### Uses, for people
 
 A project's people ask the same graph what uses a table, a column or a routine (DBR-4). `packages/code-graph/host/uses.cjs`
@@ -49,6 +52,14 @@ In the cloud platform-api asks the runner of the project's agent (`codeGraph:use
 never wakes it, `POST …/code-uses/start` does. Anyone with a role on the project may ask, 30 times a minute. In the web app
 that is the project's **Uses in the code** page, a link to it on the Design page, and **Uses of** a routine beside a rule's lines
 of code and on a component's page ([code-uses.md](../specs/code-uses.md)). All of it is hidden while `cloud.code_graph` is off.
+
+**What a change reaches.** The impact report of a spec (IMP-1) asks once for everything the change starts from in a
+repository (`codeGraph:reach`, `packages/code-graph/host/reach.cjs`): up to 200 names, line ranges and whole files. Lines stand
+for the routine they are in, or for what they declare. The answer has each piece of code once, by its shortest way from any
+start: code and tests up to 3 steps away, routes and jobs up to 5, because they are at the end of a chain. Each has a digest
+of its own lines, so that a later report can tell whether that code changed, and each start has the engine's level of risk.
+The same graph and the same starts give the same answer. On this repository's API (74,000 symbols, 292,000 links), 50 starts
+took 0.5 to 2.3 seconds; the helper stops looking after 25 seconds and names the starts it did not reach.
 
 **Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
 has no link from code to a column. The uses of a column are therefore the uses of its table, narrowed to code whose own

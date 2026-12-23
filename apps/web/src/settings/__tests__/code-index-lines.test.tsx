@@ -176,4 +176,26 @@ describe('the code index lines', () => {
     // the runner names no file, so the dialog offers none
     expect(html).not.toContain('Show files')
   })
+
+  test('the submodules that are not in this workspace, each with why; no link, because a workspace has no project setting (RPO-11)', () => {
+    const html = render({
+      repositories: [
+        repo(1, {
+          submodules: [
+            { path: 'libs/core', repository: 'acme/core', host: null, state: 'not_connected' },
+            { path: 'libs/deep', repository: null, host: null, state: 'too_deep' },
+            { path: 'libs/api', repository: 'acme/api', host: null, state: 'read' },
+          ],
+        }),
+        repo(2),
+      ],
+    })
+    expect(html).toContain('2 submodules are not read.')
+    expect(html).toContain('acme/core is not connected.')
+    expect(html).toContain('it is a submodule more than 3 levels down.')
+    expect(html).toContain('1 submodule is read.')
+    expect(html.match(/data-submodules=/g)).toHaveLength(1)
+    expect(html).not.toContain('<a ')
+    expect(html).not.toContain('A project admin')
+  })
 })

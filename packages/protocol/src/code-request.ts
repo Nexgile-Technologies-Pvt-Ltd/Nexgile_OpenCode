@@ -1,4 +1,4 @@
-/** The checks that the requests of platform-api's `code-index` service share (code-index.ts, code-uses.ts). */
+/** The checks that the requests of platform-api's `code-index` service share (code-index.ts, code-uses.ts, code-reach.ts). */
 
 /** An input check's refusal. `code` is one of the first three `CodeIndexErrorCode`s. */
 export class CodeIndexRequestError extends Error {
@@ -27,4 +27,14 @@ export function wholeNumber(value: unknown, name: string, min: number, max: numb
     throw new CodeIndexRequestError('invalid_argument', `${name} must be a whole number from ${min} to ${max}.`)
   }
   return value
+}
+
+/** A text of a request: one line, at most `max` characters; undefined when absent. */
+export function line(value: unknown, name: string, max: number): string | undefined {
+  if (value === undefined) return undefined
+  // eslint-disable-next-line no-control-regex
+  if (typeof value !== 'string' || !value.trim() || value.length > max || /[\u0000-\u001f\u007f]/.test(value)) {
+    throw new CodeIndexRequestError('invalid_argument', `${name} must be one line of 1 to ${max} characters.`)
+  }
+  return value.trim()
 }

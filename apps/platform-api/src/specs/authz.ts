@@ -35,11 +35,14 @@
  *   and no project list, search or count shows it (`viewableProjectCondition`). Only a document's own resolvers
  *   (`findLiveDocumentProject`) reach it, and `spec_project_events`, the project event stream's, which needs
  *   `document.read` (the same people as `project.view` on a project of people).
+ * - SGN-4: a programme (`spec_projects.kind` `programme`) is a project here in everything: its own members, roles and
+ *   visibility decide. Which projects are in it (`programme_projects`) decides nothing, so a role on a programme gives
+ *   none on them, and the other way round.
  *
  * Later issues register their own object types with `registerSpecsResolver` (`spec_suggestion` SPC-04,
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SpecProjectKind } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { decide, decideGuest, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
@@ -118,6 +121,11 @@ export function mayManageOrgAi(orgRole: OrgRole): boolean {
 /** SPJ-1: whether a person of the organisation may make projects (`specs.project.create`), so may copy one they can view. */
 export function mayCreateProjects(orgRole: OrgRole): boolean {
   return roleAllows(orgRole, 'specs.project.create')
+}
+
+/** DSI-5: whether a person of the organisation may choose what is read through its connections (`knowledge.connect`). */
+export function mayChooseFromConnections(orgRole: OrgRole): boolean {
+  return roleAllows(orgRole, 'knowledge.connect')
 }
 
 export function isSpecsRole(value: unknown): value is SpecsRole {
@@ -201,12 +209,12 @@ export function combineRoles(orgRole: OrgRole | null, projectRole: SpecsRole | n
  */
 export function viewableProjectCondition(tx: OrgTx, orgRole: OrgRole) {
   // KB-3: the organisation's knowledge project is never listed
-  if (orgRole === 'owner' || orgRole === 'admin') return tx.fragment`p.kind = 'project'`
-  return tx.fragment`(p.kind = 'project' and (p.visibility = 'organisation' or pm.role is not null))`
+  if (orgRole === 'owner' || orgRole === 'admin') return tx.fragment`p.kind <> 'org_knowledge'`
+  return tx.fragment`(p.kind <> 'org_knowledge' and (p.visibility = 'organisation' or pm.role is not null))`
 }
 
-/** A project of people (`project`), or the organisation's knowledge project of KB-3 (`org_knowledge`). */
-export type SpecProjectKind = 'project' | 'org_knowledge'
+/** A project of people (`project`), a programme of several (`programme`, SGN-4), or the organisation's knowledge project of KB-3 (`org_knowledge`). */
+export type { SpecProjectKind }
 
 /**
  * KB-3: the most anyone may do in the organisation's knowledge project: read, comment on, suggest in, edit and version
@@ -298,7 +306,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  */
 export async function findLiveProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   const project = await findLiveDocumentProject(tx, projectId)
-  return project && project.kind === 'project' ? project : null
+  return project && project.kind !== 'org_knowledge' ? project : null
 }
 
 /**
@@ -319,10 +327,10 @@ export async function findLiveDocumentProject(tx: OrgTx, projectId: string): Pro
  */
 export async function findAnyProject(tx: OrgTx, projectId: string): Promise<SpecsProjectRef | null> {
   if (!UUID.test(projectId)) return null
-  const rows = await tx.named('specs.authz.any_project')<{ id: string; visibility: 'private' | 'organisation' }>`
-    select id, visibility from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and kind = 'project'`
+  const rows = await tx.named('specs.authz.any_project')<{ id: string; visibility: 'private' | 'organisation'; kind: SpecProjectKind }>`
+    select id, visibility, kind from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and kind <> 'org_knowledge'`
   const row = rows[0]
-  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility, kind: 'project' } : null
+  return row ? { id: row.id, orgId: tx.orgId, visibility: row.visibility, kind: row.kind } : null
 }
 
 type FindProject = (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | null>

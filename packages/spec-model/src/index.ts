@@ -248,6 +248,7 @@ export {
   type SpecAgentDocument,
   type SpecAgentFileState,
   type SpecAgentKnowledgeOrigin,
+  type SpecAgentWithdrawn,
   type SpecAgentKnowledgeSnippet,
   type SpecAgentCodeSnippet,
   type SpecAgentSelection,

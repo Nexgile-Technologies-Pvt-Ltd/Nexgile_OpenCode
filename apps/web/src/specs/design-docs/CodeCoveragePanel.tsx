@@ -19,6 +19,7 @@ import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { PartlyIndexed } from '../code/IndexedPart'
+import { Submodules } from '../code/Submodules'
 import { unknownFiles, type LeftOutRow } from '../code/left-out'
 import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -64,6 +65,8 @@ export interface NoteActions {
   href: string
   /** The address of the folders that are indexed first (RPO-6). */
   areasHref: string
+  /** The address of the project's repositories, to connect one that is a submodule (RPO-11). */
+  repositoriesHref: string
   /** Puts the note away for everyone; the caller reports a failure. */
   dismiss(repositoryId: string): Promise<void>
 }
@@ -134,6 +137,7 @@ function RepositoryPanel({ repo, readLeftOut, note }: { repo: RepositoryCoverage
           )}
           {repo.truncated && <p className="text-label-sm">{t('specs.designDocs.coverage.truncated')}</p>}
           {repo.partlyIndexed && <PartlyIndexed part={repo.partlyIndexed} chooseHref={note?.areasHref ?? null} />}
+          {repo.submodules && <Submodules submodules={repo.submodules} connect={note ? { href: note.repositoriesHref } : 'ask'} />}
           {repo.files > 0 && (
             <>
               <table className="w-full border-collapse text-left text-label-sm" data-coverage-folders="">
@@ -262,6 +266,7 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
         ? {
             href: codeFoldersPath(orgSlug, projectKey),
             areasHref: codeAreasPath(orgSlug, projectKey),
+            repositoriesHref: projectSettingsPath(orgSlug, projectKey, 'repositories'),
             async dismiss(repositoryId) {
               await client.call('specs.codeRules.noteSeen', { params: { orgId, projectId, repositoryId } })
               setState(now => (now.status === 'ready' ? { status: 'ready', coverage: withoutNote(now.coverage, repositoryId) } : now))

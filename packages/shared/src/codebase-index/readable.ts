@@ -6,6 +6,7 @@
 import { redactSecretsInMarkup, redactSecretsInText } from '../utils/redaction.ts'
 import { readableResources } from './dotnet-symbols.ts'
 import { fileTypeOf } from './file-types.ts'
+import { metadataPlatform, readableMetadata } from './metadata-symbols.ts'
 import { readableLines } from './sql-symbols.ts'
 import { fileExtension, isDatabaseCode, templateLanguage } from './symbols.ts'
 
@@ -24,6 +25,7 @@ function makesSettings(relPath: string): boolean {
 export function readableFile(relPath: string, lines: readonly string[]): readonly (string | null)[] {
   if (isDatabaseCode(relPath)) return readableLines(lines)
   const language = fileTypeOf('', fileExtension(relPath))?.language ?? ''
+  if (metadataPlatform(relPath, lines)) return readableMetadata(redactSecretsInText(lines.join('\n')).split('\n'))
   const template = templateLanguage(relPath) !== undefined
   const settings = language === '.NET settings' || (template && makesSettings(relPath))
   if (!settings && !template && !WITH_SETTINGS.has(language)) return lines

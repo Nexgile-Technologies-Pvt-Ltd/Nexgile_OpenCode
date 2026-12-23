@@ -31,6 +31,7 @@ import { REGISTRATIONS_PER_DAY } from '../modules/oauth/handlers.ts'
 import { TOKEN_REQUESTS_PER_CLIENT_MINUTE } from '../modules/oauth/token.ts'
 import { MCP_REQUESTS_PER_IP_PER_MINUTE } from '../mcp/gate.ts'
 import { FORM_POSTS_PER_IP, FORM_POSTS_PER_ORG, MEMBER_POSTS, TOKEN_POSTS } from '../feedback/limits.ts'
+import { FIGMA_WEBHOOKS_PER_SECOND } from '../specs/frames/webhook.ts'
 import { SEARCHES_PER_PERSON, SEARCHES_PER_TOKEN } from '../specs/search/routes.ts'
 import { createLogger } from '../observability/logger.ts'
 
@@ -204,6 +205,15 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     limit: TRACKER_SYNC_LIMITS.webhooksPerSecond,
     windowSeconds: 1,
     over: '202 and dropped, and the next reading finds the change; counted once the signature is good',
+  },
+  {
+    route: 'webhooks.figma',
+    action: 'webhook_deliveries',
+    what: 'messages of the webhook of one file in Figma',
+    key: 'installation',
+    limit: FIGMA_WEBHOOKS_PER_SECOND,
+    windowSeconds: 1,
+    over: '200 and dropped (Figma takes no other answer for received), and the next reading finds the change; counted once the passcode is good',
   },
   { route: 'workspaces.create', action: 'workspace_creates', what: 'workspaces created', key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   ...(['workspaces.start', 'workspaces.stop'] as const).map((route) => ({

@@ -1159,6 +1159,34 @@ to the default branch and that no document links, by folder. People read about i
 
 Tests: `src/specs/new-code/__tests__/` (the folders and moves; pushes of both hosts, a forced push, the first push of a
 branch, the routes and the notices), `apps/web/e2e/specs/specs-new-code.e2e.ts`.
+**Programmes (SGN-4, `src/specs/programmes/`, migration `0245_programmes.sql`).** Several projects that build one thing,
+with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
+
+| Method and path | Route id | Action |
+| --- | --- | --- |
+| `GET /orgs/:orgId/programmes` | `specs.programmes.list` | `org.read`; those the caller may open |
+| `POST /orgs/:orgId/programmes` `{ name, key, description?, visibility? }` (201) | `specs.programmes.create` | `specs.project.create` |
+| `GET /orgs/:orgId/programmes/:programmeId` | `specs.programmes.get` | `specs.project.view` on the programme |
+| `POST /orgs/:orgId/programmes/:programmeId/projects` `{ projectId }` | `specs.programmes.addProject` | `specs.project.manage` on the programme, and any role on the project |
+| `DELETE /orgs/:orgId/programmes/:programmeId/projects/:projectId` (204) | `specs.programmes.removeProject` | `specs.project.manage` on the programme |
+| `GET /orgs/:orgId/spec-projects/:projectId/programmes` | `specs.programmes.ofProject` | `specs.project.manage` on the project |
+| `PATCH /orgs/:orgId/spec-projects/:projectId/programmes/:programmeId` `{ publishes }` | `specs.programmes.publish` | the same |
+| `DELETE /orgs/:orgId/spec-projects/:projectId/programmes/:programmeId` (204) | `specs.programmes.leave` | the same |
+
+- **A programme is a `spec_projects` row** with `kind` `programme`, made by the same `createProject`: documents, members,
+  search and the rest have no code of their own. What asks for a project takes one too, except `org_knowledge`, which has
+  no members. The web's list of projects leaves programmes out (`listViewableProjects`), MCP's `list_projects` says
+  `kind`.
+- **No right from it.** Nothing outside this folder reads `programme_projects`. A project the caller has no role on is
+  answered with its name, whether it is archived and whether it publishes, without its key.
+- **Adding** a project the caller may not see, an archived one, a programme or one that does not exist is the same 400
+  `validation_failed` (`body.projectId`). Adding twice changes nothing. 422 `limit_reached`: `programmes_per_org`,
+  `projects_per_programme`.
+- **Audit**: `specs.programme.project_added`, `.project_removed`, `.publishing_changed`, one entry on each side (`side`): with
+  the person on their own, without on the other. Notification `specs.programme.joined` to the project's Owners and Admins.
+
+Tests: `src/specs/programmes/__tests__/`, `test/isolation-fixtures.ts`, the web app's `src/specs/programmes/__tests__/` and
+`e2e/specs/specs-programme.e2e.ts`.
 
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
@@ -1243,6 +1271,32 @@ unlinked items leaving, rights per role, a share only, another organisation, sig
 off, the caps, the page addresses), the matrix of `api.integration.ts`, `test/isolation-fixtures.ts`, the web app's
 `src/specs/features/__tests__/connected.test.tsx` and `e2e/specs/specs-feature-connected.e2e.ts`.
 
+### What a spec touches (IMP-1)
+
+`src/specs/impact/`, migration `0246_spec_impact.sql`, guide [docs/specs/impact.md](../../docs/specs/impact.md), kill switch
+`specs.impact`.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /specs/:specId/impact` | `specs.impact.get` | `specs.document.read` |
+| `POST /specs/:specId/impact` `{ names?, wake? }` (202) | `specs.impact.look` | `specs.document.edit` |
+
+- **Asking** (`routes.ts`): one report of a spec is under way at a time; the same question joins it, another one replaces
+  it. `wake` starts the agent's machine (`code-uses/machine.ts`); without it nothing is woken.
+- **Making it** (`job.ts`, job `specs.impact.report`): `starts.ts` reads what the spec starts from, each connected repository
+  is asked once for all of it (`codeGraph:reach`, 60 s), `join.ts` makes one list of the answers (each piece once, with a key
+  that does not move with its lines), and `nexgile.ts` adds rules, documents, specs, work items, test cases and projects. No
+  row is held while a runner is asked. What failed is named in `missing`. After `wake` the job looks again every 15 s for
+  15 minutes.
+- **Reading** (`read.ts`): the stored entries keep the project or repository they are in; what the reader may not open is
+  only counted. The stored digests of the starts and of the design are compared with today's.
+- **Pushes** (`pushes.ts`, job `specs.impact.push`): a push to a default branch compares it with the commit of each report
+  that looked at the repository, once for a commit, and counts commits and touched files.
+- **Agent**: the read tool `get_spec_impact` (`src/mcp/tools/get-spec-impact.ts`).
+
+Tests: `impact/__tests__/join.test.ts` and `impact.integration.ts` (its runner answers from a graph the packed engine built),
+the matrix of `api.integration.ts` and `test/isolation-fixtures.ts`.
+
 ### Open specs that change the same (IMP-6)
 
 `src/specs/overlaps/`, migration `0231_spec_overlaps.sql`, guide [docs/specs/overlaps.md](../../docs/specs/overlaps.md),
@@ -1304,6 +1358,10 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /spec-projects/:projectId/new-code/:folderId/put-back` | `specs.newCode.putBack` (the new list) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/new-code/:folderId/link` `{ documentId }` | `specs.newCode.link` (a link at the end of a system design document: `linked`, or `suggested` for who may only suggest and in an approved document; 409 `conflict` with `details.reason` `nothing_new` or `not_linkable`; `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /spec-projects/:projectId/new-code/settings` `{ weekly, alert }` | `specs.newCode.settings` (the two notices) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`) | `specs.project.view` |
+| `GET /spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; an `error` and the folders alone when it cannot be read; `no-store`; 30 a minute per person) | `specs.project.view` |
+| `PUT /spec-projects/:projectId/repositories/:repositoryId/code-areas` `{ folders, previous }` | `specs.codeAreas.set` (RPO-6: the whole list, at most 50; `previous` is the list as it was read: 409 `conflict` with `details.reason` `changed` when another one was saved meanwhile, `folder_not_found`, `never_counted` (with `details.folder`) or `repository_removed`; audited; kill switch `specs.code_areas`) | `specs.repositories.manage` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -1453,6 +1511,15 @@ all under `/api/v1/orgs/:orgId`):
   that is not GitHub's, and every one `paused` while `specs.repo_sync` is off (no GitHub call, and the route still
   answers 200). The Design page's panel and MCP's `get_code_coverage` answer the same `projectCoverage`; logs
   `specs.coverage.repository_failed` (connection, error, GitHub's status), never a path.
+- **Submodules** (RPO-11, `design-docs/submodules.ts`; kill switch `specs.submodules`): `submodulesOf` reads the tree's submodule
+  entries and `.gitmodules` at the commit, places each (`locateSubmodule` of `@nexgile/shared/codebase-index/git-pointers`: a
+  connection of the project, or why it is none) and goes on in a connected one at the pinned commit, three levels down and 100 in all. The link
+  check looks a link's path up there (`linksIntoSubmodules`) and writes `submodule_repository_id` and `submodule_path` of
+  `spec_document_links`; every reader of links takes the pair where it is set (`linkFileRepositorySql`, `linkFilePathSql`;
+  `''` is the whole repository), so the coverage, the drift checks, a rule's evidence and the linked documents count the file for
+  its own repository. Connecting a repository checks documents with undecided links again, disconnecting it clears the pair. The
+  coverage names the submodules of each repository (`submodules`). No request goes to a repository that is not connected. Logs
+  `specs.submodules.unavailable` and `specs.coverage.submodules_failed` (connection, error, status), never a path.
 - **Path picker.** The tree of the link checks, searched with `fuzzyFilter` (`@nexgile/shared/search`): a name that
   starts with the query's last word first, then the shorter name, then the fuzzy rank; the branch head is asked at
   most every 30 seconds per repository. `q` is 1 to 200 characters (400 otherwise); a repository not connected to the
@@ -3282,6 +3349,43 @@ record of a real run is written as a locked `system_design` document in the same
 (`specs.cutover.entered`), which is how the open pages learn of it. At most 20 plans a project, 200 steps and 50 runs a plan,
 2,000 entries a run (422 `limit_reached`). Kill switch `specs.cutover`.
 
+**Long recovery runs (RPO-7, #978; migration `0251_recovery_runs.sql`; guide
+[docs/specs/recovery-runs.md](../../docs/specs/recovery-runs.md)).** `src/specs/recovery/`: `plan.ts` (pure: the areas of a list of
+files), `estimate.ts` (pure: the range of the cost), `service.ts` (the run, its states and the changes of its areas), `jobs.ts`
+(what reads the Git hosts), `store.ts` (the rows).
+
+| Route below `…/spec-projects/:projectId/recovery-runs` | Who | |
+| --- | --- | --- |
+| `GET`, `GET /:runId`, `GET /:runId/areas` | `specs.document.read` | Runs, one run, its areas (200 an answer); also while the kill switch is off |
+| `POST` | `specs.document.edit` | Plans a run (201); with `budgetUsd` also `specs.project.manage`. 409 `recovery_active` with the run that has not ended |
+| `PUT /:runId/budget` | `specs.project.manage` | What the run may cost; not less than what is spent |
+| `POST /:runId/start`, `/pause`, `/continue`, `/stop` | `specs.document.edit` | Its states; start and continue need a budget with something left, an area that waits and an agent that can work |
+| `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | `specs.document.edit` | An area that has not started |
+
+Creating a run queues `specs.recovery.plan`, which reads each connected repository as the code coverage does and writes the
+plan while the run is still `planning`; a list that is still being read makes it wait (60 tries), and a run is never left without
+an answer: after the last try it fails. When a run ends, `specs.recovery.compare` counts how many files of each finished area
+changed since. A unique index keeps one run a project that has not ended; every change holds the run's row, and an area has a version.
+Each change is a project event (`specs.recovery_run.changed`). Kill switch `specs.recovery_runs`.
+
+**Where each feature is live (RPL-7, #1043; migration `0252_feature_places.sql`; guide
+[docs/specs/places.md](../../docs/specs/places.md)).** `src/specs/places/`: `store.ts` (the rows), `service.ts` (what a person sees and
+changes), `csv.ts` (the export), `agent.ts` (what `list_live_features` and the search answer for one place).
+
+| Route below `…/spec-projects/:projectId/places` | Who | |
+| --- | --- | --- |
+| `GET`, `GET /export.csv` | `specs.document.read` | The places, every feature with its states, the open steps and the latest changes; also while the kill switch is off |
+| `POST`, `PATCH`, `PATCH /:placeId`, `DELETE /:placeId` | `specs.document.edit` | Places, their word and groups; 409 `place_exists` with the positions of the names (`details.at`) |
+| `PUT /states` | `specs.document.edit` | One state for every named feature in every named place: one action, one row in `feature_place_changes` |
+| `POST /changes/:changeId/undo` | `specs.document.edit` | Puts back the cells that are still as the action left them (`undone`, `kept`); 409 `places_undone` the second time |
+| `POST /steps/:stepId` | `specs.document.edit` | Sets what a transition step that is over means for its places, or leaves it; 409 `places_step_answered` |
+
+`GET /api/v1/orgs/:orgId/documents/:documentId/places` (`specs.places.ofFeature`) is one feature in every place, with the old features it
+stands for. `names` of places are null with `named: false` for somebody without a role of their own on the project, on every route and in the
+tool; the export has them with `names=true` only (403 without the right). Two writers of one project wait for each other on the row of
+the project. `@nexgile/spec-model/places` (pure) says which system counts for a state, and what a step means for a feature. At most
+300 places a project and 100 kept changes. Kill switch `specs.places`.
+
 ### New repositories from a template
 
 `src/specs/repository-templates.ts` (SCP-9, #1060; migration `0194_repository_templates.sql`; guide
@@ -3742,6 +3846,15 @@ anyone else gets 404, signed out 401.
   and the approval show, and `note.ts` writes under an agent's suggestion which of its files are drafts or replaced. SharePoint
   gives `_ModerationStatus` of the list item, Confluence Cloud `content/{id}/state`, and Data Center the page's labels
   (`stateWords` of the connectors). The job `knowledge.states` reads the files from before. Kill switch: `specs.knowledge_states`.
+- **Withdrawn files** (`withdrawals/`, TRC-3, migrations `0249_withdrawn_files.sql` and `0250_withdrawn_files_indexes.sql`). `store.ts` is the
+  one place that marks files as withdrawn and as back, for a sync, a script's full run and a person (`by-hand.ts`,
+  `PUT …/knowledge/:fileId/withdrawal`, `knowledge.manage`; 409 `file_has_source`), and says which files stand aside. At the end of a
+  sync `ask-source.ts` asks the connector why an original is gone (`whyGone`), at most 200 files and 20 seconds; the withdrawal does not wait
+  for the answer. `KnowledgeRetriever.search` puts withdrawn files after those that count, `searchCounting` leaves them out and counts them unless
+  they are asked for (`include`). `../specs/source-changes/withdrawn.ts`, part of the job `knowledge.source_changed`, tells of files that were
+  withdrawn or came back, all files of an organisation in one notification; which sources wait for a person is derived in
+  `rows.ts` and stored nowhere. `specs.sources.create` with `replaces` puts another source in the place of one. Kill switch:
+  `specs.knowledge_withdrawals`.
 - **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
   `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
   first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and
@@ -4177,6 +4290,21 @@ anyone else gets 404, signed out 401.
   - *Choosing*: `places` answers the connection's sites, a site's libraries and a library's folders. The ids went through a
     browser, so each is checked against the connection before anything is asked with it. Tests:
     `__tests__/knowledge-sharepoint.integration.ts`, `__tests__/sharepoint-lines.test.ts`.
+- **Files that had to go** (SRC-19, `removal/`, migrations `0247_knowledge_removals.sql` and `0248_knowledge_removals_indexes.sql`;
+  [removed-files.md](../../docs/specs/removed-files.md) for people). `remove.ts` is the one way a file goes with everything that was made of it.
+  - *Two reasons*: the rule of a source (`knowledge_sources.delete_after_days`; `gone.ts`, the jobs `knowledge.remove_gone` and
+    `knowledge.removals_due`), and a deletion for legal reasons by an Owner or Admin of the organisation (`knowledge.erase`, a session
+    only). The latter takes every copy of the same original and enters its digest in `knowledge_never_copied`
+    (`never-copied.ts`), which a sync (`sync.ts`) and a push (`files.ts`) ask before they copy anything.
+  - *In the first transaction* the file's row, versions, passages and vectors go, and what requirements, open points and history
+    entries quote from it. Search finds nothing from then on. The texts of its versions stay in `knowledge_version_texts`, which
+    nothing reads for a file that is gone, until the job `knowledge.removal` has looked where else they stand (`places.ts`, `shared-text.ts`:
+    runs of 40 characters and more, in one pass over each text). Then they go; `knowledge.purge` deletes the bytes.
+  - *Every table is known*: `removal/__tests__/removal-tables.integration.ts` lists each table of the database by what becomes of a
+    file's words in it: it goes, it is cleared, the report reads it, it lives for days only, or it holds none. A new table, or a new
+    column for words in one that the report reads, fails that test until somebody has decided. Put a table that people or
+    agents write into in `SCANS` of `places.ts`.
+  - *A plain **Delete*** (`deleteFile`) is as it was: requirements keep the words they quote. Tests: `removal/__tests__/`.
 - **Search over very many passages** (SRC-3, migration `0230_knowledge_search_many.sql`, which says how it chooses). `bun
   scripts/knowledge-bench.ts --chunks 1000000` fills a database of its own and measures it. 23 December 2026, 4 vCPU at 2.1 GHz with
   everything on one machine, PostgreSQL 16: 50,000 files with 1,000,000 passages, 200 questions: p50 62 ms, p95 194 ms, the
@@ -4390,6 +4518,51 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   `mapping.test.ts`, `__tests__/mapping.integration.ts` (routes, roles, sets) and `__tests__/import.integration.ts` (the tool,
   the groups, no second item), `test/skill-harness/import-jira-connected.test.ts` (the skill on 300 tickets), and in the browser
   `apps/web/e2e/specs/specs-jira-tickets.e2e.ts` and `specs-jira-mapping.e2e.ts`.
+
+## Frames from Figma
+
+DSI-5 (#1099): `src/specs/frames`, migration `0255_figma_frames.sql`. A frame of a design file can be the source of a
+requirement. Nexgile only reads in Figma, but for the webhook that it makes there. For people:
+[docs/specs/figma-frames.md](../../docs/specs/figma-frames.md).
+
+- **The connection** is one of [Connections to document systems](#knowledge-files) (kind `figma`): the same store, encryption,
+  check, address rules and page. It copies nothing by itself: a project chooses files (`figma_files`, at most 20).
+- **What a frame shows** (`content.ts`, without a database or a call): the visible parts with their words, component, states,
+  a digest of their look and their place in the part around them. `frameDifferences` says what a person would see
+  differently between two versions. The frame's place on its page, hidden parts and the layers' order are not in it, so a
+  change of them is none; up to 4 pixels count as the same place.
+- **Versions** (`store.ts`: `figma_frames`, `figma_frame_versions`, `requirement_source_frames`): a new one only when the frame
+  shows something else than its newest one. A source is compared with the version it rests on, so a change that was taken
+  back is none. A frame that is `gone` keeps its last version and picture. Kept are the newest version and those that a source rests on.
+- **Reading** (`read.ts`, job `specs.figma.read`, every 15 seconds for the files that are due): the file's version is asked first, on
+  Figma's widest limit; only when it moved are its frames read, all of a file in as few calls as they fit in. `lease_until`
+  holds a file for one instance. A file that several projects show is read once. Pictures follow the content and are
+  objects of the class `figma_picture`.
+- **Waiting**: a 429 stops every question through that connection until Figma's `Retry-After` is over (`wait_until`), which the
+  project's page and each source show. Other failures are tried again after a growing time; a file that the account does not
+  see, the next day.
+- **The webhook** (`webhook.ts`, `POST /api/v1/webhooks/figma/:hookId`) is made for `FILE_UPDATE` where the account may edit the
+  file and the public address is https. The message carries the passcode, compared in constant time; it only makes the file
+  due. Without a webhook a file is asked for once a day, or on **Ask now**.
+- **Rights**: a file is added by who may use the connection (`mayChooseFromConnections` in `authz.ts`), since from then on
+  everyone with a role on the project sees its frames, whoever they are in Figma. The picture (`specs.figma.picture`)
+  checks the role on the project for each request; a person with only a shared document gets the source without it.
+- **Texts and personal data** follow the organisation's policy as with files (`allowedContent`): when it refuses personal data
+  and a text of the frame holds some, neither the text nor a picture is kept.
+- **For agents**: `read_frames` (`src/mcp/tools/read-frames.ts`) and the job **Analyze requirements** (`agent.ts`) give the texts, parts
+  and states inside `<untrusted_…>` tags. A finding of the category `frames` names the place and the frame.
+- **Routes** (`routes.ts`, `service.ts`): `specs.figma.{get,update,addFile,askFile,removeFile,picture}`; a source of the kind `frame`
+  goes through `specs.sources.{add,confirm,remove}`. 409 `conflict` with `details.reason` `already_there`, `wait` (with `until`) or
+  `no_frame`; 422 `source_refused` with `details.problem`; 422 `limit_reached` at 20 files.
+- **Removing**: a file taken off keeps the frames that sources show. `of-connection.ts` lets the files go or deletes them with
+  the connection. `specs.figma.sweep` (daily) deletes frames that no source names and pictures without a version.
+- **Kill switch** `specs.figma_frames` (default on): nothing is read and nothing new can be named; what was read is shown. Audit:
+  `specs.figma.{file_added,file_removed,settings_changed}`. Metrics: `figma_reads_total{result}`, `figma_frames_total{result}`,
+  `figma_webhooks_total{result}`. No name, text or address of a file is in a log line, an audit row or a label.
+- **Tests**: `frames/__tests__/content.test.ts` (the comparison), `frames.integration.ts` (routes, roles, the limit answer, the
+  webhook), `frames-agent.integration.ts`, `test/skill-harness/frames.test.ts` (a missing state, a field nobody names), and in the
+  browser `apps/web/e2e/specs/specs-figma-frames.e2e.ts`. `test/fakes/fake-figma.ts` answers in Figma's published shapes
+  (`test/fake-documents-shapes.test.ts`).
 
 ## Search
 

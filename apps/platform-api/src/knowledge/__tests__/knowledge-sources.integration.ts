@@ -251,6 +251,7 @@ describe('the story', () => {
       externalId: 'doc/7',
       url: 'https://docs.example.test/handbook/7',
       state: 'current',
+      deletesAt: null,
       connectionName: null,
       disconnected: false,
       version: 'v7',
@@ -302,7 +303,7 @@ describe('the story', () => {
 })
 
 describe('what a search and an agent read of the original', () => {
-  test("a hit, a file's text and an agent's passage say the source, the address and that the original is gone; a file without a source says nothing", async () => {
+  test("a hit, a file's text and an agent's passage say the source, the address and that the original is gone; no agent is given a file that was withdrawn (TRC-3)", async () => {
     const id = await mkSource('Travel rules')
     const tag = unique('origin')
     const word = `saffron${n}wombat`
@@ -318,11 +319,18 @@ describe('what a search and an agent read of the original', () => {
     expect((await read())!.origin).toEqual({ name: 'Travel rules', url, withdrawn: false })
     expect((await passage()).origin).toEqual({ name: 'Travel rules', url, withdrawn: false })
     await seen(id, [])
-    expect((await hit()).sourceState).toBe('withdrawn')
-    expect((await passage()).origin?.withdrawn).toBe(true)
-    // the source goes, the file stays: it is a file like any other
+    // a script says that it is not there any more, and not why
+    const at = expect.any(String)
+    expect(await hit()).toMatchObject({ sourceState: 'withdrawn', withdrawn: { at, reason: null } })
+    expect((await read())!.origin).toEqual({ name: 'Travel rules', url, withdrawn: { at, reason: null } })
+    expect(await passage()).toBeUndefined()
+    // the source goes, the file stays, and is no less withdrawn; a person takes that back
     expect((await by(script, 'DELETE', source(id))).status).toBe(204)
     expect(Object.keys(await hit()).filter((k) => k.startsWith('source'))).toEqual([])
+    expect((await hit()).withdrawn).toEqual({ at, reason: null })
+    expect((await read())!.origin).toEqual({ name: null, url: null, withdrawn: { at, reason: null } })
+    expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge/${f.id}/withdrawal`, { withdrawn: null })).body.file.withdrawn).toBeNull()
+    expect(await hit()).not.toHaveProperty('withdrawn')
     expect((await read())!.origin).toBeNull()
     expect(await passage()).not.toHaveProperty('origin')
   })

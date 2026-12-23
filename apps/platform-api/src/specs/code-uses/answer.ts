@@ -35,6 +35,9 @@ const listOf = <S extends z.ZodType>(entry: S, max: number) =>
     }),
   )
 
+/** What the answer about a change's reach (IMP-1, `impact/answer.ts`) checks in the same way. */
+export { count as countOfAnswer, file as fileOfAnswer, listOf, name as nameOfAnswer, text as textOfAnswer, Thing as ThingOfAnswer, Use as UseOfAnswer }
+
 const RunnerAnswer = z.discriminatedUnion('state', [
   z.object({
     state: z.literal('answered'),

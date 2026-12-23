@@ -7,6 +7,8 @@
  * CIX-5 keeps two more things: the texts of a repository's rule files (`.gitattributes`, `.nexgileignore`), by blob sha,
  * at most `MAX_TEXTS`, and what the rules say of each file of a tree (`code-rules.ts`), at most `MAX_CODE` of them.
  *
+ * RPO-11: the commits that submodules are pinned to, with their own `.gitmodules`, at most `MAX_PINNED`.
+ *
  * Line counts of files read for line anchors are kept by blob sha (a blob never changes), at most `MAX_LINE_COUNTS`.
  */
 import type { CodePage } from '@nexgile/platform-client'
@@ -22,6 +24,8 @@ export const MAX_ENTRIES = 2_000_000
 export const MAX_LINE_COUNTS = 2000
 export const MAX_TEXTS = 400
 export const MAX_CODE = 20
+/** The commits that submodules are pinned to (RPO-11). */
+export const MAX_PINNED = 1000
 /** The count of a file that is larger than a check reads. */
 export const LINES_UNKNOWN = -1
 
@@ -62,6 +66,13 @@ export function treeOf(repositoryId: string, commitSha: string, listing: { entri
   return { repositoryId, commitSha, files, folders, truncated: listing.truncated }
 }
 
+/** RPO-11: what is kept of a commit that a submodule is pinned to; it never changes. */
+export interface PinnedCommit {
+  treeSha: string
+  /** Its own `.gitmodules`: null when it has none, empty for one that is too large to read. */
+  gitmodules: string | null
+}
+
 export interface PickerPath {
   path: string
   type: 'file' | 'folder'
@@ -73,6 +84,7 @@ export class TreeCache {
   private readonly lines = new Map<string, number>()
   private readonly texts = new Map<string, string>()
   private readonly code = new Map<string, RepositoryCode>()
+  private readonly pins = new Map<string, PinnedCommit>()
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -141,6 +153,16 @@ export class TreeCache {
     while (this.texts.size > MAX_TEXTS) this.texts.delete(this.texts.keys().next().value!)
   }
 
+  /** RPO-11: a commit of a connected repository that a submodule is pinned to. */
+  pinned(repositoryId: string, commitSha: string): PinnedCommit | undefined {
+    return this.pins.get(`${repositoryId}:${commitSha}`)
+  }
+
+  putPinned(repositoryId: string, commitSha: string, commit: PinnedCommit): void {
+    this.pins.set(`${repositoryId}:${commitSha}`, commit)
+    while (this.pins.size > MAX_PINNED) this.pins.delete(this.pins.keys().next().value!)
+  }
+
   /** What the rules said of a tree's files, by everything they were made from (`key`). */
   codeOf(key: string): RepositoryCode | undefined {
     const hit = this.code.get(key)
@@ -157,6 +179,7 @@ export class TreeCache {
   }
 
   clear(): void {
+    this.pins.clear()
     this.texts.clear()
     this.code.clear()
     this.trees.clear()

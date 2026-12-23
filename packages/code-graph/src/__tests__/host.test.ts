@@ -111,6 +111,20 @@ describe.skipIf(!hasNode)('the helper process', () => {
     expect(existsSync(join(root, WORK_FOLDER))).toBe(false)
   }, 60_000)
 
+  it('gives the comments of a file that say why, which no tool of the engine shows', async () => {
+    const own = join(dir, 'comments')
+    mkdirSync(own)
+    writeFileSync(join(own, 'pay.sql'), '-- WHY: the contract of 2016 allows a week more\nCREATE TABLE terms (days NUMBER DEFAULT 37);\n-- plain words\n-- see RFC 4180 for the export\nCREATE TABLE exports (id NUMBER);\n')
+    writeFileSync(join(own, 'other.ts'), '// TODO: later\nexport const a = 1\n')
+    expect(build({ root: own, store: join(dir, 'comments-store') }).last).toMatchObject({ type: 'done' })
+    const answers = await ask(join(dir, 'comments-store'), own, [['comments', { file: 'pay.sql' }], ['comments', { file: 'none.sql' }], ['comments', { file: "x' OR 1=1 --" }], ['comments', {}]])
+    expect(JSON.parse(answers[0]!)).toEqual([
+      { line: 1, marker: 'WHY', text: 'the contract of 2016 allows a week more' },
+      { line: 3, marker: 'CITE', text: 'plain words see RFC 4180 for the export' },
+    ])
+    expect(answers.slice(1)).toEqual(['[]', '[]', '[]'])
+  })
+
   it('refuses a repository with too many files before it reads them, and cleans up', () => {
     expect(build({ root, store: join(dir, 'other'), maxFiles: 3 }).last).toEqual({ type: 'failed', code: 'too_large' })
     expect(readGraphManifest(join(dir, 'other'))).toBeNull()

@@ -202,7 +202,7 @@ export function createFakeFigma(options: { now?: () => number } = {}): FakeFigma
     if (webhooks.filter((w) => w.fileKey === file.key).length >= 3) return error(400, 'This file has too many webhooks')
     const hook = { id: String(700 + webhooks.length + versions), fileKey: file.key, endpoint: body.endpoint, passcode: body.passcode }
     webhooks.push(hook)
-    return { status: 200, body: { id: hook.id, event_type: body.event_type, context: 'file', context_id: file.key, plan_api_id: '1', status: 'ACTIVE', client_id: null, passcode: '', endpoint: hook.endpoint, description: body.description ?? null } }
+    return { status: 200, body: { id: hook.id, event_type: body.event_type, team_id: '', context: 'file', context_id: file.key, plan_api_id: '1', status: 'ACTIVE', client_id: null, passcode: '', endpoint: hook.endpoint, description: body.description ?? null } }
   }
 
   const fake: FakeFigma = {

@@ -158,6 +158,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **What keeps working**: everything else; the agent searches and reads files instead.
 - **Back on**: `bun run admin flags set cloud.code_graph --enabled true …`; each graph is built again (minutes).
 
+### cloud.code_history
+
+- **When**: the agent's questions about the history of lines slow runners or a Git host down (`code_history.answer` lines:
+  `seconds`, `fetched_kb`), or their answers are wrong.
+- **Command**: `bun run admin flags kill cloud.code_history …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: the agent no longer has the `code_history` tool; a call in a chat that is running answers that it is
+  turned off. Asked why code is as it is, the agent says that it cannot look that up.
+- **What keeps working**: everything else. Nothing is stored for the tool, so nothing is deleted.
+- **Back on**: `bun run admin flags set cloud.code_history --enabled true …`; at once.
+
 ### cloud.signin
 
 - **When**: the Claude, ChatGPT or Copilot sign-in in the runner is broken or abused (RUN-11).
@@ -571,6 +581,28 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   by its path, and links to a line. The code pages that were chosen are kept.
 - **Command and back on**: `kill specs.code_files`, then `set specs.code_files --enabled true`. A runner hears the switch
   with its heartbeat and goes through its code index again, one repository at a time.
+### specs.recovery_runs
+
+- **When**: long recovery runs (RPO-7) misbehave: a plan is wrong or fills the job queue, areas cost more than they should, or
+  a run does not stop.
+- **What stops**: nobody plans, starts, changes, pauses or stops a run or says what it may cost (403 `feature_disabled`), and a run
+  whose areas are still being listed ends as failed, with the reason `paused`.
+- **What stays**: runs, their plans and what they made can be read. In the chat the agent goes on recovering a project area by
+  area with the person.
+- **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Guide:
+  [../specs/recovery-runs.md](../specs/recovery-runs.md).
+
+### specs.submodules
+
+- **When**: submodules or large files (RPO-11) go wrong: a workspace's disk fills with their clones, a checkout or a thread
+  waits long for them, a link into one gets a wrong status, or large files are fetched that nobody asked for.
+- **What people see**: new checkouts and threads have empty folders where submodules are, and those that are there stay as
+  they are; the Design page and the Code index dialog name no submodules; links into one say "not checked"; the agent
+  cannot fetch a large file. **Keeps working**: the repositories themselves, their index, and the submodules' own
+  repositories where they are connected.
+- **Command and back on**: `kill specs.submodules`, then `set specs.submodules --enabled true`. A runner hears it with its
+  next heartbeat (within a minute) and checks the submodules out again; the next change to a document, or "Check again",
+  checks its links.
 
 ### specs.gitlab_code
 
@@ -956,6 +988,18 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   worked out from what is stored at the next look. Per organisation with a rule. Guide:
   [rule-evidence.md](../specs/rule-evidence.md#read-concluded-or-confirmed).
 
+### specs.impact
+
+- **When**: the impact report of a spec (IMP-1) misbehaves: it names what a reader may not see, its job
+  `specs.impact.report` asks the runners too often or uses up the database, or machines are started that nobody asked for.
+- **What people see**: the routes (`.../impact`) answer 403 `feature_disabled`, and the agent's `get_spec_impact` says that
+  it is off. A report that is under way ends as failed; pushes are not compared with reports.
+  **Keeps working**: where a piece of code is used (`specs.code_uses`), the evidence of rules, and everything else on a
+  spec's page. Reports that are done stay.
+- **Command and back on**: `kill specs.impact`, then `set specs.impact --enabled true`. The reports are back at once; one
+  whose files changed meanwhile says so after the next push to its repository, or when somebody looks again. Per
+  organisation with a rule. Guide: [../specs/impact.md](../specs/impact.md).
+
 ### specs.overlaps
 
 - **When**: the warning that two open specs change the same (IMP-6) misbehaves: authors get too many notices or the wrong
@@ -1042,6 +1086,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.deputies`, then `set specs.deputies --enabled true`. What was set is there again, and
   its days went on meanwhile. Per organisation with a rule. Guide: [../specs/deputies.md](../specs/deputies.md).
 
+### specs.programmes
+
+- **When**: programmes (SGN-4) misbehave: somebody reads more of a project than its name and what its people publish, or
+  projects show up in programmes they are not in.
+- **What people see**: the programmes on the Specs home, **Projects** in a programme and **Programmes** in a project's
+  settings are gone, and their routes (`.../programmes`) answer 403 `feature_disabled`. **Keeps working**: a programme's
+  own documents, members and settings, which its people open by a link and find by search like those of a project. Which
+  projects are in it and what they publish stays as it is.
+- **Command and back on**: `kill specs.programmes`, then `set specs.programmes --enabled true`. Per organisation with a
+  rule. Guide: [../specs/programmes.md](../specs/programmes.md).
+
 ### specs.guests
 
 - **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or
@@ -1067,6 +1122,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   (`specs.knowledge_copies`). What people said stays stored.
 - **Command and back on**: `kill specs.knowledge_states`, then `set specs.knowledge_states --enabled true`. What people said holds again at
   once, and files that came meanwhile are read. Runbook: [specs-knowledge.md](specs-knowledge.md#drafts-and-replaced-files).
+
+### specs.knowledge_withdrawals
+
+- **When**: withdrawn knowledge files (TRC-3) misbehave: files are said to be withdrawn whose original is still there, the search leaves
+  out what it should find, or people are told of withdrawals by mistake.
+- **What people see**: a file whose original is gone is shown and searched like before this release, "No longer at the source" without a
+  date or a reason, for people and agents; **Mark as withdrawn** is gone (403 `feature_disabled`); nobody is asked or told whether what
+  rests on such a file still holds, and none of it blocks an approval. **Keeps working**: the syncs, which go on marking and unmarking
+  files, and the comparison of files that changed (`specs.source_changes`).
+- **Command and back on**: `kill specs.knowledge_withdrawals`, then `set specs.knowledge_withdrawals --enabled true`. Everything that was withdrawn
+  meanwhile counts as withdrawn at once, and the people concerned are told then. Runbook: [specs-knowledge.md](specs-knowledge.md#withdrawn-files).
 
 ### specs.source_changes
 
@@ -1227,6 +1293,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
   one that nobody started is deleted after a day. To stop the
   copying too, use `specs.knowledge_sync`.
 - **Back on**: `set specs.knowledge_connected_sources --enabled true` (with the earlier `--percent` or allow-list).
+
+### specs.knowledge_removals
+
+- **When**: files are deleted that should have stayed (SRC-19): a source says that files are gone that are still there, or a rule
+  deletes more than it should.
+- **What people see**: a source's rule stands as it was set, with "Deleting is turned off for now, so the copies stay."; it can be taken
+  away and not set. **Delete for legal reasons** is gone from the page after a reload and answers 403 `feature_disabled`, and so does
+  setting a rule. **Keeps working**: **Delete** on a file's row, a deletion that began (its text and bytes go to the
+  end), the list **Removed files**, and that an original that was deleted for legal reasons is not copied again. Files that are gone at
+  their source are marked as before. To stop that too, use `specs.knowledge_sync`.
+- **Command**: `kill specs.knowledge_removals`, or `set specs.knowledge_removals --deny-org <slug>` for one organisation.
+- **Back on**: `set specs.knowledge_removals --enabled true`. Within ten minutes the rules go on, and delete what became due meanwhile:
+  look at the sources first ([specs-knowledge.md](specs-knowledge.md#files-that-had-to-be-deleted)).
 
 ### specs.knowledge_documents
 
@@ -1462,6 +1541,18 @@ for everyone who reads the project, whoever may open the original: do not turn i
 - **Command and back on**: `kill specs.cutover`, then `set specs.cutover --enabled true`; a page shows the change when it is
   loaded again, a run's page within seconds. Guide: [../specs/switch-over.md](../specs/switch-over.md).
 
+### specs.places
+
+- **When**: the page that says where each feature is live (RPL-7) misbehaves: an action changes cells nobody chose, an undo puts
+  the wrong states back, or a name of a place is shown to somebody who should not see it. For names in an export or on the page the
+  switch is not enough: roll back, because reading goes on.
+- **What stops**: nobody adds, renames, groups or deletes a place, sets or takes back a state, or answers what a transition step
+  proposes (403 `feature_disabled`), and no transition step can name places. The links to the page and **Show for…** on a feature are hidden.
+- **What stays**: the page can be read and exported by its address, and the search, the agent and other clients still answer for a
+  place (`list_live_features`). Transition steps keep the places they have.
+- **Command and back on**: `kill specs.places`, then `set specs.places --enabled true`; a page shows the change when it is loaded
+  again. Guide: [../specs/places.md](../specs/places.md).
+
 ### specs.transition
 
 - **When**: the transition steps of parity plans (RPL-3) misbehave: the table is wrong or slow, or a date moves steps it
@@ -1509,6 +1600,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
   calls to Jira too, and those to SharePoint and Confluence.
 - **Command and back on**: `kill specs.trackers`, then `set specs.trackers --enabled true`. Readings go on where they were,
   within 10 minutes. Guide: [../specs/jira.md](../specs/jira.md).
+
+### specs.figma_frames
+
+- **When**: reading frames from customers' Figma (DSI-5) misbehaves: it uses up what Figma answers to an account, marks
+  requirements that show nothing new, or loads the database.
+- **What stops**: Figma is not asked, no picture is fetched, and its messages change nothing. No file is added to a project or
+  asked for by hand, and no frame becomes a source (403 `feature_disabled`). The tool `read_frames` is not listed.
+- **What people see**: the frames that were read, with their pictures. None is shown as changed or gone, and none stands among the
+  sources to check. **Project settings > Figma** says that reading is turned off. **Add source** has no frame.
+- **What stays**: the files, frames and pictures, and every other kind of source. A file can still be taken off a project, and
+  a connection to Figma can still be paused and removed.
+- **Command and back on**: `kill specs.figma_frames`, then `set specs.figma_frames --enabled true`. Files that were due meanwhile are
+  asked for within a minute, and what changed is shown then. Guide: [../specs/figma-frames.md](../specs/figma-frames.md).
 
 ### specs.tracker_sync
 

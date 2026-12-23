@@ -99,7 +99,7 @@ let repoFullName = ''
 let repoId = ''
 const apps: WorldApp[] = []
 const P = {} as Record<'owner' | 'editor' | 'viewer' | 'second', Person>
-const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, parity: true, cutover: true }
+const flags = { chat: true, mcp: true, knowledge: false, writes: false, references: true, questions: true, attachments: true, skills: true, testCases: true, tests: true, rules: true, workflows: true, web: true, itemChanges: true, wireframes: true, contracts: true, security: true, terms: true, quality: true, demands: true, parity: true, cutover: true, places: true }
 const cfg: SpecsAgentConfig = { jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 3, personJobsPerHour: 1000, mcpUrl: MCP_URL, chatMaxCostUsd: 0.5, chatTimeoutMs: 60_000, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 900_000, chatTurnsPerPersonPerDay: 1000, chatRetentionDays: 180, chatSuggestionsPerTurn: 200, chatDocumentsPerTurn: 30, chatCommentsPerTurn: 20, webSearchUrl: 'https://html.duckduckgo.com/html/?q={query}' }
 const turnDeps: { graceMs: number; promptMaxChars: number | undefined } = { graceMs: 30_000, promptMaxChars: undefined }
 const created: string[] = []
@@ -254,7 +254,9 @@ beforeAll(async () => {
                                   ? flags.parity
                                   : key === 'specs.cutover'
                                     ? flags.cutover
-                                    : flags.knowledge,
+                                    : key === 'specs.places'
+                                      ? flags.places
+                                      : flags.knowledge,
     mcpUrl: MCP_URL,
     flushMs: 50,
     statusPollMs: 200,
@@ -2542,6 +2544,25 @@ describe('TST-2.1: the agent drafts test cases', () => {
       flags.writes = true
       flags.cutover = true
       await w.t.admin`delete from cutover_plans where id = ${planId}`
+    }
+  })
+
+  test('RPL-7: a turn is told of list_live_features once the project has places, also one that may not write, and not with specs.places off', async () => {
+    const told = async () => (await draftTurn(P.editor, [], 'What can a customer in France do today?')).req.prompt.includes('- list_live_features:')
+    const placeId = crypto.randomUUID()
+    try {
+      flags.writes = true
+      expect(await told()).toBe(false)
+      await w.t.admin`insert into project_places (id, org_id, project_id, name) values (${placeId}, ${A}, ${projectId}, 'France')`
+      expect(await told()).toBe(true)
+      flags.writes = false
+      expect(await told()).toBe(true)
+      flags.places = false
+      expect(await told()).toBe(false)
+    } finally {
+      flags.writes = true
+      flags.places = true
+      await w.t.admin`delete from project_places where id = ${placeId}`
     }
   })
 

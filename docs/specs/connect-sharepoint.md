@@ -132,11 +132,17 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
   so that a draft is shown as one. It is read with the same right and deleted with the copy.
 - **The names of all folders of a chosen library**, also when only one of its folders is copied. They are deleted when the
   connection is removed.
+- When a file is deleted in SharePoint, your colleagues choose per library whether its copy stays, or is deleted with the next
+  sync or after up to 90 days. An Owner or Admin of your organisation can also delete one file here for legal reasons: then every
+  copy of it goes at once, and it is never copied again.
 - Backups hold what was deleted for 35 days more.
 
 **Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at
 Nexgile when they were copied to its shared knowledge. Who may open a file in SharePoint is not taken over. So choose
 only sites whose files all of these people may read.
+
+**When a file is deleted, or closed to the app,** the copy stays, and is marked with the day and the reason. For that Nexgile asks for the
+file by its number, with the same right ([knowledge.md](knowledge.md#withdrawn-files)).
 
 ## How to stop it
 

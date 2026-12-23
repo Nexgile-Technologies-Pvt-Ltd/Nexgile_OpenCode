@@ -42,7 +42,9 @@ import { connectorsFor } from '../knowledge/connectors/registry.ts'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
+import { useRemovalsSwitch } from '../knowledge/removal/switch.ts'
 import { useStatesSwitch } from '../knowledge/states/switch.ts'
+import { useWithdrawalsSwitch } from '../knowledge/withdrawals/switch.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../specs/source-changes/switch.ts'
 import { usePersonalDataSwitch } from '../knowledge/personal-data/policy.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
@@ -232,7 +234,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   // DSI-6: every way in asks this one switch whether to look for personal data
   usePersonalDataSwitch((orgId) => flags.isEnabled('specs.personal_data', { orgId }))
   useCopiesSwitch((orgId) => flags.isEnabled('specs.knowledge_copies', { orgId }))
+  useRemovalsSwitch((orgId) => flags.isEnabled('specs.knowledge_removals', { orgId }))
   useStatesSwitch((orgId) => flags.isEnabled('specs.knowledge_states', { orgId }))
+  useWithdrawalsSwitch((orgId) => flags.isEnabled('specs.knowledge_withdrawals', { orgId }))
   useSourceChangesSwitch((orgId) => flags.isEnabled('specs.source_changes', { orgId }))
   useShownSourcesSwitch((orgId) => ({
     sources: flags.isEnabled('specs.requirement_sources', { orgId }),

@@ -14,7 +14,7 @@ const cut = (s: string | null, max: number = SPECS_MCP_LIMITS.transitionTextChar
 
 type From<T> = T & { step: number }
 export interface AgentTransition {
-  steps: Array<{ step: number; name: string; plannedOn: string | null; doneOn: string | null; today: boolean; entry: string | null; exit: string | null; wayBack: string | null }>
+  steps: Array<{ step: number; name: string; plannedOn: string | null; doneOn: string | null; today: boolean; entry: string | null; exit: string | null; wayBack: string | null; places: { count: number; names: string[] } | null }>
   records: Array<{ name: string; changedBy: string[]; holds: Array<From<TransitionRecordRule>> }>
   features: Array<{ id: string; name: string; holds: Array<From<TransitionFeatureRule>> }>
   problems: Array<{ step: number; kind: TransitionFinding['kind']; record: string | null; feature: string | null }>
@@ -38,6 +38,7 @@ export function agentTransition(table: Transition, { query, offset, limit }: { q
   const number = new Map(steps.map((s, n) => [s.id, n + 1]))
   const featureName = new Map(table.features.map((f) => [f.itemId, f.name]))
   const recordName = new Map(table.records.map((r) => [r.id, r.name]))
+  const placeName = new Map(table.places.list.map((p) => [p.id, p.name]))
   const today = currentStep(steps)?.id ?? null
   const words = (query ?? '').normalize('NFC').toLowerCase().split(/\s+/u).filter(Boolean)
   const wanted = (name: string) => words.every((w) => name.normalize('NFC').toLowerCase().includes(w))
@@ -47,7 +48,7 @@ export function agentTransition(table: Transition, { query, offset, limit }: { q
   const total = records.length + features.length
   return {
     transition: {
-      steps: table.steps.map((s, n) => ({ step: n + 1, name: s.name, plannedOn: s.plannedOn, doneOn: s.doneOn, today: s.id === today, entry: cut(s.entry), exit: cut(s.exit), wayBack: cut(s.wayBack) })),
+      steps: table.steps.map((s, n) => ({ step: n + 1, name: s.name, plannedOn: s.plannedOn, doneOn: s.doneOn, today: s.id === today, entry: cut(s.entry), exit: cut(s.exit), wayBack: cut(s.wayBack), places: s.places.length === 0 ? null : { count: s.places.length, names: s.places.slice(0, SPECS_MCP_LIMITS.transitionPlaces).flatMap((id) => placeName.get(id) ?? []) } })),
       records: records.slice(offset, offset + limit).map((r) => ({
         name: r.name,
         changedBy: r.features.slice(0, SPECS_MCP_LIMITS.transitionChangedBy).map((id) => featureName.get(id)!),
@@ -100,7 +101,7 @@ export function transitionLines(t: AgentTransition): string[] {
     today ? `Today: step ${today.step} "${oneLine(today.name)}".` : 'Today: before step 1.',
     '',
     '**Steps**',
-    ...t.steps.map((s) => `${s.step}. ${oneLine(s.name)}, ${date(s)}${s.entry ? `. Begins when: ${oneLine(s.entry)}` : ''}${s.exit ? `. Is over when: ${oneLine(s.exit)}` : ''}${s.wayBack ? `. Way back: ${oneLine(s.wayBack)}` : ''}`),
+    ...t.steps.map((s) => `${s.step}. ${oneLine(s.name)}, ${date(s)}${s.entry ? `. Begins when: ${oneLine(s.entry)}` : ''}${s.exit ? `. Is over when: ${oneLine(s.exit)}` : ''}${s.wayBack ? `. Way back: ${oneLine(s.wayBack)}` : ''}${s.places ? `. For ${s.places.names.length > 0 ? `${s.places.names.map(oneLine).join(', ')}${s.places.count > s.places.names.length ? ` and ${s.places.count - s.places.names.length} more` : ''}` : `${s.places.count} places`} only` : ''}`),
   ]
   if (t.records.length > 0) lines.push('', '**Kinds of record**', ...t.records.map((r) => `- ${oneLine(r.name)}${r.changedBy.length > 0 ? ` (changed by ${r.changedBy.map(oneLine).join(', ')})` : ''}: ${r.holds.map((h) => `${at(h.step)}: ${ruleLine(h)}`).join('. ')}.`))
   if (t.features.length > 0) lines.push('', '**Features**', ...t.features.map((f) => `- ${oneLine(f.name)}: ${f.holds.map((h) => `${at(h.step)}: ${USE[h.use]}${h.groups ? ` (${oneLine(h.groups)})` : ''}`).join('. ')}.`))

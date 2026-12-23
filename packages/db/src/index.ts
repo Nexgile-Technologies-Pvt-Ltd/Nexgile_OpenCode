@@ -30,6 +30,7 @@ export type {
   SpecDocumentVersionRow,
   SpecProjectMemberRow,
   SpecProjectRepositoryRow,
+  SpecProjectKind,
   SpecProjectRow,
   SpecProjectVisibility,
   SpecRow,

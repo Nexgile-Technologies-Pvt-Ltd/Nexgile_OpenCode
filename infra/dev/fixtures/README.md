@@ -46,6 +46,12 @@ The fake GitHub (`infra/dev/fake-github/`) serves each folder here as a reposito
   program `HRFEED`, in another folder, writes the same table from a file of the HR system and checks nothing. For the
   uses of a table (DBR-4) and Reverse engineering (`brownfield-payroll`).
 
+- `platforms-demo/` is `acme-dev/platforms-demo` (in no installation: a test's own install copies it): an order desk on
+  two platforms that the company bought. On Salesforce, what an order needs is spread over a validation rule, a flow
+  and an Apex class; on SAP, a class with its messages and a domain check the credit (as abapGit exports them). Two
+  more files end in `.cls`: a class of Visual Basic 6, and a LaTeX class that is no code of either. For the code index
+  (CIX-7) and Reverse engineering (`brownfield-platforms`).
+
 `specs-projects/` is not a repository: it holds the fixture Specs projects the built-in skills are
 tested against (SSK-3.2; its README gives the layout).
 

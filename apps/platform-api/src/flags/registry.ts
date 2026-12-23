@@ -146,6 +146,16 @@ export const FLAGS = [
     enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-graph.ts)',
   },
   {
+    key: 'cloud.code_history',
+    description: "The agent's `code_history` tool in the runner (DBR-3): which commits changed some lines, and their texts. Off, the agent does not have it.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {},
+    enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/code-history.ts)',
+  },
+  {
     key: 'specs.enabled',
     description: 'The Specs product: every Specs route and the Specs area of the web app.',
     owner: OWNER,
@@ -543,6 +553,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/copies/switch.ts (copiesOn: the job knowledge.compare, the search and the lists of files ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_removals',
+    description:
+      "Deleting knowledge files because their original had to go (SRC-19): while off, the rule of a source deletes no file that is gone there and cannot be set (403 feature_disabled; it can be taken away), and Delete for legal reasons answers the same. A deletion that began goes on to its end, the report of what was removed stays open, and what was deleted for legal reasons is still not copied again.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledgeRemovals.preview', 'specs.knowledgeRemovals.create'] },
+    enforcedIn: 'the route gate, and knowledge/removal/switch.ts (removalsOn: the jobs knowledge.remove_gone and knowledge.removals_due and the setting of the rule ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_states',
     description:
       'Whether a knowledge file is a draft, valid or replaced (REG-3): while off, no file is read for words that say so, no list, search, prompt, source of a requirement or approval names a state, and setting one (or what the words of a connection mean) answers 403 feature_disabled. What people and sources said stays and shows again with the switch. A file that another one replaces is the switch specs.knowledge_copies.',
@@ -552,6 +573,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.knowledge.state.set', 'specs.knowledgeConnections.states.get', 'specs.knowledgeConnections.states.set'] },
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
+  },
+  {
+    key: 'specs.knowledge_withdrawals',
+    description:
+      "Withdrawn knowledge files (TRC-3): while off, a file whose original was archived, deleted or closed is searched and shown like before, for people and agents, with no date or reason; nobody can mark an uploaded file as withdrawn (403 feature_disabled), and nobody is asked whether what rests on such a file still holds. What was withdrawn stays so, and counts as withdrawn again once it is on.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.withdrawal.set'] },
+    enforcedIn: 'the route gate, and knowledge/withdrawals/switch.ts (withdrawalsOn: the lists, the search, the agents\' tools, the sources to check and the job knowledge.source_changed ask it), per organisation',
   },
   {
     key: 'specs.source_changes',
@@ -791,6 +823,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/overlaps/job.ts (the subscriber after a change), per organisation',
   },
   {
+    key: 'specs.impact',
+    description:
+      "What a spec touches (IMP-1): the report of the code, rules, features, specs and tests that a spec's changes reach, its marks, and its line in the Approve dialog. While off, its routes answer 403 feature_disabled, no report is worked out and none gets old with a push. Reports that are there stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.impact.get', 'specs.impact.look'] },
+    enforcedIn: 'also specs/impact/job.ts and pushes.ts (the jobs), per organisation',
+  },
+  {
     key: 'specs.rule_evidence',
     description:
       'Ids of rules and evidence from code (RUL-1): Number the rules gives each rule of a feature an id, and a source can name lines of a connected repository, which the server compares with the file. While off, the route answers 403 feature_disabled, a source of the kind code is refused, agents are not asked for evidence and what they name is left out, evidence that waits for a host is not checked, and a push is not followed. Ids and evidence that are there stay, are shown and are exported.',
@@ -913,6 +956,27 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.deputies.list', 'specs.deputies.set', 'specs.deputies.change', 'specs.deputies.end'] },
     enforcedIn: 'also specs/deputies/store.ts (whom somebody stands in for, and who stands in for them), per organisation',
+  },
+  {
+    key: 'specs.programmes',
+    description:
+      'Programmes (SGN-4): several projects that build one thing, with documents of their own. While off, every route of programmes answers 403 feature_disabled and the pages have none. The programmes, which projects are in them and what these publish stay as they are, and so do the documents of a programme, which its people still open and find by search like those of a project.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'specs.programmes.list',
+        'specs.programmes.create',
+        'specs.programmes.get',
+        'specs.programmes.addProject',
+        'specs.programmes.removeProject',
+        'specs.programmes.ofProject',
+        'specs.programmes.publish',
+        'specs.programmes.leave',
+      ],
+    },
   },
   {
     key: 'specs.guests',
@@ -1132,6 +1196,17 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.cutover.create', 'specs.cutover.update', 'specs.cutover.delete', 'specs.cutover.addStep', 'specs.cutover.updateStep', 'specs.cutover.deleteStep', 'specs.cutover.acceptProposal', 'specs.cutover.dropProposal', 'specs.cutover.startRun', 'specs.cutover.act'] },
     enforcedIn: 'the route gates above, specs/cutover/routes.ts (the answers say that nothing may be changed) and mcp/tools/propose-cutover.ts',
+  },
+  {
+    key: 'specs.places',
+    description:
+      'Where each feature is live (RPL-7): the countries, customers or sites of a project, and the state of its features in them. While off, the places and states answer enabled: false and can be read and exported, search and the agent still read them, and nobody changes a place or a state (403 feature_disabled).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.places.add', 'specs.places.change', 'specs.places.rename', 'specs.places.delete', 'specs.places.set', 'specs.places.undo', 'specs.places.answerStep'] },
+    enforcedIn: 'the route gates above and specs/places/routes.ts (the answers say that nothing may be changed)',
   },
   {
     key: 'specs.terms',
@@ -1467,6 +1542,27 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.codePage.set'] },
     enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
+  },
+  {
+    key: 'specs.recovery_runs',
+    description:
+      'Long recovery runs (RPO-7): while off, runs, their plans and what they made answer enabled: false and can be read, nobody plans, starts, changes, pauses or stops a run or says what it may cost (403 feature_disabled), and a run whose areas are still being listed ends as failed. The chat goes on recovering a project area by area with the person.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas'] },
+    enforcedIn: 'the route gates above, specs/recovery/routes.ts (the answers say that nothing may be changed) and specs/recovery/jobs.ts (the plan)',
+  },
+  {
+    key: 'specs.submodules',
+    description:
+      'Submodules and large files in Git LFS (RPO-11): while off, a checkout gets no submodule (the ones that are there stay as they are), the status, the code coverage and the agent name none, a code link into a submodule is not checked, and the agent has no tool that fetches a large file; the pointer files of Git LFS are still counted as large files, not read. Runners read the switch with their heartbeat.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'specs/design-docs/submodules.ts (links and coverage) and apps/cloud-runner/src/github/access.ts (the checkouts and the fetching, from the heartbeat)',
   },
   {
     key: 'specs.gitlab_code',

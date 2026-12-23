@@ -345,10 +345,22 @@ export function shortDefinition<T>(value: T): T {
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (uuid && k === 'pattern' ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
+/**
+ * A list as clients get it: short definitions, and arguments without `$schema`. Its address is 50 characters in each of
+ * eighty tools and tells a model nothing; the keywords the arguments use mean the same in every draft (tools-snapshot.test.ts).
+ */
+export function shortList({ tools, ...rest }: ListToolsResult): ListToolsResult {
+  const short = (tool: ListToolsResult['tools'][number]) => {
+    const { $schema: _, ...inputSchema } = shortDefinition(tool.inputSchema)
+    return { ...shortDefinition(tool), inputSchema }
+  }
+  return { ...rest, tools: tools.map(short) }
+}
+
 type Listing = (request: unknown, extra: unknown) => Promise<ListToolsResult>
-/** Answer `tools/list` with the SDK's own list, made shorter (`shortDefinition`). Call it after the tools are registered. */
+/** Answer `tools/list` with the SDK's own list, made shorter (`shortList`). Call it after the tools are registered. */
 export function installToolList(server: McpServer): void {
   // the SDK has no public way to its own list; without it the list stays as the SDK answers it
   const list = (server.server as unknown as { _requestHandlers?: Map<string, Listing> })._requestHandlers?.get('tools/list')
-  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortDefinition(await list(request, extra)))
+  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra)))
 }

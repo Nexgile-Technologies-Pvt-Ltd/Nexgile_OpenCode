@@ -134,6 +134,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     requestedByName: 'Ada Admin',
     reason: 'new_person',
   },
+  'specs.programme.joined': { projectId: TEST_CASE.projectId, projectKey: 'NEX', programmeId: '0195d8a4-6c1e-7a00-8000-0000000000f6', programme: 'New bank platform' },
   'specs.deputy.changed': { kind: 'set', you: 'deputy', personName: 'Kim Example', deputyName: 'Dana Owner', actorName: 'Olivia Owner', from: '2027-01-05', until: '2027-01-23' },
   'handover.left': { projectId: TEST_CASE.projectId, projectKey: 'NEX', personName: 'Kim Example', count: 16 },
   'handover.passed_on': { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'Olivia Owner' },

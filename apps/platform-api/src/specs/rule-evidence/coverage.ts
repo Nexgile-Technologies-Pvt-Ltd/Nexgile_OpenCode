@@ -16,7 +16,8 @@ import { targetsCovering } from '../design-docs/linking.ts'
 export function filesOfLinks(tree: Pick<CoverageTree, 'files'>, targets: ReadonlySet<string>, excluded: CoverageExclusions): string[] {
   const out: string[] = []
   if (targets.size === 0) return out
-  for (const [path, file] of tree.files) if (targetsCovering(path).some((t) => targets.has(t)) && isCodeFile(path, file, excluded)) out.push(path)
+  const whole = targets.has('')
+  for (const [path, file] of tree.files) if ((whole || targetsCovering(path).some((t) => targets.has(t))) && isCodeFile(path, file, excluded)) out.push(path)
   return out.sort()
 }
 

@@ -73,7 +73,7 @@ export function eachTag(text: string, each: (tag: Tag) => number | void): void {
 }
 
 /** The offset after the `>` that ends the tag whose name starts at `from`; -1 when it does not end. */
-function tagEnd(text: string, from: number): number {
+export function tagEnd(text: string, from: number): number {
   const last = Math.min(text.length, from + TAG_CHARS)
   let quote = ''
   for (let i = from; i < last; i++) {

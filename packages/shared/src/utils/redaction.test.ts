@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'bun:test';
 import {
   isSensitiveKeyName,
+  redactSecretsInMarkup,
   redactSensitiveHeaders,
   redactSensitiveHeadersInPlace,
   redactSensitiveKeysInPlace,
@@ -74,5 +75,16 @@ describe('utils/redaction', () => {
     let deep: Record<string, unknown> = { v: 1 };
     for (let i = 0; i < 20; i++) deep = { child: deep };
     expect(() => redactSensitiveValues(deep)).not.toThrow();
+  });
+
+  it('masks the value beside a name that is a credential in the metadata of Salesforce, and nothing else (CIX-7)', () => {
+    const record = (field: string, value: string) => `<values>\n        <field>${field}</field>\n        <value xsi:type="xsd:string">${value}</value>\n    </values>`;
+    expect(redactSecretsInMarkup(record('Carrier_Api_Key__c', 'abc-123'))).toBe(record('Carrier_Api_Key__c', REDACTED_VALUE));
+    expect(redactSecretsInMarkup(record('SmtpPassword__c', 'two\nlines'))).toBe(record('SmtpPassword__c', `${REDACTED_VALUE}\n`));
+    const constant = (name: string, value: string) => `<name>${name}</name>\n<dataType>String</dataType>\n<value>\n  <stringValue>${value}</stringValue>\n</value>`;
+    expect(redactSecretsInMarkup(constant('Api_Token', 'abc'))).toBe(constant('Api_Token', REDACTED_VALUE));
+    for (const kept of [record('Max_Weight__c', '31.5'), record('Password_Min_Length__c', '12'), record('Sort_Key__c', 'name'), constant('Region', 'EMEA'), '<name>Api_Token</name><label>x</label><value>shown</value>']) {
+      expect(redactSecretsInMarkup(kept)).toBe(kept);
+    }
   });
 });

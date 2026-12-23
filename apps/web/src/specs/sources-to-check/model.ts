@@ -1,20 +1,19 @@
 /**
- * TRC-2: the page "Sources to check" as data: the words of the counts, what a person may do with an entry (the server's
+ * TRC-2, TRC-3: the page "Sources to check" as data: the words of the counts, what a person may do with an entry (the server's
  * `allowed`, less what the organisation's switches take away), and what a finished action says.
  */
 import type { RequirementSource, SourceCheckAction, SourcesToCheck, SourceToCheck } from '@nexgile/platform-client'
-import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import type { ChatPlace } from '../agent/chat/answer'
 import { documentPath } from '../agent/chat/answer-changes'
 import { placeHref } from '../paths'
-import { placeName } from '../sources/model'
+import { placeName, placeOfSource } from '../sources/model'
 
 export interface Words {
   key: string
   values?: Record<string, string | number>
 }
 
-/** "12 sources changed. 3 are in approved documents. 2 are in files you cannot open." */
+/** "12 sources changed or were withdrawn. 3 are in approved documents. 2 are in files you cannot open." */
 export function countWords(counts: SourcesToCheck['counts']): Words[] {
   return [
     { key: 'specs.sourcesToCheck.counts.all', values: { count: counts.all } },
@@ -23,32 +22,33 @@ export function countWords(counts: SourcesToCheck['counts']): Words[] {
   ]
 }
 
+/** Whether what is asked of it is only that its file was withdrawn: the words are the same. */
+export const isWithdrawn = ({ source }: Pick<SourceToCheck, 'source'>): boolean => source.change === null && source.withdrawn !== null
+
 /** The page's actions, in the order of its buttons. Taking a source away is offered where nothing stands in its place. */
 export function actionsOf(item: SourceToCheck, agent: boolean): SourceCheckAction[] {
   const { code, frame, change } = item.source
-  const gone = code ? code.now === null : (frame ?? change)?.state === 'gone'
-  return (['confirm', 'suggest', 'reopen', 'remove'] as const).filter((action) => item.allowed.includes(action) && (action !== 'suggest' || agent) && (action !== 'remove' || gone))
+  const gone = code ? code.now === null : (frame ?? change)?.state === 'gone' || isWithdrawn(item)
+  return (['confirm', 'replace', 'suggest', 'reopen', 'remove'] as const).filter((action) => item.allowed.includes(action) && (action !== 'suggest' || agent) && (action !== 'remove' || gone))
 }
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
 /** "Refunds: requirements.md" and "Criterion 1.2", with the page that opens the document's Sources tab at the place. */
 export function placeOfItem({ source, document }: SourceToCheck, at: ChatPlace, t: Translate): { document: string; place: string; href: string | null } {
-  const { id, nth } = writtenAnchorId(source.anchor)
-  const kind = kindOfAnchorId(source.anchor)
   const href = documentPath({ documentId: document.id, kind: document.kind as never, name: document.name, specSlug: document.specSlug }, at)
   return {
     document: document.specTitle ? `${document.specTitle}: ${document.title}` : document.title,
-    place: placeName({ id: source.anchor, kind, text: kind === 'heading' ? (source.anchorText || id.slice(1)) : '', ...(nth > 1 ? { repeated: true as const } : {}) }, t),
+    place: placeName(placeOfSource(source), t),
     href: href && placeHref(href, source.anchor),
   }
 }
 
 /** What "Still right" came to: said by this person, or by somebody who was first (the answer has who). */
-export function confirmedWords(answer: Pick<RequirementSource, 'confirmed'>, me: string, place: string): Words {
+export function confirmedWords(answer: Pick<RequirementSource, 'confirmed'>, me: string, place: string, withdrawn = false): Words {
   const first = answer.confirmed
   if (first && first.by !== me) return { key: first.byName ? 'specs.sourcesToCheck.done.confirmedBy' : 'specs.sourcesToCheck.done.confirmedMeanwhile', values: { place, name: first.byName ?? '' } }
-  return { key: 'specs.sourcesToCheck.done.confirmed', values: { place } }
+  return { key: withdrawn ? 'specs.sourcesToCheck.done.stillHolds' : 'specs.sourcesToCheck.done.confirmed', values: { place } }
 }
 
 /** An entry left the list: the counts of the whole list without it. */

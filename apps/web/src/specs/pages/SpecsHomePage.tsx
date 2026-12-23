@@ -5,7 +5,7 @@
  * editors); the view-only role is told to ask an admin. The list is read again on window focus and every 30 s, so a
  * project someone added the person to shows without a reload. The header links to My work, Connect a coding agent and
  * the organisation's Skills Library (SAG-03). Below the projects, "Shared with me" (EDT-7): documents of other
- * projects shared with the person.
+ * projects shared with the person. Between them, the programmes of several projects (SGN-4).
  *
  * SPJ-2: under **Archived**, the archived projects the person may restore (a project's owner, an organisation's owners
  * and admins: only what `GET …/archived-spec-projects` returns for them), newest archived first, each with the date it
@@ -34,6 +34,7 @@ import { clearHomeNotice, peekHomeNotice } from '../home-notice'
 import { connectAgentPath, myWorkPath, newProjectPath, orgQualityPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
+import { ProgrammesBlock } from '../programmes/ProgrammesBlock'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { SharedWithMe } from '../shares/SharedWithMe'
 import { SPECS_CONFLICT_KEYS, specsProblem, type SpecsProblem } from '../specs-errors'
@@ -120,6 +121,8 @@ export interface SpecsHomeViewProps {
   notice?: string | null
   noticeRef?: Ref<HTMLDivElement>
   search?: ReactNode
+  /** SGN-4's programmes, under the projects. */
+  programmes?: ReactNode
   /** EDT-7's "Shared with me", under the projects. */
   shared?: ReactNode
 }
@@ -155,7 +158,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, shared }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
@@ -232,6 +235,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           </ul>
         </section>
       )}
+      {programmes}
       {shared}
       {archived && <ArchivedProjects {...archived} />}
     </div>
@@ -312,6 +316,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       notice={notice}
       noticeRef={noticeRef}
       search={<SpecsSearchBar embedded {...(client ? { client } : {})} />}
+      programmes={<ProgrammesBlock orgId={orgId} orgSlug={orgSlug} mayCreate={mayCreate} {...(client ? { client } : {})} />}
       shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />
   )
