@@ -4604,6 +4604,21 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_ATTACHMENTS_DEPTH` (3) emails deep. `knowledge_files.attached_to` names the email (migration
   `0187_knowledge_attachments.sql`), answered as `attachedTo` and `attachedFiles`, and the detail lists `attachments`.
   `__tests__/message-file.ts` writes both kinds of email.
+- **Transcripts of meetings** (`convert/transcript.ts`, DRD-14), `.vtt` and `.srt`: each line with its time and speaker, written by
+  `convert/transcript-text.ts` as blocks of at most two minutes or 900 characters under a heading with the time, so that a
+  passage has a question with its answer. `KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES` are the types.
+- **Recorded meetings** (`recordings/`, DRD-14, [ADR 0029](../../docs/adr/0029-recorded-meetings.md)), behind the flag
+  `specs.knowledge_recordings`. `uploads.ts` refuses one while the flag is off (415), without the speech models (415,
+  `cannot_write_down_here`), without `recordingAgreed` (422 `recording_not_agreed`) and past 20 that wait (422 `limit_reached`,
+  `knowledge_recordings_waiting`). It is an object of the class `knowledge_recording` (`object-class.ts`), so no other way of adding files
+  takes one. The job `knowledge.transcribe` (`job.ts`) stores a part for every five minutes (`knowledge_recording_parts`,
+  migration `0314_knowledge_recordings.sql`), then puts the transcript into the same version. `transcriber.ts` runs it in a
+  child process (`worker.ts`) or asks the extract service (`POST /v1/transcribe`, `service.ts`; a stretch a line, `protocol.ts`).
+  `audio.ts` decodes in JavaScript, `engine.ts` holds the three models of `model.ts`, `voices.ts` says which stretches are one
+  person's, and `write-down.ts` puts them together. `specs.knowledge.speakers.*` lists the speakers and names them in a new
+  version (`speakers.ts`), `specs.knowledge.recording.*` downloads and deletes a kept recording, `orgs.keepRecordings.*` is the
+  organisation's setting (`settings.specs.keepRecordings`). `__tests__/speech-models.test.ts` hears a real recording where
+  `bun run models:fetch-speech` was run; the other tests use made-up models (`__tests__/meeting.ts`).
 - **Drawings and pictures** (DRD-8). `convert/flow.ts` turns boxes and lines into steps (`A -> [yes] -> B`): a line leads to
   the box it is fastened to, or to the one its end lies at, and a small text box beside it is its label.
   `convert/drawing-shapes.ts` reads the shapes of PowerPoint, Word (`convert/docx-drawings.ts`, VML too) and Excel
@@ -5126,6 +5141,8 @@ anyone else gets 404, signed out 401.
   `KNOWLEDGE_EXTRACT_MAX_RSS_MB` (1024), `KNOWLEDGE_INGEST_CONCURRENCY` (2), `KNOWLEDGE_OCR_LANGUAGES` (`eng,deu`),
   `KNOWLEDGE_OCR_LANGUAGE_DIR` (none), `KNOWLEDGE_OCR_PAGE_TIMEOUT_MS` (30000), `KNOWLEDGE_OCR_MAX_PAGES` (300), `KNOWLEDGE_EMBED_MODEL_DIR`,
   `KNOWLEDGE_EMBED_THREADS` (2), `KNOWLEDGE_EMBED_MAX_RSS_MB` (1536), `KNOWLEDGE_EMBED_FILL_PERCENT` (50),
+  `KNOWLEDGE_RECORDING_MAX_BYTES` (480 MiB), `KNOWLEDGE_RECORDING_MAX_MINUTES` (180), `KNOWLEDGE_SPEECH_MODEL_DIR`, `KNOWLEDGE_SPEECH_THREADS` (2),
+  `KNOWLEDGE_SPEECH_MAX_RSS_MB` (2560), `KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS` (20 minutes),
   `KNOWLEDGE_EXTRACT_MODE` (`process` in
   development and test; staging and production use `service` when `KNOWLEDGE_EXTRACT_URL` is set, and log
   `knowledge.extract_unisolated` once with `process`), `KNOWLEDGE_EXTRACT_URL`, `KNOWLEDGE_EXTRACT_TOKEN` (at least 32

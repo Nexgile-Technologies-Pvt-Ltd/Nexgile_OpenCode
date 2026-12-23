@@ -56,7 +56,8 @@ columns or lines it stands in, and up to five examples that are partly covered (
 storage at once. **Don't store it** deletes the upload; an earlier version of the file is then the current one again.
 Without a decision a file is deleted after 7 days.
 
-Values can be hidden in Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, Markdown, plain text and HTML files,
+Values can be hidden in Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), CSV, Markdown, plain text and HTML files and
+in [transcripts of meetings](knowledge.md#recorded-meetings) (`.vtt`, `.srt`),
 also in their comments, headers, links, speaker notes and hidden sheets, and in Office files inside them. They cannot be
 hidden in a PDF, in a Visio or draw.io drawing, in an old Office file (`.doc`, `.xls`, `.ppt`, `.rtf`, OpenDocument), in a
 saved email, in a file with an old embedded object, or in a note written in the editor: take them out of the original and
@@ -65,6 +66,9 @@ upload it again, or edit the note. An old Office file can be saved in today's fo
 **A saved email** (`.msg`, `.eml`) holds the addresses of the people it is from and to. They count as email addresses,
 also though its text shows only their domains, because the stored file has them. The files attached to it are looked at
 one by one, as if they had been uploaded in the same way.
+
+**A recorded meeting** is looked at in the text that was written down from it. When values in that text are hidden, the
+recording is deleted even where your organisation keeps recordings, because one could hear them.
 
 **Files stored before this check** are read once by a job. One with personal data stays as it is, and its row says that
 nobody has decided about it yet. Hiding values there also deletes its earlier versions that nobody kept on purpose, and

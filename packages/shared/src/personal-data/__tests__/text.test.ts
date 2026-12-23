@@ -80,6 +80,8 @@ const NOTHING: ReadonlyArray<[why: string, text: string]> = [
   // accounts and cards
   ['an IBAN with one wrong digit', 'DE59 6474 3673 4820 9907 89'],
   ['an IBAN of another length', 'DE5964743673482099078, DE596474367348209907881'],
+  // each has the check digits of an account in one of its parts; DRD-14's transcripts of Teams have a UUID for each line
+  ['a UUID', 'be82fed7-5437-4bae-a936-f815e8eb1422/6-0 ea431b85-ad73-41df-ac87-e115b376906f 5A41E9CD-53B8-4F2E-BE58-4369E0DFD5B0'],
   ['a card with a wrong check digit', '4006 7346 9252 3203'],
   ['a long number that holds a card', '94006734692523202 40067346925232021 1.4006734692523202'],
   ['a number of a network that is none', '9006734692523201'],

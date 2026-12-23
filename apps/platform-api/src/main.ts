@@ -192,6 +192,7 @@ import { registerPicturesJob } from './knowledge/pictures/apply.ts'
 import { registerDescribeChaptersKind } from './knowledge/outline/describe-kind.ts'
 import { registerDescribeDrawingsKind } from './knowledge/pictures/describe-kind.ts'
 import { registerRecogniseJobs } from './knowledge/recognise-job.ts'
+import { registerTranscribeJobs } from './knowledge/recordings/job.ts'
 import { registerReadPastVersionsKind } from './specs/past-versions/read-kind.ts'
 import { registerReconvertJob } from './knowledge/reconvert.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
@@ -789,6 +790,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKnowledgeJobs(registry, { ...knowledgeDeps, metrics: { ingest: metrics.knowledgeIngest, seconds: metrics.knowledgeIngestSeconds, notes: metrics.knowledgeReadingNotes } }, knowledgePlaces)
     // DRD-5: the scanned pages of the files above are read in the background, one run at a time, after everything else
     registerRecogniseJobs(registry, { ...knowledgeDeps, metrics: { pages: metrics.knowledgeRecognisedPages, seconds: metrics.knowledgeRecogniseSeconds } })
+    // DRD-14: recorded meetings are written down, one at a time, and their transcripts take their place
+    registerTranscribeJobs(registry, {
+      objects: deps.objects,
+      transcriber: deps.knowledgeTranscriber,
+      enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }) && deps.flags.isEnabled('specs.knowledge_recordings', { orgId }),
+      auditSink: deps.auditSink,
+      metrics: { recordings: metrics.knowledgeRecordings, pace: metrics.knowledgeRecordingPace },
+    })
     // DRD-5: a file's text with what a person corrected on its scanned pages
     registerPageTextsJob(registry, knowledgeDeps)
     // DSI-6: files that waited 7 days for a decision about their personal data go; files stored before it are checked once

@@ -15,6 +15,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
  * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
  * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
+ * GET    /api/v1/orgs/:orgId/settings/keep-recordings       orgs.keepRecordings.get     org.read (DRD-14)
+ * PUT    /api/v1/orgs/:orgId/settings/keep-recordings       orgs.keepRecordings.set     org.update (DRD-14)
  * GET    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.get     org.read (DSI-6)
  * PUT    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.set     org.update (DSI-6)
  * DELETE /api/v1/orgs/:orgId                                orgs.delete               org.delete, recent sign-in
@@ -138,6 +140,8 @@ export function orgHandlers(
   'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
   'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
   'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
+  'orgs.keepRecordings.get': HandlerDef<Routes['orgs.keepRecordings.get']>
+  'orgs.keepRecordings.set': HandlerDef<Routes['orgs.keepRecordings.set']>
   'orgs.personalData.get': HandlerDef<Routes['orgs.personalData.get']>
   'orgs.personalData.set': HandlerDef<Routes['orgs.personalData.set']>
   'orgs.delete': HandlerDef<Routes['orgs.delete']>
@@ -337,6 +341,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setRefuseSecretFiles(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // DRD-14: whether a meeting's recording is kept beside its transcript
+    'orgs.keepRecordings.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { enabled: await store.keepRecordings(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.keepRecordings.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { enabled: await store.setKeepRecordings(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
       },
     },
 

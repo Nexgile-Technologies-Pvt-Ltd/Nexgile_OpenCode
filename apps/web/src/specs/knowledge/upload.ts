@@ -12,6 +12,7 @@ import { createIdempotencyKey, isKnowledgeImageType, KNOWLEDGE_FILES_PER_REQUEST
 import { hashInWorker } from '../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../host/files/large-files'
 import { knowledgeContentTypeOf, type KnowledgeScope } from './model'
+import { recordingTypeOf } from './recordings-model'
 
 /** Why a picked file is refused before anything is sent. */
 export type KnowledgePickReason = 'type' | 'empty' | 'name' | 'count' | 'imageSize'
@@ -44,12 +45,12 @@ export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent:
 
 /**
  * Refuses a pick SAG-02 would refuse (a type it does not take, an empty file, a name it does not accept, too many) or
- * KB-1 would (an image over 20 MB).
+ * KB-1 would (an image over 20 MB). `recordings`: DRD-14's recordings are taken too.
  */
-export function checkPick(files: readonly PickedFile[]): void {
+export function checkPick(files: readonly PickedFile[], { recordings = false }: { recordings?: boolean } = {}): void {
   if (files.length > KNOWLEDGE_FILES_PER_REQUEST) throw new KnowledgePickError('count', 0)
   files.forEach((file, index) => {
-    const type = knowledgeContentTypeOf(file)
+    const type = (recordings ? recordingTypeOf(file) : null) ?? knowledgeContentTypeOf(file)
     if (!type) throw new KnowledgePickError('type', index)
     if (file.size === 0) throw new KnowledgePickError('empty', index)
     if (isKnowledgeImageType(type) && file.size > KNOWLEDGE_IMAGE_MAX_BYTES) throw new KnowledgePickError('imageSize', index)
@@ -62,10 +63,14 @@ export async function uploadKnowledgeFiles(
   deps: KnowledgeUploadDeps,
   scope: KnowledgeScope,
   files: readonly PickedFile[],
-  /** KB-2: `folderId`, the folder new files go in (a new version keeps its file's). */
-  options: { onProgress?: (progress: KnowledgeUploadProgress) => void; signal?: AbortSignal; folderId?: string | null } = {},
+  /**
+   * KB-2: `folderId`, the folder new files go in (a new version keeps its file's). DRD-14: `recordingsAgreed`, the person said
+   * that everyone in the recordings of the pick agreed; without it no recording is sent.
+   */
+  options: { onProgress?: (progress: KnowledgeUploadProgress) => void; signal?: AbortSignal; folderId?: string | null; recordingsAgreed?: boolean } = {},
 ): Promise<KnowledgeFile[]> {
-  checkPick(files)
+  const recordings = options.recordingsAgreed === true
+  checkPick(files, { recordings })
   const hash = deps.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = deps.put ?? ((url, headers, file, putOptions) => xhrPut(url, headers, file, putOptions))
   const total = files.reduce((sum, f) => sum + f.size, 0)
@@ -73,7 +78,10 @@ export async function uploadKnowledgeFiles(
   const sha256: string[] = []
   for (const file of files) sha256.push(await hash(file))
   const body = {
-    files: files.map((file, i) => ({ name: file.name.trim(), contentType: knowledgeContentTypeOf(file)!, sizeBytes: file.size, sha256: sha256[i]! })),
+    files: files.map((file, i) => {
+      const recording = recordings ? recordingTypeOf(file) : null
+      return { name: file.name.trim(), contentType: recording ?? knowledgeContentTypeOf(file)!, sizeBytes: file.size, sha256: sha256[i]!, ...(recording ? { recordingAgreed: true as const } : {}) }
+    }),
     ...(options.folderId ? { folderId: options.folderId } : {}),
   }
   const idempotencyKey = (deps.newKey ?? createIdempotencyKey)()

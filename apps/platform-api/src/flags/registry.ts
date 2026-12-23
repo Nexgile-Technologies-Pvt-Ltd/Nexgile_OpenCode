@@ -2092,6 +2092,17 @@ export const FLAGS = [
     gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.findPlace', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.start'] },
   },
   {
+    key: 'specs.knowledge_recordings',
+    description:
+      "Recorded meetings as knowledge (DRD-14): while on for an organisation, its people may upload a recording (.mp3, .m4a, .wav, .mp4) after they said that everyone in it agreed; speech models on our own servers write it down, and the recording is deleted once its transcript is there. Off by default, because a recording is personal data and the instance that writes it down needs the speech models (docs/adr/0029-recorded-meetings.md): an operator turns it on. Off again: recordings are refused as any unknown type is (415), and those that wait are written down once it is on again, or deleted after 7 days; transcripts, and recordings that are kept, stay.",
+    owner: OWNER,
+    killSwitch: false,
+    defaultOn: false,
+    created: '2026-12-23',
+    expires: '2027-06-20',
+    enforcedIn: 'knowledge/recordings/uploads.ts (checkRecordings, for each upload) and knowledge/recordings/job.ts (a queued run ends, and nothing new is queued)',
+  },
+  {
     key: 'cloud.uploads',
     description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
     owner: OWNER,

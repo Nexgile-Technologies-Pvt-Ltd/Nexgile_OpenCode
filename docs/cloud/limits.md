@@ -157,6 +157,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.invitations.list` (GET /api/v1/orgs/:orgId/invitations) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.resend` (POST /api/v1/orgs/:orgId/invitations/:invitationId/resend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.revoke` (DELETE /api/v1/orgs/:orgId/invitations/:invitationId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.keepRecordings.get` (GET /api/v1/orgs/:orgId/settings/keep-recordings) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
+| `orgs.keepRecordings.set` (PUT /api/v1/orgs/:orgId/settings/keep-recordings) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DRD-14 |
 | `orgs.list` (GET /api/v1/orgs) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.list` (GET /api/v1/orgs/:orgId/members) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.remove` (DELETE /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -599,6 +601,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.project.upload` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge) | person, signed in (not a token) | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.quotes` (GET /api/v1/orgs/:orgId/knowledge/:fileId/quotes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-1 |
+| `specs.knowledge.recording.delete` (DELETE /api/v1/orgs/:orgId/knowledge/:fileId/recording) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.recording.download` (GET /api/v1/orgs/:orgId/knowledge/:fileId/recording) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.retry` (POST /api/v1/orgs/:orgId/knowledge/:fileId/retry) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.search` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge/search) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.sources.delete` (DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
@@ -609,6 +613,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.sources.sync` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/sync) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-5 |
 | `specs.knowledge.sources.update` (PATCH /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.sources.withdrawal` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/withdrawal) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
+| `specs.knowledge.speakers.list` (GET /api/v1/orgs/:orgId/knowledge/:fileId/speakers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.speakers.name` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/speakers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.state.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.text` (GET /api/v1/orgs/:orgId/knowledge/:fileId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-6 |
 | `specs.knowledge.trust.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/trust) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -1461,6 +1467,7 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `workspace_upload` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `workspace_download` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 | One object of class `knowledge` | object | 50 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-02 |
+| One object of class `knowledge_recording` | object | 480 MiB, kept until deleted | — | 413 `payload_too_large` | DRD-14 |
 | One object of class `spec_attachment` | object | 100 MiB, kept until deleted | — | 413 `payload_too_large` | SPC-17 |
 | One object of class `feedback_attachment` | object | 10 MiB, kept until deleted | — | 413 `payload_too_large` | SAG-05 |
 | One object of class `skill_bundle` | object | 10,641 KiB, kept until deleted | — | 413 `payload_too_large` | SAG-03 |
@@ -1791,6 +1798,14 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Memory of one conversion | file | 1,024 MB (`KNOWLEDGE_EXTRACT_MAX_RSS_MB`) | — | the file ends `failed` / `too_large` (it stays downloadable) | SAG-02 |
 | Reading one page of a scan | page | 30 s (`KNOWLEDGE_OCR_PAGE_TIMEOUT_MS`) | — | the page is not read; the others are | DRD-5 |
 | Scanned pages that are read | file | 300 (`KNOWLEDGE_OCR_MAX_PAGES`) | — | the pages after them are not read, and the file says so | DRD-5 |
+| One recording of a meeting | file | 480 MiB (`KNOWLEDGE_RECORDING_MAX_BYTES`) | — | 413 `payload_too_large` | DRD-14 |
+| Length of one recording | file | 180 minutes (`KNOWLEDGE_RECORDING_MAX_MINUTES`) | — | the file ends `failed` / `too_long`; nobody can open the recording | DRD-14 |
+| Writing five minutes of a recording down | file | 20 minutes (`KNOWLEDGE_SPEECH_STRETCH_TIMEOUT_MS`) | — | the file ends `failed` / `timeout`; nobody can open the recording | DRD-14 |
+| Memory of the process that writes a recording down | file | 2,560 MB (`KNOWLEDGE_SPEECH_MAX_RSS_MB`) | — | the file ends `failed` / `too_large`; nobody can open the recording | DRD-14 |
+| Recordings that wait to be written down | organisation | 20 | at once | 422 `limit_reached` (`details.limit`: `knowledge_recordings_waiting`) | DRD-14 |
+| Recordings that are written down (`knowledge.transcribe`) | platform-api instance | 1 | at once | the next one waits; after 10 min a recording lets the others go first | DRD-14 |
+| A recording that nobody wrote down, or that failed | file | 7 days | — | it is deleted, and the file says so | DRD-14 |
+| Names of speakers given at once | request | 100, each 80 characters | — | 400 `validation_failed` | DRD-14 |
 | Files whose scanned pages are read (`knowledge.recognise`) | platform-api instance | 1 | at once | the next one waits; after 1 min a file lets the others go first | DRD-5 |
 | Conversions running | platform-api instance | 2 (`KNOWLEDGE_INGEST_CONCURRENCY`) | at once | the next waits for a place | SAG-02 |
 | Memory of a process that computes vectors | process, two an instance | 1,536 MB (`KNOWLEDGE_EMBED_MAX_RSS_MB`) | — | stopped and started again; the passage waits, a question is searched by words | SAG-02 |

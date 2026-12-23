@@ -27,6 +27,8 @@
  *   (`readers/daily.ts`); a run queues the next one while files are left, and only the run that has the source's lease goes on;
  * - SRC-9's `knowledge.connection_check` `{ connectionId }`: the daily check of a connection (`connections/care.ts`), one an hour
  *   at most;
+ * - DRD-14's `knowledge.transcribe` `{ fileId, version }`: a recorded meeting is written down (`recordings/job.ts`); a run
+ *   queues the next one while some of it is left;
  * - LNG-2's `knowledge.language` `{ fileId }`: a file's chunks read again after a person chose its language
  *   (`languages.ts`).
  */
@@ -40,6 +42,7 @@ export const SYNC_DUE_JOB = 'knowledge.sync_due'
 export const PURGE_JOB = 'knowledge.purge'
 export const RECONVERT_JOB = 'knowledge.reconvert'
 export const RECOGNISE_JOB = 'knowledge.recognise'
+export const TRANSCRIBE_JOB = 'knowledge.transcribe'
 export const PAGE_TEXTS_JOB = 'knowledge.page_texts'
 export const INGEST_MAX_ATTEMPTS = 3
 export const DOCUMENT_INDEX_JOB = 'knowledge.document_index'
@@ -143,6 +146,14 @@ export async function enqueueRecognise(tx: OrgTx, input: { fileId: string; versi
     },
     tx,
   )
+}
+
+/** DRD-14: queues the next run over a recorded meeting, unless one waits already. */
+export async function enqueueTranscribe(tx: OrgTx, input: { fileId: string; version: number }): Promise<void> {
+  const waiting = await tx.named('knowledge.transcribe.waiting')`
+    select 1 from jobs where org_id = ${tx.orgId} and kind = ${TRANSCRIBE_JOB} and status in ('queued', 'failed') and payload ->> 'fileId' = ${input.fileId} and (payload ->> 'version')::int = ${input.version} limit 1`
+  if (waiting.length > 0) return
+  await IN_TX.enqueue({ kind: TRANSCRIBE_JOB, orgId: tx.orgId, payload: { fileId: input.fileId, version: input.version }, maxAttempts: INGEST_MAX_ATTEMPTS }, tx)
 }
 
 /** DRD-5: queues the file's text to be put together from its pages again. The caller holds the file's lock, which the job takes before it reads them: a job that waits still has this change to read. */

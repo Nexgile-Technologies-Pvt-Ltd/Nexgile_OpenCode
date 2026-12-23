@@ -15,7 +15,7 @@
  * - The bytes are checked again against the type's signature before they are sent; the tool's audit event and logs
  *   carry ids and codes, never the image or its name.
  */
-import { isKnowledgeImageType, type KnowledgeContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { isKnowledgeImageType, type KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_IMAGE_NOT_SHOWN, SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { ExtractError } from '../../knowledge/extractor.ts'
@@ -32,7 +32,7 @@ interface ImageRow {
   projectId: string | null
   name: string
   version: number
-  contentType: KnowledgeContentType
+  contentType: KnowledgeFileContentType
   sizeBytes: number
   description: string | null
   /** Null for a file whose bytes are gone (its personal data was refused). */

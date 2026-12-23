@@ -1,0 +1,180 @@
+/**
+ * A transcript as Markdown (DRD-14), the same for a transcript file (`transcript.ts`) and for one written from a recording
+ * (`recordings/`): blocks of what was said, each under a heading with the time it begins and who speaks in it.
+ *
+ *     ## 00:12:30 Anna Schmidt, Ben Weber
+ *
+ *     **Anna Schmidt** (00:12:30): How long may a customer keep a parcel?
+ *
+ *     **Ben Weber** (00:12:36): 14 days.
+ *
+ * What one person says in a row is one turn. Short turns share a block, so that an answer is found with its question; a long
+ * one is cut, so that a place found in it is never far from the time that stands above it. In a block of one person the
+ * heading names them, and the text stands without a name.
+ */
+
+export interface SpokenLine {
+  /** Seconds from the beginning. */
+  start: number
+  end: number
+  /** The name or label; null when nobody said who speaks. */
+  speaker: string | null
+  text: string
+}
+
+/** A block ends once it has this much text or this much time in it. */
+export const BLOCK_CHARS = 900
+export const BLOCK_SECONDS = 120
+/** What stands for a speaker nobody named, beside others who are named. */
+export const UNKNOWN_SPEAKER = 'Unknown speaker'
+export const SPEAKER_NAME_MAX_CHARS = 80
+/** Names in a heading, which `sectionsOf` cuts at 200 characters. */
+const HEADING_NAMES_CHARS = 150
+
+/** `00:12:30`; the hours have two digits or more. */
+export function clock(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds))
+  return [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60].map((n) => String(n).padStart(2, '0')).join(':')
+}
+
+/** A name as one short line without the signs that mean something in Markdown; empty when nothing is left. */
+export function speakerName(name: string): string {
+  const line = name.replace(/[*_`<>#|[\]\\]/g, '').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()
+  return Array.from(line).slice(0, SPEAKER_NAME_MAX_CHARS).join('').trim()
+}
+
+/** What would begin a heading, a list, a quote, a table or code at the start of a paragraph. */
+const MARKDOWN_START = /^(?:#{1,6}(?=\s|$)|[-+*>|](?=\s|$)|(?:`{3}|~{3})|(?:-{3,}|={2,})\s*$)/
+const paragraph = (text: string) => (MARKDOWN_START.test(text) ? `\\${text}` : text.replace(/^(\d{1,9})([.)])(?=\s)/, '$1\\$2'))
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+interface Turn {
+  start: number
+  speaker: string | null
+  text: string
+}
+
+/** What one person says in a row, cut where it gets longer than a block. */
+function turnsOf(lines: readonly SpokenLine[]): Turn[] {
+  const turns: Turn[] = []
+  for (const line of lines) {
+    const text = oneLine(line.text)
+    if (!text) continue
+    const speaker = line.speaker === null ? null : speakerName(line.speaker) || null
+    const last = turns.at(-1)
+    if (last && last.speaker === speaker && last.text.length < BLOCK_CHARS && line.start - last.start < BLOCK_SECONDS) last.text += ` ${text}`
+    else turns.push({ start: line.start, speaker, text })
+  }
+  return turns
+}
+
+function blocksOf(turns: readonly Turn[]): Turn[][] {
+  const blocks: Turn[][] = []
+  let chars = 0
+  for (const turn of turns) {
+    const block = blocks.at(-1)
+    if (block && chars + turn.text.length <= BLOCK_CHARS && turn.start - block[0]!.start < BLOCK_SECONDS) {
+      block.push(turn)
+      chars += turn.text.length
+    } else {
+      blocks.push([turn])
+      chars = turn.text.length
+    }
+  }
+  return blocks
+}
+
+/** The names of a block in the order they speak, as many as a heading has room for. */
+function namesOf(block: readonly Turn[]): string {
+  const names = [...new Set(block.map((t) => t.speaker).filter((s) => s !== null))]
+  let shown = names.length
+  while (shown > 1 && names.slice(0, shown).join(', ').length > HEADING_NAMES_CHARS) shown -= 1
+  return `${names.slice(0, shown).join(', ')}${shown < names.length ? ', …' : ''}`
+}
+
+function written(blocks: ReadonlyArray<readonly Turn[]>): string {
+  return blocks
+    .map((block) => {
+      const heading = `## ${clock(block[0]!.start)} ${namesOf(block)}`.trimEnd()
+      const isAlone = block.every((t) => t.speaker === block[0]!.speaker)
+      const said = block.map((t) => (isAlone ? paragraph(t.text) : `**${t.speaker ?? UNKNOWN_SPEAKER}** (${clock(t.start)}): ${t.text}`))
+      return `${heading}\n\n${said.join('\n\n')}\n`
+    })
+    .join('\n')
+}
+
+/** The lines, in the order they begin, as Markdown; empty when nothing is said. */
+export function transcriptMarkdown(lines: readonly SpokenLine[]): string {
+  return written(blocksOf(turnsOf([...lines].sort((a, b) => a.start - b.start))))
+}
+
+// ── the way back, to name the speakers ──────────────────────────────────
+
+const HEADING = /^## (\d{2,}:\d{2}:\d{2})(?: (.*))?$/
+const TURN = /^\*\*(.+?)\*\* \((\d{2,}:\d{2}:\d{2})\): (.*)$/
+
+/** Each place in `markdown` that names who speaks: the line, the label and the text that follows it there. */
+function* placesOf(lines: readonly string[]): Generator<{ line: number; at: string; label: string; text: string; isHeading: boolean }> {
+  for (let i = 0; i < lines.length; i++) {
+    const turn = TURN.exec(lines[i]!)
+    if (turn) {
+      yield { line: i, label: turn[1]!, at: turn[2]!, text: turn[3]!, isHeading: false }
+      continue
+    }
+    const heading = HEADING.exec(lines[i]!)
+    if (!heading?.[2]) continue
+    // the turns under it say who speaks; without them the heading does
+    const text = lines[i + 2] ?? ''
+    if (!TURN.test(text)) yield { line: i, label: heading[2], at: heading[1]!, text, isHeading: true }
+  }
+}
+
+export interface TranscriptSpeaker {
+  label: string
+  /** How often this person speaks. */
+  turns: number
+  /** Where they speak for the first time. */
+  at: string
+  /** What they say in their longest turn, to know them by. */
+  example: string
+}
+
+/** Who speaks in a transcript, in the order they begin; empty for any other Markdown. */
+export function speakersIn(markdown: string): TranscriptSpeaker[] {
+  const found = new Map<string, TranscriptSpeaker>()
+  for (const { label, at, text } of placesOf(markdown.split('\n'))) {
+    const known = found.get(label)
+    if (!known) found.set(label, { label, turns: 1, at, example: text })
+    else {
+      known.turns += 1
+      if (text.length > known.example.length) known.example = text
+    }
+  }
+  return [...found.values()]
+}
+
+/** The transcript with other names for its speakers (`names`: from the label that stands there). Two labels with one name become one speaker. */
+export function withSpeakerNames(markdown: string, names: ReadonlyMap<string, string>): string {
+  const lines = markdown.split('\n')
+  const named = (label: string) => names.get(label) ?? label
+  const places = [...placesOf(lines)]
+  for (const place of places) lines[place.line] = place.isHeading ? `## ${place.at} ${named(place.label)}` : `**${named(place.label)}** (${place.at}): ${place.text}`
+  // the headings above several turns name those who speak in them
+  let heading: number | null = null
+  let turns: Turn[] = []
+  const close = () => {
+    const time = heading === null ? null : HEADING.exec(lines[heading]!)
+    if (time && turns.length > 0) lines[heading!] = `## ${time[1]!} ${namesOf(turns)}`
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const turn = TURN.exec(lines[i]!)
+    if (turn) turns.push({ start: 0, speaker: turn[1] === UNKNOWN_SPEAKER ? null : turn[1]!, text: '' })
+    else if (HEADING.test(lines[i]!)) {
+      close()
+      heading = i
+      turns = []
+    }
+  }
+  close()
+  return lines.join('\n')
+}

@@ -24,6 +24,8 @@
 import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, REQUIREMENT_SOURCE_LIMITS, type KnowledgeFile, type KnowledgeFileDetail, type KnowledgeUploadBody } from '@nexgile/platform-client'
+import { isKnowledgeRecordingType, type KnowledgeRecordingContentType } from '@nexgile/platform-client/schemas/knowledge-recordings'
+import type { KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
@@ -49,6 +51,9 @@ import { createNoteDocument, noteDocumentTitle } from './documents.ts'
 import { PERSONAL_DATA_RULE, setPersonalData, summaryOf, versionIsOpen, type PersonalDataColumns } from './personal-data/store.ts'
 import { countsOf } from './personal-data/policy.ts'
 import { checkText, enforceText, type AskedText } from './personal-data/texts.ts'
+import { recordRecording } from './recordings/events.ts'
+import { insertRecording, RECORDING_COLUMN, recordingJson, type RecordingColumn } from './recordings/store.ts'
+import { checkRecordings, checkWaiting, mediaTypeOf, type RecordingUploads } from './recordings/uploads.ts'
 import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } from './queue.ts'
 import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '../text-search/language.ts'
@@ -84,9 +89,11 @@ export interface KnowledgeContext {
   onActivityJob?: SpecsEventContext['onActivityJob']
   /** Counts a refusal at a limit (`specs_limit_reached_total{limit}`). */
   onLimit?: (limit: string) => void
+  /** DRD-14: whether recorded meetings are taken; absent: they are refused as any unknown type. */
+  recordings?: RecordingUploads
 }
 
-export interface FileRow extends StateRow, WithdrawnRow, ValidityRow, OwnerRow, TrustRow {
+export interface FileRow extends RecordingColumn, StateRow, WithdrawnRow, ValidityRow, OwnerRow, TrustRow {
   id: string
   projectId: string | null
   name: string
@@ -106,7 +113,7 @@ export interface FileRow extends StateRow, WithdrawnRow, ValidityRow, OwnerRow, 
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
-  contentType: KnowledgeContentType
+  contentType: KnowledgeFileContentType
   sizeBytes: number
   /** KB-3: the note's document in the Specs editor. */
   documentId: string | null
@@ -178,6 +185,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
   const validity = validityJson(r)
   const owner = ownerJson(r)
   const trust = trustJson(r)
+  const recording = recordingJson(r)
   return {
     id: r.id,
     projectId: r.projectId,
@@ -210,6 +218,7 @@ export function fileJson(r: FileRow): KnowledgeFile {
     ...(validity ? { validity } : {}),
     ...(owner ? { owner } : {}),
     ...(trust ? { trust } : {}),
+    ...(recording ? { recording } : {}),
   }
 }
 
@@ -237,7 +246,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -279,7 +288,8 @@ export async function usageOf(tx: OrgTx, projectId: string | null): Promise<{ fi
       (select count(*)::int from knowledge_files f where f.org_id = ${tx.orgId} and f.status <> 'deleted' and f.project_id is not distinct from ${projectId}::uuid
         and (f.source_id is null or f.source_id not in (select id from connected))) as files,
       (select coalesce(sum(v.size_bytes), 0)::float8 from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
-        where v.org_id = ${tx.orgId} and f.status <> 'deleted' and (f.source_id is null or f.source_id not in (select id from connected))) as "orgBytes"`)
+        where v.org_id = ${tx.orgId} and f.status <> 'deleted' and (f.source_id is null or f.source_id not in (select id from connected)))
+      + (select coalesce(sum(r.size_bytes), 0)::float8 from knowledge_recordings r where r.org_id = ${tx.orgId} and r.object_id is not null) as "orgBytes"`)
   return { files: rows[0]?.files ?? 0, orgBytes: Number(rows[0]?.orgBytes ?? 0) }
 }
 
@@ -373,7 +383,7 @@ export async function insertVersion(tx: OrgTx, by: SourceActor, v: { fileId: str
 }
 
 /** `specs.knowledge.file_added`: SPC-01's activity event (and audit row) for a project file, PLT-10's audit for an organisation file. */
-export async function recordAdded(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, f: { fileId: string; projectId: string | null; version: number; kind: 'file' | 'note'; sizeBytes: number; contentType: KnowledgeContentType; /** DRD-11: the email it was attached to. */ attachedTo?: string }): Promise<void> {
+export async function recordAdded(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, f: { fileId: string; projectId: string | null; version: number; kind: 'file' | 'note'; sizeBytes: number; contentType: KnowledgeFileContentType; /** DRD-11: the email it was attached to. */ attachedTo?: string }): Promise<void> {
   const data = { project_id: f.projectId, version: f.version, kind: f.kind, size_bytes: f.sizeBytes, content_type: f.contentType, ...(f.attachedTo ? { attached_to: f.attachedTo } : {}) }
   if (f.projectId) {
     await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
@@ -431,7 +441,10 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
   })
   // DSI-6: a description is a text a person typed, checked as a comment is
   files = await Promise.all(files.map(async (f) => (f.description === undefined ? f : { ...f, description: await enforceText(tx, f.description, KNOWLEDGE_DESCRIPTION_MAX_CHARS) })))
+  // DRD-14: a recorded meeting is only taken where it can be written down, and with everybody's agreement
+  await checkRecordings(ctx.recordings, tx.orgId, files)
   await lockKnowledge(tx)
+  await checkWaiting(tx, files.filter((f) => isKnowledgeRecordingType(mediaTypeOf(f))).length, ctx.onLimit)
   // KB-2: new files go in the folder (of this place); a new version keeps its file's
   if (folderId !== null) await requirePlaceFolder(tx, projectId, folderId)
   const existing = new Map<string, NameRow | null>()
@@ -450,9 +463,10 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
   for (const f of files) {
     const { fileId, version } = await nextVersion(tx, actor, projectId, f.name, 'file', existing.get(f.name) ?? null, f.description ?? null, folderId)
     // PLT-17 refuses another type (415), a size above KNOWLEDGE_FILE_MAX_BYTES (413) or past the quota (402).
+    const isRecording = isKnowledgeRecordingType(mediaTypeOf(f))
     const { object, upload } = await objects.createUpload(tx, {
       orgId: tx.orgId,
-      class: 'knowledge',
+      class: isRecording ? 'knowledge_recording' : 'knowledge',
       fileName: f.name,
       contentType: f.contentType,
       sizeBytes: f.sizeBytes,
@@ -460,8 +474,12 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
       createdBy: actor.userId,
       ownerRef: ownerRefOf(fileId),
     })
-    const contentType = object.contentType as KnowledgeContentType
+    const contentType = object.contentType as KnowledgeFileContentType
     await insertVersion(tx, actor, { fileId, version, objectId: object.id, contentType, sizeBytes: f.sizeBytes, sha256: f.sha256, uploadedBy: actor.userId })
+    if (isRecording) {
+      await insertRecording(tx, { fileId, version }, { contentType, sizeBytes: f.sizeBytes, agreedBy: actor.userId })
+      await recordRecording(tx, ctx.audit, 'specs.knowledge.recording_agreed', actor, fileId, { version, content_type: contentType as KnowledgeRecordingContentType, size_bytes: f.sizeBytes })
+    }
     await recordAdded(tx, ctx, actor, { fileId, projectId, version, kind: 'file', sizeBytes: f.sizeBytes, contentType })
     out.files.push(fileJson(await requireFile(tx, fileId)))
     out.uploads.push({ fileId, objectId: object.id, version, url: upload.url, method: upload.method, headers: upload.headers, expiresAt: upload.expiresAt })
@@ -617,7 +635,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.languages, f.language,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
-      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}
+      w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}
     from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
@@ -637,7 +655,7 @@ const ATTACHMENTS_SHOWN = 200
 /** The file with its versions, newest first, and what was attached to it. */
 export async function fileDetail(tx: OrgTx, fileId: string): Promise<KnowledgeFileDetail> {
   const file = await requireFile(tx, fileId)
-  const versions = await tx.named('knowledge.versions.detail')<{ version: number; contentType: KnowledgeContentType; sizeBytes: number; sha256: string; uploadedBy: string | null; uploadedAt: Date; state: string | null; comparable: boolean } & PersonalDataColumns>`
+  const versions = await tx.named('knowledge.versions.detail')<{ version: number; contentType: KnowledgeFileContentType; sizeBytes: number; sha256: string; uploadedBy: string | null; uploadedAt: Date; state: string | null; comparable: boolean } & PersonalDataColumns>`
     select v.version, v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes", v.sha256, v.uploaded_by as "uploadedBy", v.uploaded_at as "uploadedAt", o.state,
       v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt",
       (exists (select 1 from knowledge_version_texts t where t.org_id = v.org_id and t.file_id = v.file_id and t.version = v.version)

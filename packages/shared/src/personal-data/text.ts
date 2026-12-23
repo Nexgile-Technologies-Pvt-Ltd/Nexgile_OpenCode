@@ -107,6 +107,13 @@ function findEmails(text: string, out: TextHit[]): void {
 
 const IBAN_START = /(?<![\p{L}\p{N}])[A-Za-z]{2}\d{2}(?=[ -]?[A-Za-z0-9])/gu;
 
+/** Where the five parts of a UUID start in it. */
+const UUID_PARTS = [0, 9, 14, 19, 24];
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{L}\p{N}])/iu;
+
+/** Whether the word at `start` is a part of a UUID: some of them have the check digits of an account by chance, and a transcript of Teams has one for each line. */
+const inUuid = (text: string, start: number) => UUID_PARTS.some(at => start >= at && UUID.test(text.slice(start - at, start - at + 37)));
+
 function findIbans(text: string, out: TextHit[]): void {
   for (const m of text.matchAll(IBAN_START)) {
     const length = IBAN_LENGTHS[m[0].slice(0, 2).toUpperCase()];
@@ -121,7 +128,7 @@ function findIbans(text: string, out: TextHit[]): void {
       value += c.toUpperCase();
       end++;
     }
-    if (value.length === length && !/[\p{L}\p{N}]/u.test(text[end] ?? '') && ibanValid(value)) out.push({ kind: 'iban', start: m.index, end });
+    if (value.length === length && !/[\p{L}\p{N}]/u.test(text[end] ?? '') && ibanValid(value) && !inUuid(text, m.index)) out.push({ kind: 'iban', start: m.index, end });
   }
 }
 

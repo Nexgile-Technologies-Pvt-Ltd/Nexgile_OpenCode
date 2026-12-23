@@ -1323,6 +1323,11 @@ The base tables:
   checks of `requirement_sources` are replaced by ones that allow the kind `shared` (added `not valid`, then validated). Expand only.
 - `0313_bitbucket.sql` (RPO-4, [bitbucket.md](bitbucket.md)) lets `git_installations`, `repositories` and `webhook_deliveries` have the
   provider `bitbucket`. Expand only.
+- `0314_knowledge_recordings.sql` (DRD-14, [../adr/0029-recorded-meetings.md](../adr/0029-recorded-meetings.md)) adds two tables on the
+  tenant convention for recorded meetings. `knowledge_recordings`: a row for each version of a knowledge file that was made from a
+  recording, with who said that everyone in it agreed, how much of it is written down, and where the recording is after its
+  transcript took its place. `knowledge_recording_parts`: what is written down so far, gone when the transcript is stored.
+  `knowledge_files.failed_reason` may also be `no_speech`, `too_long` or `recording_deleted`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

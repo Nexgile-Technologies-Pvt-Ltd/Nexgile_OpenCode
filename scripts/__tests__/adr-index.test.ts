@@ -241,6 +241,7 @@ const EXPECTED_ADRS = [
   '0026-who-may-read-a-copied-file.md',
   '0027-project-areas.md',
   '0028-guests-of-a-project.md',
+  '0029-recorded-meetings.md',
 ]
 
 /** FND-01 step 3: the issues that wait on each decision. */
@@ -273,9 +274,10 @@ const UNBLOCKS: Record<string, string[]> = {
   D26: ['SRC-6.2', 'SRC-6.3', 'SRC-7'],
   D27: ['SGN-10'],
   D28: [],
+  D29: [],
 }
 
-/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D28 came after the epic: each ADR's own default). */
+/** The "Default until decided" column of the FND epic (#368), word for word (D13 to D29 came after the epic: each ADR's own default). */
 const EPIC_DEFAULTS: Record<string, string> = {
   D1: 'Yes',
   D2: 'A `RunnerProvider` interface; local Docker provider first',
@@ -305,6 +307,7 @@ const EPIC_DEFAULTS: Record<string, string> = {
   D26: 'Nothing waits: the choice is made.',
   D27: 'Nothing waits: the choice is made.',
   D28: 'Nothing waits: the choice is made.',
+  D29: 'Recordings are refused, as before.',
 }
 
 function readAdrs(): { files: AdrFile[]; index: string } {
@@ -331,7 +334,7 @@ describe('docs/adr (real files)', () => {
     expect(checkAdrs(files, index)).toEqual([])
   })
 
-  it('holds exactly the twenty-six ADRs, README.md and TEMPLATE.md', () => {
+  it('holds exactly the ADRs named above, README.md and TEMPLATE.md', () => {
     expect(readdirSync(ADR_DIR).sort()).toEqual([...EXPECTED_ADRS, INDEX_NAME, 'TEMPLATE.md'].sort())
   })
 

@@ -2211,6 +2211,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (SRC-16):** each hit of `search_knowledge` and the answer of `read_knowledge_file` have `trust`: `approved`, `working` or
   `conversation`, how much the file counts when another one says something else. Their descriptions say so. Words of a file that
   speak to an AI, or that nobody who opens it sees, are no longer in the text: `[left out 1: …]` stands in their place.
+- **2026-12 (DRD-14):** `contentType` in the answers of `view_knowledge_image` and `read_chat_attachment` can be a transcript of a
+  meeting (`text/vtt`, `application/x-subrip`), and in the first also a recording that is not written down yet (`audio/mpeg`, `audio/mp4`,
+  `audio/wav`, `video/mp4`). `readingNotes` has a code more, `transcribed`: a computer wrote the text down from a recording.
 - **2026-12 (DBR-2):** `read_config_tables`, a read tool of every client (`specs:read`): the configuration tables of a project,
   the rows of one, or the tables of the code that look like settings, each with a `select` for a person. `sources` of
   `suggest_spec_change` and `propose_document` may name a value of one (`cell`), and `read_spec_document` says which values changed (`tableValues`).

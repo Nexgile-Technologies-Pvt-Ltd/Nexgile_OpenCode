@@ -96,6 +96,8 @@ const TYPES: Record<string, string> = {
   '.odp': 'application/vnd.oasis.opendocument.presentation',
   '.msg': 'application/vnd.ms-outlook',
   '.eml': 'message/rfc822',
+  '.vtt': 'text/vtt',
+  '.srt': 'application/x-subrip',
   '.vsdx': 'application/vnd.ms-visio.drawing.main+xml',
   '.drawio': 'application/vnd.jgraph.mxfile',
   '.csv': 'text/csv',
@@ -258,6 +260,8 @@ type_of() {
     *.odp) echo application/vnd.oasis.opendocument.presentation ;;
     *.msg) echo application/vnd.ms-outlook ;;
     *.eml) echo message/rfc822 ;;
+    *.vtt) echo text/vtt ;;
+    *.srt) echo application/x-subrip ;;
     *.vsdx) echo application/vnd.ms-visio.drawing.main+xml ;;
     *.drawio) echo application/vnd.jgraph.mxfile ;;
     *.csv) echo text/csv ;;

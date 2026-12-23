@@ -38,5 +38,13 @@
     "textFile": "scripts/licenses/texts/tessdata-LICENSE",
     "sourceUrl": "https://github.com/tesseract-ocr/tessdata_best/blob/main/LICENSE",
     "note": "What Tesseract learned of English and German, and of which way up a page is. The npm packages @tesseract.js-data/* that carry the files declare MIT for their own code."
+  },
+  {
+    "name": "libraries compiled into sherpa-onnx",
+    "inside": "sherpa-onnx-node",
+    "licence": "Apache-2.0 AND MIT AND BSD-3-Clause AND BSD-2-Clause AND MPL-2.0 AND Unicode-DFS-2016",
+    "textFile": "scripts/licenses/texts/sherpa-onnx-libraries.txt",
+    "sourceUrl": "https://github.com/k2-fsa/sherpa-onnx/blob/v2.0.4/CMakeLists.txt",
+    "note": "ONNX Runtime, the Kaldi libraries, OpenFst, Eigen, KISS FFT, hclust-cpp, utf8proc, cppjieba and JSON for Modern C++, in the native package sherpa-onnx-<system>-<processor> that writes recordings down (DRD-14). It is in the image knowledge-extract alone. Versions before 2.0 also held espeak-ng, which is under the GPL."
   }
 ]

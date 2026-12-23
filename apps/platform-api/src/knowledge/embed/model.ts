@@ -8,13 +8,18 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-export interface EmbeddingModel {
+/** Files of a publisher's repository, by revision and checksum (`scripts/fetch-embedding-model.ts` brings them). */
+export interface ModelFiles {
+  repository: string
+  revision: string
+  files: ReadonlyArray<{ from: string; as: string; sha256: string; bytes: number }>
+}
+
+export interface EmbeddingModel extends ModelFiles {
   /** What `knowledge_chunk_vectors.model` holds: the name, its revision and the numbers kept. Vectors of another value are not compared. */
   id: string
   name: string
   licence: string
-  repository: string
-  revision: string
   files: ReadonlyArray<{ from: string; as: 'model.onnx' | 'tokenizer.json'; sha256: string; bytes: number }>
   /** The first numbers of each vector that are kept: the model is trained so that they are a vector of their own. */
   length: number
@@ -35,7 +40,7 @@ export const EMBEDDING_MODEL: EmbeddingModel = {
   padId: 179_935,
 }
 
-export const modelFileUrl = (model: EmbeddingModel, file: EmbeddingModel['files'][number]): string => `https://huggingface.co/${model.repository}/resolve/${model.revision}/${file.from}`
+export const modelFileUrl = (model: ModelFiles, file: ModelFiles['files'][number]): string => `https://huggingface.co/${model.repository}/resolve/${model.revision}/${file.from}`
 
 /** Where `bun run models:fetch` puts the model on a developer's machine, and where the service looks in development. */
 export const devModelDir = (model: EmbeddingModel = EMBEDDING_MODEL): string => resolve(import.meta.dir, '../../../../../infra/.data/models', model.name)

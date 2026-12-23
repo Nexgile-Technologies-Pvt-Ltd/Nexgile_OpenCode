@@ -32,6 +32,7 @@
     "cloud:dev": "bun run scripts/cloud-dev.ts",
     "local:dev": "bun scripts/local-dev.ts",
     "models:fetch": "bun apps/platform-api/scripts/fetch-embedding-model.ts",
+    "models:fetch-speech": "bun apps/platform-api/scripts/fetch-speech-model.ts",
     "cloud:down": "bun run scripts/cloud-dev.ts down",
     "cloud:reset": "bun run scripts/cloud-dev.ts reset",
     "cloud:status": "bun run scripts/cloud-dev.ts status",

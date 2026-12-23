@@ -1530,6 +1530,9 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.knowledge.pictures.') &&
             // DRD-5.3: the text read on scanned pages, with its own (src/knowledge/__tests__/recognise-job.integration.ts)
             !id.startsWith('specs.knowledge.pages.') &&
+            // DRD-14: a recording and who speaks in it, with their own (src/knowledge/__tests__/knowledge-recordings.integration.ts)
+            !id.startsWith('specs.knowledge.speakers.') &&
+            !id.startsWith('specs.knowledge.recording.') &&
             // REG-2: the near-copies of files, with their own (src/knowledge/copies/__tests__/copies.integration.ts)
             !id.includes('.copies.') &&
             // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)
