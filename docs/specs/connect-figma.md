@@ -47,12 +47,11 @@ Use this account for nothing else: Figma counts all calls of an account together
 1. In Figma, open each file that your colleague named, select **Share**, and invite the account with **can view**. To open
    many files at once, invite it to their project or team in the same way.
 2. Sign in to Figma as the account.
-3. Open the menu with the account's name at the top left, select **Settings**, and open **Security**.
+3. In the file browser, open the account menu at the top left, select **Settings**, and open **Security**.
 4. Under **Personal access tokens**, select **Generate new token**. Give it a name such as `Nexgile Specs`, and the day it
    ends. Figma allows 90 days at most.
-5. Choose the scopes of the first table above, and no others. They cannot be changed later: a token with other scopes is a
-   new token.
-6. Select **Generate token** and copy it. Figma shows it once.
+5. Choose the scopes of the first table above, and no others.
+6. Generate the token and copy it. Figma shows it once.
 
 Figma describes this in
 [Manage personal access tokens](https://help.figma.com/hc/en-us/articles/8085703771159-Manage-personal-access-tokens).

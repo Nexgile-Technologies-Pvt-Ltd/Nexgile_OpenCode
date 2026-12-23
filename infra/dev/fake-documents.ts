@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
 /**
  * The document systems of the local stack (SRC-2.2, service `fake-documents`, port 4140): a made-up Microsoft tenant
- * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, and one of each as a Data Center (JSY-1).
+ * with SharePoint sites, a Confluence and a Jira of Atlassian's cloud, one of each as a Data Center (JSY-1), and a Figma
+ * (DSI-5).
  * Development and tests only: with NEXGILE_ENV set to staging or production it exits 1 at once. It listens on 127.0.0.1
  * and calls nothing.
  *
  * The fakes are the ones the platform's tests use (`apps/platform-api/test/fakes/fake-graph.ts`, `fake-confluence.ts`,
- * `fake-jira.ts`).
+ * `fake-jira.ts`, `fake-figma.ts`).
  * A request names the real host in `x-fake-host` (`graph.microsoft.com`); under its own name the server answers:
  *
  * - `GET /healthz`: `{ ok: true }`;
@@ -21,6 +22,7 @@
  * Usage: bun infra/dev/fake-documents.ts [--port 4140]
  */
 import { createFakeConfluence, type FakeConfluence, type PageStatus, type Reader } from '../../apps/platform-api/test/fakes/fake-confluence.ts'
+import { createFakeFigma, moveBy, payFrame, wordsIn, type FakeFigma, type FakeFigmaFile } from '../../apps/platform-api/test/fakes/fake-figma.ts'
 import { createFakeGraph, type FakeGraph, type FakeGroup, type FakePerson, type ItemGrant, type SiteRole } from '../../apps/platform-api/test/fakes/fake-graph.ts'
 import { createFakeJira, jiraText, type FakeJira } from '../../apps/platform-api/test/fakes/fake-jira.ts'
 import { serveSources, type FaultMatch, type SourceFake, type SourceFault, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
@@ -38,6 +40,8 @@ export const DEV_CONFLUENCE = { email: 'nexgile-reader@fabrikam.test', cloudToke
 export const DEV_JIRA = { email: 'nexgile-jira-reader@fabrikam.test', cloudToken: 'made-up-jira-cloud-token', dataCenterToken: 'made-up-jira-data-center-token' } as const
 /** The second account, whose token the page asks for before the first change is sent (JSY-2.2). */
 export const DEV_JIRA_WRITER = { email: 'nexgile-jira-writer@fabrikam.test', cloudToken: 'made-up-jira-cloud-writer-token', dataCenterToken: 'made-up-jira-data-center-writer-token' } as const
+/** The account sees this file, and Figma lets it make no webhook: no webhook reaches a developer's machine (DSI-5). */
+export const DEV_FIGMA = { account: 'nexgile-designs@fabrikam.test', token: 'made-up-figma-token', file: 'madeUpShop' } as const
 /** What the guide for Confluence Cloud asks for, and nothing that writes. */
 const READING_SCOPES = ['page', 'space', 'space.permission', 'attachment', 'label', 'hierarchical-content', 'folder', 'content-details', 'group', 'user'].map(s => `read:${s}:confluence`)
 
@@ -48,6 +52,9 @@ export interface FakeDocuments {
   dataCenter: FakeConfluence
   jira: FakeJira
   jiraDataCenter: FakeJira
+  figma: FakeFigma
+  /** Its files, by their key. */
+  figmaFiles: Map<string, FakeFigmaFile>
 }
 
 /** Small rules of a made-up shop, enough to try a search and an answer with a source. */
@@ -118,6 +125,16 @@ function fillJira(jira: FakeJira): void {
   jira.link(keys[3]!, 'Blocks', keys[4]!)
   jira.project('OLD', 'Old shop, 2016 to 2024').fill({ tickets: 1_200 })
   jira.project('PEOPLE', 'Not for the reader', { readers: [olivia] }).addTicket({ title: 'The connection does not see this ticket' })
+}
+
+/** The screens of a made-up shop: paying by card in two states, and a basket with nothing in it yet. */
+function fillFigma(figma: FakeFigma): Map<string, FakeFigmaFile> {
+  figma.token(DEV_FIGMA.token, { account: figma.account(DEV_FIGMA.account) })
+  const shop = figma.file(DEV_FIGMA.file, 'Made-up shop', { readers: [DEV_FIGMA.account] })
+  shop.add(payFrame('Pay', [100, 100]))
+  shop.add(payFrame('Pay, card refused', [600, 100], 'Error'))
+  shop.add(payFrame('Pay later', [1100, 100]))
+  return new Map([[shop.key, shop]])
 }
 
 function fillGraph(graph: FakeGraph): void {
@@ -283,9 +300,36 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         else if (i.enabled !== undefined) webhooks[at]!.enabled = i.enabled === true
       },
     },
-    token: {
-      takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, admin?, expiresAt?, revoke? }: a token of a Confluence or Jira account (Cloud: with scopes for api.atlassian.com, without them for the site)',
+    figma: {
+      takes: '{ file, name?, readers?: [email], editors?: [email] }: a file of Figma, and who sees it; { person, calls: number | null, retryAfter? }: how many of its slow calls Figma still answers to this account',
       run(i) {
+        if (i.calls !== undefined) return docs.figma.limit(need(i.person, 'person'), i.calls, i.retryAfter)
+        const key = need(i.file, 'file') as string
+        const there = docs.figmaFiles.get(key)
+        if (!there) docs.figmaFiles.set(key, docs.figma.file(key, i.name ?? key, { readers: i.readers ?? [DEV_FIGMA.account], editors: i.editors }))
+        else if (i.name) there.name = i.name
+        if (there && i.readers) there.share(i.readers)
+        return { file: key, address: `https://www.figma.com/design/${key}` }
+      },
+    },
+    frame: {
+      takes: '{ file, name, at?: [x, y], state?: "Default" | "Error" } adds a frame to pay on; { file, id, name?, words?: { <old>: <new> }, moveBy?: [x, y], ready?, remove? } changes one',
+      run(i) {
+        const file = docs.figmaFiles.get(need(i.file, 'file'))
+        if (!file) throw new BadCommand(`there is no file ${i.file}: make it with /_dev/figma`)
+        const id: string = i.id ?? file.add(payFrame(need(i.name, 'name'), i.at, i.state))
+        if (i.id && i.name) file.change(id, { name: i.name })
+        for (const [old, words] of Object.entries((i.words ?? {}) as Record<string, string>)) file.change(wordsIn(file.node(id), old), { characters: words, name: words })
+        if (i.moveBy) file.change(id, node => moveBy(node, i.moveBy[0], i.moveBy[1]))
+        if (i.ready !== undefined) file.change(id, { devStatus: i.ready ? { type: 'READY_FOR_DEV' } : undefined })
+        if (i.remove) file.remove(id)
+        return { id, link: file.link(id) }
+      },
+    },
+    token: {
+      takes: '{ product, of?: "confluence" | "jira", token, person: email, scopes?, editor?, admin?, expiresAt?, revoke? }: a token of a Confluence or Jira account (Cloud: with scopes for api.atlassian.com, without them for the site); { of: "figma", token, person, scopes?, revoke? }: one of a Figma account',
+      run(i) {
+        if (i.of === 'figma') return docs.figma.token(need(i.token, 'token'), { account: i.revoke ? '' : need(i.person, 'person'), ...(i.scopes ? { scopes: i.scopes } : {}), expired: i.revoke === true })
         if (i.of === 'jira') {
           if (i.revoke) return jiraOf(i).revoke(need(i.token, 'token'))
           return jiraOf(i).token(need(i.token, 'token'), { account: jiraPerson(i, need(i.person, 'person')), scopes: i.scopes, expiresAt: i.expiresAt })
@@ -325,7 +369,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
     handle(request) {
       const { pathname } = request.url
       if (pathname === '/healthz') return json(200, { ok: true })
-      const { graph, cloud, dataCenter, jira, jiraDataCenter, server } = docs()
+      const { graph, cloud, dataCenter, jira, jiraDataCenter, figmaFiles, server } = docs()
       commands ??= commandsOf(docs())
       if (pathname === '/_dev' && request.method === 'GET') {
         return json(200, {
@@ -334,6 +378,7 @@ function ownPages(docs: () => FakeDocuments): SourceFake {
           confluenceDataCenter: { address: dataCenter.address, token: DEV_CONFLUENCE.dataCenterToken, space: 'SHOP' },
           jiraCloud: { address: jira.address, cloudId: jira.cloudId, email: DEV_JIRA.email, token: DEV_JIRA.cloudToken, writerToken: DEV_JIRA_WRITER.cloudToken, project: 'SHOP' },
           jiraDataCenter: { address: jiraDataCenter.address, token: DEV_JIRA.dataCenterToken, writerToken: DEV_JIRA_WRITER.dataCenterToken, project: 'SHOP' },
+          figma: { account: DEV_FIGMA.account, token: DEV_FIGMA.token, file: `https://www.figma.com/design/${DEV_FIGMA.file}`, frames: figmaFiles.get(DEV_FIGMA.file)!.frames() },
           commands: Object.fromEntries(Object.entries(commands).map(([name, c]) => [`POST /_dev/${name}`, c.takes])),
         })
       }
@@ -358,20 +403,22 @@ export async function startFakeDocuments(options: { port?: number; hostname?: st
   const dataCenter = createFakeConfluence({ product: 'datacenter' })
   const jira = createFakeJira()
   const jiraDataCenter = createFakeJira({ product: 'datacenter' })
+  const figma = createFakeFigma()
   fillGraph(graph)
   fillConfluence(cloud)
   fillConfluence(dataCenter)
   fillJira(jira)
   fillJira(jiraDataCenter)
+  const figmaFiles = fillFigma(figma)
   let docs: FakeDocuments | null = null
   // Jira and Confluence share Atlassian's hosts: Jira knows its own paths there, Confluence takes the rest
-  const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
+  const server = await serveSources([graph, jira, jiraDataCenter, cloud, dataCenter, figma, ownPages(() => docs!)], { port: options.port ?? FAKE_DOCUMENTS_PORT, hostname: options.hostname })
   // a change that Nexgile sent brings a message too, as a change by hand does
   const messages = setInterval(() => deliver([jira, jiraDataCenter]), 250)
   messages.unref()
   const stop = server.stop.bind(server)
   server.stop = () => (clearInterval(messages), stop())
-  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter }
+  docs = { server, graph, cloud, dataCenter, jira, jiraDataCenter, figma, figmaFiles }
   return docs
 }
 
@@ -389,7 +436,7 @@ async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-documents')
   const { port } = parseArgs(process.argv.slice(2))
   const docs = await startFakeDocuments({ port })
-  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address} (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
+  console.log(`[fake-documents] listening on ${docs.server.url}: Microsoft ${docs.graph.tenantName}, Confluence and Jira ${docs.cloud.address}, ${docs.dataCenter.address} and ${docs.jiraDataCenter.address}, and a Figma (made up); what to enter in Nexgile and the commands: ${docs.server.url}/_dev`)
   const stop = async () => {
     await docs.server.stop()
     process.exit(0)

@@ -5,7 +5,7 @@
  */
 import { expect } from 'bun:test'
 import { FigmaFileResult, FigmaOfProject, RequirementSource, SourcesToCheck, type FigmaFile } from '@nexgile/platform-client'
-import { createFakeFigma, draw, FIGMA_HOSTS, type FakeFigma, type FakeFigmaFile, type FigmaNode } from '../../../../test/fakes/fake-figma.ts'
+import { createFakeFigma, draw, FIGMA_HOSTS, payFrame, wordsIn, type FakeFigma, type FakeFigmaFile } from '../../../../test/fakes/fake-figma.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../../test/fakes/source-server.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -138,23 +138,6 @@ export async function choose(connectionId: string, file: FakeFigmaFile, to = pro
 }
 export const view = async (who: Person = P.owner, of = project) => good(await call(who, 'GET', ofProject('', of))).body as FigmaOfProject
 
-/** A frame to pay on: a title, a field in a state, and a button. */
-export function payFrame(name = 'Pay', at: [number, number] = [100, 100]): FigmaNode {
-  const [x, y] = at
-  return draw.frame(name, [x, y, 375, 300], [
-    draw.text(`${name} by card`, [x + 24, y + 24, 200, 24]),
-    draw.instance('Field', { State: 'Default' }, [x + 24, y + 80, 327, 44], [draw.text('Card number', [x + 36, y + 92, 120, 20])]),
-    draw.instance('Button', { State: 'Enabled' }, [x + 24, y + 220, 327, 48], [draw.text('Pay now', [x + 140, y + 232, 90, 24])]),
-  ])
-}
-/** The node with these words. */
-export const wordsIn = (node: FigmaNode, words: string): string => {
-  const find = (m: FigmaNode): string | null => (m.characters === words ? m.id : ((m.children ?? []) as FigmaNode[]).reduce<string | null>((found, child) => found ?? find(child), null))
-  const id = find(node)
-  if (!id) throw new Error(`the frame has no words ${words}`)
-  return id
-}
-
 export interface Doc {
   id: string
   specId: string
@@ -214,5 +197,5 @@ export async function nextDay(): Promise<Partial<Record<ReadResult, number>>> {
 export const calls = () => server.seen.map((r) => `${r.method} ${r.path.split('?')[0]!.replace(/key\d+/, ':key').replace(/\/images\/[0-9a-f-]{36}$/, '/images/:id')}`)
 export const picture = (who: Person | null, frameId: string, version: number, of = project, orgId = A) => app.call(who, 'GET', ofProject(`/frames/${frameId}/versions/${version}/picture`, of, orgId))
 export const audits = async (action: string) => ((await w.t.admin`select details from audit_events where org_id = ${A} and action = ${action} order by occurred_at, id`) as Array<{ details: Record<string, unknown> }>).map((r) => r.details)
-export { draw, expect }
+export { draw, expect, payFrame, wordsIn }
 export type FakeFile = FakeFigmaFile

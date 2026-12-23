@@ -49,9 +49,13 @@ export interface FakeFigmaFile {
   name: string
   /** Puts a frame on the page; answers its id. */
   add(node: FigmaNode): string
+  /** A node as it is now, wherever it lies; not for changing it. */
+  node(id: string): FigmaNode
   /** Changes a node, wherever it lies, as a designer does. */
   change(id: string, change: Json | ((node: FigmaNode) => void)): void
   remove(id: string): void
+  /** The frames on the page: their names and links. */
+  frames(): Record<string, string>
   /** The frame's link, as **Copy link to selection** gives it. */
   link(id: string): string
   /** A change that no frame shows: a comment's pin, another page. */
@@ -80,6 +84,21 @@ export const draw = {
     id: nextId(), name: component, type: 'INSTANCE', blendMode: 'PASS_THROUGH', fills: fill('#dbeafe'), strokes: [], effects: [], ...box(...at), componentId: `component:${component}`,
     componentProperties: Object.fromEntries(Object.entries(props).map(([k, value]) => [k, { value, type: 'VARIANT', boundVariables: {} }])), children, ...over,
   }),
+}
+
+/** A frame to pay on: a title, a field in a state, and a button. */
+export function payFrame(name = 'Pay', [x, y]: readonly [number, number] = [100, 100], state = 'Default'): FigmaNode {
+  return draw.frame(name, [x, y, 375, 300], [
+    draw.text(`${name} by card`, [x + 24, y + 24, 200, 24]),
+    draw.instance('Field', { State: state }, [x + 24, y + 80, 327, 44], [draw.text('Card number', [x + 36, y + 92, 120, 20])], state === 'Error' ? { fills: fill('#fecaca') } : {}),
+    draw.instance('Button', { State: 'Enabled' }, [x + 24, y + 220, 327, 48], [draw.text('Pay now', [x + 140, y + 232, 90, 24])]),
+  ])
+}
+
+/** The id of the node with these words. */
+export function wordsIn(node: FigmaNode, words: string): string {
+  for (const { node: n } of everyNode([node])) if (n.characters === words) return n.id
+  throw new Error(`the frame has no words ${words}`)
 }
 
 /** The scope that each call needs, and how tight Figma's limit of it is. */
@@ -266,6 +285,11 @@ export function createFakeFigma(options: { now?: () => number } = {}): FakeFigma
           moved(file)
           return node.id
         },
+        node(id) {
+          const found = find(file, id)
+          if (!found) throw new Error(`the made-up file has no node ${id}`)
+          return found.node
+        },
         change(id, change) {
           const found = find(file, id)
           if (!found) throw new Error(`the made-up file has no node ${id}`)
@@ -278,6 +302,9 @@ export function createFakeFigma(options: { now?: () => number } = {}): FakeFigma
           if (!found) throw new Error(`the made-up file has no node ${id}`)
           found.in.splice(found.in.indexOf(found.node), 1)
           moved(file)
+        },
+        frames() {
+          return Object.fromEntries(file.page.map((n) => [n.name, this.link(n.id)]))
         },
         link: (id) => `https://www.figma.com/design/${key}/${encodeURIComponent(name.replaceAll(' ', '-'))}?node-id=${id.replaceAll(':', '-')}&t=made-up-0`,
         touch: () => moved(file),
