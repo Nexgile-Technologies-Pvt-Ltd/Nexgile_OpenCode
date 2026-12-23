@@ -1,0 +1,122 @@
+/** SCP-10: Variants and values of one rule: the form that a document makes, and the document that a form makes. */
+import { describe, expect, test } from 'bun:test'
+import { EditorState } from '@tiptap/pm/state'
+import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
+import { decideSuggestion, suggestionsIn } from '@nexgile/spec-editor/suggestions'
+import { hasVariantMarks, variantView } from '@nexgile/spec-model/variant-view'
+import { faultsOf, newValue, newValueRow, ruleAt, writeRule, type RuleForm } from '../rule-model'
+import { COUNTRIES, EDITIONS, markdownOf, RETURNS, stateAt } from './fixtures'
+
+const readyAt = (state: EditorState, variants = COUNTRIES) => {
+  const at = ruleAt(state, 'requirements', variants)
+  if (at.status !== 'ready') throw new Error(at.status)
+  return at
+}
+/** The document after the form of the rule at the caret was changed and saved. */
+function written(state: EditorState, change: (form: RuleForm, at: ReturnType<typeof readyAt>) => RuleForm, { variants = COUNTRIES, suggestion }: { variants?: typeof COUNTRIES; suggestion?: string } = {}): EditorState | null {
+  const at = readyAt(state, variants)
+  const form = change(at.form, at)
+  expect(faultsOf(form, at.rules, at.rule, variants)).toEqual([])
+  const tr = writeRule(state, 'requirements', at.rules, at.rule, form, variants, { language: 'en', ...(suggestion ? { suggestion } : {}) })
+  return tr && state.apply(tr)
+}
+const viewOf = (markdown: string, codes: string[], variants = COUNTRIES) => variantView(markdown, 'requirements', variants, codes, { language: 'en' })
+
+describe('the form of a rule', () => {
+  test('says what its lines say; codes of one line are a row each', () => {
+    const { form, rule } = readyAt(stateAt(RETURNS, 'answer'))
+    expect(rule.unit.id).toBe('1.2')
+    expect(form.mark).toEqual({ kind: 'not', codes: ['CH'] })
+    expect(form.values.map((v) => [v.name, v.base, v.rows.map((r) => [...r.codes, r.text])])).toEqual([['Hours to answer', '24', [['DE', '12'], ['AT', '12']]]])
+  })
+  test('offers the numbers of the rule, and first the words that are selected', () => {
+    expect(readyAt(stateAt(RETURNS, 'customer asks')).places.map((p) => p.text)).toEqual(['14', '5'])
+    expect(readyAt(stateAt(RETURNS, '14 days', { selected: true })).places.map((p) => p.text)).toEqual(['14 days', '5'])
+    // the numbers of its lines are values already
+    expect(readyAt(stateAt(RETURNS, 'answer')).places).toEqual([])
+  })
+  test('a name in the text that nobody gave a value for asks for one', () => {
+    const { form } = readyAt(stateAt(RETURNS.replace('   _Value: Hours to answer: 24; DE, AT: 12_\n', ''), 'answer'))
+    expect(form.values.map((v) => [v.name, v.base, v.old])).toEqual([['Hours to answer', '', null]])
+  })
+  test('a heading, and the words of a user story, are the whole requirement; an empty document has no rule', () => {
+    expect(['Send back', 'I want to send'].map((words) => readyAt(stateAt(RETURNS, words)).rule.unit.id)).toEqual(['1', '1'])
+    const state = written(stateAt(RETURNS, 'I want to send'), (form) => ({ ...form, mark: { kind: 'only', codes: ['DE'] } }))!
+    expect(viewOf(markdownOf(state), ['FR']).markdown).not.toContain('receipt')
+    expect(viewOf(markdownOf(state), ['DE']).markdown).toContain('receipt')
+    const schema = specSchema('requirements')
+    expect(ruleAt(EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown('', 'requirements').doc) }), 'requirements', COUNTRIES).status).toBe('none')
+  })
+})
+
+describe('the document that a form makes', () => {
+  const makeDays = (form: RuleForm, at: ReturnType<typeof readyAt>): RuleForm => ({ ...form, values: [{ ...newValue(at.places[0]!), name: 'Days to return', rows: [newValueRow(['DE'], '30'), newValueRow(['AT'], '30')] }] })
+
+  test('a number becomes a value: its name in the text, and the values under the rule', () => {
+    const markdown = markdownOf(written(stateAt(RETURNS, 'customer asks'), makeDays)!)
+    expect(markdown).toContain('take goods back within {Days to return} days for 5 EUR\n')
+    expect(markdown).toMatch(/_Value: Days to return: 14; DE, AT: 30_/)
+    expect(['DE', 'AT', 'FR', 'CH'].map((code) => /within (\d+) days/.exec(viewOf(markdown, [code]).markdown)?.[1])).toEqual(['30', '30', '14', '14'])
+    // everything else is as it was
+    expect(markdown.split('\n').filter((line) => !line.includes('Days to return')).join('\n').trimEnd()).toBe(RETURNS.split('\n').filter((line) => !line.includes('14 days')).join('\n').trimEnd())
+  })
+  test('for some only, for all but some, and for all again', () => {
+    const only = written(stateAt(RETURNS, 'receipt'), (form) => ({ ...form, mark: { kind: 'only', codes: ['DE', 'AT'] } }))!
+    expect(markdownOf(only)).toContain('send a receipt\n   _Variants: DE, AT_')
+    expect(viewOf(markdownOf(only), ['FR']).markdown).not.toContain('receipt')
+    const all = written(stateAt(markdownOf(only), 'receipt'), (form) => ({ ...form, mark: { kind: 'all', codes: ['DE', 'AT'] } }))!
+    expect(markdownOf(all)).toBe(markdownOf(stateAt(RETURNS, 'receipt')))
+  })
+  test('a form nobody changed changes nothing, however the line was written', () => {
+    expect(written(stateAt(RETURNS, 'answer'), (form) => form)).toBeNull()
+    expect(written(stateAt(RETURNS.replace('24; DE, AT: 12', '24;AT :12;  DE: 12'), 'answer'), (form) => form)).toBeNull()
+  })
+  test('a value that goes leaves what holds for all in the text', () => {
+    const state = written(stateAt(RETURNS, 'answer'), (form) => ({ mark: { kind: 'all', codes: [] }, values: [], removed: [form.values[0]!.old!] }))!
+    expect(markdownOf(state)).toContain('2. THE shop SHALL answer within 24 hours\n3.')
+    expect(hasVariantMarks(markdownOf(state))).toBe(false)
+  })
+  test('in Suggesting it is one suggestion: rejected, the document is as before; accepted, as if it was written', () => {
+    const id = '01a2273d-97a2-7000-9e62-918f72541c90'
+    const before = stateAt(RETURNS, 'customer asks')
+    const suggested = written(before, makeDays, { suggestion: id })!
+    expect([...suggestionsIn(suggested.doc).keys()]).toEqual([id])
+    // while it waits, nobody writes over it
+    expect(ruleAt(suggested, 'requirements', COUNTRIES).status).toBe('waiting')
+    const decided = (how: 'accept' | 'reject') => {
+      const tr = suggested.tr
+      decideSuggestion(tr, id, how)
+      return markdownOf(suggested.apply(tr))
+    }
+    expect(decided('reject')).toBe(markdownOf(before))
+    expect(decided('accept')).toBe(markdownOf(written(before, makeDays)!))
+  })
+  test('two dimensions: the same number for two countries in one edition is one entry', () => {
+    const state = written(stateAt(RETURNS, 'customer asks'), (form, at) => ({ ...form, values: [{ ...newValue(at.places[0]!), name: 'Days', rows: [newValueRow(['DE', 'PRO'], '60'), newValueRow(['AT', 'PRO'], '60'), newValueRow(['DE'], '30')] }] }), { variants: EDITIONS })!
+    expect(markdownOf(state)).toContain('_Value: Days: 14; DE, AT, PRO: 60; DE: 30_')
+    expect([['DE', 'PRO'], ['DE', 'STD'], ['AT', 'STD']].map((codes) => /within (\d+) days/.exec(viewOf(markdownOf(state), codes, EDITIONS).markdown)?.[1])).toEqual(['60', '30', '14'])
+  })
+})
+
+describe('what keeps a form from being written', () => {
+  const faults = (change: (form: RuleForm, at: ReturnType<typeof readyAt>) => RuleForm, words = 'customer asks') => {
+    const at = readyAt(stateAt(RETURNS, words))
+    const form = change(at.form, at)
+    return faultsOf(form, at.rules, at.rule, COUNTRIES).map((f) => [f.field.replace(/\d+$/, ''), f.key.split('.').at(-1)])
+  }
+  const withValue = (patch: Partial<ReturnType<typeof newValue>>) => faults((form, at) => ({ ...form, values: [{ ...newValue(at.places[0]!), name: 'Days', rows: [], ...patch }] }))
+  test('each field has its sentence', () => {
+    expect(faults((form) => ({ ...form, mark: { kind: 'only', codes: [] } }))).toEqual([['mark', 'empty']])
+    expect(withValue({})).toEqual([])
+    expect(withValue({ name: ' ' })).toEqual([['name', 'nameMissing']])
+    expect(withValue({ name: 'Days: all' })).toEqual([['name', 'nameSigns']])
+    expect(withValue({ name: 'hours to ANSWER' })).toEqual([['name', 'nameTaken']])
+    expect(withValue({ base: '' })).toEqual([['base', 'valueMissing']])
+    expect(withValue({ base: 'x'.repeat(5000) })).toEqual([['base', 'tooLong']])
+    expect(withValue({ base: '14; DE: 3' })).toEqual([['base', 'valueSigns']])
+    expect(withValue({ rows: [newValueRow([], '30')] })).toEqual([['codes', 'whom']])
+    expect(withValue({ rows: [newValueRow(['DE'], '')] })).toEqual([['text', 'valueMissing']])
+    expect(withValue({ rows: [newValueRow(['DE'], '30'), newValueRow(['de'], '31')] })).toEqual([['codes', 'twice']])
+    expect(withValue({ rows: [newValueRow(['DE'], '30; AT: 3')] })).toEqual([['text', 'valueSigns']])
+  })
+})

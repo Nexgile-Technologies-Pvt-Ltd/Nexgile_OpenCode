@@ -216,6 +216,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   them: TrackingService reads the `orders` table of OrderService's database directly (rule 1), and the courier's phone
   number and the delivery address are stored in the US region (rule 3). Its call to MapsService has a timeout of 1.5
   seconds, which keeps rule 2. Each rule and each passage the checks look for is on one line.
+- `greenfield-returns/`: **Returns** (`RET`, no repository), for **Bring copies together** (SCP-10): the requirements for
+  returns, and a copy of them for Germany that went apart: a time that really differs, a rule that only Germany has, one that
+  it does not have, and a correction that reached only the copy although it holds for every country.
 - `greenfield-wine/`: **Wine shop** (`VINO`, no repository), for **Missing topics** (SCP-12): its product document, its
   constraints and the specs `accounts` and `orders`. Ten topics are covered, some by words that do not name them; five are
   left out on purpose: undo and cancel, export, printing, support, reports.

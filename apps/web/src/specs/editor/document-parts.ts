@@ -12,6 +12,7 @@ import '../suggestions'
 // SPC-08: the Checks tab and Insert EARS criterion
 import '../checks'
 import '../quality'
+import '../variants'
 import '../standards'
 // SPC-17: Insert image
 import './attachments'

@@ -12,6 +12,7 @@
  * - The steps editor adds, reorders and removes steps; it checks them as the API does before saving.
  * - Work items are linked by key (`NEX-12`); criteria with a picker of the project's specs and their criteria, each
  *   with its text. A criterion the spec no longer has shows "Not in the spec any more".
+ * - SCP-10: in a project with variants, for which of them the case is, and its latest result for each (`CaseVariants`).
  * - Files: `ItemAttachments` with the target `test_case`; then the case's runs (`CaseRuns`, TST-3.3). The discussion
  *   takes mentions of project members (SPC-05's `@[Name](user:<id>)`); comments and Markdown are drawn as elements,
  *   never as HTML.
@@ -36,6 +37,7 @@ import {
   type TestSpecCriterion,
 } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -52,6 +54,10 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRuns } from './CaseRuns'
+import { CaseVariants } from './CaseVariants'
+import { seesLess } from '../permissions'
+import { writtenMarkWords } from '../variants/model'
+import { useProjectVariants } from '../variants/project-variants'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
@@ -97,6 +103,8 @@ export interface TestCaseViewProps {
   attachments?: ReactNode
   /** The case in every run (TST-3.3). */
   runs?: ReactNode
+  /** SCP-10: the variants of the project; none in a project without them. */
+  variants?: ProjectVariants
   /** The signed-in person's id: the chat a case was drafted in links for its creator only (TST-2.2). */
   me?: string | null
   onChange(change: CaseChange): void
@@ -300,7 +308,7 @@ function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; t
 }
 
 export function TestCaseView(props: TestCaseViewProps) {
-  const { orgSlug, projectKey, testCase: tc, events, comments, people, specs, now, saving = false, problem = null } = props
+  const { orgSlug, projectKey, testCase: tc, events, comments, people, specs, now, saving = false, problem = null, variants = [] } = props
   const { t, i18n } = useTranslation()
   const uid = useId()
   const id = (name: string) => `${uid}-${name}`
@@ -459,6 +467,22 @@ export function TestCaseView(props: TestCaseViewProps) {
         <MarkdownSection id={id('description')} title={t('specs.tests.field.description')} field="description" value={tc.description} canEdit={edit} saving={saving} onSave={(description) => props.onChange({ description })} />
         <MarkdownSection id={id('preconditions')} title={t('specs.tests.field.preconditions')} field="preconditions" value={tc.preconditions} canEdit={edit} saving={saving} onSave={(preconditions) => props.onChange({ preconditions })} />
       </div>
+
+      {(variants.length > 0 || tc.variants !== null || tc.variantResults.length > 0) && (
+        <div className={`${SPECS_PANEL} case-panel`}>
+          <CaseVariants
+            orgSlug={orgSlug}
+            projectKey={projectKey}
+            testCase={tc}
+            variants={variants}
+            canEdit={edit}
+            saving={saving}
+            fault={problem?.faults?.find((f) => f.field.startsWith('variants'))}
+            now={now}
+            onSave={(next) => props.onChange({ variants: next })}
+          />
+        </div>
+      )}
 
       <StepsSection id={id('steps')} testCase={tc} canEdit={edit} saving={saving} onSave={(drafts) => props.onChange({ steps: stepsOf(drafts) })} />
 
@@ -670,7 +694,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         </div>
         <ol id={id('history-list')} hidden={!showLogs} className="divide-y divide-border border-t border-border text-label-sm">
           {events.map((event) => {
-            const line = historyLine(event, { status: statusWord, person })
+            const line = historyLine(event, { status: statusWord, person, variants: (written) => writtenMarkWords(written, variants, t) })
             const who = event.actorUserId ? event.actorName ?? person(event.actorUserId) : event.source === 'system' ? t('specs.tests.source.system') : t(SOURCE_KEYS[event.source], { client: event.sourceRef ?? 'MCP' })
             return (
               <li key={event.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-2.5" data-case-event={event.field} data-case-event-source={event.source}>
@@ -728,6 +752,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
   const alive = useRef(true)
   const commentSending = useRef(false)
   useEffect(() => {
@@ -858,7 +883,8 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           commentBusy={commentBusy}
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={tc.id} itemKey={tc.key} canWrite={testsRights(state.allowed).write} client={client} targetType="test_case" />}
-          runs={<CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} client={client} />}
+          runs={<CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
+          variants={variants}
           me={session?.user.id ?? null}
           onChange={(change) => void send(change, tc.version)}
           onRetry={() => pending && void send(pending, tc.version)}

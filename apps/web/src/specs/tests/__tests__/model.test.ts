@@ -40,6 +40,7 @@ function summary(n: number, overrides: Partial<TestCaseSummary> = {}): TestCaseS
     defaultAssignee: null,
     labels: [],
     stepCount: 2,
+    variants: null,
     version: 1,
     createdAt: '2026-12-19T00:00:00.000Z',
     updatedAt: '2026-12-19T00:00:00.000Z',
@@ -183,11 +184,13 @@ describe('the case page', () => {
     expect(historyLine({ field: 'labels', old: [], new: ['smoke'] })).toEqual({ key: 'specs.tests.history.labels', values: { from: '—', to: 'smoke' } })
     expect(historyLine({ field: 'something_new', old: null, new: null }).key).toBe('specs.tests.history.other')
     // the page's words for a status and a person; an assignee taken off has its own sentence
-    const words = { status: (s: string) => s.toUpperCase(), person: (id: string) => (id === ID(7) ? 'Eddie' : 'someone') }
+    const words = { status: (s: string) => s.toUpperCase(), person: (id: string) => (id === ID(7) ? 'Eddie' : 'someone'), variants: (written: string) => (written === '' ? 'all' : `[${written}]`) }
     expect(historyLine({ field: 'status', old: 'draft', new: 'active' }, words).values).toEqual({ from: 'DRAFT', to: 'ACTIVE' })
     expect(historyLine({ field: 'created', old: null, new: { status: 'draft', fields: ['title', 'steps'] } }, words)).toEqual({ key: 'specs.tests.history.created', values: { status: 'DRAFT' } })
     expect(historyLine({ field: 'defaultAssignee', old: null, new: ID(7) }, words)).toEqual({ key: 'specs.tests.history.defaultAssignee', values: { to: 'Eddie' } })
     expect(historyLine({ field: 'defaultAssignee', old: ID(7), new: null }, words)).toEqual({ key: 'specs.tests.history.defaultAssigneeNone', values: {} })
+    // SCP-10: for which variants, in the page's words; nothing written is everybody
+    expect(historyLine({ field: 'variants', old: null, new: 'not DE' }, words)).toEqual({ key: 'specs.tests.history.variants', values: { from: 'all', to: '[not DE]' } })
   })
 
   test("a mention in SPC-05's form, brackets and parentheses of a name left out", () => {

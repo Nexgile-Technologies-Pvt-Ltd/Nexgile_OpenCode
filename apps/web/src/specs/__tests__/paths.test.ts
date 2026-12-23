@@ -30,6 +30,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/feedback-form', { page: 'settings', key: 'NEX', tab: 'feedback-form' }],
     ['NEX/settings/templates', { page: 'settings', key: 'NEX', tab: 'templates' }],
     ['NEX/settings/terms', { page: 'settings', key: 'NEX', tab: 'terms' }],
+    ['NEX/settings/variants', { page: 'settings', key: 'NEX', tab: 'variants' }],
     ['NEX/settings/urgent-fixes', { page: 'settings', key: 'NEX', tab: 'urgent-fixes' }],
     // SGN-5: the project's requests to and from others, and one by its id
     ['NEX/settings/requests', { page: 'settings', key: 'NEX', tab: 'requests' }],
