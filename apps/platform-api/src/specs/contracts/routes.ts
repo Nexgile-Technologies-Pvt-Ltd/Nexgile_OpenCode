@@ -182,7 +182,7 @@ export function contractHandlers(deps: AppDeps): Handlers<R> {
           { userId, name: 'specs.contracts.compare.rights' },
         )
         const isOn = isWhole && deps.flags.isEnabled(API_CALLERS_FLAG, { orgId, userId })
-        const { projectId, result } = await compareWithCallers({ contracts: contractsEnv(deps), access: deps, events: specsContext(deps, ctx), now: deps.now }, orgId, userId, documentId, query.base, isOn)
+        const { projectId, result } = await compareWithCallers({ contracts: contractsEnv(deps), access: deps }, orgId, userId, documentId, query.base, isOn)
         traceProject(ctx, projectId)
         return result
       },
