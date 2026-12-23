@@ -7,7 +7,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
+import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -137,7 +137,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
   )
 }
 
-/** What the connection leads to, and where that is; Figma has one address for everybody. */
+/** What the connection leads to, and where that is; Notion and Figma have one address for everybody. */
 export function KindAndAddress({ connection: c }: { connection: Pick<KnowledgeConnection, 'kind' | 'address' | 'tenant' | 'account'> }) {
   const { t } = useTranslation()
   const address = c.address ?? c.tenant ?? c.account
@@ -260,6 +260,7 @@ export function RightsExplained({ kind, origin, rights = readingRights(kind), se
           </div>
         ))}
       </dl>
+      {KNOWLEDGE_KINDS_WITHOUT_READERS.includes(kind) && <p data-connection-readers="">{t('web.settings.connections.readersNotTold', { system: t(KIND_KEYS[kind]) })}</p>}
       <p>{t('web.settings.connections.guideHelp')}</p>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <a href={path} target="_blank" rel="noopener" className="inline-flex min-h-6 items-center gap-1.5 font-medium text-accent underline underline-offset-4" data-connection-guide="">
@@ -298,7 +299,7 @@ export function NameField(props: FormFieldsProps) {
   return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
-/** Where the system is, and for SharePoint the app in it; nothing for Google Drive and Figma, which have one address. */
+/** Where the system is, and for SharePoint the app in it; nothing for Google Drive, Notion and Figma, which have one address. */
 export function AddressFields(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)

@@ -61,7 +61,7 @@ export function addProblems(form: PublishForm, taken: readonly string[], now: Da
 
 /** The request of a new place: the credential and the address are a connection's. */
 export function addBody(form: PublishForm): PublishTargetCreateBody {
-  const { places: _, ...body } = createBody(form, false) as Exclude<ReturnType<typeof createBody>, { kind: 'figma' | 'google_drive' }>
+  const { places: _, ...body } = createBody(form, false) as Extract<ReturnType<typeof createBody>, { places: string[] }>
   return { ...body, place: form.places.trim() } as PublishTargetCreateBody
 }
 export const newCredentialBody = (form: PublishForm): PublishTargetCredentialBody => credentialBody(form, false) as PublishTargetCredentialBody

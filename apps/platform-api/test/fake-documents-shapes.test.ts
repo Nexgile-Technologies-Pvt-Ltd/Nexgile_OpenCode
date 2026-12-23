@@ -1,17 +1,18 @@
 /**
  * Every kind of answer of the fake Microsoft, the two fake Confluences, the two fake Jiras (JSY-1.1, #1087), the fake
- * Figma (DSI-5, #1099) and the fake Google (SRC-12, #915) has the shape its documentation gives it (SRC-2.2, #895).
+ * Figma (DSI-5, #1099) the fake Google and the fake Notion (SRC-12, #915) has the shape its documentation gives it (SRC-2.2, #895).
  * `test/fakes/documented.ts` holds the documented answers, each with the page it is from.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createSign } from 'node:crypto'
 import { madeUpCertificate, signedInWith } from './fakes/certificate.ts'
-import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, type Documented } from './fakes/documented.ts'
+import { CLOUD_ANSWERS, DATA_CENTER_ANSWERS, FIGMA_ANSWERS, GOOGLE_ANSWERS, GRAPH_ANSWERS, JIRA_CLOUD_ANSWERS, JIRA_DATA_CENTER_ANSWERS, NOTION_ANSWERS, type Documented } from './fakes/documented.ts'
 import { createFakeConfluence } from './fakes/fake-confluence.ts'
 import { createFakeFigma, draw } from './fakes/fake-figma.ts'
 import { createFakeGoogle } from './fakes/fake-google-drive.ts'
 import { createFakeGraph } from './fakes/fake-graph.ts'
 import { createFakeJira, jiraText } from './fakes/fake-jira.ts'
+import { createFakeNotion } from './fakes/fake-notion.ts'
 import { shapeProblems } from './fakes/shape.ts'
 import { serveSources, type SourceServer } from './fakes/source-server.ts'
 
@@ -392,11 +393,42 @@ describe('Google', () => {
   })
 })
 
+test('Notion: a token, pages with their text, databases with their rows, a search, and errors', async () => {
+  const notion = createFakeNotion()
+  const reader = notion.connection('Knowledge reader')
+  const handbook = notion.page('Handbook', { text: 'How we work.' })
+  handbook.share(reader)
+  const orders = notion.database('Orders', { Title: 'title', Status: 'status', 'Due date': 'date', Order: 'unique_id' }, { in: handbook })
+  orders.describe('Every order.')
+  const [order] = orders.fill(2, (n) => ({ Title: `Order ${n}`, Status: 'Open', 'Due date': '2026-12-01', Order: { prefix: 'A', number: n } }))
+  const team = notion.page('Team', { in: handbook, nested: true })
+  notion.page('Salaries', { in: handbook }).close()
+  const server = await serveSources([notion])
+  const show = (name: keyof typeof NOTION_ANSWERS, answer: unknown) => same('notion', name, NOTION_ANSWERS[name], answer)
+  const ask = async (path: string, body?: object): Promise<any> =>
+    (await server.ask(`https://api.notion.com/v1${path}`, { headers: { authorization: `Bearer ${reader.token}`, 'notion-version': '2026-03-11', 'content-type': 'application/json' }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })).json()
+  try {
+    show('me', await ask('/users/me'))
+    show('page', await ask(`/pages/${order!.id}`))
+    show('markdown', await ask(`/pages/${handbook.id}/markdown?markdown_version=v2`))
+    show('search', await ask('/search', { query: 'order ', filter: { property: 'object', value: 'page' }, page_size: 1 }))
+    show('database', await ask(`/databases/${orders.id}`))
+    show('block', await ask(`/blocks/${(await ask(`/pages/${team.id}`)).parent.block_id}`))
+    show('dataSource', await ask(`/data_sources/${orders.sourceIds()[0]}`))
+    show('rows', await ask(`/data_sources/${orders.sourceIds()[0]}/query`, { page_size: 1 }))
+    show('error', await ask(`/pages/${handbook.id.replaceAll(/[1-9a-f]/g, '0')}`))
+    server.fail({ path: '/users/me' }, { kind: 'status', status: 429, retryAfter: 1 })
+    show('tooMany', await ask('/users/me'))
+  } finally {
+    await server.stop()
+  }
+})
+
 test('no documented answer is left out, and each names its page', () => {
-  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS } as Record<string, Record<string, Documented>>
+  const all = { graph: GRAPH_ANSWERS, cloud: CLOUD_ANSWERS, datacenter: DATA_CENTER_ANSWERS, jira: JIRA_CLOUD_ANSWERS, 'jira-datacenter': JIRA_DATA_CENTER_ANSWERS, figma: FIGMA_ANSWERS, google: GOOGLE_ANSWERS, notion: NOTION_ANSWERS } as Record<string, Record<string, Documented>>
   const names = Object.entries(all).flatMap(([group, answers]) => Object.keys(answers).map((name) => `${group}.${name}`))
   expect(names.filter((n) => !compared.has(n))).toEqual([])
-  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)
+  for (const d of Object.values(all).flatMap((a) => Object.values(a))) for (const page of [d.source, ...Object.values(d.also ?? {})]) expect(page).toMatch(/^https:\/\/(learn\.microsoft\.com|developers\.figma\.com|developers\.google\.com|developers\.notion\.com|developer\.atlassian\.com|docs\.atlassian\.com)\//)
 })
 
 test('a missing field, another kind of value and an undocumented field are found', () => {

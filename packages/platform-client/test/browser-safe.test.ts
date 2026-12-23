@@ -829,6 +829,11 @@
  * and leaves out, the rows, the candidates), the source of the kind `config_row` and the switch `specs.config_tables`,
  * which the web app reads, add 6,798 bytes minified and 1,711 gzip (815,449 and 190,672 on Linux before them, with
  * RUL-6; 822,247 and 192,383 with them). The budget is now 804 KB minified (798 before); 188 KB gzip holds.
+ *
+ * SRC-12 (2026-12-23): Notion as a kind of connection, a page and a database among the places that can be chosen and
+ * searched for, and which document systems tell nobody who may read, add 283 bytes minified and 85 gzip (822,247 and
+ * 192,383 on Linux before them, with DBR-2; 822,530 and 192,468 with them), within the 804 KB minified and 188 KB
+ * gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
