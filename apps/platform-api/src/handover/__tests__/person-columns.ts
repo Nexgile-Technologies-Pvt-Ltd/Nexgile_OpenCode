@@ -268,6 +268,13 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'work_items.blocked_by',
     'work_items.created_by',
     'workspace_access.added_by',
+    'question_asks.passed_to_user',
+    'question_outcomes.created_by',
+    'question_set_people.asked_by',
+    'question_set_people.passed_by',
+    'question_sets.closed_by',
+    'question_sets.created_by',
+    'question_sets.sent_by',
   ],
   [ACCOUNT]: [
     'api_tokens.created_by',
@@ -309,6 +316,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'restricted_finding_people.user_id',
     'restricted_findings.reported_by',
   ],
+  'What they are asked (SCP-6): the set says that they cannot answer any more, and whoever sent it asks somebody else.': ['question_set_people.user_id'],
   'The second name beside the person who does the step: the plan shows that it is free.': ['cutover_steps.deputy_id'],
   "This module's own: who had it, who was asked and who looks after what has no column for that.": ['handover_things.asked_user_id', 'handover_things.from_user_id', 'handover_things.owner_user_id'],
 }

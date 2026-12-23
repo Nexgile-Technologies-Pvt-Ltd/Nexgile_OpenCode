@@ -4,18 +4,19 @@
  * looks (**Check with the agent**, its skill Missing topics); this page has what it found, what is missing first, with
  * the words that cover a topic and the way to them.
  *
- * Somebody who may edit the project's documents goes on from here: an open point of a missing topic, a text the agent
- * suggests after asking, or **Not relevant** with a reason, which no later check asks about again. The kinds of system
+ * Somebody who may edit the project's documents goes on from here: an open point of a missing topic, questions for people
+ * about one topic or about all that are missing (SCP-6), a text the agent suggests after asking, or **Not relevant** with a reason, which no later check asks about again. The kinds of system
  * decide which topics there are.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenPoint, ProjectTopic, ProjectTopicList, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -26,8 +27,10 @@ import { AddPointDialog } from '../open-points/AddPointDialog'
 import { pointRights } from '../open-points/model'
 import { PointStateBadge, useMembers } from '../open-points/parts'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designPath, openPointPath, orgTopicsPath, productPath } from '../paths'
+import { designPath, openPointPath, orgTopicsPath, productPath, questionSetPath } from '../paths'
 import { SYSTEM_KEYS } from '../quality/labels'
+import { QUESTION_SETS_FLAG } from '../question-sets/model'
+import { startSearch } from '../question-sets/start'
 import { BADGE } from '../standards/parts'
 import { askAboutTopics, TOPICS_SKILL_SOURCE, useTopicsAgent } from './ask-agent'
 import { ExcludeDialog, SystemsDialog } from './dialogs'
@@ -42,6 +45,7 @@ interface Place {
 
 const ACTION_KEYS: Readonly<Record<TopicAction, string>> = {
   point: 'specs.topics.action.point',
+  people: 'specs.questionSets.askPeople',
   ask: 'specs.topics.action.ask',
   exclude: 'specs.topics.action.exclude',
   include: 'specs.topics.action.include',
@@ -171,6 +175,9 @@ export function TopicsView({ value, at, rights: given, busy, problem, onAction, 
           <div className="flex min-w-0 flex-col gap-0.5 border-b border-border px-4 py-3 sm:px-5">
             <h3 id={`${id}-${group.state}`} className="text-lg font-semibold tracking-tight">{t(STATE_KEYS[group.state].title)}</h3>
             <p className="text-label-sm text-foreground/70">{t(STATE_KEYS[group.state].text)}</p>
+            {group.state === 'missing' && rights.edit && rights.people && group.items.some((x) => x.point === null) && (
+              <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, null, startSearch({ from: 'topics', topic: null }))} className={`${SECONDARY_BUTTON_CLASS} mt-2 w-fit`} data-topics-people="">{t('specs.topics.askPeople')}</ShellLink>
+            )}
           </div>
           <ul className="flex min-w-0 flex-col divide-y divide-border">
             {group.items.map((topic) => <TopicRow key={topic.id} topic={topic} at={at} rights={rights} busy={busy} problem={problem?.topic === topic.id ? problem.problem : null} onAction={onAction} />)}
@@ -222,7 +229,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   const reads = useRef(0)
   const running = useRef(false)
   const area = useRef<HTMLElement>(null)
-  const rights: TopicRights = { edit: project.allowed.includes('document.edit'), points: useFlag('specs.open_points', orgId), agent: useTopicsAgent(orgId) }
+  const rights: TopicRights = { edit: project.allowed.includes('document.edit'), points: useFlag('specs.open_points', orgId), agent: useTopicsAgent(orgId), people: useFlag(QUESTION_SETS_FLAG, orgId) }
 
   const load = useCallback(async () => {
     const mine = ++reads.current
@@ -281,6 +288,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
 
   const act = (action: TopicAction, topic: ProjectTopic, from: HTMLElement) => {
     if (action === 'ask') askAboutTopics(params, t('specs.topics.agent.text', { topic: topic.name, question: topic.question }), null, from)
+    else if (action === 'people') navigateShell(questionSetPath(org.slug, project.key, null, startSearch({ from: 'topics', topic: topic.id })))
     else if (action === 'include') void run(topic, () => client.call('specs.topics.include', { params: { ...params, topic: topic.id } }), t('specs.topics.said.included', { topic: topic.name }))
     else setDialog({ kind: action, topic })
   }

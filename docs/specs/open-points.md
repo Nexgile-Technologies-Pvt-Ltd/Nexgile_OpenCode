@@ -180,6 +180,14 @@ a document tells it (`propose_open_point`, [mcp.md](mcp.md#propose_open_point)).
 or document as the person may read it now, and one that is not there is refused by name. A project holds at most 100
 proposals that wait.
 
+## Asking the people who know
+
+**Ask people** on a point that is not decided begins [questions for the people who know](question-sets.md) with the question of the
+point, for members and for people outside the organisation. The answers stand side by side on a page of their own. When
+they differ, or nobody knows, they come back as a comment on the point, with who said what; when everybody agrees you
+have what you need to decide it. You still decide. The other way round, people who were asked the same and gave different answers make a
+point by themselves, with each answer as a side.
+
 ## Before an approval
 
 A spec cannot be approved while an open point concerns it: the spec itself, one of its documents or a place in one. The

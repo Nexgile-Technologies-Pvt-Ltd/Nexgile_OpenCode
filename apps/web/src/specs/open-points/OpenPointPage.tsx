@@ -22,7 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isOddityKind, isSettledPoint, OPEN_POINT_LIMITS, type OpenPoint, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type OpenPointState, type SpecProjectDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
 import NotFoundPage from '../../shell/NotFoundPage'
@@ -35,7 +35,9 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designDocPath, odditiesPath, openPointsPath } from '../paths'
+import { designDocPath, odditiesPath, openPointsPath, questionSetPath } from '../paths'
+import { QUESTION_SETS_FLAG } from '../question-sets/model'
+import { startSearch } from '../question-sets/start'
 import { Submitter } from '../submission'
 import { useVersionTimes } from '../versions/parts'
 import { askAboutPoints, usePointsAgent } from './agent'
@@ -94,6 +96,8 @@ export interface PointViewProps {
   said: string
   /** Whether the agent can be asked for the changes a decision needs. */
   agentOn: boolean
+  /** SCP-6: where the question is put to people; null while that cannot be done. */
+  askHref?: string | null
   /** REG-4: what rests on an assumption (`RestsOnIt`). */
   resting?: ReactNode
   /** RUL-4: the bug of a rule that is to be fixed (`FixState`). */
@@ -116,7 +120,7 @@ export interface PointViewProps {
   onComment(body: string): Promise<boolean>
 }
 
-export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, agentOn, resting = null, fixing = null, holding = null, rulesOn = true, odditiesOn = true, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, odditiesOn = true, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
@@ -173,6 +177,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
                 <SecondaryButton onClick={() => onOpen('unknown')} disabled={busy} data-point-action="unknown">{t('specs.openPoints.unknown.submit')}</SecondaryButton>
               </>
             )}
+            {rights.edit && undecided && askHref && <ShellLink href={askHref} className={SECONDARY_BUTTON_CLASS} data-point-action="people">{t('specs.questionSets.askPeople')}</ShellLink>}
             {rights.edit && undecided && <SecondaryButton onClick={() => onOpen('dismissed')} disabled={busy} data-point-action="dismiss">{t('specs.openPoints.dismiss.submit')}</SecondaryButton>}
             {rights.edit && !undecided && <SecondaryButton onClick={() => onOpen('reopened')} disabled={busy} data-point-action="reopen">{t('specs.openPoints.reopen.submit')}</SecondaryButton>}
             {(mayChange || mayChangeLater) && <SecondaryButton onClick={() => onOpen('edit')} disabled={busy} data-point-action="edit">{t(mayChange ? 'specs.openPoints.page.edit' : oddity ? 'specs.oddities.edit.later' : 'specs.oddities.edit.laterRule')}</SecondaryButton>}
@@ -336,6 +341,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   const rulesOn = useFlag('specs.rule_decisions', org.orgId)
   const bugsOn = useFlag('specs.tests', org.orgId)
   const odditiesOn = useFlag('specs.oddities', org.orgId)
+  const peopleOn = useFlag(QUESTION_SETS_FLAG, org.orgId)
   const members = useMembers(org, project.id, client)
   const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
   const mayMakeItems = on && project.allowed.includes('workItem.write')
@@ -464,6 +470,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           commentProblem={commentProblem}
           said={said}
           agentOn={agentOn}
+          askHref={peopleOn ? questionSetPath(org.slug, project.key, null, startSearch({ from: 'point', number })) : null}
           rulesOn={rulesOn}
           odditiesOn={odditiesOn}
           resting={point.kind === 'assumption' && <RestsOnIt client={client} at={at} projectId={project.id} point={point} mayEdit={rights.edit} mayMakeItems={mayMakeItems} />}
