@@ -134,7 +134,9 @@ export function queryTerms(text: string): string[] {
   return [...new Set(tokenize(text))]
 }
 
-/** Identifiers in a query that look like code (camelCase, snake_case, dotted) — matched against symbol names. */
+const HYPHENATED_RE = /(?<![\p{L}\p{N}_-])[\p{L}\p{N}_]+(?:-[\p{L}\p{N}_]+)+(?![\p{L}\p{N}_-])/gu
+
+/** Identifiers in a query that look like code (camelCase, snake_case, dotted, hyphenated) — matched against symbol names. */
 export function queryIdentifiers(text: string): string[] {
   const out = new Set<string>()
   for (const match of text.matchAll(WORD_RE)) {
@@ -142,6 +144,8 @@ export function queryIdentifiers(text: string): string[] {
     if (word.length < 3) continue
     if (/[a-z][A-Z]/.test(word) || word.includes('_') || /^[A-Z][a-z]+[A-Z]/.test(word)) out.add(word.toLowerCase())
   }
+  // COBOL joins the parts of a name with hyphens, and numbers its paragraphs: `2100-CALC-NET`
+  for (const [name] of text.matchAll(HYPHENATED_RE)) out.add(name.toLowerCase())
   return [...out]
 }
 

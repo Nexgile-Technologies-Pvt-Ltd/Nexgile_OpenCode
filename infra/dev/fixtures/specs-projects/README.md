@@ -70,6 +70,8 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `brownfield-prototype/`: **Workshop board** (`WKB`), for **Prototype to product** (SCP-13): the `prototype-demo`
   repository, a workshop's board that was built in a week to show the idea, with one shortcut of each of the eight kinds
   and six things that only look like one, and the same starter documents.
+- `brownfield-bank/`: **Savings bank** (`BNK`), for Reverse engineering on a mainframe (CIX-6): the `bank-demo`
+  repository, whose job runs three programs, and the same starter documents.
 - `brownfield-real/`: **A real repository** (`REAL`), for Reverse engineering on a repository the team chose
   (BRN-1's Definition of done): the fake GitHub's `hello-world` repository, whose files the opt-in nightly test
   replaces with those of the folder `NEXGILE_E2E_REAL_REPOSITORY` names, and the same starter documents.

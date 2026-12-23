@@ -24,11 +24,13 @@ import { StringDecoder } from 'node:string_decoder'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
 import { redactSecretsInMarkup, redactSecretsInText } from '../utils/redaction.ts'
 import { areaFinder } from './areas.ts'
-import { charsetLabel, decodeSource, type Charset } from './charset.ts'
+import { charsetLabel, decodeSource, type Charset, type CodePage } from './charset.ts'
 import { chunkLines } from './chunker.ts'
 import { codeFilesOf, isDotnetPage } from './dotnet-symbols.ts'
-import { canHoldDecisionTable, INDEXED_FILE_MAX_BYTES, LeftOutCounter, leftOutLabel, type LeftOut } from './file-rules.ts'
+import { canHoldDecisionTable, INDEXED_FILE_MAX_BYTES, LeftOutCounter, leftOutLabel, readsNamesOnly, type LeftOut } from './file-rules.ts'
 import { fileTypeOf } from './file-types.ts'
+import { canBeMember, isMainframeFile, languageIn, wordColumns } from './mainframe-code.ts'
+import { Members } from './members.ts'
 import { metadataPlatform, metadataWords } from './metadata-symbols.ts'
 import { isPlatformFile } from './platform-code.ts'
 import { LFS_POINTER_MAX_BYTES, lfsPointerOf } from './git-pointers.ts'
@@ -51,7 +53,7 @@ import {
 import { TreeWatcher } from './watcher.ts'
 
 /** Raised when what is read of a file changes (its symbols, its terms, what its first lines say), or the kept copy's form. */
-const INDEX_FORMAT_VERSION = 13
+const INDEX_FORMAT_VERSION = 14
 /** A file over this is read after the others, with a turn for the event loop after each `TURN_CHARS` of it (CIX-9). */
 const LARGE_FILE_BYTES = INDEXED_FILE_MAX_BYTES
 const TURN_CHARS = 200 * 1024
@@ -267,7 +269,7 @@ interface FileData {
 
 /** What the content of a file said, and the file it was read of. */
 interface FoundContent {
-  reason: Exclude<ContentReason, 'damaged'>
+  reason: Exclude<ContentReason, 'damaged' | 'member' | 'names_only'>
   size: number
   mtimeMs: number
   as?: string
@@ -303,7 +305,7 @@ interface PersistedFile {
 const NOOP_LOGGER: CodebaseIndexLogger = { info: () => {}, warn: () => {} }
 
 /** A file as hits show it: its own lines, or those of its readable form with the passages they are in. */
-type ShownFile = { lines: readonly (string | null)[]; rules?: undefined } | { lines: readonly string[]; rules: RulesText; pieces: RulesPiece[] }
+type ShownFile = { lines: readonly (string | null)[]; words: readonly (string | null)[]; rules?: undefined } | { lines: readonly string[]; rules: RulesText; pieces: RulesPiece[] }
 
 /** What people write as text themselves: a search shows that, and takes the rules in it as its symbols. */
 const AS_WRITTEN: ReadonlySet<RulesLanguage> = new Set(['Drools', 'SAS'])
@@ -373,6 +375,10 @@ async function* linesOf(path: string): AsyncGenerator<string> {
   }
   if (rest) yield rest
 }
+
+/** The first lines of a file for `saysGenerated`: a comment of COBOL can have a number in front of it. */
+const headOf = (language: string, lines: readonly string[]): readonly string[] =>
+  language === 'COBOL' ? wordColumns(language, lines.slice(0, 200)).map(line => line ?? '') : lines
 
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve))
 
@@ -459,6 +465,8 @@ export class CodebaseIndex {
   private readonly files = new Map<string, FileData>()
   /** Files whose content says that they are generated or no text. The index takes a generated one when it counts. */
   private readonly found = new Map<string, FoundContent>()
+  /** Which of the files whose names do not say what they are are mainframe code (CIX-6). */
+  private readonly members: Members
   /** The files that hold a half of a package or type, by `halfKey`. */
   private readonly halves = new Map<string, Set<FileData>>()
   /** .NET's code files by their path, and the pages by the base name of each file that can hold their code; no case. */
@@ -499,6 +507,7 @@ export class CodebaseIndex {
 
   constructor(root: string, options: CodebaseIndexOptions = {}) {
     this.root = root
+    this.members = new Members(root)
     this.limits = { ...DEFAULT_WALK_LIMITS, ...options.limits }
     this.cacheDir = options.cacheDir ?? null
     this.watchEnabled = options.watch ?? true
@@ -631,7 +640,7 @@ export class CodebaseIndex {
     for (const file of tracked) {
       if (++seen % 2000 === 0) await yieldToEventLoop()
       const held = this.files.get(file.path)
-      if (held?.damaged) counter.addAsText(file.path)
+      if (held && (held.damaged || readsNamesOnly(file.path) || this.members.reasonOf(file.path) === 'names_only')) counter.addAsText(file.path)
       if (held) continue
       const said = this.rules?.verdict(file.path, file.size)
       if (said && said.verdict !== 'indexed') {
@@ -650,7 +659,8 @@ export class CodebaseIndex {
   /**
    * What only this index can say of the files of `tracked`, for platform-api, which counts from the host's list
    * (`contentFactsOf`): the generated and the binary ones by their content, those whose checkout is over the size limit
-   * while Git's blob is not, and those that are read as plain text because they are damaged. At most `max` rows.
+   * while Git's blob is not, those that are read as plain text because they are damaged, and the members of a mainframe's
+   * libraries. At most `max` rows.
    */
   contentReport(tracked: readonly TrackedFile[], max: number): { report: ContentReport; cut: boolean } {
     const found = new Map<string, ContentReason>()
@@ -659,6 +669,10 @@ export class CodebaseIndex {
       if (known) found.set(file.path, known)
       else if (this.files.get(file.path)?.damaged) found.set(file.path, 'damaged')
       else if (!this.files.has(file.path) && !this.isPast(file.path) && this.rules?.verdict(file.path, file.size).verdict === 'indexed') found.set(file.path, 'too_large')
+      else {
+        const member = this.members.reasonOf(file.path)
+        if (member && !this.codeRules.off) found.set(file.path, member)
+      }
     }
     return contentReportOf(found, tracked.map(f => f.path), max)
   }
@@ -783,7 +797,7 @@ export class CodebaseIndex {
 
   /** Walks the tree and brings the index in line with it (new, changed and deleted files). */
   private async reconcile(): Promise<{ dirs: string[] }> {
-    const walk = await walkIndexableFiles(this.root, this.ignores, this.limits, this.codeRules, this.areas.first)
+    const walk = await walkIndexableFiles(this.root, this.ignores, this.limits, this.codeRules, this.areas.first, this.members)
     this.rules = walk.rules
     this.listCut = walk.truncated
     const listed = new Set(walk.paths)
@@ -947,6 +961,11 @@ export class CodebaseIndex {
     return this.codeRules.plainFiles ? 'plain' : (this.codeRules.codePage ?? '')
   }
 
+  /** The code page that mainframe files are read in now. */
+  private get codePageNow(): CodePage | undefined {
+    return this.codeRules.plainFiles ? undefined : this.codeRules.codePage
+  }
+
   /** Whether a file that was read `as` is what it would be now. One in UTF-8 (`other` is false) is the same with any code page. */
   private isReadAsNow(as: string | undefined, other: boolean): boolean {
     return (as ?? '') === this.reading || (as !== 'plain' && !other)
@@ -1059,6 +1078,7 @@ export class CodebaseIndex {
         needsFullCheck = true
         continue
       }
+      if (!ignored && canBeMember(rel) && rules.asksContent(rel)) await this.members.look(rel, this.codePageNow, info)
       if (ignored || rules.verdict(rel, info.size).verdict !== 'indexed') {
         this.found.delete(rel)
         if (existing) {
@@ -1140,15 +1160,16 @@ export class CodebaseIndex {
     const as = this.reading || undefined
     const database = isDatabaseCode(file.rel)
     const rules = read ? readRules(file.rel, read.text) : undefined
+    const language = lines ? languageIn(file.rel, lines) : ''
     // a tool draws a process and writes the file: what it says of itself there does not make the rules in it a machine's
-    const generated = lines !== null && !rules && (saysGenerated(file.rel, lines) || (database && isEncodedFile(lines)))
+    const generated = lines !== null && !rules && (saysGenerated(file.rel, headOf(language, lines)) || (database && isEncodedFile(lines)))
     const extension = fileExtension(file.rel)
     const pointer = buffer.length < LFS_POINTER_MAX_BYTES && lfsPointerOf(buffer.toString('utf8')) !== null
     const otherTable = canHoldDecisionTable(file.rel) && !rules
     // its outputs, which can show people's data, cannot be told from the rest: such a notebook is not even plain text; nor is
     // an export, which names who created and changed everything in it
     const withPeople = rules !== undefined && 'problem' in rules && (extension === 'ipynb' || exportLanguageOf(read!.text) !== undefined)
-    const otherType = lines !== null && (otherTable || withPeople || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines)))
+    const otherType = lines !== null && (otherTable || withPeople || (extension === 'vm' ? !isVelocity(lines) : !isPlatformFile(fileTypeOf('', extension)?.language ?? '', lines) || !isMainframeFile(file.rel, lines)))
     const content: FoundContent['reason'] | null = pointer ? 'pointer' : lines === null || (otherTable && extension === 'xlsx') ? 'binary' : otherType ? 'unknown_type' : generated ? 'generated' : null
     if (content) this.found.set(file.rel, { reason: content, size: file.size, mtimeMs: file.mtimeMs, ...(as ? { as } : {}) })
     else this.found.delete(file.rel)
@@ -1168,7 +1189,7 @@ export class CodebaseIndex {
     const symbols = rules && 'rules' in rules
       ? rulesSymbols(rules.rules).map(ownSymbol)
       : await symbolsOf(file.rel, metadata ? readable.map(line => line ?? '') : lines, turn)
-    const worded = metadata ? metadataWords(readable) : readable
+    const worded = metadata ? metadataWords(readable) : wordColumns(language, readable)
     await turn?.()
     const chunks: ChunkData[] = []
     const termIds: number[] = []
@@ -1412,7 +1433,7 @@ export class CodebaseIndex {
       let file = shown.get(candidate.file.rel)
       if (file === undefined) shown.set(candidate.file.rel, (file = await this.showFile(candidate.file)))
       if (!file && excerpt === undefined) continue
-      const passage = this.passageOf(candidate.file, candidate.chunk, file, termSet, excerpt)
+      const passage = this.passageOf(candidate.file, candidate.chunk, file, termSet, identifiers, excerpt)
       if (!passage) continue
       const { end, line } = passage
       const longest = candidate.file.inWords ? RULES_LINE_CHARS : MAX_LINE_CHARS
@@ -1466,7 +1487,11 @@ export class CodebaseIndex {
     try {
       const read = this.textOf(file.rel, await readFile(join(this.root, file.rel)))
       if (!read) return null
-      if (!file.inWords) return { lines: readableFile(file.rel, read.text.split(/\r?\n/)) }
+      if (!file.inWords) {
+        const lines = read.text.split(/\r?\n/)
+        const readable = readableFile(file.rel, lines)
+        return { lines: readable, words: wordColumns(languageIn(file.rel, lines), readable) }
+      }
       const rules = inWords(readRules(file.rel, read.text))
       return rules ? { lines: shownLines(rules), rules, pieces: rulesPieces(rules) } : null
     } catch {
@@ -1478,7 +1503,7 @@ export class CodebaseIndex {
    * The lines of a hit and its last line in the file: the whole passage, or with `excerpt` so many lines from the one
    * before `line`, which has a word of the query. Null when the file of rules has changed and the passage is gone.
    */
-  private passageOf(file: FileData, chunk: ChunkData, shown: ShownFile | null, terms: ReadonlySet<string>, excerpt: number | undefined): { lines: readonly (string | null)[]; end: number; line?: number } | null {
+  private passageOf(file: FileData, chunk: ChunkData, shown: ShownFile | null, terms: ReadonlySet<string>, names: ReadonlySet<string>, excerpt: number | undefined): { lines: readonly (string | null)[]; end: number; line?: number } | null {
     if (shown?.rules) {
       const piece = shown.pieces[file.chunks.indexOf(chunk)]
       if (!piece) return null
@@ -1491,17 +1516,18 @@ export class CodebaseIndex {
     const lines = shown?.lines ?? null
     const end = lines ? Math.min(chunk.end, lines.length) : chunk.end
     if (excerpt === undefined) return { lines: (lines ?? []).slice(chunk.start - 1, end), end }
-    const line = this.lineOf(file, chunk, lines, terms)
+    const line = this.lineOf(file, chunk, shown?.words ?? null, terms, names)
     const from = Math.max(chunk.start, line - 1)
     return { lines: (lines ?? []).slice(from - 1, Math.min(end, from - 1 + excerpt)), end, line }
   }
 
   /**
-   * The line of a passage that has a word of the query: the first one that defines what the query names, else the first
-   * with a word; without the file's text, what the passage defines is all there is to go by, then its start.
+   * The line of a passage that has a word of the query: the first one that defines what the query names, by its whole name
+   * (`names`) before one of its words, else the first with a word; without the file's text, what the passage defines is all there is to go by, then its start.
    */
-  private lineOf(file: FileData, chunk: ChunkData, lines: readonly (string | null)[] | null, terms: ReadonlySet<string>): number {
-    const named = file.symbols.find(s => s.line >= chunk.start && s.line <= chunk.end && termsOfWord(s.name).some(t => terms.has(t)))
+  private lineOf(file: FileData, chunk: ChunkData, lines: readonly (string | null)[] | null, terms: ReadonlySet<string>, names: ReadonlySet<string>): number {
+    const own = file.symbols.filter(s => s.line >= chunk.start && s.line <= chunk.end)
+    const named = own.find(s => names.has(s.name.toLowerCase())) ?? own.find(s => termsOfWord(s.name).some(t => terms.has(t)))
     if (named) return named.line
     for (let at = chunk.start; lines && at <= Math.min(chunk.end, lines.length); at++) {
       const text = lines[at - 1]

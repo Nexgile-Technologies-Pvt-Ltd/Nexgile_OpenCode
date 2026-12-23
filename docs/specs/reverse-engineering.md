@@ -291,7 +291,7 @@ document or approves anything.
   is said to be short. Code that nothing uses but that no list confirms stays in the run: its rules carry the mark "nothing in the code
   uses it, and whether it still runs is not known", and the agent asks about it once. The report has a section **Probably unused** with
   what was left out, what you put back and what is not confirmed.
-- **A night batch, one chain at a time** (DBR-6, skill version 28). Which job runs after which stands in a scheduler and not in the
+- **A night batch, one chain at a time** (DBR-6, skill version 29). Which job runs after which stands in a scheduler and not in the
   code. Import its plan on the page [Configuration tables](config-tables.md), with **Import a plan of batch jobs**
   ([batch-jobs.md](batch-jobs.md)), and press **Ask the agent for its rules** beside a chain. The chain is the one area of the run.
   Each job gets rules of its own: when it starts, after which jobs, and until when it must have ended, with the plan as their source, and
@@ -310,6 +310,11 @@ document or approves anything.
   the values of a list and the texts of messages are read as rules, each with its lines as evidence, and each design
   has a section **Standard, configured, code** that tells the three apart. Settings that a team made inside SAP are read
   from an [export of the tables](../cloud/platform-exports.md#sap); without one they are in no file, and the run says so and asks for them.
+- **On a mainframe or an IBM i, the jobs first** (CIX-6, skill version 28). The jobs of such a system show what it does and in
+  which order. So a run asks the code graph what each job runs before it settles an area, writes the steps in their order
+  into the design, and takes each rule from the paragraph, procedure or step that decides it. A copybook is described once,
+  with the programs that share it. Of assembler the platform knows the names only: the design says that a person who knows
+  it has to check what was read.
 - **An overview of the links between the repositories** (RPO-5.2, skill version 15), for a run that reads several: see
   [Many repositories](#many-repositories).
 - **Questions from old specs** (RUL-4, skill version 17). For each feature the agent searches the knowledge files for an earlier spec. Where one
@@ -489,7 +494,9 @@ accepts.
   `specs-demo` repository), `brownfield-shop` (`shop-demo`, three areas and the knowledge file "Old checkout spec") and
   `brownfield-desk` (`jsp-demo`, whose rule about who approves an order is found by the code index in a page). A fourth,
   `brownfield-platforms` (`platforms-demo`), has a rule in a validation rule, one in a flow and one in Apex, and a run
-  that reads only the code loses two of them; `brownfield-rules` (`rules-demo`) has a decision table of 12 rows, of which a run
+  that reads only the code loses two of them; `brownfield-bank` (`bank-demo`) has a job of three steps, of whose programs
+  one has no extension and one stands behind a procedure, and a run that starts with the job writes a rule of each;
+  `brownfield-rules` (`rules-demo`) has a decision table of 12 rows, of which a run
   writes 12 rules with the lines of each row, and a run that sums it up is told; `brownfield-figures` (`figures-demo`) has a
   monthly figure that passes a load, a view and a report, and a run writes a rule in each of the three; `brownfield-exports`
   (`exports-demo`) has the rules of a made-up company in exports of ServiceNow, Power Platform and SAP, and a run writes the three of

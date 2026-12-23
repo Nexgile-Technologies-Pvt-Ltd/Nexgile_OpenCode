@@ -789,6 +789,36 @@ describe("whose code it is (CIX-5): copied libraries, generated files and the pr
     expect(reads.at(-1)!.report).toEqual({ damaged: ['imported/'] })
   })
 
+  it('a bank on a mainframe: a member without an extension is told by its text, in EBCDIC too, assembler is counted as read by its names, and both are reported (CIX-6)', async () => {
+    const r = repo('acme/bank', work => {
+      cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/bank-demo'), work, { recursive: true })
+      writeFileSync(join(work, 'asm', 'ROUNDUP'), 'ROUNDUP  CSECT\n         BR    14\n         END\n')
+      writeFileSync(join(work, 'cobol', 'NOTES'), 'what is still to do\n')
+      writeFileSync(join(work, 'cobol', 'GEBUEHR'), onMainframe('       IDENTIFICATION DIVISION.\n       PROGRAM-ID. GEBUEHR.\n      * EINE GEBÜHR FÜR ÜBERWEISUNGEN.\n'))
+    })
+    const reads: Read[] = []
+    let codePage: 'ibm1141' | undefined
+    const index = make(r, { checkouts: () => r.connected().map(c => ({ ...c, ...(codePage ? { codePage } : {}) })), onContentRead: (_root, read) => reads.push(read as Read) })
+    await index.catchUp()
+    const status = index.indexes.status()[0]!
+    // a member in EBCDIC is no text until the project says which code page it is in
+    expect(status).toMatchObject({ state: 'ready', fileCount: 16, leftOut: { files: 2, groups: [{ reason: 'unknown_type', label: '', files: 2 }], asText: [{ label: 'Assembler', files: 3 }] } })
+    expect(reads).toEqual([{ commit: status.commit, report: { member: ['cobol/FEECHECK', 'dds/'], names_only: ['asm/ROUNDUP'] }, cut: false }])
+    expect(reportBody('0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', reads[0]!)).toEqual({
+      repositoryId: '0190f5b2-6f1e-7c1d-9a5e-1f2b3c4d5e70', commit: status.commit, generated: [], binary: [], tooLarge: [], members: ['cobol/FEECHECK', 'dds/'], namesOnly: ['asm/ROUNDUP'], cut: false,
+    })
+    const find = async (query: string) => (await index.indexes.search({ repository: 'acme/bank', query, maxHits: 5, maxChars: 20_000 })).hits
+    expect((await find('2100-CALC-INTEREST'))[0]).toMatchObject({ path: 'cobol/INTCALC.cbl' })
+    expect((await find('2000-TAKE-FEE'))[0]).toMatchObject({ path: 'cobol/FEECHECK' })
+    expect(await find('INTC0430')).toEqual([])
+
+    // the owner says which code page: the member comes in with its umlauts
+    codePage = 'ibm1141'
+    await index.catchUp()
+    expect((await find('Überweisungen'))[0]).toMatchObject({ path: 'cobol/GEBUEHR', text: expect.stringContaining('EINE GEBÜHR FÜR ÜBERWEISUNGEN.') })
+    expect(reads.at(-1)!.report).toEqual({ member: ['cobol/FEECHECK', 'cobol/GEBUEHR', 'dds/'], names_only: ['asm/ROUNDUP'] })
+  })
+
   it('an order desk on Salesforce and SAP: the rules in its metadata are found, a LaTeX class is no Apex, layouts are counted as metadata without rules (CIX-7)', async () => {
     const r = repo('acme/platforms', work => cpSync(join(import.meta.dir, '../../../../infra/dev/fixtures/platforms-demo'), work, { recursive: true }))
     const reads: Read[] = []

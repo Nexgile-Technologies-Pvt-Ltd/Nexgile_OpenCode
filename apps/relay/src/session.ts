@@ -25,6 +25,7 @@ export function sessionOf(network: Network, kind: 'confluence_datacenter' | 'sha
     organisationKey: false,
     signIn: async () => undefined,
     granted: () => null,
+    tenantId: () => null,
     async request(path, { unsigned = false, signedFor: _, signal, ...init } = {}) {
       const headers = { accept: 'application/json', 'user-agent': USER_AGENT, ...(init.headers as Record<string, string> | undefined), ...(unsigned ? {} : { authorization: signature() }) }
       const res = await network

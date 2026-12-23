@@ -7,12 +7,13 @@
  * The statements of a database span lines: sql-symbols.ts reads those. The pages and settings of .NET are markup:
  * dotnet-symbols.ts reads them, and Visual Basic. Of the pages and templates of other languages, template-symbols.ts
  * reads the rules, the forms and what they define. The code of SAP and Salesforce is in platform-code.ts, and the rules
- * in their configuration in metadata-symbols.ts.
+ * in their configuration in metadata-symbols.ts. The code of mainframes is in mainframe-code.ts.
  */
 import {
   modelSymbols, pageSymbols, projectSymbols, resourceSymbols, settingsSymbols, visualBasicSymbols, xamlSymbols,
 } from './dotnet-symbols.ts'
 import { fileTypeOf } from './file-types.ts'
+import { canBeMember, languageByContent, MAINFRAME_READERS } from './mainframe-code.ts'
 import { metadataPlatform, metadataSymbols } from './metadata-symbols.ts'
 import { PLATFORM_READERS } from './platform-code.ts'
 import { sqlSymbols, withPackagesAndTriggers } from './sql-symbols.ts'
@@ -57,13 +58,26 @@ export type SymbolKind =
   | 'report'
   | 'dataset'
   | 'notebook'
-  /** A program of SAS, a step of it (`data`, `proc`), and a macro. */
+  /**
+   * A program of SAS, or of a mainframe by the name that others call it; a step of SAS (`data`, `proc`) or of a job of JCL
+   * (`CodeSymbol.text` says what that one runs); and a macro.
+   */
   | 'program'
   | 'step'
   | 'macro'
   /** A table or a file that one of these reads, and one that it writes. */
   | 'source'
   | 'target'
+  /** The sections and paragraphs of a mainframe's program, and its records (CIX-6). */
+  | 'section'
+  | 'paragraph'
+  | 'record'
+  /** A job of JCL. */
+  | 'job'
+  /** A place in the code of assembler or CL that something jumps to. */
+  | 'label'
+  /** A map of a mainframe's screen. */
+  | 'map'
 
 export interface CodeSymbol {
   name: string
@@ -228,7 +242,9 @@ const READERS: Record<string, (relPath: string, lines: readonly string[]) => Cod
   '.NET project': (_, lines) => projectSymbols(lines),
   '.NET resources': (_, lines) => resourceSymbols(lines),
   'Entity Framework model': (_, lines) => modelSymbols(lines),
-  ...Object.fromEntries(Object.entries(PLATFORM_READERS).map(([language, read]) => [language, (_: string, lines: readonly string[]) => read(lines)])),
+  // what else ends so has no reader: C, Pascal, a page's part
+  'Include file': (_, lines) => (lines.slice(0, 100).some(line => /<\?(?:php\b|=)/i.test(line)) ? linesSymbols(PHP_RULES, lines) : []),
+  ...Object.fromEntries([...Object.entries(PLATFORM_READERS), ...Object.entries(MAINFRAME_READERS)].map(([language, read]) => [language, (_: string, lines: readonly string[]) => read(lines)])),
 }
 
 const readerOf = (relPath: string) => {
@@ -238,7 +254,7 @@ const readerOf = (relPath: string) => {
 
 /** Whether symbol extraction knows this file's language. */
 export function hasSymbolRules(relPath: string): boolean {
-  return fileExtension(relPath) in RULES_BY_EXTENSION || readerOf(relPath) !== undefined || templateLanguage(relPath) !== undefined
+  return fileExtension(relPath) in RULES_BY_EXTENSION || readerOf(relPath) !== undefined || templateLanguage(relPath) !== undefined || canBeMember(relPath)
 }
 
 const LINE_CHARS = 400
@@ -254,6 +270,10 @@ function symbolOn(rules: readonly Rule[], line: string, at: number): CodeSymbol 
   }
   return null
 }
+
+/** What the lines of a file define, each by itself. */
+const linesSymbols = (rules: readonly Rule[], lines: readonly string[]): CodeSymbol[] =>
+  lines.flatMap((line, i) => (line.length > LINE_CHARS ? [] : (symbolOn(rules, line, i + 1) ?? [])))
 
 const cSharpSymbol = (line: string, at: number): CodeSymbol | null => (line.length > LINE_CHARS ? null : symbolOn(JVM_LIKE_RULES, line, at))
 const phpSymbol = (line: string, at: number): CodeSymbol | null => (line.length > LINE_CHARS ? null : symbolOn(PHP_RULES, line, at))
@@ -279,6 +299,8 @@ export function isReadByLine(relPath: string): boolean {
 export function extractSymbols(relPath: string, lines: readonly string[]): CodeSymbol[] {
   const platform = metadataPlatform(relPath, lines)
   if (platform) return metadataSymbols(relPath, lines, platform)
+  const said = languageByContent(relPath, lines)
+  if (said) return MAINFRAME_READERS[said]!(lines)
   const template = templateLanguage(relPath)
   if (template !== undefined) return templateSymbols(template, lines, template === 'Blade' ? phpSymbol : cSharpSymbol)
   const rules = RULES_BY_EXTENSION[fileExtension(relPath)]

@@ -1,0 +1,7 @@
+{
+  "name": "Savings bank",
+  "key": "BNK",
+  "description": "The nightly run of a savings bank on a mainframe, with its loan desk on an IBM i, whose code is in the bank-demo repository: one job runs three programs, one through a procedure and one that has no extension. The project has the starter steering documents.",
+  "kind": "brownfield",
+  "repository": "bank-demo"
+}

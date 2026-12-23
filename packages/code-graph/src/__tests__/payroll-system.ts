@@ -59,6 +59,7 @@ END report_api;
   'cobol/TAXCALC.cbl': cobol('IDENTIFICATION DIVISION.', 'PROGRAM-ID. TAXCALC.', 'DATA DIVISION.', 'WORKING-STORAGE SECTION.', '01 WS-SALARY PIC 9(9).', 'PROCEDURE DIVISION.', 'MAIN-PARA.',
     '    PERFORM READ-EMP.', '    STOP RUN.', 'READ-EMP.', '    EXEC SQL', '      SELECT COUNT(*) INTO :WS-SALARY', '        FROM EMPLOYEES', '    END-EXEC.'),
   'jobs/PAYJOB.jcl': ["//PAYJOB   JOB (ACCT),'PAY',CLASS=A", '//STEP010  EXEC PGM=PAYROLL', '//STEP020  EXEC PGM=TAXCALC', '//OUTFILE  DD DSN=PROD.PAY.OUTPUT,DISP=(NEW,CATLG)', '//STEP030  EXEC PGM=IEFBR14', '//INFILE   DD DSN=PROD.PAY.OUTPUT,DISP=SHR', ''].join('\n'),
+  'jobs/SENDJOB.jcl': "//SENDJOB  JOB (ACCT),'SEND'\n//SEND     EXEC ELSEWHER\n",
   'web/pay.ts': `export function payOf(id: number): number {
   return id
 }

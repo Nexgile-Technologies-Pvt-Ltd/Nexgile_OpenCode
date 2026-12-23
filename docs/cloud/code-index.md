@@ -51,12 +51,16 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   notebooks of Jupyter (`.ipynb`). How they are read: [below](#loads-reports-programs-of-sas-and-notebooks-in-words).
 - What was set up on the screens of a platform and exported (DBR-9): ServiceNow (`.xml`), Power Platform (a solution, `.zip`)
   and the contents of SAP's tables (`.tabu.json`). How they are read: [below](#exports-of-platforms-in-words).
+- Mainframes and IBM i (CIX-6): COBOL (`.cbl`, `.cob`, `.cobol`, `.cpy`), JCL (`.jcl`, and `.prc` when it holds a procedure of
+  jobs), PL/I (`.pli`, `.pl1`, and `.inc` when it holds PL/I), RPG (`.rpg`, `.rpgle`, `.sqlrpgle`, `.rpgleinc`), CL (`.clle`,
+  `.clp`), assembler (`.asm`, `.hlasm`, `.mac`), the maps of CICS screens (`.bms`), IBM i's file descriptions (`.dds`), and
+  members of a library that have no extension. How they are read: [below](#mainframes-and-ibm-i).
 
 ### What is left out
 
 | reason | which files |
 |---|---|
-| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration); a notebook that is damaged, for [what its cells printed](#loads-reports-programs-of-sas-and-notebooks-in-words) cannot be told from their code; a damaged [export of a platform](#exports-of-platforms-in-words), for the names of persons in it cannot be told from the rest |
+| `unknown_type` | a type not in the table, counted by extension (`.xyz`); a file whose ending another program uses too: a `.vm` file that is no template of Velocity, a `.cls`, `.page`, `.component`, `.app` or `.profile` file that is none of [these](#sap-and-salesforce-the-rules-in-the-configuration); a notebook that is damaged, for [what its cells printed](#loads-reports-programs-of-sas-and-notebooks-in-words) cannot be told from their code; a damaged [export of a platform](#exports-of-platforms-in-words), for the names of persons in it cannot be told from the rest; a `.mac` file that is no assembler; a file without an extension whose text is not that of [a mainframe's member](#mainframes-and-ibm-i) |
 | `dependency` | a folder of downloaded libraries (`node_modules`, `bower_components`, `Pods`, `.venv` …) or of copied ones (`vendor`, `third_party` … with a sign of it), counted by folder; what `.gitattributes` calls vendored |
 | `generated` | a folder of generated or built files (`dist`, `generated`, `.next` …), generated files by their name (`*.pb.go`, `*.min.js`) or by their first lines, and what `.gitattributes` calls generated; code that Oracle encoded, under the label `wrapped` ([below](#packages-triggers-and-tables)) |
 | `binary` | pictures, fonts, archives (but for a [solution of Power Platform](#exports-of-platforms-in-words)), office files and other known binary types, and a file whose bytes are not text ([character sets](#character-sets)) |
@@ -69,7 +73,8 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 A file that is in the index as plain text only is not left out, and is said apart (CIX-8): a process or a decision table
 that [cannot be read as what it is](#processes-and-decision-tables-in-words), and a load or a report that cannot. `leftOut.asText`
 has those by their type (`BPMN`, `DMN`, `SSIS`, `SSRS`), with `files`; the index dialog, the coverage and the agent's tools say "1 file is searched as plain
-text only, because it is damaged" beside the numbers above.
+text only, because it is damaged" beside the numbers above. Assembler is there too (`Assembler`, CIX-6), with a sentence of
+its own: its files "are found by the names in them: what their code does is not read".
 
 The first reason that holds counts, in the order folder, name, type, size, so the numbers of a repository add up to its
 files. Symbolic links are no files, and a submodule is another repository ([below](#submodules)). The runner counts them from Git's own list of the commit after each
@@ -358,6 +363,35 @@ a solution of **Power Platform**, and the contents of **SAP**'s tables from abap
   anything is indexed. So a damaged export is not searched as plain text either: it is counted as `unknown_type`.
 - **Archives.** Only `.zip` files with a `solution.xml` and a `customizations.xml` are opened, in memory; what comes out is counted
   while it is unpacked, up to 32 MB for a part and 64 MB for a file (`readers/packed.ts`). Every other archive stays `binary`.
+
+### Mainframes and IBM i
+
+`packages/shared/src/codebase-index/mainframe-code.ts` reads the languages of a mainframe and of an IBM i line by line, for their
+names have fixed places:
+
+- **Symbols.** COBOL: programs, sections, paragraphs and the records of level 01. JCL: jobs, procedures and steps, each step with
+  what it runs (`INTEREST (NIGHTPAY): PGM=INTCALC`), also when the program stands in the step's input
+  (`RUN PROGRAM(FEECHECK)`). PL/I and RPG: programs, procedures and subroutines, and RPG's records. Assembler: sections (`CSECT`),
+  entries, macros and labels. BMS: maps and their fields. DDS: records.
+- **The columns of a card are no words.** In a fixed layout the numbers in columns 1 to 6 (COBOL) and 73 to 80 (COBOL, JCL, PL/I,
+  assembler, BMS) count the lines. A search does not find them, and an excerpt shows the line as the file has it. COBOL in a
+  free or variable layout is told by `>>SOURCE FORMAT` and by its text, and is read whole.
+- **A name with hyphens is one name:** `2100-CALC-INTEREST` finds the paragraph, at the line it begins and not where it is
+  performed.
+- **Members without an extension.** On a mainframe a source file is a member of a library and has no extension. The runner reads
+  the first 40 lines of each such file, and takes it when they are those of COBOL (`IDENTIFICATION DIVISION`, or the levels of a
+  copybook), JCL (`//NAME JOB`), PL/I (`PROC OPTIONS`), assembler or BMS (`memberLanguageOf`). A script, a text or a list stays
+  `unknown_type`. platform-api knows only names, so the runner reports the members it took (`members`, `namesOnly`), and the
+  coverage counts the same files. The code graph's engine takes the same members (a test compares the two).
+- **Endings that others use too.** `.prc` can be a procedure of Oracle or of JCL, `.inc` a part of PHP or of PL/I, `.mac` a macro
+  of an assembler or of another program, and `.dds` a picture: the text decides.
+- **Assembler is found, not understood.** Its names are in the index, and no code graph reads it. The index dialog, the coverage
+  and the agent's tools say so.
+- **EBCDIC** is read as [above](#character-sets) for every other file, once the project named the code page. A member in EBCDIC
+  is told by its text like any other.
+
+**The switch.** While `specs.code_rules` is off, no file is told by its text: a member without an extension is an unknown type
+again, as before. Files with an extension stay in the index.
 
 ### Which files are the repository's own code
 
@@ -718,6 +752,6 @@ still building, the runner does not answer or the switch below is off, a job goe
 - Stored: `workspace_repositories.index_commit`, `index_pending_commit`, `index_pending_pushes`, `index_status` and
   `index_updated_at` (migration `0047_code_index.sql`): operational, deleted with the workspace. `index_content`,
   `index_content_commit` and `index_content_at` (migration `0172_repository_code_rules.sql`): the paths a runner found
-  to be generated, binary or too large, customer content, deleted with the workspace. `index_changes` (migration
+  to be generated, binary, too large or a mainframe's member (CIX-6), customer content, deleted with the workspace. `index_changes` (migration
   `0219_code_areas.sql`): how often the files of each folder changed in the last year, customer content too. `code_index.reported` logs how
   many, never which.

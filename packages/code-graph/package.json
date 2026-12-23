@@ -12,6 +12,6 @@
     "typecheck": "tsc --noEmit"
   },
   "optionalDependencies": {
-    "@nexgile-technologies-pvt-ltd/nxgraph": "file:./vendor/nxgraph-2.13.2-8bebacaf.tgz"
+    "@nexgile-technologies-pvt-ltd/nxgraph": "file:./vendor/nxgraph-2.13.2-dc64600a.tgz"
   }
 }

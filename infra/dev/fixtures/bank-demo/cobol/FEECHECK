@@ -1,0 +1,27 @@
+000100 IDENTIFICATION DIVISION.                                         FEEC0010
+000200 PROGRAM-ID. FEECHECK.                                            FEEC0020
+000300* TAKES THE MONTHLY FEE OF A CURRENT ACCOUNT.                     FEEC0030
+000400* STEP 2 OF JOB NIGHTPAY, RUN UNDER TSO FOR DB2.                  FEEC0040
+000500 DATA DIVISION.                                                   FEEC0050
+000600 WORKING-STORAGE SECTION.                                         FEEC0060
+000700     COPY ACCTREC.                                                FEEC0070
+000800 01  WS-FEE                 PIC S9(3)V99 VALUE 4.90.              FEEC0080
+000900 01  WS-INCOMING            PIC S9(7)V99.                         FEEC0090
+001000 PROCEDURE DIVISION.                                              FEEC0100
+001100 0100-START.                                                      FEEC0110
+001200     PERFORM 1000-INCOMING-MONEY.                                 FEEC0120
+001300     PERFORM 2000-TAKE-FEE THRU 2000-EXIT.                        FEEC0130
+001400     GOBACK.                                                      FEEC0140
+001500 1000-INCOMING-MONEY.                                             FEEC0150
+001600     EXEC SQL                                                     FEEC0160
+001700         SELECT SUM(AMOUNT) INTO :WS-INCOMING                     FEEC0170
+001800           FROM BANK.MOVEMENTS                                    FEEC0180
+001900          WHERE ACCOUNT_NO = :ACCT-NUMBER                         FEEC0190
+002000     END-EXEC.                                                    FEEC0200
+002100 2000-TAKE-FEE.                                                   FEEC0210
+002200* NO FEE FOR CUSTOMERS UNDER 26, NOR WITH 1200.00 A MONTH.        FEEC0220
+002300     IF ACCT-HOLDER-AGE < 26 GO TO 2000-EXIT.                     FEEC0230
+002400     IF WS-INCOMING NOT < 1200.00 GO TO 2000-EXIT.                FEEC0240
+002500     SUBTRACT WS-FEE FROM ACCT-BALANCE.                           FEEC0250
+002600 2000-EXIT.                                                       FEEC0260
+002700     EXIT.                                                        FEEC0270

@@ -42,7 +42,8 @@ describe('FILE_TYPES', () => {
   test('a type is found by its file name first, then by its extension', () => {
     expect(fileTypeOf('cmakelists.txt', 'txt')?.language).toBe('CMake')
     expect(fileTypeOf('notes.txt', 'txt')?.language).toBe('Text')
-    expect(fileTypeOf('payroll.cbl', 'cbl')).toMatchObject({ language: 'COBOL', index: false, graph: 'cobol' })
+    expect(fileTypeOf('payroll.cbl', 'cbl')).toMatchObject({ language: 'COBOL', index: true, graph: 'cobol' })
+    expect(fileTypeOf('payroll.pas', 'pas')).toMatchObject({ language: 'Pascal and Delphi', index: false, graph: 'pascal' })
     expect(fileTypeOf('a.xyz', 'xyz')).toBeUndefined()
     expect(fileTypeOf('a', '')).toBeUndefined()
   })

@@ -94,6 +94,12 @@ describe.skipIf(!hasNode)('what uses a thing', () => {
     expect(none).toMatchObject({ rows: [], column: { name: 'birthday', without: 6 } })
   }, 60_000)
 
+  it('a procedure of a job that is not here is named as the job writes it', async () => {
+    const [procedure] = await uses({ symbol: 'ELSEWHER' })
+    expect(procedure!.target).toEqual({ match: '=ELSEWHER', name: 'ELSEWHER', what: 'undeclared', file: null, line: null, in: null, places: 1 })
+    expect(lines(procedure!)).toEqual(['1 runs step SENDJOB.SEND jobs/SENDJOB.jcl:2'])
+  }, 60_000)
+
   it('a data file, a program that is not here, and a table that no file declares', async () => {
     const [file, program, table, column] = await uses({ symbol: 'PROD.PAY.OUTPUT' }, { symbol: 'iefbr14' }, { symbol: 'old_pay' }, { symbol: 'archive.old_pay.amount' })
     expect(file!.target?.what).toBe('data_set')

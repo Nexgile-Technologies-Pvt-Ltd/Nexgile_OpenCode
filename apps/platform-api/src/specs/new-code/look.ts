@@ -22,6 +22,7 @@
  * Logs: `specs.new_code.looked` with ids, a short commit and counts; never a path.
  */
 import type { OrgTx } from '@nexgile/db'
+import { canBeMember } from '@nexgile/shared/codebase-index/file-rules'
 import { isWorthDocumenting } from '@nexgile/shared/codebase-index/worth-documenting'
 import { isCovered } from '../../drift/uncovered.ts'
 import type { CommitComparison } from '../../modules/git/github/client.ts'
@@ -121,7 +122,7 @@ async function newCodeOf(env: CoverageEnv, orgId: string, host: GitHostClient, p
     if (!isWorthDocumenting(path) || isCovered(path, targets)) return false
     const file = tree.files.get(path)
     // a list the host cut: what is not on it may be there, and only its name is known
-    return file ? isCodeFile(path, file, excluded) : tree.truncated
+    return file ? isCodeFile(path, file, excluded) : tree.truncated && !canBeMember(path)
   }
 }
 

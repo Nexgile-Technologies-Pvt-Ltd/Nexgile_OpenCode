@@ -423,7 +423,7 @@
       "name": "@nexgile/code-graph",
       "version": "0.15.11",
       "optionalDependencies": {
-        "@nexgile-technologies-pvt-ltd/nxgraph": "file:./vendor/nxgraph-2.13.2-8bebacaf.tgz",
+        "@nexgile-technologies-pvt-ltd/nxgraph": "file:./vendor/nxgraph-2.13.2-dc64600a.tgz",
       },
     },
     "packages/core": {
@@ -1264,7 +1264,7 @@
 
     "@napi-rs/canvas-win32-x64-msvc": ["@napi-rs/canvas-win32-x64-msvc@0.1.88", "", { "os": "win32", "cpu": "x64" }, "sha512-ROVqbfS4QyZxYkqmaIBBpbz/BQvAR+05FXM5PAtTYVc0uyY8Y4BHJSMdGAaMf6TdIVRsQsiq+FG/dH9XhvWCFQ=="],
 
-    "@nexgile-technologies-pvt-ltd/nxgraph": ["@nexgile-technologies-pvt-ltd/nxgraph@./vendor/nxgraph-2.13.2-8bebacaf.tgz", { "dependencies": { "ignore": "^7.0.5", "jsonc-parser": "^3.3.1", "picomatch": "^4.0.3", "web-tree-sitter": "^0.25.3" } }, "sha512-VmYLyAlZtns2LegAT1eYL58EK1hqccCAq46DAwKy5RVJeLF2EA1WnewyLJyPbt4l7iCOVdIKcQj8N/SsGnS+AQ=="],
+    "@nexgile-technologies-pvt-ltd/nxgraph": ["@nexgile-technologies-pvt-ltd/nxgraph@./vendor/nxgraph-2.13.2-dc64600a.tgz", { "dependencies": { "ignore": "^7.0.5", "jsonc-parser": "^3.3.1", "picomatch": "^4.0.3", "web-tree-sitter": "^0.25.3" } }, "sha512-Y1yNjxn0j0Bg7v5+EWRRB/W50ikGfml8++3d5oHt5+RvuY1ZQpjz3f7Vn0ifxSBVHgFp7x0FWnSZPJGxXHLIcQ=="],
 
     "@nexgile/agent-resources": ["@nexgile/agent-resources@workspace:packages/agent-resources"],
 

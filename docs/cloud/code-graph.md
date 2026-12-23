@@ -25,7 +25,8 @@ the person has not switched them off, and (in the cloud) `cloud.code_graph` is o
 part of the prompt about them is there. The built-in skill `code-graph` says when to use which.
 
 Links that are no calls count too: a table or data file has what reads and writes it, a program has the job steps that run
-it, and `nxgraph_callees` of a program, package or step lists everything inside it reads, writes or runs. A table that the
+it, and `nxgraph_callees` of a program, package, job or step lists everything inside it reads, writes or runs. A job is
+answered in the order of its steps, with what the procedures that it uses run (`STMTPRT … in PRINT of STMTPROC`, CIX-6). A table that the
 repository uses but does not declare is found as well. The engine has these links but keeps them out of its lists of
 callers, so the helper process adds them (`dataLinks` in `host.cjs`), each with the package, class or program it is in:
 "RAISE_SALARY (method) - hr/payroll_api.pkb:4 — via writes, in PAYROLL_API". A name in another case is found when the code has
@@ -102,8 +103,10 @@ lines hold the column's name as a word, in any case ("found by name"). That find
 misses `select *`, `%ROWTYPE` and SQL that is put together at run time, and it also finds another table's column of that
 name in the same statement. The answer says how many uses of the table do not name the column.
 
-**What has links.** SQL and PL/SQL files, SQL embedded in COBOL and Python, and the programs and datasets of JCL steps. SQL
-inside a string of a TypeScript program has none.
+**What has links.** SQL and PL/SQL files, SQL embedded in COBOL, RPG and Python, the programs and datasets of JCL steps, and
+the calls from one COBOL, PL/I or RPG program to another of the same language (CIX-6). A member of a library without an
+extension is read as what its first 40 lines say it is. A call into another language, such as COBOL that calls RPG, has no
+link; assembler, CL and the maps of screens are not in the graph. SQL inside a string of a TypeScript program has none.
 
 ### Endings the engine does not know
 

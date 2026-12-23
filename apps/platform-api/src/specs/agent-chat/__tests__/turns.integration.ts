@@ -2563,7 +2563,8 @@ describe('TST-2.1: the agent drafts test cases', () => {
       const { req } = await draftTurn(P.editor, [], 'How fast must it be?')
       expect(req.prompt).toContain('- list_quality_questions:')
       expect(req.prompt).toContain('- suggest_quality_targets:')
-      expect(req.promptWithoutTools).not.toContain('quality_')
+      // (a skill of the project may name the tools in its text; none is offered)
+      for (const tool of ['list_quality_questions', 'suggest_quality_targets']) expect(req.promptWithoutTools).not.toContain(`- ${tool}:`)
       flags.writes = false
       const reads = await draftTurn(P.editor, [], 'How fast must it be?')
       expect(reads.req.prompt).toContain('- list_quality_questions:')

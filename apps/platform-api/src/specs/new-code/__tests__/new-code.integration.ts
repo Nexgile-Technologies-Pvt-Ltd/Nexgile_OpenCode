@@ -374,6 +374,16 @@ describe.each([...HOSTS])('pushes on %s', (host) => {
     expect(await open(s)).toEqual(['refunds: file-001.ts, file-002.ts, file-003.ts'])
   })
 
+  test('a list of files that the host cut: a file that is not on it is code by its name, one without an ending is not told (CIX-6)', async () => {
+    const s = await scene(host)
+    const before = await headOf(host)
+    const after = await commit(host, { [`${s.dir}/refunds/a.ts`]: code('a'), [`${s.dir}/refunds/PAYROLL`]: '       IDENTIFICATION DIVISION.\n' })
+    sharedTrees.putTree({ repositoryId: s.at[0]!, commitSha: after, files: new Map(), folders: new Set(), truncated: true })
+    await runNewCodeLook({ enabled: () => true, env: () => coverageEnv(deps) }, { orgId: A, projectId: s.projectId, repositoryId: s.at[0]!, commit: after, before })
+    // an empty list has no folders to put the file under
+    expect(await open(s)).toEqual([`src: ${s.dir.slice('src/'.length)}/refunds/a.ts`])
+  })
+
   test('500 files that move are not new, and a listed folder that moves keeps its commit and its age', async () => {
     const s = await scene(host)
     // 300 files is all GitHub's comparison names, and GitLab's is cut as well: the two lists of files tell. GitLab's list

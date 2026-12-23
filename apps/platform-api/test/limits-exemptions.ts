@@ -13,12 +13,6 @@ export interface LimitExemption {
   reason: string
 }
 
-const SIGNED_BY_A_RELAY =
-  'SRC-10\'s relay in a customer\'s network has no installation of an app: each request is signed with the relay\'s own key, and ' +
-  '6,000 a minute are counted for each relay after its signature (RELAY_REQUESTS_PER_MINUTE), 12,000 for an address before it. ' +
-  'It is no delivery that somebody sends again: an answer that was taken as received and dropped would be lost, so over the ' +
-  'limit it is 429 with Retry-After, and the relay tries again.'
-
 export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
   {
     route: 'health.live',
@@ -240,19 +234,12 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'is refused before anything is stored (400, billing.webhook_rejected at most once a minute), a repeated event id is ' +
       'acknowledged and dropped, and each event is applied by a billing.apply job, never in the request.',
   },
-  {
-    route: 'relay.work',
+  ...(['relay.work', 'relay.answer', 'relay.file'] as const).map((route): LimitExemption => ({
+    route,
     bound: 'webhook',
-    reason: SIGNED_BY_A_RELAY,
-  },
-  {
-    route: 'relay.answer',
-    bound: 'webhook',
-    reason: SIGNED_BY_A_RELAY,
-  },
-  {
-    route: 'relay.file',
-    bound: 'webhook',
-    reason: SIGNED_BY_A_RELAY,
-  },
+    reason:
+      'No webhook: a program in the customer\'s network that an Owner or Admin paired (SRC-10) asks for its work and brings the ' +
+      'answers, each request signed with its own key. It is counted for itself (RELAY_REQUESTS_PER_MINUTE), and over that it ' +
+      'answers 429 with Retry-After: a dropped answer would lose a file, and the program tries again.',
+  })),
 ]

@@ -13,7 +13,8 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import ignore from 'ignore'
 import { byArea } from './areas.ts'
-import { ALWAYS_SKIPPED_DIRS } from './file-rules.ts'
+import { ALWAYS_SKIPPED_DIRS, canBeMember } from './file-rules.ts'
+import type { Members } from './members.ts'
 import { NO_CODE_RULES, RepositoryRules, RULE_FILE_MAX_BYTES, ruleFilesOf, type CodeRules, type RuleFile } from './repository-rules.ts'
 
 export { ALWAYS_SKIPPED_DIRS, INDEXED_FILE_MAX_BYTES, isAlwaysSkippedDir, isIndexableFileName, isIndexedPath } from './file-rules.ts'
@@ -200,7 +201,8 @@ const YIELD_EVERY = 5_000
 /**
  * The files of `root` that belong in the index, by their names: those of `areas` first, in the order of the areas, then
  * the ones nearest the root. `ignores` is null for a folder that holds a commit's files only. `codeRules` are the
- * project's choices. How many of them the index takes, and which are too large, it finds out itself (`walkedFile`).
+ * project's choices. The files whose names do not say what they are are looked at, and `members` keeps which of them are
+ * mainframe code. How many of them the index takes, and which are too large, it finds out itself (`walkedFile`).
  */
 export async function walkIndexableFiles(
   root: string,
@@ -208,15 +210,18 @@ export async function walkIndexableFiles(
   limits: Partial<WalkLimits> = {},
   codeRules: CodeRules = NO_CODE_RULES,
   areas: readonly string[] = [],
+  members?: Members,
 ): Promise<WalkResult> {
   const max = { ...DEFAULT_WALK_LIMITS, ...limits }
   const tree = await listTree(root, ignores, max)
-  const rules = new RepositoryRules({ files: tree.files, ruleFiles: await readRuleFiles(root, tree.files), rules: codeRules, ...(max.maxFileBytes === null ? {} : { maxBytes: max.maxFileBytes }) })
+  const rules = new RepositoryRules({ files: tree.files, ruleFiles: await readRuleFiles(root, tree.files), rules: codeRules, ...(members ? { content: members } : {}), ...(max.maxFileBytes === null ? {} : { maxBytes: max.maxFileBytes }) })
+  members?.keepOnly(new Set(tree.files))
   const paths: string[] = []
   const generated: string[] = []
   let seen = 0
   for (const rel of tree.files) {
     if (++seen % YIELD_EVERY === 0) await new Promise<void>(resolve => setImmediate(resolve))
+    if (members && canBeMember(rel) && rules.asksContent(rel)) await members.look(rel, codeRules.plainFiles ? undefined : codeRules.codePage)
     const { verdict } = rules.verdict(rel, null)
     if (verdict === 'indexed') paths.push(rel)
     else if (verdict === 'generated') generated.push(rel)

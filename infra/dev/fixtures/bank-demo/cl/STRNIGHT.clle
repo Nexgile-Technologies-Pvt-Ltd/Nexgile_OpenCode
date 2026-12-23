@@ -1,0 +1,11 @@
+/* Starts the night's work of the branch system. */
+PGM PARM(&DAY)
+  DCL VAR(&DAY) TYPE(*CHAR) LEN(6)
+  IF COND(&DAY *EQ '      ') THEN(GOTO CMDLBL(DONE))
+  CALL PGM(LOANRATE)
+  CALLSUBR SUBR(CLEANUP)
+DONE: RETURN
+  SUBR SUBR(CLEANUP)
+    DLTOVR FILE(*ALL)
+  ENDSUBR
+ENDPGM

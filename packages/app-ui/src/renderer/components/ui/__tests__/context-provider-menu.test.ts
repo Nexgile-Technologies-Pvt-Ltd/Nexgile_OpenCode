@@ -21,6 +21,8 @@ describe('#codebase registration', () => {
     expect(uses('#codebase parseConfig please')).toEqual([{ id: 'codebase', argument: 'parseConfig' }])
     expect(uses('#codebase max_retries')).toEqual([{ id: 'codebase', argument: 'max_retries' }])
     expect(uses('#codebase src/cart/discount.ts.')).toEqual([{ id: 'codebase', argument: 'src/cart/discount.ts' }])
+    expect(uses('#codebase 2100-CALC-INTEREST. What does it round?')).toEqual([{ id: 'codebase', argument: '2100-CALC-INTEREST' }])
+    for (const words of ['follow-up of a refund', 'Follow-up of a refund', '2024-12-31 was the last day', 'E- or paper mail']) expect(uses(`#codebase ${words}`)).toEqual([{ id: 'codebase' }])
     expect(uses('#codebase "discount code"')).toEqual([{ id: 'codebase', argument: 'discount code' }])
     expect(uses('#codebase how are discounts applied?')).toEqual([{ id: 'codebase' }])
     expect(uses('#codebase How are discounts applied?')).toEqual([{ id: 'codebase' }])

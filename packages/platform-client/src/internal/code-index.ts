@@ -42,6 +42,12 @@ export const CodeIndexContentReport = z.strictObject({
   /** A process or decision table that is damaged or names other documents (CIX-8); left out when there is none, as above. */
   damaged: ReportedPaths.optional(),
   /**
+   * CIX-6: mainframe code whose name does not say so (a member of a library has no extension), which is in the index; and
+   * the same of assembler, of which only the names are read. Left out when there is none, as above.
+   */
+  members: ReportedPaths.optional(),
+  namesOnly: ReportedPaths.optional(),
+  /**
    * RPO-6: how often the files of each folder changed in the last year, the most first; empty for the root's own files.
    * Only of a repository with more files than its index has room for, once a day.
    */
