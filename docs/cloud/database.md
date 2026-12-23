@@ -1087,7 +1087,11 @@ The base tables:
   to that repository (`submodule_repository_id`, set to null with it) and the path there (`submodule_path`, empty for the
   whole repository). The link check writes both. `0254_specs_submodule_links_index.sql` builds the index concurrently.
   Expand only.
-- `0255_figma_frames.sql` (DSI-5, [../specs/figma-frames.md](../specs/figma-frames.md)) adds four tables on the tenant convention for
+- `0255_knowledge_passages.sql` (TRC-6, [../specs/knowledge.md](../specs/knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)) adds
+  `knowledge_chunks.page`, the page a passage of a PDF starts on (null for files read before), and `knowledge_passages` on the tenant
+  convention: the sentences of a file that answers of the agent cite, found again by their words in every version. They go with the
+  file. Expand only.
+- `0256_figma_frames.sql` (DSI-5, [../specs/figma-frames.md](../specs/figma-frames.md)) adds four tables on the tenant convention for
   frames in Figma that requirements rest on. `figma_files`: the files a project reads frames of, when each is asked for next
   and until when Figma lets us wait, and the webhook of the file with its passcode, encrypted. `figma_frames`: a frame that a
   source names. `figma_frame_versions`: what it showed (texts, parts, states) and its picture; only the newest and those that

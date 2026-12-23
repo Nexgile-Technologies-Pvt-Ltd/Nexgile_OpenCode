@@ -18,7 +18,7 @@ import { analyzeKind } from '../../agent-jobs/kinds/analyze.ts'
 import type { AgentJobRow } from '../../agent-jobs/store.ts'
 import { useShownSourcesSwitch } from '../../source-changes/switch.ts'
 import * as world from './frames-world.ts'
-import { A, choose, clear, closeWorld, connect, draw, newDoc, newFile, nextDay, openWorld, P, payFrame, rest, run, wordsIn } from './frames-world.ts'
+import { A, call, choose, clear, closeWorld, connect, draw, newDoc, newFile, nextDay, openWorld, P, payFrame, rest, run, sources, sourcesPath, wordsIn } from './frames-world.ts'
 
 setDefaultTimeout(60_000)
 beforeAll(async () => {
@@ -82,7 +82,7 @@ async function shown() {
 }
 
 describe('read_frames', () => {
-  test('each frame once, with its places, its texts, parts and states; one place; what changed since; one that is gone', async () => {
+  test('each frame once, with its places, its texts, parts and states; one place; what changed since; one that is gone; one that was taken away', async () => {
     const { file, pay, done, doc } = await shown()
     const turn = await turnOf(P.viewer)
     expect(await turn.tools()).toContain('read_frames')
@@ -102,6 +102,11 @@ describe('read_frames', () => {
     expect(now.frames[0]!.changed).toEqual(['1', '1.2'].map((place) => ({ place, differences: [{ what: 'text', part: 'Buy now', before: 'Pay now', after: 'Buy now' }], count: 1 })))
     expect(now.said).toContain('- text of Buy now: "Pay now" is now "Buy now"')
     expect(now.frames[1]).toMatchObject({ state: 'gone', shows: '- "Thank you"', changed: [] })
+
+    // a source that somebody took away is none of the document's any more
+    const third = (await sources(doc)).find((s) => s.anchor === '1.3')!
+    expect((await call(P.owner, 'DELETE', `${sourcesPath(doc)}/${third.id}`)).status).toBe(204)
+    expect((await read(await turnOf(P.viewer), { document: doc.id })).frames.map((f) => f.name)).toEqual(['Pay'])
   })
 
   test('a person without a role on the project, another project, an unknown document, and the switch', async () => {

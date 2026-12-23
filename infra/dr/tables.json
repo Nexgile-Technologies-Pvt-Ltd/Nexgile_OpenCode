@@ -279,6 +279,9 @@
   "knowledge_similar_files": {
     "optional": true
   },
+  "knowledge_passages": {
+    "optional": true
+  },
   "knowledge_source_folders": {
     "optional": true
   },

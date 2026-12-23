@@ -17,7 +17,7 @@ const TRACKER = '01a2273d-97a2-7000-9e62-918f72541c90'
 
 export function registerTrackerSyncJobs(registry: JobRegistry, deps: TrackerSyncJobDeps): void {
   if (registry.has(TRACKER_APPLY_JOB)) return
-  const { connections, enabled, auditSink, publicUrl, onActivityJob, syncMetrics, metrics } = deps
+  const { connections, enabled, comments, auditSink, publicUrl, onActivityJob, syncMetrics, metrics } = deps
   const applying: ApplyDeps = { enabled, auditSink, ...(onActivityJob ? { onActivityJob } : {}), ...(syncMetrics ? { changes: syncMetrics.changes } : {}) }
   const apply = createApplyHandler(applying)
   registry.register(TRACKER_APPLY_JOB, {
@@ -26,7 +26,7 @@ export function registerTrackerSyncJobs(registry: JobRegistry, deps: TrackerSync
       await apply(payload, ctx)
     },
   })
-  const hear = createHearHandler({ connections, apply: applying, ...(metrics ? { metrics } : {}) })
+  const hear = createHearHandler({ connections, comments, apply: applying, ...(metrics ? { metrics } : {}) })
   registry.register(TRACKER_HEAR_JOB, {
     samplePayload: { trackerId: TRACKER, failures: 0 },
     async handler(payload, ctx) {

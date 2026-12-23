@@ -575,6 +575,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/states/switch.ts (statesOn: what reads the files, the lists, the search and the prompts ask it), per organisation',
   },
   {
+    key: 'specs.knowledge_passages',
+    description:
+      'The exact passage of a citation (TRC-6): while off, the text of a knowledge file cannot be opened (403 feature_disabled), what an answer of the agent cites is not kept with its words, and the citations, sources and search hits lead to the list of files as before. Passages that were kept stay, and lead to their place again once it is on',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.text'] },
+    enforcedIn: 'the route gate, and knowledge/passages/switch.ts (passagesOn: what an answer of the agent cites asks it), per organisation; the web app links to the files as before',
+  },
+  {
     key: 'specs.knowledge_withdrawals',
     description:
       "Withdrawn knowledge files (TRC-3): while off, a file whose original was archived, deleted or closed is searched and shown like before, for people and agents, with no date or reason; nobody can mark an uploaded file as withdrawn (403 feature_disabled), and nobody is asked whether what rests on such a file still holds. What was withdrawn stays so, and counts as withdrawn again once it is on.",
@@ -716,6 +727,16 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.trackerSending.start', 'specs.trackerSending.retry', 'specs.workItems.makeTicket', 'specs.workItems.retryTicket'] },
     enforcedIn: 'the four route gates above, trackers/send/routes.ts (each of them, and the projects offered for a new ticket) and trackers/send/send.ts (each job, and each call that changes a ticket, per organisation)',
+  },
+  {
+    key: 'specs.tracker_comments',
+    description:
+      'Comments and attached files of the tickets copied from Jira (JSY-3): while off, no run asks for them, those that were read are not shown to anybody, read_tracker_item gives a ticket without them, read_ticket_file brings no file into Knowledge, and no ticket or comment can be named as a source. Sources that name one keep their words and their link. Once on again, the next run reads every ticket.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'trackers/read.ts and trackers/sync/hear.ts (each page of tickets), trackers/service.ts (the numbers of the settings), mcp/tools/read-tracker-item.ts, mcp/tools/read-ticket-file.ts and specs/requirement-sources.ts (a new source), per organisation',
   },
   {
     key: 'specs.agent_tracker_items',

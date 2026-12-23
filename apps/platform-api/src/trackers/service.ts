@@ -4,7 +4,8 @@
  *
  * - **A project is chosen from what the connection's account sees**, and only when Jira shows it now: its id, key and name
  *   are Jira's own. A project that was disconnected and is chosen again goes on with the copy it has.
- * - **Other own fields** need every ticket again, so the open run ends and one from the first ticket starts.
+ * - **Other own fields, and another choice of comments** (JSY-3), need every ticket again, so the open run ends and one from
+ *   the first ticket starts. Comments that are not to be read any more go at once.
  * - **Paused**: the open run ends at once; its bookmark stays, so going on does not begin again.
  * - **Removed**: nothing is read any more. The copy stays as it was (`keep`), or a job takes it away (`delete`).
  *
@@ -20,11 +21,12 @@ import { openConnection, type ConnectionCaller, type ConnectionDeps } from '../k
 import { problemOf, type ConnectionSession } from '../knowledge/connections/session.ts'
 import { findConnection, type ConnectionRow } from '../knowledge/connections/store.ts'
 import type { TrackerClient, TrackerProjectRef } from './client.ts'
+import { botsOf, forgetComments, readingOf } from './comments.ts'
 import { TrackerError } from './errors.ts'
 import { jiraClient } from './jira/client.ts'
 import { mayReadProject } from './places.ts'
 import { enqueueRemoval } from './queue.ts'
-import { findTracker, insertTracker, listTrackers, lockTracker, sameTracker, setAsked, setFields, setNextRead, setState, startRun, stopRuns, trackerDetail, type TrackerRow } from './store.ts'
+import { findTracker, insertTracker, listTrackers, lockTracker, sameTracker, setAsked, setConfig, setNextRead, setState, startRun, stopRuns, trackerDetail, type TrackerConfig, type TrackerRow } from './store.ts'
 import { setSending } from './send/store.ts'
 
 /** A person waits for these calls. */
@@ -34,6 +36,8 @@ export interface TrackerDeps {
   db: Db
   auditSink: AuditSink
   connections: ConnectionDeps
+  /** JSY-3: the kill switch `specs.tracker_comments`. */
+  comments(orgId: string): boolean
   now(): number
 }
 
@@ -141,18 +145,20 @@ export async function addTracker(deps: TrackerDeps, caller: ConnectionCaller, pr
         await insertTracker(tx, { id, projectId, connectionId: connection.id, kind: connection.kind, address, project, createdBy: caller.userId, now })
       }
       await setNextRead(tx, id, now)
-      await startRun(tx, id, { now, askedBy: caller.userId })
+      await startRun(tx, id, { now, askedBy: caller.userId, comments: deps.comments(orgId) })
       await record(tx, deps, caller, 'specs.tracker.added', id, { project_id: projectId, connection_id: connection.id, kind: connection.kind, again: there !== null })
-      return detailOf(tx, id)
+      return detailOf(tx, deps, id)
     },
     { name: 'trackers.add' },
   )
 }
 
-async function detailOf(tx: OrgTx, trackerId: string): Promise<TrackerDetail> {
+type OfComments = Pick<TrackerDeps, 'comments'>
+
+async function detailOf(tx: OrgTx, deps: OfComments, trackerId: string): Promise<TrackerDetail> {
   const row = await findTracker(tx, trackerId)
   if (!row) throw new ApiError('not_found')
-  return trackerDetail(tx, row)
+  return trackerDetail(tx, row, deps.comments(tx.orgId))
 }
 
 async function requireLocked(tx: OrgTx, trackerId: string): Promise<TrackerRow> {
@@ -163,8 +169,8 @@ async function requireLocked(tx: OrgTx, trackerId: string): Promise<TrackerRow> 
 
 const disconnected = () => conflict('disconnected', 'This project is not connected any more.')
 
-export async function getTracker(tx: OrgTx, trackerId: string): Promise<TrackerDetail> {
-  return detailOf(tx, trackerId)
+export async function getTracker(tx: OrgTx, deps: OfComments, trackerId: string): Promise<TrackerDetail> {
+  return detailOf(tx, deps, trackerId)
 }
 
 export async function getTrackers(tx: OrgTx, projectId: string): Promise<Tracker[]> {
@@ -175,7 +181,8 @@ export async function updateTracker(tx: OrgTx, deps: TrackerDeps, caller: Connec
   const row = await requireLocked(tx, trackerId)
   if (row.state === 'disconnected') throw disconnected()
   const now = new Date(deps.now())
-  const changed: Array<'paused' | 'resumed' | 'fields'> = []
+  const changed: Array<'paused' | 'resumed' | 'fields' | 'comments' | 'bots'> = []
+  const config: Partial<TrackerConfig> = {}
   let { state } = row
   if (body.paused === true && state !== 'paused') {
     state = 'paused'
@@ -185,27 +192,42 @@ export async function updateTracker(tx: OrgTx, deps: TrackerDeps, caller: Connec
     state = connection?.state === 'paused' ? 'connection_paused' : 'active'
     changed.push('resumed')
   }
-  let fields: string[] | null = null
   if (body.fields) {
     const known = new Set((row.shape.fields ?? []).map((f) => f.id))
     const unknown = body.fields.findIndex((id) => !known.has(id))
     if (unknown !== -1) throw new ApiError('validation_failed', undefined, { details: [{ path: `fields.${unknown}`, message: 'is not an own field of this project' }] })
     const wanted = [...new Set(body.fields)].sort()
     if (JSON.stringify(wanted) !== JSON.stringify([...(row.config.fields ?? [])].sort())) {
-      fields = wanted
+      config.fields = wanted
       changed.push('fields')
     }
   }
-  if (changed.length === 0) return trackerDetail(tx, row)
+  const before = readingOf(row.config)
+  if (body.readComments !== undefined && body.readComments !== before) {
+    config.readComments = body.readComments
+    changed.push('comments')
+  }
+  if (body.bots) {
+    const wanted = [...new Map(body.bots.map((name) => [name.toLowerCase(), name])).values()]
+    const same = (names: readonly string[]) => JSON.stringify(names.map((n) => n.toLowerCase()).sort())
+    if (same(wanted) !== same(botsOf(row.config))) {
+      config.bots = wanted
+      changed.push('bots')
+    }
+  }
+  if (changed.length === 0) return trackerDetail(tx, row, deps.comments(tx.orgId))
+  const again = Object.keys(config).length > 0
   if (state !== row.state) await setState(tx, trackerId, state, now)
-  if (state !== 'active' || fields) await stopRuns(tx, [trackerId], now)
-  if (fields) await setFields(tx, trackerId, fields, now)
+  if (state !== 'active' || again) await stopRuns(tx, [trackerId], now)
+  if (again) await setConfig(tx, trackerId, config, now)
+  // fewer are wanted: nobody reads them until the next run was through, which may be paused
+  if (config.readComments && (config.readComments === 'none' || before === 'all')) await forgetComments(tx, trackerId)
   if (state === 'active') {
     await setNextRead(tx, trackerId, now)
-    await startRun(tx, trackerId, { now, askedBy: caller.userId })
+    await startRun(tx, trackerId, { now, askedBy: caller.userId, comments: deps.comments(tx.orgId) })
   }
-  await record(tx, deps, caller, 'specs.tracker.updated', trackerId, { project_id: row.projectId, changed, fields: (fields ?? row.config.fields ?? []).length })
-  return detailOf(tx, trackerId)
+  await record(tx, deps, caller, 'specs.tracker.updated', trackerId, { project_id: row.projectId, changed, fields: (config.fields ?? row.config.fields ?? []).length, comments: config.readComments ?? before })
+  return detailOf(tx, deps, trackerId)
 }
 
 /** Reads what changed now, with the look for missing tickets; at most every 5 minutes, unless the last run failed. */
@@ -214,23 +236,23 @@ export async function readTracker(tx: OrgTx, deps: TrackerDeps, caller: Connecti
   if (row.state === 'disconnected') throw disconnected()
   if (row.state !== 'active') throw conflict(row.state, row.state === 'paused' ? 'This project is paused.' : 'The connection of this project is paused.')
   const now = new Date(deps.now())
-  const { run } = await trackerDetail(tx, row)
-  if (run && run.finishedAt === null) return detailOf(tx, trackerId)
+  const { run } = await trackerDetail(tx, row, false)
+  if (run && run.finishedAt === null) return detailOf(tx, deps, trackerId)
   const wait = row.askedAt && run?.state !== 'failed' ? Math.ceil((row.askedAt.getTime() + TRACKER_LIMITS.askMinutes * 60_000 - now.getTime()) / 1000) : 0
   if (wait > 0) {
     throw new ApiError('rate_limited', `A project is read on request at most every ${TRACKER_LIMITS.askMinutes} minutes.`, { headers: { 'Retry-After': String(wait) }, details: { limit: 'tracker_ask', retryAfterSeconds: wait } })
   }
   await setAsked(tx, trackerId, now)
-  await startRun(tx, trackerId, { now, askedBy: caller.userId })
+  await startRun(tx, trackerId, { now, askedBy: caller.userId, comments: deps.comments(tx.orgId) })
   await record(tx, deps, caller, 'specs.tracker.read_asked', trackerId, { project_id: row.projectId })
-  return detailOf(tx, trackerId)
+  return detailOf(tx, deps, trackerId)
 }
 
 export async function removeTracker(tx: OrgTx, deps: TrackerDeps, caller: ConnectionCaller, trackerId: string, copy: TrackerRemoveQuery['copy']): Promise<void> {
   const row = await requireLocked(tx, trackerId)
   if (copy === 'keep' && row.state === 'disconnected') return
   const now = new Date(deps.now())
-  const { tickets, gone } = await trackerDetail(tx, row)
+  const { tickets, gone } = await trackerDetail(tx, row, false)
   await setState(tx, trackerId, copy === 'keep' ? 'disconnected' : 'removing', now, null)
   await setSending(tx, trackerId, false)
   await stopRuns(tx, [trackerId], now)

@@ -88,15 +88,22 @@ export const recognisedText = (pages: readonly KnowledgePage[]): string => readP
 /** Recognised lines are text: none of them is a heading, a rule or the start of code. */
 const plain = (text: string) => text.replace(/^(\s{0,3})(#{1,6}(?=[ \t]|$)|`{3,}|~{3,}|=+[ \t]*$|-{2,}[ \t]*$)/gm, '$1\\$2')
 
+/** What each page gives to the file's text, without its heading; the first page's first. */
+export const textsOfPages = (pages: readonly KnowledgePage[]): string[] => {
+  const read = new Set(readPages(pages))
+  return pages.map((p) => (read.has(p) ? [plain(wordsOf(p)!), ...(p.text.match(PICTURE_WORDS) ?? [])].join('\n\n') : p.text.trim()))
+}
+
 /** The file's text: `own`, the converter's (an image's line about itself), with the text of the pages that were read. */
 export function textOfPages(own: string, contentType: string, pages: readonly KnowledgePage[]): string {
   const read = new Set(readPages(pages))
   if (read.size === 0) return own
   const how = (p: KnowledgePage, words: string) => `(${words}${isCorrected(p) ? ', corrected by a person' : isUnsure(p) ? ', hard to read' : ''})`
   if (isKnowledgeImageType(contentType)) return [own, ...[...read].flatMap((p) => [`## Text in this image ${how(p, 'read by text recognition')}`, plain(wordsOf(p)!)])].join('\n\n')
+  const texts = textsOfPages(pages)
   return pages
-    .flatMap((p) => {
-      const text = read.has(p) ? [plain(wordsOf(p)!), ...(p.text.match(PICTURE_WORDS) ?? [])].join('\n\n') : p.text.trim()
+    .flatMap((p, i) => {
+      const text = texts[i]!
       return text === '' ? [] : [`## Page ${p.page}${read.has(p) ? ` ${how(p, 'read from a scan')}` : ''}`, text]
     })
     .join('\n\n')

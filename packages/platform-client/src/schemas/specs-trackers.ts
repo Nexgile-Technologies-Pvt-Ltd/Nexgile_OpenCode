@@ -38,6 +38,12 @@ export const TRACKER_LIMITS = {
   fieldChars: 20_000,
   /** Changes of the status, the type, the resolution and the key that are kept of a ticket. */
   history: 50,
+  /** JSY-3: the newest comments of a ticket that are read, characters of one (the rest is cut), and its newest attached files. */
+  comments: 500,
+  commentChars: 20_000,
+  files: 100,
+  /** Names whose comments are left out. */
+  bots: 50,
   /** Minutes between two readings that nobody asked for, and before a person can ask again. */
   everyMinutes: 60,
   askMinutes: 5,
@@ -100,6 +106,21 @@ export const TRACKER_PROBLEMS = [
   'lost',
   'internal',
 ] as const
+
+/**
+ * JSY-3: which comments are read with a ticket: `none`; `open`: the ones that everybody who sees the ticket can read; `all`: also
+ * those that Jira shows only to a group, a role or the team of a service desk, as far as the connected account sees them.
+ */
+export const TRACKER_COMMENT_READING = ['none', 'open', 'all'] as const
+export type TrackerCommentReading = (typeof TRACKER_COMMENT_READING)[number]
+/**
+ * Why a comment is not in the copy. `limited`: only some people see it; `bot`: an app or a name of the list wrote it; `status`: it
+ * only says that something moved ("Done"); `secret` and `personal_data`: as a ticket's text; `older`: there are newer ones enough.
+ */
+export const TRACKER_COMMENT_LEFT_OUT = ['limited', 'bot', 'status', 'secret', 'personal_data', 'older'] as const
+export type TrackerCommentLeftOut = (typeof TRACKER_COMMENT_LEFT_OUT)[number]
+/** Names of programs that comment on tickets, for a project whose list nobody changed. */
+export const TRACKER_BOTS = ['Automation for Jira', 'Bitbucket', 'GitHub', 'GitHub for Jira', 'GitLab', 'GitLab for Jira', 'Jenkins', 'Jira Automation', 'Slack', 'SonarQube'] as const
 
 const Count = z.number().int().min(0)
 const Word = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/)
@@ -171,6 +192,17 @@ export const TrackerDetail = z.strictObject({
   statuses: z.array(z.strictObject({ id: ExternalId, name: Name, category: Category, tickets: Count })).max(1000),
   /** The own fields a person can pick from. */
   ownFields: z.array(TrackerFieldRef).max(2000),
+  /** JSY-3. The numbers are of the tickets that are in Jira. */
+  comments: z.strictObject({
+    /** False while the kill switch is off: none is read or shown. */
+    enabled: z.boolean(),
+    read: z.enum(TRACKER_COMMENT_READING),
+    /** Names whose comments are left out, besides Jira's apps. */
+    bots: z.array(Name).max(TRACKER_LIMITS.bots),
+    kept: Count,
+    leftOut: z.strictObject({ limited: Count, bot: Count, status: Count, secret: Count, personal_data: Count, older: Count }),
+    files: Count,
+  }),
   /** The last ten, newest first. */
   runs: z.array(TrackerRun).max(10),
 })
@@ -201,10 +233,16 @@ export type TrackerChoices = z.infer<typeof TrackerChoices>
 export const TrackerAddBody = z.strictObject({ connectionId: Id, externalId: ExternalId })
 export type TrackerAddBody = z.infer<typeof TrackerAddBody>
 
-/** `fields` replaces the whole list, and every ticket is read again for them. */
+const BotName = z.string().trim().min(1).max(255).regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
+/** `fields`, `readComments` and `bots` (the whole list) are kept, and every ticket is read again for them. */
 export const TrackerUpdateBody = z
-  .strictObject({ paused: z.boolean().optional(), fields: z.array(FieldId).max(TRACKER_LIMITS.fields).optional() })
-  .refine((b) => b.paused !== undefined || b.fields !== undefined, { message: 'must change something' })
+  .strictObject({
+    paused: z.boolean().optional(),
+    fields: z.array(FieldId).max(TRACKER_LIMITS.fields).optional(),
+    readComments: z.enum(TRACKER_COMMENT_READING).optional(),
+    bots: z.array(BotName).max(TRACKER_LIMITS.bots).optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'must change something' })
 export type TrackerUpdateBody = z.infer<typeof TrackerUpdateBody>
 
 /** `keep`: the copied tickets stay as they are; `delete`: they go. */

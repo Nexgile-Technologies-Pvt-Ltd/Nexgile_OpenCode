@@ -44,7 +44,7 @@ async function all(client: TrackerClient, query: Partial<TicketQuery> & { projec
   const out: ReadTicket[] = []
   let from: TicketCursor | null = null
   do {
-    const page: Awaited<ReturnType<TrackerClient['tickets']>> = await client.tickets({ since: null, fields: [], epicField: null, sprintField: null, size: 100, from, ...query })
+    const page: Awaited<ReturnType<TrackerClient['tickets']>> = await client.tickets({ since: null, fields: [], epicField: null, sprintField: null, comments: false, size: 100, from, ...query })
     out.push(...page.tickets)
     from = page.next && (onPage?.(page.next) ?? page.next)
   } while (from)
@@ -109,6 +109,7 @@ for (const kind of ['jira_cloud', 'jira_datacenter'] as const) {
         labels: ['shop', 'law'], components: ['Orders'], fixVersions: ['2.0'], affectsVersions: ['1.9'], reporter: 'Mia Member', assignee: 'Mia Member', assigneeId: kind === 'jira_cloud' ? mia.accountId : mia.key, sprint: 'Sprint 7, the long one', dueOn: '2026-12-24', createdAt: new Date(clock - 3_600_000), changedAt: new Date(clock), resolvedAt: new Date(clock),
         fields: { [POINTS.id]: 5, [CRITERIA.id]: 'One\n\nTwo' },
         history: [{ at: new Date(clock).toISOString(), what: 'status', from: 'To Do', to: 'Erledigt' }, { at: new Date(clock).toISOString(), what: 'resolution', from: null, to: 'Done' }],
+        comments: null, files: null,
       })
       expect([externalId, typeId, statusId].every((id) => /^\d+$/.test(id))).toBe(true)
       expect(tickets.find((t) => t.key === other)!.links).toEqual([{ type: 'Blocks', words: 'is blocked by', key }])
@@ -162,9 +163,9 @@ for (const kind of ['jira_cloud', 'jira_datacenter'] as const) {
       jira.remove(keys[2]!)
       jira.project('ELSE', 'Else')
       jira.move(keys[5]!, 'ELSE')
-      const found = await client.some(ids, { project, fields: [], epicField: null, sprintField: null })
+      const found = await client.some(ids, { project, fields: [], epicField: null, sprintField: null, comments: false })
       expect(found.map((t) => t.key)).toEqual(keys.filter((_, i) => i !== 2 && i !== 5))
-      expect(await client.some([], { project, fields: [], epicField: null, sprintField: null })).toEqual([])
+      expect(await client.some([], { project, fields: [], epicField: null, sprintField: null, comments: false })).toEqual([])
     })
 
     test('a project that is hidden while it is read, an answer that is none, and one that is too long', async () => {

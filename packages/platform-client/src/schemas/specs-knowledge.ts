@@ -14,6 +14,7 @@
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.get      knowledge.manage (what was found; DSI-6)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/personal-data/examples      specs.knowledge.personalData.examples knowledge.manage (partly covered, read from the file)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/personal-data               specs.knowledge.personalData.decide   knowledge.manage (hide, leave out, keep with a reason, or do not store; 202)
+ * GET    /api/v1/orgs/:orgId/knowledge/:fileId/text                        specs.knowledge.text                knowledge.read (TRC-6: the text of a version as agents read it, from a passage on)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/quotes                      specs.knowledge.quotes              knowledge.read (TRC-1: the sentences a requirement can name as its source)
  * GET    /api/v1/orgs/:orgId/knowledge/:fileId/pictures                    specs.knowledge.pictures.list        knowledge.read (the pictures nobody read, with their descriptions; DRD-8)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/pictures/describe           specs.knowledge.pictures.describe    knowledge.manage (an agent job proposes descriptions; 202; Idempotency-Key)
@@ -98,6 +99,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeText, KnowledgeTextQuery } from './knowledge-text.ts'
 import { KnowledgeFileWithdrawn, KnowledgeMarkWithdrawnBody, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { ObjectCompleted } from './objects.ts'
 import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
@@ -937,6 +939,8 @@ export const KnowledgeHit = z.strictObject({
   headingPath: z.array(z.string().max(1000)).max(50),
   /** The passage, its secrets redacted. */
   snippet: z.string().max(20_000),
+  /** TRC-6: its number, by which `specs.knowledge.text` shows it in the file; for people only, and until the file is read anew. */
+  passage: z.string().regex(/^\d{1,18}$/).optional(),
   /** Higher is better, within one answer only. */
   score: z.number().min(0),
   /** LNG-1.3: absent while the search by meaning is off. A hit by meaning alone need not hold a word of the question. */
@@ -1376,6 +1380,20 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     response: KnowledgeQuotes,
     auth: 'session_or_token',
     scopes: ['knowledge:read'],
+    scope: 'org',
+  }),
+  /**
+   * TRC-6: the file's text as agents read it, in the version asked for, and where the passage of an address stands in it. 404 as for
+   * the file itself; 403 `feature_disabled` while `specs.knowledge_passages` is off.
+   */
+  'specs.knowledge.text': defineRoute({
+    id: 'specs.knowledge.text',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/text',
+    params: FileParams,
+    query: KnowledgeTextQuery,
+    response: KnowledgeText,
+    auth: 'session',
     scope: 'org',
   }),
   'specs.knowledge.pictures.list': defineRoute({

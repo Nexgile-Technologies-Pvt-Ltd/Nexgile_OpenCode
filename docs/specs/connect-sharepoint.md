@@ -142,7 +142,7 @@ Nexgile when they were copied to its shared knowledge. Who may open a file in Sh
 only sites whose files all of these people may read.
 
 **When a file is deleted, or closed to the app,** the copy stays, and is marked with the day and the reason. For that Nexgile asks for the
-file by its number, with the same right ([knowledge.md](knowledge.md#withdrawn-files)).
+file by its number, with the same right.
 
 ## How to stop it
 

@@ -6,6 +6,7 @@
  * - A deleted frame is shown as gone with its last picture, and is there again once it is back.
  * - "Still right" takes over what the frame shows now; two people at once; it changed again meanwhile.
  * - The stored pictures need a role on the project and nothing in Figma.
+ * - Personal data in a text follows the organisation's policy; a refused one has no picture either.
  * - Figma asks for time: nothing is asked until then, a frame named meanwhile waits, and both are said.
  * - Few of Figma's tight calls: one for a file that several projects show, none while its version stands.
  * - The webhook: made where the account may, one for each file; what it says, a wrong passcode, a storm.
@@ -112,6 +113,29 @@ describe('a frame is named', () => {
     expect(await audits('specs.figma.settings_changed')).toEqual([{ project_id: world.project, ready_only: true }])
   })
 
+  test('an address in a text: hidden as in a file; where the organisation refuses such texts, neither it nor a picture is kept', async () => {
+    const file = newFile()
+    const [hidden, refused] = [payFrame('Hidden'), payFrame('Refused', [600, 100])]
+    file.add(hidden)
+    file.add(refused)
+    for (const frame of [hidden, refused]) file.change(wordsIn(frame, 'Pay now'), { characters: 'Write to petra.kowalska@contoso-mail.com' })
+    await choose(await connect(), file)
+    const doc = await newDoc()
+    const contentOf = async (frameId: string) => JSON.stringify(await world.w.t.admin`select content from figma_frame_versions where frame_id = ${frameId}`)
+    const first = await rest(doc, file.link(hidden.id))
+    expect(await contentOf(first.frame!.frameId)).toContain('Write to ')
+    expect(await contentOf(first.frame!.frameId)).not.toContain('petra.kowalska')
+    await world.w.t.admin`update organizations set settings = jsonb_set(coalesce(settings, '{}'), '{specs}', '{"personalData":{"email":"refuse"}}') where id = ${A}`
+    try {
+      const second = await rest(doc, file.link(refused.id), '1.2')
+      await run()
+      const kept = await contentOf(second.frame!.frameId)
+      expect([kept.includes('Write to'), kept.includes('Card number')]).toEqual([false, true])
+      expect(Object.fromEntries((await sources(doc)).map((s) => [s.anchor, s.frame!.seen!.picture]))).toEqual({ '1.1': 'here', '1.2': 'none' })
+    } finally {
+      await world.w.t.admin`update organizations set settings = settings - 'specs' where id = ${A}`
+    }
+  })
   test('a link into a branch, into a prototype, and one that Figma writes with other words in it', async () => {
     const connectionId = await connect()
     const file = newFile()

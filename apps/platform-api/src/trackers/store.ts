@@ -10,6 +10,7 @@ import type { OrgTx } from '@nexgile/db'
 import { TRACKER_LIMITS, TRACKER_SYNC_LIMITS, type Tracker, type TrackerConnectionKind, type TrackerDetail, type TrackerFieldRef, type TrackerRun } from '@nexgile/platform-client'
 import { nextTurnAt } from '../knowledge/sync-rules.ts'
 import type { TrackerProjectRef, TrackerShape } from './client.ts'
+import { botsOf, commentCounts, forgetComments, noComments, readingOf, type CommentConfig } from './comments.ts'
 import { enqueueRead } from './queue.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -20,7 +21,7 @@ const RUNS_SHOWN = 10
 export type StoredState = Tracker['state'] | 'removing'
 export type RunPhase = TrackerRun['phase']
 export type RunEnd = 'done' | 'failed' | 'stopped'
-export interface TrackerConfig {
+export interface TrackerConfig extends CommentConfig {
   /** Ids of own fields that are copied. */
   fields?: string[]
 }
@@ -174,7 +175,8 @@ export async function listTrackers(tx: OrgTx, projectId: string): Promise<Tracke
   return rows.map((row) => summaryJson(row, counts.get(row.id) ?? { here: 0, gone: 0 }, runs.get(row.id)?.[0]))
 }
 
-export async function trackerDetail(tx: OrgTx, row: TrackerRow): Promise<TrackerDetail> {
+/** `comments`: whether they are read at all (`TRACKER_COMMENTS_FLAG`). */
+export async function trackerDetail(tx: OrgTx, row: TrackerRow, comments: boolean): Promise<TrackerDetail> {
   const runs = (await runsOf(tx, [row.id], RUNS_SHOWN)).get(row.id) ?? []
   const used = await tx.named('trackers.used')<{ typeId: string | null; statusId: string | null; tickets: number }>`
     select type_id as "typeId", status_id as "statusId", count(*)::int as tickets from tracker_items
@@ -186,6 +188,7 @@ export async function trackerDetail(tx: OrgTx, row: TrackerRow): Promise<Tracker
     types: (row.shape.types ?? []).map((t) => ({ ...t, tickets: count('typeId', t.id) })),
     statuses: (row.shape.statuses ?? []).map((s) => ({ ...s, tickets: count('statusId', s.id) })),
     ownFields: row.shape.fields ?? [],
+    comments: { enabled: comments, read: readingOf(row.config), bots: [...botsOf(row.config)], ...(comments ? await commentCounts(tx, row.id) : noComments()) },
     runs: runs.map(runJson),
   }
 }
@@ -212,10 +215,15 @@ export async function setState(tx: OrgTx, trackerId: string, state: StoredState,
     where id = ${trackerId} and org_id = ${tx.orgId}`
 }
 
-/** Other own fields: every ticket is read again. */
-export async function setFields(tx: OrgTx, trackerId: string, fields: readonly string[], now: Date): Promise<void> {
-  await tx.named('trackers.fields')`update tracker_projects set config = jsonb_set(config, '{fields}', ${JSON.stringify(fields)}::text::jsonb) where id = ${trackerId} and org_id = ${tx.orgId}`
+/** Another choice of own fields or of comments: every ticket is read again. */
+export async function setConfig(tx: OrgTx, trackerId: string, change: Partial<TrackerConfig>, now: Date): Promise<void> {
+  await tx.named('trackers.config')`update tracker_projects set config = config || ${JSON.stringify(change)}::text::jsonb where id = ${trackerId} and org_id = ${tx.orgId}`
   await readAllAgain(tx, trackerId, now)
+}
+
+/** JSY-3: a ticket was stored without its comments, so the next run reads every ticket. */
+export async function commentsMissed(tx: OrgTx, trackerId: string): Promise<void> {
+  await tx.named('trackers.comments_missed')`update tracker_projects set comments_read = false where id = ${trackerId} and org_id = ${tx.orgId} and comments_read`
 }
 
 /** The next run reads every ticket, from the first one. */
@@ -248,25 +256,33 @@ const OVERLAP_MS = 60 * 60_000
 /** How often a run also looks for tickets that are gone, when nobody asked for it; more often while work items are kept in step (JSY-2.1), for Jira tells nobody that a ticket went to another project. */
 const CHECK_EVERY_HOURS = { read: 24, inStep: 1 }
 
+/** With comments every ticket is read once in so many days: Jira does not say that a comment was deleted. */
+const COMMENTS_AGAIN_DAYS = 7
+
 /**
  * Starts a run of an active project in the caller's transaction; null when one is open. The first run reads every ticket,
- * a later one what changed since. A run that reads everything and did not come to its end is gone on with at its bookmark,
+ * a later one what changed since, unless the comments of the others are missing (`comments`: they are read). A run that reads everything and did not come to its end is gone on with at its bookmark,
  * with its counts: what it stored is not asked for again.
  */
-export async function startRun(tx: OrgTx, trackerId: string, opts: { now: Date; askedBy?: string | null }): Promise<StartedRun | null> {
+export async function startRun(tx: OrgTx, trackerId: string, opts: { now: Date; comments: boolean; askedBy?: string | null }): Promise<StartedRun | null> {
   const id = Bun.randomUUIDv7()
   const [run] = await tx.named('trackers.start')<StartedRun>`
-    insert into tracker_runs (id, org_id, tracker_id, kind, since, after_id, checks, read, added, changed, unchanged, refused, next_step_at, asked_by, began_at, started_at)
-    select ${id}, p.org_id, p.id, case when p.changed_since is null then 'full' else 'changes' end, p.changed_since - ${OVERLAP_MS} * interval '1 millisecond',
-      before.after_id, p.changed_since is null or ${opts.askedBy != null} or p.checked_at is null
+    with p as (
+      select t.*, coalesce(t.changed_since is null or (wants.comments and (not t.comments_read or t.full_at < ${opts.now}::timestamptz - make_interval(days => ${COMMENTS_AGAIN_DAYS}::int))), true) as whole, wants.comments
+      from tracker_projects t cross join lateral (select ${opts.comments}::boolean and coalesce(t.config ->> 'readComments', 'open') <> 'none' as comments) wants
+      where t.id = ${trackerId} and t.org_id = ${tx.orgId}
+    )
+    insert into tracker_runs (id, org_id, tracker_id, kind, since, after_id, checks, comments, read, added, changed, unchanged, refused, next_step_at, asked_by, began_at, started_at)
+    select ${id}, p.org_id, p.id, case when p.whole then 'full' else 'changes' end, case when not p.whole then p.changed_since - ${OVERLAP_MS} * interval '1 millisecond' end,
+      before.after_id, p.whole or ${opts.askedBy != null} or p.checked_at is null
         or p.checked_at < ${opts.now}::timestamptz - make_interval(hours => case when sync.state = 'on' then ${CHECK_EVERY_HOURS.inStep}::int else ${CHECK_EVERY_HOURS.read}::int end),
-      coalesce(before.read, 0), coalesce(before.added, 0), coalesce(before.changed, 0), coalesce(before.unchanged, 0), coalesce(before.refused, 0),
+      p.comments, coalesce(before.read, 0), coalesce(before.added, 0), coalesce(before.changed, 0), coalesce(before.unchanged, 0), coalesce(before.refused, 0),
       ${opts.now}, ${opts.askedBy ?? null}::uuid, coalesce(before.began_at, ${opts.now}), ${opts.now}
-    from tracker_projects p left join tracker_sync sync on sync.org_id = p.org_id and sync.tracker_id = p.id left join lateral (
+    from p left join tracker_sync sync on sync.org_id = p.org_id and sync.tracker_id = p.id left join lateral (
       select r.* from (select * from tracker_runs where org_id = p.org_id and tracker_id = p.id order by started_at desc, id desc limit 1) r
-      where p.changed_since is null and r.kind = 'full' and r.state <> 'done' and r.finished_at is not null and r.after_id is not null
+      where p.whole and r.kind = 'full' and r.state <> 'done' and r.finished_at is not null and r.after_id is not null and (r.comments or not p.comments)
     ) before on true
-    where p.id = ${trackerId} and p.org_id = ${tx.orgId} and p.state = 'active'
+    where p.state = 'active'
     on conflict (org_id, tracker_id) where finished_at is null do nothing
     returning id, kind`
   if (!run) return null
@@ -295,6 +311,8 @@ export interface Step {
   after: string | null
   pageToken: string | null
   checks: boolean
+  /** JSY-3: it reads the comments of the tickets. */
+  comments: boolean
   expected: number | null
   read: number
   failures: number
@@ -305,11 +323,11 @@ export interface Step {
 }
 
 /** Makes this job the run's holder; null when the step is not the run's next one (it was done, or the run ended). */
-export async function takeStep(tx: OrgTx, runId: string, step: number, holder: string, now: Date): Promise<Step | null> {
+export async function takeStep(tx: OrgTx, runId: string, step: number, holder: string, now: Date, comments: boolean): Promise<Step | null> {
   const [run] = await tx.named('trackers.take')<Omit<Step, 'runId' | 'step' | 'holder' | 'tracker' | 'heldUntil'> & { trackerId: string }>`
-    update tracker_runs set holder = ${holder}, next_step_at = ${now}
+    update tracker_runs set holder = ${holder}, next_step_at = ${now}, comments = comments and ${comments}
     where id = ${runId} and org_id = ${tx.orgId} and step = ${step} and finished_at is null
-    returning tracker_id as "trackerId", kind, phase, since, after_id::text as after, page_token as "pageToken", checks, expected, read, failures, began_at as "beganAt"`
+    returning tracker_id as "trackerId", kind, phase, since, after_id::text as after, page_token as "pageToken", checks, comments, expected, read, failures, began_at as "beganAt"`
   if (!run) return null
   const tracker = await findTracker(tx, run.trackerId)
   if (!tracker) return null
@@ -372,7 +390,7 @@ export async function endRun(tx: OrgTx, step: Step, end: { state: RunEnd; code: 
   if (end.state === 'done') {
     const checked = end.checked ?? false
     await tx.named('trackers.read_at')`
-      update tracker_projects p set read_at = ${now}, changed_since = ${step.beganAt}, full_at = case when ${step.kind === 'full'} then ${now} else full_at end,
+      update tracker_projects p set read_at = ${now}, changed_since = ${step.beganAt}, comments_read = r.comments and (p.comments_read or ${step.kind === 'full'}), full_at = case when ${step.kind === 'full'} then ${now} else full_at end,
         checked_at = case when ${checked} then ${now} else checked_at end, seen = case when ${checked} then r.counted else coalesce(r.expected, p.seen) end
       from tracker_runs r where r.id = ${step.runId} and r.org_id = p.org_id and p.id = ${step.tracker.id} and p.org_id = ${tx.orgId}`
   }

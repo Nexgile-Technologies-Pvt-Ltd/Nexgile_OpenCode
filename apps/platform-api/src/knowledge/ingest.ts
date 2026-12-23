@@ -52,6 +52,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
+import { withChunkPages } from './chunk-pages.ts'
 import { breakTags, chunkMarkdown, type Chunk } from './chunker.ts'
 import { MiB, type KnowledgeConfig } from './config.ts'
 import { isMessageType } from './convert/file-types.ts'
@@ -60,7 +61,7 @@ import { forgetState, readState } from './states/read.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from './convert/pictures.ts'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
-import { hiddenOfPages, IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, wordsOf, type OwnPage } from './file-pages.ts'
+import { hiddenOfPages, IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, textsOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
 import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
 import { humanBytes, imageInfo, type ImageInfo } from './image-info.ts'
@@ -240,15 +241,15 @@ export async function replaceChunks(tx: OrgTx, input: { fileId: string; version:
     // An object, as Bun binds it to jsonb (an array would be bound as a PostgreSQL array).
     const batch = input.chunks.slice(i, i + INSERT_BATCH).map((c, at) => {
       const { configs, words } = readings[i + at]!
-      return { ordinal: c.ordinal, heading_path: c.headingPath, heading_text: stored[i + at]!.headingText, text: stored[i + at]!.text, configs, words: words?.text ?? null, runs: words?.runs ?? null }
+      return { ordinal: c.ordinal, heading_path: c.headingPath, heading_text: stored[i + at]!.headingText, text: stored[i + at]!.text, configs, words: words?.text ?? null, runs: words?.runs ?? null, page: c.page ?? null }
     })
     await tx.named('knowledge.chunks.insert')`
-      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text, search_configs, search_words)
+      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text, search_configs, search_words, page)
       select ${tx.orgId}, ${input.fileId}, ${input.version}, ${input.projectId}, r.ordinal,
         array(select jsonb_array_elements_text(r.heading_path)), r.heading_text, r.text, c.configs,
-        case when r.words is not null then coalesce(r.runs, '')::tsvector || search_words(c.configs, r.words) end
+        case when r.words is not null then coalesce(r.runs, '')::tsvector || search_words(c.configs, r.words) end, r.page
       from jsonb_to_recordset((${{ rows: batch }}::jsonb) -> 'rows')
-        as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text)
+        as r(ordinal int, heading_path jsonb, heading_text text, text text, configs jsonb, words text, runs text, page int)
       cross join lateral (select array(select jsonb_array_elements_text(r.configs)) as configs) c`
   }
   await storeLanguages(tx, input.fileId, languages, ctx.org, readings)
@@ -283,7 +284,7 @@ export async function withPages(
   scans: ScanSettings | undefined,
   at: { fileId: string; version: number; contentType: string },
   read: { own: string; report: KnowledgeReadingNote[]; pages: readonly OwnPage[]; described?: Described },
-): Promise<{ text: string; report: KnowledgeReadingNote[]; recognised: string; hidden: HiddenLines[]; waits: boolean }> {
+): Promise<{ text: string; pages: string[]; report: KnowledgeReadingNote[]; recognised: string; hidden: HiddenLines[]; waits: boolean }> {
   const kept = await savePages(tx, at, read.pages, scans?.maxPages ?? 0)
   const pages = read.described ? describePages(kept, read.described.pictures, read.described.confirmed) : kept
   const isOn = scans?.enabled(tx.orgId) ?? false
@@ -294,6 +295,7 @@ export async function withPages(
   const known = isOn || pages.some((p) => wordsOf(p) !== null)
   return {
     text: isOpen ? read.own : textOfPages(read.own, at.contentType, pages),
+    pages: textsOfPages(pages),
     report: known && pages.length > 0 && !isOpen ? reportOfPages(read.report, at.contentType, pages, await droppedCorrections(tx, at)) : read.report,
     recognised,
     hidden: hiddenOfPages(pages),
@@ -335,7 +337,8 @@ export async function storeConversion(
   const whole = await withPages(tx, scans, at, { own: own.markdown, report: own.report, pages: isScanned ? ownPages(read.markdown, read.filePages!, read.hidden) : [], described: { pictures, confirmed } })
   const tooMany = tooManyHidden(whole.text, isScanned ? whole.hidden : read.hidden, !whole.waits)
   if (tooMany) throw new SecretsRefused(tooMany)
-  const chunks = chunkMarkdown(whole.text)
+  const pages = isScanned || !read.filePages ? whole.pages : ownPages(read.markdown, read.filePages).map((p) => p.text)
+  const chunks = withChunkPages(chunkMarkdown(whole.text), pages)
   await replaceChunks(tx, { fileId: at.fileId, version: at.version, projectId: at.projectId, chunks })
   await storeReadingReport(tx, { fileId: at.fileId, version: at.version, report: whole.report, converterVersion: read.converterVersion })
   await storePictures(tx, at, pictures)

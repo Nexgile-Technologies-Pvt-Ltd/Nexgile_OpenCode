@@ -43,7 +43,7 @@ let limits: MemoryRateLimitStore
 export const rateLimitStore: RateLimitStore = { hit: (...a) => limits.hit(...a), peek: (...a) => limits.peek(...a) }
 export const apps: WorldApp[] = []
 /** What the jobs' switch says. */
-export const jobs = { on: true }
+export const jobs = { on: true, comments: true }
 
 const registry = new MetricsRegistry()
 const counter = (name: string, label: string) => registry.counter(name, name, [label])
@@ -104,6 +104,7 @@ export async function clear(): Promise<void> {
   server.forget()
   freshJiras()
   jobs.on = true
+  jobs.comments = true
 }
 
 // ── the API ──────────────────────────────────────────────────────────────────
@@ -167,7 +168,7 @@ export interface RunOptions extends ReadOptions {
   attempt?: number
   maxAttempts?: number
 }
-export const readDeps = (): TrackerReadDeps => ({ connections, enabled: () => jobs.on, metrics })
+export const readDeps = (): TrackerReadDeps => ({ connections, enabled: () => jobs.on, comments: () => jobs.comments, metrics })
 
 /** Runs one job as the worker does: `done` when the handler returns, one more attempt when it throws. */
 export async function runJob(job: Job, o: RunOptions = {}): Promise<TurnOutcome | Error> {

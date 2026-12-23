@@ -3686,6 +3686,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'specs.knowledge.search': knowledgeFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, query: { q: 'secret' } })),
   'specs.knowledge.get': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
+  'specs.knowledge.text': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.quotes': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.update': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { name: 'renamed-by-b.md' } })),
   'specs.knowledge.delete': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),

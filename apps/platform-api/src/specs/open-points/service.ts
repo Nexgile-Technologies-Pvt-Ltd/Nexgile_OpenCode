@@ -176,6 +176,7 @@ async function checkSide(tx: OrgTx, reader: SourceReader, projectId: string, bod
   const checked = await checkSourceTarget(tx, reader, projectId, target, files)
   const says = body.says ? cut(oneLine(redactSecretsInText(body.says)), L.saysChars) : null
   const side = { ...checked, documentId: null, quote: checked.quote ?? says }
+  if (datedOn === null && checked.day) return { side, datedOn: checked.day, passage: passageOf(sourceName(side), side.quote) }
   // a page or a work item says nothing by itself; a comment is read each time
   if (side.quote === null && side.kind !== 'comment') throw new SourceRefused('quote_missing')
   if (checked.kind === 'knowledge') {

@@ -1161,6 +1161,7 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.search.query': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/specs-search?q=matrix`) },
   'specs.knowledge.search': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/knowledge/search?q=matrix`) },
   'specs.knowledge.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}`) },
+  'specs.knowledge.text': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/text`) },
   'specs.knowledge.quotes': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/knowledge/${s.knowledgeFileId}/quotes`) },
   'specs.knowledge.update': { action: 'workItem.write', ok: 200, fresh: { knowledge: true }, call: (s, who) => api(who, 'PATCH', `${org()}/knowledge/${s.knowledgeFileId}`, { name: 'renamed.md' }) },
   'specs.knowledge.delete': { action: 'workItem.write', ok: 204, fresh: { knowledge: true }, call: (s, who) => api(who, 'DELETE', `${org()}/knowledge/${s.knowledgeFileId}`) },
@@ -1446,6 +1447,8 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.trackerSync.') &&
             // JSY-2.2: sending to Jira, and tickets for work items (src/trackers/send/__tests__/making.integration.ts)
             !id.startsWith('specs.trackerSending.') &&
+            // DSI-5: files in Figma are chosen by the organisation's Owners and Admins, with its own (src/specs/frames/__tests__/frames.integration.ts)
+            !id.startsWith('specs.figma.') &&
             !['specs.workItems.makeTicket', 'specs.workItems.retryTicket', 'specs.workItems.ticketTargets'].includes(id) &&
             !(id in SPECS_FEEDBACK_ROUTES) &&
             // SCP-8: business cases take the feedback.* actions, with their own (src/feedback/__tests__/theme-cases.integration.ts)

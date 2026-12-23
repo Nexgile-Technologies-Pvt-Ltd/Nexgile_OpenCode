@@ -49,6 +49,8 @@
  *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
  *   '<KEY>/feedback/themes/compare'      business cases side by side (SCP-8)
  *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
+ *   '<KEY>/knowledge/<fileId>'           the text of a file, at a passage with `?version=` and `?passage=` (TRC-6);
+ *                                        'knowledge/file/<fileId>' is the same outside a project
  *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
  *   '<KEY>/automations'                  the project's automations (SAG-04)
  *   '<KEY>/automations/new'              a new automation (SAG-04)
@@ -156,6 +158,9 @@ export type SpecsRoute =
   | { page: 'compareCases'; key: string }
   /** The project's knowledge files (SAG-02). */
   | { page: 'knowledge'; key: string }
+  /** TRC-6: the text of a knowledge file; `orgKnowledgeFile` outside a project. */
+  | { page: 'knowledgeFile'; key: string; fileId: string }
+  | { page: 'orgKnowledgeFile'; fileId: string }
   /** Ask the agent: the person's own chats in the project (SAG-09). */
   | { page: 'ask'; key: string }
   /** SAG-04: the project's automations, one automation (null: a new one), and a run. */
@@ -281,12 +286,16 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return third === undefined && UUID.test(second) ? { page: 'librarySkill', skillId: second.toLowerCase() } : NOT_FOUND
   }
   if (first === SHARED_SEGMENT) return second !== undefined && third === undefined && UUID.test(second) ? { page: 'sharedDocument', documentId: second.toLowerCase() } : NOT_FOUND
+  if (first === KNOWLEDGE_SEGMENT && second === 'file') return third !== undefined && parts.length === 3 && UUID.test(third) ? { page: 'orgKnowledgeFile', fileId: third.toLowerCase() } : NOT_FOUND
   if (first === KNOWLEDGE_SEGMENT) return second !== undefined && third === undefined && UUID.test(second) ? { page: 'knowledgeNote', documentId: second.toLowerCase() } : NOT_FOUND
   if (!isProjectKey(first)) return NOT_FOUND
   const key = first
   if (second === undefined) return { page: 'project', key }
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
-  if (second === 'knowledge') return third === undefined ? { page: 'knowledge', key } : NOT_FOUND
+  if (second === 'knowledge') {
+    if (third === undefined) return { page: 'knowledge', key }
+    return parts.length === 3 && UUID.test(third) ? { page: 'knowledgeFile', key, fileId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'ask') return third === undefined ? { page: 'ask', key } : NOT_FOUND
   if (second === 'automations') {
     if (third === undefined) return { page: 'automations', key }
@@ -627,6 +636,30 @@ export function knowledgePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/knowledge`
 }
 
+/** TRC-6: what an address of a file's text names: the version, and the passage by its id (a search hit's by its number). */
+export interface KnowledgePlace {
+  version?: number | null
+  passage?: string | null
+}
+
+/** TRC-6: the text of a knowledge file at a passage; without a project's key, the page outside a project. */
+export function knowledgeFilePath(orgSlug: string, key: string | null, fileId: string, { version, passage }: KnowledgePlace = {}): string {
+  const base = key === null ? `/o/${enc(orgSlug)}/specs/${KNOWLEDGE_SEGMENT}/file` : knowledgePath(orgSlug, key)
+  const query = [...(version ? [`version=${version}`] : []), ...(passage ? [`passage=${enc(passage)}`] : [])].join('&')
+  return `${base}/${enc(fileId)}${query ? `?${query}` : ''}`
+}
+
+/** The place that an address names; what makes no sense in it is left out. */
+export function knowledgePlaceOf(search: string): KnowledgePlace {
+  const query = new URLSearchParams(search)
+  const version = query.get('version') ?? ''
+  const passage = (query.get('passage') ?? '').toLowerCase()
+  return {
+    version: /^[1-9]\d{0,8}$/.test(version) ? Number(version) : null,
+    passage: UUID.test(passage) || /^\d{1,18}$/.test(passage) ? passage : null,
+  }
+}
+
 /** Ask the agent: the person's chats in the project (SAG-09); `chatId` opens that chat (AGT-2.4's `?chat=`). */
 export function askPath(orgSlug: string, key: string, chatId?: string | null): string {
   return `${projectPath(orgSlug, key)}/ask${chatId ? `?chat=${enc(chatId)}` : ''}`
@@ -890,4 +923,10 @@ export function orgMembersInvitePath(orgSlug: string): string {
 
 export function orgGitSettingsPath(orgSlug: string): string {
   return `/o/${enc(orgSlug)}/settings/git`
+}
+
+/** TRC-6: the text of a knowledge file from the page a person is on: in its project, or outside one; null outside an organisation. */
+export function knowledgeFileHref(pathname: string, fileId: string, place: KnowledgePlace = {}): string | null {
+  const org = /^\/o\/([^/]+)\//.exec(pathname)
+  return org ? knowledgeFilePath(decodeURIComponent(org[1]!), projectOfPath(pathname)?.key ?? null, fileId, place) : null
 }

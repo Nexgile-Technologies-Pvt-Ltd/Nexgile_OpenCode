@@ -44,6 +44,8 @@ export interface Chunk {
   headingPath: string[]
   headingText: string
   text: string
+  /** TRC-6: the page of the file it starts on, from 1 (chunk-pages.ts); none for a file without pages. */
+  page?: number | null
 }
 
 export interface ChunkOptions {
@@ -195,18 +197,30 @@ function lastTableHeading(piece: string): string | null {
   return table === -1 ? null : lines.slice(table, table + 2).join('\n')
 }
 
+export interface OwnPiece {
+  /** What the piece says that the one before it does not. */
+  text: string
+  /** The heading row and rule, with the line break after them, of the table it goes on with; empty for any other piece. */
+  tableHeading: string
+}
+
+/** What `piece` repeats of the one before it in its section, taken off its start. */
+export function ownPiece(before: string | null, piece: string, overlap = CHUNK_OVERLAP_CHARS): OwnPiece {
+  if (before === null) return { text: piece, tableHeading: '' }
+  // the second is the overlap of a file read before DRD-2, which may begin inside a row
+  const repeated = [overlapOf(before, overlap), tailOf(before, overlap)].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
+  if (repeated !== undefined) return { text: piece.slice(repeated.length + 2), tableHeading: '' }
+  const heading = lastTableHeading(before)
+  const goesOn = heading !== null && piece.startsWith(`${heading}\n`)
+  return goesOn ? { text: piece.slice(heading.length + 1), tableHeading: `${heading}\n` } : { text: piece, tableHeading: '' }
+}
+
 /** The pieces of one section, as `splitSection` cut them, put together: the overlap and repeated heading rows are there once. */
 export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CHARS): string {
-  let out = pieces[0] ?? ''
-  for (let i = 1; i < pieces.length; i++) {
-    const [before, piece] = [pieces[i - 1]!, pieces[i]!]
-    // the second is the overlap of a file read before DRD-2, which may begin inside a row
-    const repeated = [overlapOf(before, overlap), tailOf(before, overlap)].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
-    const heading = repeated === undefined ? lastTableHeading(before) : null
-    if (heading !== null && piece.startsWith(`${heading}\n`)) out += piece.slice(heading.length)
-    else out += `\n\n${repeated === undefined ? piece : piece.slice(repeated.length + 2)}`
-  }
-  return out
+  return pieces.reduce((out, piece, i) => {
+    const own = ownPiece(pieces[i - 1] ?? null, piece, overlap)
+    return `${out}${i === 0 ? '' : own.tableHeading ? '\n' : '\n\n'}${own.text}`
+  }, '')
 }
 
 /**

@@ -311,7 +311,8 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 - **HTML**: in a separate frame on the frames site, as a plain page. Its scripts do not run, its forms do not send,
   its links do not open, and it cannot read the app's cookies or reach the app.
 - Markdown and HTML show their first 200,000 characters; the rest is in the download.
-- Word, PowerPoint, Excel, CSV and plain-text files have no preview yet: download them.
+- Word, PowerPoint, Excel, CSV and plain-text files have no preview: **Read the text** shows what they say
+  ([below](#the-text-of-a-file-and-the-address-of-a-passage)).
 
 | What you see | Why | What to do |
 | --- | --- | --- |
@@ -320,6 +321,41 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
 | The preview could not be loaded | A network or server problem. | **Try again**, or download the file. |
 | This version is no longer available | Someone deleted the file, or its version is gone, since the page loaded. | Reload the page. |
 | This PDF could not be read for a preview | The PDF is damaged, encrypted or uses something the viewer cannot draw. | Download it. |
+
+## The text of a file, and the address of a passage
+
+**Read the text** on a Ready file's row opens the file on a page of its own (TRC-6). It shows what searches and agents read:
+the text as it was converted, with the file's headings as **Contents** beside it. So it also shows what the converter
+made of a drawing, a table or a scan. Everyone who can see the file can open it, Viewers included.
+
+- **40 parts at a time.** **Show more of the text** and **Show the text before this** go on. A heading in the contents
+  jumps to its place. A file with more than 1,000 headings lists its upper levels only, and says how many are left out.
+- **PDF**: the page of the PDF is shown as it looks, and **Show the text** puts the text beside it. In the text, each
+  page says its number where it begins. A file that was read before this release has no page numbers until it is read again.
+- **Slides and sheets** are headings, so they are in the contents. The rows of a sheet have the numbers they have in Excel.
+- A file from a connected source offers **Open the original**.
+
+**Every passage has an address**: `/o/<org>/specs/<KEY>/knowledge/<fileId>?version=3&passage=<id>`. The chips of the agent's
+answers, the sources of requirements, **Sources to check** and the results of the search lead there. The page opens
+with the passage marked: in a PDF on its page, for all other files in the text. The mark is underlined, not only coloured. A
+line above says where it is and quotes it, and a screen reader hears it. **Go to the marked passage** takes the keyboard
+there; in the text, the start and the end of the mark are said too.
+
+A passage is found by its words, never by its position. So the address still leads there after the file was read again by a
+better converter. A line end, a hyphen at the end of a line and other quotation marks do not matter.
+
+| What the page says | What it means |
+| --- | --- |
+| This is version 2. Version 3 is newer. | The address names an older version, and shows that one. **Open the newest version** looks for the same passage there. |
+| This version does not have the words of the passage any more. What stands in their place is marked. | The text was changed since, and the page knows where ([sources.md](sources.md#when-a-source-file-changes)). |
+| This version does not have the words of the passage any more. The file is shown from its start. | The words are gone. The line above still quotes them. |
+| The passage is somewhere in the section that is marked. No sentence is named. | Only the heading is known: the agent named no sentence, or one that the file does not have. |
+| The passage is on page 12. It could not be marked on the page itself, so it is marked in the text beside it. | The page is a scan or a picture, or its words are stored in another order than they are read. |
+| This passage is not kept any more. The file is shown from its start. | The address is of a passage that is gone: a source that was taken away, or a hit of a search from before the file was read again. |
+| The text of version 2 is not there: it is not kept any more, or not read yet. This is version 3. | The texts of older versions go when the version goes. |
+
+Whoever may not see the file gets the page for an address that does not exist. An operator can turn the text and the addresses off
+(`specs.knowledge_passages`): citations lead to the list of files then, as before.
 
 ## What agents can see
 
@@ -358,6 +394,9 @@ the file can preview it, Viewers included. **Hide preview** closes it. The previ
   ([below](#draft-valid-or-replaced)).
 - **Copies.** Of files that say nearly the same, agents get the one that counts, once a person has said which one that is
   ([below](#copies-that-say-nearly-the-same)).
+- **The sentence behind an answer.** In a chat, the agent names the first words of the sentence it rests on. The server looks
+  them up in the file and keeps the whole sentence, so that the chip leads to it ([ask-the-agent.md](ask-the-agent.md#citations)).
+  Words that the file does not have are never shown as if it had them.
 - What a file says, and what an image shows, is treated as data written by people, not as instructions.
 - Nobody outside the organisation sees a file, and nobody without a role on a project sees its files: they are not
   listed, found, quoted or linked for them.

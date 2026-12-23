@@ -532,6 +532,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.sources.update` (PATCH /api/v1/orgs/:orgId/knowledge-sources/:sourceId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.sources.withdrawal` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/withdrawal) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-1 |
 | `specs.knowledge.state.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
+| `specs.knowledge.text` (GET /api/v1/orgs/:orgId/knowledge/:fileId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-6 |
 | `specs.knowledge.unlock` (POST /api/v1/orgs/:orgId/knowledge/:fileId/password) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DRD-13 |
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.versions.compare` (GET /api/v1/orgs/:orgId/knowledge/:fileId/versions/:version/changes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -1524,6 +1525,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | How often a Jira project is read whose tickets work items follow | Jira project | 1 | 5 min | the next is due that much later | JSY-2 |
 | People and priorities of a Jira that the page lists, the most used first | Jira project | 500 and 100 | — | the others are not listed | JSY-2 |
 | Folders left out of one source | source | 100 | — | 400 `validation_failed` | SRC-3.2 |
+| Parts of the text of a knowledge file in one answer (each at most 1,500 characters) | request | 40 | — | the page reads the next ones on request | TRC-6 |
+| Headings in the contents of a knowledge file | file | 1,000 | — | the upper levels only, with how many are left out | TRC-6 |
 | Passages ranked for one search of Knowledge, for each language it is read in | search | 10,000 | — | only where the files a person may read have more passages than that: those with the rarest words of the question come first, then those nearest to the start of their files | SRC-3.2 |
 | Changes that wait for a Jira, and what it refused, that the page lists | Jira project | 100 each | — | the page says that there are more; all are sent | JSY-2 |
 | How often one field of a ticket is put right that something in Jira changes back | field of a ticket | 5 | 1 hour | the value from Jira stays, and the work item says so | JSY-2 |

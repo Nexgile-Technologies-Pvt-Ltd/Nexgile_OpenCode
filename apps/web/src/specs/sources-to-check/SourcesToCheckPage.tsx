@@ -27,7 +27,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellPath, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { documentLabel, referenceKey } from '../agent/chat/references'
 import { ReopenDialog, alsoReopened, contractsReopened } from '../approvals/ReopenDialog'
@@ -47,6 +47,7 @@ import { ADD_KINDS } from '../sources/add-source'
 import { AddSourceDialog } from '../sources/AddSourceDialog'
 import { changedAtOf, placeOfSource, SOURCE_KIND_KEYS, sourceProblem } from '../sources/model'
 import { PassageChange } from '../sources/PassageChange'
+import { passageHref } from '../sources/SourceList'
 import { SourceWithdrawn } from '../sources/SourceWithdrawn'
 import type { SpecsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
@@ -90,6 +91,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
   const title = `${where.document}, ${where.place}`
   const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt
   const { withdrawn } = source
+  const passage = passageHref(source, useShellPath())
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-check-source={source.id} data-check-approved={document.approved} data-check-readable={source.readable}>
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -108,7 +110,12 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
       {source.readable ? (
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className="min-w-0 text-foreground/70 wrap-anywhere">
-            {t(SOURCE_KIND_KEYS[source.kind])}: <span dir="auto" className={source.code ? 'font-mono' : 'font-medium'}>{source.name}</span>
+            {t(SOURCE_KIND_KEYS[source.kind])}:{' '}
+            {passage ? (
+              <ShellLink href={passage} dir="auto" className="font-medium underline underline-offset-2" data-check-passage="">{source.name}</ShellLink>
+            ) : (
+              <span dir="auto" className={source.code ? 'font-mono' : 'font-medium'}>{source.name}</span>
+            )}
           </p>
           {withdrawn && <SourceWithdrawn withdrawn={withdrawn} />}
           {source.change ? <PassageChange change={source.change} version={source.fileVersion} /> : source.code ? <CodeLines code={source.code} onStillRight={null} busy={false} /> : null}

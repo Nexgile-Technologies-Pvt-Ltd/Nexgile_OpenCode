@@ -12,6 +12,10 @@
  * would move in the other order, and one behind it could be passed over.
  *
  * A date in a query has no time zone: Jira reads it in the account's, which `/myself` tells.
+ * JSY-3: with `comments` a page has the comments of its tickets and the names of their files too. Cloud's search gives at most 20
+ * comments of a ticket: the rest is asked for ticket by ticket, newest first, and a page ends early once that took
+ * `COMMENT_CALLS` requests, so that a page of talkative tickets does not take minutes.
+ *
  * Sources (read on 22 December 2026): https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/,
  * https://developer.atlassian.com/server/jira/platform/rest/v11003/api-group-search/.
  */
@@ -19,9 +23,9 @@ import { TRACKER_LIMITS, type TrackerConnectionKind } from '@nexgile/platform-cl
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
-import type { ReadTicket, TicketQuery, TrackerClient, TrackerProjectRef } from '../client.ts'
+import type { ReadFile, ReadTicket, TicketQuery, TrackerClient, TrackerProjectRef } from '../client.ts'
 import { TrackerError } from '../errors.ts'
-import { isObject, lineOf, listOf, numberIdOf, shapeOf, TICKET_FIELDS, ticketOf, type Json, type Product } from './fields.ts'
+import { COMMENT_FIELDS, commentsOf, isObject, lineOf, listOf, numberIdOf, shapeOf, TICKET_FIELDS, ticketOf, type Json, type Product } from './fields.ts'
 
 /** A page of tickets with their text and changes is larger than the usual answer. */
 const PAGE_BYTES = 32 * 1024 * 1024
@@ -29,6 +33,10 @@ const PAGE_TIMEOUT_MS = 60_000
 /** Ids in one page: Cloud gives 5,000 when nothing else is asked for, a Data Center 1,000 unless it is set to another number. */
 const IDS_CLOUD = 5_000
 const IDS_DATA_CENTER = 1_000
+/** Comments in one page of a ticket's own list, and the requests for them in one page of tickets. */
+const COMMENTS_PER_PAGE = 100
+const COMMENT_CALLS = 40
+const FILE_TIMEOUT_MS = 60_000
 /** Tickets that a search of Cloud gives as they are now. */
 export const RECONCILED = 50
 
@@ -63,6 +71,8 @@ export function jqlDate(at: Date, timeZone: string): string {
   }
 }
 
+type Asked = Pick<TicketQuery, 'fields' | 'epicField' | 'sprintField' | 'comments'>
+
 const refOf = (project: Json): TrackerProjectRef | null => {
   const [externalId, key] = [numberIdOf(project.id), lineOf(project.key)]
   return externalId && key ? { externalId, key, name: lineOf(project.name) ?? key } : null
@@ -78,8 +88,43 @@ function shared(session: ConnectionSession, product: Product, api: string) {
     const answer = read(res)
     return isObject(answer) ? answer : null
   }
+  /** Reads what a search left out of a ticket's comments, up to the newest that are kept; answers how many requests that took. */
+  const restOfComments = async (ticket: ReadTicket): Promise<number> => {
+    if (!ticket.comments) return 0
+    const wanted = (total: number) => Math.min(total, TRACKER_LIMITS.comments)
+    if (ticket.comments.read.length >= wanted(ticket.comments.total)) return 0
+    const found: Json[] = []
+    for (let calls = 1; ; calls++) {
+      const query = new URLSearchParams({ startAt: String(found.length), maxResults: String(COMMENTS_PER_PAGE), orderBy: '-created', ...(product === 'datacenter' ? { expand: 'renderedBody' } : {}) })
+      const res = await session.request(`${api}/issue/${ticket.externalId}/comment?${query}`, { timeoutMs: PAGE_TIMEOUT_MS, maxBytes: PAGE_BYTES })
+      // it went away since the search: the next look finds that out
+      if (res.status === 404) return calls
+      const answer = read(res)
+      const [some, total] = isObject(answer) ? [listOf(answer.comments), Number(answer.total) || 0] : [[], 0]
+      found.push(...some)
+      if (some.length > 0 && found.length < wanted(total)) continue
+      ticket.comments = commentsOf(product, found, null, total)
+      return calls
+    }
+  }
   return {
     get,
+    /** The tickets with all of their comments; fewer than were given when that took too many requests. */
+    async whole(tickets: ReadTicket[], most = COMMENT_CALLS): Promise<ReadTicket[]> {
+      let calls = 0
+      for (const [i, ticket] of tickets.entries()) {
+        if (calls >= most) return tickets.slice(0, i)
+        calls += await restOfComments(ticket)
+      }
+      return tickets
+    },
+    async file(path: string, maxBytes: number): Promise<Uint8Array | null> {
+      const res = await session.request(path, { timeoutMs: FILE_TIMEOUT_MS, maxBytes })
+      if (res.status === 404) return null
+      if (res.status === 200) return res.body
+      if (res.status === 403) throw new ConnectionProblem('places_closed', 'The account may not read this in Jira.')
+      throw new TrackerError('not_understood')
+    },
     async open() {
       const me = await get('/myself')
       timeZone = lineOf(isObject(me) ? me.timeZone : null) ?? 'UTC'
@@ -98,8 +143,8 @@ function shared(session: ConnectionSession, product: Product, api: string) {
       return shapeOf({ types: Array.isArray(found.issueTypes) ? found.issueTypes : perType, statuses, perType, fields, linkTypes: links.status === 200 ? answerOf(links) : null })
     },
     where: (q: Pick<TicketQuery, 'project' | 'since'>, after: string | null) => `project = ${q.project}${behind(after)}${q.since ? ` AND updated >= "${jqlDate(q.since, timeZone)}"` : ''} ORDER BY id ASC`,
-    fieldsOf: (q: Pick<TicketQuery, 'fields' | 'epicField' | 'sprintField'>) => [...TICKET_FIELDS, ...(q.epicField ? [q.epicField] : []), ...(q.sprintField ? [q.sprintField] : []), ...q.fields],
-    ticketsOf: (answer: unknown, q: Pick<TicketQuery, 'fields' | 'epicField' | 'sprintField'>): ReadTicket[] => {
+    fieldsOf: (q: Asked) => [...TICKET_FIELDS, ...(q.comments ? COMMENT_FIELDS : []), ...(q.epicField ? [q.epicField] : []), ...(q.sprintField ? [q.sprintField] : []), ...q.fields],
+    ticketsOf: (answer: unknown, q: Asked): ReadTicket[] => {
       if (!isObject(answer) || !Array.isArray(answer.issues)) throw new TrackerError('not_understood')
       return listOf(answer.issues).flatMap((issue) => ticketOf(product, issue, q.fields, q) ?? [])
     },
@@ -157,7 +202,10 @@ export function cloudClient(session: ConnectionSession): TrackerClient {
       const answer = isObjectOf(read(res))
       const last = jira.idsOf(answer).at(-1) ?? null
       const token = answer.nextPageToken
-      return { tickets: jira.ticketsOf(answer, q), next: answer.isLast !== true && typeof token === 'string' && token.length <= 4_000 && last !== null ? { after: last, token: `${start ?? ''}|${token}` } : null }
+      const all = jira.ticketsOf(answer, q)
+      const tickets = await jira.whole(all)
+      if (tickets.length < all.length) return { tickets, next: { after: tickets.at(-1)!.externalId, token: null } }
+      return { tickets, next: answer.isLast !== true && typeof token === 'string' && token.length <= 4_000 && last !== null ? { after: last, token: `${start ?? ''}|${token}` } : null }
     },
     async ids(project, after) {
       const answer = isObjectOf(read(await search({ jql: jira.where({ project, since: null }, after), maxResults: IDS_CLOUD, fields: ['id'] })))
@@ -173,8 +221,10 @@ export function cloudClient(session: ConnectionSession): TrackerClient {
         const answer = read(res)
         // Jira may give fewer than were asked for on a page: the rest is asked for again
         const found = jira.ticketsOf(answer, q)
-        return isObjectOf(answer).nextPageToken && found.length < some.length && some.length > 1 ? null : found
+        return isObjectOf(answer).nextPageToken && found.length < some.length && some.length > 1 ? null : await jira.whole(found, Number.POSITIVE_INFINITY)
       }),
+    // without `redirect=false` Jira sends us to the host of its files, which a connection may not call
+    file: (file: Pick<ReadFile, 'externalId'>, maxBytes) => jira.file(`${api}/attachment/content/${file.externalId}?redirect=false`, maxBytes),
   }
 }
 
@@ -202,7 +252,9 @@ export function dataCenterClient(session: ConnectionSession): TrackerClient {
     },
     async tickets(q) {
       const answer = read(await search(jira.where(q, q.from?.after ?? null), { maxResults: q.size, fields: jira.fieldsOf(q), expand: ['changelog', 'renderedFields'] }))
-      const tickets = jira.ticketsOf(answer, q)
+      const all = jira.ticketsOf(answer, q)
+      const tickets = await jira.whole(all)
+      if (tickets.length < all.length) return { tickets, next: { after: tickets.at(-1)!.externalId, token: null } }
       const ids = jira.idsOf(answer)
       return { tickets, next: more(answer, ids.length) && ids.length > 0 ? { after: ids.at(-1)!, token: null } : null }
     },
@@ -214,8 +266,9 @@ export function dataCenterClient(session: ConnectionSession): TrackerClient {
     some: (ids, q) =>
       byHalves(ids, async (some) => {
         const res = await search(`project = ${q.project} AND id in (${some.join(', ')}) ORDER BY id ASC`, { maxResults: some.length, fields: jira.fieldsOf(q), expand: ['changelog', 'renderedFields'] })
-        return res.status === 400 ? null : jira.ticketsOf(read(res), q)
+        return res.status === 400 ? null : jira.whole(jira.ticketsOf(read(res), q), Number.POSITIVE_INFINITY)
       }),
+    file: (file, maxBytes) => jira.file(`/secure/attachment/${file.externalId}/${encodeURIComponent(file.name)}`, maxBytes),
   }
 }
 

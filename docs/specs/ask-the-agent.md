@@ -267,7 +267,7 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 | Chip | Leads to |
 |---|---|
 | A document and its heading (`Sign-in › Requirements › requirement-1`) | the document at that heading; in the editor, a chip of the document open moves to the heading |
-| A knowledge file and its section | the project's knowledge page |
+| A knowledge file and its section | the text of the file with the sentence marked; a PDF opens at its page ([knowledge.md](knowledge.md#the-text-of-a-file-and-the-address-of-a-passage)). When the agent named no sentence, or one that the file does not have, the section is marked |
 | A repository file and its line (`acme/app/src/lock.ts:12`) | the file on GitHub at the commit the answer read, in a new tab |
 | A work item, by its key and title (`NC-12 Ask for the code`) | the work item; only an item of the chat's project, while you have a role there |
 | A web page, by its title and site (`Art. 5 GDPR · gdpr-info.eu`) | the page, in a new tab, with nothing of this page passed on; only a page the same answer's web search listed or read (AGT-8) |

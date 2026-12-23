@@ -1,6 +1,6 @@
 /**
  * DSI-5 (#1099): the files in Figma that projects chose, the frames of them that sources name, and what each frame held
- * (`figma_files`, `figma_frames`, `figma_frame_versions`, `requirement_source_frames`; migration 0253).
+ * (`figma_files`, `figma_frames`, `figma_frame_versions`, `requirement_source_frames`; migration 0256).
  *
  * - **A frame gets a new version only when it shows something else** than its newest one (`frameDifferences`). The newest
  *   one stays as it was read, so many small steps add up to a difference.

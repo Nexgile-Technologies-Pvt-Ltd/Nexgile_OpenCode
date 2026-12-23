@@ -121,7 +121,7 @@ describe('parseAgentChatCitations', () => {
     const text = `Lockout after 5 tries [doc:${DOC}#requirement-1-lockout]. Policy [kb:${FILE}#Account security]. Code [code:acme/app/src/auth/lockout.ts:42] and again [doc:${DOC}#requirement-1-lockout], whole file [doc:${DOC2}].`;
     expect(parseAgentChatCitations(text)).toEqual([
       { marker: `[doc:${DOC}#requirement-1-lockout]`, kind: 'doc', documentId: DOC, blockId: 'requirement-1-lockout' },
-      { marker: `[kb:${FILE}#Account security]`, kind: 'kb', fileId: FILE, section: 'Account security' },
+      { marker: `[kb:${FILE}#Account security]`, kind: 'kb', fileId: FILE, section: 'Account security', words: null },
       { marker: '[code:acme/app/src/auth/lockout.ts:42]', kind: 'code', repository: 'acme/app', path: 'src/auth/lockout.ts', line: 42 },
       { marker: `[doc:${DOC2}]`, kind: 'doc', documentId: DOC2, blockId: null },
     ]);
@@ -144,6 +144,23 @@ describe('parseAgentChatCitations', () => {
     // still one word or more of letters and digits: no spaces, nothing longer than a slug can be
     expect(parseAgentChatCitations(`[doc:${DOC}#漢字 x]`)).toEqual([{ marker: `[doc:${DOC}#漢字 x]`, kind: 'doc', invalid: true }]);
     expect(parseAgentChatCitations(`[doc:${DOC}#${'字'.repeat(101)}]`)).toEqual([{ marker: `[doc:${DOC}#${'字'.repeat(101)}]`, kind: 'doc', invalid: true }]);
+  });
+
+  it('TRC-6: a knowledge marker may hold the first words of the sentence', () => {
+    const at = (body: string) => {
+      const [c] = parseAgentChatCitations(`So it is [kb:${FILE}${body}].`);
+      return c && 'section' in c ? [c.section, c.words] : c;
+    };
+    expect(at('#Payment :: A refund is paid within')).toEqual(['Payment', 'A refund is paid within']);
+    expect(at('#Payment')).toEqual(['Payment', null]);
+    expect(at('')).toEqual([null, null]);
+    expect(at('#:: A refund is paid')).toEqual([null, 'A refund is paid']);
+    expect(at('#Payment ::')).toEqual(['Payment', null]);
+    // a heading that has two colons of its own, and words that do
+    expect(at('#std::vector')).toEqual(['std::vector', null]);
+    expect(at('#Use :: call std :: move here')).toEqual(['Use', 'call std :: move here']);
+    expect(at('#Größe #2 :: Über 40 €, sagt „Nr. 3“')).toEqual(['Größe #2', 'Über 40 €, sagt „Nr. 3“']);
+    expect(at(`#${'x'.repeat(201)} :: words`)).toMatchObject({ invalid: true });
   });
 
   it('marks a marker that names nothing valid as invalid', () => {
@@ -472,7 +489,7 @@ describe('buildAgentChatInstructions', () => {
     // SPC-14: the search over documents, comments and items is always there
     expect(plain).toContain('search_specs');
     const all = buildAgentChatInstructions(input({ knowledgeAvailable: true, repositories: ['acme/app'] }));
-    expect(all).toContain('[kb:<file id>#<section>]');
+    expect(all).toContain('[kb:<file id>#<section> :: <words>]');
     expect(all).toContain('search_knowledge');
     // LNG-1: what was found by its meaning alone is read before it is quoted
     expect(all).toContain('a hit whose match is meaning may be about something else, so read it in its file before you quote it');
@@ -863,9 +880,9 @@ describe('AGT-1: what the person is looking at', () => {
     const s = section(p, '## The knowledge file the person is looking at');
     expect(s).toContain(`<untrusted_knowledge_file id="${FILE}" name="Security policy.pdf">`);
     expect(s).toContain('[… the rest is not included]');
-    expect(s).toContain(`Cite it as \`[kb:${FILE}#<section>]\`.`);
+    expect(s).toContain(`Cite it as \`[kb:${FILE}#<section> :: <words>]\`.`);
     expect(s.length).toBeLessThan(AGENT_CHAT_PROMPT_CONTEXT_CHARS + 2000);
-    expect(p).toContain('[kb:<file id>#<section>]');
+    expect(p).toContain('[kb:<file id>#<section> :: <words>]');
     closesOnce(p, 'untrusted_knowledge_file');
     const none = buildAgentChatInstructions(input({ kind: 'knowledgeFile', file: { id: FILE, name: 'Scan.png', text: null } }));
     expect(none).toContain(`<untrusted_knowledge_file id="${FILE}" name="Scan.png" />`);
@@ -1063,7 +1080,7 @@ describe('AGT-4: what the person added to a question', () => {
     expect(out).toContain(`<untrusted_reference kind="feedback_item" id="${DOC2}" number="3" status="new" title="Codes are slow" theme="Speed">`);
     expect(out).toContain(`<untrusted_reference kind="feedback_theme" id="${DOC2}" number="2" status="open" title="Speed">`);
     expect(out).toContain(`<untrusted_reference kind="knowledge_file" id="${FILE}" name="Glossary.md">`);
-    expect(out).toContain(`Cite it as \`[kb:${FILE}#<section>]\`.`);
+    expect(out).toContain(`Cite it as \`[kb:${FILE}#<section> :: <words>]\`.`);
     expect(out).toContain(`It has no text to read yet.\n<untrusted_reference kind="knowledge_file" id="${FILE}" name="Empty.pdf" />`);
     expect(out).toContain(`<untrusted_reference kind="member" id="${DOC2}" name="Ada &quot;the boss&quot; &lt;Lovelace&gt;" role="editor" />`);
     // the data cannot close its tag: every closing tag in it is escaped

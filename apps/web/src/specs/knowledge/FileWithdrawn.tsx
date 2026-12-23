@@ -17,7 +17,7 @@ import { asksLater, WITHDRAWN_CHOICES, withdrawnReasonKey } from './withdrawn-mo
 export function WithdrawnBadge({ mark }: { mark: KnowledgeWithdrawnMark }) {
   const { t } = useTranslation()
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-label-sm text-foreground" data-knowledge-withdrawn={mark.reason ?? 'not_listed'}>
+    <span className="inline-flex shrink-0 items-center rounded-full border border-info/40 bg-info/10 px-2 py-0.5 text-label-sm text-foreground" data-knowledge-withdrawn={mark.reason ?? 'not_listed'}>
       {t('specs.knowledge.withdrawn.badge', { date: formatDate(mark.at) })}
     </span>
   )

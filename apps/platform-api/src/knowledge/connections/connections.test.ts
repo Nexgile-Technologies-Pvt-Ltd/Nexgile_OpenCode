@@ -115,7 +115,7 @@ test('the hosts of each kind, and no other', () => {
 test('no right that is asked for lets us write', () => {
   const asked = Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat()
   expect(asked.length).toBeGreaterThan(5)
-  for (const right of asked) expect(right).toMatch(/^read:|^Sites\.Selected$/)
+  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$/)
 })
 
 test('the name we call with has our version and nothing that a header cannot hold', () => {

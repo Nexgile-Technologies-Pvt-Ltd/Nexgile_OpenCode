@@ -22,7 +22,8 @@ import { hear } from './store.ts'
 /** What encrypts the secret of a webhook; its id is the other half. */
 export const HOOK_SECRET_LABEL = 'tracker-webhook-secret'
 
-const EVENTS = /^jira:issue_(?:created|updated|deleted)$/
+/** The last three are for a comment (JSY-3): Jira does not count each of them as a change of the ticket. */
+const EVENTS = /^(?:jira:issue|comment)_(?:created|updated|deleted)$/
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 
 export interface WebhookDeps {

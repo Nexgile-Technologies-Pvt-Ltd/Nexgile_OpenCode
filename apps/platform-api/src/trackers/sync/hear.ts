@@ -14,11 +14,12 @@ import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import type { TrackerClient } from '../client.ts'
 import { TrackerError } from '../errors.ts'
+import { commentRuleOf, readingOf } from '../comments.ts'
 import { markTheseGone, rowOf, storeTickets } from '../items.ts'
 import { jiraClient, RECONCILED } from '../jira/client.ts'
 import { mayReadProject } from '../places.ts'
 import { connectionProblem, NOT_THE_CONNECTION, PASSES, waitUntil, type TrackerMetrics } from '../read.ts'
-import { findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
+import { commentsMissed, findTracker, heldUntil, isUuid, type TrackerRow } from '../store.ts'
 import { applyTickets, type ApplyDeps } from './apply.ts'
 import { enqueueHear, TRACKER_HEAR_JOB } from './queue.ts'
 import { forgetHints, hearNext, hints, moreToHear, stopHearing, syncOf } from './store.ts'
@@ -30,6 +31,8 @@ const FAILURES_MAX = 8
 export interface HearDeps {
   connections: ConnectionDeps
   apply: ApplyDeps
+  /** JSY-3: the kill switch `specs.tracker_comments`. */
+  comments(orgId: string): boolean
   metrics?: TrackerMetrics
 }
 export interface HearOptions {
@@ -125,14 +128,17 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
 
     async function readThese(client: Awaited<ReturnType<typeof openClient>>, of: TrackerRow, named: Awaited<ReturnType<typeof hints>>, hide: PersonalDataPolicy | null) {
       const asked = ctx.now()
+      const on = deps.comments(orgId)
+      const comments = on && readingOf(of.config) !== 'none'
       const ids = named.map((h) => h.externalId)
-      const tickets = await client.some(ids, { project: of.externalId, fields: of.config.fields ?? [], epicField: of.shape.epicField ?? null, sprintField: of.shape.sprintField ?? null })
+      const tickets = await client.some(ids, { project: of.externalId, fields: of.config.fields ?? [], epicField: of.shape.epicField ?? null, sprintField: of.shape.sprintField ?? null, comments })
       const found = new Set(tickets.map((t) => t.externalId))
       const missing = ids.filter((id) => !found.has(id))
       if (missing.length > 0 && !(await client.shows())) throw new TrackerError('project_gone')
-      const rows = tickets.map((t) => rowOf(t, hide))
+      const rows = tickets.map((t) => rowOf(t, hide, commentRuleOf(of.config)))
       const stored = await inTx('heard', async (tx) => {
         const counts = await storeTickets(tx, of.id, rows, ctx.now())
+        if (!on) await commentsMissed(tx, of.id)
         const gone = missing.length > 0 ? await markTheseGone(tx, of.id, missing, asked, ctx.now()) : 0
         await forgetHints(tx, of.id, named)
         return { ...counts, gone }

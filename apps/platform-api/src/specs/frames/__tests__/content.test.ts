@@ -125,6 +125,18 @@ describe('what is a change', () => {
     ).toEqual([['text', 'Wrong number', '1234', 'Wrong number'], ['state', 'Field', 'State: Default', 'State: Error']])
   })
 
+  test('a component in a component that changes with it is no second change; alone it is one', () => {
+    const from = checkout()
+    at(from, 'Button').children.push(draw.instance('Spinner', { Shown: 'No' }, [440, 612, 24, 24]))
+    const spin = (r: FigmaNode) => (at(r, 'Spinner').componentProperties.Shown.value = 'Yes')
+    const of = (change: (r: FigmaNode) => void) => told(change, from).map((d) => [d.what, d.part])
+    expect(of(spin)).toEqual([['state', 'Spinner']])
+    expect(of((r) => {
+      at(r, 'Button').componentProperties.State.value = 'Loading'
+      spin(r)
+    })).toEqual([['state', 'Button']])
+  })
+
   test('another component, a new part with its words, and one that is gone', () => {
     expect(said((r) => Object.assign(at(r, 'Field'), { componentId: 'component:Select', name: 'Select' }))).toEqual([['component', 'Select', 'Field', 'Select']])
     expect(said((r) => at(r, 'Card').children.push(draw.frame('Security code', [440, 400, 200, 40], [draw.text('CVC', [440, 400, 40, 20]), draw.text('3 digits', [440, 420, 40, 20])])))).toEqual([['added', 'Security code', null, 'CVC · 3 digits']])

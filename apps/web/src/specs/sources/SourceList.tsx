@@ -14,7 +14,7 @@ import { formatDate } from '../../format'
 import { StateBadge } from '../knowledge/FileState'
 import { knowledgeDownloadPath } from '../knowledge/model'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
-import { openPointPath, workItemPath } from '../paths'
+import { knowledgeFileHref, openPointPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
@@ -36,6 +36,12 @@ export function openPointHref(source: Pick<RequirementSource, 'kind' | 'name' | 
   const page = /^\/o\/([^/]+)\/specs\/([^/]+)\//.exec(pathname)
   const key = (source.name ?? '').split(' ')[0]!
   return page && OPEN_POINT_KEY_PATTERN.test(key) ? openPointPath(decodeURIComponent(page[1]!), decodeURIComponent(page[2]!), Number(key.slice(3))) : null
+}
+
+/** TRC-6: the passage in the version of the file it was read in; null for any other source, and for a file that is not there. */
+export function passageHref(source: Pick<RequirementSource, 'id' | 'kind' | 'fileId' | 'fileState' | 'fileVersion'>, pathname: string): string | null {
+  if (source.kind !== 'knowledge' || !source.fileId || source.fileState !== 'here') return null
+  return knowledgeFileHref(pathname, source.fileId, { version: source.fileVersion, passage: source.id })
 }
 
 export interface SourceItemProps {
@@ -86,7 +92,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
   const version = source.fileVersion
   const assumption = assumptionOf(source)
   const newer = version !== null && source.fileCurrentVersion !== null && source.fileCurrentVersion > version
-  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : openPointHref(source, pathname)
+  const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : (passageHref(source, pathname) ?? openPointHref(source, pathname))
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
       <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : SOURCE_KIND_KEYS[source.kind])}</p>
@@ -117,7 +123,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       )}
       {assumption && (
         <p>
-          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 ${assumption === 'wrong' ? 'border-destructive/40 bg-destructive/10' : 'border-warning/40 bg-warning/10'}`} data-source-assumption={assumption}>
+          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 ${assumption === 'wrong' ? 'border-destructive/40 bg-destructive/10' : 'border-info/40 bg-info/10'}`} data-source-assumption={assumption}>
             {t(ASSUMPTION_KEYS[assumption])}
           </span>
         </p>

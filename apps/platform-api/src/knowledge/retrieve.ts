@@ -39,6 +39,8 @@ import { textArray } from '../modules/oauth/clients.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { knowledgeReadScopes, type KnowledgeCaller } from './authz.ts'
 import { breakTags, unbreakTags } from './chunker.ts'
+import { hitPassages } from './passages/store.ts'
+import { passagesOn } from './passages/switch.ts'
 import type { KnowledgeEmbedder } from './embed/embedder.ts'
 import { vectorLiteral } from './embed/fill.ts'
 import { fileFolderPaths } from './folders.ts'
@@ -138,6 +140,11 @@ interface HitRow {
   match?: KnowledgeMatch
 }
 
+/** The hits with the rows they were made of, in the same order. */
+interface Found extends FoundCounting {
+  rows: readonly HitRow[]
+}
+
 interface AskInput {
   scopes: { org: boolean; projectId: string | null }
   prefer: readonly string[]
@@ -208,8 +215,8 @@ export function knowledgeRetrieverOf(deps: Pick<AppDeps, 'metrics' | 'flags' | '
 }
 
 export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): KnowledgeRetriever {
-  async function find(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<FoundCounting> {
-    const nothing = { hits: [], leftOut: { replaced: 0, withdrawn: 0 } }
+  async function find(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
+    const nothing = { hits: [], rows: [], leftOut: { replaced: 0, withdrawn: 0 } }
     // PostgreSQL's text takes no NUL
     const query = input.query.replaceAll('\0', ' ').trim().slice(0, QUERY_MAX_CHARS)
     const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(input.limit ?? DEFAULT_SEARCH_LIMIT)))
@@ -279,10 +286,10 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       ...(states.has(r.fileId) ? { documentState: states.get(r.fileId)! } : {}),
       ...originFields(origins.get(r.fileId)),
     }))
-    return { hits, leftOut }
+    return { hits, leftOut, rows }
   }
 
-  async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<FoundCounting> {
+  async function timed(tx: OrgTx, input: KnowledgeSearchInput, include: readonly SetAside[]): Promise<Found> {
     const started = performance.now()
     try {
       return await find(tx, input, include)
@@ -293,8 +300,13 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
 
   return {
     async search(tx, input) {
-      return (await timed(tx, input, SET_ASIDE)).hits
+      const { hits, rows } = await timed(tx, input, SET_ASIDE)
+      const passages = passagesOn(tx.orgId) ? await hitPassages(tx, rows) : []
+      return hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit))
     },
-    searchCounting: (tx, input) => timed(tx, input, input.include ?? []),
+    async searchCounting(tx, input) {
+      const { hits, leftOut } = await timed(tx, input, input.include ?? [])
+      return { hits, leftOut }
+    },
   }
 }

@@ -110,7 +110,7 @@ Nexgile when they were copied to its shared knowledge. Who may open a page in Co
 spaces whose pages all of these people may read, and keep the account out of restricted pages.
 
 **When a page is archived, deleted or closed to the account,** the copy stays, and is marked with the day and the reason. For that Nexgile
-asks for the status of the page by its number, with the same rights ([knowledge.md](knowledge.md#withdrawn-files)).
+asks for the status of the page by its number, with the same rights.
 
 ## How to stop it
 

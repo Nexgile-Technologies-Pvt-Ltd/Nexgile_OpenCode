@@ -21,6 +21,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgePreviewKind, type KnowledgeReadingNote, type KnowledgeReadingNoteCode, type KnowledgeScans, type PlatformClient } from '@nexgile/platform-client'
 import { IsolatedFrame } from '@nexgile/ui/frames'
+import type { PdfMark } from '@nexgile/ui/pdf/inline-preview'
 import { formatNumber } from '../../format'
 import { ensureWebFrames } from '../../host/frames'
 import { webCrashReporter } from '../../host/shell-host'
@@ -88,12 +89,18 @@ export interface KnowledgePreviewProps {
   canManage?: boolean
   person?(userId: string | null): string
   onCorrected?(): void
+  /** TRC-6: the page of a PDF that is shown first, and a sentence to mark on it. */
+  startPage?: number | null
+  mark?: PdfMark | null
+  onMark?(page: number | null): void
+  /** Why the file cannot be shown. */
+  onProblem?(problem: PreviewProblem): void
 }
 
 const NOBODY = () => ''
 const NOTHING = () => undefined
 
-export function KnowledgePreview({ orgId, client = platform, file, downloadHref, locale, canManage = false, person = NOBODY, onCorrected = NOTHING }: KnowledgePreviewProps) {
+export function KnowledgePreview({ orgId, client = platform, file, downloadHref, locale, canManage = false, person = NOBODY, onCorrected = NOTHING, startPage = null, mark = null, onMark, onProblem }: KnowledgePreviewProps) {
   const { t } = useTranslation()
   const kind = knowledgePreviewKind(file.contentType)
   const tooLarge = file.sizeBytes > KNOWLEDGE_PREVIEW_MAX_BYTES
@@ -117,7 +124,7 @@ export function KnowledgePreview({ orgId, client = platform, file, downloadHref,
   }, [client, orgId, fileId, version, tooLarge, kind, attempt])
 
   // the scanned pages, read again when the notes about them change (text recognition goes on, or somebody corrected one)
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(startPage ?? 1)
   const [scans, setScans] = useState<KnowledgeScans | null>(null)
   const scanned = hasScans(file)
   const notes = file.readingReport?.map((note) => `${note.code}:${note.count}`).join()
@@ -134,6 +141,11 @@ export function KnowledgePreview({ orgId, client = platform, file, downloadHref,
     }
   }, [client, orgId, fileId, version, scanned, notes])
 
+  const problem = loaded.state === 'problem' ? loaded.problem : null
+  useEffect(() => {
+    if (problem) onProblem?.(problem)
+  }, [problem, onProblem])
+
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   const label = t('specs.knowledge.preview.regionOf', { name: file.name })
   return (
@@ -146,7 +158,7 @@ export function KnowledgePreview({ orgId, client = platform, file, downloadHref,
             </p>
           )}
           {loaded.state === 'problem' && <Problem problem={loaded.problem} downloadHref={downloadHref} name={file.name} onRetry={retry} />}
-          {loaded.state === 'ready' && kind && <PreviewBody kind={kind} bytes={loaded.bytes} file={file} downloadHref={downloadHref} locale={locale} page={page} onPage={setPage} />}
+          {loaded.state === 'ready' && kind && <PreviewBody kind={kind} bytes={loaded.bytes} file={file} downloadHref={downloadHref} locale={locale} page={page} onPage={setPage} mark={mark} {...(onMark ? { onMark } : {})} />}
         </div>
         {scans && (
           <ScannedPages
@@ -227,9 +239,12 @@ export interface PreviewBodyProps extends Pick<KnowledgePreviewProps, 'file' | '
   /** The page of a PDF. */
   page?: number
   onPage?(page: number): void
+  /** TRC-6: a sentence of a PDF to show and mark, and on which page it is; null: no page has it. */
+  mark?: PdfMark | null
+  onMark?(page: number | null): void
 }
 
-export function PreviewBody({ kind, bytes, file, downloadHref, locale, page, onPage }: PreviewBodyProps) {
+export function PreviewBody({ kind, bytes, file, downloadHref, locale, page, onPage, mark = null, onMark }: PreviewBodyProps) {
   const { t } = useTranslation()
   if (kind === 'image') return <ImagePreview bytes={bytes} contentType={file.contentType} alt={file.description?.trim() || file.name} />
   if (kind === 'pdf') {
@@ -239,6 +254,8 @@ export function PreviewBody({ kind, bytes, file, downloadHref, locale, page, onP
           data={bytes}
           name={file.name}
           {...(page && onPage ? { page, onPage } : {})}
+          mark={mark}
+          {...(onMark ? { onMark } : {})}
           labels={{
             previous: t('specs.knowledge.preview.pdfPrevious'),
             next: t('specs.knowledge.preview.pdfNext'),
