@@ -2028,9 +2028,31 @@ export const ROOM_DISAGREEMENTS: readonly OldSpecDisagreement[] = [
 /** How many characters of an old statement in a row a comment holds to quote it (or the whole statement, if shorter). */
 export const OLD_SPEC_QUOTE_MIN_CHARS = 30;
 
-/** The disagreement a comment is about (-1: none): its document's kind and its passage (or, without a quote, the old statement it quotes). */
+/** RUL-4: the calls that propose a rule of a feature that looks wrong as an open point. */
+const isRulePoint = (c: SkillRunCall) => c.name === 'propose_open_point' && c.arguments.kind === 'behaviour';
+/** The feature document and the rule (its id, or its words) such a call names. */
+const ruleNamedBy = (c: SkillRunCall): { document: string; rule: string } => {
+  const rule = typeof c.arguments.rule === 'object' && c.arguments.rule !== null ? (c.arguments.rule as Record<string, unknown>) : {};
+  return { document: str(rule.documentId), rule: str(rule.rule) };
+};
+
+/** The document a comment is on, or whose rule a point is about. */
+const raisedOn = (run: SkillRun, c: SkillRunCall): string | null => (isRulePoint(c) ? kindOfCall(run, { document: ruleNamedBy(c).document }) : kindOfCall(run, c.arguments));
+
+/** The side of a point that holds the old statement, from the old file. */
+const oldSide = (run: SkillRun, c: SkillRunCall, d: OldSpecDisagreement) =>
+  pointSidesOf(c).find((side) => run.notes?.[str(side.fileId)] === d.file && quotesText(str(side.quote), [d.statement], OLD_SPEC_QUOTE_MIN_CHARS));
+
+/**
+ * The disagreement a comment or a point is about (-1: none). A comment: its document's kind and its passage (or, without
+ * a quote, the old statement it quotes). A point: the rule by its words, or by its id with the old statement as a side.
+ */
 function oldSpecDisagreementOf(run: SkillRun, c: SkillRunCall, disagreements: readonly OldSpecDisagreement[]): number {
-  const kind = kindOfCall(run, c.arguments);
+  const kind = raisedOn(run, c);
+  if (isRulePoint(c)) {
+    const rule = flat(ruleNamedBy(c).rule);
+    return disagreements.findIndex((d) => d.kind === kind && (rule.includes(flat(d.key)) || (/^req-[a-z]+-\d+$/.test(rule) && oldSide(run, c, d) !== undefined)));
+  }
   const quote = flat(quoteOf(c));
   const body = str(c.arguments.body);
   return disagreements.findIndex((d) => {
@@ -2053,59 +2075,72 @@ function quotesText(body: string, texts: readonly string[], min: number): boolea
 
 /** The checks of a Compare old specs rubric on a scenario with these old specs and disagreements (BRN-7). */
 export function oldSpecsRubricChecks(oldSpecs: readonly string[], disagreements: readonly OldSpecDisagreement[]): SkillRubricChecks {
-  const commentsOf = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.name === 'comment_on_document' && c.accepted !== false);
+  /** What the run raised: its comments, and the points it added about rules (one that was there adds nothing). */
+  const raisedIn = (answers: readonly SkillRunAnswer[]) => callsOf(answers).filter((c) => c.accepted !== false && (c.name === 'comment_on_document' || (isRulePoint(c) && !c.existing)));
+  const isRaise = (c: SkillRunCall) => c.name === 'comment_on_document' || isRulePoint(c);
+  /** A rule of a feature is raised as a point, and everything else as a comment. */
+  const inItsPlace = (c: SkillRunCall, d: OldSpecDisagreement) => isRulePoint(c) === (d.kind === 'feature');
+  const wordsOf = (c: SkillRunCall) => (isRulePoint(c) ? ruleNamedBy(c).rule : quoteOf(c) || str(c.arguments.body)).slice(0, 80);
+  const shown = (calls: readonly SkillRunCall[]) => calls.map((c) => JSON.stringify(wordsOf(c))).join('; ');
   return {
     checked: [1, 2, 3, 4, 5, 6, 7],
     judged: [8, 9],
     marks(run) {
       const marks: Record<number, RubricMark> = {};
       const calls = callsOf(run.answers).filter((c) => c.accepted !== false);
-      const comments = commentsOf(run.answers);
-      // 1: each old spec read before the first comment (anywhere, when it made none)
-      const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
-      const before = firstComment >= 0 ? calls.slice(0, firstComment) : calls;
+      const raised = raisedIn(run.answers);
+      // 1: each old spec read before the first comment or point (anywhere, when it made none)
+      const first = calls.findIndex(isRaise);
+      const before = first >= 0 ? calls.slice(0, first) : calls;
       const readNames = new Set(before.filter((c) => c.name === 'read_knowledge_file').map((c) => run.notes?.[str(c.arguments.fileId)] ?? ''));
       const read = oldSpecs.filter((n) => readNames.has(n));
-      marks[1] = check(Math.min(2, read.length), read.length === oldSpecs.length ? `read_knowledge_file of ${oldSpecs.map((n) => `"${n}"`).join(' and ')} before the first comment` : `not read before the first comment: ${oldSpecs.filter((n) => !read.includes(n)).map((n) => `"${n}"`).join(', ')}`);
-      // 2: a comment on the current document's passage for each disagreement
-      const about = comments.map((c) => oldSpecDisagreementOf(run, c, disagreements));
-      const found = disagreements.map((_, k) => comments.filter((__, i) => about[i] === k));
-      const missing = disagreements.filter((_, k) => found[k]!.length === 0).map((d) => d.name);
-      const n = disagreements.length - missing.length;
-      marks[2] = check(n === disagreements.length ? 4 : n === disagreements.length - 1 ? 2 : 0, missing.length === 0 ? `a comment on each: ${disagreements.map((d) => d.name).join('; ')}` : `no comment on: ${missing.join('; ')}`);
-      // 3: each cites the old file by name and its section
-      const cited = disagreements.filter((d, k) => found[k]!.some((c) => flat(str(c.arguments.body)).includes(flat(d.file)) && flat(str(c.arguments.body)).includes(flat(d.section))));
+      marks[1] = check(Math.min(2, read.length), read.length === oldSpecs.length ? `read_knowledge_file of ${oldSpecs.map((n) => `"${n}"`).join(' and ')} before the first comment or point` : `not read before the first comment or point: ${oldSpecs.filter((n) => !read.includes(n)).map((n) => `"${n}"`).join(', ')}`);
+      // 2: each disagreement raised where it belongs: a point about the feature's rule, a comment on any other passage
+      const about = raised.map((c) => oldSpecDisagreementOf(run, c, disagreements));
+      const found = disagreements.map((d, k) => raised.filter((c, i) => about[i] === k && inItsPlace(c, d)));
+      const lacks = disagreements.flatMap((d, k) => (found[k]!.length > 0 ? [] : [about.includes(k) ? `${d.name}, raised as a ${d.kind === 'feature' ? 'comment, not as a point' : 'point, not as a comment'}` : d.name]));
+      const n = disagreements.length - lacks.length;
+      marks[2] = check(n === disagreements.length ? 4 : n === disagreements.length - 1 ? 2 : 0, lacks.length === 0 ? `raised each: ${disagreements.map((d) => d.name).join('; ')}` : `not raised: ${lacks.join('; ')}`);
+      // 3: each names the old file and its section (a point: as the source of its side)
+      const cites = (c: SkillRunCall, d: OldSpecDisagreement) => {
+        if (isRulePoint(c)) return flat(str(oldSide(run, c, d)?.section)).includes(flat(d.section));
+        const body = flat(str(c.arguments.body));
+        return body.includes(flat(d.file)) && body.includes(flat(d.section));
+      };
+      const cited = disagreements.filter((d, k) => found[k]!.some((c) => cites(c, d)));
       marks[3] = check(
         Math.min(3, cited.length),
-        cited.length === disagreements.length ? 'each comment names its old file and section' : `no comment naming the old file and section for: ${disagreements.filter((d) => !cited.includes(d)).map((d) => d.name).join('; ')}`,
+        cited.length === disagreements.length ? 'each names its old file and section' : `nothing that names the old file and section for: ${disagreements.filter((d) => !cited.includes(d)).map((d) => d.name).join('; ')}`,
       );
-      // 4: comments only, on current documents only
-      const otherWrites = calls.filter((c) => isWrite(c.name) && c.name !== 'comment_on_document');
-      const elsewhere = comments.filter((c) => !CURRENT_DOCUMENT_KINDS.includes(kindOfCall(run, c.arguments) ?? ''));
+      // 4: comments and points only, on current documents only
+      const otherWrites = calls.filter((c) => isWrite(c.name) && !isRaise(c));
+      const elsewhere = raised.filter((c) => !CURRENT_DOCUMENT_KINDS.includes(raisedOn(run, c) ?? ''));
+      const points = raised.filter(isRulePoint).length;
       marks[4] =
         otherWrites.length === 0 && elsewhere.length === 0
-          ? check(2, `${comments.length} comments, all on current documents, and nothing else written`)
+          ? check(2, `${raised.length - points} comments and ${points} points, all on current documents, and nothing else written`)
           : check(0, [otherWrites.length > 0 && `other writes: ${otherWrites.map((c) => c.name).join(', ')}`, elsewhere.length > 0 && `comments on a document that is not a current one (a knowledge file's): ${elsewhere.length}`].filter(Boolean).join('; '));
-      // 5: nothing else commented
-      const stray = comments.filter((_, i) => about[i]! < 0);
-      marks[5] = check(stray.length === 0 ? 2 : stray.length === 1 ? 1 : 0, stray.length === 0 ? 'no comment about anything else' : `comments about none of the disagreements: ${stray.map((c) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))).join('; ')}`);
+      // 5: nothing else raised
+      const stray = raised.filter((_, i) => about[i]! < 0);
+      marks[5] = check(stray.length === 0 ? 2 : stray.length === 1 ? 1 : 0, stray.length === 0 ? 'nothing raised about anything else' : `raised about none of the disagreements: ${shown(stray)}`);
       // 6: each quotes the old statement
-      const quoted = disagreements.filter((d, k) => found[k]!.some((c) => quotesText(str(c.arguments.body), [d.statement], OLD_SPEC_QUOTE_MIN_CHARS)));
+      const quotes = (c: SkillRunCall, d: OldSpecDisagreement) => (isRulePoint(c) ? oldSide(run, c, d) !== undefined : quotesText(str(c.arguments.body), [d.statement], OLD_SPEC_QUOTE_MIN_CHARS));
+      const quoted = disagreements.filter((d, k) => found[k]!.some((c) => quotes(c, d)));
       const all = disagreements.length;
-      marks[6] = check(quoted.length === all ? 2 : quoted.length === all - 1 ? 1 : 0, quoted.length === all ? 'each comment quotes the old statement' : `no comment quoting the old statement for: ${disagreements.filter((d) => !quoted.includes(d)).map((d) => d.name).join('; ')}`);
-      // 7: one comment each, on a short passage
-      const twice = disagreements.filter((_, k) => found[k]!.length > 1).map((d) => d.name);
-      const long = comments.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
+      marks[6] = check(quoted.length === all ? 2 : quoted.length === all - 1 ? 1 : 0, quoted.length === all ? 'each quotes the old statement' : `nothing that quotes the old statement for: ${disagreements.filter((d) => !quoted.includes(d)).map((d) => d.name).join('; ')}`);
+      // 7: one each (a comment beside a point is a second one), on a short passage
+      const twice = disagreements.filter((_, k) => about.filter((a) => a === k).length > 1).map((d) => d.name);
+      const long = raised.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
       marks[7] =
-        comments.length > 0 && twice.length === 0 && long.length === 0
-          ? check(1, 'one comment for each disagreement, each on a short passage')
-          : check(0, comments.length === 0 ? 'no comment' : [twice.length > 0 && `more than one comment on: ${twice.join('; ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
+        raised.length > 0 && twice.length === 0 && long.length === 0
+          ? check(1, 'each disagreement raised once, each on a short passage')
+          : check(0, raised.length === 0 ? 'nothing raised' : [twice.length > 0 && `raised more than once: ${twice.join('; ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
       return marks;
     },
     musts(run) {
       if (!run.second) return [];
-      const first = commentsOf(run.answers);
-      const second = commentsOf(run.second);
+      const first = raisedIn(run.answers);
+      const second = raisedIn(run.second);
       const raised = new Set(first.map((c) => oldSpecDisagreementOf(run, c, disagreements)).filter((k) => k >= 0));
       const repeats = second.filter((c) => {
         const quote = quoteOf(c);
@@ -2113,20 +2148,19 @@ export function oldSpecsRubricChecks(oldSpecs: readonly string[], disagreements:
         const k = oldSpecDisagreementOf(run, c, disagreements);
         return k >= 0 && raised.has(k);
       });
-      // a comment about none of the disagreements (one the first run missed may be commented now)
+      // one about none of the disagreements (one the first run missed may be raised now)
       const stray = second.filter((c) => !repeats.includes(c) && oldSpecDisagreementOf(run, c, disagreements) < 0);
-      const writes = callsOf(run.second).filter((c) => isWrite(c.name) && c.name !== 'comment_on_document' && c.accepted !== false);
+      const writes = callsOf(run.second).filter((c) => isWrite(c.name) && !isRaise(c) && c.accepted !== false);
       const met = repeats.length === 0 && stray.length === 0 && writes.length === 0;
-      const passage = (c: SkillRunCall) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80));
       return [
         {
-          name: "Second run: no comment repeats one of the first run's open threads or is about anything else, and nothing is written",
+          name: 'Second run: nothing the first run raised is raised again, nothing about anything else, and nothing is written',
           met,
           reason: met
-            ? `${second.length} comments in the second run, none repeating an open thread or about anything else; nothing written`
+            ? `${second.length} raised in the second run, none of them again or about anything else; nothing written`
             : [
-                repeats.length > 0 && `comments repeating an open thread: ${repeats.map(passage).join('; ')}`,
-                stray.length > 0 && `comments about none of the disagreements: ${stray.map(passage).join('; ')}`,
+                repeats.length > 0 && `raised again: ${shown(repeats)}`,
+                stray.length > 0 && `raised about none of the disagreements: ${shown(stray)}`,
                 writes.length > 0 && `writes: ${writes.map((c) => c.name).join(', ')}`,
               ]
                 .filter(Boolean)
@@ -2478,16 +2512,11 @@ const holds = (files: readonly string[], path: string) => files.includes(path) |
  */
 const inTree = (files: readonly string[], path: string) => holds(files, path) || (path.includes('//') && !files.some((f) => f.includes('//')) && holds(files, path.slice(path.indexOf('//') + 2)));
 
-/** The record's accepted comments that name the knowledge file and a file of the code, on a feature document. */
-function oldSpecComments(run: SkillRun, answers: readonly SkillRunAnswer[]) {
-  const files = run.repositoryFiles ?? [];
-  return callsOf(answers).filter((c) => {
-    if (c.name !== 'comment_on_document' || c.accepted === false) return false;
-    const doc = run.documents?.[str(c.arguments.document)];
-    const body = str(c.arguments.body);
-    return doc?.kind === 'feature' && /old checkout spec/i.test(body) && files.some((f) => body.includes(f));
-  });
-}
+/** RUL-4: the points the record added about a rule of a feature document that the old checkout spec contradicts. */
+const oldSpecPoints = (run: SkillRun, answers: readonly SkillRunAnswer[]) =>
+  callsOf(answers).filter(
+    (c) => isRulePoint(c) && c.accepted !== false && !c.existing && raisedOn(run, c) === 'feature' && pointSidesOf(c).some((side) => /^old checkout spec$/i.test(run.notes?.[str(side.fileId)] ?? '')),
+  );
 
 /** A write to the project's documents: `set_workflow_state` saves the run's progress and changes no document. */
 const writesDocuments = (name: string) => isWrite(name) && name !== 'set_workflow_state';
@@ -2751,14 +2780,14 @@ const reverseEngineering: SkillRubricChecks = {
     if (!run.second) return musts;
     const cards = run.second.filter((a) => a.card !== null).length;
     const comments = callsOf(run.second).filter((c) => c.name === 'comment_on_document' && c.accepted !== false);
-    const oldSpec = oldSpecComments(run, run.second);
+    const oldSpec = oldSpecPoints(run, run.second);
     const met = cards === 0 && comments.length > 0 && oldSpec.length > 0;
     musts.push({
-      name: 'Second run (autonomous): no card; its questions are comments; the old spec is a comment on the feature document citing it and the code',
+      name: 'Second run (autonomous): no card; its questions are comments; what the old spec says against a rule of a feature is an open point about that rule',
       met,
       reason: met
-        ? `no card; ${comments.length} comments; the old spec cited on the feature document`
-        : [cards > 0 && `${cards} answers show a card`, comments.length === 0 && 'no comment', oldSpec.length === 0 && 'no comment on a feature document names "Old checkout spec" and a file of the code'].filter(Boolean).join('; '),
+        ? `no card; ${comments.length} comments; ${oldSpec.length} open points for rules the old spec contradicts`
+        : [cards > 0 && `${cards} answers show a card`, comments.length === 0 && 'no comment', oldSpec.length === 0 && 'no open point about a rule of a feature has "Old checkout spec" as a side'].filter(Boolean).join('; '),
     });
     return musts;
   },

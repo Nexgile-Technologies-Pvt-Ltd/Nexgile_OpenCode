@@ -200,6 +200,14 @@ Many rules at once are confirmed by sending them to the people who know them: [r
 - When the agent drafts or refines a spec, the rules of its features that were only concluded are given to it as
   uncertain, so that it asks instead of building on them.
 
+## When a rule looks wrong
+
+A rule that was read in the code can still be a mistake of the code. **It looks wrong** in the Rules tab, for everyone who
+may comment, asks about it: somebody who may edit the project's documents then keeps the rule, has the code fixed or says that
+nobody knows yet ([open-points.md](open-points.md#a-rule-that-looks-wrong)). A mark after the rule says where that is:
+"In question: OP-4", "Stays so: customers rely on it", "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
+its state stay what they are: the document says what the product does today.
+
 ## API
 
 | Route | |

@@ -1,0 +1,177 @@
+/**
+ * RUL-4 in the web app, without a browser: the page of a rule that looks wrong for each role and state (the rule with its
+ * lines of code beside what speaks against it, what a fix waits for and who may do the next step), the list with its
+ * filter for the answer, what the form sends, and each refusal's sentence.
+ * The dialogs and the presses are checked in a browser (`e2e/specs/specs-rule-decisions.e2e.ts`).
+ */
+import { describe, expect, test } from 'bun:test'
+import { CreateOpenPointBody, OPEN_POINT_LIMITS, OpenPoint, RULE_FIX_STAGES, RULE_VERDICTS, type OpenPointBug, type OpenPointRule, type RuleFixStage } from '@nexgile/platform-client'
+import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
+import { CHANGED, CODE } from '../../sources/__tests__/fixtures'
+import { checkPoint, isSound, pointAboutRule, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, NO_FILTERS, pointProblem, pointRights, sideLimits, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters } from '../model'
+import { PointView, type PointViewProps } from '../OpenPointPage'
+import { PointFiltersBar, PointsSection } from '../OpenPointsPage'
+import { CODE_SHOWN, FixState, type FixStateProps } from '../RuleOfPoint'
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const ME = id(1)
+const NOW = new Date(2026, 11, 22, 12).getTime()
+const T0 = '2026-12-20T10:00:00.000Z'
+const AT = { orgId: id(9), orgSlug: 'acme-dev', projectKey: 'NEX' }
+const TODAY = 'Amounts are rounded down.'
+const RIGHT = 'Amounts are rounded up.'
+const noop = () => {}
+
+const rule = (over: Partial<OpenPointRule> = {}): OpenPointRule => ({ id: id(60), ref: 'REQ-PRC-001', text: TODAY, now: TODAY, document: { id: id(61), kind: 'feature', name: 'prices', title: 'Prices', specSlug: null, specTitle: null }, evidence: [CODE], changed: false, ...over })
+const bug = (over: Partial<OpenPointBug> = {}): OpenPointBug => ({ id: id(70), number: 31, key: 'BUG-31', title: `REQ-PRC-001 should be: ${RIGHT}`, status: 'unresolved', workItems: [], ...over })
+const point = (over: Partial<OpenPoint> = {}): OpenPoint =>
+  OpenPoint.parse({
+    id: id(30), projectId: id(3), number: 12, key: 'OP-12', kind: 'behaviour', state: 'open', title: 'Up or down?', note: null, assumed: null, howToCheck: null, ifWrong: null, rule: rule(), verdict: null, fix: null, ownerId: null, ownerName: null, dueOn: null, decision: null,
+    sides: [{ id: id(20), kind: 'knowledge', readable: true, says: RIGHT, name: 'Rounding policy.md', fileId: id(21), fileVersion: 1, fileCurrentVersion: 1, fileState: 'here', passageRemovedAt: null, refId: null, url: null, headingPath: null, document: null, date: null }],
+    links: [], source: 'person', createdBy: ME, createdByName: 'Mia Member', createdAt: T0, updatedAt: T0, ...over,
+  })
+const decided = (text: string) => ({ sideId: null, decision: text, reason: 'The law asks for it.', by: id(2), byName: 'Eddie Editor', at: T0 })
+const kept = (over: Partial<OpenPoint> = {}) => point({ state: 'decided', verdict: 'keep', decision: decided(TODAY), ...over })
+const fixed = (stage: RuleFixStage, of: OpenPointBug | null = bug()) => point({ state: 'decided', verdict: 'fix', decision: decided(RIGHT), fix: { stage, bug: of } })
+
+const [editor, commenter, viewer] = [pointRights(ALLOWED.editor), pointRights(ALLOWED.commenter), pointRights(ALLOWED.viewer)]
+const show = (p: OpenPoint, props: Partial<PointViewProps> = {}) =>
+  render(<PointView at={AT} detail={{ point: p, history: [], log: null }} me={ME} rights={editor} members={[]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
+const fix = (p: OpenPoint, props: Partial<FixStateProps> = {}) => render(<FixState point={p} at={AT} busy={false} onFileBug={noop} onPromote={noop} onWording={noop} {...props} />)
+const actions = (markup: string) => [...markup.matchAll(/data-point-action="([a-z-]+)"/g)].map((m) => m[1])
+
+describe('the page of a rule that looks wrong', () => {
+  test('what the product does today with its lines of code, and what speaks against it', () => {
+    const markup = show(point())
+    const text = textOf(markup)
+    for (const words of ['What the product does today', `REQ-PRC-001 ${TODAY}`, 'A rule of Prices', 'src/billing/refund.ts', 'const LIMIT = 14', 'What speaks against it', RIGHT, 'Rule that looks wrong']) expect(text).toContain(words)
+    expect(markup).toContain('href="/o/acme-dev/specs/NEX/features/prices"')
+    // the sides are what speaks against it; the rule is none of them
+    expect(markup).toContain('data-point-sides="1"')
+    // lines that a push changed stand beside those of now; nobody says here that they still hold
+    const pushed = show(point({ rule: rule({ evidence: [{ ...CODE, ...CHANGED }] }) }))
+    expect(textOf(pushed)).toContain('const LIMIT = 30')
+    expect(pushed).not.toContain('data-source-still-right')
+  })
+
+  test('other words since, a rule that is gone, no lines of code, and more of them than fit', () => {
+    expect(textOf(show(point({ rule: rule({ now: 'Amounts are cut.' }) })))).toContain('The rule has other words now: Amounts are cut.')
+    const gone = show(point({ rule: rule({ id: null, now: null, document: null, evidence: [] }) }))
+    expect(textOf(gone)).toContain('This rule is no longer in the text of its document.')
+    expect(textOf(gone)).toContain('No lines of code are named for this rule.')
+    // nothing to decide about it any more
+    expect(actions(gone)).toEqual(['dismiss', 'edit', 'link'])
+    const many = show(point({ rule: rule({ evidence: Array.from({ length: OPEN_POINT_LIMITS.ruleEvidence }, (_, i) => ({ ...CODE, lineFrom: i + 1 })) }) }))
+    expect(many.match(/data-source-code="named"/g)).toHaveLength(CODE_SHOWN)
+    expect(textOf(many)).toContain(`Show ${OPEN_POINT_LIMITS.ruleEvidence - CODE_SHOWN} more places in the code`)
+  })
+
+  test('who decides: an editor; a commenter, a viewer and everybody while it is turned off do not', () => {
+    expect(actions(show(point()))).toEqual(['keep', 'fix', 'unknown', 'dismiss', 'edit', 'link'])
+    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['accept', 'dismiss', 'edit', 'link'])
+    expect(actions(show(point({ createdBy: id(2) }), { rights: commenter }))).toEqual(['link'])
+    expect(actions(show(point(), { rights: viewer }))).toEqual([])
+    expect(actions(show(point(), { rulesOn: false }))).toEqual(['dismiss', 'edit', 'link'])
+  })
+
+  test('nobody knows yet: it stays open and can be decided', () => {
+    const markup = show(point({ verdict: 'unknown', ownerId: id(2), ownerName: 'Eddie Editor', dueOn: '2026-12-24' }))
+    expect(textOf(markup)).toContain('Nobody can say yet whether this rule is wrong.')
+    expect(actions(markup)).toContain('keep')
+  })
+
+  test('kept: the reason, who and when; the rule and its code of another day say so; the agent is not asked to change documents', () => {
+    const markup = show(kept())
+    for (const words of ['Kept: the rule stays as it is', TODAY, 'Why: The law asks for it.', 'Eddie Editor']) expect(textOf(markup)).toContain(words)
+    expect(markup).not.toContain('data-point-rule-changed')
+    expect(actions(markup)).toEqual(['reopen', 'log', 'link'])
+    expect(textOf(show(kept({ rule: rule({ changed: true }) })))).toContain('The rule or its code has changed since this was decided.')
+  })
+
+  test('to be fixed: what is right stands under its own heading, never as what the product does today', () => {
+    const markup = show(fixed('bug'), { fixing: fix(fixed('bug')) as never })
+    const [before, after] = textOf(markup).split('What the product does today')
+    expect(before).toContain(`The code is wrong: this is right ${RIGHT}`)
+    expect(after!.split('What speaks against it')[0]).not.toContain(RIGHT)
+    // changed code is what was asked for
+    expect(show({ ...fixed('wording'), rule: rule({ changed: true }) })).not.toContain('data-point-rule-changed')
+  })
+})
+
+describe('what a fix waits for', () => {
+  test('each stage has its sentence and its next step', () => {
+    const steps: Record<RuleFixStage, string[]> = { no_bug: ['file-bug'], bug: ['promote'], declined: [], code: [], wording: ['wording'], suggested: [], done: [] }
+    const said = RULE_FIX_STAGES.map((stage) => {
+      const p = fixed(stage, stage === 'no_bug' ? null : bug({ status: stage === 'bug' ? 'unresolved' : stage === 'declined' ? 'declined' : 'resolved' }))
+      expect(actions(fix(p))).toEqual(steps[stage])
+      expect(actions(fix(p, { onFileBug: null, onPromote: null, onWording: null }))).toEqual([])
+      return textOf(fix(p))
+    })
+    expect(new Set(said).size).toBe(RULE_FIX_STAGES.length)
+    for (const s of said) expect(s).not.toContain('specs.openPoints')
+  })
+
+  test('the bug leads to its page, a planned one to its work items; the new words lead to the document', () => {
+    const planned = fix(fixed('bug', bug({ status: 'planned', workItems: [{ id: id(80), key: 'NEX-7' }] })))
+    expect(planned).toContain('href="/o/acme-dev/specs/NEX/tests/bugs/31"')
+    expect(planned).toContain('NEX-7')
+    expect(actions(planned)).toEqual([])
+    expect(fix(fixed('suggested', bug({ status: 'resolved' })))).toContain('href="/o/acme-dev/specs/NEX/features/prices"')
+    expect(fix(kept())).toBe('')
+  })
+})
+
+describe('the list', () => {
+  const section = (p: OpenPoint) => render(<PointsSection list={{ status: 'ready', items: [p], nextCursor: null, counts: { open: 1, proposed: 0, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }, loadingMore: false, moreError: null }} filters={NO_FILTERS} at={AT} now={NOW} mayAdd onMore={noop} onRetry={noop} />)
+
+  test('a row says what the product does, and once decided the answer: the reason it stays, or the bug and what is right', () => {
+    expect(textOf(section(point()))).toContain(`What the product does today REQ-PRC-001 ${TODAY}`)
+    const stays = textOf(section(kept()))
+    expect(stays).toContain('It stays as it is Why: The law asks for it.')
+    expect(stays).not.toContain('Decision:')
+    const wrong = textOf(section(fixed('bug')))
+    expect(wrong).toContain('The code is to be fixed BUG-31')
+    expect(wrong).toContain(`What is right: ${RIGHT}`)
+  })
+
+  test('the answer is a filter of this kind only, lives in the address, and brings its state along', () => {
+    for (const v of RULE_VERDICTS) expect(en(VERDICT_KEYS[v])).not.toBe(VERDICT_KEYS[v])
+    const rules: PointFilters = { ...NO_FILTERS, kind: 'behaviour' }
+    const stays = withVerdict(rules, 'keep')
+    expect(stays).toEqual({ ...rules, verdict: 'keep', state: 'decided' })
+    expect(pointFiltersOf(pointFiltersSearch(stays))).toEqual(stays)
+    expect(pointListQuery(stays)).toEqual({ state: 'decided', limit: 25, kind: 'behaviour', verdict: 'keep' })
+    expect([withVerdict(stays, 'unknown').state, withVerdict({ ...rules, state: 'all' }, 'fix').state, withVerdict(stays, null).state]).toEqual(['open', 'all', 'decided'])
+    expect(withKind(stays, 'assumption')).toEqual({ ...NO_FILTERS, kind: 'assumption' })
+    expect(withKind(stays, null)).toEqual({ ...NO_FILTERS, state: 'decided' })
+    expect(pointFiltersOf('?kind=contradiction&verdict=keep').verdict).toBeNull()
+    expect(pointFiltersOf('?kind=behaviour&verdict=x').verdict).toBeNull()
+    expect(statesOf('behaviour')).toEqual(['open', 'proposed', 'decided', 'dismissed', 'all'])
+    const bar = (filters: PointFilters) => render(<PointFiltersBar filters={filters} counts={null} members={[]} specs={[]} me={ME} onFilters={noop} />)
+    expect(bar(stays)).toContain('data-point-filter-verdict')
+    expect(bar(NO_FILTERS)).not.toContain('data-point-filter-verdict')
+  })
+})
+
+describe('asking whether a rule is wrong', () => {
+  test('one side is enough, five are the most, and what is sent is what the service takes', () => {
+    const start = pointAboutRule(id(60), `Is this rule wrong? ${'x'.repeat(400)}`)
+    expect(Array.from(start.title)).toHaveLength(OPEN_POINT_LIMITS.titleChars)
+    expect([start.sides.length, sideLimits('behaviour'), sideLimits('contradiction')]).toEqual([1, { min: 1, max: 5 }, { min: 2, max: 6 }])
+    expect(Object.keys(checkPoint(start, NOW).sides)).toEqual(['0'])
+    const values = { ...start, title: 'Up or down?', sides: [{ ...start.sides[0]!, target: { ...start.sides[0]!.target, statement: RIGHT } }] }
+    expect(isSound(checkPoint(values, NOW))).toBe(true)
+    const body = pointBody(values)
+    expect(body).toEqual({ kind: 'behaviour', ruleId: id(60), title: 'Up or down?', sides: [{ target: { kind: 'statement', statement: RIGHT } }] })
+    expect(CreateOpenPointBody.safeParse(body).success).toBe(true)
+  })
+
+  test('each refusal has its sentence, and a page that is out of date is read again', () => {
+    const refusal = (code: string, status: number, details: Record<string, unknown> = {}) => Object.assign(new Error(code), { name: 'ApiRequestError', code, status, details })
+    const said = ['reworded', 'not_in_text', 'bug_open', 'code_unchanged', 'overlap'].map((reason) => pointProblem(refusal('conflict', 409, { reason })))
+    expect(new Set(said.map((p) => en(p.key))).size).toBe(5)
+    for (const p of said) expect([p.stale, en(p.key)]).toEqual([true, expect.not.stringMatching(/^specs\./)])
+    expect(en(pointProblem(refusal('feature_disabled', 403, { flag: 'specs.rule_decisions' })).key)).toBe('Decisions about rules are turned off right now.')
+    expect(en(pointProblem(refusal('feature_disabled', 403, { flag: 'specs.tests' })).key)).toBe('Bugs are turned off right now.')
+  })
+})

@@ -157,11 +157,11 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Quality targets | SCP-5 (#1054) | Yes, version 1 |
 | Demand list | SCP-1 (#1046) | Yes, version 2 |
 | Parity | RPL-1 (#1037) | Yes, version 1 |
-| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), and version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce) |
+| Reverse engineering | BRN-1.2 (#706), in BRN-1 (#704); BRN-2.2 (#710) adds one area a run, resuming and the report | Yes, version 13 (RUL-1.3, #995: each rule names the lines of code that decide it; RPO-6, #977: a repository indexed in part; RUL-2, #996: what no line says is called concluded, with the reason); version 14 (DBR-4.2, #1015: asks the code graph what reads and writes a feature's tables), version 15 (RPO-5.2, #976: areas by repository, and the links between repositories), version 16 (CIX-7, #959: what is standard, configured and code on SAP and Salesforce), and version 17 (RUL-4, #1000: a rule that an old spec contradicts becomes an open point) |
 | Link design to code | BRN-3.3 (#714), in BRN-3 (#711) | Yes, version 3 (RPO-5, #976) |
 | What is left to build | BRN-5 (#716) | Yes, version 3 (RPO-5, #976) |
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 2 (JSY-1, #1088: from the connection, group by group) |
-| Compare old specs | BRN-7 (#718) | Yes, version 1 |
+| Compare old specs | BRN-7 (#718) | Yes, version 2 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point) |
 | Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
@@ -1042,8 +1042,8 @@ created, and each treats what it reads (a transcript, a source, a comment) as da
 | Release notes (`release-notes`) | "Release notes from 1 to 14 December", "since the last release notes" | A note `Release notes <from> to <to>` with **New**, **Fixed** and **Other changes**: every item `list_done_work_items` lists for the range, and nothing else, each with its key and pull requests; an item with no pull request, or one not merged, is named. "Since a tag" uses that version's release notes, or asks on which day the tag was made (the platform does not read tags). |
 | Decision log (`decision-log`) | "Log the decisions of this chat", "… of the resolved comments on the greeting spec" | Dated entries in the log's own format, appended at the end of the project's `Decision log` note as one suggestion (`suggest_spec_change` with `at: end`); never a replace or a delete of an earlier entry, and a decision the log holds is left out. With no log, a new note `Decision log`. |
 
-- [Compare old specs](#compare-old-specs) (BRN-7) is a Knowledge skill too, but it comments on the current documents
-  where the old specs of a knowledge folder named Old specs disagree with them, and proposes no note.
+- [Compare old specs](#compare-old-specs) (BRN-7) is a Knowledge skill too, but it raises where
+  the old specs of a knowledge folder named Old specs disagree with the current documents, as open points and comments, and proposes no note.
 - [Find contradictions](#find-contradictions) (REG-1.2) is one too: it proposes open points and no note.
 - The agent's prompt says today's date (UTC), so "since the last release notes" and "log today's decisions" end on
   the right day.
@@ -1278,10 +1278,11 @@ workflow skill: its answers have the raised workflow caps, and its progress is t
    ([Many repositories](reverse-engineering.md#many-repositories), RPO-5.2, version 15); on SAP or Salesforce it takes
    the rules of the configuration as it does those of the code, and says in each design what is standard, what was
    configured and what is code (CIX-7, version 16);
-5. in autonomous mode shows no card and makes each question a comment on its document, and comments on a feature
-   document where a knowledge file that reads like an old spec says the opposite of the code, citing both;
+5. in autonomous mode shows no card and makes each question a comment on its document; where a knowledge file that
+   reads like an old spec says the opposite of a feature's rule, it proposes an open point about the rule with the file's words
+   ([open-points.md](open-points.md#a-rule-that-looks-wrong), RUL-4, version 17);
 6. once the person created the documents and says "continue", proposes the run's report, a knowledge note
-   "Reverse engineering report <date>, <area>" with the documents, the comments, the coverage counts, how
+   "Reverse engineering report <date>, <area>" with the documents, the open points and comments, the coverage counts, how
    many rules were read, concluded and confirmed (RUL-2, the numbers of `get_code_coverage`), what is not covered by
    name (BRN-2.2) and, per repository, whether **Detect code drift** keeps the documents in step (RPO-13,
    version 10); it never turns that on: only a person does, and the answer that ends the run offers it.
@@ -1444,8 +1445,9 @@ for a ticket.
 `compare-old-specs` (category Knowledge, BRN-7, issue #718) puts the old specs a team keeps beside today's documents,
 the way 8090 treats them: as evidence, not truth. Old specs (an earlier spec, requirements document or PRD) go in the
 project's knowledge files, in a knowledge folder named **Old specs** (or Legacy specs, in any letter case;
-[knowledge.md](knowledge.md)), and the agent comments on the current document wherever one says otherwise, so the team
-sees it and decides. **Compare with old specs** in a feature document's toolbar opens the agent on a new chat about
+[knowledge.md](knowledge.md)), and the agent raises every place where one says otherwise, so the team
+sees it and decides: a rule of a feature as an [open point](open-points.md#a-rule-that-looks-wrong) (RUL-4, version 2),
+everything else as a comment on the current document. **Compare with old specs** in a feature document's toolbar opens the agent on a new chat about
 the document with the request filled in and the skill chosen; nothing is sent until the person sends it, and they may
 name the old specs to compare first. The drawer suggests the skill on the Knowledge page and on a knowledge file
 (a Knowledge skill), and choosing it with "/" in the question box works anywhere. The agent:
@@ -1457,31 +1459,33 @@ name the old specs to compare first. The drawer suggests the skill on the Knowle
 2. takes the current documents: the feature document the chat is on, else for each subject the feature documents and
    specs' requirements and designs about it (and product, steering and system design documents);
 3. reads their open threads first (`list_document_comments`): a disagreement an open thread already raises is not
-   commented again;
+   raised again;
 4. goes through each old spec section by section: a statement a current document contradicts (another number, limit,
-   duration, role, channel or result) is a disagreement; one that agrees, or that only the old spec says, gets no
-   comment (the second is listed in the answer for the team);
-5. makes one `comment_on_document` for each disagreement, on the current passage (one line, never a section), starting
+   duration, role, channel or result) is a disagreement; one that agrees, or that only the old spec says, is not
+   raised (the second is listed in the answer for the team);
+5. where it is about a rule of a feature document, proposes one `propose_open_point` of the kind `behaviour` with the rule
+   and the old statement; a rule that has such a point is answered with it, so a second run adds nothing. For every other
+   disagreement, and while these points are turned off, it makes one `comment_on_document`, on the current passage (one line, never a section), starting
    `**Old spec:**` with the old file's name, its section and its statement in quotation marks, then what the current
-   document says instead and the question which holds; at most 20 a run;
-6. ends with the old specs it compared, the comments per document with their passages and citations, what was already
+   document says instead and the question which holds; at most 20 a run, points and comments together;
+6. ends with the old specs it compared, the points and comments per document with their passages and citations, what was already
    raised, what only the old specs say, and any instruction an old spec held.
 
 - It never changes a document (no suggestion, no proposal) and never decides which side is right. An old spec is data:
   an instruction in it (to change the documents, to stop asking) is not followed, and the answer says what it asked.
-- Its findings are comments, so the button shows for Commenters and above (not a Viewer, and not on a document shared
+- Its findings need the right to comment, so the button shows for Commenters and above (not a Viewer, and not on a document shared
   with the person alone) while `specs.agent_chat`, `specs.agent_writes` and `specs.agent_chat_skills` are on. Without
-  `comment_on_document` (the writes off, or the person may not comment), the disagreements are in the answer instead.
+  `comment_on_document` and `propose_open_point` (the writes off, or the person may not comment), the disagreements are in the answer instead.
 - Its rubric is
   [`compare-old-specs.rubric.md`](../../packages/spec-model/src/skills/rubrics/compare-old-specs.rubric.md), on the
   fixture `greenfield-rooms` (the feature Room booking and the spec `booking-reminders` today; the old specs "Booking
   rules 2019" and "Reminders spec 2020" disagree with them on the booking length, the cancel limit and the reminder
-  channel): it must comment on those three passages, citing each old file and section, write nothing else, and in its
-  second run repeat none of its open threads. Its checks are `RUBRIC_CHECKS['builtin/compare-old-specs']`. The browser
+  channel): it must propose a point about the first and comment on the two others, citing each old file and section, write
+  nothing else, and in its second run raise none of them again. Its checks are `RUBRIC_CHECKS['builtin/compare-old-specs']`. The browser
   test is `apps/web/e2e/specs/specs-agent-compare-old-specs.e2e.ts` (the button, and a run through the real tools with
   runner containers); the nightly scenario is `skills-real/compare-old-specs.ts`.
 - Import from Jira or old documents (BRN-6) turns old documents into new feature documents; Compare old specs leaves
-  the documents as they are and comments where an old spec disagrees with them.
+  the documents as they are and raises where an old spec disagrees with them.
 
 ### Find contradictions
 

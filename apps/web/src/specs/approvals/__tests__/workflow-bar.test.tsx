@@ -278,7 +278,7 @@ describe('the Approve dialog', () => {
     expect(textOf(none)).toContain('Your approval completes this phase')
     const many = html({ count: 40 })
     expect(textOf(many)).toContain('Show all 40 open points of this spec (opens in a new tab)')
-    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?kind=contradiction&amp;spec=${SPEC}"`)
+    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?spec=${SPEC}"`)
     // switched off: not a word
     expect(textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} />))).not.toContain('open point')
     expect(approvalProblem({ status: 409, code: 'open_points', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.openPoints', values: { count: 2 } })

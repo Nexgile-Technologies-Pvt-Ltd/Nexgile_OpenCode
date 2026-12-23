@@ -731,6 +731,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
   within the hour. Docs: [open-points.md](../specs/open-points.md).
 
+### specs.rule_decisions
+
+- **When**: decisions about rules that look wrong (RUL-4) misbehave: bugs are filed twice or for the wrong rule, marks in
+  feature documents say something else than was decided, new words are suggested too early, or a decided rule is asked about again.
+- **What people see**: **It looks wrong**, **Keep the rule**, **Fix the code**, **Not known yet**, **File the bug** and
+  **Suggest the new wording** are gone, their routes answer `feature_disabled`, the marks and decisions beside the rules do not
+  show, and the agent is told to comment instead of proposing such a point. An answer "The code does it wrong too" in the
+  rule checks suggests the new words, as it did before. **Keeps working**: the points that are there are read, commented on and dismissed,
+  their bugs go on, and every other open point. `specs.open_points` turns this off too; without `specs.tests` a decision files no bug.
+- **Command and back on**: `kill specs.rule_decisions` (or `set specs.rule_decisions --deny-org <slug>` for one organisation),
+  then `set specs.rule_decisions --enabled true`; every decision is as it was. Docs:
+  [open-points.md](../specs/open-points.md#a-rule-that-looks-wrong).
+
 ### specs.approval_steps
 
 - **When**: approval steps (SGN-1) misbehave: people are told that it is their turn when it is not, or reminders go to

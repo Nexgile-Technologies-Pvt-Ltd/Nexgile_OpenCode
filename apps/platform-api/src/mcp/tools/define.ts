@@ -343,14 +343,15 @@ export function installToolCalls(
 }
 
 /**
- * A definition without the pattern zod writes for each UUID: 190 characters next to `"format": "uuid"`, which says the
- * same, some fifty times in what the tools of one chat take. The arguments are checked by the tool's own schema all the same.
+ * A definition without the pattern zod writes for each UUID and each date: 190 characters next to `"format": "uuid"`,
+ * which says the same, some fifty times in what the tools of one chat take. The arguments are checked by the tool's own
+ * schema all the same.
  */
 export function shortDefinition<T>(value: T): T {
   if (Array.isArray(value)) return value.map(shortDefinition) as T
   if (value === null || typeof value !== 'object') return value
-  const uuid = 'format' in value && value.format === 'uuid'
-  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (uuid && k === 'pattern' ? [] : [[k, shortDefinition(v)]]))) as T
+  const said = 'format' in value && (value.format === 'uuid' || value.format === 'date')
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (said && k === 'pattern' ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
 /**

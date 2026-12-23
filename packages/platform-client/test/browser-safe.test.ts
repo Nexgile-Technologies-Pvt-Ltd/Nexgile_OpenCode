@@ -705,6 +705,12 @@
  * contract with its marks, the clauses on a project's home, three routes and the kill switch's key), which the pages Demands and
  * the project's home read, add 3,716 bytes minified and 845 gzip (723,105 and 169,050 on Linux before them, with DSI-5; 726,821 and
  * 169,895 with them). The budget is now 711 KB minified and 167 KB gzip (707 and 166 before).
+ *
+ * RUL-4 (2026-12-23): rules that look wrong (the kind `behaviour` of an open point with its rule, the three answers, the bug
+ * and how far its fix is, two routes, the decision beside each rule of a feature, the fields of two agent tools), which the
+ * page of a point, the Rules tab and the rule checks read, add 2,402 bytes minified and 517 gzip (727,573 and 170,018 on
+ * Linux before them, with TRC-8; 729,975 and 170,535 with them), past 711 KB by 1,911 bytes. The budget is now 714 KB
+ * minified; 167 KB gzip holds.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -720,7 +726,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 711 * 1024, gzipBytes: 167 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 714 * 1024, gzipBytes: 167 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

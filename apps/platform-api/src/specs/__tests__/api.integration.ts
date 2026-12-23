@@ -641,6 +641,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.openPoints.keepQuestions': { action: 'document.comment', ok: 404, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/from-questions`, { chatId: crypto.randomUUID() }) },
   'specs.openPoints.changes': { action: 'document.edit', ok: 422, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/changes`) },
   'specs.openPoints.followUp': { action: 'workItem.write', ok: 404, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/follow-ups`, { itemId: crypto.randomUUID() }) },
+  // the point is not a rule that is to be fixed (open-points-behaviour.integration.ts files bugs and suggests words)
+  'specs.openPoints.fileBug': { action: 'document.edit', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/bug`, { updatedAt: s.openPoint!.updatedAt }) },
+  'specs.openPoints.suggestWording': { action: 'document.suggest', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/wording`) },
   'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
   'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
   'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },

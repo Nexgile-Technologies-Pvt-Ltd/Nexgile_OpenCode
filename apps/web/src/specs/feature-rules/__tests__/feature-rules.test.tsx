@@ -8,12 +8,13 @@
  *
  * RUL-2: the state of each rule as a symbol and words in the tab and after its line, the numbers, the filter, who may
  * confirm, what a press sends and what a refused one says, and that the marks and the line above the text are one reading.
+ * RUL-4: what was decided about a rule that looks wrong, as its mark and in the tab, and the buttons that ask or go on.
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { EditorState } from '@tiptap/pm/state'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, type FeatureRuleCertainty, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
+import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, RULE_FIX_STAGES, type FeatureRuleCertainty, type FeatureRuleDecision, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
 import { parseSpecMarkdown, specSchema, suggestionMark } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { countRules, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
@@ -21,6 +22,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { CERTAINTY_WORDS, countsWords } from '../certainty'
 import { CountsLine } from '../CountsBar'
 import { confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
+import type { RuleDecisions } from '../RuleDecision'
 import { lastRules, rulesChanged } from '../rule-list'
 import { numberedKey, numberProblem, NumberRulesView, rulesWithoutId } from '../NumberRules'
 import { filterRules, markWords, placeRules, ruleLabel } from '../model'
@@ -52,6 +54,7 @@ function rules(o: { changes?: FeatureRuleView['changes'] } = {}): FeatureRuleLis
     state: i === 0 ? 'changing' : 'live',
     inText: true,
     certainty: null,
+    decision: null,
     liveSince: i === 1 ? '2026-12-01T10:00:00.000Z' : null,
     liveSpec: i === 1 ? { id: id(51), slug: 'receipts', title: 'Receipts' } : null,
     changes: i === 0 ? (o.changes ?? [change()]) : [],
@@ -488,5 +491,64 @@ describe('the Rule changes tab of a spec', () => {
     expect([all.features[0]!.rules.length, all.more]).toEqual([200, 100])
     expect(searchRules(many, 'nothing like it')).toEqual({ features: [], more: 0 })
     expect(ruleLabel({ ref: null, text: '🧾'.repeat(200) }, 10)).toBe(`${'🧾'.repeat(9)}…`)
+  })
+})
+
+describe('RUL-4: what was decided about a rule that looks wrong', () => {
+  const decision = (o: Partial<FeatureRuleDecision> = {}): FeatureRuleDecision => ({ point: 12, verdict: null, reason: null, byName: null, at: null, changed: false, right: null, stage: null, bug: null, ...o })
+  const keep = (o: Partial<FeatureRuleDecision> = {}) => decision({ verdict: 'keep', reason: 'Customers rely on it.', byName: 'Ada Editor', at: '2026-12-21T09:00:00.000Z', ...o })
+  const fix = (stage: NonNullable<FeatureRuleDecision['stage']>, o: Partial<FeatureRuleDecision> = {}) => decision({ verdict: 'fix', reason: 'The law', byName: 'Ada Editor', at: '2026-12-21T09:00:00.000Z', right: 'A receipt is sent twice.', stage, bug: 31, ...o })
+  const withDecision = (d: FeatureRuleDecision | null, inText = true) => {
+    const value = rules()
+    value.items = [{ ...value.items[1]!, decision: d, inText }]
+    return value
+  }
+  const all: RuleDecisions = { ask: noop, suggest: noop, busy: null }
+  const list = (d: FeatureRuleDecision | null, o: Partial<Parameters<typeof RulesList>[0]> = {}, inText = true) => render(createElement(RulesList, { state: { status: 'ready', value: withDecision(d, inText) }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, decisions: all, place: { orgSlug: 'acme-dev', projectKey: 'NEX' }, ...o }))
+  const mark = (d: FeatureRuleDecision | null) => ruleMarksOf(withDecision(d), t).map((m) => m.text)
+
+  test('the mark in the text: in question, why it stays, the bug that changes it; none without a decision', () => {
+    expect(mark(null)).toEqual([])
+    expect(mark(decision())).toEqual(['In question: OP-12'])
+    expect(mark(decision({ verdict: 'unknown' }))).toEqual(['In question: OP-12'])
+    expect(mark(keep())).toEqual(['Stays so: Customers rely on it.'])
+    expect(mark(fix('bug'))).toEqual(['Will change: BUG-31'])
+    expect(mark(fix('no_bug', { bug: null }))).toEqual(['Will change: OP-12'])
+    expect(mark(fix('declined'))).toEqual(['Not fixed: BUG-31'])
+    expect(mark(fix('wording'))).toEqual(['Needs new words: BUG-31'])
+    // a long reason is cut, and stays on one line
+    const [long] = mark(keep({ reason: `${'😀'.repeat(50)}\n\n${'word '.repeat(40)}` }))
+    expect(Array.from(long!).length).toBeLessThan(75)
+    expect(long).toMatch(/…$/)
+    expect(long).not.toContain('\n')
+    // no mark says what is right: the text says what the product does today
+    for (const stage of RULE_FIX_STAGES) expect(mark(fix(stage)).join()).not.toContain('sent twice')
+  })
+
+  test('the tab says it with the way to the point and the bug, the reason, who and when', () => {
+    const stays = list(keep({ changed: true }))
+    for (const part of ['It stays as it is: OP-12', 'Reason: Customers rely on it.', 'By Ada Editor on', 'The rule or its code has changed since.']) expect(textOf(stays)).toContain(part)
+    expect(stays).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-12"')
+    const wrong = list(fix('bug'))
+    expect(textOf(wrong)).toContain('Will change: BUG-31 OP-12')
+    expect(textOf(wrong)).toContain('What is right: A receipt is sent twice.')
+    expect(wrong).toContain('href="/o/acme-dev/specs/NEX/tests/bugs/31"')
+    const stages = RULE_FIX_STAGES.map((stage) => /data-rule-stage="">([^<]+)/.exec(list(fix(stage)))![1]!)
+    expect(new Set(stages).size).toBe(RULE_FIX_STAGES.length)
+    expect(textOf(list(decision()))).toContain('In question: OP-12')
+    expect(list(keep({ reason: '<img src=x onerror=alert(1)>' }))).not.toContain('<img')
+    expect(list(keep(), { place: null })).not.toContain('<a ')
+    // its mark is in the text, so there is a way to it
+    expect(list(keep())).toContain('data-rule-show')
+  })
+
+  test('It looks wrong stands at a rule nobody asked about, and again once a kept one has changed; the new words when it is time', () => {
+    const buttons = (d: FeatureRuleDecision | null, decisions: RuleDecisions | null = all, inText = true) => [...list(d, { decisions }, inText).matchAll(/data-rule-(ask|suggest-wording)/g)].map((m) => m[1])
+    expect(buttons(null)).toEqual(['ask'])
+    expect(buttons(null, all, false)).toEqual([])
+    expect([buttons(decision()), buttons(keep()), buttons(keep({ changed: true })), buttons(fix('bug'))]).toEqual([[], [], ['ask'], []])
+    expect(buttons(fix('wording'))).toEqual(['suggest-wording'])
+    for (const none of [null, { ask: null, suggest: null, busy: null }]) for (const d of [null, keep({ changed: true }), fix('wording')]) expect(buttons(d, none)).toEqual([])
+    expect(list(null)).toContain('aria-label="It looks wrong: ')
   })
 })

@@ -61,7 +61,11 @@ A rule waits only for the person who was asked. Nobody else reads or answers in 
 | **I do not know** | The same |
 | **Not my area** | With "Who knows?" the rule goes to that person, who sees who passed it on. Without it the sender sees that nobody has it |
 
-- With "Not right" a person can say that **the code does it wrong too**.
+- With "Not right" a person can say that **the code does it wrong too**. Then the document is right about what the product
+  does, so the rule gets no suggestion: it becomes a [rule that looks wrong](open-points.md#a-rule-that-looks-wrong), with
+  the answer beside the rule, and whoever may edit the documents decides whether the code is fixed. When the rule has such a
+  point already, the answer is a comment on it. Without open points (`specs.open_points` or `specs.rule_decisions` off) the
+  answer is a suggestion as before.
 - **An answer is about words.** It names the rule's words that the person saw; when somebody changed them meanwhile,
   nothing is stored and the person reads the new ones first. Spaces and capital letters do not count.
 - **An answer can be changed.** The newest one counts, the earlier ones stay in the history. A correction that still

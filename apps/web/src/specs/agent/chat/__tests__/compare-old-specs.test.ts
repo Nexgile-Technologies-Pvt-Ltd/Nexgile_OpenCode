@@ -78,7 +78,7 @@ describe('the skill, the request and the chips', () => {
 
   test('the button and its one-line request', () => {
     expect(en(COMPARE_OLD_SPECS_ACTION_KEY)).toBe('Compare with old specs')
-    expect(en(COMPARE_OLD_SPECS_REQUEST_KEY)).toBe('Compare the old specs with this document and comment wherever they disagree.')
+    expect(en(COMPARE_OLD_SPECS_REQUEST_KEY)).toBe('Compare the old specs with this document and raise every place where they disagree.')
     expect(en(COMPARE_OLD_SPECS_REQUEST_KEY)).not.toContain('\n')
     // the skill's own text names the button
     const skill = BUILTIN_SKILLS.find((s) => s.source === CATALOGUE)!

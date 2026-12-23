@@ -732,10 +732,13 @@ async function requirePointsDecided(env: ApprovalsEnv, tx: OrgTx, actor: SpecsAc
   if (count > 0) throw new ApiError('open_points', undefined, { details: { count, ...(assumptions > 0 ? { assumptions } : {}) } })
 }
 
+/** The kinds of open points that somebody decides: RUL-4's rules that look wrong beside the contradictions. Assumptions have a setting of their own. */
+const DECIDED_KINDS = ['contradiction', 'behaviour'] as const
+
 /** The open points that keep a spec from being approved with its policy, `assumptions` of them. */
 async function blockingPoints(tx: OrgTx, spec: Pick<SpecLocked, 'id' | 'approvalPolicy'>): Promise<{ count: number; assumptions: number }> {
-  const points = spec.approvalPolicy.blockOnOpenPoints ? (await openPointsOfSpec(tx, spec.id, 'contradiction', 1)).n : 0
-  const assumptions = spec.approvalPolicy.blockOnAssumptions ? (await openPointsOfSpec(tx, spec.id, 'assumption', 1)).n : 0
+  const points = spec.approvalPolicy.blockOnOpenPoints ? (await openPointsOfSpec(tx, spec.id, DECIDED_KINDS, 1)).n : 0
+  const assumptions = spec.approvalPolicy.blockOnAssumptions ? (await openPointsOfSpec(tx, spec.id, ['assumption'], 1)).n : 0
   return { count: points + assumptions, assumptions }
 }
 
@@ -1827,8 +1830,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
         return shortSteps(now.steps, idsOf(forPhase(people, phase)), { allowSamePerson, given: now.given }).map((s) => ({ phase, id: s.stepId, name: s.name ?? '', people: s.people, required: s.required }))
       })
     : []
-  const points = openPoints && gated ? await openPointsOfSpec(tx, specId, 'contradiction', APPROVAL_LIMITS.openPointsListed) : null
-  const assumptions = openPoints && gated ? await openPointsOfSpec(tx, specId, 'assumption', APPROVAL_LIMITS.openPointsListed) : null
+  const points = openPoints && gated ? await openPointsOfSpec(tx, specId, DECIDED_KINDS, APPROVAL_LIMITS.openPointsListed) : null
+  const assumptions = openPoints && gated ? await openPointsOfSpec(tx, specId, ['assumption'], APPROVAL_LIMITS.openPointsListed) : null
   const sendBacks = await readSendBacks(tx, specId)
   const reopens = await tx.named('specs.approvals.reopens')<{ id: string; phase: SpecPhase; reopenedBy: string | null; reopenedByName: string | null; forUserId: string | null; forName: string | null; source: SpecPhaseReopen['source']; cause: 'person' | 'suggestion'; reason: string | null; phases: string | string[]; changeRequest: SpecPhaseReopen['changeRequest'] | null; urgentFix: SpecPhaseReopen['urgentFix'] | null; createdAt: Date }>`
     select r.id, r.phase, r.reopened_by::text as "reopenedBy", u.display_name as "reopenedByName", ${FOR_WHOM(tx)}, r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt",

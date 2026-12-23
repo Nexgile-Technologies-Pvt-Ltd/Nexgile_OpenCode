@@ -30,6 +30,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { REQUIREMENT_SOURCE_LIMITS } from './specs-sources.ts'
 
 /** The two sections whose lines are rules, what a criterion does to one, and where a spec stands (`@nexgile/spec-model/feature-rules`; a test keeps them equal). */
@@ -119,6 +120,25 @@ export const RuleCertaintyCounts = z.strictObject({
   withoutEvidence: z.number().int().min(0),
 })
 
+/** RUL-4: the open point about a rule that looks wrong, as a mark beside the rule says it. */
+export const FeatureRuleDecision = z.strictObject({
+  /** `OP-<point>`. */
+  point: z.number().int().min(1),
+  /** Null: nobody said anything yet. `unknown`: somebody finds out. */
+  verdict: z.enum(RULE_VERDICTS).nullable(),
+  /** Of `keep` and `fix`: why, and who said so when. */
+  reason: z.string().max(8_000).nullable(),
+  byName: z.string().max(200).nullable(),
+  at: Timestamp.nullable(),
+  /** Of `keep`: the rule's words or its lines of code are other ones since. */
+  changed: z.boolean(),
+  /** Of `fix`: what is right, what it waits for and the bug's number. */
+  right: z.string().max(8_000).nullable(),
+  stage: z.enum(RULE_FIX_STAGES).nullable(),
+  bug: z.number().int().min(1).nullable(),
+})
+export type FeatureRuleDecision = z.infer<typeof FeatureRuleDecision>
+
 export const FeatureRuleView = z.strictObject({
   id: Id,
   /** Its stable id when its line has one (`REQ-BIL-014`). */
@@ -131,6 +151,8 @@ export const FeatureRuleView = z.strictObject({
   inText: z.boolean(),
   /** RUL-2: null for a rule that is not in the text, and while `specs.rule_certainty` is off. */
   certainty: FeatureRuleCertainty.nullable(),
+  /** RUL-4: what a person decided about it, or that it is in question; null without either, and while `specs.rule_decisions` is off. */
+  decision: FeatureRuleDecision.nullable(),
   /** When the finished spec that gave it these words was finished; null for a rule no spec changed. */
   liveSince: Timestamp.nullable(),
   /** That spec; null as well once it was deleted. */

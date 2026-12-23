@@ -436,9 +436,14 @@ automation, the MCP client and version, the token's id and name) come from the a
   switch `specs.open_points`. **Assumptions** (REG-4, migration `0238_open_points_assumptions.sql`): `questions.ts` keeps a
   chat's unanswered questions, `rests.ts` finds what rests on a point (its places, the designs that name them, the work
   items that build them) and which assumptions an item rests on, `changes.ts` the agent job `point_changes` that suggests
-  what a wrong one changes and proposes follow-ups, `brief.ts` the brief's section. Tests:
+  what a wrong one changes and proposes follow-ups, `brief.ts` the brief's section. **Rules that look wrong** (RUL-4,
+  migrations `0259_rule_decisions.sql`, `0260_rule_decisions_indexes.sql`): `behaviour.ts` decides one (`decideRule`: kept, or
+  a bug through `src/testing/bugs.ts`) and says whether a rule has a point already (`ruleThere`: by the rule and the hashes of
+  its lines of code), `behaviour-rows.ts` reads them and works out how far a fix is (`RuleFixStage`), `wording.ts` files a
+  bug later and suggests the new words. `GET …/documents/:id/rules` has each rule's decision; what is right is never the source of
+  today's rule (`isStatement`). Kill switch `specs.rule_decisions`. Tests:
   `src/specs/__tests__/open-points.integration.ts`, `open-points-assumptions.integration.ts`,
-  `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
+  `open-points-behaviour.integration.ts`, `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
   chat's id, `drift` a drift check's id; all given apply), each with its spec's id, slug and name, its kind, name,

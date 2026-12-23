@@ -900,6 +900,17 @@ export const FLAGS = [
     enforcedIn: 'the route gates above, specs/rule-checks/service.ts (requireRuleChecks, startRuleChecks) and specs/rule-checks/reminders.ts (the hourly job, by organisation)',
   },
   {
+    key: 'specs.rule_decisions',
+    description:
+      'Decisions on rules that look wrong (RUL-4): a person says of a rule of a feature that it stays, that the code is wrong (a bug is filed) or that nobody knows yet. While off, no such open point can be added, proposed by an agent or decided, no bug and no new wording comes of one, the rules carry no marks of them, and an expert who says that the code is wrong corrects the document as before. The points there are stay in the list of open points and can be dismissed. Also off while specs.open_points is.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.openPoints.fileBug', 'specs.openPoints.suggestWording'] },
+    enforcedIn: 'the route gates above, specs/open-points/behaviour.ts (requireRuleDecisions), specs/feature-rules.ts (the marks), specs/rule-checks/service.ts and the Specs MCP tools, per organisation',
+  },
+  {
     key: 'specs.new_code',
     description:
       'New code without a document (RPO-8): the files a push to the default branch adds that no document links, listed by folder on the Design page. While off, no push is looked at, the list is gone from the Design page and from get_code_coverage, its changes answer 403 feature_disabled, nobody is told, and the Recommended automation Document new code is not offered and its runs are skipped. The rows stay; when it is back on, the next push brings in what came meanwhile.',

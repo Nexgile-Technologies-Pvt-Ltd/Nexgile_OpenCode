@@ -2,7 +2,7 @@
  * `useRuleMarks`: the rules of the open feature document, read from `GET …/documents/:id/rules` when the document opens,
  * a second after something in the project changed (a link, a spec's work items, the text saved), when the window gets the
  * focus back, and at once after a confirmation in the Rules tab. The marks of the changing ones (IMP-3) and of how far
- * each can be relied on (RUL-2) go to the editor's `ruleMarksPlugin`, the numbers to the line above the text
+ * each can be relied on (RUL-2), and what was decided about one that looks wrong (RUL-4), go to the editor's `ruleMarksPlugin`, the numbers to the line above the text
  * (`rule-list.ts`).
  *
  * Nothing is shown while they are not read, and none once the server refuses them (the kill switch `specs.rule_states`
@@ -21,6 +21,7 @@ import { onProjectEvent } from '../versions/store'
 import { CERTAINTY_WORDS, markedCounts } from './certainty'
 import { markWords } from './model'
 import { onRulesChanged, publishRules } from './rule-list'
+import { decisionMark } from './decision-mark'
 import { ruleMarksKey, setRuleMarks, type RuleMark } from './rule-marks'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -58,6 +59,11 @@ export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty'>, 
       const { state } = item.certainty
       const words = CERTAINTY_WORDS[state]
       marks.push({ rule, text: t(words.word), label: t('specs.rules.certainty.markLabel', { text: t(words.sentence) }), certainty: state })
+    }
+    if (item.decision) {
+      const words = decisionMark(item.decision)
+      const text = t(words.key, words.values)
+      marks.push({ rule, text, label: t('specs.rules.decision.mark.label', { text }), decision: item.decision.verdict ?? 'open' })
     }
     const words = item.state === 'changing' ? markWords(item.changes.map((c) => ({ ...c, spec: { ...c.spec, title: shortName(c.spec.title, 60) } }))) : null
     if (words) {

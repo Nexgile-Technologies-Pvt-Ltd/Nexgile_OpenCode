@@ -47,7 +47,8 @@
  *   `list_tracker_items` (JSY-1.2) reads the tickets of the fixture's `jira/` under the mapping of the store, with the
  *   platform's own rules (copied-tickets.ts), and a second work item for one of them is refused.
  *   `propose_open_point` (REG-1.2) keeps its points on the store too (`points`), each side's words found and the same
- *   passages once, as the platform does, and `list_open_points` lists them. The writes are recorded
+ *   passages once, as the platform does (RUL-4: a rule that looks wrong found in its feature document, and asked once;
+ *   the harness's code never changes), and `list_open_points` lists them. The writes are recorded
  *   (`suggestions`, `comments`, `proposals`, the card); a note proposed and then applied with `chat.apply` is a
  *   knowledge note of the project from then on.
  * - **A project's state across chats** (GRN-1.2): a chat made with a `store` (`newSkillProjectStore`) shares it with
@@ -92,6 +93,7 @@ import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { changedPlaces, documentPassages, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, samePassages, sourceAnchorsOf, type Passage } from '@nexgile/spec-model'
 import { checkCode, codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
 import { repeatedRuleIds } from '@nexgile/spec-model/feature-rule-ids'
+import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { NOT_YET, type PlaceCell } from '@nexgile/spec-model/places'
 import { countRules, isMarked, NO_RULES, ruleCountsText, rulesIn, type RuleCertaintyCounts } from '@nexgile/spec-model/rule-certainty'
@@ -106,7 +108,9 @@ import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tool
 import { sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
 import type { FrameBeside } from '../../src/specs/frames/agent.ts'
 import { sidesRefusedText, type NamedSide } from '../../src/specs/open-points/agent.ts'
+import { pickRule } from '../../src/specs/open-points/behaviour.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
+import { wordingKey } from '../../src/specs/rule-certainty.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { checkWireframeHtml, WIREFRAMES_OFF } from '../../src/mcp/tools/propose-wireframe.ts'
@@ -118,6 +122,7 @@ import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
+import { RULE_POINTS_OFF, RULE_PROBLEMS } from '../../src/mcp/tools/propose-open-point.ts'
 import { WIREFRAME_READS_OFF } from '../../src/mcp/tools/read-wireframe.ts'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupAll, groupCovering } from '../../src/mcp/tools/list-linked-documents.ts'
@@ -205,6 +210,8 @@ export interface SkillChatSwitches {
   evidence?: boolean
   /** REG-1: `specs.open_points`, `list_open_points` and `propose_open_point`. */
   points?: boolean
+  /** RUL-4: `specs.rule_decisions`: off, `propose_open_point` refuses a rule that looks wrong. */
+  ruleDecisions?: boolean
   /** `specs.agent_chat_skills`: skills listed, chosen and read. */
   skills: boolean
   /** `specs.skill_rules`: SSK-2.2's writing rules. */
@@ -221,7 +228,7 @@ export interface SkillChatSwitches {
   frames?: boolean
 }
 
-export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, points: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
+export const ALL_ON: SkillChatSwitches = { tools: true, knowledge: true, writes: true, questions: true, testCases: true, itemChanges: true, wireframes: true, contracts: true, terms: true, quality: true, parity: true, demands: true, evidence: true, points: true, ruleDecisions: true, skills: true, rules: true, workflows: true, feedback: true, security: true, trackerItems: true }
 
 /**
  * GRN-1.2: what the project holds beyond the fixture, kept across the chats that share it: the progress of each guided
@@ -275,6 +282,8 @@ export interface SkillOpenPoint {
   ifWrong: string | null
   sides: Array<{ kind: 'knowledge' | 'attachment' | 'document'; name: string; fileId: string | null; documentId: string | null; section: string[]; quote: string; date: string | null; passage: Passage }>
   concerns: Array<{ title: string; spec: string | null; documentId: string | null; place: string | null }>
+  /** RUL-4: the rule that looks wrong, as its feature document has it. */
+  rule: { documentId: string; ref: string | null; text: string; key: string } | null
 }
 
 /** SCP-1: a list of demands and what the chats found in the sections of its source. */
@@ -1068,6 +1077,18 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return d
   }
 
+  /** RUL-4: the rule of a feature document that `propose_open_point` names, by its id or its words. */
+  function ruleOfFeature(named: { documentId: string; rule: string }): SkillOpenPoint['rule'] {
+    const refuse = (problem: keyof typeof RULE_PROBLEMS) => new Refusal('not_found', `Nothing was written: ${RULE_PROBLEMS[problem]}`)
+    const feature = docs().find((d) => d.id === named.documentId && d.kind === 'feature')
+    if (!feature) throw refuse('not_a_feature')
+    const rules = parseFeatureRules(feature.markdown).map((r, i) => ({ id: String(i), ref: r.ref, text: r.text, textKey: wordingKey(r.text) }))
+    const found = pickRule(rules, named.rule)
+    if ('problem' in found) throw refuse(found.problem)
+    const rule = rules[Number(found.id)]!
+    return { documentId: feature.id, ref: rule.ref, text: rule.text, key: rule.textKey }
+  }
+
   /** SYNC-3: a document as `get_document_changes` and `list_backlinks` answer it. */
   function documentOut(d: FixtureDocument) {
     return { id: d.id, kind: d.kind, title: d.title, spec: d.spec ? { slug: d.spec.slug, title: d.spec.title } : null, url: `https://app.test/documents/${d.id}` }
@@ -1334,6 +1355,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           ifWrong: p.ifWrong,
           owner: null,
           dueOn: null,
+          rule: p.rule && { id: p.rule.ref, text: p.rule.text, inText: true, documentId: p.rule.documentId, code: [] },
+          verdict: null,
+          bug: null,
           sides: p.sides.map((s) => ({ kind: s.kind, readable: true, says: s.quote, source: s.name, fileId: s.fileId, fileVersion: s.kind === 'knowledge' ? 1 : null, documentId: s.documentId, url: null, section: s.section.join(' > ') || null, date: s.date })),
           decision: p.state === 'decided' || p.state === 'dismissed' ? { decision: p.state === 'decided' ? 'A person decided it.' : null, reason: 'A person said why.', by: 'Olivia Owner', at: STAMP } : null,
           concerns: p.concerns.map((c) => ({ ...c, url: `https://app.test/documents/${c.documentId ?? c.spec}` })),
@@ -1344,7 +1368,9 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // REG-1.2 (mcp/tools/propose-open-point.ts): each side's words looked for as the platform does; the same
         // passages once
         if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
-        const kind: OpenPointKind = str('kind') === 'assumption' ? 'assumption' : 'contradiction'
+        const kind: OpenPointKind = str('kind') === 'assumption' ? 'assumption' : str('kind') === 'behaviour' ? 'behaviour' : 'contradiction'
+        if (kind === 'behaviour' && switches.ruleDecisions === false) throw new Refusal('feature_disabled', RULE_POINTS_OFF)
+        const rule = kind === 'behaviour' ? ruleOfFeature(input.rule as { documentId: string; rule: string }) : null
         const named = (input.sides ?? []) as NamedSide[]
         const refused: Array<{ index: number; problem: RefusedSource['problem'] }> = []
         const sides = named.flatMap((side, index): SkillOpenPoint['sides'] => {
@@ -1380,10 +1406,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         })
         const url = (n: number) => `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/open-points/OP-${n}`
         // REG-4: an assumption is the same when it asks the same question
-        const there = store.points.findLast((p) => p.kind === kind && (kind === 'assumption' ? openQuestionKey(p.title) === openQuestionKey(String(input.title)) : samePassages(sides.map((s) => s.passage), p.sides.map((s) => s.passage))))
+        const there = store.points.findLast((p) => p.kind === kind && (kind === 'assumption' ? openQuestionKey(p.title) === openQuestionKey(String(input.title)) : rule ? p.rule!.documentId === rule.documentId && p.rule!.ref === rule.ref && p.rule!.key === rule.key : samePassages(sides.map((s) => s.passage), p.sides.map((s) => s.passage))))
         if (there) return { result: 'exists', key: `OP-${there.number}`, url: url(there.number), state: there.state }
         const number = store.points.length + 1
-        store.points.push({ number, kind, state: 'proposed', title: String(input.title), note: str('note') ?? null, assumed: str('assumed') ?? null, howToCheck: str('howToCheck') ?? null, ifWrong: str('ifWrong') ?? null, sides, concerns })
+        store.points.push({ number, kind, state: 'proposed', title: String(input.title), note: str('note') ?? null, assumed: str('assumed') ?? null, howToCheck: str('howToCheck') ?? null, ifWrong: str('ifWrong') ?? null, sides, concerns, rule })
         return { result: 'proposed', key: `OP-${number}`, url: url(number), state: 'proposed' }
       }
       case 'read_demand_section': {

@@ -33,10 +33,10 @@ export function PointStateBadge({ state }: { state: OpenPointState }) {
   return <span className={`shrink-0 rounded px-1.5 py-0.5 text-label-sm ${look}`} data-point-state={state}>{t(POINT_STATE_KEYS[state])}</span>
 }
 
-/** REG-4: what kind of point it is, said of an assumption only: the page was there for contradictions first. */
+/** REG-4, RUL-4: what kind of point it is, said of everything but a contradiction: the page was there for those first. */
 export function PointKindBadge({ kind }: { kind: OpenPointKind }) {
   const { t } = useTranslation()
-  return kind === 'assumption' ? <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-point-kind={kind}>{t(POINT_KIND_KEYS[kind])}</span> : null
+  return kind !== 'contradiction' ? <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-point-kind={kind}>{t(POINT_KIND_KEYS[kind])}</span> : null
 }
 
 /** REG-4: what the team goes on with, how it can be checked, and what changes when it is wrong; in the list only the first. */
@@ -139,11 +139,11 @@ export function SideCard({ side, n, at, chosen = false, short = false }: SideCar
   )
 }
 
-/** Both sides (or up to six) beside each other; under each other where the screen is narrow. */
-export function SideCards({ point, at, short = false }: { point: Pick<OpenPoint, 'sides' | 'decision'>; at: Place; short?: boolean }) {
+/** Both sides (or up to six) beside each other; under each other where the screen is narrow, and in a `column` of the page. */
+export function SideCards({ point, at, short = false, column = false }: { point: Pick<OpenPoint, 'sides' | 'decision'>; at: Place; short?: boolean; column?: boolean }) {
   const { t } = useTranslation()
   return (
-    <ul className="grid min-w-0 gap-3 md:grid-cols-2" aria-label={t('specs.openPoints.side.label')} data-point-sides={point.sides.length}>
+    <ul className={`grid min-w-0 gap-3 ${column ? '' : 'md:grid-cols-2'}`} aria-label={t('specs.openPoints.side.label')} data-point-sides={point.sides.length}>
       {point.sides.map((side, i) => <SideCard key={side.id} side={side} n={i + 1} at={at} short={short} chosen={point.decision?.sideId === side.id} />)}
     </ul>
   )
@@ -167,13 +167,13 @@ export function useLinkWords() {
 }
 
 /** A refusal; someone's change meanwhile, and the point that is there already with a way to it. */
-export function PointProblemNotice({ problem, at, onAddAnyway, busy = false }: { problem: PointProblem | null; at: Pick<Place, 'orgSlug' | 'projectKey'>; onAddAnyway?: () => void; busy?: boolean }) {
+export function PointProblemNotice({ problem, at, onAddAnyway, busy = false, aboutRule = false }: { problem: PointProblem | null; aboutRule?: boolean; at: Pick<Place, 'orgSlug' | 'projectKey'>; onAddAnyway?: () => void; busy?: boolean }) {
   const { t } = useTranslation()
   if (!problem) return null
   if (problem.exists === undefined) return <SpecsProblemNotice problem={problem} />
   return (
     <div role="alert" className="flex min-w-0 flex-col items-start gap-2 rounded-md border border-border p-3 text-label-sm" data-point-exists={problem.exists}>
-      <p>{t('specs.openPoints.errors.existsNamed', { key: `OP-${problem.exists}` })}</p>
+      <p>{t(aboutRule ? 'specs.openPoints.errors.existsRule' : 'specs.openPoints.errors.existsNamed', { key: `OP-${problem.exists}` })}</p>
       <div className="flex flex-wrap items-center gap-3">
         <ShellLink href={openPointPath(at.orgSlug, at.projectKey, problem.exists)} className={LINK}>{t('specs.openPoints.errors.openIt', { key: `OP-${problem.exists}` })}</ShellLink>
         {onAddAnyway && <SecondaryButton onClick={onAddAnyway} disabled={busy} data-point-add-anyway="">{t('specs.openPoints.add.anyway')}</SecondaryButton>}

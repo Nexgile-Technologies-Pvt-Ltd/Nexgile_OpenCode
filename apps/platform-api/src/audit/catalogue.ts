@@ -1941,14 +1941,14 @@ export const AUDIT_ACTIONS = {
   },
   'specs.open_point.updated': {
     targetType: 'open_point',
-    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'owner', 'due'])).min(1).max(7) }),
-    description: 'The title, the note, the owner or the date of an open point, or what an assumption says, was changed (the field names only).',
+    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'owner', 'due', 'bug', 'wording'])).min(1).max(9) }),
+    description: 'The title, the note, the owner or the date of an open point, or what an assumption says, was changed; RUL-4: the bug of a rule that is to be fixed was filed later, or its new words were suggested (the field names only).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', fields: ['owner', 'due'] },
   },
   'specs.open_point.decided': {
     targetType: 'open_point',
-    details: OpenPointDetails.extend({ outcome: z.enum(['accepted', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened']), follows_side: z.boolean() }),
-    description: 'A person accepted a proposed open point, decided or dismissed one, said that an assumption holds or was wrong, or opened one again; `follows_side`: whether the decision is what one of its sides says.',
+    details: OpenPointDetails.extend({ outcome: z.enum(['accepted', 'decided', 'confirmed', 'wrong', 'keep', 'fix', 'unknown', 'dismissed', 'reopened']), follows_side: z.boolean() }),
+    description: 'A person accepted a proposed open point, decided or dismissed one, said that an assumption holds or was wrong, that a rule that looks wrong stays, is to be fixed or is unknown for now (RUL-4), or opened one again; `follows_side`: whether the decision is what one of its sides says.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', outcome: 'decided', follows_side: true },
   },
   'specs.open_point.commented': {

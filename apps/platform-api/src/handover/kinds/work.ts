@@ -41,7 +41,7 @@ const point = (kind: 'open_point' | 'assumption') =>
     needs: 'role',
     table: (tx) => tx.fragment`open_points`,
     owner: (tx) => tx.fragment`owner_user_id`,
-    open: (tx) => tx.fragment`x.state in ('proposed', 'open') and x.kind = ${kind === 'assumption' ? 'assumption' : 'contradiction'}`,
+    open: (tx) => tx.fragment`x.state in ('proposed', 'open') and (x.kind = 'assumption') = ${kind === 'assumption'}::boolean`,
     title: (tx) => tx.fragment`x.title`,
     ref: (tx) => tx.fragment`'OP-' || x.number`,
     after: async (tx, rows, g) => {

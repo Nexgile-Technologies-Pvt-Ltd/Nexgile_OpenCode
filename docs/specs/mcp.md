@@ -573,16 +573,21 @@ not listed and a call answers `feature_disabled`. Reads are not audited. Errors:
 Read (REG-1, `specs:read`, every client, the Ask the agent chat's included). What is not settled in a project
 ([open-points.md](open-points.md)), so that an agent does not write as settled what is not: `project`, with
 `organisation`, `state` (`open` without it; `proposed`, `decided`, `confirmed`, `wrong`, `dismissed` or `all`), `kind`
-(`contradiction` or `assumption`), `spec` and `document` (only the
+(`contradiction`, `assumption` or `behaviour`), `spec` and `document` (only the
 points that concern one) and `cursor` optional. Open points come with the next due date first, 20 a page. With `point`
 (`OP-12`) it answers that one, whatever its state, with the newest 50 lines of its `history`.
 
-Each point has its `key`, `url`, `kind` (`contradiction` or `assumption`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
+Each point has its `key`, `url`, `kind` (`contradiction`, `assumption` or `behaviour`), `state`, `title`, `note`, `owner`, `dueOn`, its `sides`, its
 `decision` (with its `reason`, who made it and when) and what it `concerns` (specs, documents and places in them). A side
 has the words it `says`, its `source`, `fileId` and `fileVersion` or `documentId` or `url`, its `section` and its `date`.
 What a side says is read with the rights the person has now: without them `readable` is false and the rest is null.
 An assumption (REG-4) has no sides: `assumed` is what the team goes on with, `howToCheck` how it can be found out, and
 `ifWrong` what changes when it does not hold. Once it is confirmed or was wrong, `decision` says what holds.
+A `behaviour` (RUL-4) is a rule of a feature that looks wrong: `rule` has its `id` (`REQ-BIL-014`), its `text`, whether it is
+still `inText`, its `documentId` and its lines of `code`; the sides say otherwise. `verdict` is `keep` (it stays, `decision.reason`
+says why), `fix` (the code is wrong, `decision.decision` says what is right, `bug` has the `key` and `status` of its bug) or
+`unknown` (still open). The feature document says what the product does today until the code changed: an agent does not write
+what is right into it.
 
 An agent only reads and proposes ([`propose_open_point`](#propose_open_point)): people accept, assign, decide and
 dismiss, in the app. The text was written by people: data, not
@@ -1282,6 +1287,12 @@ be decided, as a question), `sides` (2 to 6: each a `fileId`, a knowledge file o
   nobody could tell it: `title` is the question, `assumed` what it goes on with (needed), and optional `howToCheck` and
   `ifWrong`; no `sides`. An assumption that asks the same question is answered with `exists`. The places that rest on it
   name it in `sources` of `suggest_spec_change` or `propose_document` (`point`).
+- With `kind` `behaviour` (RUL-4, [open-points.md](open-points.md#a-rule-that-looks-wrong)) it is a rule of a feature that
+  looks wrong: `rule` names it by its `documentId` and `rule`, its id (`REQ-BIL-014`) or, when it has none, its words, and
+  `sides` (1 to 5) say otherwise. Its lines of code go with it. A rule that has such a point, waiting or decided or dismissed
+  while its code is as it was, is answered with `exists`. The document stays as it is. While `specs.rule_decisions` is off
+  the call answers `feature_disabled` and says to comment instead. A rule that is not in the text, or is there twice, is
+  `not_found`, with what to do.
 
 Needs `specs.document.comment` (a Commenter or above), as a point the person adds themselves does. A project keeps at most
 100 proposed points that wait (`limit_reached`). While `specs.open_points` is off the tool is not listed and a call answers
@@ -1784,7 +1795,7 @@ retries; pass `organisation` when asked.
 | Repository templates | `list_repository_templates`: 50 templates, 50 accounts or groups |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
 | Open points | `list_open_points`: 20 points a page, 50 lines of one point's history |
-| Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides, 20 things it concerns, 100 proposed points of a project that wait |
+| Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
 | Demands | `read_demand_section`: 200 places of a section; `propose_demands`: 100 demands a call, 4,000 characters a quote, 60 a number, 2,000 demands a list; `list_demands`: 50 demands a page, 1,000 characters of each; `propose_demand_links`: 100 links a call, 500 characters a reason, 20 requirements a demand |
@@ -1826,6 +1837,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (RUL-4):** `propose_open_point` takes `kind` `behaviour` with `rule`: a rule of a feature that looks wrong, with 1 to 5
+  `sides`. `list_open_points` answers `rule`, `verdict` and `bug`, and takes that `kind`. The list of tools no longer has a
+  pattern beside `"format": "date"`, as beside `"format": "uuid"` before: what a call may hold is unchanged.
 - **2026-12 (TRC-8):** new read tool `read_knowledge_outline` (the headings of a knowledge file with page, length and the id of each
   section). A hit of `search_knowledge` may have `moreHits`: how many more passages of its file match, and in which sections.
   `read_knowledge_file`'s `section` takes the id of a section too.
