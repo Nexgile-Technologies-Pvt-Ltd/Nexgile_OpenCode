@@ -247,6 +247,8 @@ export interface FakeGitLab {
   commitOnBranch(projectId: number, branch: string, message: string): string
   /** RUN-19: the next `count` API calls (matching `path`, when given) answer `status` (with `Retry-After` when given). */
   failNext(count: number, status: number, o?: { retryAfter?: string; path?: RegExp }): void
+  /** Takes back what `failNext` still holds. */
+  clearFailures(): void
   /**
    * SYNC-6: a commit on `branch` of a seeded project that writes `files` (a null removes the file), made from the
    * branch's head, or from `from` (a branch) for a new branch; its id.
@@ -1366,6 +1368,9 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     },
     failNext(count, status, o = {}) {
       failures.push({ count, status, ...o })
+    },
+    clearFailures() {
+      failures.length = 0
     },
     commitFiles(projectId, branch, files, message, from) {
       const p = projects.get(projectId)
