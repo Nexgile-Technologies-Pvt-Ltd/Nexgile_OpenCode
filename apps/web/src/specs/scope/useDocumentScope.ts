@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { Plugin } from '@tiptap/pm/state'
 import { PluginKey } from '@tiptap/pm/state'
-import { DecorationSet } from '@tiptap/pm/view'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { useFlag } from '../../shell/flags'
@@ -16,8 +15,9 @@ import { navigateShell } from '../../shell/router'
 import { reportEditorProblem } from '../editor/report'
 import { scopePath } from '../paths'
 import { placeName } from '../sources/model'
-import { countMarksPlugin, setCountMarks, type MarkLook, type PlacedAnchor } from '../sources/source-marks'
-import { FOLLOW_DEBOUNCE_MS, placedMarks, placesIn, type SourcesEditor } from '../sources/useRequirementSources'
+import { followMarks } from '../sources/follow-marks'
+import { countMarksPlugin, type MarkLook, type PlacedAnchor } from '../sources/source-marks'
+import { placedMarks, type SourcesEditor } from '../sources/useRequirementSources'
 import { documentScopeFor, requirementGroups, type DocumentScopeStore } from './document-scope'
 import { COLUMN_KEYS, columnOf, daysText, decisionText, SCOPE_FLAG } from './model'
 
@@ -32,53 +32,15 @@ export const hasScopeMarks = (kind: string): boolean => kind === 'requirements'
 
 /** Follows what `store` knows in `editor` and marks its places; the function returned stops it and takes the marks away. */
 export function followScope(editor: SourcesEditor, store: DocumentScopeStore, kind: string, deps: { t: Translate; report(error: unknown): void; open(anchor: string): void; debounceMs?: number }): () => void {
-  const { t } = deps
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let shown = store.snapshot().items
-  const draw = (placed: readonly PlacedAnchor[]) => {
-    const drawn = editor.isDestroyed ? undefined : SCOPE_LOOK.key.getState(editor.state)
-    const marks = placedMarks(requirementGroups(store.snapshot()), placed, (group, place) => {
+  const { t, ...rest } = deps
+  const marks = (placed: readonly PlacedAnchor[]) =>
+    placedMarks(requirementGroups(store.snapshot()), placed, (group, place) => {
       const [r] = group.sources
       const effort = !r?.effort ? null : 'size' in r.effort ? r.effort.size : t('specs.scope.days', { count: r.effort.days, days: daysText(r.effort.days, formatNumber) })
       const text = r ? [t(COLUMN_KEYS[columnOf(r.importance)]), effort].filter(Boolean).join(' · ') : ''
       return { toCheck: 0, text, label: t('specs.scope.mark', { place: placeName(place, t), decision: r ? decisionText(r, t, formatNumber) : '' }) }
     })
-    // most documents have none: they get no transaction either
-    if (!drawn || (marks.length === 0 && drawn.decorations === DecorationSet.empty)) return
-    editor.view.dispatch(setCountMarks(SCOPE_LOOK, editor.state.tr, marks, deps.open))
-  }
-  const run = () => {
-    timer = null
-    if (editor.isDestroyed) return
-    if (store.snapshot().items.length === 0) return draw([])
-    try {
-      const placed = placesIn(editor, kind)
-      store.setText(placed.map((p) => p.anchor))
-      draw(placed)
-    } catch (error) {
-      // a text that cannot be written as Markdown right now: no marks until the next change
-      draw([])
-      deps.report(error)
-    }
-  }
-  const soon = (ms: number) => {
-    if (timer !== null) clearTimeout(timer)
-    timer = setTimeout(run, ms)
-  }
-  const onUpdate = () => soon(deps.debounceMs ?? FOLLOW_DEBOUNCE_MS)
-  const stop = store.subscribe(() => {
-    if (store.snapshot().items === shown) return
-    shown = store.snapshot().items
-    soon(0)
-  })
-  editor.on('update', onUpdate)
-  run()
-  return () => {
-    if (timer !== null) clearTimeout(timer)
-    stop()
-    editor.off('update', onUpdate)
-    draw([])
-  }
+  return followMarks(editor, store, kind, SCOPE_LOOK, { ...rest, marks })
 }
 
 export interface DocumentScopeTarget {

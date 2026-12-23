@@ -79,7 +79,7 @@
  * `checkedAnswers`; `keepDefaults` keeps the defaults a card shows chosen, GRN-3.1), which sends the next turn. The harness's own tests are `harness.test.ts`; each built-in
  * skill's scripted run is `builtin-skills.test.ts` (docs/specs/skills.md, "Testing built-in skills").
  */
-import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, FeatureFlagReads, type DemandListKind, type KnowledgeTrustLevel, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, DEMAND_LIMITS, SECURITY_FINDING_LIMITS, checkQuoteFields, checkTestCaseFields, checkThemeFields, FEATURE_TREE_MAX_DEPTH, FEEDBACK_QUOTE_LIMITS, knowledgeNameProblem, normalizeExternalUrl, openQuestionKey, GOALS_LIMITS, THEME_CASE_TEXT_FIELDS, WORK_ITEM_STATUS_NAMES, type AgentChatAnswers, type AgentChatQuestion, type ConfigTableCandidates, FeatureFlagReads, type DemandListKind, type KnowledgeTrustLevel, type KnowledgeValidityMark, type OpenPointKind, type OpenPointState, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SpecsRole, type ProgrammeWeekWriter, type RecoveryPath, type TrackerMapping, type Transition, type ClosingProposedPoint, type MergeSide } from '@nexgile/platform-client'
 import { doneWorkItemsRange, SPECS_MCP_LIMITS, SPECS_MCP_TOOLS, testLinesOf, type SpecsMcpToolInput, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
@@ -105,7 +105,7 @@ import { exportLanguageOf } from '@nexgile/shared/codebase-index/readers'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
-import { changedPlaces, documentPassages, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, samePassages, sourceAnchorsOf, type Passage } from '@nexgile/spec-model'
+import { changedPlaces, documentPassages, exactAnchorId, isAmbiguousAnchor, quoteIndex, resolveSourceAnchor, samePassages, sourceAnchorsOf, type Passage } from '@nexgile/spec-model'
 import { codeLinesOf, withoutLineNumbers } from '@nexgile/spec-model/code-evidence'
 import { repeatedRuleIds } from '@nexgile/spec-model/feature-rule-ids'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
@@ -146,6 +146,9 @@ import { leftOutOf, type KnownQuestions, type LeftOutQuestion } from '../../src/
 import { copyAnswer } from '../../src/mcp/tools/suggest-from-copy.ts'
 import { variantNamed } from '../../src/mcp/tools/variants.ts'
 import { copyDifferences, copyGroup, type SuggestedDifferences } from '../../src/specs/variants/copies.ts'
+import { goalLinksAnswer, GOALS_FORBIDDEN, NO_GOALS } from '../../src/mcp/tools/goal-links.ts'
+import type { ProposedResult } from '../../src/specs/goals/agent.ts'
+import { projectGoals } from '@nexgile/spec-model/goals'
 import { isTopicTool, NO_SYSTEMS, recordedAnswer, topicsAnswer, TOPICS_FORBIDDEN } from '../../src/mcp/tools/topics.ts'
 import { judgeTopics, TOPIC_DOCUMENT_KINDS, topicsLeft, topicsWithPassages, type FoundTopic, type TakenTopic } from '../../src/specs/topics/judge.ts'
 import type { KnownTopic } from '../../src/specs/topics/own.ts'
@@ -266,6 +269,8 @@ export interface SkillChatSwitches {
   questionSets?: boolean
   /** SCP-10: `specs.variants`, `suggest_from_copy` (in a project with variants: `SkillProjectStore.variants`; absent: on). */
   variants?: boolean
+  /** SCP-14: `specs.goals`, `propose_goal_links` (absent: on; the prompt names it in a project whose goals have IDs). */
+  goals?: boolean
   /** RPL-1.2: `specs.parity`, `read_parity_folder` and `propose_parity` (in a project with a parity plan: `SkillProjectStore.parity`). */
   parity?: boolean
   /** IMP-9: `specs.platform_upgrades`, `check_platform_upgrade`. Absent: off, as in a project without an upgrade (`SkillProjectStore.platformUpgrade`). */
@@ -356,6 +361,8 @@ export interface SkillProjectStore {
   questionSets?: { known: KnownQuestions; proposed: ProposedSet[]; leftOut: LeftOutQuestion[] }
   /** SCP-10: the project's variants (a test sets them). */
   variants?: ProjectVariants
+  /** SCP-14: which goals the requirements serve (a test sets those that people decided), and those the chats proposed. */
+  goalLinks?: SkillGoalLink[]
   /** JSY-1.2: what a person kept on the mapping page of the copied Jira project (the fixture's `jira/`); null: Nexgile's proposal counts. */
   mapping: TrackerMapping | null
   /** RPL-1.2: the project's parity plan with the made-up shop, and what was proposed so far (a test sets it). */
@@ -376,6 +383,15 @@ export interface SkillProjectStore {
   recovery?: Array<Omit<ListedDocument, 'of'> & { area: string }>
   /** JSY-3: the knowledge file that each file attached to a ticket became, by the id it has in Jira. */
   ticketFiles: Map<string, string>
+}
+
+/** SCP-14: a goal of a requirement by its number: proposed by a chat, or what a person made of it. */
+export interface SkillGoalLink {
+  document: string
+  place: string
+  goal: number
+  state: 'proposed' | 'serves' | 'declined'
+  reason: string
 }
 
 /** SGN-4.2: what the projects of a programme publish today and did on the last page that was sent, and the page that waits. */
@@ -1082,6 +1098,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const projectTerms = options.terms ?? []
   const specOf = (ref: string) => docs().find((d) => d.spec && (d.spec.slug === ref || d.spec.id === ref))?.spec ?? null
   const may = (action: SpecsAction) => roleAllowsSpecs(role, action)
+  /** SCP-14: the goals with an ID in the project's own documents. */
+  const writtenGoals = () => projectGoals(docs().filter((d) => d.kind === 'product' || d.kind === 'steering'))
   const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
   // a chat's comment ids, apart from those of the earlier chats it is given (each chat after one that wrote has more)
   const generation = String(options.openThreads?.length ?? 0)
@@ -1204,6 +1222,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(switches.tools && switches.merge === true && store.merge?.rows.some((r) => r.toLookAt) ? { mergeAvailable: true } : {}),
         // SCP-10: a project with variants (turns.ts)
         ...(switches.tools && switches.variants !== false && store.variants?.length ? { variantsAvailable: true } : {}),
+        // SCP-14: a project whose goals have IDs (turns.ts)
+        ...(switches.tools && switches.goals !== false && writtenGoals().length > 0 ? { goalsAvailable: true } : {}),
         // IMP-8: a project with measured values (turns.ts)
         ...(switches.tools && switches.measurements !== false && store.measured?.length ? { measurementsAvailable: true } : {}),
         // RPL-7: a project that says where its features are live (turns.ts)
@@ -1958,6 +1978,43 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           }
         }
         return copyAnswer({ document: doc.id, variant: { code, name: named.name }, found: copyDifferences(doc.markdown, what), asked: asked.length > 0, suggestions, not }).result
+      }
+      case 'propose_goal_links': {
+        // SCP-14 (mcp/tools/goal-links.ts): the goals and the requirements are read from the documents, as specs/goals/agent.ts does
+        if (!may('document.edit')) throw new Refusal('forbidden', GOALS_FORBIDDEN)
+        const goals = writtenGoals()
+        if (goals.length === 0) throw new Refusal('not_found', NO_GOALS)
+        const kept = (store.goalLinks ??= [])
+        const specs = docs().filter((d) => d.kind === 'requirements')
+        const placesOf = (d: { markdown: string }) => sourceAnchorsOf(d.markdown, 'requirements').filter((a) => a.kind === 'requirement')
+        const asked = input.links as Array<Omit<SkillGoalLink, 'state'>> | undefined
+        const missed = new Map<string, string[]>()
+        const results = asked?.map((l): ProposedResult => {
+          if (!goals.some((g) => g.number === l.goal)) return 'goal_not_found'
+          const spec = specs.find((d) => d.id === l.document)
+          if (!spec) return 'document_not_found'
+          const places = placesOf(spec)
+          const place = resolveSourceAnchor(l.place, places)
+          if (!place || isAmbiguousAnchor(l.place, place)) {
+            missed.set(spec.id, places.map(exactAnchorId))
+            return place ? 'place_repeated' : 'place_not_found'
+          }
+          const same = kept.find((k) => k.document === spec.id && k.place === place.id && k.goal === l.goal)
+          if (same) return same.state === 'declined' ? 'declined' : 'exists'
+          if (kept.filter((k) => k.document === spec.id && k.place === place.id && k.state !== 'declined').length >= GOALS_LIMITS.perRequirement) return 'full'
+          kept.push({ document: spec.id, place: place.id, goal: l.goal, state: 'proposed', reason: l.reason })
+          return 'proposed'
+        })
+        const all = specs.flatMap((d) => placesOf(d).map((a) => ({ a, d, key: `${d.id}|${a.id}`, links: kept.filter((k) => k.document === d.id && k.place === a.id) })))
+        const without = all.filter((r) => r.links.every((l) => l.state === 'declined'))
+        const cursor = str('cursor')
+        const from = cursor === undefined ? 0 : all.findIndex((r) => r.key === cursor)
+        if (from < 0) throw new Refusal('invalid_input', 'cursor: the requirements changed since. Call without cursor, from the first one again.')
+        const isListed = !asked || cursor !== undefined
+        const open = isListed ? all.slice(from).filter((r) => without.includes(r)) : []
+        const requirements = open.slice(0, SPECS_MCP_LIMITS.goalRequirements).map(({ a, d, links }) => ({ documentId: d.id, specTitle: d.spec!.title, place: exactAnchorId(a), title: a.text, text: d.markdown.split('\n').slice(a.line - 1, a.endLine).join('\n').trim(), declined: links.map((l) => l.goal) }))
+        const now = { goals: goals.map((g) => ({ id: fixtureId(fixture.folder, 'goal', String(g.number)), number: g.number, words: g.words, documentId: g.documentId, isGone: false })), requirements, without: without.length, total: all.length, waiting: all.filter((r) => r.links.some((l) => l.state === 'proposed')).length, nextCursor: open[SPECS_MCP_LIMITS.goalRequirements]?.key ?? null }
+        return goalLinksAnswer(now, !asked && cursor === undefined, results ? { results, places: missed } : null, 'https://app.test/goals').result
       }
       case 'propose_wireframe': {
         // UX-1: as the tool checks it (mcp/tools/propose-wireframe.ts): the person may edit the document, the rules were
@@ -3573,6 +3630,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.topics !== false || !isTopicTool(t)) &&
       (switches.questionSets !== false || t !== 'propose_question_sets') &&
       (switches.variants !== false || t !== 'suggest_from_copy') &&
+      (switches.goals !== false || t !== 'propose_goal_links') &&
       (switches.points !== false || (t !== 'list_open_points' && t !== 'propose_open_point')) &&
       (switches.workflows || !WORKFLOW_TOOLS.includes(t)) &&
       (switches.feedback || !(FEEDBACK_WRITE_TOOLS as readonly string[]).includes(t)) &&

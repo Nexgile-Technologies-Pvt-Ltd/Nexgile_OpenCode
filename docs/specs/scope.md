@@ -75,6 +75,9 @@ opens the board. Nobody plans work for it:
 
 When a requirement comes back, the lines get their items with the next **Create work items**.
 
+A requirement that is dropped because its [goal changed](goals.md#when-a-goal-changes-or-goes) becomes "not now" too, whether
+or not somebody sorted it before.
+
 A number that stands twice in a document counts as "not now" only when both requirements are: a task names it by its
 number, which does not say which of them it means.
 

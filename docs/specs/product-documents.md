@@ -15,6 +15,9 @@ characters the **Always** documents add to every chat. People who may create spe
 its file name). A taken name is said under the name; the new document opens on its page. When the documents cannot be
 read (the database down) the page says Specs are not available with **Retry**.
 
+When a goal in one of the documents begins with an ID (`GOAL-3: …`), **Goals** stands above the lists: it leads to the
+requirements that serve each goal ([goals.md](goals.md)).
+
 ## The starter set
 
 **Set up product documents** creates the seven documents below that the project does not have yet; a second click

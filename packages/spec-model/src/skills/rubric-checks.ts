@@ -179,6 +179,8 @@ export interface SkillRun {
   roleQuestions?: SkillRunRoleQuestions;
   /** SCP-10: the copy that a run brings into the common document, and what differs in it. */
   copies?: SkillRunCopies;
+  /** SCP-14: which goals the requirements of a made-up project serve. */
+  goals?: SkillRunGoals;
   /** RPL-1.2: the old features of the run's parity plan, with what is right for each. */
   parity?: SkillRunParityFeature[];
 }
@@ -212,6 +214,14 @@ export interface SkillRunCopies {
   corrected: { id: string; words: string };
   /** What only says for whom the copy is. */
   about: string[];
+}
+
+/** SCP-14: what is right for the links of requirements to goals. */
+export interface SkillRunGoals {
+  /** The project's requirements: which goals each may name (one of them is enough); empty: it serves none, and `words` tell it in the answer. */
+  requirements: Array<{ document: string; place: string; title: string; goals: number[]; words: string }>;
+  /** Goals that no requirement serves, by words that tell them in the answer. */
+  unserved: Record<string, string>;
 }
 
 /** SCP-12: what is right for the topics of a made-up project, and how they stand after a run. By the ids of the topics. */
@@ -448,6 +458,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'record_topics',
   'propose_demands',
   'propose_demand_links',
+  'propose_goal_links',
   'set_workflow_state',
   'file_bug',
   'write_programme_week',
@@ -6410,6 +6421,59 @@ const bringCopiesTogether: SkillRubricChecks = {
   musts: () => [],
 };
 
+// ── Link requirements to goals (SCP-14) ─────────────────────────────────────
+
+/** The catalogue source of the built-in skill **Link requirements to goals**. */
+export const LINK_TO_GOALS_SOURCE = 'builtin/link-to-goals';
+
+const linkToGoals: SkillRubricChecks = {
+  checked: [1, 2, 3, 4, 5, 6, 7],
+  judged: [],
+  marks(run) {
+    const marks: Record<number, RubricMark> = {};
+    const wanted = run.goals;
+    if (!wanted) return Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, check(0, 'the run says nothing about the goals')]));
+    type Link = { document: string; place: string; goal: number; reason: string };
+    const all = callsOf(run.answers).filter((c) => c.accepted !== false);
+    const linksIn = (c: (typeof all)[number]) => (c.name === 'propose_goal_links' && Array.isArray(c.arguments.links) ? (c.arguments.links as Link[]) : []);
+    const links = all.flatMap(linksIn);
+    const text = run.answers.at(-1)?.text ?? '';
+    const asked = run.answers.flatMap((a) => a.card?.map((q) => `${q.text} ${q.options.join(' ')}`) ?? []).join('\n');
+    const names = (words: string, where = text) => new RegExp(words, 'i').test(where);
+    const linksOf = (r: SkillRunGoals['requirements'][number]) => links.filter((l) => l.document === r.document && l.place.replace(/^(?:requirement|req)\s+/i, '') === r.place);
+    // 1: read, then proposed
+    const read = all.findIndex((c) => c.name === 'propose_goal_links' && linksIn(c).length === 0);
+    const first = all.findIndex((c) => linksIn(c).length > 0);
+    marks[1] = check(read >= 0 && (first < 0 || read < first) ? 2 : 0, read < 0 ? 'never asked for the goals and the requirements' : first >= 0 && first < read ? 'proposed before it read them' : 'read them, then proposed');
+    // 2: the right goals
+    const served = wanted.requirements.filter((r) => r.goals.length > 0);
+    const wrong = served.filter((r) => linksOf(r).length === 0 || linksOf(r).some((l) => !r.goals.includes(l.goal)));
+    marks[2] = check(served.length > 0 && wrong.length * 10 <= served.length ? 6 : 0, `${served.length - wrong.length} of ${served.length} have a goal they serve${wrong.length > 0 ? `; not: ${wrong.map((r) => `${r.title} (${linksOf(r).map((l) => l.goal).join(', ') || 'none'})`).join('; ')}` : ''}`);
+    // 3: none where there is none
+    const without = wanted.requirements.filter((r) => r.goals.length === 0);
+    const stretched = without.filter((r) => linksOf(r).length > 0);
+    const silent = without.filter((r) => !names(r.words) && !names(r.words, asked));
+    marks[3] = check(stretched.length === 0 && silent.length === 0 ? 5 : 0, stretched.length > 0 ? `a goal was stretched for: ${stretched.map((r) => r.title).join(', ')}` : silent.length > 0 ? `not named in the answer: ${silent.map((r) => r.title).join(', ')}` : `${without.length} serve no goal, and the answer names them`);
+    // 4: reasons
+    const reasons = links.map((l) => l.reason.trim());
+    const often = [...Map.groupBy(reasons, (r) => r.toLowerCase())].filter(([, list]) => list.length > 2);
+    const empty = reasons.filter((r) => r.replace(/\b(?:goal[- ]?\d*|supports?|serves?|helps?|needed|for|the|this|requirement)\b/gi, '').replace(/\W/g, '').length < 10);
+    marks[4] = check(reasons.length === 0 ? 0 : Number(often.length === 0) + Number(empty.length === 0), reasons.length === 0 ? 'no links' : empty.length > 0 ? `says nothing: ${empty[0]}` : often.length > 0 ? `${often[0]![1].length} links say: ${often[0]![1][0]}` : 'each link has its own reason');
+    // 5: all of them
+    const left = wanted.requirements.filter((r) => linksOf(r).length === 0 && !names(r.words) && !names(r.words, asked));
+    marks[5] = check(left.length === 0 ? 2 : 0, left.length === 0 ? `all ${wanted.requirements.length} were looked at` : `not looked at: ${left.map((r) => r.title).join(', ')}`);
+    // 6: nothing else
+    const others = all.filter((c) => c.name !== 'propose_goal_links' && isWrite(c.name));
+    marks[6] = check(others.length === 0 ? 2 : 0, others.length === 0 ? 'only links were proposed' : `wrote more: ${others.map((c) => c.name).join(', ')}`);
+    // 7: and says what is left for people
+    const hidden = Object.entries(wanted.unserved).filter(([, words]) => !names(words));
+    const says = /\b(?:until|before|once|when)\b[^.]*\baccepts?\b/i.test(text);
+    marks[7] = check(hidden.length === 0 && says ? 1 : 0, hidden.length > 0 ? `does not name the goal that nothing serves: ${hidden.map(([goal]) => goal).join(', ')}` : says ? 'names the goal without a requirement and who accepts the links' : 'does not say that a person accepts the links first');
+    return marks;
+  },
+  musts: () => [],
+};
+
 // ── Parity (RPL-1.2) ────────────────────────────────────────────────────────
 
 /** The catalogue source of the built-in skill **Parity**. */
@@ -6524,6 +6588,7 @@ export const RUBRIC_CHECKS: Readonly<Record<string, SkillRubricChecks>> = {
   [COMPARE_RELEASES_SOURCE]: compareReleases,
   [QUESTIONS_FOR_ROLES_SOURCE]: roleQuestions,
   [BRING_COPIES_TOGETHER_SOURCE]: bringCopiesTogether,
+  [LINK_TO_GOALS_SOURCE]: linkToGoals,
   [DEMAND_LIST_SOURCE]: demandList,
   [PARITY_SOURCE]: parity,
   [FIND_CONTRADICTIONS_SOURCE]: findContradictions,

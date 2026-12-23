@@ -132,6 +132,13 @@ none by it.
 What each requirement is worth and takes, and what fits before the date (SCP-11, [scope.md](scope.md#who-may-do-what)): every role
 of the project reads the board; Editors and above sort, estimate, write the days there are and take a cut; Admins and
 Owners change its settings.
+
+## Goals
+
+Which requirement serves which goal, and what becomes of it when the goal changes (SCP-14, [goals.md](goals.md#who-may-do-what)):
+every role of the project reads it; Editors and above link, keep and drop requirements, and cancel the open work of dropped
+ones. The agent only proposes links.
+
 ## Comparing systems
 
 The same capability in several projects (RPO-16, [compare-systems.md](compare-systems.md#who-may-do-what)): who may read all of the
