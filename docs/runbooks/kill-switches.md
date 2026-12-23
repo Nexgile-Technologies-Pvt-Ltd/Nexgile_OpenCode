@@ -1023,8 +1023,9 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: copying documents from connected systems (SRC-5) misbehaves: it loads the database, the converter or a
   customer's system, brings wrong files or marks files as withdrawn by mistake.
-- **What people see**: **Sync now** and **Try the failed ones again** answer 403 `feature_disabled` (`details.flag`),
-  which the page says in words, and no source is synced on its schedule. A sync that is running stops within one page or one file, waits, and looks at the switch again every 10
+- **What people see**: **Sync now**, **Try the failed ones again**, and counting and starting a new source (SRC-4.2)
+  answer 403 `feature_disabled` (`details.flag`), which the page says in words, and no source is synced on its schedule.
+  A sync or a count that is running stops within one page or one file, waits, and looks at the switch again every 10
   minutes. **Keeps working**: the files that were copied, with their address and state; search and the agents' reads;
   how often a source is synced can still be changed, and the question before many files are marked as gone can be
   answered; files that scripts push (`specs.knowledge_sources`). Its sources do not count as late meanwhile.
@@ -1037,15 +1038,33 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: connections to SharePoint and Confluence (SRC-2) misbehave: our calls trouble a customer's document system, a
   vendor asks us to stop, or a fault lets a call go where it should not.
-- **What people see**: making, checking and resuming a connection, choosing its places and changing its credential answer
-  403 `feature_disabled` (`details.flag`), and a sync cannot open its connection. Nothing calls a customer's document
-  system. **Keeps working**: the list of connections; pausing and removing one, with or without its copies, so that an
-  Admin can always take a credential away; the files that were copied, search and the agents' reads.
+- **What people see**: making, checking and resuming a connection, choosing its places, changing its credential, and
+  finding or counting a space or page through it (SRC-4.2) answer 403 `feature_disabled` (`details.flag`), and a sync
+  cannot open its connection. Nothing calls a customer's document system. **Keeps working**: the list of connections;
+  pausing and removing one, with or without its copies, so that an Admin can always take a credential away; removing one
+  of its sources; starting one that was counted (its files wait); the files that were copied, search and the agents' reads.
 - **To stop one connection only**, its Owner or Admin pauses it. To stop the copying of every source and keep the
   connections, use `specs.knowledge_sync`.
 - **Command and back on**: `kill specs.knowledge_connections` (or `set specs.knowledge_connections --deny-org <slug>` for
   one organisation), then `set specs.knowledge_connections --enabled true`. Credentials stay stored, so every connection
   goes on as it was. Runbook: [specs-knowledge.md](specs-knowledge.md#a-connection-to-a-document-system-does-not-work).
+
+### specs.knowledge_connected_sources
+
+Not a kill switch: the rollout of **Connect a place** (SRC-4.2), off by default. While it is on for an organisation, its
+Owners and Admins choose a space or page of a connected Confluence, see how many files would be copied, and start the
+copying. The copies are for everyone who reads the project, whoever may open the page in Confluence: do not turn it on for
+customers before the readers of a file are taken over (SRC-6, [#906](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/906)).
+
+- **To offer it**: to one organisation, `set specs.knowledge_connected_sources --allow-org <slug>`; to everyone,
+  `set specs.knowledge_connected_sources --enabled true --percent 100`.
+- **When to take it away**: people choose places they should not, or the search for spaces and pages troubles a customer's
+  Confluence. `kill specs.knowledge_connected_sources`, or `--remove-allow-org <slug>` for one organisation.
+- **What people see**: the button **Connect a place** is gone after a reload (at most a minute without one), and finding a
+  place, counting and starting answer 403 `feature_disabled`. **Keeps working**: every source that was started goes on,
+  and can be paused with its connection or removed. A count that nobody started is deleted after a day. To stop the
+  copying too, use `specs.knowledge_sync`.
+- **Back on**: `set specs.knowledge_connected_sources --enabled true` (with the earlier `--percent` or allow-list).
 
 ### specs.knowledge_documents
 

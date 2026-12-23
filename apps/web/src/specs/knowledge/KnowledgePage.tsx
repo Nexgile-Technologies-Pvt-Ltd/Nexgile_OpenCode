@@ -4,7 +4,8 @@
  * project reads and searches them; its Editors, Admins and Owners add, retry and delete. Agents read them too: a
  * draft or refine job quotes the best passages, and coding agents read them with the `read_knowledge_file` tool.
  *
- * SRC-5: above them, the sources a connection copies files from (`KnowledgeSources`), when the project has one.
+ * SRC-5: above them, the sources a connection copies files from (`KnowledgeSources`), when the project has one,
+ * and for an organisation's Owners and Admins the way to connect one (SRC-4.2).
  */
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
@@ -18,6 +19,7 @@ import { canManageKnowledge } from './model'
 import { KnowledgePanel, type KnowledgeClient } from './KnowledgePanel'
 import { KnowledgeSources } from './KnowledgeSources'
 import { canDecideKnowledge } from './sources-model'
+import { useCanConnectPlaces } from './use-can-connect'
 
 export default function KnowledgePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectKnowledge key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
@@ -25,6 +27,7 @@ export default function KnowledgePage({ projectKey, client = platform }: { proje
 
 function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: KnowledgeClient }) {
   const { t } = useTranslation()
+  const canConnect = useCanConnectPlaces(org)
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="knowledge">
       <section aria-labelledby="project-knowledge-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-project-knowledge="">
@@ -32,7 +35,7 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
         </div>
-        <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} canDecide={canDecideKnowledge({ projectRole: project.myRole })} client={client} />
+        <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} orgSlug={org.slug} client={client} />
         <KnowledgePanel scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManageKnowledge({ projectRole: project.myRole })} client={client} orgSlug={org.slug} />
       </section>
     </ProjectFrame>

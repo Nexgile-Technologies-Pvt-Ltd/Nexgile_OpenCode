@@ -113,8 +113,8 @@ A script can push documents in every night, with the address of each original
 
 A **connected source** (SRC-5) is one the service keeps up to date by itself: it asks the connected system what is new
 every hour, or as often as the source says (15 minutes to 24 hours), and when an Editor of the project, or an Admin for
-the organisation's files, asks for it (at most every 5 minutes). Which systems can be connected is told where each one is
-described; none can in this release. For these files:
+the organisation's files, asks for it (at most every 5 minutes). Confluence can be connected, where Nexgile has turned it
+on for your organisation ([Connect a place](#connect-a-place)). For these files:
 
 - The row names the source as the one who added the file. Folders follow the source, also when the original moves.
 - Another version comes when the original has other bytes. A new name, folder or address changes the row only. Where the
@@ -167,12 +167,45 @@ the sign-in ends (with a warning 30 days before), and how many files came throug
 is for the name and the places, and **Replace sign-in** takes a new secret, certificate or token, which must read what the
 old one read. **Pause** stops everything until **Resume**.
 
-**Remove** forgets the sign-in at once and asks what happens to the copies, with their number. **Keep the copies**: they
+**Remove** on this card forgets the sign-in at once, stops every source of the connection, and asks what happens to the
+copies, with their number. **Keep the copies**: they
 stay readable, are marked **No longer connected** and do not change any more. **Delete** takes them away with all their
 versions within a few minutes.
 
 A project's Editors and Viewers see on each file which connection it came through, and cannot see or change connections.
 Who may open a document at its origin is not taken over: everybody who sees the project's files sees its copies.
+
+### Connect a place
+
+A connection alone copies nothing. An Owner or Admin chooses what is copied, on the page where the copies shall be:
+**Knowledge** of a project, or **Knowledge** of the organisation (SRC-4.2). This is there for Confluence, and only where
+Nexgile has turned it on for your organisation.
+
+1. **Connect a place** opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
+   paste its address. The list has every space the connection's account can read. An archived space and a person's own
+   space cannot be chosen, and the line under the field says why.
+2. Choose what is copied from it:
+   - **The whole space**, with the pages that are added later.
+   - **One page and everything below it.** Find it by words of its title, or paste its address, also a short one from
+     **Share**. In a space with very many pages, **Search on** looks further.
+   - **The pages with a label**, also those that get it later.
+3. **Count the files** counts first and copies nothing. You see how many pages and attached files would be copied and how
+   large the attached files are, and what is left out with the reason: too large, empty, or of a type that Nexgile cannot
+   read. You also see who will be able to read the copies. Large spaces take a few minutes; you can close the window, and the
+   count stands under **Connected sources** as **Not started**. Only Owners and Admins see it there. Nobody has to
+   start it: after a day it is deleted.
+4. Give the source a name, which stands next to each file, and press **Start copying**. From then on it is a connected source
+   like every other one.
+
+A source that is over a limit, for the number of files, their bytes or the storage of the organisation, cannot be started.
+Choose one page or a label instead. The same choice can be made once in a place.
+
+**Remove** at a source stops this source only and asks what happens to its copies: **Keep the copies**, or delete them with
+all their versions. The connection and its other sources go on. For a source whose connection is gone it takes the entry
+out of the list.
+
+What a person may not know: drafts, archived pages, and pages the connection's account cannot read are not in the numbers,
+because Confluence does not show them to the account.
 
 ## Folders
 

@@ -465,12 +465,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledgeConnections.check` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.create` (POST /api/v1/orgs/:orgId/knowledge-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.createSource` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.delete` (DELETE /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.get` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.list` (GET /api/v1/orgs/:orgId/knowledge-connections) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.pause` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/pause) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.places` (GET /api/v1/orgs/:orgId/knowledge-connections/:connectionId/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
+| `specs.knowledgeConnections.preview` (GET /api/v1/orgs/:orgId/knowledge-sources/:sourceId/preview) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.resume` (POST /api/v1/orgs/:orgId/knowledge-connections/:connectionId/resume) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.knowledgeConnections.setCredential` (PUT /api/v1/orgs/:orgId/knowledge-connections/:connectionId/credential) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
+| `specs.knowledgeConnections.start` (POST /api/v1/orgs/:orgId/knowledge-sources/:sourceId/start) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-4.2 |
 | `specs.knowledgeConnections.update` (PATCH /api/v1/orgs/:orgId/knowledge-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC-2 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1285,6 +1289,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Mappings of tickets kept as a set | organisation | 50 | — | 422 `limit_reached` (`details.limit`: `tracker_mapping_sets_per_org`) | JSY-1 |
 | How often a Jira project is read | Jira project | 1 | 1 hour | the next is due an hour later | JSY-1 |
 | Readings started by hand (**Read now**) | Jira project | 1 | 5 min | 429 `rate_limited` with `Retry-After`; not after one that failed; while one runs, the answer is that one | JSY-1 |
+| Finding spaces and pages to connect (each answer is a part of the list) | organisation | 1,200 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-4.2 |
+| Counts of what a new source would copy | organisation | 60 | 1 hour | 429 `rate_limited` with `Retry-After`; nothing is called | SRC-4.2 |
+| A count that nobody started | source | 1 | 1 day | it is deleted with what it listed | SRC-4.2 |
 | Ids of one source's full run (`seen`) | request | 10,000 | — | 400 `validation_failed` | SRC-1 |
 | A source's name, an original's id, its address and its version | source or file | 100, 500, 2,048 and 200 characters | — | 400 `validation_failed` | SRC-1 |
 | A feedback item's title and text | item | 200 and 10,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | SAG-05 |

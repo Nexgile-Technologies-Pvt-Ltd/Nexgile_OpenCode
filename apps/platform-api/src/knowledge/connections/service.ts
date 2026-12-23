@@ -17,6 +17,7 @@
  *   keeps saying that it was not looked at.
  * - **Paused**: the sources of the connection stop at once (state `connection_paused`), and neither the schedule nor a
  *   check calls anything. Resuming checks first and lets the sources go on where they were.
+ *   A source that was only counted (`preview`, choose.ts) is not started any more.
  * - **Removed**: the credential is gone with the row, in the same transaction. The sources either stay with their files,
  *   without a connection (`disconnected`), or are taken away with them by a job (removal.ts).
  * - **Jira** (JSY-1): what is read through such a connection are projects and their tickets (../../trackers), which are
@@ -45,7 +46,7 @@ import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { recordSource } from '../sources.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
-import { stopOpenRuns } from '../sync.ts'
+import { SOURCE_PREVIEW, stopOpenRuns } from '../sync.ts'
 import { checkConnection, type CheckResult } from './check.ts'
 import { baseAddressOf, ConnectionProblem, credentialKindOf, isCloud, placesOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
 import { enqueueSourceRemoval } from './removal.ts'
@@ -318,7 +319,7 @@ async function look(deps: ConnectionDeps, row: ConnectionRow, credential: Connec
   }
 }
 
-const paused = () => new ApiError('conflict', 'This connection is paused. Resume it to check it.', { details: { reason: 'connection_paused' } })
+const paused = () => new ApiError('conflict', 'This connection is paused. Resume it first.', { details: { reason: 'connection_paused' } })
 
 export async function checkNow(deps: ConnectionDeps, caller: ConnectionCaller, id: string): Promise<KnowledgeConnection> {
   const { row, credential, mark } = await loaded(deps, caller.orgId, id)
@@ -396,7 +397,9 @@ export async function pauseConnection(tx: OrgTx, deps: ConnectionDeps, caller: C
   const sources = await lockSourcesOf(tx, id)
   await tx.named('knowledge.connections.pause_sources')`
     update knowledge_sources set state = ${SOURCE_PAUSED_BY_CONNECTION}, updated_at = now() where org_id = ${tx.orgId} and connection_id = ${id} and state = 'active'`
-  await stopOpenRuns(tx, sources.map((s) => s.id), new Date(deps.now()))
+  const counted = await tx.named('knowledge.connections.previews')<{ id: string }>`
+    select id from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${id} and state = ${SOURCE_PREVIEW} for update`
+  await stopOpenRuns(tx, [...sources, ...counted].map((s) => s.id), new Date(deps.now()))
   const trackers = await pauseTrackersOf(tx, id, new Date(deps.now()))
   await storeState(tx, id, 'paused')
   await record(deps, caller, 'specs.knowledge.connection_paused', id, { kind: row.kind, sources: sources.length + trackers }, tx)
@@ -427,25 +430,33 @@ export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionC
   return connectionJson(after, deps.now())
 }
 
+/** Takes these sources off their connection: they stay with their files, without one, or a job deletes both (removal.ts). */
+export async function letSourcesGo(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sources: ReadonlyArray<{ id: string; projectId: string | null; kind: string; files: number }>, copies: KnowledgeConnectionDeleteQuery['copies'], now: Date): Promise<void> {
+  if (sources.length === 0) return
+  const ids = sources.map((s) => s.id)
+  const list = `{${ids.join(',')}}`
+  const state = copies === 'keep' ? SOURCE_DISCONNECTED : SOURCE_BEING_REMOVED
+  await tx.named('knowledge.connections.let_go')`
+    update knowledge_sources set state = ${state}, connection_id = null, change_marker = null, next_sync_at = null, updated_at = now()
+    where org_id = ${tx.orgId} and id = any(${list}::uuid[])`
+  // the titles of a whole space and the folders of a whole library, of which the source may have copied a few files only
+  await tx.named('knowledge.connections.forget_nodes')`delete from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = any(${list}::uuid[])`
+  await tx.named('knowledge.connections.forget_folders')`delete from knowledge_source_folders where org_id = ${tx.orgId} and source_id = any(${list}::uuid[])`
+  await stopOpenRuns(tx, ids, now)
+  await dropWithdrawals(tx, ids)
+  for (const source of sources) {
+    await recordSource(tx, ctx, actor, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files })
+    if (copies === 'delete') await enqueueSourceRemoval(tx, source.id, 1)
+  }
+}
+
 /** Takes the connection and its credential away at once; its sources and files as `copies` says. */
 export async function removeConnection(tx: OrgTx, deps: ConnectionDeps, ctx: KnowledgeContext, caller: ConnectionCaller, id: string, copies: KnowledgeConnectionDeleteQuery['copies']): Promise<{ kind: KnowledgeConnectionKind; sources: number; files: number }> {
   await lockKnowledge(tx)
   const row = await requireConnection(tx, id, { lock: true })
+  await tx.named('knowledge.connections.drop_previews')`delete from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${id} and state = ${SOURCE_PREVIEW}`
   const sources = await lockSourcesOf(tx, id)
-  const state = copies === 'keep' ? SOURCE_DISCONNECTED : SOURCE_BEING_REMOVED
-  await tx.named('knowledge.connections.let_go')`
-    update knowledge_sources set state = ${state}, connection_id = null, change_marker = null, next_sync_at = null, updated_at = now()
-    where org_id = ${tx.orgId} and connection_id = ${id}`
-  // the titles of a whole space and the folders of a whole library, of which the source may have copied a few files only
-  const ids = `{${sources.map((s) => s.id).join(',')}}`
-  await tx.named('knowledge.connections.forget_nodes')`delete from knowledge_source_nodes where org_id = ${tx.orgId} and source_id = any(${ids}::uuid[])`
-  await tx.named('knowledge.connections.forget_folders')`delete from knowledge_source_folders where org_id = ${tx.orgId} and source_id = any(${ids}::uuid[])`
-  await stopOpenRuns(tx, sources.map((s) => s.id), new Date(deps.now()))
-  await dropWithdrawals(tx, sources.map((s) => s.id))
-  for (const source of sources) {
-    await recordSource(tx, ctx, caller, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files })
-    if (copies === 'delete') await enqueueSourceRemoval(tx, source.id, 1)
-  }
+  await letSourcesGo(tx, ctx, caller, sources, copies, new Date(deps.now()))
   const trackers = await letTrackersGo(tx, id, copies, new Date(deps.now()))
   await deleteConnectionRow(tx, id)
   const counts = { sources: sources.length + trackers.projects, files: sources.reduce((n, s) => n + s.files, 0) + trackers.tickets }
@@ -469,8 +480,20 @@ export async function openConnection(deps: ConnectionDeps, orgId: string, connec
   if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
   const found = await loaded(deps, orgId, connectionId).catch(nullWhenGone)
   if (!found || found.row.state === 'paused') throw new ConnectionProblem('credential_refused', 'There is no connection to read with.')
-  if (found.row.credentialExpiresAt && found.row.credentialExpiresAt.getTime() <= deps.now()) throw new ConnectionProblem('credential_expired', 'The credential of the connection has ended.')
-  return sessionOf(deps, found.row.kind, found.row.config, found.credential, signal)
+  return sessionFor(deps, found, signal)
+}
+
+function sessionFor(deps: ConnectionDeps, { row, credential }: { row: ConnectionRow; credential: ConnectionCredential }, signal?: AbortSignal): ConnectionSession {
+  if (row.credentialExpiresAt && row.credentialExpiresAt.getTime() <= deps.now()) throw new ConnectionProblem('credential_expired', 'The credential of the connection has ended.')
+  return sessionOf(deps, row.kind, row.config, credential, signal)
+}
+
+/** The same for a person who chooses in the document system (choose.ts): 404 without the connection, 409 while it is paused. */
+export async function connectionToRead(deps: ConnectionDeps, orgId: string, connectionId: string, signal: AbortSignal): Promise<ConnectionSession> {
+  if (!deps.enabled(orgId)) throw new ConnectionProblem('unreachable', 'Connections are turned off for now.')
+  const found = await loaded(deps, orgId, connectionId)
+  if (found.row.state === 'paused') throw paused()
+  return sessionFor(deps, found, signal)
 }
 
 /**

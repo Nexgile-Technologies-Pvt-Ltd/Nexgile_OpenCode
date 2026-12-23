@@ -36,7 +36,7 @@
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_PREVIEW_MEDIA_TYPE, KNOWLEDGE_QUOTES_MAX, knowledgePreviewKind, type KnowledgeUploadBody, type KnowledgeUploadResult, type SPECS_KNOWLEDGE_ROUTES } from '@nexgile/platform-client'
 import { coveredExamples, PERSONAL_DATA_KINDS, scanPersonalData } from '@nexgile/shared/personal-data'
 import { quotePieces } from '@nexgile/spec-model'
-import { orgScope } from '../authz/authorize.ts'
+import { authorize, orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -73,10 +73,11 @@ import { copyHandlers } from './copies/routes.ts'
 import { pageHandlers } from './page-routes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
-import { askSync, setSyncEvery } from './sync.ts'
+import { askSync, setSyncEvery, SOURCE_PREVIEW } from './sync.ts'
+import { removeSource } from './connections/choose.ts'
 import { knowledgeFilePassages } from './text.ts'
 import { answerWithdrawal } from './sync-withdrawal.ts'
-import { completeVersion, createSource, deleteSource, deleteSourceFile, listNotCopied, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
+import { completeVersion, createSource, deleteSourceFile, listNotCopied, listSources, markSeen, pushFiles, renameSource, SOURCE_FILES_PER_HOUR } from './sources.ts'
 
 type R = typeof SPECS_KNOWLEDGE_ROUTES
 
@@ -157,6 +158,13 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
   // KB-3: New note makes a document of the Specs editor while specs.knowledge_documents is on
   const documentsOn = (orgId: string, userId: string) => deps.flags.isEnabled('specs.knowledge_documents', { orgId, userId })
   const clock = () => new Date(deps.now())
+
+  /** SRC-4.2: a source that was counted and not started yet is shown only to who may start it. */
+  const shownSources = async (ctx: RequestContext, orgId: string, projectId: string | null) => {
+    const sources = await listSources(orgScope(ctx).tx, projectId)
+    if (!sources.some((s) => s.state === SOURCE_PREVIEW) || (await authorize(ctx, 'knowledge.connect', { orgId })).allow) return sources
+    return sources.filter((s) => s.state !== SOURCE_PREVIEW)
+  }
 
   // KB-2: filing a file in a folder stops with the folders' kill switch (the folder routes have the route gate)
   const checkFiling = (ctx: RequestContext, orgId: string, folderId: string | null | undefined) => {
@@ -602,8 +610,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: orgFiles },
       rateLimit: READS,
       audit: null,
-      async handle(ctx) {
-        return { sources: await listSources(orgScope(ctx).tx, null) }
+      async handle(ctx, { params }) {
+        return { sources: await shownSources(ctx, params.orgId, null) }
       },
     },
 
@@ -613,7 +621,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params }) {
         traceProject(ctx, params.projectId)
-        return { sources: await listSources(orgScope(ctx).tx, params.projectId) }
+        return { sources: await shownSources(ctx, params.orgId, params.projectId) }
       },
     },
 
@@ -697,8 +705,9 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: oneSource },
       rateLimit: CHANGES,
       audit: { none: SOURCE_ROWS },
-      async handle(ctx, { params }) {
-        await deleteSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), params.sourceId)
+      async handle(ctx, { params, query }) {
+        const mayDecide = async () => (await authorize(ctx, 'knowledge.decide', { orgId: params.orgId, resource: oneSource({ params }) })).allow
+        await removeSource(orgScope(ctx).tx, context(ctx), knowledgeActor(ctx), mayDecide, params.sourceId, query, clock())
         return undefined
       },
     },

@@ -60,6 +60,7 @@ function row(s: ConnectedSource, overrides: Partial<KnowledgeSourceRowProps> = {
       onMoreNotCopied={none}
       onReadNotCopied={none}
       onRetry={none}
+      onRemove={none}
       {...overrides}
     />,
   )
@@ -91,7 +92,7 @@ describe('what a source is doing', () => {
   test('SRC-2: a source whose connection is paused or removed says so', () => {
     const states = ['connection_paused', 'disconnected', 'removing'] as const
     expect(states.map((state) => phaseOf(source({ run: run({ state: 'stopped', errorCode: 'source_paused' }) }, { state }), NOW))).toEqual(['paused', 'disconnected', 'removing'])
-    for (const state of states) expect(en(connectionKey({ state })!)).toContain('connection')
+    for (const state of states) expect(en(connectionKey({ state })!)).toContain('connect')
     expect(['active', 'paused', 'new_state'].map((state) => connectionKey({ state }))).toEqual([null, null, null])
   })
 
@@ -143,7 +144,12 @@ describe("a source's row", () => {
     const gone = row(source({ notCopied: 3, nextAt: null }, { state: 'disconnected' }))
     expect(textOf(gone)).toContain('Team site No longer connected')
     expect(textOf(gone)).toContain('The copies stay here')
-    expect(gone).not.toContain('<button')
+    // SRC-4.2: the people who decide about a source may take it out of the list, and that is all
+    expect(gone.match(/<button[^>]*>/g)).toEqual([expect.stringContaining('data-knowledge-remove-source=""')])
+    expect(row(source({ nextAt: null }, { state: 'disconnected' }), { canDecide: false })).not.toContain('<button')
+    expect(row(source({ nextAt: null }, { state: 'removing' }))).not.toContain('<button')
+    expect(row(source(), { canDecide: false })).not.toContain('data-knowledge-remove-source')
+    expect(row(source())).toContain('data-knowledge-remove-source=""')
     expect(gone).not.toContain('<select')
     const paused = row(source({}, { state: 'connection_paused' }))
     expect(textOf(paused)).toContain('Team site Paused')

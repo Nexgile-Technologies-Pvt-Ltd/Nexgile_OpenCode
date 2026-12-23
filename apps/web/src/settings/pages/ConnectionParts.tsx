@@ -317,7 +317,7 @@ function TextArea({ id, field, label, hint, rows, mono = true, form, problems, b
 }
 
 /** A question with its answers as radio buttons. */
-function Choice<T extends string>({ legend, name, value, options, busy, onPick }: { legend: string; name: string; value: T | null; options: ReadonlyArray<{ value: T; label: string; hint?: string }>; busy: boolean; onPick(value: T): void }) {
+export function Choice<T extends string>({ legend, name, value, options, busy, onPick }: { legend: string; name: string; value: T | null; options: ReadonlyArray<{ value: T; label: string; hint?: string }>; busy: boolean; onPick(value: T): void }) {
   const id = useId()
   return (
     <fieldset className="flex flex-col gap-2" disabled={busy}>

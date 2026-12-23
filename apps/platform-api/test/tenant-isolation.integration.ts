@@ -19,6 +19,7 @@ import { z } from 'zod'
 import { orgScope } from '../src/authz/authorize.ts'
 import { createHandlers } from '../src/handlers.ts'
 import type { HandlerDef } from '../src/http/bind-routes.ts'
+import { FLAGS } from '../src/flags/registry.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ISOLATION_FIXTURES, type IsolationFixture } from './isolation-fixtures.ts'
@@ -36,6 +37,9 @@ beforeAll(async () => {
   // The GitHub routes need the App to be configured; none of them reaches GitHub for a member of B. Operator routes are
   // bound only with an operator token, so the signed-out pass reaches them.
   w = await orgsWorld({ config: { github: unreachableGitHubConfig(), operatorToken: 'isolation-operator-token' } })
+  // A route behind a rollout flag is reached, not refused for the flag. The closed beta stays off: it would let none of these people in.
+  for (const flag of FLAGS.filter((f) => !f.killSwitch && f.key !== 'cloud.beta_allowlist')) await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${flag.key}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test')`
+  await w.deps.flags.refresh()
   ctx = await twoOrgs(w, 'iso')
   handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
 })

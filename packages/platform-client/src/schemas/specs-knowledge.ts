@@ -70,13 +70,15 @@
  * names the file, not the name: a renamed or moved original keeps its file. The same bytes answer `unchanged: true` and
  * no signed upload. `seen` takes the ids of a full run and marks the files it does not name as withdrawn; nothing is
  * deleted by it. A file with a source is not renamed, moved or replaced by hand (409, `reason: 'file_has_source'`).
+ * Deleting a source keeps its files, as files without a source; one that a connection keeps (SRC-4, `knowledge.decide`)
+ * can take its copies with it (`copies=delete`).
  *
  * GET    /api/v1/orgs/:orgId/knowledge-sources                             specs.knowledge.org.sources.list      knowledge.read
  * POST   /api/v1/orgs/:orgId/knowledge-sources                             specs.knowledge.org.sources.create    knowledge.manage (201; Idempotency-Key)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.list  knowledge.read
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/knowledge-sources    specs.knowledge.project.sources.create knowledge.manage (201; Idempotency-Key)
  * PATCH  /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.update        knowledge.manage (rename; how often a connected one is synced)
- * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.delete        knowledge.manage (204; its files stay, as files without a source)
+ * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId                   specs.knowledge.sources.delete        knowledge.manage (204; `?copies=`)
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/seen              specs.knowledge.sources.seen          knowledge.manage (the ids of a full run)
  * DELETE /api/v1/orgs/:orgId/knowledge-sources/:sourceId/files             specs.knowledge.sources.deleteFile    knowledge.manage (204; `?externalId=`)
  * POST   /api/v1/orgs/:orgId/knowledge-sources/:sourceId/sync              specs.knowledge.sources.sync          knowledge.manage (SRC-5: Sync now, for a connected source)
@@ -502,7 +504,7 @@ export const KnowledgeExternalId = z
   // half of a surrogate pair has no UTF-8 form: two such ids would be stored as one
   .refine((v) => !/\p{Surrogate}/u.test(v), { message: 'must be valid Unicode' })
 
-const KnowledgeSourceName = z
+export const KnowledgeSourceName = z
   .string()
   .trim()
   .min(1)
@@ -698,6 +700,9 @@ export const KnowledgeSourceUpdateBody = z
   .refine((b) => b.name !== undefined || b.syncEveryMinutes !== undefined, { message: 'must change something' })
 export type KnowledgeSourceUpdateBody = z.infer<typeof KnowledgeSourceUpdateBody>
 export const KnowledgeSourceResult = z.strictObject({ source: KnowledgeSource })
+/** Without `copies`: `keep`. `delete` is only for a source a connection keeps. */
+export const KnowledgeSourceDeleteQuery = z.strictObject({ copies: z.enum(['keep', 'delete']).optional() })
+export type KnowledgeSourceDeleteQuery = z.infer<typeof KnowledgeSourceDeleteQuery>
 
 export const KnowledgeSeenBody = z.strictObject({
   /** The id of every original a full run found, sent or not. */
@@ -1707,6 +1712,7 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     method: 'DELETE',
     path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId',
     params: SourceParams,
+    query: KnowledgeSourceDeleteQuery,
     response: z.undefined(),
     status: 204,
     auth: 'session_or_token',
