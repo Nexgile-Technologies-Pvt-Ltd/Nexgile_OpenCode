@@ -479,12 +479,12 @@ describe('choosing', () => {
     library.addNotebook('Team notes')
     site.library('Policies')
     const sites = await placesIn(null)
-    expect(sites.map((p) => [p.kind, p.name, p.access, p.canChoose, p.canOpen])).toEqual([
-      ['site', 'Handbook', 'read', false, true],
-      ['site', 'https://fabrikam.sharepoint.com/sites/people', 'none', false, false],
+    expect(sites.map((p) => [p.kind, p.name, p.access])).toEqual([
+      ['site', 'Handbook', 'read'],
+      ['site', 'https://fabrikam.sharepoint.com/sites/people', 'none'],
     ])
     const libraries = await placesIn(sites[0]!.id)
-    expect(libraries.map((p) => [p.kind, p.name, p.canChoose, p.canOpen])).toEqual([['library', 'Documents', true, true], ['library', 'Policies', true, true]])
+    expect(libraries.map((p) => [p.kind, p.name])).toEqual([['library', 'Documents'], ['library', 'Policies']])
     const folders = await placesIn(libraries[0]!.id)
     expect(folders.map((p) => [p.kind, p.name])).toEqual([['folder', 'HR'], ['folder', 'IT']])
     expect((await placesIn(folders[0]!.id)).map((p) => p.name)).toEqual(['Pay'])

@@ -616,8 +616,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
-    enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting a new source, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
+    gates: { routes: ['specs.knowledge.sources.sync', 'specs.knowledge.sources.retry', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.start'] },
+    enforcedIn: 'the route gate of Sync now, Try the failed ones again, and counting and starting what a person chose, and knowledge/sync.ts (each start of a run and each of its jobs, per organisation)',
   },
   {
     key: 'specs.knowledge_connections',
@@ -627,8 +627,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-22',
-    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource'] },
-    enforcedIn: 'the route gate of the seven routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
+    gates: { routes: ['specs.knowledgeConnections.create', 'specs.knowledgeConnections.update', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.setCredential', 'specs.knowledgeConnections.resume', 'specs.knowledgeConnections.places', 'specs.knowledgeConnections.findPlace', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount'] },
+    enforcedIn: 'the route gate of the nine routes that call a document system and knowledge/connections/service.ts (openConnection, which every connector signs in with, per organisation)',
   },
   {
     key: 'specs.trackers',
@@ -1382,13 +1382,13 @@ export const FLAGS = [
   {
     key: 'specs.knowledge_connected_sources',
     description:
-      'Choosing a place of a connected document system to copy (SRC-4.2): while on for an organisation, its Owners and Admins find a space or a page through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',
+      'Choosing a place of a connected document system to copy (SRC-3.2, SRC-4.2): while on for an organisation, its Owners and Admins find a site, a library or a folder, or a space or a page, through a connection, see how many files would be copied, and start the source. Off by default, because the copies are read by everybody who may read the project until SRC-6 (#906) copies who may read each original, and because each kind of connection first needs its run against a real system (#1104). Off again: nothing new can be chosen, counted or started (403 feature_disabled); sources that were started keep syncing (specs.knowledge_sync stops them) and can be removed.',
     owner: OWNER,
     killSwitch: false,
     defaultOn: false,
     created: '2026-12-23',
     expires: '2027-06-20',
-    gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.start'] },
+    gates: { routes: ['specs.knowledgeConnections.places', 'specs.knowledgeConnections.findPlace', 'specs.knowledgeConnections.createSource', 'specs.knowledgeConnections.recount', 'specs.knowledgeConnections.start'] },
   },
   {
     key: 'cloud.uploads',

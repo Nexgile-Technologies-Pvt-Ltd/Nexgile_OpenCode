@@ -50,7 +50,10 @@ export function waitingUntil(source: ConnectedSource, now: number): string | nul
   return until !== null && Date.parse(until) > now ? until : null
 }
 
-export type SourcePhase = 'first' | 'listing' | 'copying' | 'waiting' | 'question' | 'failed' | 'paused' | 'synced' | 'disconnected' | 'removing' | 'counting' | 'counted' | 'countFailed'
+export type SourcePhase = 'first' | 'listing' | 'copying' | 'waiting' | 'question' | 'failed' | 'paused' | 'synced' | 'disconnected' | 'removing' | 'counting' | 'counted' | 'countFailed' | 'changeCounted'
+
+/** SRC-3.2: the files of a source are counted, or their numbers wait for a person: nothing is synced meanwhile. */
+export const isCounting = (source: ConnectedSource): boolean => source.sync.run !== null && source.sync.run.finishedAt === null && ['counting', 'counted'].includes(source.sync.run.state)
 
 /** SRC-2: the connection of the source was removed, and its copies stay (`disconnected`) or are being deleted (`removing`). */
 const LET_GO: readonly string[] = ['disconnected', 'removing'] satisfies SourcePhase[]
@@ -62,11 +65,24 @@ export function phaseOf(source: ConnectedSource, now: number): SourcePhase {
   if (isPreview(source)) return openRun(source) ? 'counting' : source.sync.run?.state === 'counted' ? 'counted' : 'countFailed'
   // paused by itself, or with its connection (SRC-2)
   if (source.state !== 'active') return 'paused'
+  if (isCounting(source)) return source.sync.run!.state === 'counted' ? 'changeCounted' : 'counting'
   const open = openRun(source)
   if (open) return waitingUntil(source, now) ? 'waiting' : open.state === 'listing' ? 'listing' : 'copying'
   if (source.sync.withdrawal) return 'question'
   if (source.sync.run === null) return 'first'
   return source.sync.run.state === 'failed' ? 'failed' : 'synced'
+}
+
+/** What is said aloud when the page reads a source again: its files are counted, its sync or its count ended, or nothing. */
+export function newsOf(before: ConnectedSource | undefined, after: ConnectedSource): 'counted' | 'ended' | null {
+  const run = before?.sync.run
+  if (!before || !run || run.finishedAt !== null) return null
+  const now = after.sync.run
+  if (run.state === 'counted') return now?.id === run.id && now.finishedAt !== null ? 'ended' : null
+  if (now?.id === run.id && now.state === 'counted') return 'counted'
+  // a count that was given up leaves the sync from before: nothing ended
+  if (isCounting(before) && now?.id !== run.id) return null
+  return openRun(after) ? null : 'ended'
 }
 
 const PHASES: Readonly<Record<SourcePhase, { key: string; tone: StatusTone }>> = {
@@ -83,6 +99,7 @@ const PHASES: Readonly<Record<SourcePhase, { key: string; tone: StatusTone }>> =
   counting: { key: 'specs.knowledge.sources.status.counting', tone: 'busy' },
   counted: { key: 'specs.knowledge.sources.status.counted', tone: 'neutral' },
   countFailed: { key: 'specs.knowledge.sources.status.countFailed', tone: 'bad' },
+  changeCounted: { key: 'specs.knowledge.sources.status.changeCounted', tone: 'neutral' },
 }
 
 export const phaseWords = (phase: SourcePhase) => PHASES[phase]
@@ -109,6 +126,8 @@ const RUN_ERRORS: Readonly<Record<string, string>> = {
   lost: 'specs.knowledge.sources.failed.lost',
   connector_missing: 'specs.knowledge.sources.failed.kindOff',
   place_gone: 'specs.knowledge.sources.failed.placeGone',
+  source_max_files: 'specs.knowledge.sources.failed.maxFiles',
+  source_max_bytes: 'specs.knowledge.sources.failed.maxBytes',
 }
 
 export function runErrorKey(code: string | null): string {

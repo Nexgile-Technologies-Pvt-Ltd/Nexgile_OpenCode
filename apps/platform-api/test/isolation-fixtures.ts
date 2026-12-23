@@ -1985,6 +1985,21 @@ function documentConnectionFixture(more: { query?: Record<string, string>; body?
   }
 }
 
+/** SRC-3.2: a source of A's connection that is copied, with a chosen place, a filter and the numbers of another one, all secret. */
+function startedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const c = await aDocumentConnection(ctx)
+      const [placeId, name, folder, runId] = [`a-secret-place-${++n}`, `A secret library ${n}`, `a-secret-folder-id-${n}`, Bun.randomUUIDv7()]
+      const sourceId = ((await ctx.world.t.admin`
+        update knowledge_sources set place = ${JSON.stringify({ id: placeId, names: [name], url: null })}::text::jsonb, filters = ${JSON.stringify({ leaveOut: [folder] })}::text::jsonb
+        where connection_id = ${c.id} returning id`) as Array<{ id: string }>)[0]!.id
+      await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, started_at, next_step_at, preview, filters, counted_at) values (${runId}, ${A(ctx)}, ${sourceId}, 'full', 'counted', now(), now(), true, '{}'::jsonb, now())`
+      return { input: { params: { orgId: A(ctx), sourceId }, ...more }, ids: [...c.ids, placeId, name, folder, runId], mixed: { params: { orgId: B(ctx), sourceId }, ...more } }
+    },
+  }
+}
+
 /** JSY-1.1: a Jira project of A's private Specs project, with a ticket. */
 async function aTracker(ctx: TwoOrgContext): Promise<{ id: string; projectId: string; connectionId: string; ids: string[] }> {
   const f = await aKnowledgeFile(ctx)
@@ -2039,7 +2054,8 @@ function countedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
       const c = await aDocumentConnection(ctx)
       const space = { id: '1', key: `ASECRET${++n}`, name: `a-secret-space-${n}` }
       await ctx.world.t.admin`update knowledge_sources set kind = 'confluence_cloud', state = 'preview', connection_id = ${c.id}, settings = ${{ space }}::jsonb where id = ${s.sourceId}`
-      await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, next_step_at, started_at) values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${s.sourceId}, 'full', 'counted', now(), now())`
+      await ctx.world.t.admin`insert into knowledge_sync_runs (id, org_id, source_id, kind, state, next_step_at, started_at, preview, filters, found)
+        values (${Bun.randomUUIDv7()}, ${A(ctx)}, ${s.sourceId}, 'full', 'counted', now(), now(), true, '{}'::jsonb, ${{ files: [], leftOut: [], sizeUnknown: 0, gone: 0, room: { files: 0, bytes: 0, newFiles: 0, newBytes: 0 } }}::jsonb)`
       return { input: { params: { orgId: A(ctx), sourceId: s.sourceId }, ...more }, ids: [...s.ids, ...c.ids, space.key, space.name], mixed: { params: { orgId: B(ctx), sourceId: s.sourceId }, ...more } }
     },
   }
@@ -3331,7 +3347,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.pause': documentConnectionFixture(),
   'specs.knowledgeConnections.resume': documentConnectionFixture(),
   'specs.knowledgeConnections.places': documentConnectionFixture({ query: { kind: 'space' } }),
+  'specs.knowledgeConnections.findPlace': documentConnectionFixture({ body: { address: 'https://a-secret-tenant.sharepoint.test/sites/taken' } }),
   'specs.knowledgeConnections.createSource': documentConnectionFixture({ body: { projectId: null, choice: { space: 'HANDBOOK' } } }),
+  'specs.knowledgeConnections.choice': startedSourceFixture(),
+  'specs.knowledgeConnections.recount': startedSourceFixture({ body: { filters: { maxBytes: 1024 } } }),
+  'specs.knowledgeConnections.discard': countedSourceFixture(),
   'specs.knowledgeConnections.preview': countedSourceFixture(),
   'specs.knowledgeConnections.start': countedSourceFixture({ body: {} }),
   'specs.knowledgeConnections.states.get': documentConnectionFixture(),

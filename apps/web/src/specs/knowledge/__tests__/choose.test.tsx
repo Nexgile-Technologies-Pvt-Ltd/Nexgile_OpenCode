@@ -30,17 +30,23 @@ const radios = (html: string) => html.match(/<input type="radio"[^>]*>/g) ?? []
 
 function preview(overrides: Partial<KnowledgeSourcePreview> = {}): KnowledgeSourcePreview {
   return {
+    countId: `${ID}04`,
+    first: true,
     sourceId: `${ID}01`,
     projectId: `${ID}02`,
     connectionId: `${ID}03`,
     name: 'Shop rules',
     choice: { space: { key: 'SHOP', name: 'Shop rules' }, page: null, label: null },
+    filters: { types: null, maxBytes: null, changedSince: null, leaveOut: [] },
     state: 'counted',
     errorCode: null,
     found: 0,
     waitUntil: null,
     files: [],
     leftOut: [],
+    sizeUnknown: 0,
+    gone: 0,
+    wouldHold: { files: 0, bytes: 0 },
     limits: { files: 50_000, bytes: 50 * 1024 ** 3, over: null },
     expiresAt: new Date(NOW + 86_400_000).toISOString(),
     ...overrides,
@@ -155,9 +161,9 @@ describe('the choice', () => {
     expect(['', '  ', 'two words', 'a\u00a0b', 'approved', ' approved ', '\u627f\u8a8d'].map(labelFault)).toEqual(['specs.knowledge.choose.labelRequired', 'specs.knowledge.choose.labelRequired', 'specs.knowledge.choose.labelSpaces', 'specs.knowledge.choose.labelSpaces', null, null, null])
   })
 
-  test('only connections to Confluence, by name', () => {
+  test('only connections that something can be chosen from, by name', () => {
     const c = (kind: KnowledgeConnection['kind'], name: string) => ({ kind, name }) as KnowledgeConnection
-    expect(choosable([c('confluence_cloud', 'wiki'), c('sharepoint', 'Sites'), c('confluence_datacenter', 'Old wiki')], 'en').map((x) => x.name)).toEqual(['Old wiki', 'wiki'])
+    expect(choosable([c('confluence_cloud', 'wiki'), c('sharepoint', 'Sites'), c('jira_cloud', 'Tickets'), c('confluence_datacenter', 'Old wiki')], 'en').map((x) => x.name)).toEqual(['Old wiki', 'Sites', 'wiki'])
   })
 
   test("only the organisation's Owners and Admins may choose", () => {
@@ -173,7 +179,7 @@ describe('the numbers', () => {
     { attached: true, contentType: XLSX, files: 40, bytes: 1024 },
     { attached: true, contentType: 'text/html', files: 2, bytes: 100 },
   ]
-  const leftOut = [{ reason: 'unsupported_type', files: 30 }, { reason: 'too_large', files: 1 }]
+  const leftOut = [{ reason: 'unsupported_type', kind: 'other', maxBytes: null, files: 30, bytes: 0 }, { reason: 'too_large', kind: null, maxBytes: 50 * 1024 ** 2, files: 1, bytes: 0 }]
 
   test('everything that was found is either copied or left out', () => {
     const counted = countedOf({ files, leftOut })
@@ -184,7 +190,7 @@ describe('the numbers', () => {
 
   test('are told by type, with the reasons, what is not counted, and who will read the copies', () => {
     const text = textOf(render(<CountedFiles preview={preview({ files, leftOut })} locale="en-GB" />))
-    for (const part of ['1,258 files will be copied', 'Pages 1,204', 'Attached: PDF 12', '31 files will be left out', "30 Files of this type can't be read as knowledge.", '1 It is too large.', 'Drafts, archived pages', 'Everyone who can open this project']) expect(text).toContain(part)
+    for (const part of ['1,258 files will be copied', 'Pages 1,204', 'Attached: PDF 12', '31 files will be left out', "30 files of a type that can't be read", '1 over 50 MB', 'Drafts, archived pages', 'Everyone who can open this project', "can't read the originals in Confluence"]) expect(text).toContain(part)
     expect(textOf(render(<CountedFiles preview={preview({ projectId: null, files })} locale="en-GB" />))).toContain('Everyone in the organisation')
   })
 
@@ -203,7 +209,7 @@ describe('the numbers', () => {
   })
 
   test('why a count stopped; an unknown code reads as a general sentence', () => {
-    for (const code of ['unauthorized', 'unavailable', 'throttled', 'source_paused', 'too_many_files', 'lost', 'constructor', null]) expect(en(countErrorKey(code), { files: '50,000' })).toMatch(/\.$/)
+    for (const code of ['unauthorized', 'unavailable', 'throttled', 'source_paused', 'too_many_files', 'lost', 'constructor', null]) expect(en(countErrorKey(code), { files: '50,000', system: 'Confluence' })).toMatch(/\.$/)
     expect(countErrorKey('constructor')).toBe(countErrorKey(null))
     expect(en(countErrorKey('too_many_files'), { files: '50,000' })).toContain('far more than the 50,000 files')
   })
@@ -239,7 +245,7 @@ describe('refusals', () => {
       return [p.about ?? (p.stale ? 'stale' : p.gone ? 'gone' : null), en(p.key, p.values)]
     }
     const conflict = (details: Record<string, unknown>) => refused(409, 'conflict', details)
-    expect(at(conflict({ reason: 'source_exists', name: 'Shop rules' }))).toEqual([null, 'These pages are copied here already, as Shop rules.'])
+    expect(at(conflict({ reason: 'source_exists', name: 'Shop rules' }))).toEqual([null, 'This is copied here already, as Shop rules.'])
     expect(at(conflict({ reason: 'connection_paused' }))).toEqual([null, 'This connection is paused. Resume it on the Connections page first.'])
     expect(at(conflict({ reason: 'connection_failed', problem: 'credential_refused' }))).toEqual([null, 'The sign-in was refused. Check that you have the newest one.'])
     expect(at(conflict({ reason: 'connection_failed', problem: 'new_problem' }))[1]).toBe('It did not work. Try again in a few minutes.')

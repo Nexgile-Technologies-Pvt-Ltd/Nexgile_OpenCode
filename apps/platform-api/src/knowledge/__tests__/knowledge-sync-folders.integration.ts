@@ -340,7 +340,7 @@ test('a source that is only counted waits once every original has its place; sta
   await w.t.admin`update knowledge_sources set state = 'preview' where id = ${id}`
   // one batch a job, so the places take a job of their own
   const o = { deps: depsWith([m]), options: { ...MANY, turnMs: 0 } }
-  const { outcomes, run } = await sync(id, o)
+  const { outcomes, run } = await sync(id, o, { count: { filters: { types: ['text/markdown'] } } })
   expect(outcomes.length).toBeGreaterThan(2)
   expect(run).toMatchObject({ kind: 'full', state: 'counted' })
   expect(await nextJob(id)).toBeNull()

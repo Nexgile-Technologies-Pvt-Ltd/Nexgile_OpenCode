@@ -305,7 +305,7 @@ describe.each([['confluence_cloud'], ['confluence_datacenter']] as Array<[Conflu
       { attached: true, contentType: 'application/pdf', files: 2, bytes: 1000 },
       { attached: true, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', files: 1, bytes: 500 },
     ])
-    expect(counted.leftOut.toSorted((a, b) => a.reason.localeCompare(b.reason))).toEqual([{ reason: 'empty_file', files: 1 }, { reason: 'too_large', files: 1 }, { reason: 'unsupported_type', files: 1 }])
+    expect(counted.leftOut.toSorted((a, b) => a.reason.localeCompare(b.reason)).map(({ reason, files }) => ({ reason, files }))).toEqual([{ reason: 'empty_file', files: 1 }, { reason: 'too_large', files: 1 }, { reason: 'unsupported_type', files: 1 }])
     expect(sum(counted.files) + sum(counted.leftOut)).toBe(counted.found)
     // nothing was read or copied, nothing is scheduled, and nobody else sees it
     expect(contentCalls()).toBe(0)
@@ -430,7 +430,7 @@ describe('choosing', () => {
     long.addPage({ title: '<img src=x onerror=alert(1)>' })
     const made = await count(id, { space: long.key })
     expect(made.name.length).toBeLessThanOrEqual(100)
-    expect(made.choice.space.name).toBe(long.name)
+    expect(made.choice).toMatchObject({ space: { name: long.name } })
   })
 
   test('pressed twice: one Idempotency-Key makes one source, and starting twice at once starts one run', async () => {
@@ -506,6 +506,15 @@ describe('choosing', () => {
     expect((await app.call(P.owner, 'GET', sourcePath(sourceId, '/preview'))).status).toBe(404)
     expect((await start(sourceId)).status).toBe(404)
     expect(await sourceRow(started.sourceId)).toMatchObject({ state: 'active' })
+  })
+
+  test('what is asked for in SharePoint is refused here', async () => {
+    const connectionPath = `/api/v1/orgs/${A}/knowledge-connections/${id}`
+    server.forget()
+    expect(refusalOf(await app.call(P.owner, 'GET', `${connectionPath}/places?kind=place`))).toEqual([400, 'validation_failed', 'query.kind', undefined])
+    expect(refusalOf(await app.call(P.owner, 'POST', `${connectionPath}/places`, { address: 'https://fabrikam.sharepoint.com/sites/handbook' }))).toEqual([409, 'conflict', 'kind_not_supported', undefined])
+    expect(refusalOf(await app.call(P.owner, 'POST', `${connectionPath}/sources`, { projectId: null, choice: { place: 'library/x/y' } }))).toEqual([400, 'validation_failed', 'choice', undefined])
+    expect(server.requests).toBe(0)
   })
 
   test('a connection that is paused, removed or refused meanwhile', async () => {

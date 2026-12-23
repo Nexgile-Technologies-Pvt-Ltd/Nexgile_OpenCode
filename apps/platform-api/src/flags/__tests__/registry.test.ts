@@ -140,8 +140,10 @@ describe('the registry', () => {
       'specs.trackers.add': 'specs.trackers',
       'specs.trackers.update': 'specs.trackers',
       'specs.trackers.read': 'specs.trackers',
-      // SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
+      // SRC-3, SRC-4: what a source of a connection reads; the rollout flag is the last to be asked
       'specs.knowledgeConnections.places': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.findPlace': ['specs.knowledge_connections', 'specs.knowledge_connected_sources'],
+      'specs.knowledgeConnections.recount': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.createSource': ['specs.knowledge_sync', 'specs.knowledge_connections', 'specs.knowledge_connected_sources'],
       'specs.knowledgeConnections.start': ['specs.knowledge_sync', 'specs.knowledge_connected_sources'],
       // JSY-2.1: making a webhook (turning the sync on is checked in the route, turning it off is always possible; the jobs check the flag themselves)

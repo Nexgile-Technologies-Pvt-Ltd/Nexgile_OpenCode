@@ -187,21 +187,25 @@ export function cleanVersion(value: string | null | undefined): string | null {
 
 const PERSON_NAME_MAX_CHARS = 200
 
-/** The name of who changed an original, on one line; null when the source gives none. */
-export function cleanPerson(name: string | null | undefined): string | null {
-  const text = (name ?? '').toWellFormed().replace(BIDI, '').replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim()
-  return text === '' ? null : cutTo(text, PERSON_NAME_MAX_CHARS)
+/** A text from outside on one line, for people to read. */
+export function oneLine(text: string, max: number): string {
+  return cutTo(text.toWellFormed().replace(BIDI, '').replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim(), max)
 }
+
+/** The name of who changed an original; null when the source gives none. */
+export const cleanPerson = (name: string | null | undefined): string | null => oneLine(name ?? '', PERSON_NAME_MAX_CHARS) || null
+
+/** An address as a page may link it; null for one that is none. */
+export const cleanUrl = (url: string | null | undefined): string | null => (url && url.length <= KNOWLEDGE_SOURCE_URL_MAX_CHARS && knowledgeSourceUrlProblem(url) === null ? url : null)
 
 export function cleanItem(item: SourceItem): ListedItem {
   const externalId = cleanId(item.externalId)
-  const url = item.url && item.url.length <= KNOWLEDGE_SOURCE_URL_MAX_CHARS && knowledgeSourceUrlProblem(item.url) === null ? item.url : null
   const at = item.modifiedAt && Number.isFinite(item.modifiedAt.getTime()) ? item.modifiedAt.toISOString() : null
   return {
     ...(externalId === item.externalId ? {} : { id: item.externalId.slice(0, 4000) }),
     name: cleanName(item.name, KNOWLEDGE_NAME_MAX_CHARS),
     folders: (item.folderPath ?? []).slice(0, KNOWLEDGE_FOLDER_PATH_MAX_PARTS).map((f) => cleanName(f, KNOWLEDGE_FOLDER_NAME_MAX_CHARS)),
-    url,
+    url: cleanUrl(item.url),
     version: cleanVersion(item.version),
     modifiedAt: at,
     contentType: item.contentType.split(';')[0]!.trim().toLowerCase().slice(0, 255),

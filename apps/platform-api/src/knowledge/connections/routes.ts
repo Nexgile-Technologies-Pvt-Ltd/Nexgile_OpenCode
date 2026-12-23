@@ -18,14 +18,17 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf } from '../../specs/http.ts'
+import { placeJson } from '../connectors/sharepoint-picker.ts'
+import { siteOf } from '../connectors/sharepoint.ts'
 import type { KnowledgeContext } from '../files.ts'
-import { countSource, findPlaces, PLACE_REQUESTS_PER_ORG_HOUR, previewOf, PREVIEWS_PER_ORG_HOUR, startSource, type ChooseDeps } from './choose.ts'
+import { choiceOf, countSource, discardPreview, findPlaces, PLACE_REQUESTS_PER_ORG_HOUR, previewOf, PREVIEWS_PER_ORG_HOUR, recountSource, startSource, type ChooseDeps } from './choose.ts'
 import {
   changeCredential,
   checkNow,
   CONNECTION_CHECKS_PER_ORG_HOUR,
   CONNECTION_TRIES_PER_ORG_HOUR,
   createConnection,
+  findPlace,
   getConnection,
   getConnections,
   getConnectionStates,
@@ -42,7 +45,7 @@ const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const LOOKS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const PER_ORG_HOUR = { checks: CONNECTION_CHECKS_PER_ORG_HOUR, tries: CONNECTION_TRIES_PER_ORG_HOUR, places: PLACE_REQUESTS_PER_ORG_HOUR, previews: PREVIEWS_PER_ORG_HOUR } as const
-const SOURCE_ROWS = 'connections/choose.ts writes specs.knowledge.source_counted and specs.knowledge.source_created in the transaction of the change'
+const SOURCE_ROWS = 'connections/choose.ts writes specs.knowledge.source_counted, source_created and source_filters_changed in the transaction of the change'
 const OWN_ROWS = 'connections/service.ts writes its own audit rows (specs.knowledge.connection_*) in the transaction of each change'
 
 export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOWLEDGE_CONNECTION_ROUTES> {
@@ -171,6 +174,17 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
       },
     },
 
+    'specs.knowledgeConnections.findPlace': {
+      authz: calls,
+      rateLimit: CHANGES,
+      audit: { none: OWN_ROWS },
+      async handle(ctx, { params, body }) {
+        await quota('checks', params.orgId)
+        const { place, missingRights } = await findPlace(connections, callerOf(ctx, params.orgId), params.connectionId, body.address)
+        return { place: placeJson(siteOf(place)), missingRights }
+      },
+    },
+
     'specs.knowledgeConnections.createSource': {
       authz: calls,
       rateLimit: CHANGES,
@@ -180,6 +194,37 @@ export function knowledgeConnectionHandlers(deps: AppDeps): Handlers<typeof KNOW
         const preview = await countSource(choosing, context(ctx), callerOf(ctx, params.orgId), params.connectionId, body)
         ctx.log.info('Knowledge source is counted', { event: 'knowledge.source_counted', source_id: preview.sourceId, connection_id: params.connectionId, project_id: preview.projectId })
         return { preview }
+      },
+    },
+
+    'specs.knowledgeConnections.choice': {
+      authz,
+      rateLimit: LOOKS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return { choice: await choiceOf(orgScope(ctx).tx, callerOf(ctx, params.orgId), params.sourceId) }
+      },
+    },
+
+    'specs.knowledgeConnections.recount': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: SOURCE_ROWS },
+      async handle(ctx, { params, body }) {
+        await quota('previews', params.orgId)
+        const preview = await recountSource(orgScope(ctx).tx, choosing, context(ctx), callerOf(ctx, params.orgId), params.sourceId, body.filters)
+        ctx.log.info('Knowledge source is counted', { event: 'knowledge.source_counted', source_id: preview.sourceId, connection_id: preview.connectionId, project_id: preview.projectId })
+        return { preview }
+      },
+    },
+
+    'specs.knowledgeConnections.discard': {
+      authz,
+      rateLimit: CHANGES,
+      audit: { none: 'nothing of it was copied: that it was counted is in the log (specs.knowledge.source_counted)' },
+      async handle(ctx, { params }) {
+        await discardPreview(orgScope(ctx).tx, callerOf(ctx, params.orgId), params.sourceId, new Date(deps.now()))
+        return undefined
       },
     },
 

@@ -8,8 +8,8 @@ import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-ne
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { FAKE_DOCUMENT_HOSTS } from '../connections/development.ts'
 import { createConnection, type ConnectionDeps } from '../connections/service.ts'
-import { ConnectorRegistry, type ConnectorPlace } from '../connectors/connector.ts'
-import { SharePointConnector } from '../connectors/sharepoint.ts'
+import { ConnectorRegistry } from '../connectors/connector.ts'
+import { SharePointConnector, type SharePointPlace } from '../connectors/sharepoint.ts'
 import type { SyncDeps } from '../sync.ts'
 import type { SourceFilters } from '../sync-rules.ts'
 import { A, connected, depsWith, log, openSyncWorld, P, w } from './sync-world.ts'
@@ -67,8 +67,8 @@ const signal = () => AbortSignal.timeout(20_000)
 export const at = () => ({ orgId: A, connectionId })
 
 /** All of what `places` answers, page after page. */
-export async function placesIn(within: string | null): Promise<ConnectorPlace[]> {
-  const all: ConnectorPlace[] = []
+export async function placesIn(within: string | null): Promise<SharePointPlace[]> {
+  const all: SharePointPlace[] = []
   let page: string | null = null
   do {
     const got = await sharepoint.places(at(), within, page, { signal: signal() })
@@ -80,7 +80,7 @@ export async function placesIn(within: string | null): Promise<ConnectorPlace[]>
 
 /** Chooses a library, or the folder at `path` in it, by the names a person sees. */
 export async function chosen(from: FakeLibrary, path = '') {
-  const named = (places: ConnectorPlace[], name: string) => {
+  const named = (places: SharePointPlace[], name: string) => {
     const place = places.find((p) => p.name === name)
     if (!place) throw new Error(`there is no ${name} to choose`)
     return place.id
