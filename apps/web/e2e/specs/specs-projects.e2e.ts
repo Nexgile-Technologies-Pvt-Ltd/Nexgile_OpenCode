@@ -249,7 +249,7 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   const dialog = newSpecDialog(editor.page)
   await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
   await dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Dark mode toggle')
-  await expect(dialog.getByRole('radio', { name: new RegExp(`^${escape(en('specs.type.feature'))}`) })).toHaveAttribute('aria-checked', 'true')
+  await expect(dialog.getByRole('radiogroup', { name: en('specs.type.label') }).getByRole('radio', { name: new RegExp(`^${escape(en('specs.type.feature'))}`) })).toHaveAttribute('aria-checked', 'true')
   await dialog.getByRole('radio', { name: new RegExp(`^${escape(en('specs.flow.requirementsFirst'))}`) }).click()
   await dialog.getByRole('button', { name: en('specs.project.newSpec.create') }).click()
   await expect(editor.page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'TS', 'dark-mode-toggle')}`)
@@ -941,7 +941,8 @@ test('with the keyboard only: focus order header, tabs, main action, list; New s
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
 
-  // The spec page's document tabs, after the project's own, which are many
+  // The spec page's document tabs, after the project's own, which are many (until the page is there, Tab goes round the header)
+  await expect(page.locator('[data-document-tab="design"]')).toBeVisible()
   const toDesign = await tabTo(page, '[data-document-tab="design"]', { max: 60 })
   expect(toDesign.lastIndexOf('tabs'), `focus order ${toDesign.join(', ')}`).toBeLessThan(toDesign.length - 1)
   await page.keyboard.press('Enter')

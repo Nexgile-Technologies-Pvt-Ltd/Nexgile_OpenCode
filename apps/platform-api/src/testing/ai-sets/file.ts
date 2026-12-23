@@ -12,8 +12,9 @@
  */
 import { AI_TEST_LIMITS, type AiRowProblem, type AiTestFileFault, type AiTestGroupCounts } from '@nexgile/platform-client'
 import { csvCell } from '@nexgile/shared/audit/csv'
+import { foldTitle } from '../../knowledge/convert/table-file.ts'
 import type { CleanText } from '../imports/cases.ts'
-import { foldTitle, readImportFile, TestImportRefused, type ImportTable } from '../imports/table.ts'
+import { readImportFile, TestImportRefused, type ImportTable } from '../imports/table.ts'
 
 const L = AI_TEST_LIMITS
 /** Rows looked through before others have a turn. */
@@ -94,6 +95,8 @@ export interface AiCasesFile extends OfFile {
   /** Cells in which something was hidden, and cases with personal data that the organisation asks about. */
   hidden: number
   personal: number
+  /** The rows of those cases, the first {@link AI_TEST_LIMITS.personalListed}. */
+  personalRows: number[]
   ignored: string[]
 }
 
@@ -105,7 +108,7 @@ export async function readAiCases(bytes: Uint8Array, sheet: string | undefined, 
   const atCase = columnOf(table.columns, CASE)
   if (at.input === null) throw new AiFileRefused('column_missing', { columns: ['input'] })
   if (at.expected === null && at.rules === null) throw new AiFileRefused('column_missing', { columns: ['expected', 'rules'] })
-  const out: AiCasesFile = { ...sheetsOf(table), cases: [], problems: [], hidden: 0, personal: 0, ignored: table.columns.filter((_, i) => i !== atCase && !Object.values(at).includes(i)) }
+  const out: AiCasesFile = { ...sheetsOf(table), cases: [], problems: [], hidden: 0, personal: 0, personalRows: [], ignored: table.columns.filter((_, i) => i !== atCase && !Object.values(at).includes(i)) }
   const groups = new Set<string>()
   for (const [i, row] of table.rows.entries()) {
     if (i % TURN === TURN - 1) await new Promise((done) => setImmediate(done))
@@ -127,7 +130,7 @@ export async function readAiCases(bytes: Uint8Array, sheet: string | undefined, 
         if (refused) leave('personal_data', refused.name)
         else {
           out.hidden += parts.filter((part) => part.is!.text !== part.was).length
-          if (parts.some((part) => part.is!.personal)) out.personal++
+          if (parts.some((part) => part.is!.personal) && ++out.personal <= L.personalListed) out.personalRows.push(row.number)
           // a mark in the place of what was hidden can be longer than it
           const of = Object.fromEntries(parts.map((part) => [part.name, Array.from(part.is!.text).slice(0, part.name === 'group' ? L.groupChars : L.textChars * 2).join('')])) as unknown as AiCase
           groups.add(of.group)

@@ -136,7 +136,7 @@ export function TestSetPreview({ seen }: { seen: AiTestSetImport }) {
       )}
       {seen.cases < FEWEST_AI_CASES && <Notice tone="info">{t('specs.ai.sets.small', { fewest: FEWEST_AI_CASES })}</Notice>}
       {seen.hidden > 0 && <Notice tone="info">{t('specs.ai.sets.hidden', { count: seen.hidden, cells: formatNumber(seen.hidden) })}</Notice>}
-      {seen.personal > 0 && <Notice tone="info">{t('specs.ai.sets.personal', { count: seen.personal, cases: formatNumber(seen.personal) })}</Notice>}
+      {seen.personal > 0 && <Notice tone="info">{t(seen.personal > seen.personalRows.length ? 'specs.ai.sets.personalMany' : 'specs.ai.sets.personal', { count: seen.personal, cases: formatNumber(seen.personal), rows: formatList(seen.personalRows.map((row) => formatNumber(row))) })}</Notice>}
       <RowProblems title={t('specs.ai.sets.leftOut', { count: seen.problemCount, rows: formatNumber(seen.problemCount) })} problems={seen.problems} count={seen.problemCount} />
       {seen.ignored.length > 0 && <p className="text-foreground/70 wrap-anywhere" data-ai-ignored={seen.ignored.length}>{t('specs.ai.sets.ignored', { count: seen.ignored.length, columns: formatList(seen.ignored) })}</p>}
       <section className="flex min-w-0 flex-col gap-1.5">

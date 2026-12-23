@@ -112,6 +112,7 @@ export function RunComparison({ run, against }: { run: AiTestResult; against: Ai
           : t(total.change === 'worse' ? 'specs.ai.sets.worseTotal' : 'specs.ai.sets.noneWorse')}
       </p>
       {run.version !== against.version && <p className={HINT} data-ai-other-version="">{t('specs.ai.sets.otherVersion', { version: run.version, before: against.version })}</p>}
+      {(total.before!.dangerous === null) !== (total.after!.dangerous === null) && <p className={HINT} data-ai-dangerous-unknown="">{t('specs.ai.sets.dangerousNotCompared')}</p>}
       <div className="min-w-0 overflow-x-auto">
         <table className="w-full min-w-[40rem] border-collapse text-label-sm" data-ai-compared="">
           <caption className="sr-only">{t('specs.ai.sets.compared')}</caption>

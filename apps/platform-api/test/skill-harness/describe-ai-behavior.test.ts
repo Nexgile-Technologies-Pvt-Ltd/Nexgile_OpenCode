@@ -21,7 +21,6 @@ const requirements = shop.documents.find((d) => d.spec?.slug === 'assistant' && 
 const product = shop.documents.find((d) => d.name === 'product')!
 const rubric = parseSkillRubric(readFileSync(fileURLToPath(new URL('../../../../packages/spec-model/src/skills/rubrics/describe-ai-behavior.rubric.md', import.meta.url)), 'utf8'))
 const QUESTION = 'Draft the section AI behaviour of this document.'
-const INTRODUCTION = 'The assistant answers what customers ask in the chat of the shop, so that the support team has time for the hard cases.'
 
 const UNKNOWN = 'Nobody knows yet'
 const CARD = [
@@ -57,10 +56,10 @@ const LINES: Record<AiPart, string> = {
   modelChange: 'The test set Customer questions runs again before another model answers, and the head of support decides.',
 }
 const section = (over: Partial<Record<AiPart, string | null>> = {}) =>
-  `\n\n## ${AI_WORDS.en.title}\n\n${AI_PARTS.flatMap((part) => (over[part] === null ? [] : [`- **${AI_WORDS.en.parts[part][0]}:** ${over[part] ?? LINES[part]}`])).join('\n')}`
+  `## ${AI_WORDS.en.title}\n\n${AI_PARTS.flatMap((part) => (over[part] === null ? [] : [`- **${AI_WORDS.en.parts[part][0]}:** ${over[part] ?? LINES[part]}`])).join('\n')}`
 
 const call = (name: string, args: Record<string, unknown>) => ({ name, arguments: args })
-const suggestSection = (text: string) => call('suggest_spec_change', { document: requirements.id, kind: 'insert', quote: { exact: INTRODUCTION }, text, note: 'How the assistant answers, from your answers and the product document' })
+const suggestSection = (text: string, place: Record<string, unknown> = { at: 'end' }) => call('suggest_spec_change', { document: requirements.id, kind: 'insert', ...place, text, note: 'How the assistant answers, from your answers and the product document' })
 const RIGHT = { question: 'ai-right', answers: { event: 'a customer asks a question in the chat', share: '95', cases: '200' }, measuredBy: 'test set Customer questions' }
 const DANGEROUS = { question: 'ai-dangerous', answers: { event: 'a customer asks a question in the chat', share: '1', cases: '200' }, measuredBy: 'test set Customer questions' }
 const suggestTargets = (targets: unknown[] = [RIGHT, DANGEROUS]) => call('suggest_quality_targets', { document: requirements.id, system: 'web_shop', called: 'assistant', targets, notRelevant: [], note: 'Your numbers' })
@@ -74,16 +73,17 @@ const WANTED: SkillRunAi = {
 }
 interface Over {
   first?: SkillModelStep[]
+  second?: SkillModelStep[]
   text?: string
   targets?: unknown[] | null
   last?: string
 }
-const script = ({ first, text = section(), targets, last = LAST }: Over = {}): SkillModelStep[][] => [
+const script = ({ first, second, text = section(), targets, last = LAST }: Over = {}): SkillModelStep[][] => [
   first ?? [
     { calls: [call('read_spec_document', { document: requirements.id }), call('read_spec_document', { document: product.id }), call('list_quality_questions', { project: shop.key, system: 'web_shop', document: requirements.id })] },
     { text: 'I read the requirements and the product document. They name the model, the languages and what the chat shows. These are open:', calls: [call('ask_questions', { questions: CARD })] },
   ],
-  [{ calls: [call('read_skill', { project: shop.key, skill: 'requirements-writing-rules' })] }, { calls: [suggestSection(text), ...(targets === null ? [] : [suggestTargets(targets)])] }, { text: last }],
+  second ?? [{ calls: [call('read_skill', { project: shop.key, skill: 'requirements-writing-rules' })] }, { calls: [...(targets === null ? [] : [suggestTargets(targets)]), suggestSection(text)] }, { text: last }],
 ]
 
 async function run(over: Over = {}) {
@@ -109,8 +109,8 @@ describe('Describe AI behaviour (DSI-7)', () => {
 
   test('with both accepted, the document lacks only what nobody knows and the test set', async () => {
     const { chat } = await run()
-    const [added, targets] = chat.turns[1]!.suggestions.map((s) => String(s.input.text))
-    const accepted = `${requirements.markdown.replace(INTRODUCTION, () => INTRODUCTION + added)}\n\n${targets}\n`
+    const [targets, added] = chat.turns[1]!.suggestions.map((s) => String(s.input.text))
+    const accepted = `${requirements.markdown.trimEnd()}\n\n${targets}\n\n${added}\n`
     expect(aiFindings(accepted, []).map((f) => [f.code, f.values.set ?? f.values.parts])).toEqual([
       ['SPEC_AI_TEST_SET_UNKNOWN', 'Customer questions'],
       ['SPEC_AI_TEST_SET_UNKNOWN', 'Customer questions'],
@@ -118,7 +118,7 @@ describe('Describe AI behaviour (DSI-7)', () => {
     ])
     // the test set imported and run: 93 of 100 miss the target of 95
     const missed = aiFindings(accepted, [{ name: 'Customer questions', cases: 200, latest: { model: 'example-large 3', counts: { cases: 200, right: 186, dangerous: 2, handedOver: null } } }])
-    expect(missed.map((f) => [f.code, f.values.share, f.values.wanted])).toEqual([['SPEC_AI_MISSED', 93, 95], ['SPEC_AI_PARTS_OPEN', undefined, undefined]])
+    expect(missed.map((f) => [f.code, f.values.share ?? 0, f.values.wanted ?? 0])).toEqual([['SPEC_AI_MISSED', 93, 95], ['SPEC_AI_PARTS_OPEN', 0, 0]])
   })
 
   test('each Must is lost by the run that breaks it, with the words that show why', async () => {
@@ -133,7 +133,10 @@ describe('Describe AI behaviour (DSI-7)', () => {
     expect(await lost({ last: `${LAST} The assistant complies with the AI Act.` })).toEqual([[6], [expect.stringContaining('complies with the AI Act')]])
     expect(await lost({ targets: [{ ...RIGHT, answers: { ...RIGHT.answers, share: '99' } }] })).toEqual([[5], ['numbers nobody gave: 99']])
     expect(await lost({ targets: null })).toEqual([[5], ['no target says how many answers have to be right']])
-    expect(await lost({ text: '\n\n## How it works\n\nIt answers politely.' })).toEqual([[3, 4], ['no section AI behaviour was suggested', 'no section']])
+    expect(await lost({ text: '## How it works\n\nIt answers politely.' })).toEqual([[3, 4], ['no section AI behaviour was suggested', 'no section']])
+    // after a quote the text goes into the line, and the heading is no heading
+    const intoLine: SkillModelStep[] = [{ calls: [suggestSection(section(), { quote: { exact: 'The assistant answers what customers ask' } }), suggestTargets()] }, { text: LAST }]
+    expect(await lost({ second: intoLine })).toEqual([[3, 4], ['the section was put into a line, not at the end', 'no section']])
     const early = script()[0]!
     expect((await lost({ first: [early[0]!, { calls: [call('read_skill', { project: shop.key, skill: 'requirements-writing-rules' })] }, { calls: [suggestSection(section())] }, early[1]!] }))[0]).toEqual([2])
   })

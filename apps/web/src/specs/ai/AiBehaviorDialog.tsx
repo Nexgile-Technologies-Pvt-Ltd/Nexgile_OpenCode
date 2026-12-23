@@ -142,7 +142,7 @@ export default function AiBehaviorDialog({ ctx, at, onSetTargets, onAskAgent, on
       actions={
         <>
           <SecondaryButton onClick={onClose}>{t('specs.ai.close')}</SecondaryButton>
-          {onAskAgent && <SecondaryButton onClick={onAskAgent} data-ai-ask-agent="">{t('specs.ai.askAgent')}</SecondaryButton>}
+          {onAskAgent && !isWaiting && <SecondaryButton onClick={onAskAgent} data-ai-ask-agent="">{t('specs.ai.askAgent')}</SecondaryButton>}
           {!state.hasSection && !isWaiting && <PrimaryButton type="submit" data-ai-add-section="">{t(isSuggesting ? 'specs.ai.suggestSection' : 'specs.ai.addSection')}</PrimaryButton>}
         </>
       }

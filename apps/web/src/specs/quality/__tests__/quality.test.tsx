@@ -194,6 +194,17 @@ describe('the dialog', () => {
     expect(textOf(html)).toMatch(/Load \d+ questions?/)
   })
 
+  test('the topic somebody came for is named before a kind of system is chosen, and is the first one then (DSI-7)', () => {
+    const none = form({ ...shop(), system: null }, { first: 'ai_answers', openTopics: new Set(['ai_answers']) })
+    expect(textOf(none)).toContain('Choose the kind of system first. The questions about “Answers of an AI” come right after it.')
+    expect(textOf(form({ ...shop(), system: null }))).not.toContain('Choose the kind of system first.')
+    const topics = (html: string) => [...html.matchAll(/data-quality-topic="([^"]+)"/g)].map((m) => m[1])
+    const html = form(shop(), { first: 'ai_answers', openTopics: new Set(['ai_answers']) })
+    expect([topics(html)[0], html.includes('data-quality-first')]).toEqual(['ai_answers', false])
+    expect(topics(html).toSorted()).toEqual(topics(form(shop())).toSorted())
+    expect(topics(html).slice(1)).toEqual(topics(form(shop())).filter((topic) => topic !== 'ai_answers'))
+  })
+
   test('a target shows its fields and the sentence as it is filled in; a problem is tied to its field', () => {
     const draft = change(choose(shop(), 'answer-time', 'target'), 'answer-time', { answers: { ...examples('answer-time'), [entryNamed('answer-time').blanks[0]!.id]: 'many' } })
     const html = form(draft, { issues: answered(PRODUCT, draft, 'en').issues })

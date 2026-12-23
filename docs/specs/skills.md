@@ -1256,10 +1256,10 @@ agent:
 1. reads the requirements and what the project's documents, terms and knowledge files say about the AI;
 2. asks for what is missing on one card of three to eight questions: what would do harm, how often it has to be right, when a
    person takes over. A number that it offers says "my suggestion", and one answer is always "Nobody knows yet";
-3. suggests the section with `suggest_spec_change`, with the names of the document's language. What nobody knows is written there as
-   `TBD`, so the checks list it as open;
-4. suggests the targets with `suggest_quality_targets`, measured by a named test set, and says at the end what is still open, which
-   groups of cases the test set needs, and that a person imports it.
+3. suggests the targets with `suggest_quality_targets`, measured by a named test set;
+4. suggests the section with `suggest_spec_change` at the end of the document, with the names of the document's language. What nobody
+   knows is written there as `TBD`, so the checks list it as open. It says at the end what is still open, which groups of cases the
+   test set needs, and that a person imports it.
 
 It makes no statement about the law, and it never says that the AI is good enough: only a run of the test set does.
 
