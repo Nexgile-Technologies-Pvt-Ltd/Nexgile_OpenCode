@@ -983,6 +983,23 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.apiCallers.setPlan': { action: 'document.edit', ok: 200, fresh: { apiCallers: true }, call: (s, who) => api(who, 'PUT', `${org()}/contracts/${s.contractId}/plan`, { version: '2.0', due: '2027-06-01', told: ['partners'], note: null, changeIds: [] }) },
   'specs.apiCallers.deletePlan': { action: 'document.edit', ok: 204, fresh: { apiCallers: true }, call: (s, who) => api(who, 'DELETE', `${org()}/contracts/${s.contractId}/plan`) },
   'specs.impact.apis': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/impact/apis`) },
+  // TRC-9: what waits for a person is theirs alone, whatever their role; who manages the project takes the mark off a document (here there is none: 409)
+  'specs.heldTexts.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/held-texts`) },
+  'specs.heldTexts.decide': {
+    action: 'project.view',
+    ok: 200,
+    async call(s, who) {
+      const id = Bun.randomUUIDv7()
+      if (who) {
+        await w.t.admin`
+          insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
+          values (${id}, ${A}, ${s.projectId}, ${who.userId}, 'program', 'token:x', 'add_comment', '{"arguments": {}}'::jsonb, array[gen_random_uuid()], now() + interval '30 days')`
+      }
+      return api(who, 'POST', `${org()}/spec-projects/${s.projectId}/held-texts/decide`, { ids: [id], choice: 'cancel' })
+    },
+  },
+  'specs.documentMarks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/restricted-sources`) },
+  'specs.documentMarks.remove': { action: 'project.manage', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.documentIds[0]}/restricted-sources/remove-mark`, { mark: 'a'.repeat(64), reason: 'Nothing of it is left' }) },
   'specs.checks.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/checks`) },
   'specs.document.checks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/checks`) },
   'specs.traceability.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}/traceability`) },

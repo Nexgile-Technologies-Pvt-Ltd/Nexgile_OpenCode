@@ -31,7 +31,7 @@ describe('infra/dr/tables.json', () => {
     const notCounted = Object.entries(readTablesList()).filter(([, v]) => v.counts === false).map(([k]) => k).sort()
     expect(notCounted).toEqual([
       'audit_export_locks', 'automation_case_debounce', 'automation_debounce', 'email_outbox', 'email_sign_in_codes', 'gateway_connections', 'git_install_attempts', 'idempotency_keys', 'jobs',
-      'knowledge_parts', 'knowledge_recording_parts', 'oauth_codes', 'oauth_requests', 'rate_limit_windows', 'sign_in_attempts', 'spec_collab_tickets', 'sso_saml_assertions', 'user_git_link_attempts',
+      'knowledge_parts', 'knowledge_recording_parts', 'oauth_codes', 'oauth_requests', 'program_given_files', 'rate_limit_windows', 'sign_in_attempts', 'spec_collab_tickets', 'sso_saml_assertions', 'user_git_link_attempts',
     ])
     for (const [, v] of Object.entries(readTablesList())) expect(v.counts === undefined || v.counts === false).toBe(true)
   })

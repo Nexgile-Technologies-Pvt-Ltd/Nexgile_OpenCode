@@ -107,13 +107,13 @@ interface AutomationTurnRow {
  * automation deleted meanwhile leaves `runStatus` null (the turn calls nothing). With it, whether the person of the chat
  * has a role on a part of its project only (SGN-7), or is a guest of the organisation (SGN-10).
  */
-async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: AutomationTurnRef | null; areas: boolean }> {
+async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: AutomationTurnRef | null; areas: boolean; leftOut: string[] }> {
   const rows = await db.withOrg(
     turn.orgId,
-    (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow & { automated: boolean; areas: boolean }>`
+    (tx) => tx.named('mcp.agent_turn.automation')<AutomationTurnRow & { automated: boolean; areas: boolean; leftOut: string[] }>`
       select a.id as "automationId", a.name, r.id as "runId", r.status as "runStatus", r.chain_depth as "chainDepth",
              r.effective_permissions->'agentTools' as tools, r.test,
-             coalesce(c.automation_message_id = ${turn.messageId}, false) as automated,
+             coalesce(c.automation_message_id = ${turn.messageId}, false) as automated, c.left_out_files as "leftOut",
              exists (select 1 from area_projects_of(c.user_id) p where p.project_id = c.project_id)
                or exists (select 1 from guest_projects(c.user_id) g where g.project_id = c.project_id) as areas
       from spec_agent_chats c
@@ -124,7 +124,8 @@ async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: 
   )
   const r = rows[0]
   const areas = r?.areas === true
-  if (!r?.automated) return { automation: null, areas }
+  const leftOut = r?.leftOut ?? []
+  if (!r?.automated) return { automation: null, areas, leftOut }
   const live = r.automationId !== null && r.runId !== null && r.name !== null
   const automation: AutomationTurnRef = {
     automationId: r.automationId ?? '',
@@ -135,7 +136,13 @@ async function detailsOfTurn(db: Db, turn: AgentTurnRef): Promise<{ automation: 
     tools: r.tools && typeof r.tools === 'object' ? r.tools : {},
     ...(r.test ? { test: true } : {}),
   }
-  return { automation, areas }
+  return { automation, areas, leftOut }
+}
+
+/** A turn with what is known of it: its automation's run, the files its person left out, and whether they have a role on a part only. */
+export async function boundTurn(db: Db, turn: AgentTurnRef): Promise<AgentTurnRef> {
+  const { automation, areas, leftOut } = await detailsOfTurn(db, turn)
+  return { ...turn, ...(areas ? { areas: true as const } : {}), ...(leftOut.length > 0 ? { leftOut } : {}), ...(automation ? { automation } : {}) }
 }
 
 export function dbMcpStore(db: Db): McpStore {
@@ -204,9 +211,8 @@ export function dbMcpStore(db: Db): McpStore {
     async agentTurn(accessToken) {
       const turn = isCredential(accessToken, 'access') ? await agentChatTurnOfToken(db, hashCredential(accessToken)) : null
       if (!turn) return null
-      const { automation, areas } = await detailsOfTurn(db, turn)
-      const bound = { ...turn, ...(areas ? { areas: true as const } : {}) }
-      if (automation) return { ...bound, automation }
+      const bound = await boundTurn(db, turn)
+      if (bound.automation) return bound
       const recovery = await db.withOrg(turn.orgId, (tx) => recoveryTurnOf(tx, turn.messageId), { name: 'mcp.agent_turn.recovery' })
       return recovery ? { ...bound, recovery } : bound
     },
@@ -231,7 +237,10 @@ export function dbMcpStore(db: Db): McpStore {
       return session ? { orgId: session.orgId, projectId: session.projectId, programId: session.programId, sessionId: session.id } : null
     },
     async agentJob(accessToken) {
-      return isCredential(accessToken, 'access') ? agentJobOfToken(db, hashCredential(accessToken)) : null
+      const job = isCredential(accessToken, 'access') ? await agentJobOfToken(db, hashCredential(accessToken)) : null
+      if (!job) return null
+      const [row] = await db.withOrg(job.orgId, (tx) => tx.named('mcp.agent_job.left_out')<{ leftOut: string[] }>`select left_out_files as "leftOut" from agent_jobs where org_id = ${tx.orgId} and id = ${job.jobId}`, { name: 'mcp.agent_job.left_out' })
+      return row && row.leftOut.length > 0 ? { ...job, leftOut: row.leftOut } : job
     },
     async turnPlanOnly(turn) {
       const rows = await db.withOrg(

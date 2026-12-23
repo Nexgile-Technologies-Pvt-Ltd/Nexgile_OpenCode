@@ -61,6 +61,7 @@ import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { driftCardAnswer, useDriftOffer } from '../../automations/drift-offer'
 import { DriftOfferCard } from '../../automations/DriftOffer'
 import type { SpecDocumentContext } from '../../editor/registries'
+import { HeldTexts } from '../../restricted/HeldTexts'
 import { AgentChangesBox } from './AgentChangesBox'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
@@ -119,6 +120,8 @@ export interface AskAgentViewProps {
   chip?: ReactNode
   /** EDT-1.2: the open chat's Agent changes box, above the chip and the question box. */
   changes?: ReactNode
+  /** TRC-9: the chat's texts from restricted sources that wait for the person. */
+  held?: ReactNode
   /** REG-4: the open chat's questions that nobody answered, to keep as assumptions, above the question box. */
   keepQuestions?: ReactNode
   /** RPO-13: a card for the end of one answer, by the answer's id. */
@@ -1179,6 +1182,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           </SecondaryButton>
         </div>
       )}
+      {props.held}
       {props.changes}
       {!props.setup && props.code && <CodeRepositoriesLine state={props.code} locale={props.locale} onRetry={props.onRetryCode} />}
       {props.keepQuestions}
@@ -1603,6 +1607,16 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     changes && state.chatId !== null ? (
       <AgentChangesBox key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
     ) : null
+  // TRC-9: Create on a card whose sources were left out makes nothing, and what waited goes: the agent writes again without them
+  const writeAgain = () => void store.ask(t('specs.restricted.writeAgain'))
+  const create = async (messageId: string, proposalId: string, confirm?: boolean) => {
+    const proposal = await store.apply(messageId, proposalId, confirm)
+    if (proposal && !proposal.applied) writeAgain()
+  }
+  const held =
+    changes && state.chatId !== null ? (
+      <HeldTexts key={`held ${state.chatId}`} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} refreshKey={answerKey} onDecided={(choice) => choice === 'leave_out' && writeAgain()} />
+    ) : null
   // REG-4: questions of this chat's cards that nobody answered can be kept as assumptions, by people who may comment
   const keepQuestions =
     changes && state.chatId !== null && share?.canShare && !state.messages.some((m) => m.status === 'streaming') ? (
@@ -1679,7 +1693,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           onClose={() => setConfirming(null)}
           onConfirm={async () => {
             // a refusal shows in the panel (the store's problem), as every button's does
-            await store.apply(confirming.messageId, confirming.proposal.id, true)
+            await create(confirming.messageId, confirming.proposal.id, true)
             setConfirming(null)
           }}
         />
@@ -1712,7 +1726,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onCancel={() => void store.cancel()}
         onAskDelete={setConfirmingDelete}
         onDelete={onDelete}
-        onApply={(messageId, proposalId) => void store.apply(messageId, proposalId)}
+        onApply={(messageId, proposalId) => void create(messageId, proposalId)}
         onAnswer={(answers) => void store.answer(answers)}
         onAskConfirm={(messageId, proposal) => setConfirming({ messageId, proposal })}
         {...(onCiteHere ? { onCiteHere } : {})}
@@ -1721,6 +1735,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         chip={chip}
         code={code.state}
         onRetryCode={() => void code.refresh?.()}
+        held={held}
         changes={box}
         keepQuestions={keepQuestions}
         answerCard={answerCard}

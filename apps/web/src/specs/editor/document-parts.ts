@@ -24,6 +24,8 @@ import './tables'
 import '../agent'
 // SPC-05: Comments
 import '../comments'
+// TRC-9: the mark of a document that rests on restricted sources
+import '../restricted'
 // SPC-07: the Approvals tab
 import '../approvals'
 // TRC-1.3: the Sources tab and Add source

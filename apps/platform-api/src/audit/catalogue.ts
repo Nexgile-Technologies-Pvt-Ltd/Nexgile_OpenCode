@@ -157,6 +157,7 @@ import {
   PROGRAM_SESSION_ERRORS,
   PROGRAM_SESSION_STATUSES,
   PUBLISH_TARGET_KINDS,
+  RESTRICTED_WAYS,
 } from '@nexgile/platform-client'
 import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
@@ -196,6 +197,8 @@ const Count = z.number().int().min(0).max(1_000_000_000)
 /** SRC-15: what a confidentiality label lets happen, and whose label it is. */
 const LabelRule = z.enum(['no_copy', 'search_only', 'connections', 'allow'])
 const LabelOrigin = z.enum(['own', 'microsoft', 'confluence'])
+/** TRC-9: how a document with the mark leaves its project (specs/restricted/ways-out.ts). */
+const RestrictedWay = z.enum(RESTRICTED_WAYS)
 /** Fields of a work item that a ticket sets, or gets (JSY-2). */
 const TicketFields = z.array(z.enum(WORK_ITEM_TICKET_FIELDS)).max(WORK_ITEM_TICKET_FIELDS.length)
 /** SRC-2: rights by the names a document system gives them, such as `Sites.ReadWrite.All` or, in Notion, `Insert content`. */
@@ -4718,6 +4721,44 @@ export const AUDIT_ACTIONS = {
     description:
       'SRC-15: an Owner or Admin changed what may happen to files with this confidentiality label (null: the rule for labels nobody decided on). `contents_removed`: how many files lost their text and stored copies because of it.',
     sample: { origin: 'microsoft', rule: 'search_only', before: null, connections: 0, contents_removed: 0 },
+  },
+  'specs.knowledge.label_asks_set': {
+    targetType: 'knowledge_label',
+    details: z.strictObject({ origin: LabelOrigin, asks: z.boolean() }),
+    description: 'TRC-9: an Owner or Admin chose whether people are asked before text that rests on a file with this confidentiality label is shown to a project, and whether the document says so.',
+    sample: { origin: 'microsoft', asks: false },
+  },
+  'specs.restricted.text_decided': {
+    targetType: 'spec_project',
+    details: z.strictObject({
+      project_id: Uuid,
+      choice: z.enum(['send', 'leave_out', 'cancel']),
+      origin: z.enum(['chat', 'automation', 'job', 'program']),
+      sources: z.number().int().min(1),
+      limited: z.boolean(),
+      labelled: z.boolean(),
+      text_id: Uuid.optional(),
+      tool: z.string().max(64).optional(),
+      card: z.string().max(64).optional(),
+      document_id: Uuid.optional(),
+      chat_id: Uuid.optional(),
+      job_id: Uuid.optional(),
+    }),
+    description: 'TRC-9: a person decided on a text that rests on restricted files, before the project saw it: sent anyway, written again without the files, or dropped. Which files, by number only.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', choice: 'send', origin: 'chat', sources: 2, limited: true, labelled: false, tool: 'suggest_spec_change', document_id: '01a2273d-97a2-7000-9e62-918f72541c90', chat_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.restricted.mark_removed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, document_id: Uuid, sources: z.number().int().min(1), label: z.boolean() }),
+    description: 'TRC-9: an Admin took the mark "Rests on restricted sources" off a document. The reason is with the document, not here.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c90', sources: 1, label: true },
+  },
+  'specs.restricted.accepted': {
+    // a project; the organisation for a list of controls that all of it reads
+    targetType: null,
+    details: z.strictObject({ way: RestrictedWay, documents: z.number().int().min(1), sources: z.number().int().min(1), limited: z.boolean(), labelled: z.boolean() }),
+    description: 'TRC-9: a person was asked before a text that rests on restricted files left its project (or reached people who may not read them), and went on.',
+    sample: { way: 'share', documents: 1, sources: 1, limited: true, labelled: true },
   },
   'specs.knowledge.label_deleted': {
     targetType: 'knowledge_label',

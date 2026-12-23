@@ -32,6 +32,7 @@ import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { showSpecSidePanel } from '../editor/registries'
 import { COMMENTS_PANEL_ID } from '../comments/attach'
+import { HeldTexts } from '../restricted/HeldTexts'
 import { SourcesPicker } from './SourcesPicker'
 import { sourcesBody, toggleSource, type PickableSource } from './sources'
 
@@ -78,6 +79,8 @@ export interface AgentJobPanelViewProps {
   /** GRN-6.2: opens the Comments tab, where the guesses of the job shown are. */
   onOpenComments?(): void
   /** The heading takes the focus when the instruction box closes. */
+  /** TRC-9: the job's text from restricted sources that waits for the person, or what became of it. */
+  held?: React.ReactNode
   headingRef?: React.Ref<HTMLHeadingElement>
   instructionRef?: React.Ref<HTMLTextAreaElement>
 }
@@ -112,6 +115,7 @@ function JobFacts({ job, now, locale }: { job: AgentJob; now: number; locale: st
 export function statusLine(job: AgentJob, t: (key: string, values?: Record<string, unknown>) => string): string {
   const kind = t(KIND_KEYS[job.kind] ?? 'specs.agent.panel.kindOther')
   const status = t(STATUS_KEYS[job.status])
+  if (job.textWaits) return t('specs.restricted.jobWaits', { kind })
   if (job.status === 'succeeded' && job.guessCount > 0)
     return t('specs.agent.panel.statusDoneGuesses', {
       kind,
@@ -212,7 +216,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
               {t(errorKey)}
             </p>
           )}
-          {job.status === 'succeeded' && job.suggestionCount === 0 && <p className="text-label-sm text-foreground/80" data-agent-no-change="">{t('specs.agent.panel.noChange')}</p>}
+          {job.status === 'succeeded' && !props.held && job.suggestionCount === 0 && <p className="text-label-sm text-foreground/80" data-agent-no-change="">{t('specs.agent.panel.noChange')}</p>}
           {job.status === 'succeeded' && job.guessCount > 0 && (
             <div className="flex flex-col items-start gap-1" data-agent-guesses={job.guessCount}>
               <p className="text-label-sm text-foreground/80">{t('specs.agent.panel.guesses', { count: job.guessCount })}</p>
@@ -237,6 +241,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           )}
         </div>
       )}
+      {props.held}
       {job !== null && props.runPending > 0 && (
         <div className="flex flex-col gap-1.5 rounded-md border border-border p-2" role="group" aria-labelledby="spec-agent-run" data-agent-run={job.id}>
           <h3 id="spec-agent-run" className="text-label-sm font-semibold" data-agent-run-header="">
@@ -353,6 +358,9 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
   }, [composing])
 
   const jobId = job?.id ?? null
+  // TRC-9: what became of the job's text stays until another job is shown
+  const [heldJob, setHeldJob] = useState<string | null>(null)
+  if (job?.textWaits && heldJob !== job.id) setHeldJob(job.id)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- recordsVersion: the list changes with it
   const runPending = useMemo(() => (jobId ? suggestionsOfRun(records.list(), jobId) : []), [records, recordsVersion, jobId])
 
@@ -441,6 +449,22 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       onDecideRun={onDecideRun}
       sources={sourcesOn && composing ? <SourcesPicker client={client} orgId={orgId} projectId={projectId} documentId={documentId} picked={picked} disabled={state.busy} onToggle={(source) => setPicked((now) => toggleSource(now, source))} /> : undefined}
       onOpenComments={() => showSpecSidePanel(COMMENTS_PANEL_ID)}
+      held={
+        job && (job.textWaits || heldJob === job.id) ? (
+          <HeldTexts
+            key={job.id}
+            client={client}
+            orgId={orgId}
+            projectId={projectId}
+            jobId={job.id}
+            onDecided={() => {
+              // sent: its suggestions are there; without the sources: a new job writes
+              void store.load()
+              void records.refresh()
+            }}
+          />
+        ) : undefined
+      }
       headingRef={heading}
       instructionRef={box}
     />

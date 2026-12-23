@@ -12,7 +12,7 @@ import { LabelList, TakesContents, UndecidedLabels, type LabelListProps } from '
 import { givenLabel, inOrder, isWhole, labelProblem, LABEL_SEARCH_FROM, mayGive, ORIGINS, placeAfterMove, ruleBody, RULES, takesContents, undecidedOf } from '../label-model'
 import { knowledgeProblem } from '../model'
 
-const label = (name: string, over: Partial<KnowledgeLabel> = {}): KnowledgeLabel => ({ id: `id-${name}`, name, origin: 'microsoft', rule: null, connections: [], added: false, files: 0, decided: null, ...over })
+const label = (name: string, over: Partial<KnowledgeLabel> = {}): KnowledgeLabel => ({ id: `id-${name}`, name, origin: 'microsoft', rule: null, connections: [], asks: true, added: false, files: 0, decided: null, ...over })
 const listOf = (labels: KnowledgeLabel[], over: Partial<KnowledgeLabelList> = {}): KnowledgeLabelList => ({
   labels,
   defaultRule: 'search_only',

@@ -204,14 +204,15 @@ export function LabelList({ list, canAdd, ...on }: LabelListProps) {
           name=""
           withOrigin
           first={{ rule: 'search_only', connections: [] }}
+          asksFirst
           connections={list.connections}
           busy={busy}
           onCancel={() => {
             setAdding(false)
             focusAdd()
           }}
-          onSave={async ({ name, origin, draft }) => {
-            const saved = await run(() => on.onAdd({ name, origin, ...ruleBody(draft.rule ?? 'search_only', draft.connections) }))
+          onSave={async ({ name, origin, draft, asks }) => {
+            const saved = await run(() => on.onAdd({ name, origin, asks, ...ruleBody(draft.rule ?? 'search_only', draft.connections) }))
             if (saved && 'done' in saved) {
               setAdding(false)
               focusAdd()
@@ -277,6 +278,7 @@ function LabelRow({ label, list, canMove, locale, busy, run, onChange, onMove, o
             {label.rule === null ? t('specs.knowledge.labels.nobody', { rule: t(RULES[rule].name) }) : t(RULES[rule].name)}
             {label.rule === 'connections' && list.mayDecide && <>: <span className="wrap-anywhere">{names.length > 0 ? names.join(', ') : t('specs.knowledge.labels.noConnection')}</span></>}
           </p>
+          {!label.asks && <p className="text-foreground/70" data-knowledge-label-silent="">{t('specs.knowledge.labels.asksNobody')}</p>}
           {label.decided && <p className="text-foreground/70">{t('specs.knowledge.labels.decidedBy', { name: label.decided.personName ?? t('specs.knowledge.someone'), date: formatDate(label.decided.at, { locale }) })}</p>}
         </div>
         {list.mayDecide && open === null && (
@@ -326,11 +328,12 @@ function LabelRow({ label, list, canMove, locale, busy, run, onChange, onMove, o
           title={t('specs.knowledge.labels.changeOf', { name })}
           {...(label.origin === 'own' ? { name: label.name } : { defaultRule: list.defaultRule })}
           first={{ rule: label.rule, connections: label.connections }}
+          asksFirst={label.asks}
           connections={list.connections}
           busy={busy}
           onCancel={close}
-          onSave={async ({ name: next, draft, takesContentsOf }) => {
-            const body: KnowledgeLabelUpdateBody = { ...ruleBody(draft.rule, draft.connections), ...(label.origin === 'own' && next !== label.name ? { name: next } : {}), ...(takesContentsOf !== undefined ? { takesContentsOf } : {}) }
+          onSave={async ({ name: next, draft, asks, takesContentsOf }) => {
+            const body: KnowledgeLabelUpdateBody = { ...ruleBody(draft.rule, draft.connections), ...(asks !== label.asks ? { asks } : {}), ...(label.origin === 'own' && next !== label.name ? { name: next } : {}), ...(takesContentsOf !== undefined ? { takesContentsOf } : {}) }
             const saved = await run(() => onChange(label, body))
             if (saved && 'done' in saved) close()
             return saved
@@ -350,19 +353,22 @@ interface LabelFormProps {
   /** The rule for labels nobody decided on: it can be chosen for a label of a source. */
   defaultRule?: KnowledgeLabelDefaultRule
   first: LabelDraft
+  /** TRC-9: whether people are asked before text from its files is shown to a project. */
+  asksFirst: boolean
   connections: Connections
   busy: boolean
   onCancel(): void
   /** `name`: empty where nobody gives one. */
-  onSave(said: { name: string; origin: 'own' | 'confluence'; draft: LabelDraft; takesContentsOf?: number }): Promise<Saved | null>
+  onSave(said: { name: string; origin: 'own' | 'confluence'; draft: LabelDraft; asks: boolean; takesContentsOf?: number }): Promise<Saved | null>
 }
 
-function LabelForm({ title, name: named, withOrigin = false, defaultRule, first, connections, busy, onCancel, onSave }: LabelFormProps) {
+function LabelForm({ title, name: named, withOrigin = false, defaultRule, first, asksFirst, connections, busy, onCancel, onSave }: LabelFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const [name, setName] = useState(named ?? '')
   const [origin, setOrigin] = useState<'own' | 'confluence'>('own')
   const [draft, setDraft] = useState<LabelDraft>({ rule: first.rule, connections: [...first.connections] })
+  const [asks, setAsks] = useState(asksFirst)
   const [problem, setProblem] = useState<string | null>(null)
   const [takes, setTakes] = useState<number | null>(null)
   const box = useRef<HTMLFormElement>(null)
@@ -387,7 +393,7 @@ function LabelForm({ title, name: named, withOrigin = false, defaultRule, first,
     }
     if (!isWhole(draft)) return setProblem(t('specs.knowledge.labels.errors.connectionNeeded'))
     setProblem(null)
-    const saved = await onSave({ name: name.trim(), origin, draft, ...(takesContentsOf !== undefined ? { takesContentsOf } : {}) })
+    const saved = await onSave({ name: name.trim(), origin, draft, asks, ...(takesContentsOf !== undefined ? { takesContentsOf } : {}) })
     if (saved && 'takes' in saved) setTakes(saved.takes)
     if (saved && 'problem' in saved) {
       setTakes(null)
@@ -458,6 +464,10 @@ function LabelForm({ title, name: named, withOrigin = false, defaultRule, first,
           ))}
         </fieldset>
       )}
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5 shrink-0" checked={asks} disabled={busy} onChange={(event) => { setAsks(event.target.checked); setProblem(null) }} data-knowledge-label-asks="" />
+        <span className="min-w-0 break-words">{t('specs.knowledge.labels.asks')}</span>
+      </label>
       {problem && <p role="alert" className="text-destructive" data-knowledge-label-error="">{problem}</p>}
       {takes !== null && <TakesContents files={takes} />}
       <div className="flex flex-wrap justify-end gap-2">

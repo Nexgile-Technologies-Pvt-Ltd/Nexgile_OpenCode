@@ -55,6 +55,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { LIBRARY_SKILL_STATES, LibrarySkill, LibrarySkillVersion } from '../skills-library.ts'
 import { Id, Timestamp } from './common.ts'
+import { AcceptRestrictedQuery } from './specs-restricted.ts'
 
 /** Where a skill is suggested (`@nexgile/spec-model/skills` `SKILL_CATEGORIES`; a test keeps them equal). */
 export const SKILL_CATEGORIES = ['general', 'knowledge', 'requirements', 'design', 'work_items', 'feedback', 'tests'] as const
@@ -313,6 +314,7 @@ export const SPECS_SKILLS_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/publish',
     params: SkillParams,
+    query: AcceptRestrictedQuery,
     response: PublishSkillResult,
     status: 201,
     idempotency: 'supported',

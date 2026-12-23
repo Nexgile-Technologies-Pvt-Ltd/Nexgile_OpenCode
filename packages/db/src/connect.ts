@@ -20,7 +20,7 @@ import { DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { createListener } from './listen.ts'
 import { PoolGate } from './pool-gate.ts'
-import { currentModel, currentReader } from './reader.ts'
+import { currentlyLeftOut, currentModel, currentReader } from './reader.ts'
 import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
@@ -65,6 +65,13 @@ function modelSetting(model: ModelReader | null): string {
   return model
 }
 
+/** The files left out for a model as the setting `app.left_out` has them: nothing is left out of what a person reads. */
+function leftOutSetting(fileIds: readonly string[], model: ModelReader | null): string {
+  if (model === null) return ''
+  for (const id of fileIds) assertUuid('leftOut', id)
+  return fileIds.join(',')
+}
+
 /** True when the URL's user is a PostgreSQL superuser. Throws DbUnavailableError when the server cannot be reached. */
 export async function isSuperuserUrl(url: string): Promise<boolean> {
   const probe = new SQL(url, { max: 1, connectionTimeout: 5, idleTimeout: 1 })
@@ -107,7 +114,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     fragment: createFragmentTag(raw),
   })
 
-  const orgTx = (raw: SQL, name: string, orgId: string, reader?: FileReader, areasOf?: string, model: ModelReader | null = null): OrgTx => {
+  const orgTx = (raw: SQL, name: string, orgId: string, reader?: FileReader, areasOf?: string, model: ModelReader | null = null, leftOut: readonly string[] = []): OrgTx => {
     let current = reader ?? 'nobody'
     let currentlyFor = model
     // `nobody` that was named stays: a service token's transaction opens no file for the person who made the token
@@ -120,6 +127,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       ...makeTx(raw, name),
       orgId,
       ...(areasOf === undefined ? {} : { areasOf }),
+      leftOut,
       get fileReader() {
         return current
       },
@@ -146,7 +154,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
         const before = currentlyFor
         if (next === before) return fn()
         const readFor = async (to: ModelReader | null) => {
-          await raw`select set_config('app.model', ${modelSetting(to)}, true)`
+          await raw`select set_config('app.model', ${modelSetting(to)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, to)}, true)`
           currentlyFor = to
         }
         await readFor(next)
@@ -169,11 +177,13 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
     partsOf?: string
     /** SRC-15: the model that gets what the transaction reads (`app.model`). */
     model?: ModelReader | null
+    /** TRC-9: the files that it does not get (`app.left_out`). */
+    leftOut?: readonly string[]
     guest?: { orgId: string; userId: string }
     isServiceToken?: boolean
   }
 
-  async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
+  async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
     if (closed) throw new DbUnavailableError('connection', 'The database client is closed', name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
@@ -181,7 +191,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       // Boxed: Bun's begin() treats an array returned by the callback as queries to await and rebuilds it, which
       // would drop a result's `count`.
       const box = (await pool.begin(async (raw) => {
-        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
+        await raw`select set_config('app.org_id', ${orgId}, true), set_config('app.user_id', ${userId}, true), set_config('app.file_reader', ${readerSetting(reader)}, true), set_config('app.reader_id', ${partsOf}, true), set_config('app.model', ${modelSetting(model)}, true), set_config('app.left_out', ${leftOutSetting(leftOut, model)}, true), set_config('statement_timeout', ${String(statementTimeoutMs)}, true), set_config('jit', 'off', true)`
         if (guest) await raw`select set_config('app.guest_org_id', ${guest.orgId}, true), set_config('app.guest_user_id', ${guest.userId}, true)`
         if (isServiceToken) await raw`select set_config('app.service_token', 'on', true)`
         return { value: await fn(raw) }
@@ -202,14 +212,15 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
       const files = opts.files ?? (opts.userId ? { userId: opts.userId } : undefined)
       const reader = currentReader()
       const model = currentModel()
+      const leftOut = currentlyLeftOut()
       const person = opts.userId ?? reader?.userId
       const areas = person !== undefined && opts.isServiceToken !== true && (opts.areas ?? (reader?.areas === true && reader.userId === person))
       return run(
         appSql,
         appGate,
         name,
-        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, isServiceToken: opts.isServiceToken },
-        (raw) => fn(orgTx(raw, name, orgId, files, areas ? person : undefined, model)),
+        { orgId, userId: opts.userId, reader: files, partsOf: opts.userId === undefined ? reader?.userId : undefined, model, leftOut, isServiceToken: opts.isServiceToken },
+        (raw) => fn(orgTx(raw, name, orgId, files, areas ? person : undefined, model, leftOut)),
       )
     },
     withGuest(orgId, userId, fn, opts: TxOptions = {}) {

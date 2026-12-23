@@ -16,6 +16,7 @@ import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from '.
 import { jobJson, readJob } from '../agent-jobs/store.ts'
 import { mayManageOrgAi, specsCheckOf } from '../authz.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject } from '../http.ts'
+import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
 import { lastReadingJob, READ_PAST_VERSIONS_KIND, readingSwitchedOff, registerReadPastVersionsKind } from './read-kind.ts'
 import { kindsWithVersions, proposeFromSource } from './source.ts'
 import { addPastVersion, confirmPastVersions, dayOf, lockPastDocument, PAST_VERSIONS_FLAG, readPastDocument, readPastVersions, removePastVersions, type PastVersionsEnv } from './store.ts'
@@ -100,6 +101,9 @@ export function pastVersionHandlers(deps: AppDeps): Handlers<typeof SPECS_PAST_V
           source: 'person',
           ...(meta ? { meta } : {}),
         })
+        // TRC-9: what it finds is read by everybody who may restore a version of this document. Last, so that a file the person may
+        // not read is `not_found` first; without their yes nothing is kept
+        await askBeforeShowing(tx, askEnv(deps), actorOf(ctx), 'demands', document.projectId, [body.fileId], body.acceptRestricted)
         return { job: jobJson(job) }
       },
     },

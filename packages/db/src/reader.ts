@@ -13,6 +13,7 @@ export interface Reader {
 
 const READER = new AsyncLocalStorage<Reader | null>()
 const MODEL = new AsyncLocalStorage<ModelReader | null>()
+const LEFT_OUT = new AsyncLocalStorage<readonly string[]>()
 
 /**
  * Runs `fn` for a person: every `withOrg` in it that names nobody sets `app.reader_id`, so the policy `area_limit` shows no more
@@ -35,8 +36,18 @@ export function forModel<T>(model: ModelReader, fn: () => T): T {
   return MODEL.run(model, fn)
 }
 
+/**
+ * Runs `fn` without these knowledge files (TRC-9): the person of a chat said that its agent does not get them. It holds for what
+ * reads for a model (`forModel`) and hides them, with what is attached to them, as if they were not there: from every query, every
+ * search and every quote.
+ */
+export function withoutFiles<T>(fileIds: readonly string[], fn: () => T): T {
+  return LEFT_OUT.run(fileIds, fn)
+}
+
 export const currentReader = (): Reader | null => READER.getStore() ?? null
 export const currentModel = (): ModelReader | null => MODEL.getStore() ?? null
+export const currentlyLeftOut = (): readonly string[] => LEFT_OUT.getStore() ?? []
 
 /**
  * The rest of `fn` sees the whole project although `tx` belongs to a person who sees a part, or reads for a model: for what is

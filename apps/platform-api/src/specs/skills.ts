@@ -42,6 +42,7 @@ import { suggestionsEnv } from './suggestions.ts'
 import { versionsEnv } from './versions/routes.ts'
 import { libraryActor, SKILLS_LIBRARY_FLAG } from '../skills-library/routes.ts'
 import { isProtectedSkill } from './writing-rules.ts'
+import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
 
 /** Characters of a description the list answers with (the front matter may hold more, which the checks say). */
 const DESCRIPTION_MAX_CHARS = 4096
@@ -233,8 +234,13 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: documentResource, transaction: 'authz-only' },
       rateLimit: LIBRARY_PUBLISHES,
       audit: { none: 'writes its own skills.version_published and specs.skill.published audit rows in the transactions of the change' },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const actor = actorOf(ctx)
+        await deps.db.withOrg(
+          params.orgId,
+          (tx) => askBeforeSending(tx, askEnv(deps), actor, 'skill', params.projectId, { documentIds: [params.documentId] }, query.acceptRestricted),
+          { userId: actor.userId, name: 'specs.library_skills.publish_ask' },
+        )
         const library = {
           db: deps.db,
           objects: deps.objects,

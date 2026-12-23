@@ -87,7 +87,8 @@ name it as such ([knowledge.md](knowledge.md)).
 ## Who may do what
 
 Everyone who reads the project's documents sees the page, with the files that they may read themselves: a file with
-[readers of its own](knowledge-sources.md) is neither listed nor counted for others. Who may edit the documents chooses a folder or source, starts,
+[readers of its own](knowledge-sources.md) is neither listed nor counted for others. Everybody of the project reads an open point, so a difference in
+such a file, or in one with a [confidentiality label that asks first](restricted-sources.md), gets none by itself. Who may edit the documents chooses a folder or source, starts,
 stops and deletes. Marking a file as replaced needs the right to manage the knowledge files. The agent reads only what the person
 who started it may read. Guests of a project do not see the page. No API token and no automation starts a comparison.
 

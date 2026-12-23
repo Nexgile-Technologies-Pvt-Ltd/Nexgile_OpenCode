@@ -27,6 +27,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import type { HeldText } from '@nexgile/platform-client'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -299,6 +300,9 @@ async function createDirect(input: Partial<CreateAgentJobInput> & { requestedBy:
   return w.t.db.withOrg(A, (tx) => createAgentJobWith(env, tx, { projectId, kind: 'draft', source: 'person', ...input } as CreateAgentJobInput), { userId: input.requestedBy })
 }
 
+/** TRC-9: what a job wrote from a file that not everybody may read, and its person's answer. */
+const heldOf = async (who: Person, jobId: string) => (await api.call(who, 'GET', `/api/v1/orgs/${A}/spec-projects/${projectId}/held-texts?jobId=${jobId}`)).body.texts as HeldText[]
+const decideOn = async (who: Person, jobId: string, choice: 'send' | 'leave_out' | 'cancel') => api.call(who, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/held-texts/decide`, { ids: (await heldOf(who, jobId)).map((t) => t.id), choice })
 const jobRow = async (id: string, org = A) => w.t.db.withOrg(org, (tx) => readJob(tx, id))
 
 /** Claims the due PLT-02 jobs of `kind` and runs them as the worker does; returns each run's error (null when it passed). */
@@ -2390,7 +2394,7 @@ describe('the Specs read tools (KB-1.2)', () => {
   })
 
   test('TRC-8: a draft that read some chapters of a long file says so once, with its first suggestion; one that read it whole says nothing', async () => {
-    const run = async (work: (call: (name: string, args: Record<string, unknown>) => Promise<ToolAnswer>) => Promise<void>) => {
+    const run = async (work: (call: (name: string, args: Record<string, unknown>) => Promise<ToolAnswer>) => Promise<void>, sent = false) => {
       const spec = await newSpec()
       let turnError: unknown = null
       script = async (req) => {
@@ -2408,6 +2412,8 @@ describe('the Specs read tools (KB-1.2)', () => {
       await dispatchAll()
       expect(turnError).toBeNull()
       kept(requestOf(id)!.mcp!.token)
+      // TRC-9: it waits for the person who asked
+      if (sent) expect((await decideOn(P.editor, id, 'send')).body.texts).toEqual([expect.objectContaining({ state: 'sent' })])
       const notes = ((await w.t.admin`select note from spec_suggestions where document_id = ${spec.docs.requirements!}`) as Array<{ note: string | null }>).map((r) => r.note ?? '')
       expect(notes.length).toBeGreaterThan(1)
       const [{ n: left }] = (await w.t.admin`select count(*)::int as n from knowledge_reads where job_id = ${id}`) as [{ n: number }]
@@ -2441,7 +2447,7 @@ describe('the Specs read tools (KB-1.2)', () => {
     const [{ projectId }] = (await w.t.admin`select project_id as "projectId" from knowledge_files where id = ${handbook}`) as [{ projectId: string | null }]
     try {
       await readByOnly(w.t.admin, { orgId: A, projectId, fileId: handbook, people: [P.editor.userId] })
-      expect((await run(part)).notes).toEqual([])
+      expect((await run(part, true)).notes).toEqual([])
     } finally {
       await w.t.admin`update knowledge_files set source_id = null, external_id = null, access_state = 'open', readers_id = null where id = ${handbook}`
     }
@@ -2449,10 +2455,69 @@ describe('the Specs read tools (KB-1.2)', () => {
     try {
       await w.t.admin`insert into demand_lists (id, org_id, project_id, name, kind, is_limited, file_ids) select ${list}, ${A}, id, 'Contract', 'contract', true, ${`{${handbook}}`}::uuid[] from spec_projects where org_id = ${A} limit 1`
       await w.t.admin`insert into demand_list_members (org_id, list_id, user_id) values (${A}, ${list}, ${P.editor.userId})`
-      expect((await run(part)).notes).toEqual([])
+      expect((await run(part, true)).notes).toEqual([])
     } finally {
       await w.t.admin`delete from demand_lists where id = ${list}`
     }
+  })
+
+  test('TRC-9: what a draft wrote from a file that only its person may read is no suggestion before Send anyway; Leave out starts it again without the file', async () => {
+    const word = `margin${Date.now().toString(36)}`
+    const fileId = await uploadFile(projectId, `${word}.md`, new TextEncoder().encode(`# ${word}\n\nThe ${word} rule: orders are paid within 30 days.\n`), 'text/markdown')
+    const [{ projectId: place }] = (await w.t.admin`select project_id as "projectId" from knowledge_files where id = ${fileId}`) as [{ projectId: string | null }]
+    await readByOnly(w.t.admin, { orgId: A, projectId: place, fileId, people: [P.editor.userId] })
+    const suggested = async (documentId: string) => ((await w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${documentId}`) as [{ n: number }])[0].n
+    const draft = async (reads: 'prompt' | 'tool' | 'picked') => {
+      const spec = await newSpec()
+      script = async (req) => {
+        if (reads === 'tool' && req.mcp) {
+          const client = await mcpOf(req.mcp)
+          try {
+            expect((await callTool(client, 'read_knowledge_file', { fileId })).isError).toBeUndefined()
+          } finally {
+            await client.close()
+          }
+        }
+        return { reply: DRAFT_REPLY }
+      }
+      const { id } = await createDirect({
+        requestedBy: P.editor.userId, target: 'requirements', specId: spec.specId, instruction: reads === 'prompt' ? `Follow ${word}` : 'Write it down',
+        ...(reads === 'picked' ? { sources: [{ kind: 'knowledgeFile', id: fileId }] } : {}),
+      })
+      await dispatchAll()
+      expect((await jobRow(id))!).toMatchObject({ status: 'succeeded' })
+      return { id, documentId: spec.docs.requirements! }
+    }
+    // whichever way the job got the words
+    for (const reads of ['prompt', 'tool', 'picked'] as const) {
+      const { id, documentId } = await draft(reads)
+      expect({ reads, n: await suggested(documentId) }).toEqual({ reads, n: 0 })
+      const [text] = await heldOf(P.editor, id)
+      expect(text).toMatchObject({ origin: 'job', jobId: id, tool: null, mayLeaveOut: true, state: 'waiting', sources: { files: 1, limited: true, readers: 1 }, files: [{ id: fileId }] })
+      expect(text!.texts.join('\n')).toContain('End idle sessions')
+      expect(await heldOf(P.owner, id)).toEqual([])
+      expect((await decideOn(P.editor, id, reads === 'prompt' ? 'send' : 'cancel')).status).toBe(200)
+      expect(await suggested(documentId) > 0).toBe(reads === 'prompt')
+      const mark = (await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/restricted-sources`)).body.mark
+      if (reads === 'prompt') expect(mark).toMatchObject({ files: 1, limited: true })
+      else expect(mark).toBeNull()
+      if (reads === 'prompt') expect((await jobRow(id))!.suggestionCount).toBeGreaterThan(0)
+    }
+
+    const { id, documentId } = await draft('prompt')
+    const again = await decideOn(P.editor, id, 'leave_out')
+    expect(again.status).toBe(200)
+    const [next] = again.body.jobIds as string[]
+    await dispatchAll()
+    expect(requestOf(id)!.prompt).toContain('orders are paid within 30 days')
+    expect(requestOf(next!)!.prompt).toContain(`Follow ${word}`)
+    expect(requestOf(next!)!.prompt).not.toContain('orders are paid within 30 days')
+    // it rests on nothing restricted: its suggestions are there at once
+    expect(await heldOf(P.editor, next!)).toEqual([])
+    expect(await suggested(documentId)).toBeGreaterThan(0)
+    expect((await api.call(P.viewer, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/restricted-sources`)).body.mark).toBeNull()
+    // and it does not come back through a tool
+    kept(requestOf(next!)!.mcp!.token)
   })
 
   test("a draft asked to use the 80-page handbook reads it whole through read_knowledge_file pages, as the person who asked, and cites sections beyond the prompt's passages", async () => {

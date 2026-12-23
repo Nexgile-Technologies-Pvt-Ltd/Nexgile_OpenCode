@@ -19,6 +19,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { SPEC_CONTRACT_MAX_BYTES, SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema } from './specs.ts'
+import { AcceptRestrictedQuery } from './specs-restricted.ts'
 
 // `import` in backticks: the browser-safety guard reads a quoted import word followed by a quote as an import statement
 export const DOCUMENT_VERSION_KINDS = ['auto', 'named', 'approval', `import`, 'export', 'restore', 'baseline'] as const
@@ -284,6 +285,7 @@ export const SPECS_VERSIONS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/document-versions/:versionId/download',
     params: VersionParams,
+    query: AcceptRestrictedQuery,
     response: { kind: 'stream', contentTypes: [SPEC_MARKDOWN_MEDIA_TYPE] },
     auth: 'session',
     scope: 'org',

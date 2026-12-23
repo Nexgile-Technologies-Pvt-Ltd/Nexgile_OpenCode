@@ -1851,7 +1851,7 @@ function referenceParts(r: AgentChatPromptReference): ReferenceParts {
 }
 
 /** SRC-15: in the conversation a new session gets, what stands for an answer that read a file which a label keeps from the model now. */
-export const AGENT_CHAT_KEPT_ANSWER_NOTE = '(What you answered here is left out: it rests on a file that is not available to you any more because of its label.)';
+export const AGENT_CHAT_KEPT_ANSWER_NOTE = '(What you answered here is left out: it rests on a file that is not available to you any more.)';
 
 /**
  * The prompt's section for the items the person pointed the agent at with their question (AGT-4): each inside an
@@ -2072,6 +2072,35 @@ export function agentChatPlanFirstLines(opts: { toolsAvailable: boolean; questio
  * GRN-7: what the turn after a Plan first answer is told when the person answered or skipped its card: carry out only
  * the option they picked (this turn may write, `writesAvailable`), or change nothing on a skip.
  */
+export interface AgentChatHeldText {
+  tool: string;
+  state: 'sent' | 'left_out' | 'canceled' | 'failed' | 'expired';
+  /** For `failed`: the tool's refusal. */
+  code: string | null;
+}
+
+/**
+ * TRC-9: what became of the texts that waited for the person since their last question. The agent never learns it in the turn that wrote
+ * them: that turn ends before the person decides.
+ */
+export function agentChatHeldTextLines(decided: readonly AgentChatHeldText[], waiting: number): string[] {
+  if (decided.length === 0 && waiting === 0) return [];
+  const said = {
+    sent: 'the person sent it. It is in the project now: do not make it again.',
+    left_out: 'the person left it out, with the files it rests on.',
+    canceled: 'the person dropped it. Do not make it again, and do not write it anywhere else.',
+    expired: 'nobody decided on it in time, so it is gone.',
+  } as const;
+  const out = ['## Texts that waited for the person', ''];
+  for (const text of decided) out.push(`- ${text.tool}: ${text.state === 'failed' ? `the person sent it, but the tool refused it (${text.code ?? 'internal'}). Say so, and make it again only if they still want it.` : said[text.state]}`);
+  if (waiting > 0) out.push(`- ${waiting === 1 ? 'One text still waits' : `${waiting} texts still wait`} for the person: they see ${waiting === 1 ? 'it' : 'them'} under your answer. Do not make ${waiting === 1 ? 'it' : 'them'} again.`);
+  if (decided.some((text) => text.state === 'left_out')) {
+    out.push('', 'You do not get the files that were left out any more. Write what can be said without them, from your other sources, and say in one sentence what is missing because of it.');
+  }
+  out.push('');
+  return out;
+}
+
 export function agentChatCarryOutPlanLines(opts: { toolsAvailable: boolean; writesAvailable: boolean; skipped: boolean }): string[] {
   if (opts.skipped) {
     return [

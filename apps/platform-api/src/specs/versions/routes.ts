@@ -16,6 +16,7 @@ import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDoc
 import { versionSignatures, withSignatures } from '../signatures/print.ts'
 import { compareVersions, previewSpecRestore, restoreSpecTo, restoreVersion } from './restore.ts'
 import { listVersions, nameCurrentVersion, projectTimeline, readVersionText, renameVersion, versionContractName, versionFileName, versionResource, type VersionsEnv } from './store.ts'
+import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 
 type R = typeof SPECS_VERSIONS_ROUTES
 
@@ -77,11 +78,12 @@ export function versionHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: versionResource, transaction: 'authz-only' },
       rateLimit: READS,
       audit: null,
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
         const read = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
             const version = await readVersionText(tx, params.versionId)
+            if (version) await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', version.projectId, { documentIds: [version.documentId] }, query.acceptRestricted)
             return version ? { version, contractName: version.documentKind === 'contract' ? await versionContractName(tx, version.documentId) : null, signatures: (await versionSignatures(tx, [params.versionId])).get(params.versionId) } : null
           },
           { userId: actorOf(ctx).userId, name: 'specs.versions.download' },

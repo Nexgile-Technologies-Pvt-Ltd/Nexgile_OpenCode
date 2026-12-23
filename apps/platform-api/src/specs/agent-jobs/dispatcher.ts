@@ -36,7 +36,7 @@
  *
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
-import { forModel, type ModelReader, type OrgTx } from '@nexgile/db'
+import { forModel, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -51,6 +51,7 @@ import { trustOn } from '../../knowledge/trust/switch.ts'
 import { validityOn } from '../../knowledge/validity/switch.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { HOSTED_RUNNER_SLUG } from '../../modules/ai-settings/hosted-model.ts'
+import { textArray } from '../../modules/oauth/clients.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import type { RunnerServices } from '../../modules/runners/index.ts'
@@ -58,6 +59,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { AgentJobTargetGone, registerDocumentJobKinds } from './document-kinds.ts'
 import { registerAgentCheckKinds } from './kinds/index.ts'
 import { registerFeatureUpdateKind } from './kinds/feature-update.ts'
+import { holdReply } from './held-reply.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
 import { narrowFacts, type PersonScope } from './person-scope.ts'
 import { agentReadiness } from './readiness.ts'
@@ -80,6 +82,8 @@ import {
   type FinishInput,
   type RunnerQuestions,
 } from './service.ts'
+import { peopleOf, restrictedAmong } from '../restricted/files.ts'
+import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { RULE_CERTAINTY_FLAG } from '../rule-certainty.ts'
 import { promptTerms, usableTerms } from '../terms.ts'
 import { connectedRepositories, opensOnDemand, readingSplit } from './project-repositories.ts'
@@ -298,6 +302,36 @@ export async function followProjectRepositories(
 }
 
 async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const leftOut = await leftOutOfJob(agentJobsEnv(), ctx.orgId, String(payload.jobId ?? ''))
+  await withoutFiles(leftOut, () => dispatchJob(payload, ctx))
+}
+
+/** TRC-9: the files that a job does not get: its person left them out, or its kind takes none that is restricted in its project. */
+async function leftOutOfJob(env: AgentJobsEnv, orgId: string | null, jobId: string): Promise<string[]> {
+  if (!orgId || !UUID.test(jobId)) return []
+  const row = await env.db.withOrg(
+    orgId,
+    async (tx) =>
+      (await tx.named('specs.agent_jobs.left_out')<{ files: string[]; kind: string; projectId: string; userId: string | null }>`
+        select left_out_files as files, kind, project_id as "projectId", requested_by as "userId" from agent_jobs where org_id = ${tx.orgId} and id = ${jobId} and status = 'queued'`)[0],
+    { name: 'specs.agent_jobs.left_out' },
+  )
+  const userId = row?.userId
+  if (!row || !userId || !agentJobKind(row.kind)?.openFilesOnly || !env.flagEnabled(RESTRICTED_FLAG, { orgId, userId })) return row?.files ?? []
+  // a file that the person may not read does not reach their job anyway
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const all = await tx.named('specs.agent_jobs.files_at_hand')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and status <> 'deleted' and (project_id = ${row.projectId} or project_id is null)`
+      const files = (await restrictedAmong(tx, row.projectId, await peopleOf(tx, row.projectId), all.map((f) => f.id))).map((f) => f.id)
+      if (files.length > 0) await tx.named('specs.agent_jobs.leave_out')`update agent_jobs set left_out_files = ${textArray(files)}::uuid[] where org_id = ${tx.orgId} and id = ${jobId}`
+      return files
+    },
+    { userId, name: 'specs.agent_jobs.leave_out' },
+  )
+}
+
+async function dispatchJob(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
   const env = agentJobsEnv()
   const jobId = String(payload.jobId ?? '')
   const orgId = ctx.orgId
@@ -853,7 +887,9 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
   let outcome: AgentJobOutcome
   try {
     if (!kind) throw new Error('unknown kind')
-    outcome = await kind.onResult(env, current, { ...result, reply: result.reply }, plan.context)
+    // TRC-9: a text that rests on a restricted file is nobody's but its person's until they let it through
+    if (await holdReply(env, current, kind, { ...result, reply: result.reply }, plan.context)) outcome = { suggestionCount: 0, skippedCount: 0 }
+    else outcome = await kind.onResult(env, current, { ...result, reply: result.reply }, plan.context)
   } catch (err) {
     env.logger.error('Agent job: the answer could not become suggestions', { event: 'specs.agent_job.result_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
     outcome = { error: 'turn_failed', detail: 'suggestions_failed' }

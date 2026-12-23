@@ -50,6 +50,10 @@ organisation can read the list there.
 3. **Order.** Put the strictest label first. Where a file has several labels, they are named in this order.
 4. **Add a label** for one of your own, or to make one label of Confluence pages count.
 
+5. **Ask before text from files with this label is shown to a project** is on for every label at first. An agent's text that rests on such a file
+   waits for the person then, and the document says that it rests on a restricted source
+   ([Text that rests on restricted sources](restricted-sources.md)). Take it off for a label such as "Public".
+
 A rule holds from the next question on. Nothing is copied or read again for **Allowed**, **Only for some AI connections** and **Not
 for AI**.
 
@@ -94,6 +98,8 @@ passages, the pictures, the file's name, what requirements quote from it, and th
 - **The REST API with a personal token** answers a person, as the web app does. What that person's script does with the answer is
   not known here.
 - **A file attached to a question** in the chat is not a file of Knowledge. Its label is not read, and the agent gets it.
+- **What people may read of an agent's text.** That is asked before the text is shown
+  ([Text that rests on restricted sources](restricted-sources.md)).
 - **What was written before.** An approved requirement stays as it is, also where an agent wrote it from a file that has a strict
   label now. Only the quoted words are kept from the model.
 - **The search by meaning** turns text into numbers with a model that runs on Nexgile's own servers. Nothing is sent to another company

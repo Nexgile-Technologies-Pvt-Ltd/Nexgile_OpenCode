@@ -32,7 +32,7 @@
  * - AGT-9: in the conversation a new session gets, a message that waits or could not start is left out, and a steer
  *   comes right before the answer that read it.
  */
-import { asReader, forModel, type ModelReader, type OrgTx } from '@nexgile/db'
+import { asReader, forModel, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -41,6 +41,7 @@ import {
   AGENT_CHAT_PROMPT_SOURCE_CHARS,
   AGENT_CHAT_STEER_NOTE,
   agentChatCarryOutPlanLines,
+  agentChatHeldTextLines,
   agentChatContextLines,
   agentChatHeadingSlugs,
   agentChatPlanFirstLines,
@@ -106,6 +107,7 @@ import { projectVariants } from '../variants/store.ts'
 import { readPlans } from '../parity/sync.ts'
 import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
+import { decidedSince, leftOutOf } from '../restricted/held.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
 import { recoveryPrompt } from './recovery-turn.ts'
@@ -612,6 +614,9 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const planned = question.answers ? all.find((m) => m.id === question.answers?.messageId && m.role === 'agent') : undefined
       const carryOutLines = (withTools: boolean) =>
         question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: question.answers.skipped }) : []
+      // TRC-9: what became of the texts that waited for the person when they wrote this question
+      const texts = before ? await decidedSince(tx, chat.id, before.createdAt) : null
+      const heldLines = texts ? agentChatHeldTextLines(texts.decided, texts.waiting) : []
       // AGT-8: a person's turn searches the web while the kill switch and the organisation's setting are on (an
       // automation's run does not: its run is read by nobody, and nobody asked it to reach out)
       const webSearch = webFlag && chat.automationMessageId !== turn.messageId && (await orgWebSearchOn(tx)) ? 'on' : 'off'
@@ -646,8 +651,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         impact: impactOn && !narrow,
         ruleFiles: ruleFilesOn && !narrow,
         messages,
-        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...carryOutLines(withTools)],
-        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...carryOutLines(true)],
+        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...heldLines, ...carryOutLines(withTools)],
+        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...newTerms, ...followUpLines, ...planLines(true), ...heldLines, ...carryOutLines(true)],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),
@@ -690,10 +695,12 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     },
     { userId: turn.userId, name: 'specs.agent_chat.prepare' },
   )
-  return forModel(connection.model, read)
+  // TRC-9: the person of the chat may have left files out: neither the prompt nor the conversation holds what they say
+  const leftOut = await env.db.withOrg(turn.orgId, async (tx) => (await leftOutOf(tx, turn.chatId)).files, { userId: turn.userId, name: 'specs.agent_chat.left_out' })
+  return withoutFiles(leftOut, () => forModel(connection.model, read))
 }
 
-/** What people pointed at in a chat, and what its answers read, that a label keeps from the model of `tx` (SRC-15). */
+/** What people pointed at in a chat, and what its answers read, that a label keeps from the model of `tx` (SRC-15), or that the person left out (TRC-9). */
 async function keptInChat(tx: OrgTx, all: readonly AgentChatMessageRow[], ofChat: MessageContext | null) {
   const named = (m: AgentChatMessageRow, context: MessageContext | null | undefined) => {
     const files = [...(context?.kind === 'knowledgeFile' ? [context.fileId] : []), ...m.references.flatMap((r) => (r.kind === 'knowledgeFile' ? [r.id] : []))]
@@ -701,7 +708,7 @@ async function keptInChat(tx: OrgTx, all: readonly AgentChatMessageRow[], ofChat
     return { files, documents }
   }
   const every = all.map((m) => named(m, m.context === undefined ? ofChat : m.context))
-  const files = new Set(await keptAmong(tx, [...all.flatMap((m) => m.givenFiles), ...every.flatMap((n) => n.files)]))
+  const files = new Set(await keptAmong(tx, [...all.flatMap((m) => m.givenFiles), ...every.flatMap((n) => n.files)], { leftOut: true }))
   const notes = await keptNotes(tx, [...new Set(every.flatMap((n) => n.documents))])
   return {
     /** An answer that read such a file: what it said is not sent again. */

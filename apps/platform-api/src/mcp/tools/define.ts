@@ -19,7 +19,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type ListToolsResult } from '@modelcontextprotocol/sdk/types.js'
 import { SPECS_MCP_TOOLS, type SpecsMcpToolInput, type SpecsMcpToolName, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
-import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, type ModelReader } from '@nexgile/db'
+import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, withoutFiles, type ModelReader } from '@nexgile/db'
 import type { z } from 'zod'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -73,7 +73,15 @@ export interface McpToolContext {
    * (automations/pending-calls.ts); absent for every other caller, where such a call is refused.
    */
   holdCall?: (tool: string, input: Record<string, unknown>) => Promise<HeldCallAnswer>
+  /**
+   * TRC-9: keeps a write whose text rests on a restricted file for its person; null: it can be made now (restricted.ts). Absent for a
+   * call that the person let through. `check` refuses what would be refused anyway, while the agent can still correct it.
+   */
+  askBefore?: (tool: string, input: Record<string, unknown>, call: McpToolContext, check: () => Promise<void>) => Promise<HeldCallAnswer | null>
 }
+
+/** SRC-15: the AI connection that gets what a call answers; one of somebody else's program is not known. */
+export const modelOfCall = (ctx: Pick<McpToolContext, 'agentTurn' | 'agentJob'>): ModelReader => ctx.agentTurn?.model ?? ctx.agentJob?.model ?? UNKNOWN_MODEL
 
 /** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
 export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }
@@ -84,6 +92,8 @@ export interface AgentJobRef {
   jobId: string
   /** SRC-15: the AI connection the job runs on. Absent: nobody knows. */
   model?: ModelReader
+  /** TRC-9: the knowledge files that its person took from it. */
+  leftOut?: readonly string[]
 }
 
 export interface SpecsMcpToolModule {
@@ -151,22 +161,25 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
         userId: ctx.principal.userId,
         areas: AREA_TOOLS.has(name) && (['specs.areas', 'specs.project_guests'] as const).some((flag) => deps.app.flags.isEnabled(flag, { ...(ctx.agentTurn ? { orgId: ctx.agentTurn.orgId } : {}), userId: ctx.principal.userId })),
       }
-      const model = ctx.agentTurn?.model ?? ctx.agentJob?.model ?? UNKNOWN_MODEL
+      const model = modelOfCall(ctx)
+      const leftOut = ctx.agentTurn?.leftOut ?? ctx.agentJob?.leftOut ?? []
       registerSpecsTool(
         server,
         name,
         (input, call) => {
           const run = () =>
             forModel(model, () =>
-              asReader(reader, async () => {
-                try {
-                  const answer = await handler(deps, input as SpecsMcpToolInput<N>, call)
-                  if (opts.files) await noteGiven(deps, call, opts.files(answer.result))
-                  return answer
-                } catch (err) {
-                  throw await keptByLabel(deps, call, input, err)
-                }
-              }),
+              withoutFiles(leftOut, () =>
+                asReader(reader, async () => {
+                  try {
+                    const answer = await handler(deps, input as SpecsMcpToolInput<N>, call)
+                    if (opts.files) await noteGiven(deps, call, opts.files(answer.result))
+                    return answer
+                  } catch (err) {
+                    throw await keptByLabel(deps, call, input, err)
+                  }
+                }),
+              ),
             )
           // TST-4: a test agent turn's `requestId`s are its own too
           const turn = call.agentTurn ?? (call.testTurn ? testTurnKeyOf(call.testTurn) : call.programTurn ? programTurnKeyOf(call.programTurn) : null)
@@ -275,6 +288,25 @@ export async function runTool(
     const issues = issuesOf(parsed.error)
     return finish('invalid_input', toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues }))
   }
+  const input = parsed.data as Record<string, unknown>
+  const failed = async (err: unknown): Promise<CallToolResult> => {
+    const known = toolErrorOf(err)
+    if (known) return finish((known.structuredContent as { code: string }).code, known)
+    const unavailable = isDbUnavailable(err)
+    ctx.log[unavailable ? 'warn' : 'error']('MCP tool failed', { event: 'mcp.tool_failed', tool: name, code: unavailable ? 'unavailable' : 'internal', err })
+    await finish(unavailable ? 'unavailable' : 'internal', null)
+    throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
+  }
+  // TRC-9: a text that rests on a restricted file waits for its person, whatever else would hold it
+  if (def.access === 'write' && ctx.askBefore) {
+    try {
+      const asked = await ctx.askBefore(name, input, call, async () => beforeHold?.(input, call))
+      if (asked?.kind === 'refused') return finish('limit_reached', toolError('limit_reached', asked.message))
+      if (asked) return finish('needs_person', toolError('needs_person', asked.message, { heldTextId: asked.id, expiresAt: asked.expiresAt.toISOString() }))
+    } catch (err) {
+      return failed(err)
+    }
+  }
   // AUTO-1.2: a Confirm tool's call in an automation's turn waits for a person instead of being made
   const turn = ctx.agentTurn ?? null
   if (turn && automationHoldsCall(turn, name)) {
@@ -283,17 +315,12 @@ export async function runTool(
     // SSK-2.2: a call that would be refused before it writes (the writing rules not read) is refused before it is kept
     if (beforeHold) {
       try {
-        await beforeHold(parsed.data as Record<string, unknown>, call)
+        await beforeHold(input, call)
       } catch (err) {
-        const known = toolErrorOf(err)
-        if (known) return finish((known.structuredContent as { code: string }).code, known)
-        const unavailable = isDbUnavailable(err)
-        ctx.log[unavailable ? 'warn' : 'error']('MCP tool failed', { event: 'mcp.tool_failed', tool: name, code: unavailable ? 'unavailable' : 'internal', err })
-        await finish(unavailable ? 'unavailable' : 'internal', null)
-        throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
+        return failed(err)
       }
     }
-    const held = await ctx.holdCall(name, parsed.data as Record<string, unknown>)
+    const held = await ctx.holdCall(name, input)
     if (held.kind === 'refused') return finish('forbidden', toolError('forbidden', held.message))
     return finish('needs_person', toolError('needs_person', held.message, { pendingCallId: held.id, expiresAt: held.expiresAt.toISOString() }))
   }
@@ -305,12 +332,7 @@ export async function runTool(
       ctx.log.warn('MCP tool timed out', { event: 'mcp.tool_failed', tool: name, code: 'timeout' })
       return finish('timeout', toolError('timeout'))
     }
-    const known = toolErrorOf(err)
-    if (known) return finish((known.structuredContent as { code: string }).code, known)
-    const unavailable = isDbUnavailable(err)
-    ctx.log[unavailable ? 'warn' : 'error']('MCP tool failed', { event: 'mcp.tool_failed', tool: name, code: unavailable ? 'unavailable' : 'internal', err })
-    await finish(unavailable ? 'unavailable' : 'internal', null)
-    throw new McpError(ErrorCode.InternalError, `The server could not complete ${name}. Request id ${ctx.requestId}.`)
+    return failed(err)
   }
   const checked = def.output.safeParse(answer.result)
   if (!checked.success) {

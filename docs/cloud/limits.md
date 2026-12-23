@@ -505,6 +505,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.documentFiles.createForDocument` (POST /api/v1/orgs/:orgId/documents/:documentId/files) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.documentFiles.download` (GET /api/v1/orgs/:orgId/document-files/:fileId/download) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.documentFiles.get` (GET /api/v1/orgs/:orgId/document-files/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
+| `specs.documentMarks.get` (GET /api/v1/orgs/:orgId/documents/:documentId/restricted-sources) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.documentMarks.remove` (POST /api/v1/orgs/:orgId/documents/:documentId/restricted-sources/remove-mark) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.downloads.combined` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/download/combined) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.drift.checks` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/drift/checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-06 |
@@ -583,6 +585,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.guests.resend` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId/resend) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.revoke` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/guest-invitations/:invitationId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `specs.guests.updateGrant` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/guest-grants/:grantId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `specs.heldTexts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/held-texts/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.heldTexts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/held-texts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.impact.apis` (GET /api/v1/orgs/:orgId/specs/:specId/impact/apis) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.impact.get` (GET /api/v1/orgs/:orgId/specs/:specId/impact) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-1 |
 | `specs.impact.hold` (POST /api/v1/orgs/:orgId/specs/:specId/impact/holds) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-2 |
@@ -2004,6 +2008,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Knowledge files read again after the converter improved (`knowledge.reconvert`) | organisation | 50, and none started after 4 min | 1 run | the next run goes on | DRD-1 |
 | Confidentiality labels that people add | organisation | 100 | — | 422 `limit_reached` (`details.limit`: `knowledge_labels`) | SRC-15 |
 | Confidentiality labels that sources and files send | organisation | 500 | — | what comes after them has the label **All other labels**, with a rule like any other | SRC-15 |
+| Texts from restricted sources that wait for a person (chats, automations and programs; a draft always waits) | person and project | 50 | — | the agent is told to stop, and that the person has to decide first (`limit_reached`) | TRC-9 |
+| How long such a text waits | text | 30 days | from when it was written | it is gone | TRC-9 |
 | Name of a confidentiality label | label | 200 characters | — | 400 `validation_failed`; a longer one of a source is cut | SRC-15 |
 | Knowledge folders (KB-2) | project (and the organisation's own files) | 500 | — | 422 `limit_reached` (`details.limit`: `knowledge_folders`) | KB-2 |
 | Levels of knowledge folders, the top one included | folder | 5 | — | 409 `tree_invalid` (`details.reason`: `too_deep`) | KB-2 |

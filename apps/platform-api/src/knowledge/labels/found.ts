@@ -14,7 +14,7 @@ import { KNOWLEDGE_LABEL_NAME_MAX_CHARS, KNOWLEDGE_LABEL_OTHER, KNOWLEDGE_LABELS
 import type { SourceLabel } from '../connectors/connector.ts'
 import { oneLine } from '../sync-rules.ts'
 import type { InsideLabel } from './inside.ts'
-import { speaksOfConfidentiality } from './names.ts'
+import { asksByName, speaksOfConfidentiality } from './names.ts'
 import { NO_COPY_LABELS, RULE_OF } from './read.ts'
 import { labelsOn } from './switch.ts'
 
@@ -61,7 +61,7 @@ async function addFound(tx: OrgTx, origin: SourceLabel['origin'], externalId: st
   const isFull = room!.n >= KNOWLEDGE_LABELS_FOUND_MAX
   const [id, what] = isFull ? [null, KNOWLEDGE_LABEL_OTHER] : [externalId, name]
   await tx.named('knowledge.labels.found')`
-    insert into knowledge_labels (id, org_id, name, origin, external_id) values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${what}, ${origin}, ${id}::text) on conflict do nothing`
+    insert into knowledge_labels (id, org_id, name, origin, external_id, asks) values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${what}, ${origin}, ${id}::text, ${asksByName(what)}) on conflict do nothing`
   const [row] = await tx.named('knowledge.labels.found_row')<{ id: string }>`
     select id from knowledge_labels where org_id = ${tx.orgId} and origin = ${origin} and case when ${id}::text is null then external_id is null and lower(name) = lower(${what}) else external_id = ${id} end`
   return row!.id

@@ -4807,6 +4807,24 @@ anyone else gets 404, signed out 401.
     the request says that number (`takesContentsOf`).
   - Switch `specs.knowledge_labels` (default on): off, no label is read or given; the rules in place still hold. Tests:
     `labels/__tests__/labels.integration.ts`, and `__tests__/knowledge-access.integration.ts` asks **every tool** about a labelled file.
+- **Text from restricted sources** (`specs/restricted/`, `mcp/restricted.ts`, TRC-9, migration `0342_restricted_sources.sql`,
+  [restricted-sources.md](../../docs/specs/restricted-sources.md) for people). A text rests on every file whose words its conversation got, whatever the
+  agent says about its sources.
+  - *What is restricted*: the function `restricted_files` in the database decides for a set of files, a project and its people; `files.ts` is the only
+    caller. A file that everybody may read, without a label that asks, is never in its answer.
+  - *What was read*: `given_files` of an answer (`mcp/kept-files.ts`), of a job, and `program_given_files` for a connected program. **A new tool notes them
+    by itself**, since `mcp/tools/define.ts` collects them for every tool.
+  - *What waits*: `RESTRICTED_TOOL_RULES` names every tool that writes and says whether its text waits, makes a card, or says nothing.
+    **A new tool that writes needs a line there** (`mcp/__tests__/restricted.test.ts` fails until it has one). `held.ts` keeps the call, and makes it later as the agent would
+    have (`mcp/approved-call.ts`), inside `withRestricted` (`carry.ts`), which the writers of suggestions ask for the files to note.
+  - *A job* (`specs/agent-jobs/held-reply.ts`) keeps the agent's answer, and places it when its person says so.
+  - *The mark* (`marks.ts`) is worked out with each read from `document_restricted_sources` and `requirement_sources`. Nothing is stored that could get old.
+  - *Ways out* (`ways-out.ts`): **a new route that sends a document out of its project calls `askBeforeSending`** in the transaction that sends it. It answers 409
+    `confirmation_required` with `details.reason` `restricted_sources`, `details.way` and `details.sources`, whose `mark` the next request gives back as
+    `acceptRestricted`. In the web app one place asks for all of them (`apps/web/src/shell/restricted-ask.ts`).
+  - *Left out*: `spec_agent_chats.left_out_files` and `agent_jobs.left_out_files` go into `app.left_out` (`tx.withoutFiles`), and no query of that transaction
+    sees the files.
+  - Switch `specs.restricted_sources` (default on). Tests: `specs/restricted/__tests__/`, `mcp/__tests__/restricted.test.ts`.
 - **Words that agents do not get** (`left-out/`, SRC-16). The converters put two marks around words that nobody who opens the file sees
   (`convert/unseen.ts` and `*-unseen.ts`: the colour of what is behind them, under two points, hidden in Word), and only where both colours are
   known. `leaveOutFor` (`leave-out.ts`), after the checks for secrets and personal data, takes these out, and each line or cell that

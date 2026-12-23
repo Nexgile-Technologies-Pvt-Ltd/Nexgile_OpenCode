@@ -9,6 +9,7 @@ import { suggestionsEnv } from '../suggestions.ts'
 import { answerShared, availableRequirements, insertRequirement, publishRequirement, sharedRequirementDetail, sharedRequirementsOf, withdrawRequirement, type SharedEnv, type Shown } from './service.ts'
 import { SHARED_REQUIREMENTS_FLAG } from './store.ts'
 import type { OrgTx } from '@nexgile/db'
+import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 
 export function sharedRequirementHandlers(deps: AppDeps): Handlers<typeof Routes> {
   const envOf = (ctx: RequestContext): SharedEnv => ({ specs: specsContext(deps, ctx), suggestions: suggestionsEnv(deps) })
@@ -48,8 +49,13 @@ export function sharedRequirementHandlers(deps: AppDeps): Handlers<typeof Routes
       authz: { ...publish, transaction: 'authz-only' },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      handle(ctx, { params, body }) {
+      async handle(ctx, { params, body: { acceptRestricted, ...body } }) {
         traceProject(ctx, params.projectId)
+        await deps.db.withOrg(
+          params.orgId,
+          (tx) => askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'shared_requirement', params.projectId, { documentIds: [body.documentId] }, acceptRestricted),
+          { userId: actorOf(ctx).userId, name: 'specs.shared.publish_ask' },
+        )
         return publishRequirement(envOf(ctx), actorOf(ctx), params.orgId, params.projectId, body)
       },
     },

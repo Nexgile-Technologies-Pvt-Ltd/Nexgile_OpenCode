@@ -105,6 +105,7 @@ import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
@@ -1215,6 +1216,13 @@ export const ApplyAgentChatProposalBody = z.strictObject({
   proposalId: ProposalId,
   /** AGT-2: the person confirmed a `move` or `delete` in the dialog naming the item (409 `confirmation_required` without it). */
   confirm: z.literal(true).optional(),
+  /**
+   * TRC-9: the card's text rests on restricted sources (409 `confirmation_required` with `details.reason` `restricted_sources`): the
+   * `mark` that the person was told of, for Send anyway;
+   */
+  acceptRestricted: AcceptRestricted,
+  /** or Leave out: the card is not carried out, and the agent of the chat does not get these files any more. */
+  leaveOutRestricted: z.literal(true).optional(),
 })
 export type ApplyAgentChatProposalBody = z.infer<typeof ApplyAgentChatProposalBody>
 
@@ -1362,7 +1370,11 @@ export const SharedAgentChat = SharedAgentChatSummary.extend({
 export type SharedAgentChat = z.infer<typeof SharedAgentChat>
 
 /** AGT-6: share a chat on a work item of its project, by the item's key (NEX-12) or id. */
-export const ShareAgentChatBody = z.strictObject({ item: WorkItemRef })
+export const ShareAgentChatBody = z.strictObject({
+  item: WorkItemRef,
+  /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+  acceptRestricted: AcceptRestricted,
+})
 export type ShareAgentChatBody = z.infer<typeof ShareAgentChatBody>
 
 export const SharedAgentChatList = z.strictObject({ items: z.array(SharedAgentChatSummary).max(AGENT_CHAT_LIMITS.sharedChatsPerItem * 50) })

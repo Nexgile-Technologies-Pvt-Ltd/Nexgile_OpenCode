@@ -65,7 +65,7 @@ const GOES = [
 ]
 
 /** What others quote of it: the row stays, its words go. */
-const CLEARED = ['requirement_sources', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes', 'vendor_upgrade_findings']
+const CLEARED = ['requirement_sources', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes', 'vendor_upgrade_findings', 'spec_held_texts']
 
 /** Made from texts that the report reads: they change when a person changes those. */
 const FROM_REPORTED = [
@@ -102,6 +102,7 @@ const HOLDS_NONE: Record<string, string> = {
   'code and repositories': `code_import_comparisons code_import_files code_import_objects code_import_versions git_installations repositories repository_trees requirement_source_code open_point_code spec_design_files spec_project_repositories
     spec_impact_repositories spec_rule_holds spec_document_link_checks spec_document_link_repository_checks spec_document_links spec_release_repositories release_branches workspace_repositories runner_heartbeats runner_instances runner_watches gateway_connections
     feature_rechecks project_forks fork_comparisons feature_code_commits feature_vectors feature_looks feature_look_pairs spec_code_owner_files`,
+  'which program got words of which file, by ids': `program_given_files`,
   'links between things, by ids and names': `feature_rule_prefixes feedback_links spec_document_mentions spec_feature_links spec_overlaps test_bug_cases test_bug_work_items test_case_criteria rule_sightings work_item_dependencies work_item_links contract_scope_marks source_questions
     recovery_documents recovery_jobs product_merge_sides feature_comparison_cells published_page_edits`,
   'files that people attached themselves, which the report does not open': `feedback_attachments spec_attachments file_transfers library_skill_versions`,
@@ -237,6 +238,10 @@ async function fileEverywhere(mark: string) {
   await sql`insert into old_spec_files (id, org_id, project_id, plan_id, file_id, position, state, version) values (${compared}, ${org}, ${project}, ${plan}, ${file}, 1, 'done', 1)`
   await sql`insert into old_spec_findings (id, org_id, project_id, plan_id, plan_file_id, same_id, kind, quote, code_state) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${compared}, gen_random_uuid(), 'only_old', ${sentence}, 'not_found')`
 
+  // TRC-9: what an agent wrote from the file and nobody let through yet
+  await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
+    values (gen_random_uuid(), ${org}, ${project}, ${P.admin.userId}, 'program', 'token:x', 'add_comment', ${{ arguments: { text: sentence } }}::jsonb, array[${file}]::uuid[], now() + interval '30 days')`
+
   const before = await tablesWith(mark)
   // each table of the lists has the words now (or a row of the file, where it keeps no words)
   const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes', 'old_spec_files']
@@ -355,6 +360,7 @@ describe('what the report reads', () => {
     project_goals: '',
     goal_changes: '',
     requirement_goals: 'anchor status source outcome outcome_sha importance_before',
+    document_mark_removals: '',
     control_proofs: 'kind url',
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',

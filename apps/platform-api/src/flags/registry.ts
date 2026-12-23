@@ -662,6 +662,16 @@ export const FLAGS = [
     enforcedIn: 'knowledge/threads/routes.ts (threadsOn: the messages from Slack, and connecting a workspace in knowledge/connections/routes.ts), per organisation',
   },
   {
+    key: 'specs.restricted_sources',
+    description:
+      'Asking before text that rests on a restricted or labelled file goes on (TRC-9): while off, what an agent, a job or a program writes from such a file is shown to the project at once, as before, and nobody is asked before a document with the mark is shared, published, exported or shown to a guest. What waits already can still be decided on, documents keep their marks, and an Admin can still take one away.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'mcp/restricted.ts (askBefore), specs/agent-chat/service.ts (Create of a card), specs/agent-jobs/dispatcher.ts (holdReply) and specs/restricted/ways-out.ts (askBeforeSending), per organisation and person',
+  },
+  {
     key: 'specs.knowledge_left_out',
     description:
       'Taking out of a knowledge file what speaks to an AI and what nobody who opens the file sees (SRC-16): while off, a file that is read keeps these words in the text the agent gets, without a note. What was taken out before stays out until the file is read again.',

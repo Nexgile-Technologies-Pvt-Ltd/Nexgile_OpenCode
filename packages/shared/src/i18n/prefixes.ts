@@ -384,6 +384,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   forks: 'specs',
   // Specs product: TST epic (test cases, runs and plans).
   releases: 'specs',
+  // TRC-9: text that rests on restricted sources: the question, what waits, and the mark of a document
+  restricted: 'specs',
   tests: 'specs',
   // Specs product: HND epic.
   cloudRun: 'specs',

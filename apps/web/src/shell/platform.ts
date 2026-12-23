@@ -28,6 +28,7 @@ import { createClient, type PlatformClient, type Routes } from '@nexgile/platfor
 import { rememberRequestId } from './last-request-id'
 import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
+import { askingClient } from './restricted-ask'
 import { withTraceparent } from './traceparent'
 
 /** The path every `details.signInUrl` of `reauth_required` starts with (PLT-03). */
@@ -169,10 +170,10 @@ export function setLegalNotAcceptedHandler(handler: () => void): void {
   legalNotAcceptedHandler = handler
 }
 
-/** The tab's client. */
-export const platform: PlatformClient = createWebPlatformClient({
+/** The tab's client. TRC-9: it asks the person before a text that rests on restricted sources goes on, wherever that is. */
+export const platform: PlatformClient = askingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
-})
+}))

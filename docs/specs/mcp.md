@@ -41,6 +41,10 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
 - **Retries.** Every write tool takes an optional `requestId` (8 to 64 letters, digits, `_` or `-`). The same
   `requestId` from the same sign-in within 24 hours returns the first answer without writing again; the same
   `requestId` with other arguments answers `request_id_reused`.
+- **Text from restricted files waits.** When a program got words of a file that not everybody of the project may read, or that has a
+  confidentiality label, every tool that writes something for others answers `needs_person` for the next 24 hours: nothing was written, the
+  text waits for the person, and the answer has the address of the page where they decide. Do not try again with other words or another tool. The
+  tools that set a status, an assignee or a link do not wait, because they carry no text ([restricted-sources.md](restricted-sources.md)).
 - **Strict input.** Unknown arguments, and values over the limits below, answer `invalid_input` with the issues.
 - **Some clients may call fewer tools.** The Ask the agent chat of the web app (`nexgile-specs-agent`) lists the read
   tools (the knowledge tools, `view_knowledge_image`, `list_feedback_themes`, `list_document_comments`, the test case

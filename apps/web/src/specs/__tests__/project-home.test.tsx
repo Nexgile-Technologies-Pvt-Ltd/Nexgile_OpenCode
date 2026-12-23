@@ -55,7 +55,7 @@ const refusing = {
 
 function home(overrides: Partial<ProjectHome['needsAttention']> = {}, prompts: ProjectHome['prompts'] = []): ProjectHome {
   const none = { count: 0, items: [] }
-  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ruleChecks: none, expertQuestions: none, contractClauses: none, questionSets: none, ...overrides }, prompts, checklist: [], areas: null, rules: null, sources: null }
+  return { needsAttention: { approvals: none, suggestions: none, comments: none, statusProposals: none, blockedItems: none, automationCalls: none, urgentFixes: none, ruleChecks: none, expertQuestions: none, contractClauses: none, questionSets: none, restrictedTexts: none, ...overrides }, prompts, checklist: [], areas: null, rules: null, sources: null }
 }
 
 describe('this browser\'s list of what the person opened', () => {

@@ -97,6 +97,7 @@ import { resolveAnsweredThread } from './comments.ts'
 import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './collab/index.ts'
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { carryTo } from './restricted/carry.ts'
 import { insertSources, placeSources, recordSourcesAdded, textWithAccepted, type CheckedSource, type InsertedSource, type SuggestedSources } from './requirement-sources.ts'
 import { activateSourcesInTx, dropSourcesInTx, sourcesWaitWith } from './source-rows.ts'
 import type { SpecsChangeActor } from './store.ts'
@@ -659,6 +660,8 @@ async function storeCreated(
                 ${made.answersThreadId ?? null}::uuid, ${now}, ${now}, ${now})`
       const created = await readRow(tx, id)
       if (!created) throw new Error('spec_suggestions: the insert returned no row')
+      // TRC-9: a text that its person let through although it rests on restricted files
+      await carryTo(tx, documentId, id, now)
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
       if (byAgent && !(await proposedInWindow(env, tx, documentId, id))) {
         const link = await documentLink(tx, documentId)

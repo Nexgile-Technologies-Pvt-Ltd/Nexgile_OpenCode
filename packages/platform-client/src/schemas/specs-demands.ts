@@ -50,6 +50,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id, noBidiControls, Timestamp } from './common.ts'
 import { KNOWLEDGE_NAME_MAX_CHARS } from './specs-knowledge.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 
 export const DEMAND_LIST_KINDS = ['tender', 'contract', 'regulation', 'other'] as const
 export type DemandListKind = (typeof DEMAND_LIST_KINDS)[number]
@@ -276,16 +277,18 @@ export const CreateDemandListBody = z
     fileIds: z.array(Id).max(L.filesPerList),
     /** The people it is for, with the caller; null: everybody who reads the project. A list of the organisation is for everybody. */
     people: z.array(Id).max(L.peoplePerList).nullable().default(null),
+    /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+    acceptRestricted: AcceptRestricted,
     ...SourceFields,
   })
   // SCP-7: the text of a standard may be one nobody may copy: its controls are then added by hand
   .refine((b) => b.kind === 'regulation' || b.fileIds.length > 0, { path: ['fileIds'], message: 'must name a file' })
 /** Null opens the list and its files to everybody who reads the project. */
-export const SetDemandListPeopleBody = z.strictObject({ people: z.array(Id).min(1).max(L.peoplePerList).nullable(), revision: Revision })
+export const SetDemandListPeopleBody = z.strictObject({ people: z.array(Id).min(1).max(L.peoplePerList).nullable(), revision: Revision, acceptRestricted: AcceptRestricted })
 /** `list` is null when the caller may not open it (any more). */
 export const SetDemandListPeopleResult = z.strictObject({ list: DemandList.nullable() })
 export const UpdateDemandListBody = z.strictObject({ name: Name.optional(), kind: z.enum(DEMAND_LIST_KINDS).optional(), ...SourceFields, revision: Revision })
-export const NewDemandEditionBody = z.strictObject({ fileIds: FileIds, revision: Revision })
+export const NewDemandEditionBody = z.strictObject({ fileIds: FileIds, revision: Revision, acceptRestricted: AcceptRestricted })
 
 export const DemandSection = z.strictObject({
   id: Id,

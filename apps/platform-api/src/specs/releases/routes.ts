@@ -27,6 +27,7 @@ import { exportRelease } from './export.ts'
 import { createFrozenRelease, freezeRelease, type FreezeEnv } from './freeze.ts'
 import { checkScope, cleanScope, readReleasePolicy } from './scope.ts'
 import { createRelease, deleteRelease, listReleases, readRelease, releaseJson, setReleasePolicy, updateRelease, type ReleaseRow, type ReleasesEnv } from './store.ts'
+import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 
 type R = typeof SPECS_RELEASES_ROUTES
 
@@ -212,7 +213,15 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
       authz: { ...read, transaction: 'authz-only' },
       rateLimit: EXPORTS,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, query }) {
+        await deps.db.withOrg(
+          params.orgId,
+          async (tx) => {
+            const [release] = await tx.named('specs.releases.export_project')<{ projectId: string }>`select project_id as "projectId" from spec_releases where org_id = ${tx.orgId} and id = ${params.releaseId}`
+            if (release) await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', release.projectId, { releaseId: params.releaseId }, query.acceptRestricted)
+          },
+          { userId: actorOf(ctx).userId, name: 'specs.releases.export_ask' },
+        )
         const archive = await exportRelease(archiveEnv(deps), params.orgId, actorOf(ctx), params.releaseId)
         traceProject(ctx, archive.projectId)
         return zipAnswer(ctx.responseHeaders, archive)

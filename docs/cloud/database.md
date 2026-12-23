@@ -1455,6 +1455,13 @@ The base tables:
   convention, with `area_limit`: a row for each thread of a chat that somebody saved, by its ids there, so that each sync reads it again. It
   has no word of the thread, and goes with its file or its source. An index on `knowledge_connections` finds the connections to the
   workspace that a message of Slack names. Expand only.
+- `0342_restricted_sources.sql` (TRC-9, [../specs/restricted-sources.md](../specs/restricted-sources.md)) adds four tables on the tenant template:
+  `spec_held_texts`, what an agent wrote from a restricted file, until the person it works for decides (the restrictive policy `own_only`
+  shows it to nobody else; its content goes with the decision, or after 30 days); `program_given_files`, which of such files a connected program got words
+  of, for 24 hours; `document_restricted_sources`, the files a document rests on; and `document_mark_removals`, an Admin's reason why it no
+  longer does. `knowledge_labels.asks` says for which labels people are asked. `spec_agent_chats.left_out_files` and `agent_jobs.left_out_files` name the
+  files that the person took away from the agent: `app.left_out` (`tx.withoutFiles`) hides them from every query and search of a
+  transaction, through `hidden_knowledge_files()`. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

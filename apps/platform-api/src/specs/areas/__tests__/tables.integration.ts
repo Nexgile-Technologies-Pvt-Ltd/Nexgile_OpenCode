@@ -58,6 +58,10 @@ const AS_OWNER: Record<string, string> = {
   area_phases: 'phases that items of the part are in',
   area_readers_of: 'who reads a feature; called by the routes for people with a role on the whole project (`specs.areas.readers`)',
   area_hidden_files_of: 'what searches leave out',
+  // restricted sources (TRC-9)
+  left_out_files: 'ids of the files that the transaction itself names, with what is attached to them',
+  restricted_files: 'ids, label ids and people ids of the files that a text rests on: the server counts them, and says no name (specs/restricted/files.ts)',
+  knowledge_files_there: 'which of these ids still are files',
   // searches: they leave out what the person of the transaction does not see
   hidden_knowledge_files_of: 'files that searches leave out',
   knowledge_search: 'an older form of the search, called by no code',

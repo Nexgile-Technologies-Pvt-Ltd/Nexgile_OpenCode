@@ -74,7 +74,14 @@ export interface AgentTurnRef {
   areas?: true
   /** SRC-15: the AI connection the answer runs on. Absent: nobody knows. */
   model?: ModelReader
+  /** TRC-9: the knowledge files that the person took from the chat's agent. */
+  leftOut?: readonly string[]
+  /** TRC-9: set only for a call that the person let through after the answer ended (approved-call.ts). */
+  approved?: true
 }
+
+/** Whether a person let this one call through after its answer ended (AUTO-1.2, TRC-9). */
+const isLetThrough = (turn: AgentTurnRef): boolean => turn.approved === true || turn.automation?.approved === true
 
 /** RPO-7.2: the tools of an answer that works on an area, and of the one that only compares the list of features in its prompt. */
 const RECOVERY_TOOLS: Record<RecoveryTurn['kind'], ReadonlySet<string>> = {
@@ -146,7 +153,8 @@ export function automationToolRefusal(turn: AgentTurnRef | null, tool: string): 
     if (web) return web
     if (isChatOnlyTool(tool) && !isConfirmOnlyTool(tool)) return chatOnly
     if (isWorkflowTool(tool)) return workflow
-    return a.runStatus === 'running' || a.runStatus === 'waiting' ? null : 'This automation run has ended; nothing more can be done from it.'
+    // TRC-9: a text that waited for its person is sent whenever they say so
+    return turn?.approved || a.runStatus === 'running' || a.runStatus === 'waiting' ? null : 'This automation run has ended; nothing more can be done from it.'
   }
   if (a.runStatus !== 'running') return 'This automation run has ended; nothing more can be done from it.'
   if (tool === 'ask_questions') return noQuestions
@@ -215,7 +223,7 @@ export async function checkTurnPlace(deps: McpToolDeps, ctx: McpToolContext, tar
     { userId: ctx.principal.userId, name: 'mcp.agent_turn.chat' },
   )
   // AUTO-1.2: an approved call of an automation runs after its turn's answer ended
-  if (!chat || (chat.status !== 'streaming' && !turn.automation?.approved)) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
+  if (!chat || (chat.status !== 'streaming' && !isLetThrough(turn))) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
   if (chat.projectId !== target.projectId) throw new McpToolFailure('forbidden', 'You may change only the project of this chat.')
 }
 
@@ -253,7 +261,7 @@ export async function withTurnWrite<T>(deps: McpToolDeps, ctx: McpToolContext, w
   const limits = turnWriteLimitsOf(deps)
   await changeTurnWrites(deps, ctx, turn, (writes, streaming) => {
     // AUTO-1.2: an approved call of an automation runs after its answer ended, and counts against that answer's limits
-    if (!streaming && !turn.automation?.approved) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
+    if (!streaming && !isLetThrough(turn)) throw new McpToolFailure('forbidden', 'This answer has ended; nothing more can be changed from it.')
     const d = reserveTurnWrite(writes, write, limits)
     if (d.allowed) return d.writes
     deps.app.metrics.specsAgentLimitRefusals.inc({ limit: `chat_${d.limit}` })

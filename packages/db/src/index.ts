@@ -9,7 +9,7 @@ export { NEXGILE_MODEL, NOTIFY_CHANNEL, SYSTEM_TASKS, UNKNOWN_MODEL, type Db, ty
 export { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, sqlState } from './errors.ts'
 export { checkMigrations, MIGRATIONS_DIR, readMigrationFiles, runMigrations, verifyMigrations, type MigrationCheck } from './migrate.ts'
 export { backoffMs, createJobQueue, errorText, JOB_KIND, MAX_PAYLOAD_BYTES, scheduleKey, type ClaimedJob, type EnqueueInput, type JobQueue, type Schedule } from './jobs.ts'
-export { asPlatform, asReader, currentModel, currentReader, forModel, forNobody, wholeProject, type Reader } from './reader.ts'
+export { asPlatform, asReader, currentlyLeftOut, currentModel, currentReader, forModel, forNobody, wholeProject, withoutFiles, type Reader } from './reader.ts'
 export { fixedWindow, PostgresRateLimitStore, type RateLimitResult } from './rate-limit-store.ts'
 export { createAuditWriter, type AuditActorType, type AuditEventInput, type AuditOutcome, type AuditWriter } from './audit-writer.ts'
 export { assertAppRole, UNSAFE_ROLE_MESSAGE, UnsafeDatabaseRoleError } from './roles.ts'

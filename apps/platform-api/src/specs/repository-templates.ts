@@ -55,6 +55,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, repositoryJson, specsContex
 import { getRepository, type RepositoryView } from './reads.ts'
 import { startExport } from './repo-sync/export.ts'
 import { exportEnv } from './repo-sync/routes.ts'
+import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
 import { connectRepository, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { workItemsContext } from './work-items/routes.ts'
 import { keyOf } from './work-items/records.ts'
@@ -521,6 +522,8 @@ async function connectCreation(env: CreationEnv, ctx: SpecsContext, workItems: R
 /** The pull request with the project's product and steering documents (and its specs), or why there is none now. */
 async function exportDocuments(env: CreationEnv, actor: SpecsChangeActor, projectId: string, creationId: string, connectionId: string): Promise<ConnectedRepositoryCreation['export']> {
   try {
+    // TRC-9: nobody is asked here, so what rests on restricted sources is not sent: the answer says why, and Export asks
+    await env.deps.db.withOrg(env.orgId, (tx) => askBeforeSending(tx, askEnv(env.deps), actor, 'pull_request', projectId, { specIds: null, projectDocuments: true }, undefined), { userId: actor.userId, name: 'specs.repository_creations.ask' })
     const { exportId } = await startExport(exportEnv(env.deps), { orgId: env.orgId, projectId, actor, body: { repositoryId: connectionId, includeProjectDocuments: true } })
     await env.deps.db.withOrg(env.orgId, (tx) => tx.named('specs.repository_creations.exported')`update repository_creations set export_id = ${exportId} where id = ${creationId}`, { name: 'specs.repository_creations.exported' })
     return { state: 'started', exportId }

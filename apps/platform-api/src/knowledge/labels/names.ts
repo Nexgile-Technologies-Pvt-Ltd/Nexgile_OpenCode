@@ -42,3 +42,11 @@ export function speaksOfConfidentiality(name: string): boolean {
   if (PHRASES.some((phrase) => phrase.test(words.join(' ')))) return true
   return words.some((word) => SAYS_SO_ALONE.has(word)) && words.every((word) => SAYS_SO_ALONE.has(word) || BESIDE.has(word) || /^\d{1,2}$/.test(word))
 }
+
+/** Names of labels for what everybody may see, or for what is nothing special in a company: the least strict ones of Microsoft Purview, in the languages it has them in. */
+const ORDINARY = new Set(
+  plain('public general personal unrestricted open non-business offentlich oeffentlich allgemein personlich persoenlich offen publico publica general generale pubblico pubblica personale publique general generale personnel algemeen openbaar persoonlijk publiczny ogolne osobiste offentlig allman generel generell').split(' '),
+)
+
+/** Whether people are asked before text from a file with a label of this name is shown (TRC-9), until an Admin says otherwise. */
+export const asksByName = (name: string): boolean => !ORDINARY.has(plain(name).trim())

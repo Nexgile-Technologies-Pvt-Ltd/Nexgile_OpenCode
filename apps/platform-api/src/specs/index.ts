@@ -35,6 +35,7 @@ import type {
   SPECS_API_CALLER_ROUTES,
   SPECS_IMPACT_ROUTES,
   SPECS_OVERLAP_ROUTES,
+  SPECS_RESTRICTED_ROUTES,
   SPECS_FEATURE_RULE_ROUTES,
   SPECS_RULE_CHECK_ROUTES,
   SPECS_RULE_WHY_ROUTES,
@@ -122,6 +123,7 @@ import { programmeReleaseHandlers } from './programmes/release-routes.ts'
 import { programmeHandlers } from './programmes/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
+import { restrictedHandlers } from './restricted/routes.ts'
 import { newCodeHandlers } from './new-code/routes.ts'
 import { releaseFixesHandlers } from './release-fixes/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
@@ -277,6 +279,7 @@ export function specsHandlers(
     typeof GUEST_ROUTES &
     typeof SPECS_OVERLAP_ROUTES &
     typeof SPECS_API_CALLER_ROUTES &
+    typeof SPECS_RESTRICTED_ROUTES &
     typeof SPECS_IMPACT_ROUTES
 > {
   return withProjectSpans({
@@ -371,6 +374,7 @@ export function specsHandlers(
     ...areaHandlers(deps),
     ...programmeReleaseHandlers(deps),
     ...guestHandlers(deps),
+    ...restrictedHandlers(deps),
     ...overlapHandlers(deps),
     ...apiCallerHandlers(deps),
     ...impactHandlers(deps),

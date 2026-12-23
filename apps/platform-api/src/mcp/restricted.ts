@@ -1,0 +1,259 @@
+/**
+ * TRC-9: what an agent or a program writes from a restricted knowledge file waits for the person it works for.
+ *
+ * A text rests on every file whose words the conversation got, whatever the agent says about its sources: the files noted on the
+ * answers of the chat (`given_files`), those a connected program read in the last day (`program_given_files`), and those that the call
+ * names. When one of them is restricted for the people of the project (specs/restricted/files.ts), the call is not made: it is kept
+ * (`spec_held_texts`) and the agent is told that a person decides (`needs_person`). An agent that calls again, or that takes another
+ * tool to say the same, is asked again: there is no way for it to answer by itself.
+ *
+ * Nothing waits here when it waits elsewhere: a chat's proposals are cards that only its person sees, and Create asks
+ * (agent-chat/service.ts, `applyProposal`).
+ */
+import type { OrgTx } from '@nexgile/db'
+import { SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
+import type { RestrictedSources } from '@nexgile/platform-client'
+import { readableKnowledgeFiles } from '../knowledge/authz.ts'
+import { textArray } from '../modules/oauth/clients.ts'
+import { fileIdsIn, NAMED_MAX, peopleOf, restrictedAmong, saidOf } from '../specs/restricted/files.ts'
+import { keepText, PROGRAM_READS_MS, type HeldRow } from '../specs/restricted/held.ts'
+import { RESTRICTED_FLAG } from '../specs/restricted/switch.ts'
+import { callerKeyOf, type McpClientInfo, type McpPrincipal } from './actor.ts'
+import type { AgentTurnRef } from './agent-turn.ts'
+import { modelOfCall, type HeldCallAnswer, type McpToolContext, type McpToolDeps } from './tools/define.ts'
+import { findOne, findVisibleDocument, findVisibleItem, findVisibleProject, organisationsOf, projectUrl } from './tools/lookup.ts'
+
+/**
+ * Every tool that writes (`access: 'write'`; restricted.test.ts holds the two lists together).
+ *
+ * - `waits`: its text is read by the project as soon as it is made;
+ * - `card`: in a chat it makes a card for its person, whose Create asks; an automation's call waits;
+ * - `nothing`: it says nothing that the agent wrote, or nobody but its person reads it.
+ */
+type Rule = 'waits' | 'card' | 'nothing' | ((input: Record<string, unknown>) => boolean)
+export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Rule>>> = {
+  suggest_spec_change: 'waits',
+  comment_on_document: 'waits',
+  add_comment: 'waits',
+  create_work_item: 'waits',
+  update_work_item: 'waits',
+  update_work_item_status: (input) => typeof input.note === 'string',
+  create_knowledge_note: 'waits',
+  suggest_knowledge_change: 'waits',
+  submit_feedback: 'waits',
+  create_feedback_theme: 'waits',
+  write_programme_week: 'waits',
+  record_topics: 'waits',
+  record_test_result: 'waits',
+  file_bug: 'waits',
+  check_platform_upgrade: (input) => Array.isArray(input.findings) && input.findings.length > 0,
+  suggest_quality_targets: 'waits',
+  suggest_measured_targets: 'waits',
+  suggest_from_copy: 'waits',
+  propose_wireframe: 'waits',
+  propose_test_links: 'waits',
+  propose_parity: 'waits',
+  // without links it reads a page of requirements
+  propose_goal_links: (input) => Array.isArray(input.links) && input.links.length > 0,
+  propose_difference_reasons: 'waits',
+  propose_cutover: 'waits',
+  propose_closing: 'waits',
+  propose_merge: 'waits',
+  propose_question_sets: 'waits',
+  propose_open_point: 'waits',
+  propose_terms: 'waits',
+  propose_document: 'card',
+  propose_work_items: 'card',
+  propose_work_item_changes: 'card',
+  propose_rename: 'card',
+  propose_move: 'card',
+  propose_delete: 'card',
+  propose_contract: 'card',
+  propose_test_cases: 'card',
+  triage_feedback: 'card',
+  update_feedback_theme: 'card',
+  merge_feedback_themes: 'card',
+  // who made the list of demands was asked about its files (specs/demands): the demands quote them
+  propose_demands: 'nothing',
+  propose_demand_links: 'nothing',
+  // an address, a ticket's file, and how far a workflow is
+  link_pull_request: 'nothing',
+  read_ticket_file: 'nothing',
+  set_workflow_state: 'nothing',
+  // a session through a lost program: it reads no knowledge file
+  record_screen: 'nothing',
+  record_try: 'nothing',
+  note_program: 'nothing',
+}
+
+const waits = (tool: string, input: Record<string, unknown>, turn: AgentTurnRef | null): boolean => {
+  const rule = Object.hasOwn(RESTRICTED_TOOL_RULES, tool) ? RESTRICTED_TOOL_RULES[tool as SpecsMcpToolName]! : 'nothing'
+  if (typeof rule === 'function') return rule(input)
+  return rule === 'waits' || (rule === 'card' && Boolean(turn?.automation))
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const heldPageUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string): string => `${projectUrl(deps, orgSlug, projectKey)}/waiting-texts`
+
+/** "a knowledge file that 5 of the 23 people of this project may read" */
+export function restrictedWords(s: RestrictedSources): string {
+  const what = s.files === 1 ? 'a knowledge file' : `${s.files} knowledge files`
+  if (!s.limited) return `${what} with a confidentiality label`
+  return s.readers === null ? `${what} that not everybody of this project may read` : `${what} that only ${s.readers} of the ${s.people} people of this project may read`
+}
+
+const told = (said: RestrictedSources, tool: string, id: string, rest: string): string =>
+  `Not sent: this text rests on ${restrictedWords(said)}. The person it is for decides whether the project may see it, so the call of ${tool} waits for them (${id}). ` +
+  `Do not make it again, and do not write what the files say anywhere else. ${rest}`
+
+interface Asking {
+  orgId: string
+  orgSlug: string
+  projectId: string
+  projectKey: string
+  documentId: string | null
+  fileIds: string[]
+}
+
+/** The conversation's files and its place. Null: nothing to ask, or the call itself says why it is refused. */
+async function ofTurn(deps: McpToolDeps, ctx: McpToolContext, turn: AgentTurnRef, input: Record<string, unknown>): Promise<Asking | null> {
+  const row = await deps.app.db.withOrg(
+    turn.orgId,
+    async (tx) => {
+      const [chat] = await tx.named('mcp.restricted.chat')<{ projectId: string; projectKey: string; orgSlug: string; leftOut: string[]; given: string[] | null; status: string }>`
+        select c.project_id as "projectId", p.key as "projectKey", o.slug as "orgSlug", c.left_out_files as "leftOut", m.status,
+          (select array_agg(distinct g.id) from spec_agent_chat_messages a cross join lateral unnest(a.given_files) g(id) where a.org_id = c.org_id and a.chat_id = c.id and a.role = 'agent') as given
+        from spec_agent_chats c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id join organizations o on o.id = c.org_id
+          join spec_agent_chat_messages m on m.org_id = c.org_id and m.id = ${turn.messageId} and m.chat_id = c.id
+        where c.org_id = ${tx.orgId} and c.id = ${turn.chatId} and c.deleted_at is null`
+      if (!chat) return null
+      const documentId = await documentIn(tx, chat.projectId, input.document)
+      return { ...chat, documentId, named: await namedIn(tx, ctx, input) }
+    },
+    { userId: ctx.principal.userId, name: 'mcp.restricted.chat' },
+  )
+  if (!row || row.status !== 'streaming') return null
+  // no such document in the chat's project: the call says so itself
+  if (row.documentId === null && typeof input.document === 'string' && UUID.test(input.document)) return null
+  const leftOut = new Set(row.leftOut)
+  return { orgId: turn.orgId, orgSlug: row.orgSlug, projectId: row.projectId, projectKey: row.projectKey, documentId: row.documentId, fileIds: [...new Set([...(row.given ?? []), ...row.named])].filter((id) => !leftOut.has(id)) }
+}
+
+/** The files that a call names. One that the agent may not read is the call's to refuse: that it is there, and restricted, is not said here. */
+const namedIn = async (tx: OrgTx, ctx: McpToolContext, input: Record<string, unknown>): Promise<string[]> =>
+  tx.readForModel(modelOfCall(ctx), async () => [...(await readableKnowledgeFiles(tx, ctx.principal.userId, [...fileIdsIn(input)])).keys()])
+
+async function documentIn(tx: OrgTx, projectId: string, document: unknown): Promise<string | null> {
+  if (typeof document !== 'string' || !UUID.test(document)) return null
+  const [row] = await tx.named('mcp.restricted.document')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and id = ${document} and project_id = ${projectId} and deleted_at is null`
+  return row?.id ?? null
+}
+
+/** Where a program's call would write: the place of the document, the item, the project or the file that it names. */
+async function ofProgram(deps: McpToolDeps, ctx: McpToolContext, tool: string, input: Record<string, unknown>): Promise<Asking | null> {
+  const caller = callerKeyOf(ctx.principal)
+  const since = new Date(deps.app.now() - PROGRAM_READS_MS)
+  const orgs = await organisationsOf(deps, ctx, typeof input.organisation === 'string' ? input.organisation : undefined)
+  const { hit, org } = await findOne(deps, ctx, orgs, tool, 'What the call names', async (tx): Promise<{ projectId: string; documentId: string | null; projectKey: string; fileIds: string[] } | null> => {
+    let place: { projectId: string; documentId: string | null } | null = null
+    if (typeof input.document === 'string') {
+      const doc = UUID.test(input.document) ? await findVisibleDocument(deps, tx, ctx.actor, input.document) : null
+      place = doc && { projectId: doc.projectId, documentId: doc.id }
+    } else if (typeof input.item === 'string') {
+      const item = await findVisibleItem(deps, tx, ctx.actor, input.item)
+      place = item && { projectId: item.projectId, documentId: null }
+    } else if (typeof input.project === 'string') {
+      const project = await findVisibleProject(deps, tx, ctx.actor, input.project)
+      place = project && { projectId: project.id, documentId: null }
+    } else if (typeof input.file === 'string' && UUID.test(input.file)) {
+      const [file] = await tx.named('mcp.restricted.file_place')<{ projectId: string | null }>`
+        select coalesce(f.project_id, (select p.id from spec_projects p where p.org_id = f.org_id and p.kind = 'org_knowledge')) as "projectId" from knowledge_files f where f.org_id = ${tx.orgId} and f.id = ${input.file} and f.status <> 'deleted'`
+      place = file?.projectId ? { projectId: file.projectId, documentId: null } : null
+    }
+    if (!place) return null
+    const [project] = await tx.named('mcp.restricted.project')<{ key: string }>`select key from spec_projects where org_id = ${tx.orgId} and id = ${place.projectId}`
+    const read = await tx.named('mcp.restricted.program')<{ id: string }>`select file_id as id from program_given_files where org_id = ${tx.orgId} and caller = ${caller} and given_at > ${since}`
+    return { ...place, projectKey: project?.key ?? '', fileIds: [...new Set([...read.map((r) => r.id), ...(await namedIn(tx, ctx, input))])] }
+  })
+  return { orgId: org.id, orgSlug: org.slug, ...hit }
+}
+
+/** What is needed to make a program's call later as the same program: who it is, and never a credential. */
+function programOf(principal: McpPrincipal, client: McpClientInfo | null): Record<string, unknown> {
+  const name = client?.name ?? principal.clientName
+  const { kind, userId, clientId, clientName, scopes } = principal
+  const who = principal.kind === 'oauth' ? { grantId: principal.grantId, resource: principal.resource, expiresAt: principal.expiresAt } : { tokenId: principal.tokenId, orgId: principal.orgId, tokenKind: principal.tokenKind, serviceRole: principal.serviceRole, grantId: null }
+  return { name: name.slice(0, 200), info: client, principal: { kind, userId, clientId, clientName: clientName.slice(0, 200), scopes: [...scopes], ...who } }
+}
+
+/**
+ * Keeps a call whose text rests on a restricted file (its input checked). Null: it can be made now. The refusals of the call itself
+ * (a document that is not there, an answer that ended) are the call's to say.
+ */
+export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: string, input: Record<string, unknown>, check: () => Promise<void> = async () => {}): Promise<HeldCallAnswer | null> {
+  const turn = ctx.agentTurn ?? null
+  if (ctx.testTurn || ctx.programTurn || turn?.approved || !waits(tool, input, turn)) return null
+  const asking = turn ? await ofTurn(deps, ctx, turn, input) : await ofProgram(deps, ctx, tool, input).catch(notFound)
+  if (!asking || asking.fileIds.length === 0) return null
+  const userId = ctx.principal.userId
+  const isOn = (flag: typeof RESTRICTED_FLAG | 'specs.agent_writes') => deps.app.flags.isEnabled(flag, { orgId: asking.orgId, userId })
+  if (!isOn(RESTRICTED_FLAG) || (turn && !isOn('specs.agent_writes'))) return null
+  ctx.scope.orgId = asking.orgId
+  ctx.scope.projectId = asking.projectId
+  const { requestId: _again, ...args } = input
+  const found = await deps.app.db.withOrg(
+    asking.orgId,
+    async (tx) => {
+      const people = await peopleOf(tx, asking.projectId)
+      const files = await restrictedAmong(tx, asking.projectId, people, asking.fileIds)
+      return files.length === 0 ? null : { files, said: await saidOf(tx, people, files) }
+    },
+    { userId, name: 'mcp.restricted.files' },
+  )
+  if (!found) return null
+  await check()
+  const { files, said } = found
+  return deps.app.db.withOrg(
+    asking.orgId,
+    async (tx): Promise<HeldCallAnswer> => {
+      const from = turn
+        ? { origin: turn.automation ? ('automation' as const) : ('chat' as const), chatId: turn.chatId, messageId: turn.messageId, ...(turn.automation ? { client: { name: turn.automation.name.slice(0, 200) } } : {}) }
+        : { origin: 'program' as const, caller: callerKeyOf(ctx.principal), client: programOf(ctx.principal, ctx.client) }
+      const kept = await keepText(tx, { projectId: asking.projectId, personId: userId, tool, documentId: asking.documentId, content: { arguments: args }, files, ...from }, new Date(deps.app.now()))
+      if (!kept) return { kind: 'refused', message: `Not sent: this text rests on ${restrictedWords(said)}, and too many texts wait for a person already. They are at ${heldPageUrl(deps, asking.orgSlug, asking.projectKey)}. Finish without it, and say so.` }
+      const rest = !turn
+        ? `Tell them to open ${heldPageUrl(deps, asking.orgSlug, asking.projectKey)}.`
+        : turn.automation
+          ? 'Say in your answer that it waits, and for whom.'
+          : 'They see it with Send anyway, Leave out and Cancel under your answer. Say in your answer that it waits for them.'
+      return { kind: 'held', ...kept, message: told(said, tool, kept.id, rest) }
+    },
+    { userId, name: 'mcp.restricted.hold' },
+  )
+}
+
+/** The call says itself that what it names is not there. */
+const notFound = (err: unknown): null => {
+  if (err instanceof Error && 'code' in err && typeof err.code === 'string') return null
+  throw err
+}
+
+/** Notes for a connected program which files it got words of. A chat's answer and a job note them on themselves (kept-files.ts). */
+export async function noteProgramReads(deps: McpToolDeps, ctx: McpToolContext, orgId: string, fileIds: readonly string[]): Promise<void> {
+  if (fileIds.length === 0) return
+  await deps.app.db.withOrg(
+    orgId,
+    (tx) => tx.named('mcp.restricted.note')`
+      insert into program_given_files (org_id, caller, file_id, user_id, given_at)
+      select ${tx.orgId}, ${callerKeyOf(ctx.principal)}, t.id, ${ctx.principal.userId}, ${new Date(deps.app.now())} from knowledge_files_there(${textArray([...new Set(fileIds)].slice(0, NAMED_MAX))}::uuid[]) t(id)
+      on conflict (org_id, caller, file_id) do update set given_at = excluded.given_at`,
+    { userId: ctx.principal.userId, name: 'mcp.restricted.note' },
+  )
+}
+
+/** The caller of a held program's call, as `programOf` kept it. */
+export function programPrincipal(row: Pick<HeldRow, 'client' | 'personId'>): { principal: McpPrincipal; client: McpClientInfo | null } | null {
+  const kept = row.client as { principal?: Record<string, unknown>; info?: McpClientInfo | null } | null
+  if (!kept?.principal || kept.principal.userId !== row.personId) return null
+  return { principal: kept.principal as unknown as McpPrincipal, client: kept.info ?? null }
+}

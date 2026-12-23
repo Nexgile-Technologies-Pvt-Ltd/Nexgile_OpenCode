@@ -49,7 +49,8 @@ SharePoint or Confluence lists only waits in the dialog until a person has check
 The agent only proposes what stands in the file: a name or a day that is not there is dropped before you see it. A line
 of the table that nobody signed gives no entry. A day such as 03/04/2023 can be two days, so when the file does not say
 which, the entry has none and you enter it. For a long file the agent reads the parts that have tables, dates and
-the words of a sign-off. It uses the organisation's own AI key, as every [agent job](agent-jobs.md) does.
+the words of a sign-off. It uses the organisation's own AI key, as every [agent job](agent-jobs.md) does. When not everybody of
+the project may read the file, you are [asked first](restricted-sources.md).
 
 ### From SharePoint or Confluence
 

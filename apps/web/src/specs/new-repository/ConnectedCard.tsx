@@ -34,6 +34,8 @@ export function ConnectedCard({ org, project, client, connected }: { org: Curren
         : null
       : answer.export.reason === 'base_branch_not_found'
         ? { key: 'specs.newRepository.done.noBranch', values: undefined }
+        : answer.export.reason === 'restricted_sources'
+          ? { key: 'specs.newRepository.done.restricted', values: undefined }
         : repoProblem({ code: 'conflict', details: { reason: answer.export.reason, provider: creation.provider } })
   const link = 'font-medium text-accent underline underline-offset-4'
   return (

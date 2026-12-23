@@ -1,0 +1,76 @@
+/**
+ * TRC-9: which knowledge files a text must not quietly rest on. A file is one of them for a group of people
+ *
+ * - when not everybody of the group may read it: its source lets only some in (SRC-6), it is on a list for named people (SCP-2), or
+ *   its source is not shared with the project (SRC-8);
+ * - or when it has a confidentiality label that people are asked about (`knowledge_labels.asks`).
+ *
+ * The database says it (`restricted_files`, migration restricted_sources), whoever asks: what is answered here are numbers and the
+ * strictest label, never a file's name.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { RestrictedSources } from '@nexgile/platform-client'
+import { textArray } from '../../modules/oauth/clients.ts'
+import { findLiveProject, projectPeople } from '../authz.ts'
+
+const IDS = /(?<![0-9a-f-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi
+/** Ids that are read from one call, and files that are noted of one answer. */
+export const NAMED_MAX = 1000
+
+/** Every id in a call's arguments, or in a card, also inside its texts (a source is written as a link): those that are knowledge files count as what it rests on. */
+export function fileIdsIn(value: unknown, out: Set<string> = new Set(), depth = 0): Set<string> {
+  if (typeof value === 'string') {
+    for (const [id] of value.matchAll(IDS)) if (out.size < NAMED_MAX) out.add(id.toLowerCase())
+  } else if (value && typeof value === 'object' && depth < 8) {
+    for (const inner of Object.values(value)) if (out.size < NAMED_MAX) fileIdsIn(inner, out, depth + 1)
+  }
+  return out
+}
+
+export interface RestrictedFile {
+  id: string
+  /** The strictest label that people are asked about; null: none. */
+  labelId: string | null
+  /** Who of the group may read it; null: everybody. */
+  readers: string[] | null
+}
+
+/** Of these files, those that are restricted for these people. */
+export async function restrictedAmong(tx: OrgTx, projectId: string | null, people: readonly string[], fileIds: readonly string[]): Promise<RestrictedFile[]> {
+  const ids = [...new Set(fileIds)]
+  if (ids.length === 0) return []
+  return tx.named('specs.restricted.files')<RestrictedFile>`
+    select file_id as id, label_id as "labelId", readers from restricted_files(${textArray(ids)}::uuid[], ${projectId}::uuid, ${textArray([...people])}::uuid[]) order by file_id`
+}
+
+/** Everybody with a role on the project; for what belongs to no project of people (the organisation's own notes) all its members. */
+export async function peopleOf(tx: OrgTx, projectId: string): Promise<string[]> {
+  const project = await findLiveProject(tx, projectId)
+  return project ? [...(await projectPeople(tx, project)).keys()] : peopleOfOrg(tx)
+}
+
+/** Everybody of the organisation: who a text can reach once it left its project. */
+export async function peopleOfOrg(tx: OrgTx): Promise<string[]> {
+  return (await tx.named('specs.restricted.members')<{ id: string }>`select user_id as id from memberships where org_id = ${tx.orgId}`).map((r) => r.id)
+}
+
+/** The strictest of these labels by the organisation's order, and its name; null without any. */
+export async function strictestLabel(tx: OrgTx, labelIds: readonly (string | null)[]): Promise<{ id: string; name: string } | null> {
+  const ids = [...new Set(labelIds)].filter((id): id is string => id !== null)
+  if (ids.length === 0) return null
+  const [row] = await tx.named('specs.restricted.strictest')<{ id: string; name: string }>`
+    select l.id, l.name from knowledge_labels l where l.org_id = ${tx.orgId} and l.id = any(${textArray(ids)}::uuid[]) order by l.position nulls first, lower(l.name), l.id limit 1`
+  return row ?? null
+}
+
+/** What a person is told about these files. */
+export async function saidOf(tx: OrgTx, people: readonly string[], files: readonly RestrictedFile[]): Promise<RestrictedSources> {
+  const closed = files.flatMap((f) => (f.readers === null ? [] : [f.readers]))
+  return {
+    files: files.length,
+    label: (await strictestLabel(tx, files.map((f) => f.labelId)))?.name ?? null,
+    limited: closed.length > 0,
+    readers: closed.length === 0 ? null : people.filter((id) => closed.every((readers) => readers.includes(id))).length,
+    people: people.length,
+  }
+}

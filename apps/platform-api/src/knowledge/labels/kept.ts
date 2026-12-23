@@ -7,14 +7,21 @@ import type { OrgTx } from '@nexgile/db'
 import { textArray } from '../../modules/oauth/clients.ts'
 import type { KnowledgeReader } from '../outline/reads.ts'
 
-/** Of these files, those that the model of `tx` does not get and that the person it reads for could open. */
-export async function keptAmong(tx: OrgTx, fileIds: readonly string[]): Promise<string[]> {
+/**
+ * Of these files, those that the model of `tx` does not get and that the person it reads for could open. Those that the person left
+ * out themselves (TRC-9) are among them only with `leftOut`: no label keeps them.
+ */
+export async function keptAmong(tx: OrgTx, fileIds: readonly string[], opts: { leftOut?: boolean } = {}): Promise<string[]> {
   if (tx.model === null || fileIds.length === 0) return []
   const visible = async (ids: readonly string[]) =>
     (await tx.named('knowledge.labels.visible')<{ id: string }>`select id from knowledge_files where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[]) and status <> 'deleted'`).map((r) => r.id)
   const given = new Set(await visible([...new Set(fileIds)]))
   const rest = [...new Set(fileIds)].filter((id) => !given.has(id))
-  return rest.length === 0 ? [] : tx.readForModel(null, () => visible(rest))
+  if (rest.length === 0) return []
+  const readable = await tx.readForModel(null, () => visible(rest))
+  if (opts.leftOut || tx.leftOut.length === 0 || readable.length === 0) return readable
+  const [out] = await tx.named('knowledge.labels.left_out')<{ ids: string[] }>`select left_out_files() as ids`
+  return readable.filter((id) => !out!.ids.includes(id))
 }
 
 /** Of these documents, the notes written in the editor that the model does not get: each with its file. */
@@ -41,8 +48,8 @@ export async function noteFiles(tx: OrgTx, reader: KnowledgeReader, files: { giv
   const [given, kept] = [textArray([...new Set(files.given ?? [])]), textArray([...new Set(files.kept ?? [])])]
   if ('jobId' in reader) {
     await tx.named('knowledge.labels.note_job')`
-      update agent_jobs set kept_files = array(select distinct unnest(kept_files || ${kept}::uuid[]))
-      where org_id = ${tx.orgId} and id = ${reader.jobId} and status in ('queued', 'dispatched', 'running') and not kept_files @> ${kept}::uuid[]`
+      update agent_jobs set given_files = array(select unnest(given_files) union select id from knowledge_files where org_id = ${tx.orgId} and (id = any(${given}::uuid[]) or document_id = any(${given}::uuid[]))), kept_files = array(select distinct unnest(kept_files || ${kept}::uuid[]))
+      where org_id = ${tx.orgId} and id = ${reader.jobId} and status in ('queued', 'dispatched', 'running') and not (given_files @> ${given}::uuid[] and kept_files @> ${kept}::uuid[])`
     return
   }
   await tx.named('knowledge.labels.note_answer')`

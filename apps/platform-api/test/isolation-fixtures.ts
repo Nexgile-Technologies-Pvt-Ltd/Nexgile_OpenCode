@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ensureOrgKnowledgeProject } from '../src/specs/org-knowledge-project.ts'
+import { marksOf, noteSources } from '../src/specs/restricted/marks.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { createApprovalTemplate } from '../src/specs/approval-templates.ts'
 import { createRequest, decideRequest, sendRequest, type ChangeRequestsEnv } from '../src/specs/change-requests/service.ts'
@@ -1123,6 +1124,31 @@ function signatureFixture(
   }
 }
 const SIGNING_BY_B = { revision: 1, meaning: 'Approver of A', timeZone: 'Europe/Berlin', returnTo: '/' }
+
+/** TRC-9: a text that waits for A's owner, and a document of A that rests on a file which is gone and that only some could read. */
+function restrictedFixture(make: (r: { projectId: string; documentId: string; textId: string; mark: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const [owner, documentId, textId] = [ctx.members.A.owner.userId, p.documentIds[0] as string, Bun.randomUUIDv7()]
+      const secret = `A restricted words ${textId.slice(-8)}`
+      const mark = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          const now = new Date(ctx.world.clock.now)
+          await tx.named('tests.held_text')`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, client, tool, document_id, content, file_ids, created_at, expires_at)
+            values (${textId}, ${tx.orgId}, ${p.projectId}, ${owner}, 'program', 'a-program', ${JSON.stringify({ name: 'A program' })}::text::jsonb, 'comment_on_document', ${documentId}, ${JSON.stringify({ arguments: { body: secret } })}::text::jsonb,
+              array[gen_random_uuid()], ${now}, ${new Date(now.getTime() + 86_400_000)})`
+          await noteSources(tx, documentId, null, [{ id: 'kept:', labelId: null, readers: [] }], now)
+          return (await marksOf(tx, [documentId])).get(documentId)!.mark
+        },
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, documentId, textId, mark }, ctx)
+      return { input, ids: [...p.ids, textId, secret, mark], mixed: underB(ctx, input) }
+    },
+  }
+}
 
 function projectDocFixture(make: (documentId: string, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
@@ -5245,6 +5271,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.publication.get': publishingFixture((p) => ({ params: { specId: p.specId } })),
   'specs.publication.publish': publishingFixture((p) => ({ params: { specId: p.specId }, body: {} })),
   'specs.publication.stop': publishingFixture((p) => ({ params: { specId: p.specId } })),
+  // TRC-9: what waits for A's person, and what A's document rests on
+  'specs.heldTexts.list': restrictedFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId } })),
+  'specs.heldTexts.decide': restrictedFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { ids: [r.textId], choice: 'cancel' } })),
+  'specs.documentMarks.get': restrictedFixture((r, ctx) => ({ params: { orgId: A(ctx), documentId: r.documentId } })),
+  'specs.documentMarks.remove': restrictedFixture((r, ctx) => ({ params: { orgId: A(ctx), documentId: r.documentId }, body: { mark: r.mark, reason: 'Checked by B' } })),
   'specs.figma.get': figmaFixture(),
   'specs.figma.update': figmaFixture(() => ({ body: { readyOnly: true } })),
   'specs.figma.addFile': figmaFixture((f) => ({ body: { connectionId: f.connectionId, link: 'https://www.figma.com/design/another/x' } })),

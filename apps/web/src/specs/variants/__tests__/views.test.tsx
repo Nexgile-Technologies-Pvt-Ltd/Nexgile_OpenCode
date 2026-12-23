@@ -46,7 +46,7 @@ describe('a choice of variants', () => {
 
 describe('the text of one variant', () => {
   const stage = (markdown: string, code: string) =>
-    textOf(render(<VariantStage view={variantView(markdown, 'requirements', COUNTRIES, [code], { language: 'en' })} kind="requirements" name={code} title="Returns" downloadHref={`/x?variant=${code}`} source={SOURCE} onBack={noop} />))
+    textOf(render(<VariantStage view={variantView(markdown, 'requirements', COUNTRIES, [code], { language: 'en' })} kind="requirements" name={code} title="Returns" codes={[code]} downloadHref={`/x?variant=${code}`} source={SOURCE} onBack={noop} />))
   test('says what was left out, and that it is to read', () => {
     expect(stage(RETURNS, 'CH')).toContain(en('specs.variants.show.left_one', { count: '1' }))
     expect(stage(RETURNS, 'DE')).toContain(en('specs.variants.show.leftNone'))

@@ -47,6 +47,8 @@ describe('matchSpecsRoute', () => {
     ['NEX/requirements-without-source/1', { page: 'notFound' }],
     // IMP-5: the project's urgent fixes, and one by its id
     ['NEX/urgent-fixes', { page: 'urgentFixes', key: 'NEX' }],
+    ['NEX/waiting-texts', { page: 'waitingTexts', key: 'NEX' }],
+    ['NEX/waiting-texts/x', { page: 'notFound' }],
     ['NEX/urgent-fixes/00000000-0000-4000-8000-00000000ABCD', { page: 'urgentFix', key: 'NEX', fixId: '00000000-0000-4000-8000-00000000abcd' }],
     ['NEX/urgent-fixes/12', { page: 'notFound' }],
     ['NEX/urgent-fixes/00000000-0000-4000-8000-00000000abcd/more', { page: 'notFound' }],

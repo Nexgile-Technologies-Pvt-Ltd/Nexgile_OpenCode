@@ -53,6 +53,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'design_standard_exceptions.requested_by',
     'design_standard_settings.updated_by',
     'design_standards.created_by',
+    'document_mark_removals.removed_by',
     'drift_checks.requested_by',
     'feature_comparison_features.added_by',
     'feature_comparisons.compared_by',
@@ -353,7 +354,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'user_identities.user_id',
     'user_sessions.user_id',
   ],
-  [PRIVATE]: ['spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'objects.owner_user_id'],
+  [PRIVATE]: ['spec_held_texts.person_id', 'spec_agent_chat_attachments.user_id', 'spec_agent_chats.user_id', 'objects.owner_user_id'],
   [ACCESS]: [
     'demand_list_members.user_id',
     'knowledge_principals.user_id',
@@ -365,7 +366,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'spec_project_area_members.user_id',
     'workspace_access.user_id',
   ],
-  [RUNNING]: ['agent_jobs.requested_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by'],
+  [RUNNING]: ['agent_jobs.requested_by', 'approval_signing_requests.user_id', 'file_transfers.requested_by', 'recovery_runs.started_by', 'feature_rechecks.started_by', 'old_spec_plans.started_by', 'fork_comparisons.started_by', 'spec_collab_tickets.user_id', 'test_agent_runs.started_by', 'test_agent_runs.stopped_by', 'program_given_files.user_id'],
   'Who may see a security finding: only the people on its list may know that it is there, so the list of what somebody left does not say it. Its page names who is on it.': [
     'restricted_finding_people.user_id',
     'restricted_findings.reported_by',

@@ -20,6 +20,8 @@ import { requireVariants } from '../variants/flag.ts'
 import type { DocumentFileRequest } from './collect.ts'
 import { DOCUMENT_FILES_FLAG, documentProject, fileToDownload, MAKE_ATTEMPTS, MAKE_JOB, makeFile, readFile, requestFile, SWEEP_EVERY_SECONDS, SWEEP_JOB, sweepFiles, type DocumentFilesEnv } from './files.ts'
 import { putWordTemplate, readWordTemplate, removeWordTemplate, type TemplateEnv } from './template.ts'
+import { combinedParts } from '../repo-sync/combined.ts'
+import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 
 const FILES: readonly RateLimitRule[] = [WRITES, { key: 'user', limit: DOCUMENT_FILE_LIMITS.perHour, windowSeconds: 3600 }]
 /** Each upload is read by a process of its own. */
@@ -52,7 +54,9 @@ export function documentFileHandlers(deps: AppDeps): Handlers<typeof SPECS_DOCUM
         if (body.variant) requireVariants(deps.flags, params.orgId, actorOf(ctx).userId)
         const projectId = await documentProject(tx, params.documentId)
         traceProject(ctx, projectId)
-        return requestFile(tx, env, actorOf(ctx).userId, projectId, { ...body, of: { documentId: params.documentId } })
+        const { acceptRestricted, ...wanted } = body
+        await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', projectId, { documentIds: [params.documentId] }, acceptRestricted)
+        return requestFile(tx, env, actorOf(ctx).userId, projectId, { ...wanted, of: { documentId: params.documentId } })
       },
     },
 
@@ -62,7 +66,13 @@ export function documentFileHandlers(deps: AppDeps): Handlers<typeof SPECS_DOCUM
       audit: { none: NOT_AUDITED },
       async handle(ctx, { params, body }) {
         if (body.variant) requireVariants(deps.flags, params.orgId, actorOf(ctx).userId)
-        return requestFile(orgScope(ctx).tx, env, actorOf(ctx).userId, params.projectId, body as DocumentFileRequest)
+        const { tx } = orgScope(ctx)
+        const { acceptRestricted, ...wanted } = body
+        const { of } = wanted
+        const documentIds = 'module' in of ? (await combinedParts(tx, params.projectId, of.module, of.specIds)).flatMap((part) => part.documents.map((d) => d.id)) : []
+        const leaving = 'specId' in of ? { specIds: [of.specId], projectDocuments: false } : { documentIds }
+        await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', params.projectId, leaving, acceptRestricted)
+        return requestFile(tx, env, actorOf(ctx).userId, params.projectId, wanted as DocumentFileRequest)
       },
     },
 

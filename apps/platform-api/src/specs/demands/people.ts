@@ -141,8 +141,8 @@ export async function settlePeople(
   return true
 }
 
-/** Says who a list is for; null: everybody who reads the project. 409 `stale_revision` when somebody changed the list meanwhile. */
-export async function setPeople(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, mayManage: boolean, body: SetDemandListPeopleBody): Promise<void> {
+/** Says who a list is for; null: everybody who reads the project. 409 `stale_revision` when somebody changed the list meanwhile. Answers its files and who reads the list now, when more people do than before. */
+export async function setPeople(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, mayManage: boolean, body: SetDemandListPeopleBody): Promise<{ files: string[]; people: string[] | null } | null> {
   await holdLists(tx)
   const list = (await listHeads(tx, projectId)).find((l) => l.id === listId)
   // somebody who only edits is not told that the list is there
@@ -154,18 +154,19 @@ export async function setPeople(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   const at = new Date(ctx.now())
   const before = list.isLimited ? ((await peopleOf(tx, [listId])).get(listId) ?? []).map((p) => p.userId) : null
   if (body.people === null) {
-    if (before === null) return
+    if (before === null) return null
     const others = beside.filter((l) => l.isLimited)
     // it would open what the others keep to their people, and whoever does it cannot even see them
     if (others.some((l) => l.isHidden)) throw new DemandsRefused('file_limited')
     await limit(tx, ctx, actor, [own, ...others], null, at)
-    return
+    return { files, people: null }
   }
   const people = [...new Set(body.people)]
-  if (before !== null && before.length === people.length && people.every((id) => before.includes(id))) return
+  if (before !== null && before.length === people.length && people.every((id) => before.includes(id))) return null
   // who is on it already may stay, also after they lost their role
   await requireProjectPeople(tx, projectId, people.filter((id) => !before?.includes(id)))
   const open = before === null ? beside.filter((l) => !l.isLimited) : []
   if (before === null) await requireManaged(tx, actor, new Set([...files, ...open.flatMap((l) => l.fileIds)]))
   await limit(tx, ctx, actor, [own, ...open], people, at)
+  return before !== null && people.some((id) => !before.includes(id)) ? { files, people } : null
 }

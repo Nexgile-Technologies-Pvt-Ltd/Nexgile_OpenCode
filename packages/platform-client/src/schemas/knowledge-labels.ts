@@ -88,6 +88,8 @@ export const KnowledgeLabel = z.strictObject({
   rule: KnowledgeLabelRule.nullable(),
   /** For `connections`: the AI connections, by id. One that was deleted since is not named. */
   connections: Connections,
+  /** TRC-9: before an agent's text that rests on a file with it is shown to a project the person is asked, and the document says that it rests on one. */
+  asks: z.boolean(),
   /** Who decided last, and when. */
   decided: z.strictObject({ personName: z.string().max(200).nullable(), at: Timestamp }).nullable(),
   /** How many files have it; null for a person who does not decide on labels. */
@@ -120,7 +122,7 @@ const CONNECTIONS_RULE = { message: 'connections come with the rule connections,
 
 /** `confluence`: this label of Confluence pages counts, whatever its name says. */
 export const KnowledgeLabelCreateBody = z
-  .strictObject({ name: LabelName, origin: z.enum(['own', 'confluence']), rule: KnowledgeLabelRule, connections: Connections.optional() })
+  .strictObject({ name: LabelName, origin: z.enum(['own', 'confluence']), rule: KnowledgeLabelRule, connections: Connections.optional(), asks: z.boolean().optional() })
   .refine(needsConnections, CONNECTIONS_RULE)
 export type KnowledgeLabelCreateBody = z.infer<typeof KnowledgeLabelCreateBody>
 
@@ -129,13 +131,14 @@ export const KnowledgeLabelUpdateBody = z
     /** Null, for a label of a source: `defaultRule` holds again. */
     rule: KnowledgeLabelRule.nullable().optional(),
     connections: Connections.optional(),
+    asks: z.boolean().optional(),
     /** Only of the organisation's own. */
     name: LabelName.optional(),
     /** Its place in the order, from 0. */
     position: z.number().int().min(0).max(KNOWLEDGE_LABELS_MAX).optional(),
     takesContentsOf: TakesContentsOf.optional(),
   })
-  .refine((b) => b.rule !== undefined || b.name !== undefined || b.position !== undefined, { message: 'must change something' })
+  .refine((b) => b.rule !== undefined || b.name !== undefined || b.position !== undefined || b.asks !== undefined, { message: 'must change something' })
   .refine(needsConnections, CONNECTIONS_RULE)
 export type KnowledgeLabelUpdateBody = z.infer<typeof KnowledgeLabelUpdateBody>
 

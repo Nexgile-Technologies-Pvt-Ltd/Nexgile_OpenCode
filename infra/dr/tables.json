@@ -167,6 +167,12 @@
   "design_standards": {
     "optional": true
   },
+  "document_mark_removals": {
+    "optional": true
+  },
+  "document_restricted_sources": {
+    "optional": true
+  },
   "drift_checks": {
     "optional": true
   },
@@ -651,6 +657,10 @@
   "product_merges": {
     "optional": true
   },
+  "program_given_files": {
+    "optional": true,
+    "counts": false
+  },
   "programme_projects": {
     "optional": true
   },
@@ -919,6 +929,9 @@
     "optional": true
   },
   "spec_github_deliveries": {
+    "optional": true
+  },
+  "spec_held_texts": {
     "optional": true
   },
   "spec_impact_approvals": {

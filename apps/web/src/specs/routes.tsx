@@ -86,6 +86,7 @@ const ProgrammeWeekPage = lazy(() => import('./programmes/ProgrammeWeekPage'))
 const ProgrammeWeeksPage = lazy(() => import('./programmes/ProgrammeWeeksPage'))
 const RequestPage = lazy(() => import('./requests/RequestPage'))
 const RequestsPage = lazy(() => import('./requests/RequestsPage'))
+const WaitingTextsPage = lazy(() => import('./restricted/WaitingTextsPage'))
 const UrgentFixesPage = lazy(() => import('./urgent/UrgentFixesPage'))
 const UrgentFixPage = lazy(() => import('./urgent/UrgentFixPage'))
 const MyWorkPage = lazy(() => import('./views/MyWorkPage'))
@@ -345,6 +346,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <RequestsPage key={`${route.key}/requests`} projectKey={route.key} />
     case 'projectRequest':
       return <RequestPage key={`${route.key}/requests/${route.requestId}`} projectKey={route.key} requestId={route.requestId} />
+    case 'waitingTexts':
+      return <WaitingTextsPage key={`${route.key}/waiting-texts`} projectKey={route.key} />
     case 'urgentFixes':
       return <UrgentFixesPage key={`${route.key}/urgent-fixes`} projectKey={route.key} />
     case 'urgentFix':

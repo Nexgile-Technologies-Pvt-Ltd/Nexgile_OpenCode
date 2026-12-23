@@ -325,6 +325,13 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       return query ? { ...plan, codeSearch: { query, render: (codeSnippets) => render({ codeSnippets }) } } : plan
     },
 
+    textsOf(reply, raw) {
+      const context = raw as DocumentJobContext
+      const parsed = explainSpecAgentDocumentReply(reply)
+      if (!parsed.ok) return []
+      return planSuggestions({ base: context.base, reply: parsed.markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) }).suggestions.map((s) => s.markdown)
+    },
+
     async onResult(env: AgentJobsEnv, job, result, raw) {
       const context = raw as DocumentJobContext
       const parsed = explainSpecAgentDocumentReply(result.reply)

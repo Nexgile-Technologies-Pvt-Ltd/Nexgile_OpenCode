@@ -45,6 +45,7 @@ import { TokenBody } from './invitations.ts'
 import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, SpecPhaseSchema } from './specs-approvals.ts'
 import { SignatureRule } from './specs-signature-parts.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 
 /** What a guest may do on a document, highest first. An Approver also comments; everyone reads. */
 export const GUEST_ROLES = ['approver', 'commenter', 'viewer'] as const
@@ -189,6 +190,8 @@ export const InviteGuestBody = z
     /** The last day of the access (default, but for a whole project: `GUEST_LIMITS.defaultDays` from today). */
     endsOn: Day.optional(),
     message: Line(GUEST_LIMITS.messageChars).optional(),
+    /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+    acceptRestricted: AcceptRestricted,
   })
   .refine((b) => [b.specId, b.documentIds, b.wholeProject].filter((what) => what !== undefined).length === 1, { message: 'give a spec, documents or the whole project, and only one of them' })
   .refine((b) => (b.wholeProject ? b.role !== 'approver' : b.role !== 'editor'), { path: ['role'], message: 'is not one of what is given: an Editor has a whole project, an Approver a spec or documents' })

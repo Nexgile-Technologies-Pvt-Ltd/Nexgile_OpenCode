@@ -1522,6 +1522,19 @@ down on our own servers and then deleted.
   their next full listing; the labels inside files that were read meanwhile with their next version. Runbook:
   [specs-knowledge.md](specs-knowledge.md#confidentiality-labels).
 
+### specs.restricted_sources
+
+- **When**: asking about restricted sources (TRC-9) misbehaves: agents wait for a person on texts that rest on nothing restricted, a draft
+  does not appear although its person pressed **Send anyway**, or nobody can share or export a document any more.
+- **What people see**: what an agent, a job or a connected program writes from a restricted or labelled file is shown to the project at once,
+  as before TRC-9, and nobody is asked before a document leaves its project. **So an agent can then tell a project what a file says that
+  not everybody may read**: tell the organisations that work with restricted sources. **Keeps working, on purpose**: who may read a file
+  (SRC-6, SCP-2) and what a label keeps from a model (SRC-15); texts that wait already can be decided on, documents keep their
+  marks, and an Admin can take one away.
+- **Command and back on**: `kill specs.restricted_sources` (or `set specs.restricted_sources --deny-org <slug>` for one organisation), then
+  `set specs.restricted_sources --enabled true`. Nobody is asked afterwards about what was written meanwhile, and it carries no mark, except
+  where a requirement names the file as its source. Docs: [restricted-sources.md](../specs/restricted-sources.md).
+
 ### specs.knowledge_left_out
 
 - **When**: leaving words out of files (SRC-16) misbehaves: ordinary sentences are left out of many files, or reading files got slow because of it.

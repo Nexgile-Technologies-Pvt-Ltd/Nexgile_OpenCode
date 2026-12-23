@@ -104,6 +104,7 @@
  *   '<KEY>/forks'                        the forks of the product, one for each customer, and what each does differently (RPO-15)
  *   '<KEY>/urgent-fixes'                 the project's urgent fixes and the specs they owe (IMP-5), `?show=…`
  *   '<KEY>/urgent-fixes/<id>'            an urgent fix: what the agent wrote, its debt and how it is paid (IMP-5)
+ *   '<KEY>/waiting-texts'                the person's texts from restricted sources that wait for their answer (TRC-9)
  *   '<KEY>/programme'                    the projects of a programme (SGN-4)
  *   '<KEY>/programme/releases'           the releases of a programme, and '…/<id>' where each project stands in one
  *   '<KEY>/programme/weeks'              the weekly states of a programme, and '…/<id>' the page of one
@@ -285,6 +286,8 @@ export type SpecsRoute =
   /** IMP-5: the project's urgent fixes, and one by its id. */
   | { page: 'urgentFixes'; key: string }
   | { page: 'urgentFix'; key: string; fixId: string }
+  /** TRC-9: the person's texts from restricted sources that wait for their answer. */
+  | { page: 'waitingTexts'; key: string }
   /** SGN-5: the project's requests to and from others, and one by its id. */
   | { page: 'projectRequests'; key: string }
   | { page: 'projectRequest'; key: string; requestId: string }
@@ -530,6 +533,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (third === undefined) return { page: 'projectRequests', key }
     return fourth === undefined && UUID.test(third) ? { page: 'projectRequest', key, requestId: third.toLowerCase() } : NOT_FOUND
   }
+  if (second === 'waiting-texts') return third === undefined ? { page: 'waitingTexts', key } : NOT_FOUND
   if (second === 'urgent-fixes') {
     if (third === undefined) return { page: 'urgentFixes', key }
     return fourth === undefined && UUID.test(third) ? { page: 'urgentFix', key, fixId: third.toLowerCase() } : NOT_FOUND
@@ -1157,6 +1161,11 @@ export function projectRequestPath(orgSlug: string, key: string, requestId: stri
 /** Whether `value` can be a request's id (a UUID). */
 export function isProjectRequestId(value: string): boolean {
   return UUID.test(value)
+}
+
+/** TRC-9: the person's texts from restricted sources that wait for their answer: the address a connected program is given too. */
+export function waitingTextsPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/waiting-texts`
 }
 
 /** IMP-5: the project's urgent fixes, with the list's filter when given (`?show=overdue`, `urgent/model.ts`). */

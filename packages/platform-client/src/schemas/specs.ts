@@ -35,6 +35,7 @@ import { defineRoute } from '../define.ts'
 import { CodePageSchema } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 import { SpecVariantParam } from './specs-variant-codes.ts'
 
 /** Project roles, highest first (the permission matrix is in apps/platform-api/src/specs/authz.ts and docs/specs/roles.md). */
@@ -476,6 +477,8 @@ const DocumentMarkdownQuery = z.strictObject({
   download: z.enum(['0', '1']).optional(),
   /** SCP-10: the text of one variant (`DE`, or `DE,PRO`) in place of the common one with its marks. */
   variant: SpecVariantParam.optional(),
+  /** TRC-9: for `download=1`, the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+  acceptRestricted: AcceptRestricted,
 })
 
 export const SPECS_ROUTES = {

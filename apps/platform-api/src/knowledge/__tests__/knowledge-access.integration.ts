@@ -248,6 +248,7 @@ const quoted = { exact: 'WHEN a parcel arrives THE SYSTEM SHALL write it down' }
 let requests = 0
 const requestId = () => `access-${++requests}-${'x'.repeat(8)}`
 
+/** `needs_person`: TRC-9, the call waits for the person of the chat, because not everybody of the project may read the file. */
 const TOOLS: Record<string, Entry<Args>> = {
   search_knowledge: { shows: () => ({ organisation: place.slug, project: 'SYN', query: 'depot', limit: 20 }) },
   read_knowledge_outline: { about: 'plan', ask: (t) => ({ organisation: place.slug, fileId: t.id }), reader: 'ok', names: true },
@@ -258,7 +259,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   suggest_knowledge_change: { none: 'is not a tool of a chat, and a note is written here: no source has it' },
   get_work_item: { shows: () => ({ organisation: place.slug, item: place.item }) },
   list_open_points: { shows: () => ({ organisation: place.slug, project: 'SYN', point: `OP-${place.openPoint}` }) },
-  suggest_spec_change: { about: 'plan', ask: (t) => ({ organisation: place.slug, document: place.requirements, kind: 'replace', quote: quoted, text: 'WHEN a parcel arrives THE SYSTEM SHALL name its keeper', note: 'The plan says so', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'ok' },
+  suggest_spec_change: { about: 'plan', ask: (t) => ({ organisation: place.slug, document: place.requirements, kind: 'replace', quote: quoted, text: 'WHEN a parcel arrives THE SYSTEM SHALL name its keeper', note: 'The plan says so', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
   propose_document: {
     about: 'plan',
     ask: (t) => ({ type: 'spec', title: 'Depot moves', markdown: '# Requirements Document\n\n## Requirement 1: Move\n\n### Acceptance Criteria\n\n1. THE SYSTEM SHALL move the depot in June\n', sources: [{ anchor: '1.1', fileId: t.id, quote: SAID }], summary: 'A spec', requestId: requestId() }),
@@ -267,10 +268,10 @@ const TOOLS: Record<string, Entry<Args>> = {
   propose_open_point: {
     about: 'plan',
     ask: (t) => ({ title: 'When does the depot move?', sides: [{ fileId: t.id, quote: SAID }, { fileId: open.twin, quote: SHARED[0] }], requestId: requestId() }),
-    reader: 'ok',
+    reader: 'needs_person',
   },
   // IMP-9: a finding needs words of the vendor's notes, which are this file
-  check_platform_upgrade: { about: 'plan', ask: (t) => ({ findings: [{ component: place.component, verdict: 'touched', reason: 'It reads the old address', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'ok', names: true },
+  check_platform_upgrade: { about: 'plan', ask: (t) => ({ findings: [{ component: place.component, verdict: 'touched', reason: 'It reads the old address', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
   propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'ok' },
 
   whoami: { none: NO_KNOWLEDGE },

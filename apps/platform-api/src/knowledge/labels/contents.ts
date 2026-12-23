@@ -15,6 +15,7 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { forgetOldSpec } from '../../specs/old-specs/store.ts'
+import { dropTextsOf } from '../../specs/restricted/held.ts'
 import { forgetCopies } from '../copies/compare-job.ts'
 import { deleteFile, lockKnowledge } from '../files.ts'
 import { forgetOwnWords } from '../own-words.ts'
@@ -52,6 +53,7 @@ export async function takeContents(tx: OrgTx, deps: { objects: Pick<ObjectsServi
     where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' for update`
   if (!file) return []
   const quotes = await clearQuotes(tx, fileId, now)
+  await dropTextsOf(tx, fileId, now)
   const told = (deleted: boolean, versions: number) =>
     deps.audit?.record(
       { action: 'specs.knowledge.label_contents_removed', orgId: tx.orgId, actor: { type: 'system', id: LABEL_CONTENTS_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { project_id: file.projectId, versions, quotes_cleared: quotes, deleted } },

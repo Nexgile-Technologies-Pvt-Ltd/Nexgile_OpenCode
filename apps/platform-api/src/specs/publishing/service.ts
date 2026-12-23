@@ -114,12 +114,12 @@ export async function specPublication(tx: OrgTx, spec: Spec, { manage, enabled, 
 const conflict = (reason: 'no_target' | 'nothing_approved' | 'sources_changed', message: string) => new ApiError('conflict', message, { details: { reason } })
 
 /** Marks the spec as due, now and after each approval. */
-export async function askForPublication(tx: OrgTx, audit: AuditSink, caller: ConnectionCaller, spec: Spec, body: PublishSpecBody, at: Date): Promise<void> {
+export async function askForPublication(tx: OrgTx, audit: AuditSink, caller: ConnectionCaller, spec: Spec, body: PublishSpecBody, at: Date, withMarks: boolean): Promise<void> {
   if (!(await publishingOf(tx, spec.projectId))) throw conflict('no_target', 'The project publishes nowhere.')
   if (!(await wasApproved(tx, spec.id))) throw conflict('nothing_approved', 'Nothing of this spec was approved yet.')
   let accepted: string | undefined
   if (body.acceptLimitedSources !== undefined) {
-    const now = await limitedSources(tx, spec.id)
+    const now = await limitedSources(tx, spec.id, { withMarks })
     if (now.count !== body.acceptLimitedSources) throw conflict('sources_changed', 'The sources of the spec changed since you looked at them.')
     accepted = now.mark
   }

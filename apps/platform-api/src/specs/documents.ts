@@ -15,6 +15,7 @@ import { translator } from './doc-files/words.ts'
 import { actorOf, documentJson, READS, sharedDocumentResource, traceProject } from './http.ts'
 import { getDocument } from './reads.ts'
 import { projectDocumentPath } from './repo-sync/layout.ts'
+import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
 import { standingSignatures, withSignatures } from './signatures/print.ts'
 import { requireVariants } from './variants/flag.ts'
 import { chosenVariant, variantFileName } from './variants/store.ts'
@@ -49,6 +50,8 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
           params.orgId,
           async (tx) => {
             const doc = await getDocument(tx, params.documentId)
+            // TRC-9: reading it in the app is not taking it away
+            if (doc && download) await askBeforeSending(tx, askEnv(deps), actorOf(ctx), 'download', doc.projectId, { documentIds: [doc.id] }, query.acceptRestricted)
             return (
               doc && {
                 doc,

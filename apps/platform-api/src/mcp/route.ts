@@ -44,6 +44,7 @@ import { jsonRpcErrorBody } from './errors.ts'
 import { InflightLimiter, InflightRefusal, MCP_INFLIGHT_RETRY_AFTER_SECONDS } from './inflight.ts'
 import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
 import { createMcpMetrics, methodLabelOf } from './metrics.ts'
+import { askBefore } from './restricted.ts'
 import { createSpecsMcpServer } from './server.ts'
 import { dbMcpStore, type McpStore } from './store.ts'
 import { programTurnKeyOf } from './program-turn.ts'
@@ -222,6 +223,8 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
         signal: ctx.signal,
         scope: newCallScope(),
         recordCall: toolCallRecorder(deps, metrics, { principal, client, meta, log: ctx.log }),
+        // TRC-9: what rests on a restricted knowledge file waits for the person it is for
+        askBefore: (tool, input, call, check) => askBefore(toolDeps, call, tool, input, check),
         // AUTO-1.2: an automation's turn keeps its calls of Confirm tools for a person
         ...(agentTurn?.automation && store.holdAutomationCall
           ? { holdCall: (tool: string, input: Record<string, unknown>) => store.holdAutomationCall!({ ...agentTurn, automation: agentTurn.automation! }, tool, input, deps.now()) }

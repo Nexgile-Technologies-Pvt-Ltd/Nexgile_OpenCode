@@ -1,7 +1,7 @@
 /**
  * The project home (ACC-3 step 1 and 2): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/home`
  * (`specs.projects.home`, `specs.project.view`, session only). One answer with
- * - `needsAttention`: ten lists, each one query on the existing tables with the person's rights on the project
+ * - `needsAttention`: lists, each one query on the existing tables with the person's rights on the project
  *   applied (their effective role and organisation role, as `allowedSpecsActions` gives them), each its count and its
  *   first `PROJECT_HOME_LIMITS.items` entries, newest first:
  *   - `approvals`: open review requests (SPC-07) that name the person, one per spec and phase, while the phase is the
@@ -23,7 +23,8 @@
  *   - `contractClauses` (SCP-2, while `specs.contract_scope` is on): clauses of the project's contracts that the person
  *     answers for, due within `DEMAND_LIMITS.dueSoonDays` days or overdue, whose work is not done; the earliest first;
  *   - `questionSets` (SCP-6, while `specs.question_sets` is on): open sets of questions of this project that ask the
- *     person, with how many wait for them, the first last day first.
+ *     person, with how many wait for them, the first last day first;
+ *   - `restrictedTexts` (TRC-9): one entry for the texts from restricted sources that wait for the person's answer.
  * - `prompts`: the prompt chips that apply (`PROJECT_HOME_PROMPTS`, in that order), each only for people with the
  *   right to act on it: `write_product_overview` (`document.edit`: no product or steering document holds text of its
  *   own, `hasOwnText` against the starter set), `first_spec` (`spec.create`: no live spec), `connect_repository`
@@ -292,6 +293,13 @@ export async function expertQuestionsFor(tx: OrgTx, projectId: string, userId: s
   return { count: 1, items: [{ waiting: questions.length, toRead: statements.length, sentAt: from.at, sentByName: from.person?.name ?? null }] }
 }
 
+export async function restrictedTextsFor(tx: OrgTx, projectId: string, userId: string, now: Date): Promise<ProjectHome['needsAttention']['restrictedTexts']> {
+  const [row] = await tx.named('specs.home.restricted_texts')<{ waiting: number; latestAt: Date | null }>`
+    select count(*)::int as waiting, max(created_at) as "latestAt" from spec_held_texts
+    where org_id = ${tx.orgId} and person_id = ${userId} and project_id = ${projectId} and state in ('waiting', 'sending') and expires_at > ${now}`
+  return row?.latestAt ? { count: 1, items: [{ waiting: row.waiting, latestAt: iso(row.latestAt) }] } : EMPTY
+}
+
 type AutomationCallRow = Omit<ProjectHome['needsAttention']['automationCalls']['items'][number], 'createdAt' | 'expiresAt'> & Counted & { createdAt: Date; expiresAt: Date }
 
 /**
@@ -554,6 +562,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
             expertQuestions: allowed.has('document.suggest') && expertInterviewsOn(deps, { orgId: tx.orgId, userId: actor.userId }) ? await expertQuestionsFor(tx, project.id, actor.userId) : EMPTY,
             contractClauses: contractScopeOn(deps.flags, tx.orgId, actor.userId) ? await contractClausesFor(tx, project.id, actor.userId, dayOf(deps.now())) : EMPTY,
             questionSets: questionSetsOn(deps.flags, tx.orgId, actor.userId) ? await questionSetsFor(tx, project.id, actor.userId) : EMPTY,
+            restrictedTexts: await restrictedTextsFor(tx, project.id, actor.userId, new Date(deps.now())),
           },
           prompts: await promptsFor(ctx, deps, tx, project.id, allowed, areas === true),
           checklist: allowed.has('spec.create') ? await checklistFor(tx, project.id) : [],

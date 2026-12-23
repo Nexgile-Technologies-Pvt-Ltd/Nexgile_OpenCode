@@ -16,6 +16,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { AcceptRestricted } from './specs-restricted.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
 
 export const SPECS_SHARE_ROLES = ['commenter', 'viewer'] as const
@@ -47,7 +48,11 @@ export type SpecDocumentShare = z.infer<typeof SpecDocumentShare>
 export const SpecDocumentSharesList = z.strictObject({ items: z.array(SpecDocumentShare).max(SPECS_SHARE_LIMITS.perDocument) })
 export type SpecDocumentSharesList = z.infer<typeof SpecDocumentSharesList>
 
-export const PutSpecDocumentShareBody = z.strictObject({ role: SpecsShareRoleSchema })
+export const PutSpecDocumentShareBody = z.strictObject({
+  role: SpecsShareRoleSchema,
+  /** TRC-9: the `mark` of the restricted sources that the person was told of (409 `confirmation_required`, `details.reason` `restricted_sources`). */
+  acceptRestricted: AcceptRestricted,
+})
 
 /** A document shared with the caller ("Shared with me"). */
 export const SharedDocument = z.strictObject({
