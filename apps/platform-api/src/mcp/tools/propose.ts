@@ -290,7 +290,7 @@ export const proposeDocumentTool = defineSpecsTool('propose_document', async (de
     const at = (i: number) => ({ anchor: found[i]!.id, anchorText: found[i]!.text })
     for (const place of found.slice(named.length)) accounted.add(place!.id)
     const sources: ProposalSource[] = [
-      ...named.map((s, i) => ({ ...at(i), fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) })),
+      ...named.map((s, i) => ({ ...at(i), ...(s.point === undefined ? { fileId: s.fileId!, quote: s.quote ?? '', ...(s.section ? { section: s.section } : {}) } : { point: s.point }) })),
       ...lines.checked.map(({ code }, i) => ({ ...at(named.length + i), code: { ...code!, checkedAt: code!.checkedAt?.toISOString() ?? null } })),
       ...concluded.map((c, i) => ({ ...at(named.length + pieces.length + i), concluded: c.reason })),
     ]

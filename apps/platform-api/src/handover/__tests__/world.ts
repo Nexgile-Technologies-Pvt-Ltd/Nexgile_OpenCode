@@ -142,6 +142,11 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into parity_plans (id, org_id, project_id, name, old_project_name) values (${plan}, ${orgId}, ${projectId}, 'The old shop', 'Shop 1')`
   await sql`insert into parity_items (id, org_id, project_id, plan_id, level, position, state, decision, reason, decided_by, decided_at, judged, second_id) values (${parity}, ${orgId}, ${projectId}, ${plan}, 'feature', 1, 'open', 'dropped', 'Nobody used it', ${other.userId}, now(), '{}', ${me})`
   add('parity_check', parity)
+  const switchOver = id()
+  const copying = id()
+  await sql`insert into cutover_plans (id, org_id, project_id, name, time_zone, starts_at, ends_at) values (${switchOver}, ${orgId}, ${projectId}, 'The weekend', 'UTC', '2027-03-06T08:00', '2027-03-07T20:00')`
+  await sql`insert into cutover_steps (id, org_id, project_id, plan_id, position, kind, name, owner_id, minutes) values (${copying}, ${orgId}, ${projectId}, ${switchOver}, 0, 'work', 'Copy the orders', ${me}, 30)`
+  add('cutover_step', copying)
   const asks = id()
   const check = id()
   await sql`insert into feature_rules (id, org_id, project_id, document_id, ref, text, text_key, section, position) values (${asks}, ${orgId}, ${projectId}, ${feature}, ${`REQ-PAY-${++n}`}, 'A card is charged once', ${SHA}, 'requirements', 1)`

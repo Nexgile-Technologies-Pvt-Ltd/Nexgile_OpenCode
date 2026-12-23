@@ -117,6 +117,11 @@ describe('the registry', () => {
       'specs.projectRequests.accept': 'specs.project_requests',
       'specs.projectRequests.refuse': 'specs.project_requests',
       'specs.projectRequests.move': 'specs.project_requests',
+      // SGN-8: somebody who stands in, reading who does too
+      'specs.deputies.list': 'specs.deputies',
+      'specs.deputies.set': 'specs.deputies',
+      'specs.deputies.change': 'specs.deputies',
+      'specs.deputies.end': 'specs.deputies',
       // SGN-2: inviting guests and a guest's own routes; the lists and ending an access go on
       'specs.guests.invite': 'specs.guests',
       'specs.guests.resend': 'specs.guests',

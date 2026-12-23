@@ -130,8 +130,17 @@ export const CODE_STATE_KEYS: Record<CodeSourceState, string | null> = {
 /** RUL-2: why the agent concluded a rule stands with the sources of its place and is none: it is listed, not counted. */
 export const isSource = (source: Pick<RequirementSource, 'kind'>): boolean => source.kind !== 'conclusion'
 
-/** Whether a source has to be looked at: what it rested on is not there any more, or is not what it was (TRC-2: of a file too). */
-export const toCheck = (source: RequirementSource): boolean => source.change !== null || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong'))
+/** REG-4: whether a source is an assumption that nobody confirmed: `open` (or proposed by an agent), or `wrong`. Null for anything else. */
+export function assumptionOf(source: Pick<RequirementSource, 'point'>): 'open' | 'wrong' | null {
+  const { point } = source
+  if (point?.kind !== 'assumption') return null
+  return point.state === 'wrong' ? 'wrong' : point.state === 'open' || point.state === 'proposed' ? 'open' : null
+}
+export const ASSUMPTION_KEYS = { open: 'specs.sources.assumption.open', wrong: 'specs.sources.assumption.wrong' } as const
+
+/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too), or was an assumption that turned out wrong (REG-4). */
+export const toCheck = (source: RequirementSource): boolean =>
+  source.change !== null || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
 
 /** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
 export const changedAtOf = (source: Pick<RequirementSource, 'change' | 'code'>): string | null => (source.code ? (source.code.now ? source.code.changedAt : null) : source.change?.now ? source.change.changedAt : null)

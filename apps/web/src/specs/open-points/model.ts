@@ -29,7 +29,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export type PointStateFilter = OpenPointState | 'all'
 /** The order of the page's tabs: what waits first. */
-export const POINT_STATE_FILTERS: readonly PointStateFilter[] = ['open', 'proposed', 'decided', 'dismissed', 'all']
+export const POINT_STATE_FILTERS: readonly PointStateFilter[] = ['open', 'proposed', 'decided', 'confirmed', 'wrong', 'dismissed', 'all']
+/** The states a kind of point never has: their tabs go while only that kind is asked for. */
+const NEVER: Record<OpenPointKind, readonly PointStateFilter[]> = { contradiction: ['confirmed', 'wrong'], assumption: ['decided'] }
+export const statesOf = (kind: OpenPointKind | null): PointStateFilter[] => POINT_STATE_FILTERS.filter((s) => !kind || !NEVER[kind].includes(s))
 
 export interface PointFilters {
   state: PointStateFilter
@@ -82,10 +85,12 @@ export const POINT_STATE_KEYS: Record<PointStateFilter, string> = {
   open: 'specs.openPoints.state.open',
   proposed: 'specs.openPoints.state.proposed',
   decided: 'specs.openPoints.state.decided',
+  confirmed: 'specs.openPoints.state.confirmed',
+  wrong: 'specs.openPoints.state.wrong',
   dismissed: 'specs.openPoints.state.dismissed',
   all: 'specs.openPoints.state.all',
 }
-export const POINT_KIND_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.kind.contradiction' }
+export const POINT_KIND_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.kind.contradiction', assumption: 'specs.openPoints.kind.assumption' }
 
 /** Today where the reader is, as `YYYY-MM-DD`. */
 export function today(now: number): string {
@@ -106,6 +111,8 @@ export function sideName(side: OpenPointSide, t: Translate): string {
 }
 
 const EVENT_KEYS = {
+  confirmed: 'specs.openPoints.history.confirmed',
+  wrong: 'specs.openPoints.history.wrong',
   accepted: 'specs.openPoints.history.accepted',
   edited: 'specs.openPoints.history.edited',
   comment: 'specs.openPoints.history.comment',
@@ -136,7 +143,7 @@ export function eventWords(e: OpenPointEvent, sides: readonly OpenPointSide[], t
 }
 
 /** The text under a line of the history: a comment, a decision and its reason, the words before they were changed. */
-export const eventText = (e: OpenPointEvent): { body: string | null; before: boolean; reason: string | null } => ({ body: e.event === 'comment' || e.event === 'decided' || e.event === 'edited' ? e.body : null, before: e.event === 'edited', reason: e.reason })
+export const eventText = (e: OpenPointEvent): { body: string | null; before: boolean; reason: string | null } => ({ body: e.event === 'comment' || e.event === 'decided' || e.event === 'confirmed' || e.event === 'wrong' || e.event === 'edited' ? e.body : null, before: e.event === 'edited', reason: e.reason })
 
 // ---- rights ----
 
@@ -165,8 +172,13 @@ export interface SideValues {
   datedOn: string
 }
 export interface PointValues {
+  kind: OpenPointKind
   title: string
   note: string
+  /** REG-4: of an assumption, which has these in place of the sides. */
+  assumed: string
+  howToCheck: string
+  ifWrong: string
   sides: SideValues[]
   ownerId: string
   dueOn: string
@@ -177,14 +189,29 @@ export type SideFaults = AddFaults & { says?: { key: string; values?: Record<str
 export interface PointFaults {
   title?: { key: string; values?: Record<string, number> }
   note?: { key: string; values?: Record<string, number> }
+  assumed?: { key: string; values?: Record<string, number> }
+  howToCheck?: { key: string; values?: Record<string, number> }
+  ifWrong?: { key: string; values?: Record<string, number> }
   dueOn?: { key: string }
   /** By the side's place in the form. */
   sides: Record<number, SideFaults>
 }
 
+/** What the form asks first. */
+export const KIND_CHOICE_KEYS: Record<OpenPointKind, string> = { contradiction: 'specs.openPoints.add.kindContradiction', assumption: 'specs.openPoints.add.kindAssumption' }
+
 let made = 0
 export const emptySide = (kind: TargetKind = 'knowledge'): SideValues => ({ id: `side-${++made}`, target: emptyValues(null, kind), says: '', datedOn: '' })
-export const emptyPoint = (specId = ''): PointValues => ({ title: '', note: '', sides: [emptySide(), emptySide()], ownerId: '', dueOn: '', specId })
+export const emptyPoint = (specId = '', kind: OpenPointKind = 'contradiction'): PointValues => ({ kind, title: '', note: '', assumed: '', howToCheck: '', ifWrong: '', sides: [emptySide(), emptySide()], ownerId: '', dueOn: '', specId })
+
+/** The texts of an assumption, in the order of the forms. */
+export const ASSUMPTION_FIELDS = ['assumed', 'howToCheck', 'ifWrong'] as const
+export type AssumptionField = (typeof ASSUMPTION_FIELDS)[number]
+export const ASSUMPTION_LABELS: Record<AssumptionField, { label: string; hint: string }> = {
+  assumed: { label: 'specs.openPoints.assumption.assumed', hint: 'specs.openPoints.assumption.assumedHint' },
+  howToCheck: { label: 'specs.openPoints.assumption.howToCheck', hint: 'specs.openPoints.assumption.howToCheckHint' },
+  ifWrong: { label: 'specs.openPoints.assumption.ifWrong', hint: 'specs.openPoints.assumption.ifWrongHint' },
+}
 
 const length = (text: string) => Array.from(text.trim()).length
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -195,7 +222,13 @@ export function checkPoint(values: PointValues, now: number): PointFaults {
   if (length(values.title) === 0) faults.title = { key: 'specs.openPoints.add.titleMissing' }
   else if (length(values.title) > L.titleChars) faults.title = { key: 'specs.sources.add.tooLong', values: { max: L.titleChars } }
   if (length(values.note) > L.noteChars) faults.note = { key: 'specs.sources.add.tooLong', values: { max: L.noteChars } }
+  const assumption = values.kind === 'assumption'
+  if (assumption) {
+    if (!values.assumed.trim()) faults.assumed = { key: 'specs.openPoints.assumption.assumedMissing' }
+    for (const field of ASSUMPTION_FIELDS) if (length(values[field]) > L.assumptionChars) faults[field] = { key: 'specs.sources.add.tooLong', values: { max: L.assumptionChars } }
+  }
   if (values.dueOn && (!DAY.test(values.dueOn) || values.dueOn < today(now))) faults.dueOn = { key: 'specs.openPoints.add.dueOver' }
+  if (assumption) return faults
   values.sides.forEach((side, i) => {
     const wrong: SideFaults = { ...checkTarget(side.target) }
     if (side.target.kind === 'web' && !wrong.webQuote && !side.target.webQuote.trim()) wrong.webQuote = { key: 'specs.openPoints.add.wordsMissing' }
@@ -209,14 +242,16 @@ export function checkPoint(values: PointValues, now: number): PointFaults {
   return faults
 }
 
-export const isSound = (faults: PointFaults): boolean => !faults.title && !faults.note && !faults.dueOn && Object.keys(faults.sides).length === 0
+export const isSound = (faults: PointFaults): boolean => !faults.title && !faults.note && !faults.dueOn && ASSUMPTION_FIELDS.every((f) => !faults[f]) && Object.keys(faults.sides).length === 0
 
 const sideBody = (side: SideValues): OpenPointSideBody => ({ target: targetOf(side.target), ...(side.target.kind === 'work_item' ? { says: side.says.trim() } : {}), ...(side.datedOn ? { datedOn: side.datedOn } : {}) })
 
 /** The request of values that `checkPoint` finds nothing wrong with. */
 export const pointBody = (values: PointValues, evenIfThere = false): CreateOpenPointBody => ({
   title: values.title.trim().replace(/\s+/g, ' '),
-  sides: values.sides.map(sideBody),
+  ...(values.kind === 'assumption'
+    ? { kind: 'assumption' as const, ...Object.fromEntries(ASSUMPTION_FIELDS.flatMap((f) => (values[f].trim() ? [[f, values[f].trim()]] : []))) }
+    : { sides: values.sides.map(sideBody) }),
   ...(values.note.trim() ? { note: values.note.trim() } : {}),
   ...(values.ownerId ? { ownerId: values.ownerId } : {}),
   ...(values.dueOn ? { dueOn: values.dueOn } : {}),

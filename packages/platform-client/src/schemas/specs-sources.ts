@@ -29,6 +29,7 @@ import { Id, Timestamp } from './common.ts'
 import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
 import { SPEC_PHASES } from './specs-approvals.ts'
+import { OPEN_POINT_KINDS, OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /**
@@ -330,6 +331,8 @@ export const RequirementSource = z.strictObject({
   /** TRC-2: the words it quotes are not in the file any more as they were; null while they are, and for another kind. */
   change: RequirementSourceChange.nullable(),
   confirmed: RequirementSourceConfirmed.nullable(),
+  /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
+  point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),

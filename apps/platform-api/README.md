@@ -433,7 +433,11 @@ automation, the MCP client and version, the token's id and name) come from the a
   `POST …/decision-log` writes the decision as a decision document (`logDecision`, `decidedDocMarkdown`). The routes
   take a session only; agents read with `list_open_points` and propose through `agent.ts`: the chat with
   `propose_open_point`, a draft with an `open-points` block after its document (`agent-jobs/document-kinds.ts`). Kill
-  switch `specs.open_points`. Tests: `src/specs/__tests__/open-points.integration.ts`,
+  switch `specs.open_points`. **Assumptions** (REG-4, migration `0238_open_points_assumptions.sql`): `questions.ts` keeps a
+  chat's unanswered questions, `rests.ts` finds what rests on a point (its places, the designs that name them, the work
+  items that build them) and which assumptions an item rests on, `changes.ts` the agent job `point_changes` that suggests
+  what a wrong one changes and proposes follow-ups, `brief.ts` the brief's section. Tests:
+  `src/specs/__tests__/open-points.integration.ts`, `open-points-assumptions.integration.ts`,
   `open-points-agent.integration.ts`, `agent-jobs/__tests__/jobs.integration.ts`.
 - **Documents with pending suggestions** (`pendingDocuments`, EDT-2, for the review bar's **Next document**): the
   project's documents that have pending suggestions under the filters (`author` a user id, `source`, `chat` an agent
@@ -1111,6 +1115,33 @@ gone.
 
 Tests: `src/handover/__tests__/` (each kind, three ways to leave, roles, 200 items, two at once, the columns),
 `test/isolation-fixtures.ts`, the web app's `src/specs/handover/__tests__/` and `e2e/specs/specs-handover.e2e.ts`.
+
+**Deputies (SGN-8, `src/specs/deputies/`, migrations `0236_deputies.sql`, `0237_deputies_indexes.sql`).** Somebody who
+stands in for a person from one day to another. People read about it in
+[docs/specs/deputies.md](../../docs/specs/deputies.md).
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /orgs/:orgId/spec-deputies` `?projectId=` | `specs.deputies.list` | `org.read`; one's own, and what the caller may change |
+| `POST /orgs/:orgId/spec-deputies` `{ deputyUserId, from, until, timeZone, projectIds, userId? }` | `specs.deputies.set` | `org.read`; `userId` for somebody else |
+| `PATCH /orgs/:orgId/spec-deputies/:deputyId` | `specs.deputies.change` | `org.read`, the person or who may set it for them |
+| `DELETE /orgs/:orgId/spec-deputies/:deputyId` (204) | `specs.deputies.end` | the same, and the deputy |
+
+- **For somebody else**: the organisation's owners and admins, and a project's Owners and Admins in projects they run (the
+  service decides; 404 for a deputy that is none of the caller's business). A signed-in person only, never a token.
+- **No job ends it.** `starts_at` and `ends_at` are the moments of the days in their time zone; `deputiesAt` gives the clock
+  of the action to every question (`standsInFor`, `deputiesOf`, `deputiesToTell`), and null while the kill switch
+  `specs.deputies` is off, when nobody stands in for anybody.
+- **The role.** 422 `deputy_role_missing` with `missing: [{ project, needs, has }]`; a project the caller cannot see is left
+  out of it. Other refusals: 409 `conflict` (`deputy_overlaps`), 422 `limit_reached` (`deputies_per_person`).
+- **Approvals** ask `actingOf`, `turnToApprove` and `deputyNeeds`: the own right first, one vote for both, never through
+  two deputies. `for_user_id` and `as_deputy` of `spec_phase_approvals` and `for_user_id` of `spec_phase_reopens` keep whom it
+  was for; answers say `standingInFor`.
+- **Audit**: `member.deputy_set`, `member.deputy_changed`, `member.deputy_ended`, about the person; notification
+  `specs.deputy.changed`.
+
+Tests: `src/specs/deputies/__tests__/`, `test/isolation-fixtures.ts`, the web app's `src/specs/deputies/__tests__/` and
+`e2e/specs/specs-deputies.e2e.ts`.
 
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in

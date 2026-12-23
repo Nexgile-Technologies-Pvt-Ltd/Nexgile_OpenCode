@@ -56,6 +56,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.parity.asked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.parity.asked.title' },
   { type: 'specs.open_point.assigned', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.assigned.title' },
   { type: 'specs.open_point.due', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.due.title' },
+  { type: 'specs.open_point.overdue', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.overdue.title' },
   { type: 'specs.open_point.decided', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.open_point.decided.title' },
   { type: 'specs.rule_checks.sent', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.sent.title' },
   { type: 'specs.rule_checks.reminder', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.rule_checks.reminder.title' },
@@ -88,6 +89,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'specs.overlap.asked', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.overlap.asked.title' },
   { type: 'automations.run_as_requested', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.run_as_requested.title' },
   { type: 'automations.paused', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.automations.paused.title' },
+  { type: 'specs.deputy.changed', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.specs.deputy.changed.title' },
   { type: 'handover.left', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.handover.left.title' },
   { type: 'handover.passed_on', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.handover.passed_on.title' },
 ]

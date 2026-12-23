@@ -623,6 +623,18 @@
  * (an area's repository, the links and the overview in a run's state, with their checks), which the chat and the
  * automation editor read, add 407 bytes minified and 119 gzip (661,145 and 154,045 on Linux before them, with RPL-5;
  * 661,552 and 154,164 with them). The budget is now 649 KB minified and 151 KB gzip (646 and 151 before).
+ *
+ * SGN-8 (2026-12-23): somebody who stands in for a person (the four `specs.deputies` routes with their bodies and
+ * answers, `DEPUTY_LIMITS`, whom an approval was given for in approvals, releases and a project's home, the code
+ * `deputy_role_missing`, the notification type and the kill switch's key), which the account, the Members pages and the
+ * approval bar read, adds 3,026 bytes minified and 915 gzip (661,552 and 154,164 on Linux before it; 664,578 and
+ * 155,079 with it). The budget is now 650 KB minified and 152 KB gzip (649 and 151 before).
+ *
+ * REG-4 (2026-12-23): the assumptions of a project (`specs.openPoints.keepQuestions|restsOnIt|changes|followUp` with their
+ * answers, the texts of an assumption, `openQuestionKey` and `unansweredQuestions`, the policy `blockOnAssumptions` with its
+ * list, the point a source names, the notification type), which the open points, the chat, the approvals, the Sources tab
+ * and a work item read, adds 4,550 bytes minified and 1,142 gzip (669,151 and 156,116 on Linux with it).
+ * The budget is now 655 KB minified and 153 KB gzip (650 and 152 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -638,7 +650,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 649 * 1024, gzipBytes: 151 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 655 * 1024, gzipBytes: 153 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

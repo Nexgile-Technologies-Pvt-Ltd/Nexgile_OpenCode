@@ -19,7 +19,7 @@ import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
 import { alertOf, showBrowserNotification, type Alert, type NotificationConstructor } from './alerts'
-import { isEmailOnly, notificationTypeInfo, subjectOf, titleKeyOf } from './catalogue'
+import { detailOf, isEmailOnly, notificationTypeInfo, subjectOf, titleKeyOf } from './catalogue'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
 // SPC-16: the `specs.` links register here too, so the inbox and alerts have them before the Specs area ever loaded
@@ -154,7 +154,9 @@ export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
   // whose organisation it is, for the link of the alert's click
   if (isGuestItem(item)) void guestOrgs.load()
   // Outside React, so outside `SpaceWording`: the item's own space decides the wording (ADR 0014)
-  return { title: i18n.t(titleKeyOf(item.type), wordingOfSpace(sessionStore.snapshot().session?.memberships, item.orgId)), subject: subjectOf(item.payload), link: itemLink(item) }
+  const detail = detailOf(item, { somebody: i18n.t('web.notifications.email.specs.deputy.somebody'), locale: i18n.language || 'en' })
+  const words = [subjectOf(item.payload), detail && i18n.t(detail.key, detail.values)].filter(Boolean).join(' · ')
+  return { title: i18n.t(titleKeyOf(item.type), wordingOfSpace(sessionStore.snapshot().session?.memberships, item.orgId)), subject: words || null, link: itemLink(item) }
 }
 
 let alertsOff: (() => void) | null = null

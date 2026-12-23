@@ -5,6 +5,7 @@
  * - "Profile and sessions" (`/account`, also `/account/profile`) is WEB-03's page, unchanged; "Notifications" and
  *   "API tokens" are WEB-15's; "Connected apps" (`/account/connected-apps`, the person's OAuth grants) is HND-06's;
  *   "Git accounts" (`/account/git-accounts`, the person's own GitHub account) is BRN-4's;
+ *   "Deputies" (`/account/deputies`, who stands in for the person while they are away) is SGN-8's;
  *   "Data and privacy" (`/account/privacy`) is OPS-07's. The API tokens tab shows only while platform-client's
  *   `ROUTES` has PLT-14's `me.apiTokens.list`, and Connected apps while it has `me.oauthGrants.list`; without the
  *   route the tab's path is the not-found page, as any unknown tab.
@@ -16,7 +17,7 @@
 import { lazy, Suspense, useEffect, useRef, type ComponentType, type KeyboardEvent, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ROUTES } from '@nexgile/platform-client'
-import { Bell, ChevronDown, GitBranch, KeyRound, Plug, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
+import { Bell, ChevronDown, GitBranch, KeyRound, Plug, ShieldCheck, UserRound, UserRoundCheck, type LucideIcon } from 'lucide-react'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import NotFoundPage from '../shell/NotFoundPage'
 import { navigateShell } from '../shell/router'
@@ -41,6 +42,8 @@ export function hasRoute(id: string, routes: object = ROUTES): boolean {
 export const ACCOUNT_TABS: AccountTab[] = [
   { id: 'profile', labelKey: 'web.account.tabs.profile', icon: UserRound, load: () => import('./ProfileTab') },
   { id: 'notifications', labelKey: 'web.account.tabs.notifications', icon: Bell, load: () => import('./NotificationPreferencesTab') },
+  // SGN-8: who stands in for the person, and for whom they do
+  { id: 'deputies', labelKey: 'web.account.tabs.deputies', icon: UserRoundCheck, load: () => import('./DeputiesTab'), available: () => hasRoute('specs.deputies.list') },
   { id: 'api-tokens', labelKey: 'web.account.tabs.apiTokens', icon: KeyRound, load: () => import('./tokens/ApiTokensTab'), available: () => hasRoute('me.apiTokens.list') },
   // HND-06: the OAuth apps the person allowed (MCP clients, the desktop app)
   { id: 'connected-apps', labelKey: 'web.account.tabs.connectedApps', icon: Plug, load: () => import('./ConnectedApps'), available: () => hasRoute('me.oauthGrants.list') },

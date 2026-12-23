@@ -142,6 +142,9 @@ export interface AuditActionSpec {
 
 const Uuid = z.uuid()
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
+/** SGN-8: the deputy of the member the entry is about, their first and last day, and in how many projects (null: in all). */
+const DeputyDetails = z.strictObject({ deputy_user_id: Uuid, from: z.iso.date(), until: z.iso.date(), projects: z.number().int().min(1).max(50).nullable() })
+
 /** What an action of passing on did with the things of one kind (SGN-9): how many, never which. */
 const HandoverLines = z
   .array(z.strictObject({ kind: z.enum(HANDOVER_KINDS), to_user_id: Uuid.nullable(), outcome: z.enum(['passed', 'asked', 'nobody']), count: z.number().int().min(1) }))
@@ -636,6 +639,24 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ from_user_id: Uuid.nullable(), removed: z.boolean(), projects: z.number().int().min(0), groups: HandoverLines }),
     description: 'An owner or admin passed on what a member looks after, or looked after before they left (SGN-9): how many things of each kind and to whom, and whether the member was removed with it.',
     sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c90', removed: true, projects: 2, groups: [{ kind: 'work_item', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', outcome: 'passed', count: 12 }] },
+  },
+  'member.deputy_set': {
+    targetType: 'user',
+    details: DeputyDetails,
+    description: 'Somebody was made the deputy of the member (SGN-8): who, the first and the last day, and in how many projects (null: in all). The member did it, or an owner or admin for them.',
+    sample: { deputy_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: '2027-01-05', until: '2027-01-23', projects: null },
+  },
+  'member.deputy_changed': {
+    targetType: 'user',
+    details: DeputyDetails,
+    description: "A deputy of the member got other days or other projects, or somebody else took the deputy's place (SGN-8): what holds now.",
+    sample: { deputy_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: '2027-01-05', until: '2027-01-30', projects: 2 },
+  },
+  'member.deputy_ended': {
+    targetType: 'user',
+    details: DeputyDetails,
+    description: 'A deputy of the member was ended before the last day (SGN-8): by the member, the deputy, or an owner or admin.',
+    sample: { deputy_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', from: '2027-01-05', until: '2027-01-23', projects: null },
   },
   'member.handover_answered': {
     targetType: 'user',
@@ -1808,14 +1829,14 @@ export const AUDIT_ACTIONS = {
   },
   'specs.open_point.updated': {
     targetType: 'open_point',
-    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'owner', 'due'])).min(1).max(4) }),
-    description: 'The title, the note, the owner or the date of an open point was changed (the field names only).',
+    details: OpenPointDetails.extend({ fields: z.array(z.enum(['title', 'note', 'assumed', 'how_to_check', 'if_wrong', 'owner', 'due'])).min(1).max(7) }),
+    description: 'The title, the note, the owner or the date of an open point, or what an assumption says, was changed (the field names only).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', fields: ['owner', 'due'] },
   },
   'specs.open_point.decided': {
     targetType: 'open_point',
-    details: OpenPointDetails.extend({ outcome: z.enum(['accepted', 'decided', 'dismissed', 'reopened']), follows_side: z.boolean() }),
-    description: 'A person accepted a proposed open point, decided or dismissed one, or opened it again; `follows_side`: whether the decision is what one of its sides says.',
+    details: OpenPointDetails.extend({ outcome: z.enum(['accepted', 'decided', 'confirmed', 'wrong', 'dismissed', 'reopened']), follows_side: z.boolean() }),
+    description: 'A person accepted a proposed open point, decided or dismissed one, said that an assumption holds or was wrong, or opened one again; `follows_side`: whether the decision is what one of its sides says.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', point: 'OP-12', kind: 'contradiction', outcome: 'decided', follows_side: true },
   },
   'specs.open_point.commented': {
@@ -2256,13 +2277,14 @@ export const AUDIT_ACTIONS = {
       count: Count,
       required: ApprovalsInAll,
       stepId: ApprovalStepKey.optional(),
+      forUserId: Uuid.optional(),
       guestId: Uuid.optional(),
       contracts: Count.optional(),
       breaking_changes: Count.optional(),
       reasons: Count.optional(),
     }),
     description:
-      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps, `guestId` when a guest of the organisation gave it (SGN-2). For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
+      "A person approved a spec's phase (one approval, bound to an `approval` version of the document); `count` of `required` open approvals, over all steps; `stepId` for a phase with steps, `forUserId` when a deputy gave it for this person (SGN-8), `guestId` when a guest of the organisation gave it (SGN-2). For a Design phase with API contracts: how many of them, their breaking changes against the last approved versions and how many reasons were given (never a reason's text).",
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', approvalId: '01a2273d-97a2-7000-9e62-918f72541c98', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', count: 1, required: 2 },
   },
   'specs.phase.approved': {
@@ -2279,14 +2301,14 @@ export const AUDIT_ACTIONS = {
   },
   'specs.phase.reopened': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, reopenId: Uuid, cause: z.enum(['person', 'suggestion']), withdrawn: Count, phases: z.array(SpecPhase).max(4) }),
-    description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again.',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, reopenId: Uuid, cause: z.enum(['person', 'suggestion']), withdrawn: Count, phases: z.array(SpecPhase).max(4), forUserId: Uuid.optional() }),
+    description: 'A phase was reopened (by Reopen, or by accepting a suggestion on its approved document): it and every later phase need approval again; `forUserId` when a deputy did it for this person (SGN-8).',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', reopenId: '01a2273d-97a2-7000-9e62-918f72541c9a', cause: 'person', withdrawn: 2, phases: ['requirements', 'design'] },
   },
   'specs.phase.sent_back': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, sendBackId: Uuid, stepId: ApprovalStepKey, threadId: Uuid, withdrawn: Count }),
-    description: 'An approval step sent an open phase back (SGN-1); the reason is the comment thread named. `withdrawn`: the approvals the policy withdrew with it.',
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, sendBackId: Uuid, stepId: ApprovalStepKey, threadId: Uuid, withdrawn: Count, forUserId: Uuid.optional() }),
+    description: 'An approval step sent an open phase back (SGN-1); the reason is the comment thread named. `withdrawn`: the approvals the policy withdrew with it; `forUserId` when a deputy did it for this person (SGN-8).',
     sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', sendBackId: '01a2273d-97a2-7000-9e62-918f72541c9a', stepId: 'security', threadId: '01a2273d-97a2-7000-9e62-918f72541c9b', withdrawn: 1 },
   },
   'specs.phase.review_requested': {
@@ -2311,7 +2333,7 @@ export const AUDIT_ACTIONS = {
     targetType: 'approval',
     details: z.strictObject({
       specId: Uuid,
-      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(14),
+      fields: z.array(z.enum(['approverRoles', 'approvers', 'required', 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', 'steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'])).min(1).max(15),
       approverRoles: z.array(z.enum(['owner', 'admin', 'editor'])).max(3),
       approvers: Count,
       required: ApprovalsRequired,

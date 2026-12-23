@@ -85,6 +85,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.parity.asked': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', planId: '0195d8a4-6c1e-7a00-8000-0000000000f7', level: 'feature', actorName: 'Dana Owner' },
   'specs.open_point.assigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
   'specs.open_point.due': { ...OPEN_POINT, dueOn: '2026-12-24' },
+  'specs.open_point.overdue': { ...OPEN_POINT, dueOn: '2026-12-15', ownerName: 'Priya Shah' },
   'specs.open_point.decided': { ...OPEN_POINT, actorName: 'Dana Owner', outcome: 'decided' },
   'specs.rule_checks.sent': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 40, actorName: 'Dana Owner' },
   'specs.rule_checks.reminder': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', count: 12 },
@@ -128,6 +129,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     requestedByName: 'Ada Admin',
     reason: 'new_person',
   },
+  'specs.deputy.changed': { kind: 'set', you: 'deputy', personName: 'Kim Example', deputyName: 'Dana Owner', actorName: 'Olivia Owner', from: '2027-01-05', until: '2027-01-23' },
   'handover.left': { projectId: TEST_CASE.projectId, projectKey: 'NEX', personName: 'Kim Example', count: 16 },
   'handover.passed_on': { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'Olivia Owner' },
   'automations.paused': {

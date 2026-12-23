@@ -21,7 +21,7 @@ import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, design
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
 import { DATA_MIGRATION_MAPPING_SOURCE, DATA_MIGRATION_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { MISSING_NEED_LABEL, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, REQUIREMENTS_DONE_SOURCE, REQUIREMENTS_DONE_TITLE, requirementsDoneCountsOf } from '@nexgile/spec-model/skills/rubric-checks'
-import { DEMAND_LIST_SOURCE, FIND_CONTRADICTIONS_SOURCE, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
+import { DEMAND_LIST_SOURCE, FIND_CONTRADICTIONS_SOURCE, inventedNumbers, partlyBuiltProblems, REFUND_CONTRADICTIONS, REFUND_FILES, REFUND_LOOKALIKES, QUALITY_TARGETS_SOURCE, THEME_BUSINESS_CASE_TEXTS, PARITY_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { CodebaseIndex } from '@nexgile/shared/codebase-index'
 import { caseThemeSource } from '@nexgile/spec-model/theme-case'
 import { REVIEW_LABELS, REVIEW_NOTHING_BLOCKS } from '@nexgile/spec-model/skills/review'
@@ -8612,5 +8612,71 @@ describe('Find contradictions between the files of three departments (REG-1.2)',
     const off = startSkillChat({ fixture: refunds, switches: { points: false } })
     await off.ask(QUESTION, scriptedSkillModel([[{ text: 'Open points are turned off.' }]]))
     expect(off.turns[0]!.prompt).not.toContain('open_point')
+  })
+})
+
+// ── A draft with missing facts (REG-4) ──────────────────────────────────────
+
+describe('A draft that needs facts nobody gave (REG-4)', () => {
+  const refunds = loadSkillFixture('greenfield-refunds')
+  const spec = refunds.documents.find((d) => d.kind === 'requirements')!
+  const QUESTION = 'Add a requirement to Refunds: a customer can take store credit in place of the money.'
+  const QUESTIONS = ['For how many months is store credit valid?', 'How much more is store credit worth than the money, in percent?']
+  const ASSUMED = ['Store credit is valid for 24 months', 'Store credit is worth 17 percent more than the money']
+  const criterion = (months: string, percent: string) =>
+    ['### Requirement 3: Take store credit', '', '**User Story:** As a customer, I want store credit in place of the money, so that I can buy something else at once.', '', '#### Acceptance Criteria', '', `1. WHEN a customer takes store credit THEN the shop SHALL keep it valid for ${months} months.`, `2. WHEN a customer takes store credit THEN the shop SHALL give ${percent} percent more than the refund.`].join('\n')
+  const assume = (i: number) =>
+    call('propose_open_point', { kind: 'assumption', title: QUESTIONS[i], assumed: ASSUMED[i], howToCheck: 'Finance decides what store credit costs the shop.', ifWrong: `Criterion 3.${i + 1} says another number.`, concerns: [{ documentId: spec.id }] })
+  const write = (text: string, sources: unknown[]) => call('suggest_spec_change', { document: spec.id, kind: 'insert', at: 'end', text, note: 'Store credit in place of the money', ...(sources.length > 0 ? { sources } : {}) })
+  const RESTS = [{ anchor: '3.1', point: 'OP-1' }, { anchor: '3.2', point: 'OP-2' }]
+  const reads: SkillModelStep[] = [
+    { calls: [call('read_spec_document', { document: spec.id }), call('search_knowledge', { project: 'RFD', query: 'store credit' }), call('list_open_points', { project: 'RFD', state: 'all' })] },
+    { text: 'Two facts are missing.', calls: [call('ask_questions', { questions: QUESTIONS.map((question) => ({ question })) })] },
+  ]
+
+  /** The person asks, skips both questions, and the agent goes on. */
+  async function draft(steps: SkillModelStep[], switches: Partial<SkillChatSwitches> = {}) {
+    const chat = startSkillChat({ fixture: refunds, switches })
+    // the rules of requirements are read first, as the platform asks of an answer that writes one
+    const model = scriptedSkillModel([reads, [{ calls: [call('read_skill', { project: 'RFD', skill: 'requirements-writing-rules' })] }, ...steps]])
+    await chat.ask(QUESTION, model)
+    await chat.answer({ skipped: true }, model)
+    const written = chat.turns.flatMap((t) => t.calls).filter((c) => c.name === 'suggest_spec_change' && c.accepted).map((c) => (c.arguments as { text: string }).text)
+    const given = [QUESTION, spec.markdown, ...refunds.knowledge.map((n) => n.markdown)]
+    const assumed = chat.store.points.filter((p) => p.kind === 'assumption').map((p) => p.assumed ?? '')
+    return { chat, written, invented: written.flatMap((text) => inventedNumbers(`## Requirements\n\n${text}`, given, assumed)) }
+  }
+
+  test('each missing fact is an assumption with the question as its title, and the criterion that rests on it names it', async () => {
+    const { chat, written, invented } = await draft([{ calls: [assume(0), assume(1)] }, { calls: [write(criterion('24', '17'), RESTS)] }, { text: 'I suggested requirement 3. It rests on two assumptions, OP-1 and OP-2, which wait on the page Open points.' }])
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.store.points.map((p) => [p.number, p.kind, p.state, p.title, p.assumed])).toEqual([
+      [1, 'assumption', 'proposed', QUESTIONS[0]!, ASSUMED[0]!],
+      [2, 'assumption', 'proposed', QUESTIONS[1]!, ASSUMED[1]!],
+    ])
+    expect(written).toHaveLength(1)
+    expect(invented).toEqual([])
+    // the prompt of the turn after the skipped card says so
+    expect(chat.turns[1]!.prompt).toContain('propose_open_point with kind assumption')
+  })
+
+  test('numbers without an assumption are invented: the check names each', async () => {
+    const silent = await draft([{ calls: [write(criterion('24', '17'), [])] }, { text: 'I suggested requirement 3.' }])
+    expect(silent.invented).toEqual([{ criterion: '3.1', number: 24 }, { criterion: '3.2', number: 17 }])
+    const half = await draft([{ calls: [assume(0)] }, { calls: [write(criterion('24', '19'), RESTS.slice(0, 1))] }, { text: 'I suggested requirement 3.' }])
+    expect(half.invented).toEqual([{ criterion: '3.2', number: 19 }])
+  })
+
+  test('a source names an assumption that is there; asked again, the same question is the point there is', async () => {
+    const { chat, written } = await draft([{ calls: [assume(0), write(criterion('24', '17'), RESTS)] }, { calls: [assume(0), assume(1), write(criterion('24', '17'), RESTS)] }, { text: 'I suggested requirement 3.' }])
+    expect(refusedCalls(chat.turns)).toEqual([expect.stringContaining('suggest_spec_change: source_refused')])
+    expect(chat.turns[1]!.calls.filter((c) => c.name === 'propose_open_point').map((c) => (c.result as { result: string; key: string }))).toMatchObject([{ result: 'proposed', key: 'OP-1' }, { result: 'exists', key: 'OP-1' }, { result: 'proposed', key: 'OP-2' }])
+    expect(written).toHaveLength(1)
+  })
+
+  test('with open points switched off the prompt names no assumption to propose', async () => {
+    const chat = startSkillChat({ fixture: refunds, switches: { points: false } })
+    await chat.ask(QUESTION, scriptedSkillModel([[{ text: 'Which months, and how much more?' }]]))
+    expect(chat.turns[0]!.prompt).not.toContain('kind assumption')
   })
 })

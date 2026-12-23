@@ -557,6 +557,7 @@ async function anOpenPoint(ctx: TwoOrgContext): Promise<{ projectId: string; num
   const env: OpenPointsEnv = { db: ctx.world.t.db, events: { audit: ctx.world.deps.auditSink }, now: () => ctx.world.clock.now }
   const title = `A secret point ${p.key}`
   const { point } = await addPoint(env, reader, actor, ctx.orgA.id, p.projectId, {
+    kind: 'contradiction',
     title,
     sides: ['five', 'two'].map((n) => ({ target: { kind: 'statement' as const, statement: `A secret side of ${n} days ${p.key}` } })),
     links: [{ specId: p.specId }],
@@ -766,6 +767,30 @@ function handoverFixture(make: (f: { projectId: string; from: string; requestId:
       )
       const input = make({ projectId: item.projectId, from: member.userId, requestId }, ctx)
       return { input, ids: [...item.ids, ...connection.ids, leftId, requestId, member.userId, name], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+
+/**
+ * SGN-8: somebody of A who stands in for A's member, in one project of A. No mixed ids where a deputy is set: people of
+ * another organisation have no role here, which is refused as for anyone without one (deputies.integration.ts).
+ */
+function deputyFixture(make: (d: { projectId: string; deputyId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const { owner, editor: member, admin } = ctx.members.A
+      const deputyId = Bun.randomUUIDv7()
+      const [from, until] = [new Date(ctx.world.clock.now - 86_400_000), new Date(ctx.world.clock.now + 7 * 86_400_000)]
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('tests.deputy')`
+          insert into person_deputies (id, org_id, user_id, deputy_user_id, starts_on, ends_on, time_zone, starts_at, ends_at, project_ids, set_by)
+          values (${deputyId}, ${tx.orgId}, ${member.userId}, ${owner.userId}, ${from.toISOString().slice(0, 10)}, ${until.toISOString().slice(0, 10)}, 'UTC', ${from}, ${until}, array[${p.projectId}]::uuid[], ${admin.userId})`,
+        { userId: owner.userId },
+      )
+      const input = make({ projectId: p.projectId, deputyId }, ctx)
+      return { input, ids: [...p.ids, deputyId], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
     },
   }
 }
@@ -1095,7 +1120,7 @@ function agentJobFixture(make: (jobId: string, ctx: TwoOrgContext) => { params: 
  * SAG-09: an Ask the agent chat of A's owner on A's requirements document, with a question and a finished answer that
  * cites the document and proposes a change (inserted as `finishTurn` stores them).
  */
-async function anAgentChat(ctx: TwoOrgContext): Promise<{ chatId: string; messageId: string; ids: string[] }> {
+async function anAgentChat(ctx: TwoOrgContext): Promise<{ projectId: string; chatId: string; messageId: string; ids: string[] }> {
   const p = await aSpecProject(ctx)
   const chatId = crypto.randomUUID()
   const questionId = crypto.randomUUID()
@@ -1119,11 +1144,11 @@ async function anAgentChat(ctx: TwoOrgContext): Promise<{ chatId: string; messag
     },
     { userId: ctx.members.A.owner.userId },
   )
-  return { chatId, messageId, ids: [...p.ids, chatId, questionId, messageId, question, 'A secret answer', 'A secret summary', 'A secret find', 'A secret replace'] }
+  return { projectId: p.projectId, chatId, messageId, ids: [...p.ids, chatId, questionId, messageId, question, 'A secret answer', 'A secret summary', 'A secret find', 'A secret replace'] }
 }
 
 /** A fixture of a route that names A's chat (and its answer) in its path. */
-function agentChatFixture(make: (r: { chatId: string; messageId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function agentChatFixture(make: (r: { projectId: string; chatId: string; messageId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const r = await anAgentChat(ctx)
@@ -3040,6 +3065,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   })),
   'specs.openPoints.update': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { title: 'Renamed by B', updatedAt: p.updatedAt } })),
   'specs.openPoints.decide': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { outcome: 'decided', decision: 'Decided by B', reason: 'By B', updatedAt: p.updatedAt } })),
+  // REG-4
+  'specs.openPoints.restsOnIt': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number } })),
+  'specs.openPoints.changes': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number } })),
+  'specs.openPoints.followUp': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { itemId: crypto.randomUUID() } })),
+  'specs.openPoints.keepQuestions': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), projectId: r.projectId }, body: { chatId: r.chatId } })),
   'specs.openPoints.log': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { updatedAt: p.updatedAt } })),
   'specs.openPoints.comment': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { body: 'B was here' } })),
   'specs.openPoints.link': openPointFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, number: p.number }, body: { specId: crypto.randomUUID() } })),
@@ -3124,6 +3154,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.overlaps.list': overlapFixture(null),
   'specs.overlaps.agree': overlapFixture({ how: 'Agreed by B', key: 'a'.repeat(64) }),
   'specs.overlaps.withdraw': overlapFixture(),
+  // SGN-8: who stands in for whom in A, asked for a project of A
+  'specs.deputies.list': deputyFixture((d, ctx) => ({ params: { orgId: A(ctx) }, query: { projectId: d.projectId } })),
+  'specs.deputies.set': deputyFixture((d, ctx) => ({ params: { orgId: A(ctx) }, body: { userId: ctx.members.A.editor.userId, deputyUserId: ctx.members.A.admin.userId, from: '2030-01-01', until: '2030-01-02', timeZone: 'UTC', projectIds: [d.projectId] } }), { mixed: false }),
+  'specs.deputies.change': deputyFixture((d, ctx) => ({ params: { orgId: A(ctx), deputyId: d.deputyId }, body: { projectIds: null } })),
+  'specs.deputies.end': deputyFixture((d, ctx) => ({ params: { orgId: A(ctx), deputyId: d.deputyId } })),
   // SGN-5: another organisation's requests between projects answer not_found, on both sides
   'handover.org.people': handoverFixture((_f, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
   'handover.org.things': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), from: f.from }, query: { left: 'true' } })),

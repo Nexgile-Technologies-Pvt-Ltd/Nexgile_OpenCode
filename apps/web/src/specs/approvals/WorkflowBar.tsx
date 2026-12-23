@@ -15,14 +15,17 @@
  * SGN-1: a phase whose policy has steps lists them in order with where each stands ("Legal ✓, Security: 1 of 2,
  * Business: waiting"), says to someone whose step waits what it waits for, and names the approvals given for an earlier
  * text. Owners and admins also see which steps the project's people cannot complete.
+ * SGN-8: a deputy reads for whom they approve and until when, and the button says it ("Approve for Kim"); the person
+ * reads who approved for them.
  */
 import { useTranslation } from 'react-i18next'
 import type { SpecApprovals, SpecPhase } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { dayWords } from '../deputies/model'
 import { FLOW_KEYS, DESIGN_LEVEL_KEYS } from '../phase'
-import { buildWords, groupWords, readyToApprove, statusWords, stepsOf, stepWords, unwritten, type SpecItems, type StepAction, type StepView } from './model'
+import { buildWords, groupWords, nameOf, readyToApprove, statusWords, stepsOf, stepWords, unwritten, type SpecItems, type StepAction, type StepView } from './model'
 import { nameWords } from './name-words'
 
 export interface WorkflowBarProps {
@@ -65,6 +68,15 @@ const ACTION_LABEL_KEYS: Record<StepAction, string> = {
   requestReview: 'specs.approvals.actions.requestReviewFile',
 }
 
+/** The words of a button and of its label for a screen reader. */
+function actionWords(action: StepAction, { skip, again, forName, byName }: { skip: boolean; again: boolean; forName: string | null; byName: string | null }): { key: string; label: string; name: string } {
+  if (skip) return { key: 'specs.approvals.actions.skip', label: 'specs.approvals.actions.skipFile', name: '' }
+  if (forName !== null) return { key: 'specs.deputies.approve.action', label: 'specs.deputies.approve.actionFile', name: forName }
+  if (again) return { key: 'specs.approvals.actions.approveAgain', label: 'specs.approvals.actions.approveAgainFile', name: '' }
+  if (action === 'withdraw' && byName !== null) return { key: 'specs.deputies.approve.withdraw', label: 'specs.deputies.approve.withdrawFile', name: byName }
+  return { key: ACTION_KEYS[action], label: ACTION_LABEL_KEYS[action], name: '' }
+}
+
 const STATE_KEYS: Record<StepView['state'], string> = {
   waiting: 'specs.approvals.state.waiting',
   current: 'specs.approvals.state.current',
@@ -75,7 +87,7 @@ const STATE_KEYS: Record<StepView['state'], string> = {
 const MARKS: Record<StepView['state'], string> = { approved: '✓', current: '●', inReview: '●', waiting: '○' }
 
 export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, buildHref, sourcesHref, items = null, shown, formatDate, userId }: WorkflowBarProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const steps = stepsOf(approvals, nameWords(t), userId)
   const short = approvals.shortSteps ?? []
   const status = statusWords(approvals)
@@ -150,23 +162,31 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                     {t(step.myOutdated ? 'specs.approvals.step.outdatedMine' : 'specs.approvals.step.outdated', { names: step.outdatedNames.join(', ') })}
                   </p>
                 )}
+                {step.standsInFor && (
+                  <p className="break-words text-foreground/70" data-step-stands-in={step.standsInFor.userId}>
+                    {t('specs.deputies.approve.bar', { name: nameOf(step.standsInFor.displayName, t('specs.approvals.someone')), until: dayWords(step.standsInFor.until, i18n.language || 'en') })}
+                  </p>
+                )}
+                {step.approvedForMe !== null && <p className="break-words text-foreground/70" data-step-for-me="">{t('specs.deputies.approve.forMe', { name: step.approvedForMe })}</p>}
                 {step.actions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {step.actions.map((action) => {
                       // approving what nobody wrote is going on without it: the button says so
                       const skip = action === 'approve' && unwritten(step)
                       const again = action === 'approve' && step.myOutdated !== null
+                      const forName = action === 'approve' && step.standsInFor ? nameOf(step.standsInFor.displayName, t('specs.approvals.someone')) : null
+                      const words = actionWords(action, { skip, again, forName, byName: step.approvedForMe })
                       const Button = action === 'finish' || (action === 'approve' && readyToApprove(step)) ? PrimaryButton : SecondaryButton
                       return (
                         <Button
                           key={action}
                           className="h-7 px-2 text-label-sm"
                           disabled={busy !== null}
-                          aria-label={t(skip ? 'specs.approvals.actions.skipFile' : again ? 'specs.approvals.actions.approveAgainFile' : ACTION_LABEL_KEYS[action], { file: step.file })}
+                          aria-label={t(words.label, { file: step.file, name: words.name })}
                           onClick={() => onAction(action, step)}
                           data-step-action={action}
                         >
-                          {t(skip ? 'specs.approvals.actions.skip' : again ? 'specs.approvals.actions.approveAgain' : ACTION_KEYS[action])}
+                          {t(words.key, { name: words.name })}
                         </Button>
                       )
                     })}

@@ -18,7 +18,7 @@ import { WorkflowBar } from '../WorkflowBar'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 /** The words around a name, as the pages give them. */
-const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})` }
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})`, deputy: (name, person) => `${name} for ${person}` }
 const AT = '2026-12-02T10:00:00.000Z'
 const ORDERS = id(1)
 const STOCK = id(2)

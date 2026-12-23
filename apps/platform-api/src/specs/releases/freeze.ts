@@ -2,8 +2,9 @@
  * Freezing a release (SCP-4 steps 2 to 4 and 7): one transaction that names, for every document in the scope, the
  * version it holds, and writes the states beside the text, all as they are in one moment.
  *
- * 0. The project's row is held (`for key share`): whoever makes a spec or a document of the project locks it first, so
- *    a new one waits until the freeze is through, or the freeze waits for it.
+ * 0. The project's row is held (`for key share`), and nobody adds to it (`waitForFreeze`): whoever makes a spec or a
+ *    document of the project asks for the same lock first, so a new one waits until the freeze is through, or the freeze
+ *    waits for it.
  * 1. The documents of the scope are locked in the order of their ids (`for no key update`, the lock a group commit of
  *    typed text takes): from then on nobody stores a change of them until the freeze is through. People keep typing;
  *    what they typed since goes to the database, and so to the live document, right after.
@@ -34,7 +35,7 @@ import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/ma
 import { afterEveryVersion, writeDocumentVersion, type DocumentVersionKind } from '../collab/versions.ts'
 import { activeSourcesOf } from '../source-rows.ts'
 import { rootsOf } from '../repo-sync/archive.ts'
-import type { SpecsChangeActor } from '../store.ts'
+import { waitForFreeze, type SpecsChangeActor } from '../store.ts'
 import { phasesOf, readReleasePolicy, refuseBlocked, requireKnownScope, scopeTables, type WarningCounts } from './scope.ts'
 import { createRelease, lockReleases, readRelease, requirePlanned, requireRoom, type ReleaseRow, type ReleasesEnv } from './store.ts'
 
@@ -241,6 +242,7 @@ function specEntry(s: NonNullable<Recorded['specs']>[number]) {
 /** Freezes a planned release whose row this transaction holds. Throws what stops it; the caller's transaction rolls back. */
 async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeActor, release: ReleaseRow, written: Written): Promise<ReleaseRow> {
   const started = performance.now()
+  await waitForFreeze(tx, release.projectId, 'all')
   const project = await tx.named('specs.releases.freeze.project')`select 1 from spec_projects where org_id = ${tx.orgId} and id = ${release.projectId} and archived_at is null for key share`
   if (project.length === 0) throw new ApiError('not_found')
   await requireKnownScope(tx, release.projectId, release.scope)

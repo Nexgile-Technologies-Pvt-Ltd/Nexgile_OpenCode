@@ -5,11 +5,12 @@
  * An agent only proposes: the point is a row in state `proposed`, written by the person it works for through their agent,
  * and nothing here assigns, decides or dismisses one. Every side is words of a knowledge file, of a file attached to the
  * chat or of a document of the project, looked for in it with that person's rights (`checkSides`); one that is not there
- * refuses the point (`SidesRefused`, which side and why). A point about the same passages is answered in its place,
+ * refuses the point (`SidesRefused`, which side and why). An assumption (REG-4) has no sides: it says what the agent goes
+ * on with, and is there already when one of the project asks the same question. A point about the same passages is answered in its place,
  * whatever became of it: also one that a person dismissed is not proposed again, until one of its passages is changed.
  */
 import type { OrgTx } from '@nexgile/db'
-import { OPEN_POINT_LIMITS, type OpenPointSideBody, type OpenPointState, type SuggestionSourceRef } from '@nexgile/platform-client'
+import { OPEN_POINT_LIMITS, type OpenPointKind, type OpenPointSideBody, type OpenPointState, type SuggestionSourceRef } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { SpecsProjectRef } from '../authz.ts'
 import { PROBLEM_TEXT, QuotedFiles, type SourceReader } from '../requirement-sources.ts'
@@ -32,9 +33,16 @@ export interface NamedSide {
 }
 
 export interface ProposedPoint {
+  /** REG-4: `assumption` is what the agent goes on with because nobody could tell it. Without it: a contradiction. */
+  kind?: OpenPointKind | undefined
   title: string
   note?: string | undefined
-  sides: readonly NamedSide[]
+  /** Of a contradiction. */
+  sides?: readonly NamedSide[] | undefined
+  /** Of an assumption. */
+  assumed?: string | undefined
+  howToCheck?: string | undefined
+  ifWrong?: string | undefined
   links: readonly PlacedLink[]
   sourceRef?: SuggestionSourceRef | undefined
 }
@@ -70,12 +78,16 @@ async function sideBodies(tx: OrgTx, reader: SourceReader, projectId: string, si
 
 /** Proposes a point for a person to accept, decide or dismiss. The caller checked that the person may add one. */
 export async function proposePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, project: SpecsProjectRef, point: ProposedPoint): Promise<ProposedPointResult> {
+  const long = (text: string | undefined) => (text ? cut(redactSecretsInText(text), OPEN_POINT_LIMITS.assumptionChars) : null)
+  const kind = point.kind ?? 'contradiction'
   try {
     const row = await createPoint(tx, env, reader, actor, project, {
       body: {
+        kind,
         title: cut(redactSecretsInText(point.title), OPEN_POINT_LIMITS.titleChars),
         ...(point.note ? { note: cut(redactSecretsInText(point.note), OPEN_POINT_LIMITS.noteChars) } : {}),
-        sides: await sideBodies(tx, reader, project.id, point.sides),
+        sides: kind === 'assumption' ? [] : await sideBodies(tx, reader, project.id, point.sides ?? []),
+        ...(kind === 'assumption' ? { assumed: long(point.assumed), howToCheck: long(point.howToCheck), ifWrong: long(point.ifWrong) } : {}),
       },
       links: point.links,
       state: 'proposed',

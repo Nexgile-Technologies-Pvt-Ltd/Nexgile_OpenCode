@@ -22,7 +22,7 @@ import { approvePhase, createWorkflowState, currentPhase, reopenPhase, type Spec
 import { ApiError } from '../../http/errors.ts'
 import { createHttpMetrics, MetricsRegistry } from '../../observability/metrics.ts'
 import { basePolicyOf, patchedPolicy, policyOf, stepRulesOf, withoutPerson } from '../approval-policy.ts'
-import { APPROVAL_CALLS, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprove, roleMayApprovePhase, roleMayReopen, sourceMayApprove } from '../approvals.ts'
+import { APPROVAL_CALLS, deputyMayApprove, deputyNeeds, requireCurrent, REVIEW_REQUEST_WINDOW_MS, roleMayApprove, roleMayApprovePhase, roleMayReopen, sourceMayApprove } from '../approvals.ts'
 
 const ME = '01a2273d-97a2-7000-9e62-0000000000a1'
 const OTHER = '01a2273d-97a2-7000-9e62-0000000000a2'
@@ -192,6 +192,24 @@ describe('who may approve and reopen', () => {
     expect(roleMayApprove(named, ME, 'commenter')).toBe(false)
     expect(roleMayApprove(named, ME, 'viewer')).toBe(false)
     expect(roleMayApprove(named, ME, null)).toBe(false)
+  })
+
+  test('a deputy (SGN-8) needs the lowest role that approves there, and somebody to stand in for', () => {
+    const roles = ['owner', 'admin', 'editor', 'commenter', 'viewer', 'guest', null] as const
+    const may = (rule: Parameters<typeof deputyMayApprove>[0], person: Parameters<typeof deputyMayApprove>[1]) => roles.filter((role) => deputyMayApprove(rule, person, role))
+    const byRole = { approverRoles: ['owner', 'admin'] as Array<'owner' | 'admin' | 'editor'>, approvers: [] as string[] }
+    expect(may(byRole, { userId: ME, role: 'owner' })).toEqual(['owner', 'admin'])
+    expect(may({ ...byRole, approverRoles: ['owner'] }, { userId: ME, role: 'owner' })).toEqual(['owner'])
+    expect(may({ ...byRole, approverRoles: ['editor'] }, { userId: ME, role: 'editor' })).toEqual(['owner', 'admin', 'editor'])
+    // named, an Editor is enough, also where their role would approve as well
+    expect(may({ approverRoles: [], approvers: [ME] }, { userId: ME, role: 'editor' })).toEqual(['owner', 'admin', 'editor'])
+    expect(may({ ...byRole, approvers: [ME] }, { userId: ME, role: 'admin' })).toEqual(['owner', 'admin', 'editor'])
+    // whoever may not approve hands nothing on
+    expect(may(byRole, { userId: ME, role: 'editor' })).toEqual([])
+    expect(may({ approverRoles: [], approvers: [ME] }, { userId: ME, role: 'commenter' })).toEqual([])
+    expect(may({ approverRoles: [], approvers: [ME] }, { userId: ME, role: null })).toEqual([])
+    expect(deputyNeeds(byRole, { userId: ME, role: 'admin' })).toBe('admin')
+    expect(deputyNeeds(byRole, { userId: OTHER, role: 'viewer' })).toBeNull()
   })
 
   test('approverRoles with editor: every editor; without admin: an admin is not an approver but may still reopen', () => {

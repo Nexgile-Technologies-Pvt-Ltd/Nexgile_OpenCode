@@ -365,6 +365,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.demands.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
 | `specs.demands.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists/:listId/demands/:demandId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-1 |
+| `specs.deputies.change` (PATCH /api/v1/orgs/:orgId/spec-deputies/:deputyId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
+| `specs.deputies.end` (DELETE /api/v1/orgs/:orgId/spec-deputies/:deputyId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
+| `specs.deputies.list` (GET /api/v1/orgs/:orgId/spec-deputies) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
+| `specs.deputies.set` (POST /api/v1/orgs/:orgId/spec-deputies) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-8 |
 | `specs.designCategories.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designCategories.delete` (DELETE /api/v1/orgs/:orgId/design-categories/:categoryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.designCategories.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-categories) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -526,13 +530,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.openPoints.changes` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/changes) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.comment` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/comments) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.followUp` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/follow-ups) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.keepQuestions` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/from-questions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.link` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.log` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/decision-log) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
+| `specs.openPoints.restsOnIt` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/rests-on-it) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.unlink` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number/links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.openPoints.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/open-points/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | REG-1 |
 | `specs.orgTemplates.get` (GET /api/v1/orgs/:orgId/spec-templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
@@ -1207,6 +1215,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Open points, decided and dismissed ones too | project | 2,000 | — | 422 `limit_reached` (`details.limit`: `open_points`) | REG-1 |
 | Open points an agent proposed that wait for a person | project | 100 | — | 422 `limit_reached` (`details.limit`: `open_points_proposed`) | REG-1 |
 | Sides of an open point | point | 2 to 6 | — | 400 `validation_failed` | REG-1 |
+| What an assumption says: what the team goes on with, how to check it, what changes when it is wrong | text | 2,000 characters | — | 400 `validation_failed` | REG-4 |
+| Questions of a chat kept as assumptions | press | 50 | — | the rest with another press | REG-4 |
+| Requirements, designs and work items listed of those that rest on an assumption | point, each | 200 | — | the rest is not listed | REG-4 |
 | Specs, documents and places an open point concerns | point | 50 | — | 422 `limit_reached` (`details.limit`: `open_point_links`) | REG-1 |
 | Lines of the history of an open point, comments among them | point | 1,000 | — | 422 `limit_reached` (`details.limit`: `open_point_history`) | REG-1 |
 | Open points in one answer | request | 50 | — | 400 `validation_failed` | REG-1 |
@@ -1222,6 +1233,9 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Invitations of guests, made or sent again | organisation | 50 an hour, 100 a day | 1 h, 1 day | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | Feature documents not deleted | project | 200 | — | 422 `limit_reached` (`details.limit`: `features_per_project`) | DOC-1 |
 | Features one spec changes | spec | 20 | — | 422 `limit_reached` (`details.limit`: `features_per_spec`) | DOC-1 |
+| Deputies set, current and coming ones | person | 20 | — | 422 `limit_reached` (`details.limit`: `deputies_per_person`) | SGN-8 |
+| Projects one deputy is set for by name | deputy | 50 | — | 400 `validation_failed` | SGN-8 |
+| Days somebody stands in | deputy | 366 days, from at most 366 days away | — | 400 `validation_failed` | SGN-8 |
 | Entries of the history from before Nexgile, waiting ones too | document | 500 | — | 422 `limit_reached` (`details.limit`: `past_versions_per_document`) | JSY-5 |
 | Entries taken over or removed at once | request | 200 | — | 400 `validation_failed` | JSY-5 |
 | A table of the history of many documents | file | 1,000,000 bytes, 2,000 rows | — | 422 `limit_reached` (`details.limit`: `past_versions_table_bytes`, `past_versions_table_rows`) | JSY-5 |

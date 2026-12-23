@@ -46,7 +46,7 @@
  * opened last is kept by their browser (step 3).
  */
 import type { OrgTx } from '@nexgile/db'
-import { PROJECT_HOME_LIMITS, type ProjectHome, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
+import { PROJECT_HOME_LIMITS, type ApprovalPolicy, type ProjectHome, type ProjectHomeApproval, type ProjectHomePrompt, type SPECS_HOME_ROUTES } from '@nexgile/platform-client'
 import { buildBugfixDesignTemplate } from '@nexgile/spec-model/bugfix'
 import { buildDesignTemplate, currentPhase, parseWorkflowState } from '@nexgile/spec-model/flows'
 import { findTemplatePlaceholders } from '@nexgile/spec-model/placeholders'
@@ -62,8 +62,9 @@ import { ApiError } from '../http/errors.ts'
 import { codingAgentWorkedOn } from '../audit/recorded.ts'
 import { roleMayUseRiskySettings } from '../automations/authz.ts'
 import { policyOf } from './approval-policy.ts'
-import { roleMayApprovePhase } from './approvals.ts'
-import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsRole } from './authz.ts'
+import { deputyMayApprovePhase, roleMayApprovePhase } from './approvals.ts'
+import { allowedSpecsActions, effectiveRole, findLiveProject, type SpecsAction, type SpecsProjectRef, type SpecsRole } from './authz.ts'
+import { deputiesNow, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { specTraceability } from './checks/handlers.ts'
 import { areaStepHandlers, areaStepsFor, AREAS_FLAG } from './area-steps.ts'
 import { markedRules } from './feature-rules.ts'
@@ -107,8 +108,23 @@ interface ApprovalRow {
   workflow: unknown
 }
 
-/** Open review requests naming the person, newest per spec and phase, that they may and did not yet approve. */
-export async function approvalsFor(tx: OrgTx, projectId: string, userId: string, role: SpecsRole): Promise<ProjectHome['needsAttention']['approvals']> {
+/**
+ * Open review requests naming the person, newest per spec and phase, that they may and did not yet approve; and those of
+ * the people they stand in for (SGN-8).
+ */
+export async function approvalsFor(tx: OrgTx, project: SpecsProjectRef, userId: string, role: SpecsRole, deputies: DeputiesAt = null): Promise<ProjectHome['needsAttention']['approvals']> {
+  const open = await requestsTo(tx, project.id, userId, userId, (policy, phase) => roleMayApprovePhase(policy, phase, userId, role))
+  for (const p of await standsInFor(tx, userId, project.id, deputies)) {
+    const person = { userId: p.userId, role: await effectiveRole(tx, p, project) }
+    const theirs = await requestsTo(tx, project.id, p.userId, userId, (policy, phase) => deputyMayApprovePhase(policy, phase, person, role))
+    open.push(...theirs.filter((r) => !open.some((o) => o.specId === r.specId && o.phase === r.phase)).map((r) => ({ ...r, standsInFor: { userId: p.userId, displayName: p.displayName } })))
+  }
+  open.sort((a, b) => (a.requestedAt === b.requestedAt ? 0 : a.requestedAt < b.requestedAt ? 1 : -1))
+  return { count: open.length, items: open.slice(0, ITEMS) }
+}
+
+/** The open requests to `userId` that `approverId`, the same person or their deputy, can answer with an approval. */
+async function requestsTo(tx: OrgTx, projectId: string, userId: string, approverId: string, mayApprove: (policy: ApprovalPolicy, phase: ApprovalRow['phase']) => boolean): Promise<ProjectHomeApproval[]> {
   const rows = await tx.named('specs.home.approvals')<ApprovalRow>`
     select * from (
       select distinct on (r.spec_id, r.phase)
@@ -121,27 +137,25 @@ export async function approvalsFor(tx: OrgTx, projectId: string, userId: string,
       where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.closed_at is null and ${userId}::uuid = any(r.requested_of)
         and not exists (
           select 1 from spec_phase_approvals a
-          where a.org_id = r.org_id and a.spec_id = r.spec_id and a.phase = r.phase and a.user_id = ${userId}::uuid and a.withdrawn_at is null)
+          where a.org_id = r.org_id and a.spec_id = r.spec_id and a.phase = r.phase and a.withdrawn_at is null
+            and (a.user_id in (${userId}::uuid, ${approverId}::uuid) or a.for_user_id in (${userId}::uuid, ${approverId}::uuid)))
       order by r.spec_id, r.phase, r.created_at desc
     ) newest
     order by "requestedAt" desc, "requestId" desc`
   const open = rows.filter((r) => {
     const workflow = parseWorkflowState(r.workflow)
-    return workflow !== null && currentPhase(workflow) === r.phase && roleMayApprovePhase(policyOf(r.approvalPolicy, r.approvalSteps), r.phase, userId, role)
+    return workflow !== null && currentPhase(workflow) === r.phase && mayApprove(policyOf(r.approvalPolicy, r.approvalSteps), r.phase)
   })
-  return {
-    count: open.length,
-    items: open.slice(0, ITEMS).map((r) => ({
-      requestId: r.requestId,
-      specId: r.specId,
-      specSlug: r.specSlug,
-      specName: r.specName,
-      phase: r.phase,
-      documentId: r.documentId,
-      requestedAt: iso(r.requestedAt),
-      requestedByName: r.requestedByName,
-    })),
-  }
+  return open.map((r) => ({
+    requestId: r.requestId,
+    specId: r.specId,
+    specSlug: r.specSlug,
+    specName: r.specName,
+    phase: r.phase,
+    documentId: r.documentId,
+    requestedAt: iso(r.requestedAt),
+    requestedByName: r.requestedByName,
+  }))
 }
 
 type SuggestionsRow = Omit<ProjectHome['needsAttention']['suggestions']['items'][number], 'latestAt'> & Counted & { latestAt: Date }
@@ -466,7 +480,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
         const allowed = new Set(actions)
         return {
           needsAttention: {
-            approvals: await approvalsFor(tx, project.id, actor.userId, role),
+            approvals: await approvalsFor(tx, project, actor.userId, role, deputiesNow(deps, tx.orgId)),
             suggestions: allowed.has('suggestion.decide') ? await suggestionsFor(tx, project.id, actor.userId) : EMPTY,
             comments: await commentsFor(tx, project.id, actor.userId),
             statusProposals: allowed.has('workItem.write') ? await statusProposalsFor(tx, project.id) : EMPTY,

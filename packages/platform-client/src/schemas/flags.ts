@@ -92,6 +92,7 @@ export const FLAG_KEYS = [
   'specs.project_requests',
   'specs.handover',
   'specs.guests',
+  'specs.deputies',
   'specs.agent_job_guesses',
   'specs.drift_checks',
   'specs.code_drift',

@@ -15,7 +15,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody } from '@nexgile/platform-client'
+import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, WorkItemAssumption } from '@nexgile/platform-client'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -25,6 +25,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectSettingsPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
+import { AssumptionList } from './ItemAssumptions'
 import { choiceFor, createProblem, createWorkspaceHref, parseBudget, workspaceAfterRepository, workspacesFor, type CreateProblem } from './cloud-run-model'
 
 export interface RunFields {
@@ -68,11 +69,13 @@ export interface RunInCloudFormProps {
   /** The budget as typed is not a number in range (shown under the field). */
   budgetProblem: SpecsProblem | null
   busy: boolean
+  /** REG-4: what the item's requirements rest on that nobody confirmed. */
+  assumptions?: readonly WorkItemAssumption[]
   onChange(next: Partial<RunFields>): void
 }
 
 /** The dialog's fields (unit tests render them with `react-dom/server`). */
-export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, budgetProblem, busy, onChange }: RunInCloudFormProps) {
+export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, budgetProblem, busy, assumptions = [], onChange }: RunInCloudFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const repository = options.repositories.find(r => r.id === values.repositoryId) ?? null
@@ -180,6 +183,13 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
           {options.waitsForOpen.length > 20 && <p>{t('specs.cloudRun.dialog.waitsForMore', { count: options.waitsForOpen.length - 20 })}</p>}
         </div>
       )}
+      {assumptions.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-assumptions={assumptions.length}>
+          <p className="font-medium">{t('specs.cloudRun.dialog.assumptions')}</p>
+          <AssumptionList orgSlug={orgSlug} projectKey={projectKey} assumptions={assumptions.slice(0, 20)} />
+          {assumptions.length > 20 && <p>{t('specs.cloudRun.dialog.assumptionsMore', { count: assumptions.length - 20 })}</p>}
+        </div>
+      )}
     </fieldset>
   )
 }
@@ -192,6 +202,8 @@ export interface RunInCloudDialogProps {
   itemKey: string
   /** A workspace the person just created for this (WEB-04's way back): picked when it holds a repository. */
   preferWorkspaceId?: string | null
+  /** REG-4: while there are any, the dialog lists them and its button says **Start anyway**. */
+  assumptions?: readonly WorkItemAssumption[]
   onClose(): void
   /** The run was created (202): the dialog is closed by the page. */
   onStarted(run: CloudRun): void
@@ -201,7 +213,7 @@ export interface RunInCloudDialogProps {
 
 type Load = { kind: 'loading' } | { kind: 'ready'; options: CloudRunOptions } | { kind: 'failed'; problem: SpecsProblem }
 
-export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, preferWorkspaceId = null, onClose, onStarted, onView }: RunInCloudDialogProps) {
+export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, preferWorkspaceId = null, assumptions, onClose, onStarted, onView }: RunInCloudDialogProps) {
   const { t } = useTranslation()
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -294,7 +306,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
       <>
         <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.cloudRun.dialog.cancel')}</SecondaryButton>
         <PrimaryButton type="submit" disabled={!ready || busy} aria-disabled={!ready || busy} data-run-start="">
-          {busy ? t('specs.cloudRun.dialog.starting') : waits ? t('specs.cloudRun.dialog.startAnyway') : t('specs.cloudRun.button.run')}
+          {busy ? t('specs.cloudRun.dialog.starting') : waits || (assumptions?.length ?? 0) > 0 ? t('specs.cloudRun.dialog.startAnyway') : t('specs.cloudRun.button.run')}
         </PrimaryButton>
       </>
     )
@@ -323,6 +335,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
           values={values}
           budgetProblem={budgetProblem}
           busy={busy}
+          assumptions={assumptions}
           onChange={(next) => {
             setValues(v => (v ? { ...v, ...next } : v))
             if ('budget' in next) setBudgetProblem(null)

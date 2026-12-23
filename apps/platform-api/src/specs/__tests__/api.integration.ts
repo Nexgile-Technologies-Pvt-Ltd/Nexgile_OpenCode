@@ -606,6 +606,12 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.openPoints.decide': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decisions`, { outcome: 'decided', decision: 'Five days', reason: 'The contract says so', updatedAt: s.openPoint!.updatedAt }) },
   // an open point has no decision to write down: decided ones are open-points.integration.ts
   'specs.openPoints.log': { action: 'document.edit', ok: 400, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/decision-log`, { updatedAt: s.openPoint!.updatedAt }) },
+  // REG-4 (the rest of their cases: open-points-assumptions.integration.ts)
+  'specs.openPoints.restsOnIt': { action: 'project.view', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'GET', `${pointPath(s)}/rests-on-it`) },
+  // a chat of nobody's: who may do it learns that there is none, which is not "you may not"
+  'specs.openPoints.keepQuestions': { action: 'document.comment', ok: 404, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/from-questions`, { chatId: crypto.randomUUID() }) },
+  'specs.openPoints.changes': { action: 'document.edit', ok: 422, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/changes`) },
+  'specs.openPoints.followUp': { action: 'workItem.write', ok: 404, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/follow-ups`, { itemId: crypto.randomUUID() }) },
   'specs.openPoints.comment': { action: 'document.comment', ok: 201, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/comments`, { body: 'I asked them' }) },
   'specs.openPoints.link': { action: 'document.comment', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'POST', `${pointPath(s)}/links`, { documentId: s.requirementsId }) },
   'specs.openPoints.unlink': { action: 'document.edit', ok: 200, fresh: { openPoint: true }, call: (s, who) => api(who, 'DELETE', `${pointPath(s)}/links/${s.openPoint!.linkId}`) },
@@ -1356,7 +1362,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
+    const { GUEST_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1416,6 +1422,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_PROJECT_REQUEST_ROUTES) &&
             // SGN-2: what a project's Owners and Admins do about guests, with their own (src/specs/__tests__/guests.integration.ts)
             !(id in GUEST_ROUTES) &&
+            // SGN-8: whose deputy somebody may set depends on the person who is away, with its own (src/specs/deputies/__tests__/deputies.integration.ts)
+            !(id in SPECS_DEPUTY_ROUTES) &&
             // RPL-2: the rehearsals of a spec that moves data, with their own (src/specs/__tests__/rehearsals.integration.ts)
             !(id in SPECS_MIGRATION_ROUTES) &&
             // SCP-9: the organisation's repository templates and the repositories started from them, with their own (src/specs/__tests__/repository-templates.integration.ts)

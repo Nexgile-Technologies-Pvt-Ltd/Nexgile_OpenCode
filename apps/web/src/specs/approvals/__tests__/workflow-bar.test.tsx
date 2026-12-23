@@ -19,7 +19,7 @@ const SPEC = id(1)
 const ANN = id(11)
 const BEN = id(12)
 /** The words around a name, as the pages give them. */
-const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})` }
+const WORDS: NameWords = { someone: 'Someone', guest: (name, domain) => `${name} (guest, ${domain})`, deputy: (name, person) => `${name} for ${person}` }
 const AT = '2026-12-02T10:00:00.000Z'
 const LATER = '2026-12-02T11:00:00.000Z'
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
@@ -278,7 +278,7 @@ describe('the Approve dialog', () => {
     expect(textOf(none)).toContain('Your approval completes this phase')
     const many = html({ count: 40 })
     expect(textOf(many)).toContain('Show all 40 open points of this spec (opens in a new tab)')
-    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?spec=${SPEC}"`)
+    expect(many).toContain(`href="/o/acme-dev/specs/NEX/open-points?kind=contradiction&amp;spec=${SPEC}"`)
     // switched off: not a word
     expect(textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} />))).not.toContain('open point')
     expect(approvalProblem({ status: 409, code: 'open_points', details: { count: 2 } })).toEqual({ key: 'specs.approvals.errors.openPoints', values: { count: 2 } })

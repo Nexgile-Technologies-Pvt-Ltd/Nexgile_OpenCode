@@ -131,6 +131,9 @@ const STEP_RULES = {
  */
 const blockOnOpenPoints = z.boolean().optional()
 
+/** REG-4: an assumption nobody confirmed blocks like an open point. Off for every new spec: working with assumptions is allowed. */
+const blockOnAssumptions = z.boolean().optional()
+
 /** Who may approve a spec's phases and how many approvals a phase needs. */
 export const ApprovalPolicy = z.strictObject({
   ...WHO,
@@ -146,12 +149,13 @@ export const ApprovalPolicy = z.strictObject({
    */
   requireRehearsal: z.boolean().default(false),
   blockOnOpenPoints,
+  blockOnAssumptions,
   ...STEP_RULES,
 })
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>
 
 /** The fields of a policy that are stored beside it, those of its steps above all (unknown fields of a later release are left out). */
-export const ApprovalStepRules = z.object({ blockOnOpenPoints, ...STEP_RULES })
+export const ApprovalStepRules = z.object({ blockOnOpenPoints, blockOnAssumptions, ...STEP_RULES })
 export type ApprovalStepRules = z.infer<typeof ApprovalStepRules>
 
 /** Standard: the policy of a new spec whose project chose no template. */
@@ -205,6 +209,10 @@ export const ApprovedContract = z.strictObject({
 })
 export type ApprovedContract = z.infer<typeof ApprovedContract>
 
+/** SGN-8: whom somebody stood in for as they acted (`userId` null when that account is gone). */
+export const StandingInFor = z.strictObject({ userId: Id.nullable(), displayName: z.string().max(200).nullable() })
+export type StandingInFor = z.infer<typeof StandingInFor>
+
 /** One approval of a phase: open, or withdrawn (approvals are never deleted). */
 export const SpecPhaseApproval = z.strictObject({
   id: Id,
@@ -229,11 +237,17 @@ export const SpecPhaseApproval = z.strictObject({
   outdated: z.literal(true).optional(),
   /** SGN-2: a guest gave it, with the mail domain of their account then; `displayName` is the name they signed with. */
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
+  /** SGN-8: a deputy gave it, for this person: "Dana for Kim". */
+  standingInFor: StandingInFor.optional(),
 })
 export type SpecPhaseApproval = z.infer<typeof SpecPhaseApproval>
 
 /** Somebody who may approve, or was asked to; `guest` (SGN-2): as a guest of the organisation, from this mail domain. */
 const ApprovalPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), guest: z.strictObject({ domain: z.string().max(255) }).optional() })
+
+/** SGN-8: a person, and the last day (`2027-01-05`) somebody stands in for them, or they for somebody. */
+export const UntilPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), until: z.iso.date() })
+export type UntilPerson = z.infer<typeof UntilPerson>
 
 export const SpecReviewRequest = z.strictObject({
   id: Id,
@@ -251,6 +265,7 @@ export const SpecPhaseReopen = z.strictObject({
   phase: SpecPhaseSchema,
   reopenedBy: Id.nullable(),
   reopenedByName: z.string().max(200).nullable(),
+  standingInFor: StandingInFor.optional(),
   source: z.enum(APPROVAL_SOURCES),
   cause: z.enum(['person', 'suggestion']),
   reason: z.string().max(APPROVAL_LIMITS.reasonChars).nullable(),
@@ -266,6 +281,7 @@ export const SpecPhaseSendBack = z.strictObject({
   phase: SpecPhaseSchema,
   sentBy: Id.nullable(),
   sentByName: z.string().max(200).nullable(),
+  standingInFor: StandingInFor.optional(),
   /** SGN-2: they were a guest of the organisation then, from this mail domain. */
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   source: z.enum(APPROVAL_SOURCES),
@@ -291,6 +307,8 @@ export const SpecApprovalStepStatus = z.strictObject({
   mine: z.boolean(),
   /** The caller may approve in it now. */
   mayApprove: z.boolean(),
+  /** SGN-8: their approval in this step would be for this person (absent when it is their own). */
+  standsInFor: UntilPerson.optional(),
 })
 export type SpecApprovalStepStatus = z.infer<typeof SpecApprovalStepStatus>
 
@@ -337,8 +355,15 @@ export const SpecPhaseStatus = z.strictObject({
   steps: z.array(SpecApprovalStepStatus).min(1).max(APPROVAL_LIMITS.steps).optional(),
   /** SGN-1: the caller may send the phase back: they may approve in an open step (absent without steps). */
   maySendBack: z.boolean().optional(),
+  /** SGN-8: an approval of the caller would be for this person, whom they stand in for (absent when it is their own). */
+  standsInFor: UntilPerson.optional(),
+  /** SGN-8: who approved for the caller while they were away; the caller may withdraw it (absent when nobody did). */
+  approvedForMe: StandingInFor.optional(),
 })
 export type SpecPhaseStatus = z.infer<typeof SpecPhaseStatus>
+
+/** The first open points of a kind that concern a spec, and how many there are. */
+const PointsOfSpec = z.strictObject({ count: z.number().int().min(0), items: z.array(z.strictObject({ number: z.number().int().min(1), title: z.string().max(1200) })).max(APPROVAL_LIMITS.openPointsListed) })
 
 /** A spec's approvals: the policy, each phase of its flow, and the history (newest first, at most 200 of each). */
 export const SpecApprovals = z.strictObject({
@@ -355,9 +380,9 @@ export const SpecApprovals = z.strictObject({
    */
   rehearsal: z.enum(REHEARSAL_STATES).nullable(),
   /** REG-1.3: the open points that concern the spec, the next due date first (absent while open points are switched off, and for a Quick spec). */
-  openPoints: z
-    .strictObject({ count: z.number().int().min(0), items: z.array(z.strictObject({ number: z.number().int().min(1), title: z.string().max(1200) })).max(APPROVAL_LIMITS.openPointsListed) })
-    .optional(),
+  openPoints: PointsOfSpec.optional(),
+  /** REG-4: the open assumptions the spec rests on, as `openPoints` holds its contradictions. */
+  assumptions: PointsOfSpec.optional(),
   /** The caller may change the policy (owners and admins of the project). */
   mayManagePolicy: z.boolean(),
   /** The caller may ask for review (editors and up). */
@@ -365,7 +390,7 @@ export const SpecApprovals = z.strictObject({
   /** People who may approve with this policy (their count bounds `required`). */
   approverCount: z.number().int().min(0),
   /** Those people by name, sorted by name (Request review offers them); at most 500. */
-  approvers: z.array(ApprovalPerson).max(500),
+  approvers: z.array(ApprovalPerson.extend({ /** SGN-8: who stands in for them now, and hears of a request too. */ deputies: z.array(UntilPerson).max(20).optional() })).max(500),
   history: z.strictObject({
     approvals: z.array(SpecPhaseApproval).max(200),
     reopens: z.array(SpecPhaseReopen).max(200),
@@ -421,7 +446,7 @@ export type SendBackPhaseBody = z.infer<typeof SendBackPhaseBody>
 /** The changed policy, with the open approvals it no longer counts (absent when there are none). */
 export const ApprovalPolicyResult = ApprovalPolicy.extend({
   dropped: z
-    .array(z.strictObject({ approvalId: Id, phase: SpecPhaseSchema, userId: Id.nullable(), displayName: z.string().max(200).nullable(), guest: z.strictObject({ domain: z.string().max(255) }).optional(), stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable() }))
+    .array(z.strictObject({ approvalId: Id, phase: SpecPhaseSchema, userId: Id.nullable(), displayName: z.string().max(200).nullable(), guest: z.strictObject({ domain: z.string().max(255) }).optional(), standingInFor: StandingInFor.optional(), stepName: z.string().max(APPROVAL_LIMITS.stepNameChars).nullable() }))
     .max(200)
     .optional(),
 })

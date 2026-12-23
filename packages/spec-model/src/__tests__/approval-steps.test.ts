@@ -9,6 +9,7 @@ import {
   shortSteps,
   stepsOfPhase,
   stepToApprove,
+  turnToApprove,
   type ApprovalStepRule,
   type GivenApproval,
   type PhasedApprovalRule,
@@ -161,5 +162,51 @@ describe('a changed policy keeps the approvals that still fit', () => {
     expect(refit(steps, given)).toEqual({ kept: { 'ada-legal': 'legal' }, dropped: ['ada-security'] })
     expect(refit(steps, given, true).dropped).toEqual([])
     expect(refit(steps, [gave(null, 'legal'), gave(null, 'gone')])).toEqual({ kept: { 'gone-legal': 'legal' }, dropped: ['gone-gone'] })
+  })
+})
+
+describe('an approval a deputy gives (SGN-8)', () => {
+  const dana = { userId: 'dana', mayApprove: may('dana'), standsInFor: [{ userId: 'kim', mayApprove: may('kim') }, { userId: 'lou', mayApprove: may('lou') }] }
+  const forKim = (stepId: string, outdated = false): GivenApproval => ({ ...gave('dana', stepId, outdated), id: `kim-${stepId}`, forUserId: 'kim' })
+  const turn = (steps: ApprovalStepRule[], given: GivenApproval[], opts: Parameters<typeof turnToApprove>[3] = {}) => {
+    const t = turnToApprove(approvalProgress(steps, given), given, dana, opts)
+    return t && [t.step.id, t.forUserId]
+  }
+
+  test('is for the first person whose step it is and who has not approved; their own right comes first', () => {
+    const steps = [step('legal', 1, 1, ['kim']), step('board', 2, 1, ['dana', 'kim'])]
+    expect(turn(steps, [])).toEqual(['legal', 'kim'])
+    expect(turn(steps, [gave('someone', 'legal')])).toEqual(['board', null])
+    expect(turn([step('legal', 1, 2, ['kim', 'lou'])], [gave('kim', 'legal')])).toEqual(['legal', 'lou'])
+    expect(turn([step('legal', 1, 2, ['kim', 'max'])], [gave('kim', 'legal')])).toBeNull()
+    expect(turn([step('legal', 1, 1, ['max'])], [])).toBeNull()
+    expect(turn(steps, [], { stepId: 'board' })).toBeNull()
+  })
+
+  test('takes the turn of both, in every step unless one person may count in several', () => {
+    const steps = [step('legal', 1, 1, ['kim']), step('board', 2, 2, ['dana', 'kim', 'lou'])]
+    const given = [forKim('legal')]
+    expect(turn(steps, given)).toBeNull()
+    expect(stepToApprove(approvalProgress(steps, given), given, 'kim', may('kim'))).toBeNull()
+    expect(turn(steps, given, { allowSamePerson: true })).toEqual(['board', null])
+    expect(stepToApprove(approvalProgress(steps, given), given, 'kim', may('kim'), { allowSamePerson: true })?.id).toBe('board')
+    // one approval, whoever it is of
+    expect(states(steps, given)).toEqual(['legal:done:1', 'board:open:0'])
+    // of an earlier text it is given again, by either
+    expect(turn(steps, [forKim('legal', true)])).toEqual(['legal', 'kim'])
+  })
+
+  test('uses up both people where a step counts who is left', () => {
+    const steps = [step('legal', 1, 1, ['kim']), step('board', 2, 2, ['dana', 'kim', 'max'])]
+    expect(shortSteps(steps, named, { given: [] })).toEqual([])
+    expect(shortSteps(steps, named, { given: [forKim('legal')] }).map((s) => s.stepId)).toEqual(['board'])
+  })
+
+  test('a changed policy asks for both, and keeps one approval of either', () => {
+    const mayStay = (userId: string, s: ApprovalStepRule, forUserId: string | null) => s.approvers.includes(forUserId ?? userId)
+    const both = [forKim('legal'), gave('kim', 'board')]
+    expect(refitApprovals([step('legal', 1, 1, ['kim']), step('board', 2, 1, ['kim'])], both, mayStay)).toEqual({ kept: new Map([['kim-legal', 'legal']]), dropped: ['kim-board'] })
+    expect(refitApprovals([step('legal', 1, 1, ['max'])], [forKim('legal')], mayStay).dropped).toEqual(['kim-legal'])
+    expect([...refitApprovals([step('law', 1, 1, ['kim'])], [forKim('legal')], mayStay).kept]).toEqual([['kim-legal', 'law']])
   })
 })

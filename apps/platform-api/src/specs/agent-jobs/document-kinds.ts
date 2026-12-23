@@ -21,6 +21,8 @@
  * REG-1: there too, while `specs.open_points` is on, the prompt asks for an `open-points` block where two sources cannot
  * both hold. Each becomes a proposed point of the project (`proposePoint`: the words of every side are looked for as the
  * person who asked), and its key takes the place of the agent's number in the document before the suggestions are made.
+ * REG-4: and for an `assumptions` block, with or without knowledge files: each fact nobody could tell the agent becomes a
+ * proposed assumption, and the source of the places that rest on it.
  *
  * IMP-3: while `specs.rule_states` is on, a requirements or bugfix document's prompt lists the rules of the features the
  * spec changes, and what the answer says its criteria do to them (`specAgentRuleChanges`) becomes proposals that a
@@ -36,6 +38,7 @@ import {
   buildSpecAgentJobPrompt,
   specAgentRuleActionOf,
   specAgentSourceCitations,
+  parseSpecAgentAssumptions,
   parseSpecAgentGuesses,
   parseSpecAgentNamedSources,
   parseSpecAgentOpenPoints,
@@ -69,7 +72,7 @@ import { stateNote, withStateNote } from '../../knowledge/states/note.ts'
 import { authorizeSpecs, findLiveProject } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
 import { createThread, type CommentActor } from '../comments.ts'
-import { checkNamedSources, sourcesByPart, type RefusedSource } from '../requirement-sources.ts'
+import { checkNamedPoint, checkNamedSources, sourcesByPart, type CheckedSource, type RefusedSource } from '../requirement-sources.ts'
 import { proposePoint } from '../open-points/agent.ts'
 import { openPointsOn, SidesRefused } from '../open-points/service.ts'
 import { proposeRuleChanges, rulesForDrafting } from '../feature-rules.ts'
@@ -185,6 +188,8 @@ interface DocumentJobContext {
   namedSources?: boolean
   /** REG-1: the prompt asked to name open points where sources contradict each other. */
   openPoints?: boolean
+  /** REG-4: the answer has an `assumptions` block to read. */
+  assumptions?: boolean
   /** IMP-3: the rules the prompt listed, in its order (their rows' ids). */
   ruleIds?: string[]
 }
@@ -279,6 +284,8 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.namedSources ? { namedSources: true } : {}),
         // REG-1: two sources that cannot both hold are named, not chosen between
         ...(ctx.openPoints ? { openPoints: true } : {}),
+        // REG-4: a fact that nothing gives is an assumption, not an invented number
+        ...(ctx.assumptions ? { assumptions: true } : {}),
         // SSK-2.2: the team's writing rules for the target's kind
         ...(ctx.skillRules && job.requestedBy ? { writingRules: await jobWritingRules(tx, job.projectId, job.requestedBy, job.target) } : {}),
         // DSI-4: the team's words for what the documents are about
@@ -298,6 +305,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(ctx.guesses ? { guesses: true } : {}),
         ...(ctx.namedSources ? { namedSources: true } : {}),
         ...(ctx.openPoints ? { openPoints: true } : {}),
+        ...(ctx.assumptions ? { assumptions: true } : {}),
         ...(rules.length > 0 ? { ruleIds: rules.map((r) => r.id) } : {}),
       }
       const render = (found: { knowledge?: SpecAgentKnowledgeSnippet[]; codeSnippets?: SpecAgentCodeSnippet[] }) =>
@@ -337,9 +345,10 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
               }),
             }
       const named = context.namedSources ? parseSpecAgentNamedSources(result.reply) : []
-      const sourced = named.length > 0 ? await plannedSources(env, job, { markdown, kind: context.editorKind }, plan, named) : null
+      const assumed = context.assumptions ? await proposeDraftedAssumptions(env, job, result.reply, context) : []
+      const sourced = named.length > 0 || assumed.length > 0 ? await plannedSources(env, job, { markdown, kind: context.editorKind }, plan, named, assumed) : null
       const { outcome: written, sources: kept } = await writeBlockSuggestions(env, job, result, context.documentId, sourced?.plan ?? plan)
-      if (sourced) env.logger.info('Agent job: sources named', { event: 'specs.agent_job.sources', job_id: job.id, org_id: job.orgId, named: named.length, kept, unplaced: sourced.unplaced, refused: problemCounts(sourced.refused) })
+      if (sourced) env.logger.info('Agent job: sources named', { event: 'specs.agent_job.sources', job_id: job.id, org_id: job.orgId, named: named.length, assumed: assumed.length, kept, unplaced: sourced.unplaced, refused: problemCounts(sourced.refused) })
       if ('error' in written || written.suggestionCount === 0 || guesses.length === 0) return written
       return { ...written, guessCount: await writeGuessComments(env, job, result, context.documentId, guesses) }
     },
@@ -359,8 +368,8 @@ async function proposeDraftedPoints(env: AgentJobsEnv, job: AgentJobRow, reply: 
   if (!openPoints || !userId || !openPointsOn(openPoints, job.orgId, userId) || !env.flagEnabled('specs.knowledge', { orgId: job.orgId, userId })) return keys
   const named = parseSpecAgentOpenPoints(reply)
   if (named.length === 0) return keys
-  const actor = job.automationId ? { userId, source: 'automation' as const, sourceRef: `automation:${job.automationId}` } : { userId, source: 'agent' as const, sourceRef: `agent-job:${job.id}` }
-  const sourceRef = job.automationId ? { automationId: job.automationId, agentRunId: job.id } : { agentRunId: job.id }
+  const actor = pointActorOf(job, userId)
+  const sourceRef = pointRefOf(job)
   const counts = { proposed: 0, there: 0, refused: 0, left_out: 0 }
   for (const point of named) {
     try {
@@ -388,6 +397,55 @@ async function proposeDraftedPoints(env: AgentJobsEnv, job: AgentJobRow, reply: 
   return keys
 }
 
+/** An assumption of the answer that is a point of the project now, as the source of the places that rest on it. */
+interface PlacedAssumption {
+  places: readonly string[]
+  checked: CheckedSource
+}
+
+/**
+ * REG-4: the assumptions of the answer, each a proposed point about the spec (or the steering document), written by the
+ * agent for the person who asked. One whose question the project has already is that one, and what holds is the source
+ * once it was confirmed. They never fail the job.
+ */
+async function proposeDraftedAssumptions(env: AgentJobsEnv, job: AgentJobRow, reply: string, context: DocumentJobContext): Promise<PlacedAssumption[]> {
+  const { openPoints } = env
+  const userId = job.requestedBy
+  if (!openPoints || !userId || !openPointsOn(openPoints, job.orgId, userId)) return []
+  const named = parseSpecAgentAssumptions(reply)
+  const actor = pointActorOf(job, userId)
+  const out: PlacedAssumption[] = []
+  const counts = { proposed: 0, there: 0, left_out: 0 }
+  for (const { places, ...assumption } of named) {
+    try {
+      const source = await env.db.withOrg(
+        job.orgId,
+        async (tx) => {
+          await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.comment', { projectId: job.projectId })
+          const project = await findLiveProject(tx, job.projectId)
+          if (!project) throw new ApiError('not_found')
+          const made = await proposePoint(tx, openPoints, { userId }, actor, project, { ...assumption, kind: 'assumption', links: [job.specId ? { specId: job.specId } : { documentId: context.documentId }], sourceRef: pointRefOf(job) })
+          counts[made.result === 'proposed' ? 'proposed' : 'there']++
+          // one that was wrong, or that a person dismissed, is no source of anything
+          return made.state === 'wrong' || made.state === 'dismissed' ? null : checkNamedPoint(tx, job.projectId, openPointKey(made.number))
+        },
+        { userId, name: 'specs.agent_jobs.assumption' },
+      )
+      if (source) out.push({ places, checked: source })
+    } catch (err) {
+      counts.left_out++
+      env.logger.warn('Agent job: an assumption was left out', { event: 'specs.agent_job.open_point_failed', job_id: job.id, org_id: job.orgId, error_code: err instanceof ApiError ? err.code : 'error' })
+    }
+  }
+  if (named.length > 0) env.logger.info('Agent job: assumptions named', { event: 'specs.agent_job.assumptions', job_id: job.id, org_id: job.orgId, named: named.length, ...counts })
+  return out
+}
+
+/** Who writes a job's points: the person who asked, through their agent or an automation. */
+const pointActorOf = (job: AgentJobRow, userId: string) =>
+  job.automationId ? { userId, source: 'automation' as const, sourceRef: `automation:${job.automationId}` } : { userId, source: 'agent' as const, sourceRef: `agent-job:${job.id}` }
+const pointRefOf = (job: AgentJobRow) => (job.automationId ? { automationId: job.automationId, agentRunId: job.id } : { agentRunId: job.id })
+
 /** How many of the refused sources had each problem, for a log line. */
 function problemCounts(refused: readonly RefusedSource[]): Record<string, number> {
   const counts: Record<string, number> = {}
@@ -396,15 +454,18 @@ function problemCounts(refused: readonly RefusedSource[]): Record<string, number
 }
 
 /**
- * TRC-1: the plan with each source on the suggestion that holds its place. The files and words are checked as the person
+ * TRC-1: the plan with each source on the suggestion that holds its place (REG-4: the assumptions among them). The files and words are checked as the person
  * who asked, now; a source that is not what it says, or is for a place the agent's text does not have, is refused. One
  * for text the agent left as it was goes with no suggestion.
  */
-async function plannedSources(env: AgentJobsEnv, job: AgentJobRow, text: { markdown: string; kind: SpecDocumentKind }, plan: SuggestionPlan, named: readonly SpecAgentNamedSource[]): Promise<{ plan: SuggestionPlan; refused: RefusedSource[]; unplaced: number }> {
+async function plannedSources(env: AgentJobsEnv, job: AgentJobRow, text: { markdown: string; kind: SpecDocumentKind }, plan: SuggestionPlan, named: readonly SpecAgentNamedSource[], assumed: readonly PlacedAssumption[]): Promise<{ plan: SuggestionPlan; refused: RefusedSource[]; unplaced: number }> {
   const userId = job.requestedBy
   const who = { orgId: job.orgId, ...(userId ? { userId } : {}) }
-  if (!userId || !env.flagEnabled('specs.requirement_sources', who) || !env.flagEnabled('specs.knowledge', who)) return { plan, refused: [], unplaced: 0 }
-  const { checked, refused } = await env.db.withOrg(job.orgId, (tx) => checkNamedSources(tx, { userId }, job.projectId, named), { userId, name: 'specs.agent_jobs.sources' })
+  if (!userId || !env.flagEnabled('specs.requirement_sources', who)) return { plan, refused: [], unplaced: 0 }
+  const { checked, refused } =
+    named.length > 0 && env.flagEnabled('specs.knowledge', who)
+      ? await env.db.withOrg(job.orgId, (tx) => checkNamedSources(tx, { userId }, job.projectId, named), { userId, name: 'specs.agent_jobs.sources' })
+      : { checked: [], refused: [] }
   const places = sourceAnchorsOf(text.markdown, text.kind)
   const found = named.flatMap((source, index) => {
     if (!checked[index]) return []
@@ -413,6 +474,13 @@ async function plannedSources(env: AgentJobsEnv, job: AgentJobRow, text: { markd
     refused.push({ index, problem: anchor ? 'anchor_repeated' : 'anchor_not_found' })
     return []
   })
+  // an assumption the document has no such place for stays a point of the spec
+  for (const { places: rests, checked: source } of assumed) {
+    for (const id of rests) {
+      const anchor = resolveSourceAnchor(id, places)
+      if (anchor && !isAmbiguousAnchor(id, anchor)) found.push({ anchor, checked: source })
+    }
+  }
   const { of, left } = sourcesByPart(found, plan.suggestions.map((p) => p.markdown), text.kind)
   return {
     plan: { ...plan, suggestions: plan.suggestions.map((p, i) => ({ ...p, ...(of(i) ? { sources: of(i)! } : {}) })) },

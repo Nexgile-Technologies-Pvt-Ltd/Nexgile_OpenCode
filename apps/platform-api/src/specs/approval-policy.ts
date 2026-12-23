@@ -40,12 +40,12 @@ function withoutPointsRule({ blockOnOpenPoints: _, ...policy }: ApprovalPolicy):
 const STEP_FIELDS = ['steps', 'phases', 'allowSamePerson', 'earlierApprovals', 'remindAfterDays'] as const satisfies readonly (keyof ApprovalStepRules)[]
 
 /**
- * What `specs.approval_steps` keeps of a policy; null for nothing. Its steps, and REG-1.3's `blockOnOpenPoints`: a
- * release that does not know a field there leaves it out, where one in `approval_policy` would make it read none of the
+ * What `specs.approval_steps` keeps of a policy; null for nothing. Its steps, and REG-1.3's `blockOnOpenPoints` with REG-4's
+ * `blockOnAssumptions`: a release that does not know a field there leaves it out, where one in `approval_policy` would make it read none of the
  * policy, and every new spec has this one.
  */
 export function stepRulesOf(policy: ApprovalPolicy): ApprovalStepRules | null {
-  const out = Object.fromEntries((['blockOnOpenPoints', ...STEP_FIELDS] as const).filter((f) => policy[f] !== undefined).map((f) => [f, policy[f]])) as ApprovalStepRules
+  const out = Object.fromEntries((['blockOnOpenPoints', 'blockOnAssumptions', ...STEP_FIELDS] as const).filter((f) => policy[f] !== undefined).map((f) => [f, policy[f]])) as ApprovalStepRules
   return Object.keys(out).length > 0 ? out : null
 }
 
@@ -72,7 +72,7 @@ export type PolicyPatch = Partial<UpdateApprovalPolicyBody>
 
 const WHO_FIELDS = ['approverRoles', 'approvers', 'required'] as const
 /** The fields of a policy, in the order the activity names them. */
-export const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', ...STEP_FIELDS] as const
+export const POLICY_FIELDS = [...WHO_FIELDS, 'blockOnOpenComments', 'blockOnPendingSuggestions', 'blockOnOpenPoints', 'blockOnAssumptions', 'requireBreakingChangeReasons', 'blockOnChangedSources', 'requireRehearsal', ...STEP_FIELDS] as const
 
 /** A rule with steps names their people and their total itself, for readers that know nothing of steps. */
 function withTotals<T extends PhaseApprovalRule>(rule: T): T {

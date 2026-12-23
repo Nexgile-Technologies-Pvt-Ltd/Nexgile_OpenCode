@@ -288,7 +288,11 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             kind="approval"
             href={approvalHref(a, place)}
             label={`${a.specName} › ${t(PHASE_DOCUMENT_KEYS[a.phase])}`}
-            detail={a.requestedByName ? t('specs.project.attention.askedBy', { name: a.requestedByName, when: when(a.requestedAt) }) : t('specs.project.attention.asked', { when: when(a.requestedAt) })}
+            detail={[
+              a.requestedByName ? t('specs.project.attention.askedBy', { name: a.requestedByName, when: when(a.requestedAt) }) : t('specs.project.attention.asked', { when: when(a.requestedAt) }),
+              // SGN-8: somebody else was asked, for whom the person stands in
+              ...(a.standsInFor ? [t('specs.deputies.home.why', { name: a.standsInFor.displayName ?? t('specs.approvals.someone') })] : []),
+            ].join(' · ')}
           />
         ))}
       </AttentionList>

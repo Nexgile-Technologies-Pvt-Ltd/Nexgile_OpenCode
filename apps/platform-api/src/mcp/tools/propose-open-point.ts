@@ -7,7 +7,9 @@
  * - Every side is a quote of a knowledge file, of a file attached to the chat or of a document of the project. The server
  *   looks for it with the person's rights now; one that is not there refuses the call (`source_refused`), and the message
  *   and `details.sides` name each refused side and why.
- * - A point about the same passages, whatever its state, is answered in place of a new one (`exists`): what a person
+ * - REG-4: with `kind: assumption` it is what the agent goes on with because nobody could tell it (a question the person
+ *   skipped, a fact no source has): what is assumed, how to check it and what changes if it is wrong, without sides.
+ * - A point about the same passages (an assumption: one that asks the same question), whatever its state, is answered in place of a new one (`exists`): what a person
  *   dismissed is not proposed again, until one of its passages is changed.
  * - `concerns`: the specs, documents and places in documents that rest on the answer.
  *
@@ -70,16 +72,20 @@ export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async 
     if (err instanceof SourceRefused) throw new McpToolFailure('source_refused', `Nothing was written: a place in concerns was refused. ${err.message} Name it as the document has it, or name the document alone; then call again.`)
     throw err
   })
-  const made = await refusingSides(input.sides, () =>
+  const made = await refusingSides(input.sides ?? [], () =>
     inOrg(deps, ctx, org, 'propose_open_point', async (tx) => {
       await authorizeAction(deps, tx, ctx.actor, 'document.comment', { projectId })
       const project = await findLiveProject(tx, projectId)
       if (!project) throw new McpToolFailure('not_found', 'The project of this chat is gone.')
       // `specs:read` reads knowledge here, as it does for search_knowledge
       return proposePoint(tx, env, { userId: ctx.principal.userId }, changeActorOf(ctx), project, {
+        kind: input.kind,
         title: input.title,
         note: input.note,
         sides: input.sides,
+        assumed: input.assumed,
+        howToCheck: input.howToCheck,
+        ifWrong: input.ifWrong,
         links,
         sourceRef: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId },
       })
@@ -87,10 +93,13 @@ export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async 
   )
   const key = openPointKey(made.number)
   const url = `${projectUrl(deps, org.slug, named.key)}/open-points/${key}`
+  const assumption = input.kind === 'assumption'
   const text =
-    made.result === 'proposed'
+    made.result === 'proposed' && assumption
+      ? `Proposed as ${key}: it waits on the page Open points for a person, who accepts it, gives it an owner, and confirms it or says that it was wrong. Name it as the source (point: ${key}) of each requirement you write that rests on it. ${url}`
+      : made.result === 'proposed'
       ? `Proposed as ${key}: it waits on the page Open points for a person, who accepts, assigns, decides or dismisses it. Write the place that rests on it as [open: what has to be decided, ${key}]. ${url}`
-      : `${key} is about the same passages, and nothing was added. ${WHAT_IS_THERE[made.state]} ${url}`
+      : `${key} ${assumption ? 'asks the same question' : 'is about the same passages'}, and nothing was added. ${WHAT_IS_THERE[made.state]} ${url}`
   return { result: { result: made.result, key, url, state: made.state }, text }
 })
 
@@ -99,5 +108,7 @@ const WHAT_IS_THERE = {
   proposed: 'It waits for a person to accept or dismiss it: name it by its key.',
   open: 'It is open: name it by its key, and write nothing as settled that rests on it.',
   decided: 'It is decided: read the decision with list_open_points and follow it.',
+  confirmed: 'It is confirmed: read what holds with list_open_points and follow it.',
+  wrong: 'It was wrong: read what holds instead with list_open_points and follow that.',
   dismissed: 'A person dismissed it: do not propose it again.',
 } as const

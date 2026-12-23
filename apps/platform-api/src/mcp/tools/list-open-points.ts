@@ -1,7 +1,7 @@
 /**
  * `list_open_points` (REG-1): what is not settled in a project, so that an agent does not write as settled what is not.
- * Open points with their two sides beside each other, owner, due date, what they concern and, once made, the decision;
- * the next due date first, in pages. `state` asks for the proposed, decided or dismissed ones, `spec` and `document`
+ * Contradictions with their sides beside each other and assumptions with what the team goes on with (REG-4), owner, due date, what they concern and, once made, the decision;
+ * the next due date first, in pages. `state` asks for the proposed, settled or dismissed ones, `kind` for one of the two, `spec` and `document`
  * for those that concern one spec or document, `point` (`OP-12`) for one with its history.
  *
  * - What a side says is read with the rights the caller's person has now on its source, as in the web app: without
@@ -24,6 +24,9 @@ export const OPEN_POINTS_OFF = "The project's open points are turned off for now
 
 export const openPointsToolOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean =>
   deps.app.flags.isEnabled(OPEN_POINTS_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })
+
+/** How the text begins what holds. */
+const SETTLED_WORD: Partial<Record<OpenPoint['state'], string>> = { confirmed: 'Confirmed', wrong: 'It was wrong. What holds' }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 
@@ -49,8 +52,8 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
     const page = await listPointRows(
       tx,
       projectId,
-      { state, limit: SPECS_MCP_LIMITS.openPointsPage, ...(spec ? { specId: spec.id } : {}), ...(input.document ? { documentId: input.document } : {}), ...(input.cursor ? { cursor: input.cursor } : {}) },
-      ctx.principal.userId,
+      { state, limit: SPECS_MCP_LIMITS.openPointsPage, ...(input.kind ? { kind: input.kind } : {}), ...(spec ? { specId: spec.id } : {}), ...(input.document ? { documentId: input.document } : {}), ...(input.cursor ? { cursor: input.cursor } : {}) },
+      [ctx.principal.userId],
     ).catch((err: unknown) => {
       if (err instanceof ApiError && err.code === 'validation_failed') throw new McpToolFailure('invalid_input', 'cursor is not a nextCursor of this list.')
       throw err
@@ -67,6 +70,9 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
     state: p.state,
     title: p.title,
     note: p.note,
+    assumed: p.assumed,
+    howToCheck: p.howToCheck,
+    ifWrong: p.ifWrong,
     owner: p.ownerName,
     dueOn: p.dueOn,
     sides: p.sides.map((s) => ({ kind: s.kind, readable: s.readable, says: s.says, source: s.name, fileId: s.fileId, fileVersion: s.fileVersion, documentId: s.document?.id ?? null, url: s.url, section: s.headingPath?.length ? s.headingPath.join(' > ') : null, date: s.date })),
@@ -83,10 +89,13 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
   const history = read.history?.map((e: OpenPointEvent) => ({ event: e.event, at: e.at, by: e.byName, body: e.body, reason: e.reason }))
 
   const lines = points.flatMap((p) => [
-    `- **${p.key}** ${oneLine(p.title)} (${[p.state, p.owner ? `owner ${oneLine(p.owner)}` : 'no owner', ...(p.dueOn ? [`due ${p.dueOn}`] : [])].join(', ')})`,
+    `- **${p.key}** ${oneLine(p.title)} (${[...(p.kind === 'assumption' ? ['assumption'] : []), p.state, p.owner ? `owner ${oneLine(p.owner)}` : 'no owner', ...(p.dueOn ? [`due ${p.dueOn}`] : [])].join(', ')})`,
     ...(p.note ? [`  - Note: ${oneLine(p.note)}`] : []),
+    ...(p.assumed ? [`  - Assumed: ${oneLine(p.assumed)}`] : []),
+    ...(p.howToCheck ? [`  - How to check: ${oneLine(p.howToCheck)}`] : []),
+    ...(p.ifWrong ? [`  - If it is wrong: ${oneLine(p.ifWrong)}`] : []),
     ...p.sides.map((s) => (s.readable ? `  - ${oneLine(s.source ?? 'a source that is gone')}${s.section ? `, ${oneLine(s.section)}` : ''}${s.date ? `, ${s.date}` : ''}: “${oneLine(s.says ?? '')}”` : '  - A source that you cannot open.')),
-    ...(p.decision ? [`  - ${p.state === 'dismissed' ? 'Dismissed' : `Decided: ${oneLine(p.decision.decision ?? '')}`}${p.decision.reason ? ` Because: ${oneLine(p.decision.reason)}` : ''}`] : []),
+    ...(p.decision ? [`  - ${p.state === 'dismissed' ? 'Dismissed' : `${SETTLED_WORD[p.state] ?? 'Decided'}: ${oneLine(p.decision.decision ?? '')}`}${p.decision.reason ? ` Because: ${oneLine(p.decision.reason)}` : ''}`] : []),
     ...(p.concerns.length > 0 ? [`  - Concerns: ${p.concerns.map((c) => `${oneLine(c.title)}${c.place ? ` (${c.place})` : ''}`).join('; ')}`] : []),
   ])
   const text = lines.length > 0 ? [`Open points of ${projectKey} (${read.total}):`, ...lines] : [`${projectKey} has no open point that matches.`]

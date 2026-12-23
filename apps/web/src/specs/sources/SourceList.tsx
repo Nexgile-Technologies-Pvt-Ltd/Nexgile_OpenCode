@@ -16,7 +16,7 @@ import { openPointPath, workItemPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
-import { groupName, SOURCE_KIND_KEYS, toCheck, type SourceGroup } from './model'
+import { ASSUMPTION_KEYS, assumptionOf, groupName, SOURCE_KIND_KEYS, toCheck, type SourceGroup } from './model'
 import { PassageChange, StillRight } from './PassageChange'
 
 /** Where a work item opens, from the address of the page the person is on; null on a page outside its project (a shared document). */
@@ -74,11 +74,12 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
       </li>
     )
   const version = source.fileVersion
+  const assumption = assumptionOf(source)
   const newer = version !== null && source.fileCurrentVersion !== null && source.fileCurrentVersion > version
   const page = source.kind === 'work_item' ? workItemHref(source.name, pathname) : openPointHref(source, pathname)
   return (
     <li className="flex flex-col gap-1 px-2 py-2 text-label-sm" data-source={source.id} data-source-kind={source.kind} data-source-to-check={toCheck(source) ? '' : undefined}>
-      <p className="text-foreground/70">{t(SOURCE_KIND_KEYS[source.kind])}</p>
+      <p className="text-foreground/70">{t(source.point?.kind === 'assumption' ? 'specs.sources.kind.assumption' : SOURCE_KIND_KEYS[source.kind])}</p>
       {source.kind === 'web' && source.url ? (
         <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className={`${LINK} font-medium`} data-source-name="">
           {name}
@@ -102,6 +103,13 @@ export function SourceItem({ orgId, source, pathname, onRemove, onOpenComment = 
               {t('specs.sources.newer', { version: source.fileCurrentVersion })}
             </span>
           )}
+        </p>
+      )}
+      {assumption && (
+        <p>
+          <span className={`inline-flex items-center rounded-full border px-2 py-0.5 ${assumption === 'wrong' ? 'border-destructive/40 bg-destructive/10' : 'border-warning/40 bg-warning/10'}`} data-source-assumption={assumption}>
+            {t(ASSUMPTION_KEYS[assumption])}
+          </span>
         </p>
       )}
       {source.documentState && (

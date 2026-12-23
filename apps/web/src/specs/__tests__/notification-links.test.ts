@@ -223,6 +223,12 @@ describe('automationsNotificationLink (SAG-04)', () => {
   })
 })
 
+describe('a deputy (SGN-8)', () => {
+  test('opens Deputies in the account, whatever the payload names', () => {
+    for (const payload of [{ kind: 'set', you: 'deputy' }, null, { projectKey: 'NEX' }]) expect(specsNotificationLink({ type: 'specs.deputy.changed', payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)).toBe('/account/deputies')
+  })
+})
+
 describe('handoverNotificationLink (SGN-9)', () => {
   const hlink = (type: string, payload: Record<string, unknown> | null) => handoverNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
 

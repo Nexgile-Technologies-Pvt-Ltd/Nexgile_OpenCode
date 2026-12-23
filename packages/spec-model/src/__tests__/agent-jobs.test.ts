@@ -19,9 +19,12 @@ import {
   specAgentJobSourceSlug,
   specAgentSourceCitations,
   SPEC_AGENT_SOURCES_MAX,
+  parseSpecAgentAssumptions,
   parseSpecAgentGuesses,
   parseSpecAgentNamedSources,
   parseSpecAgentOpenPoints,
+  SPEC_AGENT_ASSUMPTION_PLACES_MAX,
+  SPEC_AGENT_ASSUMPTIONS_MAX,
   SPEC_AGENT_OPEN_POINTS_MAX,
   withOpenPointKeys,
   SPEC_AGENT_NAMED_SOURCES_MAX,
@@ -578,10 +581,52 @@ describe('the open points of an answer (REG-1.2)', () => {
     expect(buildSpecAgentJobPrompt({ ...base, openPoints: false, tools })).toBe(before);
   });
 
-  it('every block of an answer is announced, up to four', () => {
+  it('every block of an answer is announced, up to five', () => {
     const rules = { featureRules: [{ feature: 'Refunds', ref: '1.1', text: 'Refunds take 14 days.' }] };
     expect(buildSpecAgentJobPrompt({ ...base, namedSources: true, openPoints: true, guesses: true })).toContain('the three blocks below');
     expect(buildSpecAgentJobPrompt({ ...base, namedSources: true, openPoints: true, guesses: true, ...rules })).toContain('the four blocks below');
+    expect(buildSpecAgentJobPrompt({ ...base, namedSources: true, openPoints: true, assumptions: true, guesses: true, ...rules })).toContain('the five blocks below');
+  });
+});
+
+describe('the assumptions of an answer (REG-4)', () => {
+  const one = (over: Record<string, unknown> = {}) => JSON.stringify({ title: 'How long is a refund open?', assumed: '30 days', howToCheck: 'Ask sales', ifWrong: 'The date check changes', places: ['1.2'], ...over });
+  const answer = (...lines: string[]) => `\`\`\`\`markdown\n# R\n\`\`\`\`\n\n\`\`\`assumptions\n${lines.join('\n')}\n\`\`\`\n`;
+
+  it('reads one object a line, or one array; only the question and what is assumed are needed', () => {
+    const want = { title: 'How long is a refund open?', assumed: '30 days', howToCheck: 'Ask sales', ifWrong: 'The date check changes', places: ['1.2'] };
+    expect(parseSpecAgentAssumptions(answer(one()))).toEqual([want]);
+    expect(parseSpecAgentAssumptions(answer(`[${one({ title: ' How long is\na refund open? ' })}]`))).toEqual([want]);
+    expect(parseSpecAgentAssumptions(answer(JSON.stringify({ title: 'Who signs?', assumed: 'The buyer' })))).toEqual([{ title: 'Who signs?', assumed: 'The buyer', places: [] }]);
+    expect(parseSpecAgentAssumptions(answer(one({ howToCheck: ' ', ifWrong: 7, places: ['1.2', ' 1.2 ', '', null, '2.1'] })))).toEqual([{ title: want.title, assumed: '30 days', places: ['1.2', '2.1'] }]);
+  });
+
+  it('leaves out one without a question or without what is assumed, and a second one for the same question', () => {
+    expect(parseSpecAgentAssumptions(answer(one({ title: ' ' }), one({ title: 7 }), one({ assumed: '' }), one({ assumed: undefined }), 'not json', 'null'))).toEqual([]);
+    expect(parseSpecAgentAssumptions(answer(one(), one({ assumed: '60 days' }), one({ title: 'Who signs?' }))).map((a) => [a.title, a.assumed])).toEqual([['How long is a refund open?', '30 days'], ['Who signs?', '30 days']]);
+  });
+
+  it('none without a closed block, nor from a block inside the document; at most the limits', () => {
+    expect(parseSpecAgentAssumptions(`\`\`\`assumptions\n${one()}\n`)).toEqual([]);
+    expect(parseSpecAgentAssumptions(`\`\`\`\`markdown\n\`\`\`assumptions\n${one()}\n\`\`\`\n\`\`\`\`\n`)).toEqual([]);
+    expect(parseSpecAgentAssumptions(answer(...Array.from({ length: SPEC_AGENT_ASSUMPTIONS_MAX + 3 }, (_, i) => one({ title: `Question ${i}` }))))).toHaveLength(SPEC_AGENT_ASSUMPTIONS_MAX);
+    expect(parseSpecAgentAssumptions(answer(one({ places: Array.from({ length: SPEC_AGENT_ASSUMPTION_PLACES_MAX + 3 }, (_, i) => `1.${i}`) })))[0]!.places).toHaveLength(SPEC_AGENT_ASSUMPTION_PLACES_MAX);
+  });
+
+  it('the prompt asks for it only with assumptions, by criterion or by heading, and says what stays a guess', () => {
+    const tools = { organisation: 'acme', project: 'NEX', knowledge: true };
+    const asked = buildSpecAgentJobPrompt({ ...base, assumptions: true });
+    expect(asked).toContain('tagged `assumptions`');
+    expect(asked).toContain('Never write one as if it were known');
+    expect(asked).toContain('the assumptions block below');
+    expect(asked).toContain('the ID in your document of each criterion');
+    expect(asked).not.toContain('list_open_points');
+    expect(buildSpecAgentJobPrompt({ ...base, assumptions: true, tools })).toContain('When list_open_points has an assumption for the question already');
+    expect(buildSpecAgentJobPrompt({ ...base, target: 'design', assumptions: true })).toContain('the heading in your document of each section');
+    const guesses = buildSpecAgentJobPrompt({ ...base, guesses: true });
+    expect(guesses).not.toContain('What you named as an assumption is not a guess');
+    expect(buildSpecAgentJobPrompt({ ...base, assumptions: true, guesses: true })).toContain('What you named as an assumption is not a guess');
+    expect(buildSpecAgentJobPrompt({ ...base, assumptions: false, guesses: true })).toBe(guesses);
   });
 });
 

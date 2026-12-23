@@ -10,6 +10,8 @@
  * - SGN-9 (while `specs.handover` is on): Remove first lists what the person looks after and passes it on with it, and
  *   **Pass on** does that for somebody who stays. A card shows what nobody looks after since somebody left, and one the
  *   connections the person was asked to look after.
+ * - SGN-8 (while `specs.deputies` is on): owners and admins see who stands in for whom, and set a deputy for somebody
+ *   who cannot do it themselves; everybody's own are in their account.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,6 +26,8 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useRoleLabel } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
 import { sessionStore, useSession } from '../../shell/session'
+import { DeputiesBlock, DeputiesCard } from '../../specs/deputies/DeputiesBlock'
+import { DEPUTIES_FLAG } from '../../specs/deputies/model'
 import { HandoverRequestsList, useHandoverRequests } from '../../specs/handover/HandoverRequests'
 import { LeftBehindBlock, useLeftBehind } from '../../specs/handover/LeftBehind'
 import { HANDOVER_FLAG, resultLines } from '../../specs/handover/model'
@@ -83,6 +87,7 @@ export default function MembersPage() {
   const mayPassOn = handover && mayPassOnThings(org.role)
   const left = useLeftBehind(platform, org.orgId, null, mayPassOn)
   const requests = useHandoverRequests(platform, org.orgId)
+  const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && mayPassOnThings(org.role)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<MembersProblem | null>(null)
@@ -352,6 +357,11 @@ export default function MembersPage() {
           />
         </div>
       </SettingsCard>
+      {deputies && session && (
+        <DeputiesCard id="settings-deputies" title={t('specs.deputies.title')} subtitle={t('specs.deputies.descriptionOthers')}>
+          <DeputiesBlock client={platform} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'org' }} />
+        </DeputiesCard>
+      )}
       {inviter && (
         <SettingsCard
           id="settings-invitations"

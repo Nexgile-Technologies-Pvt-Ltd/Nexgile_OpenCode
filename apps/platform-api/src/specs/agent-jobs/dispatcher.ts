@@ -340,6 +340,8 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
           guesses,
           namedSources: await namesSources(env, tx, job, Boolean(kind.takesSources)),
           openPoints: await namesOpenPoints(env, tx, job, Boolean(kind.takesSources)),
+          // REG-4: what nobody could tell the agent is an assumption, with or without knowledge files
+          assumptions: Boolean(kind.takesSources && job.requestedBy && env.openPoints && openPointsOn(env.openPoints, orgId, job.requestedBy)),
           // SSK-2.2: the team's writing rules of the target's kind, unless the kill switch is off
           skillRules: env.flagEnabled('specs.skill_rules', { orgId, userId: job.requestedBy }),
           // DSI-4: the project's terms that occur in what the job works on, unless the kill switch is off

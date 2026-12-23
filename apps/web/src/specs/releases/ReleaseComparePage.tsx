@@ -218,7 +218,7 @@ export function CompareResult({ compare: c, heading, documentPath }: { compare: 
               <li key={i} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-label-sm" data-compare-approval={one.change}>
                 <span className="rounded border border-border px-1.5 py-0.5">{t(one.change === 'gained' ? 'specs.releases.compare.gained' : 'specs.releases.compare.lost')}</span>
                 <span className="min-w-0 font-medium wrap-anywhere">{one.spec.title}: {phaseWords(one.phase)}{one.step ? `, ${one.step}` : ''}</span>
-                <span className="text-foreground/70">{t('specs.releases.view.approvedBy', { name: approverName({ displayName: one.name, guest: one.guest }, nameWords(t, 'specs.releases.view.formerPerson')), time: dateTime(one.approvedAt) })}</span>
+                <span className="text-foreground/70">{t('specs.releases.view.approvedBy', { name: approverName({ displayName: one.name, guest: one.guest, standingInFor: one.standingInFor }, nameWords(t, 'specs.releases.view.formerPerson')), time: dateTime(one.approvedAt) })}</span>
               </li>
             ))}
           </ul>

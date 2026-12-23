@@ -1013,6 +1013,17 @@ The base tables:
   `cutover_steps`: what is done, by whom, for how long, after what. `cutover_runs`: a rehearsal or the real run with a copy of the
   plan; one goes on at a time. `cutover_entries`: the log of a run. Two triggers refuse every change of a run that ended and
   of its log, but for the document made from it and for a deleted account's columns.
+- `0236_deputies.sql` (SGN-8, [../specs/deputies.md](../specs/deputies.md)) adds `person_deputies` on the tenant convention:
+  who stands in for whom, on which days (in the person's time zone, and the two moments they come to), in which projects
+  (`project_ids`; null is all) and who set it. Nothing runs when the last day is over: every reader compares `ends_at` with
+  the time. Rows go with either person's membership or account. `spec_phase_approvals.for_user_id` (set to null with the
+  account) and `as_deputy` say whom an approval was given for, `spec_phase_reopens.for_user_id` the same of a phase that was
+  sent back or reopened, and `guest_people()` lets a guest read that name. `0237_deputies_indexes.sql` builds the index of the
+  first concurrently. Expand only.
+- `0238_open_points_assumptions.sql` (REG-4, [../specs/open-points.md](../specs/open-points.md#assumptions)) adds to
+  `open_points` what an assumption says (`assumed`, `how_to_check`, `if_wrong`, null for a contradiction), the due date its
+  Admins were told of (`overdue_for`) and the newest agent job that writes what a wrong one changes (`changes_job_id`, set to
+  null with the job). Its kind and states were in 0206's checks already. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

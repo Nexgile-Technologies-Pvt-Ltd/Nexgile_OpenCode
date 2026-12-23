@@ -689,8 +689,10 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   points too often, or decisions end up as the source of the wrong criterion.
 - **What people see**: the **Open points** tab of a project is gone, an address of one says that open points are turned
   off, every route answers `feature_disabled`, the search leaves them out, agents have neither `list_open_points` nor
-  `propose_open_point`, drafts are not asked where their sources contradict each other, nobody is reminded of a due
-  date, and no approval waits for an open point (nobody could decide one). **Keeps working**: the documents and their sources; a criterion keeps naming its point or
+  `propose_open_point`, drafts are not asked where their sources contradict each other or what they had to assume, nobody
+  is reminded of a due date, no approval waits for an open point or an assumption (nobody could settle one), a chat
+  does not offer to keep its unanswered questions, and work items and their briefs do not say that they rest on an
+  assumption. **Keeps working**: the documents and their sources; a criterion keeps naming its point or
   the decision it rests on.
 - **Command and back on**: `kill specs.open_points` (or `set specs.open_points --deny-org <slug>` for one organisation),
   then `set specs.open_points --enabled true`; everything stored shows again, and a reminder that was missed is sent
@@ -1015,6 +1017,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.handover`, then `set specs.handover --enabled true`. What was on the lists is there
   again. What people who left meanwhile looked after is on no list: look for it by their name in the project. Per
   organisation with a rule. Guide: [../specs/handover.md](../specs/handover.md).
+
+### specs.deputies
+
+- **When**: deputies (SGN-8) misbehave: somebody approves for a person they should not stand in for, or notices go to the
+  wrong people.
+- **What people see**: **Deputies** in the account settings, on the members' pages and in a project's settings is gone, and
+  its routes (`.../spec-deputies`) answer 403 `feature_disabled`. A deputy approves nothing for anybody, hears of nothing
+  asked of the person, and the pages stop saying "until 12 August". **Keeps working**: approvals given before count and show
+  both names, and who may approve in their own name still does.
+- **Command and back on**: `kill specs.deputies`, then `set specs.deputies --enabled true`. What was set is there again, and
+  its days went on meanwhile. Per organisation with a rule. Guide: [../specs/deputies.md](../specs/deputies.md).
 
 ### specs.guests
 

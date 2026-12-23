@@ -9,7 +9,8 @@
  * organisation yet" links to WEB-07's Members page with `#invite`, for organisation owners and admins only.
  *
  * SGN-9 (while `specs.handover` is on): **Pass on** gives what somebody looks after in the project to other people,
- * and what nobody looks after since somebody left shows above the table.
+ * and what nobody looks after since somebody left shows above the table. SGN-8 (while `specs.deputies` is on): they also
+ * see who stands in for whom in the project, and set a deputy there for somebody who cannot do it themselves.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +23,8 @@ import { formatDate } from '../../settings/format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
+import { DeputiesBlock } from '../deputies/DeputiesBlock'
+import { DEPUTIES_FLAG } from '../deputies/model'
 import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
 import { HANDOVER_FLAG } from '../handover/model'
 import { PassOnDialog } from '../handover/PassOnDialog'
@@ -44,6 +47,7 @@ type People = { status: 'loading' } | { status: 'ready'; value: OrgPeople } | { 
 
 export function MembersSettings({ org, project, client, onProjectChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onProjectChanged(): void }) {
   const { t, i18n } = useTranslation()
+  const id = useId()
   const { session } = useSession()
   const userId = session?.user.id ?? ''
   const manage = projectAllows(project, 'members.manage')
@@ -58,6 +62,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const mayPassOn = useFlag(HANDOVER_FLAG, org.orgId) && manage && !org.personal
   const left = useLeftBehind(client, org.orgId, project.id, mayPassOn)
   const [passing, setPassing] = useState<SpecProjectMember | null>(null)
+  const deputies = useFlag(DEPUTIES_FLAG, org.orgId) && manage && !org.personal
 
   // The organisation's people: their organisation role (the labels) and the type-ahead
   useEffect(() => {
@@ -215,6 +220,13 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         onLoadMore={() => void memberList.loadMore()}
         onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
       />
+      {deputies && session && (
+        <section aria-labelledby={`${id}-deputies`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-project-deputies="">
+          <h3 id={`${id}-deputies`} className="text-label font-semibold">{t('specs.deputies.title')}</h3>
+          <p className="text-label-sm text-foreground/70">{t('specs.deputies.descriptionProject')}</p>
+          <DeputiesBlock client={client} orgId={org.orgId} me={{ userId, displayName: session.user.displayName }} scope={{ kind: 'project', project }} />
+        </section>
+      )}
       {passing && (
         <PassOnDialog client={client} orgId={org.orgId} project={project} from={passing.userId} name={nameOf(passing)} mode="pass" onClose={() => setPassing(null)} onDone={left.refresh} />
       )}

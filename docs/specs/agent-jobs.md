@@ -350,6 +350,12 @@ name the items and themes it was given; anything else in its answer is dropped a
   ("[open: which limit holds, OP-12]"), and an `open-points` block after it has the words of each side. Each becomes an
   open point that waits for a person ([open-points.md](open-points.md#from-the-agent)). Only where the person may read a
   knowledge file, and while `specs.open_points` and `specs.knowledge` are on.
+- A fact that nothing it read gives (a number, a date, a rule) is written with the value the agent goes on with, and
+  named in an `assumptions` block after the document, with the places that rest on it, at most 10. Each becomes a proposed
+  **assumption** of the project ([open-points.md](open-points.md#assumptions)), and those places name it as their
+  source. While `specs.open_points` is off the agent is not asked.
+- `point_changes` (REG-4) is not started here: **Suggest the changes** on the page of an assumption that was wrong starts it.
+  It writes suggestions for the requirements that rest on the assumption, up to 100 of them, and proposes follow-ups of finished work items. It reads those documents and nothing else, and has no tools and no repository.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

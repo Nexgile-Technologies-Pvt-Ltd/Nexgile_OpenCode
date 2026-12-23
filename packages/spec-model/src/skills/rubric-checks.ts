@@ -5552,6 +5552,15 @@ const contentWords = (text: string) => new Set((text.toLowerCase().match(/\p{L}{
 /** The numbers of a text, without the marks that group thousands. */
 const numbersIn = (text: string) => new Set((text.replace(/(\d)[,\u00a0\u202f](?=\d{3}(?!\d))/g, '$1').match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
 
+/**
+ * REG-4: the numbers of a draft's criteria that nobody gave: neither the texts the run read or was told (`given`), nor
+ * what an open assumption goes on with (`assumed`). What it invented instead of asking or assuming.
+ */
+export function inventedNumbers(requirementsMd: string, given: readonly string[], assumed: readonly string[]): Array<{ criterion: string; number: number }> {
+  const known = new Set([...given, ...assumed].flatMap((text) => [...numbersIn(text)]));
+  return parseRequirementsMd(requirementsMd).requirements.flatMap((r) => r.criteria.flatMap((c) => [...numbersIn(c.text)].filter((n) => !known.has(n)).map((number) => ({ criterion: c.id, number }))));
+}
+
 const qualityTargets: SkillRubricChecks = {
   checked: [1, 2, 3, 4, 5],
   judged: [6],

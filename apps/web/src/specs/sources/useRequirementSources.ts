@@ -18,7 +18,7 @@ import { serializedDoc } from '../checks/serialized'
 import { showSpecSidePanel } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
 import { badgeOf } from '../knowledge/state-model'
-import { doubtOf, groupSources, isSource, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
+import { ASSUMPTION_KEYS, assumptionOf, doubtOf, groupSources, isSource, placeName, SOURCED_KINDS, toCheck, type SourceGroup } from './model'
 import { anchorAt, placeAnchors, setSourceMarks, sourceMarksKey, type PlacedAnchor, type SourceMark } from './source-marks'
 import { sourcesStoreFor, type SourcesClient, type SourcesStore } from './store'
 
@@ -65,7 +65,7 @@ export function placedMarks<G extends { anchor: string; sources: readonly unknow
   })
 }
 
-/** The marks of the sources: how many a place has, how many of them are to check (RUL-1.2), and whether one is a draft or replaced (REG-3). */
+/** The marks of the sources: how many a place has, how many of them are to check (RUL-1.2), and whether one is a draft or replaced (REG-3) or an assumption (REG-4). */
 export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedAnchor[], t: Translate): SourceMark[] {
   // why the agent concluded a rule (RUL-2) is no source: a place with nothing else has no mark
   const sourced = groups.map((g) => ({ ...g, sources: g.sources.filter(isSource) })).filter((g) => g.sources.length > 0)
@@ -74,8 +74,10 @@ export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedA
     const doubt = doubtOf(group.sources)
     const counted = t('specs.sources.mark', { count: group.sources.length, place: placeName(place, t) })
     const named = checks > 0 ? `${counted}. ${t('specs.sources.markToCheck', { count: checks })}` : counted
-    const label = doubt ? t('specs.sources.markDoubt', { mark: named, state: t(badgeOf(doubt).key) }) : named
-    return { toCheck: checks, label, ...(doubt ? { doubtful: true as const } : {}) }
+    const assumed = group.sources.map(assumptionOf)
+    const states = [...(doubt ? [badgeOf(doubt).key] : []), ...(['wrong', 'open'] as const).flatMap((s) => (assumed.includes(s) ? [ASSUMPTION_KEYS[s]] : []))]
+    const label = states.reduce((mark, key) => t('specs.sources.markDoubt', { mark, state: t(key) }), named)
+    return { toCheck: checks, label, ...(states.length > 0 ? { doubtful: true as const } : {}) }
   })
 }
 

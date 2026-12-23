@@ -34,6 +34,7 @@
  *   organisation's settings for a source of the organisation's own files;
  * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
  *   or without a usable id the project's requests;
+ * - a deputy who was set, changed or ended (SGN-8, `specs.deputy.changed`): Deputies in the account;
  * - what somebody left or passed on (SGN-9, `handover.*`): `handoverNotificationLink` below;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
@@ -49,6 +50,7 @@ import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
 import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, orgKnowledgePath, parityWaitingPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, ruleChecksPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath } from './paths'
 import { settingsPath } from '../settings/registry'
+import { DEPUTIES_PAGE } from './deputies/model'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -62,6 +64,8 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
     return knowledgeNotePath(org.slug, documentId, thread && THREAD_ID.test(thread) ? thread : null)
   }
+  // SGN-8: whom the person stands in for, and who for them
+  if (item.type === 'specs.deputy.changed') return DEPUTIES_PAGE
   const key = payloadString(item, 'projectKey')
   // SRC-5: a source of the organisation's own files names no project
   if (item.type.startsWith('specs.knowledge_source.') && !key) return `${orgKnowledgePath(org.slug)}#sources`

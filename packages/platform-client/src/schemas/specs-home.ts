@@ -95,6 +95,8 @@ export const ProjectHomeApproval = z.strictObject({
   requestedAt: Timestamp,
   /** Who asked; null when their account is gone. */
   requestedByName: z.string().max(200).nullable(),
+  /** SGN-8: the person was asked, not the caller, who stands in for them. */
+  standsInFor: z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() }).optional(),
 })
 export type ProjectHomeApproval = z.infer<typeof ProjectHomeApproval>
 

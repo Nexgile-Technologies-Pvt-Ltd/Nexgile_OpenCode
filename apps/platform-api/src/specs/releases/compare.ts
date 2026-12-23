@@ -20,7 +20,7 @@ import { compareRequirements, requirementItemsOf, type RequirementChange } from 
 import { ApiError } from '../../http/errors.ts'
 import type { SpecDocumentKind } from '../repo-sync/layout.ts'
 import { compareMarkdown } from '../versions/compare.ts'
-import { heldApprovals, heldDocuments, readFrozen, type FrozenRow, type HeldApproval } from './contents.ts'
+import { heldApprovals, heldDocuments, markOf, readFrozen, type FrozenRow, type HeldApproval } from './contents.ts'
 import { scopeTables } from './scope.ts'
 
 /** A document on one side, without its text. */
@@ -72,7 +72,7 @@ export function compareDocuments(from: readonly SideDocument[], to: readonly Sid
   return { changes, unchanged }
 }
 
-type SideApproval = Pick<HeldApproval, 'approvalId' | 'specId' | 'phase' | 'step' | 'userId' | 'name' | 'guestDomain' | 'approvedAt'>
+type SideApproval = Pick<HeldApproval, 'approvalId' | 'specId' | 'phase' | 'step' | 'userId' | 'name' | 'guestDomain' | 'asDeputy' | 'forUserId' | 'forName' | 'approvedAt'>
 
 /** The approvals only one side has. The same person's of the same phase and step count as one, however often it was given. Pure. */
 export function compareApprovals(from: readonly SideApproval[], to: readonly SideApproval[]): { gained: SideApproval[]; lost: SideApproval[] } {
@@ -100,7 +100,8 @@ async function documentsNow(tx: OrgTx, from: FrozenRow, held: readonly string[],
 
 async function approvalsNow(tx: OrgTx, specIds: readonly string[]): Promise<SideApproval[]> {
   return await tx.named('specs.releases.compare.approvals')<SideApproval>`
-    select a.id as "approvalId", a.spec_id as "specId", a.phase, nullif(a.step_name, '') as step, a.user_id as "userId", left(coalesce(a.signed_name, u.display_name), 200) as name, a.guest_domain as "guestDomain", a.created_at as "approvedAt"
+    select a.id as "approvalId", a.spec_id as "specId", a.phase, nullif(a.step_name, '') as step, a.user_id as "userId", left(coalesce(a.signed_name, u.display_name), 200) as name, a.guest_domain as "guestDomain", a.created_at as "approvedAt",
+      a.for_user_id::text as "forUserId", (select left(f.display_name, 200) from users f where f.id = a.for_user_id) as "forName", a.as_deputy as "asDeputy"
     from spec_phase_approvals a left join users u on u.id = a.user_id
     where a.org_id = ${tx.orgId} and a.withdrawn_at is null and a.spec_id = any(${uuidArray(specIds)}::uuid[]) order by a.created_at, a.id`
 }
@@ -174,7 +175,7 @@ export async function compareReleases(tx: OrgTx, now: number, from: FrozenRow, t
   }
   const specs = new Map([...before, ...after].flatMap((d) => (d.specId === null ? [] : [[d.specId, d.specTitle!] as const])))
   const approvals = compareApprovals(await heldApprovals(tx, from.id), other ? await heldApprovals(tx, other.id) : await approvalsNow(tx, [...new Set(after.flatMap((d) => d.specId ?? []))]))
-  const approvalJson = (change: 'gained' | 'lost') => (a: SideApproval): ReleaseApprovalChange => ({ change, spec: { id: a.specId, title: specs.get(a.specId) ?? '' }, phase: a.phase, step: a.step, userId: a.userId, name: a.name, ...(a.guestDomain ? { guest: { domain: a.guestDomain } } : {}), approvedAt: a.approvedAt.toISOString() })
+  const approvalJson = (change: 'gained' | 'lost') => (a: SideApproval): ReleaseApprovalChange => ({ change, spec: { id: a.specId, title: specs.get(a.specId) ?? '' }, phase: a.phase, step: a.step, userId: a.userId, name: a.name, ...markOf(a), approvedAt: a.approvedAt.toISOString() })
   const changedApprovals = [...approvals.gained.map(approvalJson('gained')), ...approvals.lost.map(approvalJson('lost'))]
   if (changedApprovals.length > RELEASE_LIMITS.comparedDocuments) complete = false
   const documents = (change: ReleaseDocumentChange['change']) => changes.filter((c) => c.change === change).length

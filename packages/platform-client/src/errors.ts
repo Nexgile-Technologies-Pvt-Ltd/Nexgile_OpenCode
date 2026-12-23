@@ -289,6 +289,7 @@ export const ERROR_CODES = {
   /** SCP-8: whether the value came true is said for a case with `yes` whose theme shipped. */
   case_not_shipped: { status: 409, i18nKey: 'specs.cases.errors.notShipped' },
   /** `required` is more than the people who may approve with the policy (`details.approvers`). */
+  deputy_role_missing: { status: 422, i18nKey: 'specs.deputies.errors.roleMissing' },
   not_enough_approvers: { status: 422, i18nKey: 'specs.approvals.errors.notEnoughApprovers' },
   word_template_refused: { status: 422, i18nKey: 'specs.docFiles.template.errors.refused' },
   /** SGN-3.3: `details.reason` is one of `RETURNED_FILE_REFUSALS`. */

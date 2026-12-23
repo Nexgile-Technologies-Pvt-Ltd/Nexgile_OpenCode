@@ -75,6 +75,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.guests.blocked.sso': 'team',
   // SGN-9: nobody else to pass things on to
   'specs.handover.stayed.notOrgAdmin': 'team',
+  // SGN-8: nobody else to stand in
+  'specs.deputies.errors.notAllowed': 'team',
+  'specs.deputies.errors.roleMissing': 'team',
+  'specs.deputies.titleOf': 'team',
   'web.guest.home.description': 'otherSpace',
   'web.guest.home.empty': 'otherSpace',
   'web.guest.home.link': 'otherSpace',

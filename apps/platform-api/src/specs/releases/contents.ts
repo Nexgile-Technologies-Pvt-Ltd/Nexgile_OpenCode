@@ -104,18 +104,29 @@ export interface HeldApproval {
   name: string | null
   /** The mail domain of a guest who gave it (SGN-2). */
   guestDomain: string | null
+  /** A deputy gave it, for this person (SGN-8). */
+  asDeputy?: boolean
+  forUserId?: string | null
+  forName?: string | null
   approvedAt: Date
 }
 
 export async function heldApprovals(tx: OrgTx, releaseId: string): Promise<HeldApproval[]> {
   return await tx.named('specs.releases.held_approvals')<HeldApproval>`
     select a.approval_id as "approvalId", a.spec_id as "specId", a.phase, a.step_name as step, a.user_id as "userId", left(coalesce(p.signed_name, u.display_name), 200) as name,
-      p.guest_domain as "guestDomain", a.approved_at as "approvedAt"
+      p.guest_domain as "guestDomain", a.approved_at as "approvedAt",
+      p.for_user_id::text as "forUserId", (select left(f.display_name, 200) from users f where f.id = p.for_user_id) as "forName", coalesce(p.as_deputy, false) as "asDeputy"
     from spec_release_approvals a left join users u on u.id = a.user_id left join spec_phase_approvals p on p.org_id = a.org_id and p.id = a.approval_id
     where a.org_id = ${tx.orgId} and a.release_id = ${releaseId} order by a.approved_at, a.approval_id`
 }
 
-const approvalJson = (a: HeldApproval): ReleaseApproval => ({ specId: a.specId, phase: a.phase, step: a.step, userId: a.userId, name: a.name, ...(a.guestDomain ? { guest: { domain: a.guestDomain } } : {}), approvedAt: a.approvedAt.toISOString() })
+/** That a guest gave an approval, or a deputy for somebody. */
+export const markOf = (a: Pick<HeldApproval, 'guestDomain' | 'asDeputy' | 'forUserId' | 'forName'>): Pick<ReleaseApproval, 'guest' | 'standingInFor'> => ({
+  ...(a.guestDomain ? { guest: { domain: a.guestDomain } } : {}),
+  ...(a.asDeputy ? { standingInFor: { userId: a.forUserId ?? null, displayName: a.forName ?? null } } : {}),
+})
+
+const approvalJson = (a: HeldApproval): ReleaseApproval => ({ specId: a.specId, phase: a.phase, step: a.step, userId: a.userId, name: a.name, ...markOf(a), approvedAt: a.approvedAt.toISOString() })
 
 /** What the release holds, without texts and without the lists `specs.releases.states` pages. */
 export async function releaseContents(tx: OrgTx, release: FrozenRow): Promise<Omit<ReleaseContents, 'release' | 'allowed'>> {
