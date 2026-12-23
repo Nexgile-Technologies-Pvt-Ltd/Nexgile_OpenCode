@@ -1304,6 +1304,8 @@ describe('the permission matrix over HTTP', () => {
             // SGN-3: a made file is its person's, whatever their role (src/specs/doc-files/__tests__/files.integration.ts)
             id !== 'specs.documentFiles.get' &&
             id !== 'specs.documentFiles.download' &&
+            // DBR-1.2: a runner's Git has a token of its workspace and no person (src/specs/code-imports/__tests__/code-imports.integration.ts)
+            !id.startsWith('specs.codeImports.git.') &&
             // DSI-6: the decision about a file's personal data, with its own (src/knowledge/__tests__/personal-data.integration.ts)
             !id.startsWith('specs.knowledge.personalData.') &&
             // DRD-8: the pictures of a file, with their own (src/knowledge/__tests__/knowledge-pictures.integration.ts)

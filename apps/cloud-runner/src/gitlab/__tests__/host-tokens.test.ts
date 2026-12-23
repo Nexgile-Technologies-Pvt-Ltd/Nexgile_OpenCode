@@ -121,6 +121,12 @@ describe('GitHostTokens.forGit', () => {
     expect(await t.forGit('https', 'git.example.org', 'scm/tools.git')).toEqual({ kind: 'not_connected', reason: 'repository', repository: 'scm/tools' })
   })
 
+  test('DBR-1.2: a repository of the platform is what follows the path of its connection, compared exactly, and only there', async () => {
+    const { t } = tokens(() => ({ credentials: [{ provider: 'generic', host: 'app.example.com', username: 'nexgile-runner', token: GENERIC_TOKEN, expiresAt: null, repositories: ['database/shop'], baseUrl: 'https://app.example.com/api/v1/git' }] }))
+    expect(await t.forGit('https', 'app.example.com', 'api/v1/git/database/shop.git')).toMatchObject({ kind: 'ok', repository: 'database/shop', entry: { token: GENERIC_TOKEN } })
+    for (const path of ['api/v1/git/database/Shop.git', 'api/v1/git/database/other.git', 'database/shop.git', 'api/v2/git/database/shop.git', 'api/v1/git/x/database/shop.git']) expect({ path, kind: (await t.forGit('https', 'app.example.com', path)).kind }).toEqual({ path, kind: 'not_connected' })
+  })
+
   test('two connections on one host (two project tokens) are told apart by their repositories', async () => {
     const { t } = tokens(() => ({ credentials: [gitlab({ repositories: ['acme/one'] }), gitlab({ token: GL_TOKEN_2, repositories: ['acme/two'] })] }))
     expect(await t.forGit('https', 'gitlab.example.com', 'acme/one.git')).toMatchObject({ kind: 'ok', entry: { token: GL_TOKEN } })

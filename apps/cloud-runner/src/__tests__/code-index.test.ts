@@ -6,7 +6,7 @@
  * binary repositories, a runner killed during a checkout, limits, links, hooks, other branches).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
 import { CodeIndexContentReport } from '@nexgile/platform-client/internal'
@@ -159,6 +159,31 @@ describe('where the index lives', () => {
     expect(memoryNearLimit('/cg', files('899', '1000'))).toBe(false)
     expect(memoryNearLimit('/cg', files('950', 'max'))).toBe(false)
     expect(memoryNearLimit('/cg', () => { throw new Error('ENOENT') })).toBe(false)
+  })
+})
+
+describe('a repository that left the workspace (DBR-1.2)', () => {
+  it('removeFiles deletes its worktree and its stored index, not those of a connected one', async () => {
+    const r = repo('database/shop', work => write(work, 'sales/procedures/close_day.sql', 'create procedure close_day() language sql as $$ select 1 $$;\n'))
+    let connected = r.connected()
+    const index = make(r, { checkouts: () => connected })
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ repository: 'database/shop', state: 'ready', fileCount: 1 })
+    await index.indexes.settled()
+    expect([existsSync(r.indexPath), readdirSync(r.cacheDir).length]).toEqual([true, 1])
+    await index.removeFiles('database/shop')
+    expect([existsSync(r.indexPath), readdirSync(r.cacheDir).length]).toEqual([true, 1])
+
+    connected = []
+    await index.removeFiles('database/shop')
+    expect([existsSync(r.indexPath), readdirSync(r.cacheDir)]).toEqual([false, []])
+    expect(index.indexes.status()).toEqual([])
+    expect((await index.indexes.search({ repository: 'database/shop', query: 'close day', maxHits: 5, maxChars: 1000 })).hits).toEqual([])
+
+    // imported again: it is read anew
+    connected = r.connected()
+    await index.catchUp()
+    expect(index.indexes.status()[0]).toMatchObject({ state: 'ready', fileCount: 1 })
   })
 })
 

@@ -295,15 +295,16 @@ export class Checkouts {
       const invalid = validateRepository(repo, this.opts)
       const old = previous.get(repositoryKey(repo))
       const path = invalid ? repo.mountPath : resolve(repo.mountPath)
-      if (old && !old.invalid && !invalid && old.status.path === path) return { repo, status: old.status, invalid }
+      const key = repositoryKey(repo)
+      // DBR-1.2: a database deleted and imported again under its old name is another one: nothing of the old one stays
+      const before = invalid ? undefined : this.remembered.get(key)
+      const replaced = before?.copyOf !== undefined && before.copyOf !== repo.id
+      if (replaced) this.forgetCopy({ key, nameWithOwner: before.nameWithOwner, path: before.path })
+      if (old && !old.invalid && !invalid && !replaced && old.status.path === path) return { repo, status: old.status, invalid }
       if (invalid) {
         logEvent('github.checkout', { repository: repo.fullName.slice(0, 200), action: 'validate', result: 'error', code: 'invalid_repository', reason: invalid }, 'warn')
         return { repo, invalid, status: { nameWithOwner: repo.fullName, path, state: 'failed', lastFetchedAt: null, error: { code: 'invalid_repository', message: `This repository cannot be checked out: ${invalid}.` } } }
       }
-      const key = repositoryKey(repo)
-      // DBR-1.2: a database deleted and imported again under its old name is another one: nothing of the old one stays
-      const before = this.remembered.get(key)
-      if (before?.copyOf !== undefined && before.copyOf !== repo.id) this.forgetCopy({ key, nameWithOwner: before.nameWithOwner, path: before.path })
       const remembered = this.remembered.get(key)
       const hasCheckout = existsSync(join(path, '.git'))
       return { repo, invalid, status: { nameWithOwner: repo.fullName, path, state: hasCheckout ? 'ready' : 'cloning', lastFetchedAt: remembered?.path === path ? remembered.lastFetchedAt : null } }
