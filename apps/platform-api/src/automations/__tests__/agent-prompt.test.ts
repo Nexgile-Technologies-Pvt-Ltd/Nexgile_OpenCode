@@ -32,7 +32,7 @@ describe('the tools of an agent_prompt action', () => {
     // GRN-2: the reads are the chat's, without ask_questions (nobody reads an automation's chat to answer), nor GRN-1.1's workflow progress,
     // nor SCP-1's read_demand_section and list_demands and RPL-1's read_parity_folder (what they find waits for a person in the chat's project), nor AGT-8's web search (an automation never searches the web); IMP-10's report_security_finding every run has, so no
     // policy names it (mcp/__tests__/automation-turn.test.ts)
-    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'ask_questions', 'get_workflow_state', 'report_security_finding'])
+    expect(SPECS_AGENT_READ_TOOLS.filter((t) => !AGENT_PROMPT_READ_TOOLS.includes(t))).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'ask_questions', 'get_workflow_state', 'report_security_finding'])
     // KB-4: an automation lists what was done in a range too (release notes on a schedule)
     expect(AGENT_PROMPT_READ_TOOLS).toContain('list_done_work_items')
     expect(unknownAgentTools({ ask_questions: 'allow' })).toEqual(['ask_questions'])
@@ -61,7 +61,7 @@ describe('the tools of an agent_prompt action', () => {
   })
 
   test("the chat's proposal tools (AGT-2.2, TST-2, WI-2, UX-1) but propose_document are not an automation's: a proposal waits for a person, and nobody reads its chat", () => {
-    const proposals = ['propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover'] as const
+    const proposals = ['propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_test_cases', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_open_point', 'propose_terms', 'suggest_quality_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_cutover'] as const
     // GRN-1.1's workflow progress and TST-5's file_bug (the test agent's, in a person's chat) are not an automation's either
     expect(SPECS_AGENT_WRITE_TOOLS.filter((t) => !AGENT_PROMPT_WRITE_TOOLS.includes(t))).toEqual([...proposals, 'set_workflow_state', 'file_bug'])
     for (const t of [...proposals, 'file_bug']) expect(AGENT_PROMPT_TOOLS).not.toContain(t)

@@ -117,6 +117,7 @@ import {
   GUEST_ROLES,
   HANDOVER_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
+  QUALITY_ENTRY_SYSTEMS,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
   WORK_ITEM_CONTEXT_KINDS,
@@ -180,6 +181,8 @@ const TemplateType = z.enum(TEMPLATE_TYPES)
 
 const TermLanguage = z.enum(SPEC_TERM_LANGUAGES)
 const TermState = z.enum(SPEC_TERM_STATES)
+/** SCP-12: the product's name of a topic, or the id of one of the organisation's own. */
+const TopicName = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,59}$/)
 const QualityEntryFieldName = z.enum(['hidden', 'topic', 'name', 'systems', 'question', 'sentence', 'blanks', 'usual', 'proof', 'words'])
 /** SCP-1: a list of demands and a project's answers. */
 const DemandListKindName = z.enum(DEMAND_LIST_KINDS)
@@ -2284,6 +2287,56 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ of: z.enum(['product', 'organisation']) }),
     description: "The organisation's change to a quality target of the product was taken back, or an entry of its own was deleted.",
     sample: { of: 'organisation' },
+  },
+
+  // SCP-12: the topics a project's documents should speak of (ids, states and counts; never a note, a reason or a topic's words).
+  'specs.own_topic.created': {
+    targetType: 'own_topic',
+    details: z.strictObject({}),
+    description: "A topic of the organisation's own was added to the list that projects are checked against.",
+    sample: {},
+  },
+  'specs.own_topic.updated': {
+    targetType: 'own_topic',
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'question', 'examples', 'systems', 'words'])).min(1).max(5) }),
+    description: "A topic of the organisation's own was changed (the field names only).",
+    sample: { fields: ['question'] },
+  },
+  'specs.own_topic.deleted': {
+    targetType: 'own_topic',
+    details: z.strictObject({ projects: Count }),
+    description: "A topic of the organisation's own was deleted, with what projects said about it (in how many projects).",
+    sample: { projects: 2 },
+  },
+  'specs.topics.systems_set': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, systems: z.array(z.enum(QUALITY_ENTRY_SYSTEMS)).min(1).max(QUALITY_ENTRY_SYSTEMS.length) }),
+    description: 'A person chose which kinds of system a project is, so which topics its documents should speak of.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', systems: ['web_shop'] },
+  },
+  'specs.topics.checked': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, covered: Count, partly: Count, missing: Count, not_relevant: Count }),
+    description: "The agent checked topics of a project's documents (how many it found covered, partly covered, missing or not relevant).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', covered: 14, partly: 3, missing: 5, not_relevant: 1 },
+  },
+  'specs.topic.excluded': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, topic: TopicName }),
+    description: 'A person said that a topic does not matter in a project (the topic; never the reason).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', topic: 'printing' },
+  },
+  'specs.topic.included': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, topic: TopicName }),
+    description: 'A person took back that a topic does not matter in a project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', topic: 'printing' },
+  },
+  'specs.topic.point_set': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, topic: TopicName, point: z.number().int().min(1).optional() }),
+    description: 'An open point was linked to a topic of a project, or taken away from it (no `point`).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', topic: 'audit', point: 12 },
   },
 
   // SCP-1: the demands of a tender, a contract or a regulation (ids, counts and states; never the source's words or an answer).
