@@ -108,6 +108,14 @@ export const ParityAskedPayload = z.strictObject({
   actorName: z.string().max(200).nullable(),
 })
 
+/** SGN-9: how many things a person who left, or passes them on, looked after: of one project, or of several or none (null). */
+const HandoverPayload = z.strictObject({
+  projectId: Id.nullable(),
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
+  /** Null: their account is gone. */
+  personName: Display.nullable(),
+  count: z.number().int().min(1),
+})
 /** REG-1: an open point of a project (`OP-12`), for the link `/o/:orgSlug/specs/:projectKey/open-points/:pointKey`. */
 const OpenPointRef = z.strictObject({
   projectId: Id,
@@ -802,6 +810,23 @@ export const NOTIFICATION_TYPES = {
       automationName: Display,
       reason: z.enum(['run_as_no_access', 'run_as_left', 'failing']),
     }),
+    defaults: { inApp: true, email: true },
+  },
+  // SGN-9: somebody left the organisation and nobody looks after what was theirs: to the Owners and Admins of each
+  // project it is of, and to the organisation's of what belongs to no project (`projectId` null). The one task of a
+  // departure, whichever way they left. Counts and their name, never what it is.
+  'handover.left': {
+    category: 'specs',
+    owner: 'SGN-9',
+    payload: HandoverPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
+  // their yes (`asked`), or the one they asked said no (`declined`).
+  'handover.passed_on': {
+    category: 'specs',
+    owner: 'SGN-9',
+    payload: HandoverPayload.extend({ kind: z.enum(['passed', 'asked', 'declined']), actorName: Display.nullable() }),
     defaults: { inApp: true, email: true },
   },
 } as const satisfies Record<string, NotificationTypeSpec>

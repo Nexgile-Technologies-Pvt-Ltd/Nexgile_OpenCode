@@ -10,6 +10,7 @@
  */
 import { Email, INVITABLE_ROLES, ORG_ROLES, roleAllows, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { isHandledBySession } from '../../shell/errors'
+import { handoverProblem } from '../../specs/handover/model'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 /** How often an open Members page reads its tables again (and on focus), so a new member shows without a reload. */
@@ -45,6 +46,11 @@ export function canInvite(viewerRole: OrgRole): boolean {
   return roleAllows(viewerRole, 'member.invite')
 }
 
+/** SGN-9: whether the viewer passes on what somebody looks after: who may remove people, and for an owner only an owner. */
+export function mayPassOnThings(viewerRole: OrgRole, member?: Pick<Member, 'role'>): boolean {
+  return roleAllows(viewerRole, 'member.remove') && (viewerRole === 'owner' || member?.role !== 'owner')
+}
+
 /** The roles Invite offers (PLT-04: never owner; owners come through a transfer or a role change). */
 export function inviteRoles(): readonly InvitableRole[] {
   return INVITABLE_ROLES
@@ -70,6 +76,12 @@ export function membersProblem(error: unknown): MembersProblem {
   if (problem.key === 'web.settings.members.alreadyMember') return { ...problem, field: 'email' }
   if (problem.key === 'web.settings.invalid' && problem.fields?.includes('email')) return { key: 'web.settings.members.emailInvalid', field: 'email' }
   return problem
+}
+
+/** The words for a refused Remove that passes things on with it: the only field a person fills in is the new person. */
+export function removeProblem(error: unknown): MembersProblem {
+  const problem = membersProblem(error)
+  return problem.key === 'web.settings.invalid' ? handoverProblem(error) : problem
 }
 
 /** "Invited by": the inviter's name from the members list, else their email, else "a former member". */

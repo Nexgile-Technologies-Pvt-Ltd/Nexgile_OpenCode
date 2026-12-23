@@ -37,7 +37,7 @@ The Specs product uses these groups:
 | RPL epic (#861) | `specs.parity.*` (what an old system did and whether the new one does it, RPL-1), `specs.transition.*` (the steps in which both run side by side, RPL-3) |
 | SSK epic | `specs.skills.*` (project skills of the Specs agent; the coding agents' library is `specs.skillsLibrary.*`) |
 | SGN epic (#863) | `specs.docFiles.*` (Word files and PDFs made from documents, SGN-3) |
-| Enterprise gaps plan (#850) | `specs.rules.*` (the states of a feature's rules, IMP-3), `specs.urgentFixes.*` (urgent fixes and the specs they owe, IMP-5), `specs.projectRequests.*` (requests between projects, SGN-5), `specs.guests.*` (guests on single documents, SGN-2) |
+| Enterprise gaps plan (#850) | `specs.rules.*` (the states of a feature's rules, IMP-3), `specs.urgentFixes.*` (urgent fixes and the specs they owe, IMP-5), `specs.projectRequests.*` (requests between projects, SGN-5), `specs.guests.*` (guests on single documents, SGN-2), `specs.handover.*` (passing on what somebody looks after, SGN-9) |
 
 - **`specs.items.*` is rejected**: work items use `specs.workItems.*`.
 - **`specs.review` is both a value and a group.** The key `specs.review` ("Review", the desktop spec page's button) stays desktop-owned (`DESKTOP_LEAF_KEYS`); the keys below it (`specs.review.requested`, …) belong to the Specs product. With flat keys, i18next returns each its own value.

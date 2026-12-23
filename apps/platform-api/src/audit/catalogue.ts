@@ -105,6 +105,7 @@ import {
   PARITY_LEVELS,
   GUEST_LIMITS,
   GUEST_ROLES,
+  HANDOVER_KINDS,
   PROJECT_REQUEST_KEY_PATTERN,
   REPOSITORY_TEMPLATE_USERS,
   REQUIREMENT_SOURCE_KINDS,
@@ -137,6 +138,10 @@ export interface AuditActionSpec {
 
 const Uuid = z.uuid()
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
+/** What an action of passing on did with the things of one kind (SGN-9): how many, never which. */
+const HandoverLines = z
+  .array(z.strictObject({ kind: z.enum(HANDOVER_KINDS), to_user_id: Uuid.nullable(), outcome: z.enum(['passed', 'asked', 'nobody']), count: z.number().int().min(1) }))
+  .max(HANDOVER_KINDS.length * 2)
 /** An `authorize()` action (authz/actions.ts): lower-case words, and camelCase ones such as SPC-01's `specs.workItem.write`. */
 const ActionName = z.string().max(64).regex(/^[a-z][a-zA-Z0-9_.:-]{0,63}$/)
 const Role = z.enum(ORG_ROLES)
@@ -621,6 +626,18 @@ export const AUDIT_ACTIONS = {
     activity: { verb: 'member.removed', visibility: 'org' },
     description: 'A member was removed by an owner or admin.',
     sample: { role: 'viewer' },
+  },
+  'member.work_passed_on': {
+    targetType: 'organization',
+    details: z.strictObject({ from_user_id: Uuid.nullable(), removed: z.boolean(), projects: z.number().int().min(0), groups: HandoverLines }),
+    description: 'An owner or admin passed on what a member looks after, or looked after before they left (SGN-9): how many things of each kind and to whom, and whether the member was removed with it.',
+    sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c90', removed: true, projects: 2, groups: [{ kind: 'work_item', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', outcome: 'passed', count: 12 }] },
+  },
+  'member.handover_answered': {
+    targetType: 'user',
+    details: z.strictObject({ kind: z.enum(HANDOVER_KINDS), object_id: z.string().max(200), from_user_id: Uuid.nullable(), accepted: z.boolean() }),
+    description: 'Somebody who was asked to look after a connection said yes or no (SGN-9).',
+    sample: { kind: 'connection', object_id: 'knowledge:01a2273d-97a2-7000-9e62-918f72541c95', from_user_id: '01a2273d-97a2-7000-9e62-918f72541c90', accepted: true },
   },
   'invitation.created': {
     targetType: 'invitation',
@@ -1600,6 +1617,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['allowed', 'person'])).min(1).max(2), allowed: z.boolean() }),
     description: "A project's settings for requests from other projects were changed (SGN-5): which, and whether it takes them. Never who hears of them.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['allowed'], allowed: true },
+  },
+  'specs.handover.passed_on': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, from_user_id: Uuid.nullable(), groups: HandoverLines }),
+    description: 'What a person looks after in a project, or looked after before they left, was passed on in one action (SGN-9): how many things of each kind and to whom. Never what they are.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_user_id: '01a2273d-97a2-7000-9e62-918f72541c91', groups: [{ kind: 'work_item', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c92', outcome: 'passed', count: 12 }] },
   },
   'specs.spec.deleted': {
     targetType: 'spec',

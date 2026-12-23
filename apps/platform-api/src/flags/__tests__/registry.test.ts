@@ -337,6 +337,10 @@ describe('the registry', () => {
     expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
     // SAG-07: Rebuild index is behind the code index's kill switch
     expect(routes.get('workspaces.codeIndex.rebuild')).toEqual(['specs.code_index'])
+    // SGN-9: passing on, its lists too
+    for (const id of ['handover.org.people', 'handover.org.things', 'handover.org.passOn', 'handover.project.people', 'handover.project.things', 'handover.project.passOn', 'handover.requests.list', 'handover.requests.answer']) {
+      expect(routes.get(id)).toEqual(['specs.handover'])
+    }
     // SAG-03: publishing and installing library skills are behind the Skills Library's kill switch (browsing, review,
     // deprecation and uninstalling are not; the lists answer revision `disabled` instead)
     for (const id of ['skills.library.publish', 'skills.library.publishFromWorkspace', 'skills.library.workspaceInstall', 'skills.library.meInstall']) {
@@ -350,6 +354,15 @@ describe('the registry', () => {
       'guest.documents.list',
       'guest.documents.sendBack',
       'guest.documents.withdrawApproval',
+      // SGN-9: passing on
+      'handover.org.passOn',
+      'handover.org.people',
+      'handover.org.things',
+      'handover.project.passOn',
+      'handover.project.people',
+      'handover.project.things',
+      'handover.requests.answer',
+      'handover.requests.list',
       'skills.library.meInstall',
       'skills.library.publish',
       'skills.library.publishFromWorkspace',

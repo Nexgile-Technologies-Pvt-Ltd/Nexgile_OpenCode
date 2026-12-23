@@ -978,6 +978,11 @@ The base tables:
   account of a Jira is, for each address of a Jira. `tracker_hints`: ids of tickets that a webhook named and that wait to be
   read. All go with the copied project or the work item, a row of `tracker_people` with the member or the organisation.
   `work_item_events.source` may also be `tracker` (its check is added `not valid` and then validated). Expand only.
+- `0228_handover.sql` (SGN-9, [../specs/handover.md](../specs/handover.md)) adds `handover_things` on the tenant convention:
+  a thing somebody looked after that nobody took yet (they left, or it was given to nobody), a connection somebody was asked
+  to look after, and who looks after what has no column for its person (specs, features, connections). `kind` and `object_id`
+  name the thing without a foreign key; what is gone, closed or taken is left out when the rows are read. Rows go with their
+  project; deleted people are set to null, with the name kept for the list. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

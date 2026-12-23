@@ -163,6 +163,8 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.guest.invitation_revoked': 'specs.project.activity.guestInvitationRevoked',
   'specs.guest.access_changed': 'specs.project.activity.guestAccessChanged',
   'specs.guest.access_ended': 'specs.project.activity.guestAccessEnded',
+  // SGN-9: what somebody looked after, passed on in one step
+  'specs.handover.passed_on': 'specs.project.activity.handoverPassedOn',
   // IMP-5: urgent fixes (named by nothing: the entry holds no word of them)
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
@@ -218,6 +220,10 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     return { key: 'specs.project.activity.other', values }
   }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
+  if (entry.verb === 'specs.handover.passed_on') {
+    const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null
+    return from ? { key, values: { ...values, person: shortName(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }
+  }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
 }

@@ -63,7 +63,8 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 | The last phase needs a rehearsal in which every check held | off | Only on a spec that [moves data](data-migration.md): its last phase cannot be approved without a rehearsal, or while a check did not hold in the latest one. |
 
 - An approver who leaves the project or the organisation, loses the role, or is taken out of the policy loses their
-  open approvals (shown as "Approver removed"); approvals of phases that are already approved stay.
+  open approvals (shown as "Approver removed"); approvals of phases that are already approved stay. Their place in the
+  steps and in open reviews can be given to somebody else in one step ([handover.md](handover.md)).
 - Lowering the number of approvals needed approves nothing by itself: an approver chooses **Finish approval**.
 - The spec agent and automations never approve. A program using an API token or an MCP client approves only with the
   scope `specs:approve`, for a person who may approve; the approval shows its source.

@@ -138,6 +138,7 @@ import { registerReleasesResolvers } from './specs/releases/authz.ts'
 import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
 import { startAutomationAccessPauses } from './automations/access.ts'
+import { registerHandoverJobs, startHandover } from './handover/index.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { automationsEnvOf } from './automations/routes.ts'
 import { registerAutomationJobs, startAutomationTriggers } from './automations/triggers/index.ts'
@@ -402,6 +403,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
+  // SGN-9: what a person who leaves looked after is written down before anything forgets them
+  const stopHandover = startHandover(deps, logger)
+  deps.lifecycle.onShutdown('handover.left', async () => stopHandover())
   // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
   const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
   deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
@@ -670,6 +674,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
     registerUrgentFixJobs(registry, () => urgentFixesEnv(deps))
     registerRequestReminders(registry, () => requestRemindersEnv(deps))
+    // SGN-9: the owners are told of what somebody who left looked after
+    registerHandoverJobs(registry, () => deps)
     // SGN-2: guests whose last day is over, every minute, and the daily tidying up
     registerGuestJobs(registry, () => guestExpiryEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync

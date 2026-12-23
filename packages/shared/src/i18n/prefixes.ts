@@ -269,10 +269,12 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: RPL epic (does the new system do everything the old one did, RPL-1; the steps in which both run, RPL-3).
   parity: 'specs',
   transition: 'specs',
-  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2).
+  // Specs product: SGN epic (Word and PDF files made from documents, SGN-3; requests between projects, SGN-5; guests, SGN-2;
+  // passing on what somebody looks after, SGN-9).
   docFiles: 'specs',
   projectRequests: 'specs',
   guests: 'specs',
+  handover: 'specs',
   // Specs product: IMP epic (security findings for named people, IMP-10; urgent fixes and the specs they owe, IMP-5).
   security: 'specs',
   urgentFixes: 'specs',

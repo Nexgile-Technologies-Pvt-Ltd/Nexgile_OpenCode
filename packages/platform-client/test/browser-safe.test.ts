@@ -584,6 +584,12 @@
  * the notes under an answer, an audit action and the kill switch's key), which the chat and a project's settings read,
  * add 2,470 bytes minified and 617 gzip (629,734 and 146,631 on Linux before them, with JSY-2.1; 632,204 and 147,248
  * with them). The budget is now 620 KB minified and 144 KB gzip (616 and 144 before).
+ *
+ * SGN-9 (2026-12-23): passing on what somebody looks after (the eight `handover` routes with their answers and bodies,
+ * the kinds of things, the reasons something stays, `HANDOVER_LIMITS`, the two notification types and the kill switch's
+ * key), which the Members page, a project's home and its settings read, adds 4,555 bytes minified and 1,096 gzip
+ * (632,608 and 147,306 on Linux before it; 637,163 and 148,402 with it). The budget is now 624 KB minified and 146 KB
+ * gzip (620 and 144 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -599,7 +605,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 620 * 1024, gzipBytes: 144 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 624 * 1024, gzipBytes: 146 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

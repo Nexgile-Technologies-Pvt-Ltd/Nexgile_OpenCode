@@ -89,6 +89,13 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const kind of ['edited', 'withdrawn', 'asking_canceled'] as const) one('specs.project_request.changed', { ...SAMPLE_PAYLOADS['specs.project_request.changed'], kind }, ctx)
   for (const kind of ['accepted', 'refused', 'done'] as const) one('specs.project_request.answered', { ...SAMPLE_PAYLOADS['specs.project_request.answered'], kind }, ctx)
   for (const kind of ['late', 'moved', 'reopened', 'unanswered', 'item_canceled'] as const) one('specs.project_request.warning', { ...SAMPLE_PAYLOADS['specs.project_request.warning'], kind }, ctx)
+  // SGN-9: what somebody left in one project, or in several, whose account may be gone; and each kind of passing on
+  for (const project of [{}, { projectId: null, projectKey: null }]) {
+    for (const count of [1, 3]) one('handover.left', { ...SAMPLE_PAYLOADS['handover.left'], ...project, count, personName: count === 1 ? null : 'Kim Lee' }, ctx)
+  }
+  for (const kind of ['passed', 'asked', 'declined'] as const) {
+    for (const count of [1, 3]) one('handover.passed_on', { ...SAMPLE_PAYLOADS['handover.passed_on'], kind, count, actorName: count === 1 ? null : 'Sam Rivera' }, ctx)
+  }
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)
   for (const role of GUEST_ROLES) {

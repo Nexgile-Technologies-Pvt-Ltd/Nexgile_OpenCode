@@ -7,6 +7,9 @@
  * Organisation owners and admins (at least Admin on every project) and the view-only role (at most Viewer) are
  * labelled, since their project role follows from the organisation (SPC-01). "Invite someone who is not in the
  * organisation yet" links to WEB-07's Members page with `#invite`, for organisation owners and admins only.
+ *
+ * SGN-9 (while `specs.handover` is on): **Pass on** gives what somebody looks after in the project to other people,
+ * and what nobody looks after since somebody left shows above the table.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +21,10 @@ import { usePagedList } from '../../settings/components/use-paged-list'
 import { formatDate } from '../../settings/format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
+import { useFlag } from '../../shell/flags'
+import { LeftBehindBlock, LeftBehindPanel, useLeftBehind } from '../handover/LeftBehind'
+import { HANDOVER_FLAG } from '../handover/model'
+import { PassOnDialog } from '../handover/PassOnDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
 import { orgMembersInvitePath } from '../paths'
@@ -48,6 +55,9 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
   const [notice, setNotice] = useState<string | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
   const [removing, setRemoving] = useState<SpecProjectMember | null>(null)
+  const mayPassOn = useFlag(HANDOVER_FLAG, org.orgId) && manage && !org.personal
+  const left = useLeftBehind(client, org.orgId, project.id, mayPassOn)
+  const [passing, setPassing] = useState<SpecProjectMember | null>(null)
 
   // The organisation's people: their organisation role (the labels) and the type-ahead
   useEffect(() => {
@@ -140,11 +150,21 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       header: <span className="sr-only">{t('specs.members.columnActions')}</span>,
       className: 'text-right',
       cell: (m) => {
-        if (!memberControls(project, m).canRemove) return null
+        const canRemove = memberControls(project, m).canRemove
+        if (!canRemove && !mayPassOn) return null
         return (
-          <SecondaryButton onClick={() => setRemoving(m)} aria-label={t('specs.members.removeOf', { name: nameOf(m) })}>
-            {t('specs.members.remove')}
-          </SecondaryButton>
+          <span className="inline-flex flex-wrap justify-end gap-2">
+            {mayPassOn && (
+              <SecondaryButton onClick={() => setPassing(m)} aria-label={t('specs.handover.passOnOf', { name: nameOf(m) })} data-pass-on="">
+                {t('specs.handover.passOn')}
+              </SecondaryButton>
+            )}
+            {canRemove && (
+              <SecondaryButton onClick={() => setRemoving(m)} aria-label={t('specs.members.removeOf', { name: nameOf(m) })}>
+                {t('specs.members.remove')}
+              </SecondaryButton>
+            )}
+          </span>
         )
       },
     },
@@ -183,6 +203,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
           <ShellLink href={orgMembersInvitePath(org.slug)} className="font-medium text-accent underline underline-offset-4" data-invite-link="">{t('specs.members.invite')}</ShellLink>
         </p>
       )}
+      <LeftBehindBlock client={client} orgId={org.orgId} project={project} left={left} mayPassOn={mayPassOn} frame={list => <LeftBehindPanel className={PROJECT_SETTINGS_SECTION}>{list}</LeftBehindPanel>} />
       <SettingsTable
         name="project-members"
         caption={t('specs.members.caption', { project: project.name })}
@@ -194,12 +215,20 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
         onLoadMore={() => void memberList.loadMore()}
         onRetry={() => void (members.status === 'error' ? memberList.load() : memberList.loadMore())}
       />
+      {passing && (
+        <PassOnDialog client={client} orgId={org.orgId} project={project} from={passing.userId} name={nameOf(passing)} mode="pass" onClose={() => setPassing(null)} onDone={left.refresh} />
+      )}
       {removing && (
         <ConfirmDialog
           name="remove-project-member"
           danger
           title={removeTitleOf(removing)}
-          description={<p>{t('specs.members.removeDescription')}</p>}
+          description={
+            <>
+              <p>{t('specs.members.removeDescription')}</p>
+              {mayPassOn && <p>{t('specs.handover.removeFromProject')}</p>}
+            </>
+          }
           confirmLabel={t('specs.members.remove')}
           busyLabel={t('specs.members.removing')}
           describe={error => specsProblem(error)}

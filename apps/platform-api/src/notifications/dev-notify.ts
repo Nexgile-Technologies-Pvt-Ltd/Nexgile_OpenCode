@@ -155,6 +155,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', requestedBy: crypto.randomUUID(), requestedByName: 'A development owner', reason: 'new_person' }
     case 'automations.paused':
       return { automationId: crypto.randomUUID(), projectId: crypto.randomUUID(), projectKey: 'NEX', automationName: 'Morning ping', reason: 'run_as_no_access' }
+    case 'handover.left':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', personName: 'Kim Example', count: 16 }
+    case 'handover.passed_on':
+      return { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'A development owner' }
     default:
       return {}
   }

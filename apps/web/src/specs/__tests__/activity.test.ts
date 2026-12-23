@@ -111,6 +111,12 @@ describe('activityWords', () => {
     expect(about('access_ended', { actorUserId: null, source: 'system', data: { project_id: 'p', reason: 'expired' } })).toBe("A guest's access was over")
   })
 
+  test('SGN-9: what somebody looked after, passed on: by name while they are known, never what it is', () => {
+    const passed = (from: unknown) => say(entry({ verb: 'specs.handover.passed_on', objectType: 'spec_project', objectId: 'p', data: { project_id: 'p', from_user_id: from, groups: [{ kind: 'work_item', to_user_id: 'u2', outcome: 'passed', count: 3 }] } }))
+    expect(passed(BOB)).toBe('Alice passed on what Bob looked after')
+    for (const unknown of ['u-gone', null, undefined, 7]) expect(passed(unknown)).toBe('Alice passed on what somebody who left looked after')
+  })
+
   test('product, steering and feature documents (SPC-08, DOC-1), named by kind', () => {
     const doc = (verb: string, kind: unknown) => say(entry({ verb, objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', kind } }))
     expect(doc('specs.project_document.created', 'steering')).toBe('Alice added a steering document')

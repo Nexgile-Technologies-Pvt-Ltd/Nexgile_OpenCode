@@ -1048,6 +1048,42 @@ Tests: `src/specs/__tests__/guests.integration.ts` (inviting, row-level security
 organisation's rules, two organisations, the last day), `test/guest-routes.integration.ts` (every route as a guest),
 `test/isolation-fixtures.ts`, `src/notifications/email/__tests__/templates.test.ts` (what their emails leave out).
 
+**When somebody leaves (SGN-9, `src/handover/`, migration `0228_handover.sql`).** Lists what a person looks after and gives
+it to others in one step, before or after they leave. People read about it in
+[docs/specs/handover.md](../../docs/specs/handover.md). `:from` is a person's id, or `deleted` for everybody whose account is
+gone.
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /orgs/:orgId/handover` | `handover.org.people` | `member.remove` |
+| `GET /orgs/:orgId/handover/:from` `?left=` | `handover.org.things` | `member.remove` |
+| `POST /orgs/:orgId/handover/:from` `{ groups: [{ kind, to }], left?, remove? }` | `handover.org.passOn` | `member.remove` |
+| `GET …/spec-projects/:projectId/handover` | `handover.project.people` | `specs.project.view` |
+| `GET …/spec-projects/:projectId/handover/:from` `?left=` | `handover.project.things` | `specs.members.manage` |
+| `POST …/spec-projects/:projectId/handover/:from` `{ groups, left? }` | `handover.project.passOn` | `specs.members.manage` |
+| `GET /orgs/:orgId/handover-requests` | `handover.requests.list` | `org.read`, the caller's own questions |
+| `POST /orgs/:orgId/handover-requests/:requestId` `{ accept }` (204) | `handover.requests.answer` | `org.read`, the person asked |
+
+- **One function per kind** (`kind.ts`, `kinds/`): what of it a person has, what is still open of what they left, how it is
+  given to somebody, and the columns it `covers`. `__tests__/columns.integration.ts` reads every column with a person from
+  the migrated schema and fails for one that neither a kind covers nor `person-columns.ts` explains.
+- **`handover_things`** has a row for each thing somebody left, that was given to nobody, or that waits for a yes. It is a
+  note, never the truth: a thing that was assigned, finished or deleted meanwhile is no longer listed, and its row goes.
+- **Leaving.** `registerOnMemberRemoved` with `first` writes these rows in the transaction that ends the membership, before
+  the other hooks unassign anything, so all three ways (removed, left, taken out by the system) are the same step. The job
+  `handover.left` tells the project's Owners and Admins, or the organisation's, what was not passed on in the same action.
+- **Who may take what** is asked per thing and person with the rules of its own module (`rolesOn`, the approval rules); what
+  they cannot take is in `stayed` with a reason and a count, and keeps its place.
+- **Never silent.** An automation is paused and asks its new person (the module of automations does both); a connection
+  writes a row in state `asked`. Private chats and private views are no kind, so nothing names or counts them.
+- **At once.** An advisory lock on the person passed on from makes two presses one after the other; the second finds nothing
+  and answers zeros. 1,000 things of a kind an action, then `more: true`.
+- **Audit and switch.** `member.work_passed_on` and `member.handover_answered` in the organisation's log,
+  `specs.handover.passed_on` once for each project (kinds, counts and ids, never titles); kill switch `specs.handover`.
+
+Tests: `src/handover/__tests__/` (each kind, three ways to leave, roles, 200 items, two at once, the columns),
+`test/isolation-fixtures.ts`, the web app's `src/specs/handover/__tests__/` and `e2e/specs/specs-handover.e2e.ts`.
+
 **Urgent fixes (IMP-5, `src/specs/urgent-fixes/`, migration `0179_urgent_fixes.sql`).** A fix that went live before its
 spec, and who owes that spec until when. People read about it in
 [docs/specs/urgent-fixes.md](../../docs/specs/urgent-fixes.md).

@@ -805,6 +805,28 @@ export const FLAGS = [
     enforcedIn: 'also specs/project-requests/reminders.ts, per organisation',
   },
   {
+    key: 'specs.handover',
+    description:
+      'Passing on what somebody looks after (SGN-9). While off, every route of it answers 403 feature_disabled, the pages have no Pass on, and nothing is written down when somebody leaves the organisation: what they looked after keeps their name, as before.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: {
+      routes: [
+        'handover.org.people',
+        'handover.org.things',
+        'handover.org.passOn',
+        'handover.project.people',
+        'handover.project.things',
+        'handover.project.passOn',
+        'handover.requests.list',
+        'handover.requests.answer',
+      ],
+    },
+    enforcedIn: 'also handover/index.ts (when somebody leaves, and the notice to the owners), per organisation',
+  },
+  {
     key: 'specs.guests',
     description:
       'Guests (SGN-2): people outside the organisation who read, comment on or approve chosen documents. While off, nobody can be invited, an invitation link opens nothing, and guests are answered like strangers (404); their open documents close at the next reconnect. The lists of guests, ending their access, withdrawing invitations and the organisation\'s settings go on working, and nobody loses what they were given.',

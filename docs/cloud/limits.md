@@ -67,6 +67,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `guests.list` (GET /api/v1/orgs/:orgId/guests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guests.settings` (GET /api/v1/orgs/:orgId/guest-settings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
 | `guests.updateSettings` (PUT /api/v1/orgs/:orgId/guest-settings) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-2 |
+| `handover.org.passOn` (POST /api/v1/orgs/:orgId/handover/:from) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
+| `handover.org.people` (GET /api/v1/orgs/:orgId/handover) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
+| `handover.org.things` (GET /api/v1/orgs/:orgId/handover/:from) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
+| `handover.project.passOn` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/handover/:from) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
+| `handover.project.people` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/handover) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
+| `handover.project.things` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/handover/:from) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
+| `handover.requests.answer` (POST /api/v1/orgs/:orgId/handover-requests/:requestId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
+| `handover.requests.list` (GET /api/v1/orgs/:orgId/handover-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-9 |
 | `health.live` (GET /healthz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `health.ready` (GET /readyz) | — | none | — | exempt: load balancers probe it several times a second | PLT-01 |
 | `invitations.accept` (POST /api/v1/invitations/accept) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -1215,6 +1223,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Urgent fixes in one export | quarter of a project | 5,000 | — | 422 `limit_reached` (`details.limit`: `rows_per_export`) | IMP-5 |
 | Open requests to other projects | work item | 20 | — | 422 `limit_reached` (`details.limit`: `open_requests_per_item`) | SGN-5 |
 | Open requests to other projects | project | 500 | — | 422 `limit_reached` (`details.limit`: `open_requests_per_project`) | SGN-5 |
+| Things of one kind passed on from a person | action | 1,000 | — | the answer says `more: true`; the same again passes on the rest | SGN-9 |
 | Folders counted or left out by choice | repository of a project | 100 | — | 422 `limit_reached` (`details.limit`: `code_folders`) | CIX-5 |
 | Folders listed as not counted | repository of a project | 200 | — | the ones with a choice and the most files first; the answer says so | CIX-5 |
 | Design categories | project | 50 | — | 422 `limit_reached` (`details.limit`: `design_categories_per_project`) | DOC-3 |

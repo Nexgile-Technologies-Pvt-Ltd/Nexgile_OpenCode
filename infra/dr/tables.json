@@ -353,6 +353,9 @@
   "project_requests": {
     "optional": true
   },
+  "handover_things": {
+    "optional": true
+  },
   "guest_invitations": {
     "optional": true
   },

@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { linkFor } from '../../notifications/links'
 import type { InboxItem } from '../../notifications/inbox-store'
 import { item } from '../../notifications/__tests__/fixtures'
-import { automationsNotificationLink, registerSpecsNotificationLinks, specsNotificationLink } from '../notification-links'
+import { automationsNotificationLink, handoverNotificationLink, registerSpecsNotificationLinks, specsNotificationLink } from '../notification-links'
 
 const ORG = { slug: 'acme-dev' }
 const FULL = { projectKey: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements', threadId: 'c0ffee-1', itemKey: 'NEX-12' }
@@ -211,6 +211,22 @@ describe('automationsNotificationLink (SAG-04)', () => {
   })
 })
 
+describe('handoverNotificationLink (SGN-9)', () => {
+  const hlink = (type: string, payload: Record<string, unknown> | null) => handoverNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
+
+  test('one project: its home, which lists what nobody looks after; several or none: where the question is', () => {
+    expect(hlink('handover.left', { projectKey: 'NEX', count: 3 })).toBe('/o/acme-dev/specs/NEX')
+    expect(hlink('handover.left', { projectKey: null, count: 3 })).toBe('/o/acme-dev/settings/members')
+    expect(hlink('handover.passed_on', { kind: 'passed', projectKey: 'NEX' })).toBe('/o/acme-dev/specs/NEX')
+    expect(hlink('handover.passed_on', { kind: 'passed', projectKey: null })).toBe('/o/acme-dev/specs/my-work')
+    for (const kind of ['asked', 'declined']) expect(hlink('handover.passed_on', { kind, projectKey: null })).toBe('/o/acme-dev/settings/members')
+  })
+
+  test('a payload that is not one leads to the Members page, never to an address of its own', () => {
+    for (const payload of [null, { projectKey: '../x' }, { projectKey: 'nex' }, { projectKey: 7 }]) expect(hlink('handover.left', payload)).toBe('/o/acme-dev/settings/members')
+  })
+})
+
 describe('through the inbox (WEB-15 linkFor)', () => {
   test('the specs. prefix is registered once, and each link is a built page', () => {
     registerSpecsNotificationLinks()
@@ -219,6 +235,13 @@ describe('through the inbox (WEB-15 linkFor)', () => {
     expect(linkFor(item(1, { type: 'specs.work_item.assigned', payload: FULL }), ORG)).toBe('/o/acme-dev/specs/NEX/items/NEX-12')
     expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: { ...FULL, specSlug: '../x' } }), ORG)).toBe('/o/acme-dev/specs/NEX')
     expect(linkFor(item(1, { type: 'specs.comment.mentioned', payload: FULL }), null)).toBeNull()
+  })
+
+  test('the handover. prefix opens a built page', () => {
+    registerSpecsNotificationLinks()
+    expect(linkFor(item(1, { type: 'handover.left', payload: { projectKey: 'NEX' } }), ORG)).toBe('/o/acme-dev/specs/NEX')
+    expect(linkFor(item(1, { type: 'handover.passed_on', payload: { kind: 'asked', projectKey: null } }), ORG)).toBe('/o/acme-dev/settings/members')
+    expect(linkFor(item(1, { type: 'handover.passed_on', payload: { kind: 'passed', projectKey: null } }), ORG)).toBe('/o/acme-dev/specs/my-work')
   })
 
   test('the automations. prefix opens a built page', () => {

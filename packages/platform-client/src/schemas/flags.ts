@@ -87,6 +87,7 @@ export const FLAG_KEYS = [
   'specs.urgent_fixes',
   'specs.project_requests',
   'specs.guests',
+  'specs.handover',
   'specs.agent_job_guesses',
   'specs.drift_checks',
   'specs.code_drift',

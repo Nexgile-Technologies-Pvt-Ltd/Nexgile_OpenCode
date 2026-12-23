@@ -289,6 +289,8 @@ audit rows until retention or OPS-07 removes them.
 | `member.role_changed` | `user` | `from`, `to` | `member.role_changed` (org) | A member's role changed. |
 | `member.left` | `user` | `role` | `member.left` (org) | A member left the organisation. |
 | `member.removed` | `user` | `role` | `member.removed` (org) | A member was removed by an owner or admin. |
+| `member.work_passed_on` | `organization` | `from_user_id`, `removed`, `projects`, `groups` |  | An owner or admin passed on what a member looks after, or looked after before they left (SGN-9): how many things of each kind and to whom, and whether the member was removed with it. |
+| `member.handover_answered` | `user` | `kind`, `object_id`, `from_user_id`, `accepted` |  | Somebody who was asked to look after a connection said yes or no (SGN-9). |
 | `invitation.created` | `invitation` | `email_sha256`, `role`, `replaced_invitation_id` |  | Someone was invited (the address is stored only as its SHA-256). |
 | `invitation.revoked` | `invitation` | (none) |  | An open invitation was revoked. |
 | `invitation.resent` | `invitation` | (none) |  | An invitation was sent again with a new link. |
@@ -423,6 +425,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.project_request.done` | `project_request` | `project_id`, `request`, `side` |  | The work item that answers a request was finished, so the request is done (SGN-5), in the asking project. |
 | `specs.project_request.reopened` | `project_request` | `project_id`, `request`, `side` |  | The finished work item that answers a request was opened again or canceled, so the request waits again (SGN-5), in the asking project. |
 | `specs.project_request.settings_changed` | `spec_project` | `project_id`, `fields`, `allowed` |  | A project's settings for requests from other projects were changed (SGN-5): which, and whether it takes them. Never who hears of them. |
+| `specs.handover.passed_on` | `spec_project` | `project_id`, `from_user_id`, `groups` |  | What a person looks after in a project, or looked after before they left, was passed on in one action (SGN-9): how many things of each kind and to whom. Never what they are. |
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |

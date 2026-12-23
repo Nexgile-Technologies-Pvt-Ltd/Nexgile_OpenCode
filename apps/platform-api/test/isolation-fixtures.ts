@@ -685,6 +685,33 @@ function projectRequestFixture(side: 'asked' | 'received', body?: (toProjectId: 
   }
 }
 
+/**
+ * SGN-9: a work item of A nobody looks after since somebody left, and a connection the caller of A was asked to look
+ * after. No mixed ids for the two lists that name nothing of A, nor for passing on in the organisation: for a person B
+ * has nothing of, it does nothing and answers zeros, as for a second click (handover.integration.ts).
+ */
+function handoverFixture(make: (f: { projectId: string; from: string; requestId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { mixed?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [item, connection] = [await aWorkItem(ctx), await aDocumentConnection(ctx)]
+      const { owner, editor: member } = ctx.members.A
+      const [leftId, requestId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      const name = `A secret person ${crypto.randomUUID()}`
+      const at = new Date(ctx.world.clock.now)
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => tx.named('tests.handover')`
+          insert into handover_things (id, org_id, project_id, kind, object_id, state, from_user_id, from_name, asked_user_id, changed_by, created_at, updated_at) values
+            (${leftId}, ${tx.orgId}, ${item.projectId}, 'work_item', ${item.ids[item.ids.indexOf(item.key) - 2]!}, 'left', ${member.userId}, ${name}, null, null, ${at}, ${at}),
+            (${requestId}, ${tx.orgId}, null, 'connection', ${`knowledge:${connection.id}`}, 'asked', ${member.userId}, ${name}, ${owner.userId}, ${owner.userId}, ${at}, ${at})`,
+        { userId: owner.userId },
+      )
+      const input = make({ projectId: item.projectId, from: member.userId, requestId }, ctx)
+      return { input, ids: [...item.ids, ...connection.ids, leftId, requestId, member.userId, name], ...(opts.mixed === false ? {} : { mixed: underB(ctx, input) }) }
+    },
+  }
+}
+
 /** IMP-5: an urgent fix of A's project, whose pull request is merged, with words only A knows. */
 function urgentFixFixture(make: (f: { id: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, state: 'open' | 'done' = 'open'): IsolationFixture {
   return {
@@ -2968,6 +2995,14 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // RUL-1: the rules of A's feature document cannot be numbered
   'specs.ruleIds.create': ruleChangeFixture((c, ctx) => ({ params: { orgId: A(ctx), documentId: c.featureId } })),
   // SGN-5: another organisation's requests between projects answer not_found, on both sides
+  'handover.org.people': handoverFixture((_f, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'handover.org.things': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), from: f.from }, query: { left: 'true' } })),
+  'handover.org.passOn': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), from: f.from }, body: { groups: [{ kind: 'work_item', to: null }], left: true } }), { mixed: false }),
+  'handover.project.people': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'handover.project.things': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, from: f.from }, query: { left: 'true' } })),
+  'handover.project.passOn': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, from: f.from }, body: { groups: [{ kind: 'work_item', to: null }], left: true } })),
+  'handover.requests.list': handoverFixture((_f, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
+  'handover.requests.answer': handoverFixture((f, ctx) => ({ params: { orgId: A(ctx), requestId: f.requestId }, body: { accept: true } })),
   'specs.projectRequests.list': projectRequestFixture('asked', undefined, { side: 'asked' }, false),
   'specs.projectRequests.create': projectRequestFixture('asked', (toProjectId) => ({ toProjectId, title: 'Sent by B', need: 'All of it', neededBy: '2099-01-01', item: 'BB-1' }), undefined, false),
   'specs.projectRequests.targets': projectRequestFixture('asked', undefined, { q: 'secret' }, false),

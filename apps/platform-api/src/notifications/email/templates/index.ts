@@ -382,6 +382,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.project_request.answered': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
   'specs.project_request.warning': (data, ctx) => projectRequestEmail(data.kind, data, data.date, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
+  'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
+  'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
     const subject: Msg = { key: `${P}.automations.paused.subject`, params: { projectKey: data.projectKey } }
@@ -621,6 +623,21 @@ function projectRequestEmail(
     heading: subject,
     paragraphs: [{ key: `${P}.specs.project_request.${kind}.body`, params }, ...(ctx.detail === 'full' ? [{ key: `${P}.specs.project_request.otherProject`, params: { name: data.otherProject } }] : [])],
     action: { label: { key: `${P}.specs.project_request.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/requests/${enc(data.requestId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** SGN-9: how much and whose it was; what it is, the page says. */
+function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>['kind'], data: NotificationPayload<'handover.left'>, actorName: string | null, ctx: RenderContext): EmailBody {
+  const someone = String(ctx.t(`${P}.specs.suggestion.someone`))
+  const params = { count: data.count, name: data.personName ?? someone, actorName: actorName ?? someone, projectKey: data.projectKey ?? '' }
+  const subject: Msg = { key: `${P}.handover.${kind}.subject`, params }
+  const place = data.projectKey ? `/specs/${enc(data.projectKey)}` : kind === 'passed' ? '/specs/my-work' : '/settings/members'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.handover.${kind}.${kind === 'left' && data.projectKey ? 'bodyIn' : 'body'}`, params }],
+    action: { label: { key: `${P}.handover.${kind}.action` }, href: `${orgPath(ctx)}${place}` },
     reason: reason(ctx),
   }
 }

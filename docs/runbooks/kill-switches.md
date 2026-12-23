@@ -958,6 +958,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   requests without an answer go out at the next hour. To let a single work item go on meanwhile, start its run with
   **Start anyway**. Per organisation with a rule. Guide: [../specs/project-requests.md](../specs/project-requests.md).
 
+### specs.handover
+
+- **When**: passing on what somebody looks after (SGN-9) misbehaves: things go to the wrong person, a list shows somebody
+  what they should not see, or removing a member fails because of it.
+- **What people see**: **Pass on**, **Nobody looks after these** and the questions about connections are gone, and their
+  routes (`.../handover`, `.../handover-requests`) answer 403 `feature_disabled`. **Remove** and **Leave** work as before
+  SGN-9: the person goes, their work items, approvals and views keep or lose their name as each part always did, and
+  nobody is told. **Keeps working**: what was passed on stays with its new person, and an automation still runs only once
+  somebody took it over.
+- **Command and back on**: `kill specs.handover`, then `set specs.handover --enabled true`. What was on the lists is there
+  again. What people who left meanwhile looked after is on no list: look for it by their name in the project. Per
+  organisation with a rule. Guide: [../specs/handover.md](../specs/handover.md).
+
 ### specs.guests
 
 - **When**: guests (SGN-2) misbehave: somebody outside an organisation sees, or may do, what they should not, or

@@ -125,7 +125,8 @@ holding filters of its own shows those filters with the view still named, so you
 - A view saved before the filters changed may no longer fit them. It still opens, with the built-in filters, and says
   "This view's filters are out of date"; saving it again with today's filters fixes it.
 - When a person leaves the organisation, their personal views are deleted. Their shared views stay for the project,
-  shown as made by "Former member", and the project's Admins and Owners can still change them.
+  shown as made by "Former member", and the project's Admins and Owners can still change them or pass them on to
+  somebody ([handover.md](handover.md)).
 - Your views are part of your personal data export (`saved-views.json`).
 
 Limits: 100 personal views per person in a project (and in "My work"), 50 shared views in a project.

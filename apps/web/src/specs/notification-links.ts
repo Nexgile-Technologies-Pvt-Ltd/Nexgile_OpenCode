@@ -32,6 +32,7 @@
  *   organisation's settings for a source of the organisation's own files;
  * - requests between projects (SGN-5, `specs.project_request.*`): the request, `/o/<slug>/specs/<KEY>/requests/<id>`,
  *   or without a usable id the project's requests;
+ * - what somebody left or passed on (SGN-9, `handover.*`): `handoverNotificationLink` below;
  * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`;
  * - automation types (SAG-04, `automations.*`): the automation, `/o/<slug>/specs/<KEY>/automations/<id>`, or the
  *   project's automations without a usable id (the same page the email links to).
@@ -44,7 +45,8 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, orgKnowledgePath, parityWaitingPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { automationPath, automationsPath, documentFilePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, orgKnowledgePath, parityWaitingPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
+import { settingsPath } from '../settings/registry'
 import { isThemeKey } from './feedback/model'
 
 /** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
@@ -144,15 +146,26 @@ export function guestsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>
   return key && isProjectKey(key) ? projectSettingsPath(org.slug, key, 'guests') : specsHomePath(org.slug)
 }
 
+/**
+ * SGN-9: what somebody left in one project: its home, which lists it. What was passed on: the project, or **My work**
+ * for several. Without a project, a question to look after a connection and its answer: the Members page, which has them.
+ */
+export function handoverNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
+  const key = payloadString(item, 'projectKey')
+  if (key && isProjectKey(key)) return projectPath(org.slug, key)
+  return item.type === 'handover.passed_on' && payloadString(item, 'kind') === 'passed' ? myWorkPath(org.slug) : settingsPath(org.slug, 'members')
+}
+
 let registered = false
 
-/** Registers the `specs.`, `automations.` and `guest.` links once (both importers call it). */
+/** Registers the `specs.`, `automations.`, `guest.` and `handover.` links once (both importers call it). */
 export function registerSpecsNotificationLinks(): void {
   if (registered) return
   registered = true
   registerNotificationLink('specs.', specsNotificationLink)
   registerNotificationLink('automations.', automationsNotificationLink)
   registerNotificationLink('guest.', guestsNotificationLink)
+  registerNotificationLink('handover.', handoverNotificationLink)
 }
 
 registerSpecsNotificationLinks()

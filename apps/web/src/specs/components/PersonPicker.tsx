@@ -1,9 +1,10 @@
 /**
  * Pick one person of the organisation: a type-ahead of names (a combobox with a list box) and a button. The people come
  * from PLT-04's members list (`org-people.ts`); `exclude` leaves out those already on the list. It is no form of its own,
- * so it also works inside one: Enter picks the highlighted person, and pressed again adds them.
+ * so it also works inside one: Enter picks the highlighted person, and pressed again adds them. `PersonInput` is the
+ * type-ahead alone, for a form that keeps the chosen person itself (SGN-9).
  */
-import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Member } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -14,30 +15,62 @@ import { SpecsProblemNotice } from './parts'
 export type PeopleLoad = { status: 'loading' } | { status: 'ready'; value: OrgPeople } | { status: 'error'; error: unknown }
 
 export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: { people: PeopleLoad; exclude: ReadonlySet<string>; busy: boolean; label: string; addLabel: string; onAdd(person: Member): Promise<boolean> }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [query, setQuery] = useState('')
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
   const [chosen, setChosen] = useState<Member | null>(null)
   const input = useRef<HTMLInputElement>(null)
-  const unnamed = t('specs.members.unnamed')
-  const matches = useMemo(() => matchPeople(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
-  const expanded = open && query.trim() !== '' && chosen === null
-  const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
-
-  function choose(person: Member) {
-    setChosen(person)
-    setQuery(personLabel(person, unnamed))
-    setOpen(false)
-  }
 
   async function submit() {
     if (!chosen || busy) return
     if (!(await onAdd(chosen))) return
     setChosen(null)
-    setQuery('')
     input.current?.focus()
+  }
+
+  return (
+    <PersonInput people={people} exclude={exclude} busy={busy} label={label} value={chosen} onChange={setChosen} onEnter={() => void submit()} inputRef={input}>
+      <SecondaryButton onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} className="h-9" data-person-add="">{addLabel}</SecondaryButton>
+    </PersonInput>
+  )
+}
+
+export interface PersonInputProps {
+  people: PeopleLoad
+  exclude: ReadonlySet<string>
+  busy: boolean
+  label: string
+  value: Member | null
+  onChange(person: Member | null): void
+  /** Enter while no list is open. */
+  onEnter?(): void
+  /** What is wrong with it, under the field. */
+  problem?: string
+  inputRef?: RefObject<HTMLInputElement>
+  /** A button beside the field. */
+  children?: ReactNode
+}
+
+/** The type-ahead: `value` is the person chosen, null while something else is typed. */
+export function PersonInput({ people, exclude, busy, label, value, onChange, onEnter, problem, inputRef, children }: PersonInputProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const unnamed = t('specs.members.unnamed')
+  const [query, setQuery] = useState(() => (value ? personLabel(value, unnamed) : ''))
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const matches = useMemo(() => matchPeople(people.status === 'ready' ? people.value.people : [], exclude, query), [people, exclude, query])
+  const expanded = open && query.trim() !== '' && value === null
+  const activeId = expanded && matches.shown[active] ? `${id}-option-${matches.shown[active]!.userId}` : undefined
+
+  // a value taken away from outside (it was added) empties the field
+  const [was, setWas] = useState(value)
+  if (was !== value) {
+    setWas(value)
+    if (value) setQuery(personLabel(value, unnamed))
+    else if (!open) setQuery('')
+  }
+
+  function choose(person: Member) {
+    onChange(person)
+    setOpen(false)
   }
 
   function onKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -49,7 +82,7 @@ export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: 
     } else if (event.key === 'Enter') {
       event.preventDefault()
       const person = matches.shown[active]
-      if (!expanded) void submit()
+      if (!expanded) onEnter?.()
       else if (person) choose(person)
     } else if (event.key === 'Escape' && expanded) {
       event.preventDefault()
@@ -64,14 +97,15 @@ export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: 
       <div className="flex min-w-0 flex-wrap items-start gap-2">
         <div className="relative min-w-0 flex-1 basis-40">
           <input
-            ref={input}
+            ref={inputRef}
             id={`${id}-person`}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={expanded}
             aria-controls={`${id}-listbox`}
             aria-activedescendant={activeId}
-            aria-describedby={`${id}-hint`}
+            aria-describedby={problem ? `${id}-problem ${id}-hint` : `${id}-hint`}
+            aria-invalid={problem ? true : undefined}
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -79,9 +113,9 @@ export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: 
             disabled={people.status !== 'ready'}
             onChange={(event) => {
               setQuery(event.target.value)
-              setChosen(null)
               setOpen(true)
               setActive(0)
+              if (value) onChange(null)
             }}
             onKeyDown={onKey}
             onBlur={() => setOpen(false)}
@@ -114,8 +148,9 @@ export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: 
             ))}
           </ul>
         </div>
-        <SecondaryButton onClick={() => void submit()} disabled={!chosen || busy} aria-disabled={!chosen || busy} className="h-9" data-person-add="">{addLabel}</SecondaryButton>
+        {children}
       </div>
+      {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}
       <p id={`${id}-hint`} className="text-label-sm text-foreground/70">
         {people.status === 'loading' ? t('specs.members.peopleLoading') : people.status === 'error' ? t('specs.members.peopleFailed') : t('specs.members.personHint')}
       </p>

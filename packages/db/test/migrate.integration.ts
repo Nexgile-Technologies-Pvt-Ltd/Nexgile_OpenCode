@@ -104,6 +104,7 @@ describe('bun run db:migrate', () => {
       'git_installations',
       'git_token_credentials',
       'guest_invitations',
+      'handover_things',
       'idempotency_keys',
       'invitations',
       'jobs',
