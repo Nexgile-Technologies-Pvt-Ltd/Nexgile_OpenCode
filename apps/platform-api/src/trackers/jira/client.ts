@@ -289,5 +289,3 @@ export function dataCenterClient(session: ConnectionSession): TrackerClient {
     file: (file, maxBytes) => jira.file(`/secure/attachment/${file.externalId}/${encodeURIComponent(file.name)}`, maxBytes),
   }
 }
-
-export const jiraClient = (kind: TrackerConnectionKind, session: ConnectionSession): TrackerClient => (kind === 'jira_cloud' ? cloudClient(session) : dataCenterClient(session))

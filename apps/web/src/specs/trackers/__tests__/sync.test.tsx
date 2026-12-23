@@ -1,5 +1,5 @@
 /**
- * JSY-2.1 (#1090) and JSY-2.2 (#1091): **Work items and tickets in step**. The words and rules (`../sync-model.ts`): what is
+ * JSY-2.1 (#1090), JSY-2.2 (#1091) and JSY-4 (#1093): **Work items and tickets in step**. The words and rules (`../sync-model.ts`): what is
  * sent, when there is something to save, who is nobody here yet, how a webhook is doing. The form (`../SyncForm.tsx`), what
  * goes to Jira (`../SyncSending.tsx`) and the webhook (`../SyncWebhook.tsx`) as a person who manages them sees them and as a
  * reader does. Saving, turning it on, the question for the token and the changes that arrive need a page:
@@ -17,7 +17,7 @@ import { SyncWebhook, type SyncWebhookProps } from '../SyncWebhook'
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 const nothing = () => {}
-const s = (key: string, values?: Record<string, unknown>) => en(`specs.trackers.sync.${key}`, values)
+const s = (key: string, values?: Record<string, unknown>) => en(`specs.trackers.sync.${key}`, { tracker: 'Jira', ...values })
 const [ANA, BEN] = [id(0xa1), id(0xa2)]
 const MEMBERS = [{ userId: ANA, displayName: 'Ana Ito' }, { userId: BEN, displayName: 'Ben Okoro' }]
 
@@ -36,6 +36,7 @@ const view = (over: Partial<TrackerSync> = {}): TrackerSync =>
     types: [{ id: '10', name: 'Epic', level: 'epic' }, { id: '11', name: 'Story', level: 'item' }, { id: '12', name: 'Bug <b>', level: 'item' }, { id: '13', name: 'Sub-task', level: 'part' }],
     canMakeWebhook: true, canManage: true, enabled: true, ...over,
   })
+const AZURE = { ...view().tracker, kind: 'azure_devops' as const }
 const form = (over: Partial<TrackerSync> = {}, props: Partial<SyncFormProps> = {}) => {
   const shown = view(over)
   return render(<SyncForm view={shown} draft={draftOf(shown)} members={MEMBERS} busy={false} locale="en" onChange={nothing} {...props} />)
@@ -205,6 +206,14 @@ describe('what is sent to Jira', () => {
   const buttons = (html: string) => [...html.matchAll(/data-sync-sending-action="(\w+)"/g)].map((m) => m[1])
   const WRITER = { setAt: '2026-12-23T10:00:00.000Z', setBy: 'Ana <Ito>', expiresAt: '2027-03-01T00:00:00.000Z' }
 
+  test('JSY-4: a project of Azure DevOps is told in its name', () => {
+    for (const over of [{}, { on: true, writer: WRITER }, { on: true, writer: WRITER, problem: 'rights_missing' as const }, { enabled: false }]) {
+      const text = textOf(sending(over, { tracker: AZURE }))
+      expect(text).not.toMatch(/Jira|\{\{/)
+      expect(text).toContain('Azure DevOps')
+    }
+  })
+
   test('before Start it is a test, and says which fields go; afterwards there is Stop', () => {
     const test = sending({}, { owners: { ...view().owners, status: 'nexgile', title: 'nexgile' } })
     expect(test).toContain('data-sync-sending="test"')
@@ -255,6 +264,25 @@ describe('what is sent to Jira', () => {
 
 })
 
+describe('JSY-4: a project of Azure DevOps', () => {
+  test('the form and the sending name Azure DevOps, and what happens to a label there', () => {
+    const owners = { ...view().owners, labels: 'nexgile' as const, title: 'nexgile' as const, status: 'nexgile' as const }
+    for (const over of [{}, { owners }, { canManage: false, owners }]) {
+      const text = textOf(form({ ...over, tracker: AZURE }))
+      expect(text).toContain('Azure DevOps sets it')
+      expect(text).not.toMatch(/Jira|\{\{/)
+    }
+    expect(textOf(row(form({ owners, tracker: AZURE }), 'labels'))).toContain('have no comma and no semicolon')
+    expect(textOf(row(form({ owners }), 'labels'))).toContain('they become dashes there')
+  })
+
+  test('why it may not make its service hooks: the permissions of Azure DevOps', () => {
+    const failed = new PlatformApiError({ status: 409, code: 'conflict', message: 'no', details: { reason: 'not_allowed' } } as never)
+    expect(en(syncProblem(failed, 'azure_devops').key)).toContain('View subscriptions and Edit subscriptions')
+    expect(en(syncProblem(failed, 'jira_cloud').key)).toContain('manage:jira-configuration')
+  })
+})
+
 describe('the webhook', () => {
   test('without one it says that nothing is lost; Cloud offers to make it, Data Center only by hand', () => {
     expect(webhook()).toContain('data-sync-webhook="none"')
@@ -272,14 +300,22 @@ describe('the webhook', () => {
     expect(webhook({ webhook: hook() })).not.toContain('data-told')
   })
 
+  test('JSY-4: Azure DevOps: the header with the secret and the five events with the names of its form, and no filter', () => {
+    const html = webhook({ tracker: AZURE, webhook: hook() }, { secret: 'made-up-secret' })
+    expect([...html.matchAll(/data-sync-told="(\w+)"/g)].map((match) => match[1])).toEqual(['url', 'secret', 'events', 'details'])
+    for (const part of ['X-Nexgile-Secret:made-up-secret', 'Work item created, Work item updated, Work item deleted, Work item restored, Work item commented on', 'Minimal, None and None', 'Project settings, Service hooks']) expect(textOf(html)).toContain(part)
+    for (const over of [{}, { webhook: hook() }, ...TRACKER_WEBHOOK_PROBLEMS.map((problem) => ({ webhook: hook({ problem }) }))]) expect(textOf(webhook({ ...over, tracker: AZURE }))).not.toMatch(/Jira|JQL|\{\{/)
+    expect(textOf(webhook({ tracker: AZURE }))).toContain('Make it in Azure DevOps')
+  })
+
   test('how it is doing: heard, silent, and each problem with its own sentence', () => {
     expect(webhook({ webhook: hook() })).toContain('data-sync-webhook="silent"')
     expect(webhook({ webhook: hook({ heardAt: '2026-12-23T11:58:00.000Z' }) })).toContain('data-sync-webhook="heard"')
     const said = TRACKER_WEBHOOK_PROBLEMS.map((problem) => {
       const html = webhook({ webhook: hook({ problem, heardAt: '2026-12-23T11:58:00.000Z' }) })
       expect(html).toContain(`data-sync-webhook="${problem}"`)
-      expect(textOf(html)).toContain(en(WEBHOOK_PROBLEM_KEYS[problem]))
-      return en(WEBHOOK_PROBLEM_KEYS[problem])
+      expect(textOf(html)).toContain(en(WEBHOOK_PROBLEM_KEYS[problem], { tracker: 'Jira' }))
+      return en(WEBHOOK_PROBLEM_KEYS[problem], { tracker: 'Jira' })
     })
     expect(new Set(said).size).toBe(TRACKER_WEBHOOK_PROBLEMS.length)
   })

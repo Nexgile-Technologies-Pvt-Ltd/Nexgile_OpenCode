@@ -1,0 +1,54 @@
+/**
+ * JSY-2.2 (#1091): what the sending of changes (`send/`) knows of a tracker: the calls that change a ticket, signed with the
+ * credential that may write, which nothing else uses. Jira (`jira/writer.ts`) and Azure DevOps Boards (`azure/writer.ts`)
+ * are writers of this interface.
+ *
+ * **Refused** is an answer and no error: the tracker says in words why, and names the fields. The words are the customer's
+ * (names of fields, sentences of their workflow): they are shown on the work item as text and reach no log line.
+ */
+import type { WorkItemTicketField } from '@nexgile/platform-client'
+
+/** Why the tracker did not do it, in its words, all of them and by field. */
+export interface Refused {
+  gone: boolean
+  words: string
+  fields: Partial<Record<WorkItemTicketField, string>>
+}
+
+export interface TicketEdit {
+  title?: string
+  /** Markdown. */
+  purpose?: string
+  /** The id of a priority there. */
+  priority?: string
+  dueDate?: string | null
+  labels?: readonly string[]
+  /** An account's id. */
+  assignee?: string | null
+}
+
+export interface NamedChoice {
+  id: string
+  name: string
+}
+export interface Transition {
+  id: string
+  to: NamedChoice
+  /** Fields that the tracker wants with it and has no value for. */
+  needs: string[]
+  /** The resolutions to choose from, when its screen asks for one. */
+  resolutions: NamedChoice[]
+  needsResolution: boolean
+}
+
+export interface TicketWriter {
+  /** The scopes and permissions that are missing in the project, by their own names. */
+  missing(projectKey: string): Promise<string[]>
+  edit(ticket: string, change: TicketEdit): Promise<Refused | null>
+  /** The priorities that this ticket can get. */
+  priorities(ticket: string): Promise<NamedChoice[]>
+  transitions(ticket: string): Promise<Transition[]>
+  move(ticket: string, transition: string, resolution: string | null): Promise<Refused | null>
+  comment(ticket: string, markdown: string): Promise<Refused | null>
+  create(of: { project: string; type: string; title: string; purpose: string }): Promise<{ id: string; key: string } | Refused>
+}

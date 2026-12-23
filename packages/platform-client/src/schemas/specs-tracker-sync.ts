@@ -8,6 +8,7 @@
  * POST   /api/v1/orgs/:orgId/trackers/:trackerId/sync/webhook    specs.trackerSync.makeWebhook    knowledge.connect (its answer holds the secret, once)
  * DELETE /api/v1/orgs/:orgId/trackers/:trackerId/sync/webhook    specs.trackerSync.removeWebhook  knowledge.connect
  * POST   /api/v1/webhooks/jira/:hookId                           webhooks.jira                    (Jira calls it, signed)
+ * POST   /api/v1/webhooks/azure-boards/:hookId                   webhooks.azureBoards             (Azure DevOps calls it, with a secret in a header)
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -31,7 +32,7 @@ export const TRACKER_SYNC_LIMITS = {
   newLabels: 20,
 } as const
 
-/** `jira`: Jira sets the field and it is read-only here; `nexgile`: it is set here and sent to the ticket; `none`: each side has its own. */
+/** `jira`: the tracker sets the field, whichever it is, and it is read-only here; `nexgile`: it is set here and sent to the ticket; `none`: each side has its own. */
 export const TRACKER_FIELD_OWNERS = ['jira', 'nexgile', 'none'] as const
 export type TrackerFieldOwner = (typeof TRACKER_FIELD_OWNERS)[number]
 /** Who can set a field: a sprint of Jira is never set from here. */
@@ -122,7 +123,7 @@ export const TrackerSync = z.strictObject({
   /** What the Jira project has, to choose from. */
   types: z.array(z.strictObject({ id: JiraId, name: Name, level: z.enum(TRACKER_LEVELS) })).max(500),
   statuses: z.array(NamedChoice).max(1000),
-  /** Whether Nexgile can try to make the webhook in Jira: Jira Cloud has a documented way to set its secret, Data Center none. */
+  /** Whether Nexgile can try to make the webhook: Jira Cloud and Azure DevOps have a documented way to set its secret, Data Center none. */
   canMakeWebhook: z.boolean(),
   canManage: z.boolean(),
   /** False while the kill switch is off: nothing is applied then. */
@@ -177,6 +178,19 @@ export const SPECS_TRACKER_SYNC_ROUTES = {
     response: z.strictObject({}),
     status: 202,
     idempotency: { byHandler: 'a message only names a ticket, which is then read from Jira: the same one twice changes nothing' },
+    maxBodyBytes: TRACKER_SYNC_LIMITS.webhookBytes,
+    rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
+    auth: 'webhook',
+    scope: 'none',
+  }),
+  'webhooks.azureBoards': defineRoute({
+    id: 'webhooks.azureBoards',
+    method: 'POST',
+    path: '/api/v1/webhooks/azure-boards/:hookId',
+    params: z.strictObject({ hookId: Id }),
+    response: z.strictObject({}),
+    status: 202,
+    idempotency: { byHandler: 'a message only names a work item, which is then read from Azure DevOps: the same one twice changes nothing' },
     maxBodyBytes: TRACKER_SYNC_LIMITS.webhookBytes,
     rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
     auth: 'webhook',

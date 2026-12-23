@@ -7,6 +7,7 @@
  * (`../../guides/__tests__/guides.test.ts` compares the three).
  */
 import {
+  isTrackerKind,
   KNOWLEDGE_CONNECTION_LIMITS,
   type KnowledgeConnection,
   type KnowledgeConnectionCreateBody,
@@ -14,6 +15,7 @@ import {
   type KnowledgeConnectionKind,
   type KnowledgeConnectionPlaceRight,
   type KnowledgeConnectionRight,
+  type TrackerSendingBody,
 } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
 import type { FieldProblems } from '../components/use-checked-form'
@@ -32,13 +34,24 @@ export const KIND_KEYS: Readonly<Record<KnowledgeConnectionKind, string>> = {
   notion: 'web.settings.connections.kind.notion',
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
+  azure_devops: 'web.settings.connections.kind.azureDevOps',
   figma: 'web.settings.connections.kind.figma',
 }
 
 /** What a connection leads to; its words are the same in the cloud and on a server of the customer's own. */
-export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'jira' | 'figma'
-export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily =>
-  kind === 'sharepoint' || kind === 'google_drive' || kind === 'notion' || kind === 'figma' ? kind : kind === 'jira_cloud' || kind === 'jira_datacenter' ? 'jira' : 'confluence'
+export type ConnectionFamily = 'sharepoint' | 'google_drive' | 'confluence' | 'notion' | 'jira' | 'azure_devops' | 'figma'
+const FAMILIES: Readonly<Record<KnowledgeConnectionKind, ConnectionFamily>> = {
+  sharepoint: 'sharepoint',
+  google_drive: 'google_drive',
+  confluence_cloud: 'confluence',
+  confluence_datacenter: 'confluence',
+  notion: 'notion',
+  jira_cloud: 'jira',
+  jira_datacenter: 'jira',
+  azure_devops: 'azure_devops',
+  figma: 'figma',
+}
+export const familyOf = (kind: KnowledgeConnectionKind): ConnectionFamily => FAMILIES[kind]
 /** The kinds with an address of the customer's own; Google, Notion and Figma have one for everybody, and Microsoft a tenant. */
 type AddressedKind = Exclude<KnowledgeConnectionKind, 'sharepoint' | 'google_drive' | 'notion' | 'figma'>
 export const hasAddress = (kind: KnowledgeConnectionKind): kind is AddressedKind => kind !== 'sharepoint' && kind !== 'google_drive' && kind !== 'notion' && kind !== 'figma'
@@ -71,6 +84,19 @@ const COPIED_FILES = {
   removeDelete: 'web.settings.connections.removeDelete',
   removedKept: 'web.settings.connections.removedKept',
   removedDeleted: 'web.settings.connections.removedDeleted',
+} as const
+const TRACKED_PROJECTS = {
+  places: 'web.settings.connections.jira.projects',
+  noPlaces: 'web.settings.connections.jira.everyProject',
+  noAccess: 'web.settings.connections.jira.noAccess',
+  writes: 'web.settings.connections.jira.writes',
+  copied: 'web.settings.connections.jira.tickets',
+  editHelp: 'web.settings.connections.jira.editHelp',
+  removeNone: 'web.settings.connections.jira.removeNone',
+  removeQuestion: 'web.settings.connections.jira.removeQuestion',
+  removeDelete: 'web.settings.connections.jira.removeDelete',
+  removedKept: 'web.settings.connections.jira.removedKept',
+  removedDeleted: 'web.settings.connections.jira.removedDeleted',
 } as const
 export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
   sharepoint: {
@@ -113,21 +139,8 @@ export const FAMILY_KEYS: Readonly<Record<ConnectionFamily, FamilyWords>> = {
     ...COPIED_FILES,
     editHelp: 'web.settings.connections.notion.editHelp',
   },
-  jira: {
-    places: 'web.settings.connections.jira.projects',
-    placesHint: 'web.settings.connections.jira.projectsHint',
-    noPlaces: 'web.settings.connections.jira.everyProject',
-    noAccess: 'web.settings.connections.jira.noAccess',
-    placeInvalid: 'web.settings.connections.jira.projectInvalid',
-    writes: 'web.settings.connections.jira.writes',
-    copied: 'web.settings.connections.jira.tickets',
-    editHelp: 'web.settings.connections.jira.editHelp',
-    removeNone: 'web.settings.connections.jira.removeNone',
-    removeQuestion: 'web.settings.connections.jira.removeQuestion',
-    removeDelete: 'web.settings.connections.jira.removeDelete',
-    removedKept: 'web.settings.connections.jira.removedKept',
-    removedDeleted: 'web.settings.connections.jira.removedDeleted',
-  },
+  jira: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.jira.projectsHint', placeInvalid: 'web.settings.connections.jira.projectInvalid' },
+  azure_devops: { ...TRACKED_PROJECTS, placesHint: 'web.settings.connections.azureDevOps.projectsHint', placeInvalid: 'web.settings.connections.azureDevOps.projectInvalid' },
   figma: {
     places: 'web.settings.connections.figma.files',
     noPlaces: 'web.settings.connections.figma.perProject',
@@ -152,9 +165,14 @@ export const ADDRESS_WORDS: Readonly<Record<AddressedKind, { hint: string; examp
   confluence_datacenter: { hint: 'web.settings.connections.form.addressDataCenterHint', example: 'https://wiki.contoso.com' },
   jira_cloud: { hint: 'web.settings.connections.jira.addressCloudHint', example: 'https://contoso.atlassian.net' },
   jira_datacenter: { hint: 'web.settings.connections.jira.addressDataCenterHint', example: 'https://jira.contoso.com' },
+  azure_devops: { hint: 'web.settings.connections.azureDevOps.addressHint', example: 'https://dev.azure.com/contoso' },
 }
-/** The token of a cloud is a service account's, Notion's a connection's, and the other one a person's own at the server. */
-export const tokenHint = (kind: KnowledgeConnectionKind): string => (kind === 'notion' ? 'web.settings.connections.notion.tokenHint' : kind === 'confluence_cloud' || kind === 'jira_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint')
+/** The token of a cloud is a service account's, Notion's a connection's, and the other one a person's own at the server; in Azure DevOps the person chooses its scopes. */
+export const tokenHint = (kind: KnowledgeConnectionKind): string => {
+  if (kind === 'azure_devops') return 'web.settings.connections.azureDevOps.tokenHint'
+  if (kind === 'notion') return 'web.settings.connections.notion.tokenHint'
+  return kind === 'confluence_cloud' || kind === 'jira_cloud' ? 'web.settings.connections.form.tokenCloudHint' : 'web.settings.connections.form.tokenDataCenterHint'
+}
 /** A token of Figma always ends, at the latest after 90 days. */
 export const endsHint = (kind: KnowledgeConnectionKind): string => (kind === 'figma' ? 'web.settings.connections.figma.endsHint' : 'web.settings.connections.form.endsHint')
 
@@ -184,6 +202,8 @@ export const RIGHT_KEYS: Readonly<Record<KnowledgeConnectionRight, string>> = {
   'Read content': 'web.settings.connections.right.notionRead',
   'read:jira-work': 'web.settings.connections.right.jiraWork',
   'read:jira-user': 'web.settings.connections.right.jiraUser',
+  'vso.project': 'web.settings.connections.right.azureProject',
+  'vso.work': 'web.settings.connections.right.azureWork',
   'file_content:read': 'web.settings.connections.right.figmaContent',
   'file_metadata:read': 'web.settings.connections.right.figmaMetadata',
 }
@@ -196,6 +216,7 @@ export const PLACE_RIGHT_KEYS: Readonly<Record<KnowledgeConnectionPlaceRight, st
   // Jira Cloud and Jira Data Center write the same permission differently
   'Browse projects': 'web.settings.connections.right.jiraBrowse',
   'Browse Projects': 'web.settings.connections.right.jiraBrowse',
+  Readers: 'web.settings.connections.right.azureReaders',
   'can view': 'web.settings.connections.right.figmaView',
 }
 
@@ -234,6 +255,13 @@ const PROBLEM_KEYS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, Readonly
     credential_refused: 'web.settings.connections.notion.tokenRefused',
     places_closed: 'web.settings.connections.notion.nothingShared',
   },
+  azure_devops: {
+    app_unknown: 'web.settings.git.azure.problem.appUnknown',
+    credential_refused: 'web.settings.connections.azureDevOps.refused',
+    places_closed: 'web.settings.connections.azureDevOps.placesClosed',
+    address_invalid: 'web.settings.git.azure.problem.organisationInvalid',
+    address_unknown: 'web.settings.git.azure.problem.organisationUnknown',
+  },
 }
 export function problemKey(reason: string | null | undefined, kind?: KnowledgeConnectionKind): string {
   const own = kind && PROBLEM_KEYS_OF[kind]
@@ -265,14 +293,21 @@ export const endsSoon = (connection: Pick<KnowledgeConnection, 'credentialExpire
 
 // ── the form ─────────────────────────────────────────────────────────────────
 
+export type Proof = 'secret' | 'certificate' | 'token'
+/** What can be chosen from, the first beforehand; the other kinds sign in with one thing only. */
+export const PROOFS_OF: Readonly<Partial<Record<KnowledgeConnectionKind, readonly Proof[]>>> = {
+  sharepoint: ['secret', 'certificate'],
+  azure_devops: ['certificate', 'secret', 'token'],
+}
+
 export interface ConnectionForm {
   kind: KnowledgeConnectionKind
   name: string
   tenant: string
   clientId: string
   address: string
-  /** SharePoint: how the app proves who it is. */
-  proof: 'secret' | 'certificate'
+  /** What it signs in with where that is chosen (`PROOFS_OF`): an app with its secret or its certificate, or a token. */
+  proof: Proof
   secret: string
   certificate: string
   privateKey: string
@@ -293,7 +328,7 @@ export const emptyForm = (kind: KnowledgeConnectionKind = 'sharepoint'): Connect
   tenant: '',
   clientId: '',
   address: '',
-  proof: 'secret',
+  proof: PROOFS_OF[kind]?.[0] ?? 'token',
   secret: '',
   certificate: '',
   privateKey: '',
@@ -350,30 +385,42 @@ export function endsProblem(ends: string, now: Date): FieldProblem | null {
   return !day || day.getTime() <= now.getTime() ? { key: 'web.settings.connections.form.endsPast' } : null
 }
 
+/** What the form signs in with: Google's is a key file, and where nothing is chosen it is a token. */
+export const signsInWith = (form: Pick<ConnectionForm, 'kind' | 'proof'>): Proof | 'key' => (form.kind === 'google_drive' ? 'key' : PROOFS_OF[form.kind] ? form.proof : 'token')
+/** An app of Microsoft Entra ID, which has a tenant and an id. */
+export const isApp = (form: Pick<ConnectionForm, 'kind' | 'proof'>): boolean => signsInWith(form) === 'secret' || signsInWith(form) === 'certificate'
+
 /** The credential's fields, for the kind and the way of the form. */
 function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
   const out: FormProblems = {}
-  if (form.kind === 'google_drive') {
+  const way = signsInWith(form)
+  if (way === 'key') {
     const keyFile = keyFileProblem(form.keyFile)
     if (keyFile) out.keyFile = keyFile
-  } else if (form.kind !== 'sharepoint') {
+  } else if (way === 'token') {
     const token = secretProblem(form.token, 'web.settings.connections.form.tokenMissing')
     if (token) out.token = token
-  } else if (form.proof === 'secret') {
+  } else if (way === 'secret') {
     const secret = secretProblem(form.secret, 'web.settings.connections.form.secretMissing')
     if (secret) out.secret = secret
   } else Object.assign(out, certificateProblems(form))
   // a certificate says its end itself
-  const ends = form.kind === 'sharepoint' && form.proof === 'certificate' ? null : endsProblem(form.ends, now)
+  const ends = way === 'certificate' ? null : endsProblem(form.ends, now)
   if (ends) out.ends = ends
   return out
 }
 
-/** Jira may have none: then every project the account sees can be chosen from. */
+/** The tenant and the app's id, both needed. */
+const appProblems = (form: ConnectionForm): FormProblems => ({
+  ...(isTenant(form.tenant) ? {} : { tenant: { key: 'web.settings.connections.form.tenantInvalid' } }),
+  ...(isAppId(form.clientId) ? {} : { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } }),
+})
+
+/** A tracker may have none: then every project the account sees can be chosen from. */
 export function placesProblem(text: string, kind: KnowledgeConnectionKind): FieldProblem | null {
   if (!hasPlaces(kind)) return null
   const places = linesOf(text)
-  if (places.length === 0 && familyOf(kind) !== 'jira') return { key: 'web.settings.connections.form.placesMissing' }
+  if (places.length === 0 && !isTrackerKind(kind)) return { key: 'web.settings.connections.form.placesMissing' }
   if (places.length > KNOWLEDGE_CONNECTION_LIMITS.places) return { key: 'web.settings.connections.form.placesTooMany', values: { max: KNOWLEDGE_CONNECTION_LIMITS.places } }
   return null
 }
@@ -391,12 +438,8 @@ export function connectProblems(form: ConnectionForm, taken: readonly string[], 
   const places = placesProblem(form.places, form.kind)
   return {
     ...(name ? { name } : {}),
-    ...(form.kind === 'sharepoint'
-      ? {
-          ...(isTenant(form.tenant) ? {} : { tenant: { key: 'web.settings.connections.form.tenantInvalid' } }),
-          ...(isAppId(form.clientId) ? {} : { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } }),
-        }
-      : !hasAddress(form.kind) || form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
+    ...(!hasAddress(form.kind) || form.address.trim() ? {} : { address: { key: 'web.settings.connections.form.addressMissing' } }),
+    ...(isApp(form) ? appProblems(form) : {}),
     ...credentialProblems(form, now),
     ...(places ? { places } : {}),
   }
@@ -405,39 +448,52 @@ export function connectProblems(form: ConnectionForm, taken: readonly string[], 
 /** What is wrong with a new credential of a connection that exists; an empty app id keeps the app. */
 export function credentialFormProblems(form: ConnectionForm, now: Date): FormProblems {
   return {
-    ...(form.kind === 'sharepoint' && form.clientId.trim() && !isAppId(form.clientId) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
+    ...(isApp(form) && form.clientId.trim() && !isAppId(form.clientId) ? { clientId: { key: 'web.settings.connections.form.clientIdInvalid' } } : {}),
     ...credentialProblems(form, now),
   }
 }
 
+/** What is wrong with the sign-in that writes in a tracker (JSY-2.2): an app is another one than the one that reads, so all of it is given. */
+export const writerProblems = (form: ConnectionForm, now: Date): FormProblems => ({ ...(isApp(form) ? appProblems(form) : {}), ...credentialProblems(form, now) })
+
 export const hasProblems = (problems: FormProblems): boolean => Object.keys(problems).length > 0
 
-const endOf = (form: ConnectionForm) => (form.kind === 'sharepoint' && form.proof === 'certificate' ? null : expiresAtOf(form.ends))
-const sharePointCredential = (form: ConnectionForm) => (form.proof === 'secret' ? { secret: form.secret.trim() } : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
+const endOf = (form: ConnectionForm) => (signsInWith(form) === 'certificate' ? null : expiresAtOf(form.ends))
+const tokenOf = (form: ConnectionForm) => ({ token: form.token.trim() })
+const appCredential = (form: ConnectionForm) => (form.proof === 'secret' ? { secret: form.secret.trim() } : { certificate: form.certificate.trim(), privateKey: form.privateKey.trim() })
+const appOf = (form: ConnectionForm) => ({ tenant: form.tenant.trim(), clientId: form.clientId.trim() })
 
-/** What the form signs in with. */
-const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : form.kind === 'sharepoint' ? sharePointCredential(form) : { token: form.token.trim() })
+/** The credential of the form. */
+const credentialOf = (form: ConnectionForm) => (form.kind === 'google_drive' ? { serviceAccountKey: form.keyFile.trim() } : isApp(form) ? appCredential(form) : tokenOf(form))
+const CREDENTIAL_FIELDS = { key: 'keyFile', token: 'token', secret: 'secret', certificate: 'certificate' } as const satisfies Record<ReturnType<typeof signsInWith>, ConnectionField>
 /** The credential's field, or its first: where a refused one is changed. */
-export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField => (form.kind === 'google_drive' ? 'keyFile' : form.kind !== 'sharepoint' ? 'token' : form.proof === 'secret' ? 'secret' : 'certificate')
+export const credentialField = (form: Pick<ConnectionForm, 'kind' | 'proof'>): ConnectionField => CREDENTIAL_FIELDS[signsInWith(form)]
 
 /** `accepted`: the person read which rights are too much and connects all the same. */
 export function createBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCreateBody {
   const common = { name: form.name.trim(), credentialExpiresAt: endOf(form), ...(accepted ? { acceptExcessRights: true } : {}) }
   const places = linesOf(form.places)
-  const token = { token: form.token.trim() }
+  const address = form.address.trim()
   if (form.kind === 'google_drive') return { kind: form.kind, ...common, credential: { serviceAccountKey: form.keyFile.trim() } }
-  if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, tenant: form.tenant.trim(), clientId: form.clientId.trim(), credential: sharePointCredential(form) }
-  return form.kind === 'figma' || form.kind === 'notion' ? { kind: form.kind, ...common, credential: token } : { kind: form.kind, ...common, places, address: form.address.trim(), credential: token }
+  if (form.kind === 'sharepoint') return { kind: form.kind, ...common, places, ...appOf(form), credential: appCredential(form) }
+  if (form.kind === 'azure_devops') return { kind: form.kind, ...common, places, address, ...(isApp(form) ? { ...appOf(form), credential: appCredential(form) } : { credential: tokenOf(form) }) }
+  return form.kind === 'figma' || form.kind === 'notion' ? { kind: form.kind, ...common, credential: tokenOf(form) } : { kind: form.kind, ...common, places, address, credential: tokenOf(form) }
 }
 
 export function credentialBody(form: ConnectionForm, accepted: boolean): KnowledgeConnectionCredentialBody {
   return {
     credential: credentialOf(form),
-    ...(form.kind === 'sharepoint' && form.clientId.trim() ? { clientId: form.clientId.trim() } : {}),
+    ...(isApp(form) && form.clientId.trim() ? { clientId: form.clientId.trim() } : {}),
     credentialExpiresAt: endOf(form),
     ...(accepted ? { acceptExcessRights: true } : {}),
   }
 }
+
+/** The sign-in that writes in a tracker, as the server takes it. */
+export const writerBody = (form: ConnectionForm): Pick<TrackerSendingBody, 'credential' | 'credentialExpiresAt'> => ({
+  credential: isApp(form) ? { ...appOf(form), ...appCredential(form) } : tokenOf(form),
+  credentialExpiresAt: endOf(form),
+})
 
 // ── refusals ─────────────────────────────────────────────────────────────────
 
@@ -459,6 +515,9 @@ function fieldOf(path: string, form: Pick<ConnectionForm, 'kind' | 'proof'>): Co
   const at = path.replace(/^body\./, '')
   if (at === 'credential.certificate') return 'certificate'
   if (at === 'credential.privateKey') return 'privateKey'
+  // the app that writes in a tracker is given with its credential
+  if (at === 'credential.tenant') return 'tenant'
+  if (at === 'credential.clientId') return 'clientId'
   if (at.startsWith('credential') && at !== 'credentialExpiresAt') return credentialField(form)
   if (at === 'credentialExpiresAt') return 'ends'
   if (at.startsWith('places')) return 'places'

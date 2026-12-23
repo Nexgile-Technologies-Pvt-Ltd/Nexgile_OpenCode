@@ -1,7 +1,7 @@
 /**
  * JSY-2.1 (#1090): the routes by which work items and tickets are kept in step (`SPECS_TRACKER_SYNC_ROUTES`). Who sees the
  * Specs project sees the settings; changing them and the webhook needs `knowledge.connect` (Owners and Admins of the
- * organisation) on a project that is there: an archived one answers 404. Jira's own calls prove themselves (webhook.ts).
+ * organisation) on a project that is there: an archived one answers 404. The trackers' own calls prove themselves (webhook.ts).
  */
 import { TRACKER_SYNC_LIMITS, type SPECS_TRACKER_SYNC_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
@@ -21,10 +21,10 @@ import { TRACKER_SENDING_FLAG } from '../send/send.ts'
 import { TRACKER_SYNC_FLAG } from './apply.ts'
 import { makeWebhook, removeWebhook, type HookDeps } from './hooks.ts'
 import { requireTracker, syncView, updateSync } from './settings.ts'
-import { receiveWebhook } from './webhook.ts'
+import { receiveWebhook, WEBHOOK_SENDERS, type WebhookSender } from './webhook.ts'
 
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
-/** Each asks Jira. */
+/** Each asks the tracker. */
 const WEBHOOKS_MADE: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
 const OWN_ROWS = 'trackers/sync/settings.ts writes its own audit rows (specs.tracker.*) in the transaction of each change'
 
@@ -51,6 +51,32 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
   }
   const view = (tx: OrgTx, orgId: string, trackerId: string, canManage: boolean) => syncView(tx, trackerId, { canManage, enabled: syncEnabled(deps, orgId), sendingEnabled: sendingEnabled(deps, orgId), publicUrl })
   const authz = { action: 'knowledge.connect', orgFrom: 'params.orgId' } as const
+
+  /** Messages of the webhooks of one kind of tracker. */
+  const received = (from: WebhookSender) => ({
+    // anyone may call it: webhook.ts checks the message's proof before it reads the body
+    authz: async () => 'allow' as const,
+    rateLimit: { key: 'global' as const, limit: 300, windowSeconds: 1 },
+    audit: { none: 'a message only names a ticket; what the ticket changes is written by trackers/sync/apply.ts, and a refusal is audited specs.tracker.webhook_refused by webhook.ts' },
+    async handle(ctx: RequestContext, { params, bodyStream }: { params: { hookId: string }; bodyStream?: ReadableStream<Uint8Array> | undefined }) {
+      const { hookId } = params
+      const result = await receiveWebhook(
+        { db: deps.db, decryptForOrg: deps.knowledgeConnections.decryptForOrg, auditSink: deps.auditSink, now: deps.now, enabled: (orgId) => syncEnabled(deps, orgId), webhooks: deps.metrics.trackerWebhooks },
+        {
+          from,
+          hookId,
+          body: new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer()),
+          proof: ctx.headers.get(WEBHOOK_SENDERS[from].header),
+          log: ctx.log,
+          overLimit: async (id) => !(await deps.rateLimitStore.hit(`webhooks.jira:${id}`, TRACKER_SYNC_LIMITS.webhooksPerSecond, 1)).allowed,
+          mayNote: async (id) => (await deps.rateLimitStore.hit(`specs.tracker.webhook_refused:${id}:${Math.floor(deps.now() / 60_000)}`, 1, 60)).allowed,
+        },
+      )
+      if (result === 'refused') throw new ApiError('unauthenticated', 'The webhook signature is missing or wrong.')
+      if (result === 'not_json') throw new ApiError('bad_request', 'The body is not JSON.')
+      return {}
+    },
+  })
 
   return {
     'specs.trackerSync.get': {
@@ -97,28 +123,7 @@ export function trackerSyncHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKE
       },
     },
 
-    'webhooks.jira': {
-      // anyone may call it: webhook.ts checks the signature before it reads the body
-      authz: async () => 'allow',
-      rateLimit: { key: 'global', limit: 300, windowSeconds: 1 },
-      audit: { none: 'a message only names a ticket; what the ticket changes is written by trackers/sync/apply.ts, and a refusal is audited specs.tracker.webhook_refused by webhook.ts' },
-      async handle(ctx, { params, bodyStream }) {
-        const { hookId } = params
-        const result = await receiveWebhook(
-          { db: deps.db, decryptForOrg: deps.knowledgeConnections.decryptForOrg, auditSink: deps.auditSink, now: deps.now, enabled: (orgId) => syncEnabled(deps, orgId), webhooks: deps.metrics.trackerWebhooks },
-          {
-            hookId,
-            body: new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer()),
-            signature: ctx.headers.get('x-hub-signature'),
-            log: ctx.log,
-            overLimit: async (id) => !(await deps.rateLimitStore.hit(`webhooks.jira:${id}`, TRACKER_SYNC_LIMITS.webhooksPerSecond, 1)).allowed,
-            mayNote: async (id) => (await deps.rateLimitStore.hit(`specs.tracker.webhook_refused:${id}:${Math.floor(deps.now() / 60_000)}`, 1, 60)).allowed,
-          },
-        )
-        if (result === 'refused') throw new ApiError('unauthenticated', 'The webhook signature is missing or wrong.')
-        if (result === 'not_json') throw new ApiError('bad_request', 'The body is not JSON.')
-        return {}
-      },
-    },
+    'webhooks.jira': received('jira'),
+    'webhooks.azureBoards': received('azure_devops'),
   }
 }

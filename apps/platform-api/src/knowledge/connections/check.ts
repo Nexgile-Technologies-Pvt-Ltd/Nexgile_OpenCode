@@ -19,11 +19,14 @@
  *   refuses the scope or the account first (401, 403), and the missing title only of one that may write (400). Jira Cloud
  *   is asked for a ticket without a project in the same way; Jira Data Center tells what the account may do.
  *   Google Drive tells what the account may do in each drive: our sign-in can only read, but the key could be used for more.
+ *   Azure DevOps is asked to look at a work item that it is told not to save.
  *   Figma is asked for a comment without words in a file that does not exist: it looks at the scope first. Notion is asked
  *   for a page in a page that does not exist, and for a change of that one.
  */
 import { isTrackerKind, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnectionProblem } from '@nexgile/platform-client'
 import type { SafeResponse } from '../../http/safe-fetch.ts'
+import { projectNamed, projectsOf } from '../../trackers/azure/client.ts'
+import { AZURE_WRITER_SCOPE, azureWriter } from '../../trackers/azure/writer.ts'
 import { DRIVE_FIELDS, driveOf } from './google-drives.ts'
 import { ConnectionProblem, findsPlaces, type StoredPlace } from './kinds.ts'
 import { answerOf, notionPost, sharedPlaces } from './notion-pages.ts'
@@ -300,6 +303,53 @@ async function checkNotion(session: ConnectionSession): Promise<Found> {
   return { places: places.slice(0, KNOWLEDGE_CONNECTION_LIMITS.places).map((p) => ({ ref: p.url ?? p.id, id: `${p.kind}/${p.id}`, name: text(p.title, 255), access: 'read', writable: false })), missingRights: [], excessRights }
 }
 
+// ── Azure DevOps ─────────────────────────────────────────────────────────────
+
+/** One small call of the organisation for each right of a token. */
+const AZURE_SCOPE_CALLS: Readonly<Record<(typeof KNOWLEDGE_CONNECTION_RIGHTS.azure_devops)[number], string>> = {
+  'vso.project': '/_apis/projects?$top=1&api-version=7.1',
+  'vso.work': '/_apis/wit/workitemrelationtypes?api-version=7.1',
+}
+
+/** Azure DevOps refuses a token that lacks a scope with the words for one that is not good (401): it is good when one of its calls worked. */
+async function answers(session: ConnectionSession, path: string): Promise<boolean> {
+  try {
+    const { status } = await session.request(path)
+    if (status === 404) throw new ConnectionProblem('address_unknown', 'Azure DevOps has no organisation with this name.')
+    if (status === 403) throw new ConnectionProblem('credential_refused', 'The account is no user of this organisation in Azure DevOps.')
+    return status === 200
+  } catch (err) {
+    if (err instanceof ConnectionProblem && err.code === 'credential_refused' && session.config.credential === 'token') return false
+    throw err
+  }
+}
+
+/** An app has no scopes: what it may do is its access in each project. A token has both, and the scope says it for every project. */
+async function checkAzureDevOps(session: ConnectionSession): Promise<Found> {
+  await session.signIn()
+  const { places, credential } = session.config
+  const token = credential === 'token'
+  const missingRights = (await eachOf(Object.entries(AZURE_SCOPE_CALLS), async ([right, path]) => ((await answers(session, path)) ? [] : [right]))).flat()
+  if (missingRights.length === Object.keys(AZURE_SCOPE_CALLS).length) throw new ConnectionProblem('credential_refused', 'Azure DevOps refused the token.')
+  if (missingRights.length > 0) return { places, missingRights, excessRights: [] }
+  const writer = azureWriter(session)
+  const all = places.length === 0 ? await projectsOf(session) : []
+  if (places.length === 0 && all.length === 0) throw new ConnectionProblem('places_closed', 'The account sees no project of this organisation.')
+  let writes = false
+  const read = await eachOf(places, async (place) => {
+    const project = await projectNamed(session, place.ref)
+    if (!project) return closed(place)
+    const types = await session.request(`/${encodeURIComponent(project.externalId)}/_apis/wit/workitemtypes?api-version=7.1`)
+    const found = { ...place, ref: project.name, id: project.externalId, name: project.name }
+    if (types.status !== 200) return closed(found)
+    const missing = await writer.missing(project.externalId)
+    if (!missing.includes(AZURE_WRITER_SCOPE)) writes = true
+    return { ...found, access: 'read' as const, writable: !token && missing.length === 0 }
+  })
+  if (token && all[0]) writes = !(await writer.missing(all[0].externalId)).includes(AZURE_WRITER_SCOPE)
+  return { places: read, missingRights, excessRights: token && writes ? [AZURE_WRITER_SCOPE] : [] }
+}
+
 // ── Figma ────────────────────────────────────────────────────────────────────
 
 /** A file that nobody has: Figma looks at the token's scopes before it looks for the file. */
@@ -326,6 +376,7 @@ function foundBy(session: ConnectionSession): Promise<Found> {
   if (session.kind === 'google_drive') return checkGoogleDrive(session)
   if (session.kind === 'notion') return checkNotion(session)
   if (session.kind === 'figma') return checkFigma(session)
+  if (session.kind === 'azure_devops') return checkAzureDevOps(session)
   return isTrackerKind(session.kind) ? checkJira(session) : checkConfluence(session)
 }
 

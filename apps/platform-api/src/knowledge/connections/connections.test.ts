@@ -115,7 +115,8 @@ test('the hosts of each kind, and no other', () => {
 test('no right that is asked for lets us write', () => {
   const asked = Object.values(KNOWLEDGE_CONNECTION_RIGHTS).flat()
   expect(asked.length).toBeGreaterThan(5)
-  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$|\/auth\/drive\.readonly$|^Read content$/)
+  // `vso.project` and `vso.work` are Azure DevOps' names for "read": its rights to write end in _write or _manage
+  for (const right of asked) expect(right).toMatch(/^read:|^[a-z_]+:read$|^Sites\.Selected$|\/auth\/drive\.readonly$|^Read content$|^vso\.(project|work)$/)
 })
 
 test('the name we call with has our version and nothing that a header cannot hold', () => {

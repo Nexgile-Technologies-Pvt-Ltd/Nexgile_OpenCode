@@ -32,14 +32,14 @@ longer change.
 | Links | pull requests of a repository connected to the project, cloud threads, and web addresses (`https` only, with an optional title, at most 20), at most 50 in all | the item page; a pull request that names the key links itself ([pull-requests.md](pull-requests.md)), and HND-02 links a cloud thread's |
 | Context | documents of the project (all of one, or one of its headings), knowledge files, feedback items and themes, at most 50 together, besides the links (WI-3) | the item page's **Context** section, or the API |
 
-An item that links a ticket of a copied Jira project can follow it: the fields that Jira sets are read-only then, on the item
+An item that links a ticket copied from Jira or [Azure DevOps](azure-boards.md) can follow it: the fields that Jira sets are read-only then, on the item
 page, in every view, in `tasks.md`, for agents and in the API
 ([jira.md](jira.md#work-items-that-follow-their-tickets)). Other fields can go [to the ticket](jira.md#changes-that-go-to-jira):
 the top of the item's page then says which, and what Jira refused, with **Try again**. An item without a ticket has
-**Make a ticket** under its links while changes are sent to a Jira project.
+**Make a ticket** under its links while changes are sent to a project there.
 
 Every change is in the item's **History**: who made it, from where (a person, an agent, an automation, an MCP client,
-an API token, `tasks.md`, GitHub, a ticket of Jira or Nexgile itself) and when. Changes to the description are listed without their text.
+an API token, `tasks.md`, GitHub, a ticket or Nexgile itself) and when. Changes to the description are listed without their text.
 
 ## Statuses
 
@@ -168,7 +168,7 @@ case, a design file. The address must start with `https://` and may not hold a u
 and opens in a new tab; Nexgile never opens or reads the address itself. The same address is linked once (typed
 another way, such as `HTTPS://Example.com:443/x`, it is the same address). **Unlink** removes it.
 
-Items the agent imports from Jira (BRN-6 from an export, JSY-1 from the [tickets that are copied](jira.md#the-import),
+Items the agent imports from Jira, Azure DevOps, ServiceNow or Rally (BRN-6 from an export, JSY-1 from the [tickets that are copied](jira.md#the-import),
 [Import from Jira or old documents](skills.md#import-from-jira-or-old-documents)) get their ticket linked this way when you
 press **Create work items**, added by you: the proposal shows each item's ticket (its key and the site's host) before
 anything is made. Work items that Nexgile makes [of new tickets](jira.md#new-tickets), and tickets that you make of an item, are

@@ -61,7 +61,7 @@ export async function makeItem(tx: OrgTx, c: WorkItemsContext, tracker: TrackerR
       title: change.title ?? titleHere(ticket.key),
       type: into.type,
       status: into.startIn,
-      ...(into.startIn === 'blocked' ? { blockedReason: blockedThere(ticket.key) } : {}),
+      ...(into.startIn === 'blocked' ? { blockedReason: blockedThere(tracker.kind, ticket.key) } : {}),
       ...(assigneeId ? { assigneeId } : {}),
       ...(dueDate ? { dueDate } : {}),
       ...(phaseId ? { phaseId } : {}),

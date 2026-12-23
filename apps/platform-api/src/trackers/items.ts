@@ -53,7 +53,7 @@ export function rowOf(ticket: ReadTicket, policy: PersonalDataPolicy | null, rul
   }
   const row = {
     key: ticket.key,
-    number: /-(\d{1,18})$/.exec(ticket.key)?.[1] ?? null,
+    number: /[-#](\d{1,18})$/.exec(ticket.key)?.[1] ?? null,
     title: may(ticket.title, TITLE_CHARS, ticket.key) || ticket.key,
     type_id: ticket.typeId,
     status_id: ticket.statusId,

@@ -42,7 +42,7 @@ export function copiedTicketsAnswer(
   const project = { id: fixture.projectId, key: fixture.key, name: fixture.name }
   const url = `https://app.test/${fixture.key}/settings/tickets`
   const { tracker } = fixture
-  if (input.tracker !== undefined && input.tracker !== tracker?.id && input.tracker.toLowerCase() !== tracker?.key.toLowerCase()) throw new McpToolFailure('not_found', `No Jira project ${JSON.stringify(input.tracker)} is copied into ${fixture.key}.`)
+  if (input.tracker !== undefined && input.tracker !== tracker?.id && input.tracker.toLowerCase() !== tracker?.key.toLowerCase()) throw new McpToolFailure('not_found', `No project ${JSON.stringify(input.tracker)} of a tracker is copied into ${fixture.key}.`)
   if (!tracker) return trackerItemsAnswer({ project, trackers: [], url, chosen: null }).result
 
   const resolutions = [...new Set(tracker.tickets.flatMap((t) => (t.resolution ? [t.resolution] : [])))]
@@ -63,9 +63,9 @@ export function copiedTicketsAnswer(
   })
   const { groups, numbers } = groupsOf(tickets.map((t) => ({ ...t.facts, group: t.group, tickets: 1 })), mapping)
 
-  const copied: CopiedProject & { address: string } = { id: tracker.id, key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address }
+  const copied: CopiedProject & { address: string } = { id: tracker.id, kind: 'jira_cloud', key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address }
   const titles = new Map(tracker.tickets.map((t) => [t.key, t.title]))
-  const answer = (view: NonNullable<Parameters<typeof trackerItemsAnswer>[0]['chosen']>['view']) => trackerItemsAnswer({ project, trackers: [copied], url, chosen: { tracker: copied, mapping, by, numbers, titles, view } }).result
+  const answer = (view: NonNullable<Parameters<typeof trackerItemsAnswer>[0]['chosen']>['view']) => trackerItemsAnswer({ project, trackers: [copied], url, chosen: { tracker: copied, mapping, ready: null, by, numbers, titles, view } }).result
   if (input.group === undefined && input.ticket === undefined) return answer(groupsPage(groups, input.cursor))
 
   const group = groups.find((g) => g.id === input.group) ?? null
@@ -102,7 +102,7 @@ export function copiedTicketAnswer(
   brought: ReadonlyMap<string, string>,
 ): ReturnType<typeof trackerItemAnswer>['result'] {
   const { tracker } = fixture
-  if (!tracker) throw new McpToolFailure('not_found', `No Jira project is copied into ${fixture.key}.`)
+  if (!tracker) throw new McpToolFailure('not_found', `No tickets are copied into ${fixture.key}.`)
   // the ticket as the list has it, whole
   const listed = copiedTicketsAnswer(fixture, kept, items, { project: input.project, ...(input.tracker === undefined ? {} : { tracker: input.tracker }), ticket: input.ticket })
   const [said, ticket] = [listed.tickets[0]!, ticketOf(fixture, input.ticket)!]
@@ -112,7 +112,7 @@ export function copiedTicketAnswer(
   const { fields } = resolveMapping({ types: tracker.types, statuses: tracker.statuses, resolutions, copied: tracker.fields }, kept)
   return trackerItemAnswer({
     project: listed.project,
-    tracker: { id: tracker.id, key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address, kind: 'jira_cloud' },
+    tracker: { id: tracker.id, kind: 'jira_cloud', key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address },
     fields,
     ticket: {
       key: said.key, title: said.title, type: said.type, status: said.status, resolution: said.resolution, parentKey: said.parent, body: ticket.text, leftOut: said.hidden, labels: said.labels, components: said.components, fields: ticket.fields ?? {}, comments: aside.comments_total, changedOn: new Date(said.changedAt),

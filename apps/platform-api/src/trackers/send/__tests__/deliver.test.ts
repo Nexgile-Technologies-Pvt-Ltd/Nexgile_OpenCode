@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { WorkItemTicketField } from '@nexgile/platform-client'
 import { markdownToAdf } from '../../jira/texts.ts'
-import type { Refused, TicketWriter, Transition } from '../../jira/writer.ts'
+import type { Refused, TicketWriter, Transition } from '../../writer.ts'
 import { priorityProposal } from '../../mapping.ts'
 import { deliver, putRightComment } from '../deliver.ts'
 import type { Plan, Step } from '../rules.ts'

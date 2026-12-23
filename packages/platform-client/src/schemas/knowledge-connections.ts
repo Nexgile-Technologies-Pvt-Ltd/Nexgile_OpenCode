@@ -1,6 +1,6 @@
 /**
  * SRC-2 (#893): connections of an organisation to its document systems (Google Drive and Notion with SRC-12, #915), to its Jira (JSY-1,
- * #1086) and to Figma (DSI-5, #1099), for Owners and Admins (`knowledge.connect`):
+ * #1086) or Azure DevOps Boards (JSY-4, #1093) and to Figma (DSI-5, #1099), for Owners and Admins (`knowledge.connect`):
  *
  * GET    /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.list
  * POST   /api/v1/orgs/:orgId/knowledge-connections                                specs.knowledgeConnections.create
@@ -63,10 +63,10 @@ import {
 } from './specs-knowledge.ts'
 import { KNOWLEDGE_STATE_WORD_MAX_CHARS } from './knowledge-states.ts'
 
-export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'jira_cloud', 'jira_datacenter', 'figma'] as const
+export const KNOWLEDGE_CONNECTION_KINDS = ['sharepoint', 'google_drive', 'confluence_cloud', 'confluence_datacenter', 'notion', 'jira_cloud', 'jira_datacenter', 'azure_devops', 'figma'] as const
 export type KnowledgeConnectionKind = (typeof KNOWLEDGE_CONNECTION_KINDS)[number]
 /** The kinds whose tickets are read (`schemas/specs-trackers.ts`). `figma` holds designs (`schemas/specs-figma.ts`), the others documents. */
-export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter'] as const satisfies readonly KnowledgeConnectionKind[]
+export const TRACKER_CONNECTION_KINDS = ['jira_cloud', 'jira_datacenter', 'azure_devops'] as const satisfies readonly KnowledgeConnectionKind[]
 export type TrackerConnectionKind = (typeof TRACKER_CONNECTION_KINDS)[number]
 export const isTrackerKind = (kind: KnowledgeConnectionKind): kind is TrackerConnectionKind => (TRACKER_CONNECTION_KINDS as readonly string[]).includes(kind)
 
@@ -80,12 +80,12 @@ export type KnowledgeConnectionState = (typeof KNOWLEDGE_CONNECTION_STATES)[numb
 /**
  * What our code asks a customer's administrator for, and nothing else: the one list that the check compares with, the
  * form explains and the guides (`docs/specs/connect-sharepoint.md`, `connect-google-drive.md`, `connect-confluence.md`,
- * `connect-notion.md`, `connect-jira.md`, `connect-figma.md`) name. A call that needs another right adds it here, and the tests then ask for its
+ * `connect-notion.md`, `connect-jira.md`, `connect-azure-boards.md`, `connect-figma.md`) name. A call that needs another right adds it here, and the tests then ask for its
  * sentence in the form and its row in the guide.
  *
  * SharePoint: application permissions of Microsoft Graph. Google Drive: the scope that our sign-in asks for. Notion: a
  * capability of the connection, as its settings name it. Confluence Cloud, Jira Cloud and Figma: scopes of the account's token. A token of a Data Center has no scopes: it may do what its
- * account may.
+ * account may. Azure DevOps: scopes of a personal access token; an app has none there and may do what it may in its projects.
  */
 export const KNOWLEDGE_CONNECTION_RIGHTS = {
   sharepoint: ['Sites.Selected'],
@@ -95,16 +95,17 @@ export const KNOWLEDGE_CONNECTION_RIGHTS = {
   notion: ['Read content'],
   jira_cloud: ['read:jira-work', 'read:jira-user'],
   jira_datacenter: [],
+  azure_devops: ['vso.project', 'vso.work'],
   figma: ['file_content:read', 'file_metadata:read'],
 } as const satisfies Record<KnowledgeConnectionKind, readonly string[]>
 export type KnowledgeConnectionRight = (typeof KNOWLEDGE_CONNECTION_RIGHTS)[KnowledgeConnectionKind][number]
-/** What the app or the account gets on each chosen place: a role on a site or a shared drive, a page's connection in Notion, or a permission of a space, of a Jira project or of a file in Figma. */
-export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', figma: 'can view' } as const satisfies Record<KnowledgeConnectionKind, string>
+/** What the app or the account gets on each chosen place: a role on a site or a shared drive, a page's connection in Notion, a permission of a space, of a Jira project or of a file in Figma, or a group of a project in Azure DevOps. */
+export const KNOWLEDGE_CONNECTION_PLACE_RIGHTS = { sharepoint: 'read', google_drive: 'Viewer', confluence_cloud: 'View', confluence_datacenter: 'View', notion: 'Connections', jira_cloud: 'Browse projects', jira_datacenter: 'Browse Projects', azure_devops: 'Readers', figma: 'can view' } as const satisfies Record<KnowledgeConnectionKind, string>
 export type KnowledgeConnectionPlaceRight = (typeof KNOWLEDGE_CONNECTION_PLACE_RIGHTS)[KnowledgeConnectionKind]
 
 export const KNOWLEDGE_CONNECTION_LIMITS = {
   perOrg: 20,
-  /** Sites, spaces or Jira projects of one connection. Of shared drives and of Notion's pages, whose list is the account's, the first 50 are named. */
+  /** Sites, spaces or projects of a tracker of one connection. Of shared drives and of Notion's pages, whose list is the account's, the first 50 are named. */
   places: 50,
   nameChars: 100,
   addressChars: 1000,
@@ -150,12 +151,14 @@ export type KnowledgeConnectionProblem = (typeof KNOWLEDGE_CONNECTION_PROBLEMS)[
 const noControls = (s: string) => !/\p{Cc}/u.test(s)
 const ConnectionName = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.nameChars).refine(noControls, { message: 'must not contain control characters' })
 const Address = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars)
-/** A site's address (SharePoint), or the key or address of a space (Confluence) or a project (Jira), as a person gives it. */
+/** A site's address (SharePoint), the key or address of a space (Confluence) or a project (Jira), or the name or address of a project (Azure DevOps), as a person gives it. */
 const PlaceInput = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).refine(noControls, { message: 'must not contain control characters' })
 const PlaceInputs = z.array(PlaceInput).max(KNOWLEDGE_CONNECTION_LIMITS.places)
 
 /** The app's secret, or its certificate with the private key (both PEM). */
 export const SharePointCredential = z.union([z.strictObject({ secret: Secret }), z.strictObject({ certificate: Pem, privateKey: Pem })])
+/** How Azure DevOps is signed in to: an app of Microsoft Entra ID, or a person's own token. */
+export const AzureBoardsCredential = z.union([...SharePointCredential.options, z.strictObject({ token: Secret })])
 /** The service account's API token, for Confluence or Jira; with its email address, the token is sent as that account's password. */
 export const ConfluenceCloudCredential = z.strictObject({ token: Secret, email: z.email().max(254).optional() })
 /** A personal access token of the reading account, for a Data Center or for Figma; for Notion the API token of an internal connection. */
@@ -186,6 +189,15 @@ export const KnowledgeConnectionCreateBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('jira_cloud'), name: ConnectionName, address: Address, credential: ConfluenceCloudCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
   /** The base address of the customer's own Jira; a path is kept. */
   z.strictObject({ kind: z.literal('jira_datacenter'), name: ConnectionName, address: Address, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess }),
+  /** `https://dev.azure.com/<organisation>`. The tenant and the app are given with a secret or a certificate, and only then. */
+  z
+    .strictObject({ kind: z.literal('azure_devops'), name: ConnectionName, address: Address, tenant: Tenant.optional(), clientId: ClientId.optional(), credential: AzureBoardsCredential, credentialExpiresAt: ExpiresAt, places: PlaceInputs, acceptExcessRights: AcceptExcess })
+    .superRefine(({ tenant, clientId, credential }, ctx) => {
+      const app = !('token' in credential)
+      for (const [path, value] of Object.entries({ tenant, clientId })) {
+        if ((value !== undefined) !== app) ctx.addIssue({ code: 'custom', path: [path], message: app ? 'is needed with the credential of an app' : 'is only for an app' })
+      }
+    }),
   /** Figma has one address, and each project chooses its files (`specs.figma.addFile`). */
   z.strictObject({ kind: z.literal('figma'), name: ConnectionName, credential: ConfluenceDataCenterCredential, credentialExpiresAt: ExpiresAt, acceptExcessRights: AcceptExcess }),
 ])
@@ -197,9 +209,10 @@ export const KnowledgeConnectionUpdateBody = z
   .refine((b) => b.name !== undefined || b.places !== undefined, { message: 'must change something' })
 export type KnowledgeConnectionUpdateBody = z.infer<typeof KnowledgeConnectionUpdateBody>
 
-/** The new credential, of the connection's kind (another kind's shape answers 400). `clientId`: SharePoint, when the new credential is of another app. */
+/** The new credential, of the connection's kind (another kind's shape answers 400). In Azure DevOps an app stays an app and a token a token. */
 export const KnowledgeConnectionCredentialBody = z.strictObject({
   credential: z.union([SharePointCredential, GoogleDriveCredential, ConfluenceCloudCredential]),
+  /** SharePoint and Azure DevOps, when the new credential is of another app. */
   clientId: ClientId.optional(),
   credentialExpiresAt: ExpiresAt,
   acceptExcessRights: AcceptExcess,
@@ -207,7 +220,7 @@ export const KnowledgeConnectionCredentialBody = z.strictObject({
 export type KnowledgeConnectionCredentialBody = z.infer<typeof KnowledgeConnectionCredentialBody>
 
 export const KnowledgeConnectionPlace = z.strictObject({
-  /** The address of the site, the shared drive or the page, or the key of the space or the Jira project. */
+  /** The address of the site, the shared drive or the page, the key of the space or the Jira project, or the name of the project in Azure DevOps. */
   ref: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars),
   /** Its name there; null until it was read once. */
   name: z.string().max(255).nullable(),
@@ -245,10 +258,10 @@ export const KnowledgeConnection = z.strictObject({
   kind: z.enum(KNOWLEDGE_CONNECTION_KINDS),
   name: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.nameChars),
   state: z.enum(KNOWLEDGE_CONNECTION_STATES),
-  /** SharePoint. */
+  /** SharePoint, and Azure DevOps with an app. */
   tenant: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.tenantChars).nullable(),
   clientId: z.string().max(36).nullable(),
-  /** Confluence and Jira: the base address. */
+  /** Confluence, Jira and Azure DevOps: the base address. */
   address: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).nullable(),
   /** Google Drive: the address of the service account, which each shared drive has as a member. */
   account: z.string().max(KNOWLEDGE_CONNECTION_LIMITS.accountChars).nullable(),
@@ -262,7 +275,7 @@ export const KnowledgeConnection = z.strictObject({
   lastCheckedAt: Timestamp.nullable(),
   /** One of `KNOWLEDGE_CONNECTION_PROBLEMS`; null while the last check found nothing wrong with the connection itself. */
   lastErrorCode: Word.nullable(),
-  /** The sources that read through it, and how many files they hold here; for Jira, the projects and their tickets; for Figma, the files and their frames. */
+  /** The sources that read through it, and how many files they hold here; for a tracker, the projects and their tickets; for Figma, the files and their frames. */
   sourceCount: z.number().int().min(0),
   fileCount: z.number().int().min(0),
   /** TRC-4, SharePoint: the columns of its libraries that say from which and until which day a file holds. Absent: none are read. */
