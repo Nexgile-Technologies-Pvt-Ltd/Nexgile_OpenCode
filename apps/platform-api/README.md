@@ -175,7 +175,7 @@ document and person, forced row-level security, deleted with the document, the p
 The routes that read one document's content take the resource `spec_document_shared` (`sharedDocumentResource` in
 `src/specs/http.ts`), whose resolver adds the share's actions to the person's project role on that document only:
 `specs.document.get` and `.markdown`, `specs.collab.ticket` (always `read` for a share), `specs.comments.listThreads`
-and `.createThread`, `specs.suggestions.list` and `.create`, `specs.versions.list` and `.compare`; the comment, thread,
+and `.createThread`, `specs.suggestions.list` and `.create`, `specs.versions.list` and `.compare`, `specs.documentMarks.get`; the comment, thread,
 suggestion, version and attachment resolvers count the share of their document the same way. Every other route keeps
 `spec_document` or the project, so nothing across documents opens. `collab/rights.ts` counts shares when a room checks
 its connections again, and each share change calls `notifyRightsChanged`.

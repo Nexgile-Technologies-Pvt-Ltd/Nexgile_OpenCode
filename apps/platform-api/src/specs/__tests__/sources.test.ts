@@ -923,7 +923,7 @@ describe('the specs module sources', () => {
         // TRC-9: a waiting text is its person's alone, which the module's own queries say; an Admin takes the mark off a document
         'specs.heldTexts.list specs.project.view spec_project',
         'specs.heldTexts.decide specs.project.view spec_project',
-        'specs.documentMarks.get specs.document.read spec_document',
+        'specs.documentMarks.get specs.document.read spec_document_shared',
         'specs.documentMarks.remove specs.project.manage spec_document',
         // SCP-10: whoever may edit the project's documents says which variants there are
         'specs.variants.get specs.document.read spec_project',

@@ -15,8 +15,8 @@ import { runHeldCall } from '../../mcp/approved-call.ts'
 import { dbMcpStore } from '../../mcp/store.ts'
 import { placeHeldReply, startAgain } from '../agent-jobs/held-reply.ts'
 import { agentJobsEnv } from '../agent-jobs/service.ts'
-import { SpecsForbidden, specsCheckOf } from '../authz.ts'
-import { actorOf, documentResource, projectResource, READS, traceProject, WRITES } from '../http.ts'
+import { SpecsForbidden, SpecsNotFound, specsCheckOf } from '../authz.ts'
+import { actorOf, documentResource, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from '../http.ts'
 import { decideTexts, heldTextsJson, readTexts, type DecideEnv } from './held.ts'
 import { documentRestricted, removeMark } from './marks.ts'
 
@@ -39,11 +39,12 @@ export function restrictedHandlers(deps: AppDeps): Handlers<typeof SPECS_RESTRIC
     }
   }
 
+  /** False too for somebody the document alone is shared with: the project is not there for them. */
   const mayManage = (tx: OrgTx, ctx: RequestContext, projectId: string): Promise<boolean> =>
     check(tx, actorOf(ctx), 'project.manage', { projectId }).then(
       () => true,
       (err: unknown) => {
-        if (err instanceof SpecsForbidden) return false
+        if (err instanceof SpecsForbidden || err instanceof SpecsNotFound) return false
         throw err
       },
     )
@@ -77,7 +78,7 @@ export function restrictedHandlers(deps: AppDeps): Handlers<typeof SPECS_RESTRIC
     },
 
     'specs.documentMarks.get': {
-      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: sharedDocumentResource },
       rateLimit: READS,
       audit: null,
       async handle(ctx, { params }) {

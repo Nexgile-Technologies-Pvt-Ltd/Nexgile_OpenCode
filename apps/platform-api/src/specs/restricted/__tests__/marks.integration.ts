@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { DocumentMark } from '@nexgile/platform-client'
-import type { Person } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { A, now, P, project, w } from '../../../knowledge/__tests__/sync-world.ts'
 import { copyMarks, marksOf, noteSources } from '../marks.ts'
 import { askBeforeSending } from '../ways-out.ts'
@@ -91,6 +91,24 @@ describe('the mark', () => {
       expect(JSON.stringify(said)).not.toContain('contract')
     }
     expect((await app.call(P.outsider, 'GET', path(`/documents/${spec.documentId}/restricted-sources`))).status).toBe(404)
+  })
+
+  test('somebody the document alone is shared with reads the mark, and takes none away', async () => {
+    const { ids } = await filesFor({ contract: ['editor'] })
+    const spec = await aSpec()
+    await restsOn(spec.documentId, ids)
+    const reader = await w.signIn(uniqueEmail('reader'))
+    await addMember(w, A, reader, 'editor')
+    const address = path(`/documents/${spec.documentId}/restricted-sources`)
+    expect((await app.call(reader, 'GET', address)).status).toBe(404)
+    await w.t.admin`insert into spec_document_shares (org_id, project_id, document_id, user_id, role) select org_id, project_id, id, ${reader.userId}, 'viewer' from spec_documents where id = ${spec.documentId}`
+    const said = await markOf(reader, spec.documentId)
+    expect(said).toMatchObject({ mark: { files: 1, limited: true }, mayRemove: false })
+    const refused = await remove(reader, spec.documentId, said.mark!.mark)
+    expect([403, 404]).toContain(refused.status)
+    expect((await markOf(P.owner, spec.documentId)).mark).not.toBeNull()
+    // the tests below count the people of the organisation
+    await w.t.admin`delete from memberships where org_id = ${A} and user_id = ${reader.userId}`
   })
 
   test('an Admin of the project takes it away with a reason; another source brings it back', async () => {
