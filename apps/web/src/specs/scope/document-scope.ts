@@ -84,7 +84,7 @@ export function createDocumentScope({ client, orgId, documentId, onEvent = onPro
     win?.addEventListener('focus', soon)
     const stop = onEvent(orgId, projectId, (event) => {
       // a stored text says where the requirements are now
-      if (event.type === 'scope.changed' || ((event.type === 'document.changed' || event.type === 'document.restored') && state.items.length > 0)) soon()
+      if (event.type === 'scope.changed' || event.type === 'goals.changed' || ((event.type === 'document.changed' || event.type === 'document.restored') && state.items.length > 0)) soon()
     })
     return () => {
       win?.removeEventListener('focus', soon)

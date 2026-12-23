@@ -1,0 +1,6 @@
+{
+  "name": "Clinic orders",
+  "key": "CLIN",
+  "description": "A made-up wholesaler of medical supplies whose goals have IDs, with 20 requirements that nobody linked to them (SCP-14).",
+  "kind": "greenfield"
+}
