@@ -337,6 +337,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'view_knowledge_image',
   'read_wireframe',
   'read_frames',
+  'read_config_tables',
   'read_chat_attachment',
   'list_skills',
   'read_skill',

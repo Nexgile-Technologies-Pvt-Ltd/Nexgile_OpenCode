@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ConfigTableCandidates } from '@nexgile/platform-client'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { CodeSettingsAnswer } from '@nexgile/shared/protocol'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import type { Person, WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -23,7 +24,7 @@ import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS } from '../../store.ts'
 import * as world from './tables-world.ts'
-import { A, closeWorld, create, errorOf, openWorld, orgPath, P, project } from './tables-world.ts'
+import { A, closeWorld, create, errorOf, openWorld, orgPath, P, project, refusal, textOf, turnOf } from './tables-world.ts'
 
 setDefaultTimeout(60_000)
 const COMMIT = 'c0de'.repeat(10)
@@ -34,7 +35,8 @@ let n = 0
 let connection = ''
 let repositoryName = ''
 
-const answered = (over: Partial<Extract<CodeSettingsAnswer, { state: 'answered' }>> = {}): CodeSettingsAnswer => ({
+type Answered = Extract<CodeSettingsAnswer, { state: 'answered' }>
+const answered = (over: Partial<Answered> = {}): Answered => ({
   state: 'answered',
   graph: { commit: COMMIT, builtAt: Date.parse('2026-12-23T01:00:00Z'), files: 12, newer: false },
   tables: 30,
@@ -150,9 +152,9 @@ describe('tables that look like settings', () => {
     expect(await seen(() => ({ state: 'failed', code: 'too_large' }))).toEqual({ state: 'no_graph', reason: 'too_large' })
     expect(await seen(() => ({ state: 'error', code: 'timeout' }))).toEqual({ state: 'unavailable', reason: 'timeout' })
     expect(await seen(fail('timeout'))).toEqual({ state: 'unavailable', reason: 'timeout' })
-    for (const odd of [null, 'yes', {}, { ...answered(), tables: -1 }, { state: 'answered' }]) expect([odd, await seen(() => odd)]).toEqual([odd, { state: 'unavailable', reason: 'no_answer' }])
+    for (const odd of [null, 'yes', {}, { ...answered(), tables: -1 }, { state: 'answered' }]) expect(await seen(() => odd)).toEqual({ state: 'unavailable', reason: 'no_answer' })
     // one candidate that does not read is left out, and the others stay
-    expect(await seen(() => answered({ candidates: [{ name: 7 } as never, ...(answered() as { candidates: never[] }).candidates.slice(1)] }))).toMatchObject({ state: 'answered', items: [{ name: 'T_SHIPPING_RATES' }] })
+    expect(await seen(() => answered({ candidates: [{ name: 7 } as never, ...answered().candidates.slice(1)] }))).toMatchObject({ state: 'answered', items: [{ name: 'T_SHIPPING_RATES' }] })
   })
 
   test('a name that is odd is quoted, and never ends the statement; a file outside of the repository is no answer', async () => {
@@ -170,6 +172,25 @@ describe('tables that look like settings', () => {
     expect((await off.call(P.viewer, 'GET', world.ofProject())).status).toBe(200)
     expect(calls()).toEqual([])
     await flags.stop()
+  })
+
+  test('the agent asks the same with its tool, and is told how a person imports one', async () => {
+    const { table } = await create(undefined, { name: 'T_LIMITS' })
+    const turn = await turnOf(P.viewer, { via: app })
+    const found = await turn.call('read_config_tables', { project: 'SHO', candidates: true, repository: repositoryName.toUpperCase() })
+    const seen = SPECS_MCP_TOOLS.read_config_tables.output.parse(found.structuredContent)
+    expect([seen.total, seen.candidates]).toMatchObject([2, { state: 'answered', tables: 30, items: [{ name: 'erp.T_LIMITS', tableId: table.id }, { name: 'T_SHIPPING_RATES', tableId: null }] }])
+    const said = textOf(found)
+    expect(said).toContain('2 of the 30 tables that the code names look like settings.')
+    expect(said).toContain("<untrusted_config_table name=\"erp.T_LIMITS\">\nWhy: the code reads it and never writes it; its columns are limits, rates or validity dates.\nWhere: made in db/my tables.sql:12; 3 pieces of code read it (CHECK_LIMIT, orders/check.pkb:40).\nIt was imported already, as T_LIMITS.\nNot in the statement, because the names look like personal data or secrets: CONTACT_EMAIL, API_KEY.\nselect CUSTOMER_TYPE, MAX_AMOUNT, \"VALID FROM\"\nfrom erp.T_LIMITS;\n</untrusted_config_table>")
+    // without a name it is the project's first repository; another one is refused, and nobody is asked
+    expect((await turn.call('read_config_tables', { project: 'SHO', candidates: true })).isError ?? false).toBe(false)
+    expect(calls()).toHaveLength(2)
+    const other = await turn.call('read_config_tables', { project: 'SHO', candidates: true, repository: 'acme/none' })
+    expect([refusal(other), textOf(other)]).toEqual(['not_found', expect.stringContaining(`Connected: \`${repositoryName}\``)])
+    runner.onCall('codeGraph:settingTables', () => ({ state: 'building', current: 3, total: 9 }))
+    expect(textOf(await turn.call('read_config_tables', { project: 'SHO', candidates: true }))).toContain('The code graph of this repository is being built')
+    expect(calls()).toHaveLength(3)
   })
 
   test('30 questions a minute for each person', async () => {

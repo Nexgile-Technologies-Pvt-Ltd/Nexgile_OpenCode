@@ -92,6 +92,7 @@
  * asks for), `list_demands` (the demands that count) and `propose_demand_links` (the requirement that answers one), all
  * chat-only; what the two write waits for a person.
  * DSI-5 adds the read tool `read_frames` (coding agents have it too): what the frames beside a document's places show.
+ * DBR-2 adds the read tool `read_config_tables` (coding agents have it too): the values a system reads its limits and rates from.
  * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from Jira, for an import.
  * RPO-5.1 adds `open_repository` (a connected repository the agent does not keep checked out), the chat's client's alone
  * (`agentOnly`) and only for a turn: it changes nothing of the project, so it is a read, and an automation's run has it too.
@@ -106,7 +107,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1, RPO-5.1, DSI-5), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1, RPO-5.1, DSI-5, DBR-2), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -123,6 +124,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'view_knowledge_image',
   'read_wireframe',
   'read_frames',
+  'read_config_tables',
   'read_chat_attachment',
   'list_skills',
   'read_skill',

@@ -2429,6 +2429,27 @@ function figmaFixture(make: (f: { fileId: string; frameId: string; connectionId:
   }
 }
 
+/** The export that the fixtures of configuration tables send. */
+const CONFIG_FILE = { name: 'limits.csv', content: Buffer.from('CODE;VALUE\nA;1').toString('base64') }
+
+/** DBR-2: a configuration table of A's private Specs project, with one row that was imported. */
+function configTableFixture(make: (t: { tableId: string }) => { params?: Record<string, string>; body?: unknown; query?: Record<string, string> } = () => ({})): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const [p, k, tableId] = [await aKnowledgeFile(ctx), ++n, Bun.randomUUIDv7()]
+      const made = { name: `A secret table ${k}`, system: `A secret system ${k}`, key: `a-secret-key-${k}`, value: `a-secret-limit-${k}` }
+      await ctx.world.t.db.withOrg(A(ctx), async (tx) => {
+        await tx.named('test.config_table')`insert into config_tables (id, org_id, project_id, name, system, key_columns, version, created_at, updated_at) values (${tableId}, ${tx.orgId}, ${p.projectId}, ${made.name}, ${made.system}, '{CODE}', 1, now(), now())`
+        await tx.named('test.config_table.version')`insert into config_table_versions (table_id, version, org_id, taken_on, columns, row_count, imported_at) values (${tableId}, 1, ${tx.orgId}, '2026-01-01', '{CODE,VALUE}', 1, now())`
+        await tx.named('test.config_table.row')`insert into config_table_rows (table_id, row_key, org_id, position, cells) values (${tableId}, ${'a'.repeat(64)}, ${tx.orgId}, 1, ${JSON.stringify([made.key, made.value])}::text::jsonb)`
+      })
+      const { params, ...rest } = make({ tableId })
+      const input = (orgId: string) => ({ params: { orgId, projectId: p.projectId, ...params }, ...rest })
+      return { input: input(A(ctx)), ids: [...p.ids, tableId, ...Object.values(made)], mixed: input(B(ctx)) }
+    },
+  }
+}
+
 /** SRC-4.2: a fixture of a route that names a source of A that was counted and not started, of a space with a secret name. */
 function countedSourceFixture(more: { body?: unknown } = {}): IsolationFixture {
   return {
@@ -4121,6 +4142,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.versions.restoreTo': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { at: new Date(ctx.world.clock.now).toISOString(), revisions: {} } })),
   // JSY-5: the history a document had before Nexgile
   // DSI-5: the files in Figma of A's private project, a frame's picture, and the setting
+  'specs.configTables.list': configTableFixture(),
+  'specs.configTables.check': configTableFixture((t) => ({ body: { file: CONFIG_FILE, tableId: t.tableId } })),
+  'specs.configTables.create': configTableFixture(() => ({ body: { file: CONFIG_FILE, name: 'T_RATES', key: ['CODE'], takenOn: '2026-01-02' } })),
+  'specs.configTables.get': configTableFixture((t) => ({ params: { tableId: t.tableId } })),
+  'specs.configTables.import': configTableFixture((t) => ({ params: { tableId: t.tableId }, body: { file: CONFIG_FILE, takenOn: '2026-01-02', version: 1 } })),
+  'specs.configTables.remove': configTableFixture((t) => ({ params: { tableId: t.tableId } })),
+  'specs.configTables.candidates': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { repository: p.connectionId as string } }), { repository: true }),
   'specs.figma.get': figmaFixture(),
   'specs.figma.update': figmaFixture(() => ({ body: { readyOnly: true } })),
   'specs.figma.addFile': figmaFixture((f) => ({ body: { connectionId: f.connectionId, link: 'https://www.figma.com/design/another/x' } })),

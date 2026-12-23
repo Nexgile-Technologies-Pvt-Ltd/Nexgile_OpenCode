@@ -1146,6 +1146,13 @@ The base tables:
   `parity_run_rules`: the expected differences. `parity_run_groups`: a kind of difference and what a person decided on it.
   `parity_run_sums`: how many differences of a run are under a rule or in a group, for good. `parity_plans.quiet_goal` is how many runs in a
   row without a new difference are enough.
+- `0269_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+  convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
+  columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
+  and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.
+  `requirement_source_config_rows`: the cell a source rests on, and what is there since. `requirement_sources.kind` may be
+  `config_row`, whose digest names the cell, also of an empty one; both checks are added `not valid` and then validated.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

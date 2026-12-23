@@ -12,6 +12,7 @@
  * were read in the code, and which were concluded, confirmed by a person, or have nothing to show.
  * TRC-2: the first page also says which places quote a file whose words changed since (`changedSources`), with the
  * words before and now of the files the person may read.
+ * DBR-2: and how many places rest on values of configuration tables (`tableValues`), with those that changed since.
  *
  * SCP-4: with `release`, the text is the one a frozen release or baseline of that name holds, also of a document that was
  * renamed, moved or deleted since (`specs.releases.document`, whose right `releases.read` applies). The answer names the
@@ -23,12 +24,13 @@ import type { z } from 'zod'
 import { ruleCertaintyNote, ruleCertaintyText, ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { getDocument } from '../../specs/reads.ts'
+import { tableValuesNote, tableValuesText } from '../../specs/config-tables/agent.ts'
 import { framesNote, framesNoteText } from '../../specs/frames/agent.ts'
 import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
 import { releasesActionsOn } from '../../specs/releases/authz.ts'
 import { readerOf } from '../../specs/requirement-sources.ts'
 import { changedSourcesNote, changedSourcesText } from '../../specs/source-changes/note.ts'
-import { frameChangesShown } from '../../specs/source-changes/switch.ts'
+import { configChangesShown, frameChangesShown } from '../../specs/source-changes/switch.ts'
 import { coverageOn, withoutSourceNote, withoutSourceText } from '../../specs/source-coverage.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
@@ -170,7 +172,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       ? findVisibleDocument(deps, tx, ctx.actor, input.document)
       : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
   )
-  const { doc, states, certainty, changed, without, frames } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
+  const { doc, states, certainty, changed, without, frames, values } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.projectId, documentId: found.hit.id })
     const row = await getDocument(tx, found.hit.id)
     const on = (flag: Parameters<typeof deps.app.flags.isEnabled>[0]) => row !== null && !input.offset && deps.app.flags.isEnabled(flag, { orgId: found.org.id, userId: ctx.principal.userId })
@@ -184,10 +186,11 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       changed,
       without: row && !input.offset && coverageOn(deps.app.flags, found.org.id, ctx.principal.userId) ? await withoutSourceNote(tx, { id: row.id, kind: row.kind, projectId: found.hit.projectId }) : null,
       frames: row && !input.offset && frameChangesShown(tx.orgId) ? await framesNote(tx, row.id) : null,
+      values: row && !input.offset && configChangesShown(tx.orgId) ? await tableValuesNote(tx, row.id) : null,
       certainty: row?.kind === 'feature' && relied ? await ruleCertaintyNote(tx, row.id, at) : null,
     }
   })
   if (!doc) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
-  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(frames ? { frames } : {}) }, doc.markdown, input)
-  return { result, text: [text, ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(frames ? [framesNoteText(frames)] : [])].join('\n\n') }
+  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}) }, doc.markdown, input)
+  return { result, text: [text, ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : [])].join('\n\n') }
 })

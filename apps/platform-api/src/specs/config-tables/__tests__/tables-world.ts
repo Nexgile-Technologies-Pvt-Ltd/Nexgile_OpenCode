@@ -1,6 +1,9 @@
 /** DBR-2 (#1009): what the integration tests of configuration tables share: two organisations, a private Specs project with people of each role, and documents whose places rest on cells. */
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { CheckedConfigTable, ConfigTableDetail, ConfigTableImported, ConfigTables, RequirementSource, SourcesToCheck, type ConfigTableRow } from '@nexgile/platform-client'
-import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -44,6 +47,7 @@ export async function openWorld(name: string): Promise<void> {
     webSockets: new WebSocketRouteRegistry(),
     flags: w.deps.flags,
   })
+  await ensureInternalAgentClient(w.t.db)
   await clear()
 }
 
@@ -165,3 +169,35 @@ export async function switchedOff(flag: string, work: () => Promise<void>): Prom
     await flags.stop?.()
   }
 }
+
+// ── the agent's tools ────────────────────────────────────────────────────────
+
+export interface ToolResult {
+  isError?: boolean
+  structuredContent?: Record<string, any>
+  content: Array<{ type: string; text?: string }>
+}
+export const textOf = (r: ToolResult) => r.content.map((c) => c.text ?? '').join('\n')
+export const refusal = (r: ToolResult) => (r.isError ? r.structuredContent!.code : null)
+
+/** The tools of an answer of the agent for `who`. */
+export async function turnOf(who: Person, o: { projectId?: string; orgId?: string; via?: WorldApp } = {}) {
+  const [orgId, projectId, chatId, messageId] = [o.orgId ?? A, o.projectId ?? project, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${orgId}, ${projectId}, ${who.userId})`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${orgId}, ${chatId}, 'agent', 'streaming', 0.5)`
+  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId, projectId, scopes: ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
+  const as = async <T>(fn: (c: Client) => Promise<T>): Promise<T> => {
+    const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => (o.via ?? app).fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
+    try {
+      return await fn(client)
+    } finally {
+      await client.close()
+    }
+  }
+  return {
+    call: (name: string, args: Record<string, unknown> = {}) => as(async (c) => (await c.callTool({ name, arguments: args })) as ToolResult),
+    tools: () => as(async (c) => (await c.listTools()).tools.map((t) => t.name)),
+  }
+}
+export type Turn = Awaited<ReturnType<typeof turnOf>>

@@ -87,6 +87,8 @@ afterAll(async () => {
 
 const api = (who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>, app: WorldApp = w) => app.call(who, method, path, body, headers)
 const org = (orgId = A) => `/api/v1/orgs/${orgId}`
+/** A small table, as DBR-2's routes take it. */
+const EXPORT = { name: 'limits.csv', content: Buffer.from('CODE;MAX\nA;1').toString('base64') }
 
 let keys = 0
 const nextKey = () => `T${(++keys).toString(36).toUpperCase().padStart(4, '0')}`
@@ -762,6 +764,14 @@ const MATRIX: Record<string, RouteCase> = {
   // DBR-4 what uses a name: this project has no repository (the rest: src/specs/code-uses/__tests__/code-uses.integration.ts)
   'specs.codeUses.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/code-uses?repository=${crypto.randomUUID()}&symbol=orders`) },
   'specs.codeUses.start': { action: 'project.view', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/code-uses/start`) },
+  // DBR-2 configuration tables: no table is here, and the project has no repository (the rest: src/specs/config-tables/__tests__/config-tables.integration.ts)
+  'specs.configTables.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables`) },
+  'specs.configTables.check': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/check`, { file: EXPORT }) },
+  'specs.configTables.create': { action: 'document.edit', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables`, { file: EXPORT, name: `T_${crypto.randomUUID()}`, key: ['CODE'], takenOn: '2026-01-02' }) },
+  'specs.configTables.candidates': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/candidates?repository=${crypto.randomUUID()}`) },
+  'specs.configTables.get': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
+  'specs.configTables.import': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/imports`, { file: EXPORT, takenOn: '2026-01-02', version: 1 }) },
+  'specs.configTables.remove': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
   // DOC-4 mentions (the rest of their cases: src/specs/design-docs/__tests__/mentions.integration.ts)
   'specs.designDocs.mentions': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/mentions`) },
   'specs.designDocs.mentionedIn': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/mentions?kind=work_item&ref=NEX-1`) },

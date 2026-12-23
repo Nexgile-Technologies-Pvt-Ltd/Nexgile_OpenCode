@@ -1,6 +1,6 @@
 /**
  * DBR-2 (#1009): configuration tables, their imports and rows, and the cells that sources rest on (`config_tables`,
- * `config_table_versions`, `config_table_rows`, `requirement_source_config_rows`; migration 0267).
+ * `config_table_versions`, `config_table_rows`, `requirement_source_config_rows`; migration 0269).
  *
  * - **Each source is compared with the value it rests on**, not with that of the import before: a cell that was changed
  *   back is the same again, and a row that is back is no longer gone.
@@ -94,6 +94,15 @@ export const tableJson = (t: TableRow): ConfigTable => ({
   sources: t.sources,
   toCheck: t.toCheck,
 })
+
+/** The tables with this name, of this system when one is named. Code may write the schema before the name (`erp.T_LIMITS`), and the person not, or the other way round. */
+export function tablesNamed(all: readonly TableRow[], name: string, system?: string): TableRow[] {
+  const ofSystem = system === undefined ? all : all.filter((t) => foldName(t.system ?? '') === foldName(system.trim()))
+  const exact = ofSystem.filter((t) => foldName(t.name) === foldName(name.trim()))
+  if (exact.length > 0) return exact
+  const last = (s: string) => foldName(s.trim().split('.').at(-1)!.replace(/^["'`[]|["'`\]]$/g, ''))
+  return ofSystem.filter((t) => last(t.name) === last(name))
+}
 
 // ── rows and imports ─────────────────────────────────────────────────────────
 
@@ -216,13 +225,19 @@ interface SourceState {
   value: string
   state: 'same' | 'changed' | 'gone'
   now: string | null
+  /** At a place of a live document: not one of a suggestion that nobody accepted yet, or that was taken away. */
+  counts: boolean
 }
 
-/** What an import came to for the sources that name a cell of the table: how many have another value now, or none, that did not before. */
+/**
+ * What an import came to for the sources that name a cell of the table: how many of those that count have another value now,
+ * or none, that did not before. One that waits with its suggestion is followed too, and has its change once it is accepted.
+ */
 export async function followSources(tx: OrgTx, table: Pick<TableRow, 'id' | 'takenOn' | 'version'>, content: TableContent, now: Date, only: string | null = null): Promise<number> {
   const sources = await tx.named('specs.config_tables.sources')<SourceState>`
-    select source_id as id, key, column_name as "column", value, state, now_value as now from requirement_source_config_rows
-    where org_id = ${tx.orgId} and table_id = ${table.id} and (${only}::uuid is null or source_id = ${only}::uuid) order by source_id for update`
+    select s.source_id as id, s.key, s.column_name as "column", s.value, s.state, s.now_value as now, (r.activated_at is not null and r.removed_at is null and r.anchor_gone_at is null and d.deleted_at is null) as counts
+    from requirement_source_config_rows s join requirement_sources r on r.id = s.source_id and r.org_id = s.org_id join spec_documents d on d.id = r.document_id and d.org_id = r.org_id
+    where s.org_id = ${tx.orgId} and s.table_id = ${table.id} and (${only}::uuid is null or s.source_id = ${only}::uuid) order by s.source_id for update of s`
   const same: string[] = []
   const gone: string[] = []
   const changed = new Map<string, string[]>()
@@ -243,12 +258,12 @@ export async function followSources(tx: OrgTx, table: Pick<TableRow, 'id' | 'tak
       if (value === undefined) {
         if (s.state === 'gone') continue
         gone.push(s.id)
-        news++
+        if (s.counts) news++
       } else if (sameValue(value, s.value)) {
         if (s.state !== 'same') same.push(s.id)
       } else if (s.state !== 'changed' || s.now !== value) {
         changed.set(value, [...(changed.get(value) ?? []), s.id])
-        news++
+        if (s.counts) news++
       }
     }
   }

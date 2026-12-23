@@ -425,6 +425,7 @@ describe('the registry', () => {
       // DBR-4: the uses of a table or a routine come from the graphs that the switch deletes
       'specs.codeUses.get': 'cloud.code_graph',
       'specs.codeUses.start': 'cloud.code_graph',
+      ...Object.fromEntries(['list', 'check', 'create', 'candidates', 'get', 'import', 'remove'].map((id) => [`specs.configTables.${id}`, 'specs.config_tables'])),
       // CIX-5: a folder choice; reading the folders goes on
       'specs.codeRules.set': 'specs.code_rules',
       'specs.codeAreas.set': 'specs.code_areas',

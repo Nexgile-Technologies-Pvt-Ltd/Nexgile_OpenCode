@@ -26,7 +26,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { columnAt, differenceOf, guessKey, keyProblem, type TableContent } from './compare.ts'
 import { ConfigTableRefused, foldName, readTableFile, type ReadTable } from './file.ts'
 import { judgeFile, type JudgedFile } from './privacy.ts'
-import { cellOf, contentOf, findTable, followSources, importsOf, rowsPage, rowWith, tableJson, tablesOf, writeImport, type NamedCell, type TableRow } from './store.ts'
+import { cellOf, contentOf, findTable, followSources, importsOf, rowsPage, rowWith, tableJson, tablesNamed, tablesOf, writeImport, type NamedCell, type TableRow } from './store.ts'
 
 /** The kill switch: nothing is imported, read or named, and no change of a cell is shown; what is stored stays. */
 export const CONFIG_TABLES_FLAG = 'specs.config_tables'
@@ -241,8 +241,7 @@ export interface CellByName {
 }
 
 export async function namedCell(tx: OrgTx, projectId: string, named: CellByName, tables?: readonly TableRow[]): Promise<{ cell: NamedCell } | Refused> {
-  const all = tables ?? (await tablesOf(tx, projectId))
-  const found = all.filter((t) => foldName(t.name) === foldName(named.table.trim()) && (named.system === undefined || foldName(t.system ?? '') === foldName(named.system.trim())))
+  const found = tablesNamed(tables ?? (await tablesOf(tx, projectId)), named.table, named.system)
   if (found.length !== 1) return { refused: 'config_table_not_found' }
   const table = found[0]!
   if (columnAt(table.columns, named.column.trim()) < 0) return { refused: 'config_column_not_found' }
