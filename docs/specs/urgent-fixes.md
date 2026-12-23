@@ -73,6 +73,10 @@ An urgent fix is done when both are true:
 While a suggestion is open or the agent still writes, it cannot be closed. Where the agent wrote no draft, a note must
 say where the spec was written.
 
+Where a project asks for a [change request](change-requests.md#reopening-after-a-frozen-version) before a phase of a frozen
+version is reopened, an open urgent fix does not need one: its suggestions are accepted, and a phase can be reopened for it. The
+page **Changes** lists it beside the requests.
+
 **It was no urgent fix** withdraws one, with a reason. It stays in the list and in the export. Both can be undone with
 **Open again**, which keeps the date.
 

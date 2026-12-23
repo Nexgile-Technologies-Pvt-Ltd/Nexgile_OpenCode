@@ -95,6 +95,24 @@ describe('activityWords', () => {
     expect(fix('recorded', { actorUserId: null, source: 'github' })).not.toContain('Alice')
   })
 
+  test('change requests (SCP-3), by their key and never by a title', () => {
+    const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.change_request.${verb}`, objectType: 'change_request', objectId: 'r', data: { project_id: 'p', request: 'CR-4' }, ...over }))
+    expect(['created', 'updated', 'deleted', 'sent', 'taken_back', 'approval_given', 'decided', 'done'].map(v => about(v))).toEqual([
+      'Alice wrote the change request CR-4',
+      'Alice changed the change request CR-4',
+      'Alice deleted the draft of the change request CR-4',
+      'Alice sent the change request CR-4 for decision',
+      'Alice took back the change request CR-4',
+      'Alice accepted the change request CR-4, which waits for others',
+      'Alice decided the change request CR-4',
+      'Alice finished the change request CR-4',
+    ])
+    const ofProject = { objectType: 'spec_project', objectId: 'p', data: { project_id: 'p' } } as const
+    expect([about('exported', ofProject), about('settings_changed', ofProject)]).toEqual(['Alice exported the change requests', 'Alice changed the settings of change requests'])
+    // an entry without a usable key names nothing
+    expect(about('sent', { data: { project_id: 'p', request: 'Pay later' } })).not.toContain('Pay later')
+  })
+
   test('requests between projects (SGN-5), without a name of the other side', () => {
     const about = (verb: string, over: Partial<SpecActivityEntry> = {}) => say(entry({ verb: `specs.project_request.${verb}`, objectType: 'project_request', objectId: 'r', data: { project_id: 'p' }, ...over }))
     expect(['sent', 'edited', 'withdrawn', 'accepted', 'refused', 'moved', 'done', 'reopened', 'settings_changed'].map(v => about(v))).toEqual([

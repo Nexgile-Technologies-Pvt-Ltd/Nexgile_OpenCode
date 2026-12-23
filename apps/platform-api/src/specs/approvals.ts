@@ -53,6 +53,7 @@ import {
   APPROVAL_LIMITS,
   ApprovalPolicy as ApprovalPolicySchema,
   ApprovalStepRules as ApprovalStepRulesSchema,
+  changeRequestKey,
   DEFAULT_APPROVAL_POLICY,
   SPECS_APPROVE_SCOPE,
   type ApproveContract,
@@ -63,6 +64,7 @@ import {
   type ApproverRole,
   type ApprovalStepRules,
   type PhaseApprovalRule,
+  type ReopenPhaseBody,
   type GuestApprovalState,
   type SPECS_APPROVAL_ROUTES,
   type SpecApprovals,
@@ -125,11 +127,13 @@ import {
   type PolicyPatch,
 } from './approval-policy.ts'
 import { forgetPersonInTemplates } from './approval-templates.ts'
+import { deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type ApprovingRole, type Who } from './approver-rules.ts'
 import { combineRoles, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
 import { checkBody, checkCommentRate, commentsEnv, insertThread, type CommentsEnv } from './comments.ts'
+import { finishRequestsOf, gateOf, NO_WARRANT, warrantOfReopen, warrantOfSuggestions, type Warrant } from './change-requests/gate.ts'
 import { approvedContracts, contractsForApproval, lockContracts } from './contracts/approval.ts'
 import type { ContractsEnv } from './contracts/compare.ts'
 import { deputiesAt, deputiesOf, deputiesToTell, forgetDeputiesOf, standsInFor, type DeputiesAt, type StandIn } from './deputies/store.ts'
@@ -148,8 +152,6 @@ import { projectWritingStandard } from './templates.ts'
 export const APPROVAL_CALLS: RateLimitRule = { key: 'user', limit: APPROVAL_LIMITS.perMinute, windowSeconds: 60 }
 /** One review request per phase in this window. */
 export const REVIEW_REQUEST_WINDOW_MS = APPROVAL_LIMITS.reviewRequestMinutes * 60_000
-
-const RANK: Readonly<Record<SpecsRole, number>> = { owner: 5, admin: 4, editor: 3, commenter: 2, viewer: 1 }
 
 export interface ApprovalsMetrics {
   approvals: Pick<Counter, 'inc'>
@@ -203,39 +205,6 @@ export function approvalsEnv(deps: AppDeps): ApprovalsEnv {
 
 // ---- the policy ----
 
-type Who = Pick<ApprovalStepRule, 'approverRoles' | 'approvers'> & { id?: string }
-
-/** Who somebody is for an approval: their role on the project, or an Approver among the spec's guests (SGN-2). */
-export type ApprovingRole = SpecsRole | 'guest'
-
-/**
- * Step 2's rule for a role: in `approverRoles`, or named in `approvers` with at least `editor`. A guest Approver counts
- * in a named step (SGN-1) that names them, and in a phase without steps by what they were invited for. Pure.
- */
-export function roleMayApprove(policy: Who, userId: string, role: ApprovingRole | null): boolean {
-  if (!role) return false
-  if (role === 'guest') return policy.id === undefined || policy.id === DEFAULT_STEP_ID || policy.approvers.includes(userId)
-  if (policy.approverRoles.includes(role)) return true
-  return policy.approvers.includes(userId) && RANK[role] >= RANK.editor
-}
-
-/**
- * SGN-8: the lowest role with which a deputy could approve in a step for `person`; null when the person may not approve
- * there themselves. Named: `editor`, as for everybody who is named; by their role: the lowest role the step takes. Pure.
- */
-export function deputyNeeds(policy: Who, person: { userId: string; role: SpecsRole | null }): SpecsRole | null {
-  if (!person.role || !roleMayApprove(policy, person.userId, person.role)) return null
-  const enough: SpecsRole[] = policy.approverRoles.includes(person.role) ? ([...policy.approverRoles] as SpecsRole[]) : []
-  if (policy.approvers.includes(person.userId) && RANK[person.role] >= RANK.editor) enough.push('editor')
-  return enough.reduce((low, role) => (RANK[role] < RANK[low] ? role : low))
-}
-
-/** SGN-8: whether somebody with `role` may approve in a step for `person`, whom they stand in for. Pure. */
-export function deputyMayApprove(policy: Who, person: { userId: string; role: SpecsRole | null }, role: ApprovingRole | null): boolean {
-  const needs = deputyNeeds(policy, person)
-  return needs !== null && role !== null && role !== 'guest' && RANK[role] >= RANK[needs]
-}
-
 /** Whether a deputy may approve in any step of `phase` for `person` (its turn aside). Pure. */
 export function deputyMayApprovePhase(policy: ApprovalPolicy, phase: SpecPhase, person: { userId: string; role: SpecsRole | null }, role: SpecsRole | null): boolean {
   return stepsOfPhase(policy, phase).some((step) => deputyMayApprove(step, person, role))
@@ -250,13 +219,6 @@ export function roleMayApprovePhase(policy: ApprovalPolicy, phase: SpecPhase, us
 export function roleMayReopen(policy: ApprovalPolicy, userId: string, role: SpecsRole | null, phase?: SpecPhase): boolean {
   if (role === 'owner' || role === 'admin') return true
   return phase ? roleMayApprovePhase(policy, phase, userId, role) : roleMayApprove(policy, userId, role)
-}
-
-/** Whether the actor's source may act on approvals: a person; an API token or MCP client with `specs:approve`. */
-export function sourceMayApprove(actor: Pick<SpecsActor, 'source' | 'scopes'>): boolean {
-  if (actor.source === 'person') return true
-  if (actor.source === 'api' || actor.source === 'mcp') return actor.scopes?.includes(SPECS_APPROVE_SCOPE) === true
-  return false
 }
 
 export interface SpecPolicyRef {
@@ -824,6 +786,7 @@ async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeAct
   })
   const recipients = [spec.createdBy, ...requests.map((r) => r.requestedBy)].filter((id): id is string => !!id)
   await notifyPhase(env, tx, 'specs.phase.approved', spec, phase, doc.id, actor, recipients, `phase.approved:${spec.id}:${phase}:${versionId}`)
+  await finishRequestsOf(tx, env, actor, spec)
   env.logger.info('Spec phase approved', { event: 'specs.approval.locked', spec_id: spec.id, phase, version_id: versionId })
   return workflow
 }
@@ -1129,7 +1092,15 @@ export interface ReopenInput {
   reason: string | null
   /** SGN-8: whom the actor stands in for as they reopen it; null when it is their own right. */
   forUserId: string | null
+  /** SCP-3: the accepted change request, or the urgent fix, it is reopened for. */
+  warrant: Warrant
 }
+
+/** The request or the urgent fix a phase was reopened for, for the answers. */
+const warrantJson = (w: Warrant): Pick<SpecPhaseReopen, 'changeRequest' | 'urgentFix'> => ({
+  ...(w.changeRequest ? { changeRequest: { number: w.changeRequest.number, key: changeRequestKey(w.changeRequest.number), title: w.changeRequest.title } } : {}),
+  ...(w.urgentFix ? { urgentFix: w.urgentFix } : {}),
+})
 
 /**
  * Reopens `phase` in the caller's transaction (the spec row already locked): the workflow, the approvals of it and
@@ -1156,8 +1127,9 @@ async function reopenInTx(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor,
   if (unlocked.length > 0) await notifyRightsChanged(tx, spec.projectId)
   const reopenId = Bun.randomUUIDv7()
   await tx.named('specs.approvals.reopen_insert')`
-    insert into spec_phase_reopens (id, org_id, project_id, spec_id, phase, reopened_by, for_user_id, source, cause, reason, phases, created_at)
-    values (${reopenId}, ${tx.orgId}, ${spec.projectId}, ${spec.id}, ${phase}, ${actor.userId}, ${input.forUserId}, ${actor.source}, ${input.cause}, ${input.reason}, ${phaseArray(approvedPhases)}::text[], ${at})`
+    insert into spec_phase_reopens (id, org_id, project_id, spec_id, phase, reopened_by, for_user_id, source, cause, reason, phases, change_request_id, urgent_fix_id, created_at)
+    values (${reopenId}, ${tx.orgId}, ${spec.projectId}, ${spec.id}, ${phase}, ${actor.userId}, ${input.forUserId}, ${actor.source}, ${input.cause}, ${input.reason}, ${phaseArray(approvedPhases)}::text[],
+      ${input.warrant.changeRequest?.id ?? null}, ${input.warrant.urgentFix?.id ?? null}, ${at})`
   const doc = await phaseDocument(tx, spec.id, phase, false)
   await recordSpecsEvent(tx, env.events, {
     projectId: spec.projectId,
@@ -1168,7 +1140,17 @@ async function reopenInTx(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor,
     ...(doc ? { documentId: doc.id } : {}),
     eventType: 'approval.changed',
     ...eventActor(actor),
-    data: { specId: spec.id, phase, reopenId, cause: input.cause, withdrawn: open.length, phases: approvedPhases, ...(input.forUserId ? { forUserId: input.forUserId } : {}) },
+    data: {
+      specId: spec.id,
+      phase,
+      reopenId,
+      cause: input.cause,
+      withdrawn: open.length,
+      phases: approvedPhases,
+      ...(input.warrant.changeRequest ? { changeRequest: changeRequestKey(input.warrant.changeRequest.number) } : {}),
+      ...(input.forUserId ? { forUserId: input.forUserId } : {}),
+      ...(input.warrant.urgentFix ? { urgentFixId: input.warrant.urgentFix.id } : {}),
+    },
     meta: actor.meta,
   })
   if (doc) {
@@ -1188,6 +1170,7 @@ async function reopenInTx(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor,
       cause: input.cause,
       reason: input.reason,
       phases: approvedPhases,
+      ...warrantJson(input.warrant),
       createdAt: at.toISOString(),
     },
     withdrawn: open.length,
@@ -1195,8 +1178,14 @@ async function reopenInTx(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor,
   }
 }
 
-/** Reopen (step 5): who may (`reopener`), then `reopenInTx`. */
-export async function reopenPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, reason: string) {
+/** The reason a person gave; without one, the request or the urgent fix it is for. */
+function reasonOf(given: string | undefined, w: Warrant): string {
+  const words = given ?? (w.changeRequest ? `${changeRequestKey(w.changeRequest.number)}: ${w.changeRequest.title}` : (w.urgentFix?.text ?? ''))
+  return Array.from(words).slice(0, APPROVAL_LIMITS.reasonChars).join('')
+}
+
+/** Reopen (step 5): who may (`reopener`), what the reopen rests on (SCP-3), then `reopenInTx`. */
+export async function reopenPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, body: ReopenPhaseBody) {
   return env.db.withOrg(
     orgId,
     async (tx) => {
@@ -1205,7 +1194,8 @@ export async function reopenPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
       requireSource(actor)
       const may = await reopener(tx, actor, spec, phase, deputiesAt(env, tx.orgId))
       if (!may) throw new ApiError('forbidden', 'Only owners, admins and people who may approve can reopen this phase.')
-      const out = await reopenInTx(env, tx, actor, spec, phase, { cause: 'person', reason, ...may })
+      const warrant = await warrantOfReopen(tx, env, actor.userId, spec, phase, body)
+      const out = await reopenInTx(env, tx, actor, spec, phase, { cause: 'person', reason: reasonOf(body.reason, warrant), warrant, ...may })
       return { reopen: out.reopen, withdrawn: out.withdrawn, workflow: out.workflow as SpecPhaseApprovalResult['workflow'] }
     },
     { userId: actor.userId, name: 'specs.approvals.reopen' },
@@ -1214,10 +1204,12 @@ export async function reopenPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, 
 
 /**
  * SPC-04's check on an approved document (step 6), in its own transaction that commits before the decision: a
- * person who may reopen the document's phase reopens it (`reopen_then_decide`); anyone else gets 403.
+ * person who may reopen the document's phase reopens it (`reopen_then_decide`); anyone else gets 403. SCP-3: where a
+ * reopen needs a change request, suggestions are accepted for the request, or the urgent fix, that named them; rejecting
+ * one changes nothing of the approved text, so it reopens nothing (`decide_locked`).
  */
 export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
-  return async (tx, actor, suggestion) => {
+  return async (tx, actor, suggestion, about) => {
     const [doc] = await tx.named('specs.approvals.suggestion_document')<{ specId: string | null; kind: string }>`
       select spec_id::text as "specId", kind from spec_documents where id = ${suggestion.documentId} and org_id = ${tx.orgId}`
     // DSI-1: an API contract is approved with the Design phase
@@ -1235,7 +1227,9 @@ export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
       await notifyRightsChanged(tx, spec.projectId)
       return 'reopen_then_decide'
     }
-    await reopenInTx(env, tx, actor, spec, phase, { cause: 'suggestion', reason: null, ...may })
+    if (about.decision === 'reject' && (await gateOf(tx, env, actor.userId, spec)).required) return 'decide_locked'
+    const warrant = about.decision === 'accept' ? await warrantOfSuggestions(tx, env, actor.userId, spec, about.ids) : NO_WARRANT
+    await reopenInTx(env, tx, actor, spec, phase, { cause: 'suggestion', reason: null, warrant, ...may })
     return 'reopen_then_decide'
   }
 }
@@ -1301,7 +1295,7 @@ export async function approvalCandidates(tx: OrgTx, actor: SpecsChangeActor, spe
   if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
   const people = (await approversOf(tx, spec)).flatMap(({ userId, displayName, role: r, guest }): ApprovalCandidates['items'] => {
     if (guest) return [{ userId, displayName, role: 'guest', guest: { domain: guest.domain, phases: [...guest.phases] } }]
-    return r !== 'guest' && RANK[r] >= RANK.editor ? [{ userId, displayName, role: r as ApproverRole }] : []
+    return r !== 'guest' && ROLE_RANK[r] >= ROLE_RANK.editor ? [{ userId, displayName, role: r as ApproverRole }] : []
   })
   people.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? '') || (a.userId < b.userId ? -1 : 1))
   return { items: people.slice(0, 500), more: people.length > 500 }
@@ -1579,7 +1573,7 @@ export async function requestReviewOf(env: ApprovalsEnv, actor: SpecsChangeActor
       const spec = await lockSpec(tx, specId)
       await (env.check ?? specsCheckOf())(tx, actor, 'document.read', { projectId: spec.projectId, specId })
       const role = await roleOn(tx, actor, spec.projectId)
-      if (!role || RANK[role] < RANK.editor) throw new ApiError('forbidden', 'Editors, admins and owners can ask for review.')
+      if (!role || ROLE_RANK[role] < ROLE_RANK.editor) throw new ApiError('forbidden', 'Editors, admins and owners can ask for review.')
       requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
       const doc = await phaseDocument(tx, specId, phase, false)
       if (!doc) throw new ApiError('not_found', 'The spec has no document for this phase.')
@@ -1850,9 +1844,12 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const points = openPoints && gated ? await openPointsOfSpec(tx, specId, 'contradiction', APPROVAL_LIMITS.openPointsListed) : null
   const assumptions = openPoints && gated ? await openPointsOfSpec(tx, specId, 'assumption', APPROVAL_LIMITS.openPointsListed) : null
   const sendBacks = await readSendBacks(tx, specId)
-  const reopens = await tx.named('specs.approvals.reopens')<{ id: string; phase: SpecPhase; reopenedBy: string | null; reopenedByName: string | null; forUserId: string | null; forName: string | null; source: SpecPhaseReopen['source']; cause: 'person' | 'suggestion'; reason: string | null; phases: string | string[]; createdAt: Date }>`
-    select r.id, r.phase, r.reopened_by::text as "reopenedBy", u.display_name as "reopenedByName", ${FOR_WHOM(tx)}, r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt"
+  const reopens = await tx.named('specs.approvals.reopens')<{ id: string; phase: SpecPhase; reopenedBy: string | null; reopenedByName: string | null; forUserId: string | null; forName: string | null; source: SpecPhaseReopen['source']; cause: 'person' | 'suggestion'; reason: string | null; phases: string | string[]; changeRequest: SpecPhaseReopen['changeRequest'] | null; urgentFix: SpecPhaseReopen['urgentFix'] | null; createdAt: Date }>`
+    select r.id, r.phase, r.reopened_by::text as "reopenedBy", u.display_name as "reopenedByName", ${FOR_WHOM(tx)}, r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt",
+      case when c.id is not null then jsonb_build_object('number', c.number, 'key', 'CR-' || c.number, 'title', c.title) end as "changeRequest",
+      case when f.id is not null then jsonb_build_object('id', f.id, 'text', f.body) end as "urgentFix"
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
+      left join change_requests c on c.org_id = r.org_id and c.id = r.change_request_id left join urgent_fixes f on f.org_id = r.org_id and f.id = r.urgent_fix_id
     where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause <> 'sent_back' order by r.created_at desc, r.id desc limit 200`
   return {
     specId,
@@ -1865,7 +1862,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
     ...(assumptions ? { assumptions: { count: assumptions.n, items: assumptions.items } } : {}),
     phases,
     mayManagePolicy: managesPolicy,
-    mayRequestReview: !!role && RANK[role] >= RANK.editor,
+    mayRequestReview: !!role && ROLE_RANK[role] >= ROLE_RANK.editor,
     approverCount: approvers.length,
     approvers: approvers.map((p) => ({ userId: p.userId, displayName: p.displayName, ...(p.guest ? { guest: { domain: p.guest.domain } } : {}), ...standInsFor(p) })).sort((x, y) => (x.displayName ?? '\uffff').localeCompare(y.displayName ?? '\uffff') || x.userId.localeCompare(y.userId)).slice(0, 500),
     history: {
@@ -1881,6 +1878,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
         reason: r.reason,
         phases: parseUuidArray(r.phases) as SpecPhase[],
         createdAt: iso(r.createdAt) as string,
+        ...(r.changeRequest ? { changeRequest: r.changeRequest } : {}),
+        ...(r.urgentFix ? { urgentFix: r.urgentFix } : {}),
       })),
       reviewRequests: await readRequests(tx, specId),
       ...(sendBacks.length > 0 ? { sendBacks } : {}),
@@ -2029,7 +2028,7 @@ export function startApprovals(env: ApprovalsEnv): () => void {
 
 type R = typeof SPECS_APPROVAL_ROUTES
 
-function approvalActorOf(ctx: RequestContext): SpecsChangeActor {
+export function approvalActorOf(ctx: RequestContext): SpecsChangeActor {
   return actorOf(ctx)
 }
 
@@ -2110,7 +2109,7 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: APPROVAL_CALLS,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        return reopenPhaseOf(env(), approvalActorOf(ctx), params.orgId, params.specId, params.phase, body.reason.trim())
+        return reopenPhaseOf(env(), approvalActorOf(ctx), params.orgId, params.specId, params.phase, body)
       },
     },
 

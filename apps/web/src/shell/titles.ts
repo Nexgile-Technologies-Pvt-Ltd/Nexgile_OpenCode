@@ -30,6 +30,8 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   guestHome: 'web.titles.shared',
   // The document's own title, once it is read: GuestDocumentPage
   guestDocument: 'web.titles.sharedDocument',
+  // The request's own title, once it is read: GuestChangePage
+  guestChangeRequest: 'web.titles.sharedChange',
   // The tab's name: AccountLayout
   account: null,
   accountTab: null,

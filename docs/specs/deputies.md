@@ -78,7 +78,7 @@ signed in.
   that they were there.
 - **The rules are pure**: whose turn an approval takes is `turnToApprove` in
   [`packages/spec-model/src/approval-steps.ts`](../../packages/spec-model/src/approval-steps.ts); which role standing in
-  needs is `deputyNeeds` in `apps/platform-api/src/specs/approvals.ts`.
+  needs is `deputyNeeds` in `apps/platform-api/src/specs/approver-rules.ts`.
 - **What an approval keeps**: `for_user_id`, and `as_deputy`, which stays when the account is gone. In answers it is
   `standingInFor`, and it is there only when there is something to say.
 - **Routes** (`SPECS_DEPUTY_ROUTES`, signed-in people only) are in the

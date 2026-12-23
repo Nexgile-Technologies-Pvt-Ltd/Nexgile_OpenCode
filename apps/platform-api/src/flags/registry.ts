@@ -878,7 +878,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack'] },
+    gates: { routes: ['specs.guests.invite', 'specs.guests.resend', 'guest.documents.list', 'guest.documents.get', 'guest.documents.approve', 'guest.documents.withdrawApproval', 'guest.documents.sendBack', 'guest.changeRequests.list', 'guest.changeRequests.get', 'guest.changeRequests.decide'] },
     enforcedIn: 'also authz/authorize.ts (every request of a guest) and specs/guests/routes.ts (an invitation link), per organisation',
   },
   {
@@ -971,6 +971,17 @@ export const FLAGS = [
     created: '2026-12-22',
     gates: { routes: ['specs.openPoints.list', 'specs.openPoints.create', 'specs.openPoints.get', 'specs.openPoints.update', 'specs.openPoints.decide', 'specs.openPoints.log', 'specs.openPoints.comment', 'specs.openPoints.link', 'specs.openPoints.unlink'] },
     enforcedIn: 'the route gates above, specs/open-points/service.ts (requireOpenPoints) and specs/open-points/reminders.ts (the hourly job, by organisation)',
+  },
+  {
+    key: 'specs.change_requests',
+    description:
+      'Change requests of a project (SCP-3): while off, nobody writes, sends, decides or finishes one, the settings of them cannot be changed, and reopening an approved phase asks for none, also where a project requires them. The requests there are, their effects and their decisions can still be read and exported.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.changeRequests.create', 'specs.changeRequests.update', 'specs.changeRequests.delete', 'specs.changeRequests.send', 'specs.changeRequests.takeBack', 'specs.changeRequests.decide', 'specs.changeRequests.finish', 'specs.changeRequests.copy', 'specs.changeRequests.settings', 'guest.changeRequests.decide'] },
+    enforcedIn: 'the route gates above, specs/change-requests/service.ts (requireChangeRequests) and specs/change-requests/gate.ts (reopening a phase)',
   },
   {
     key: 'specs.approval_steps',

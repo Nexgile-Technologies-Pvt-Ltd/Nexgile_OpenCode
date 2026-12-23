@@ -639,6 +639,12 @@
  * CIX-9 adds the code page of mainframe files: one route with its schemas, and the list of the nineteen pages add 678
  * bytes minified and 171 gzip (669,151 and 156,116 on Linux before them; 669,829 and 156,287 with them). The budget
  * holds.
+ *
+ * SCP-3 (2026-12-23): change requests (the fifteen `specs.changeRequests` routes and the three of a guest with their
+ * bodies and answers, the effect, `CHANGE_REQUEST_LIMITS`, what a phase is reopened for, the audit actions, two error
+ * codes and the kill switch's key), which a project's Changes pages, the dialog that reopens a phase and a guest's page
+ * read, add 14,224 bytes minified and 3,048 gzip (669,829 and 156,287 on Linux before them, with CIX-9; 684,053 and
+ * 159,335 with them). The budget is now 669 KB minified and 156 KB gzip (655 and 153 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -654,7 +660,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 655 * 1024, gzipBytes: 153 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 669 * 1024, gzipBytes: 156 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

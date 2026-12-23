@@ -226,8 +226,8 @@ function ApproveAsGuest({ orgId, doc, signing, file, client = platform, onClose,
   )
 }
 
-/** Asks somebody without a name for it; once the session has it, the approval's own dialog follows. */
-function GuestName({ client = platform, onClose }: { client?: SpecsClient; onClose(): void }) {
+/** Asks somebody without a name for it; once the session has it, the dialog it was asked for follows. */
+export function GuestName({ client = platform, onClose }: { client?: SpecsClient; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [value, setValue] = useState('')

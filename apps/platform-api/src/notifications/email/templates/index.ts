@@ -348,6 +348,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
+  'specs.change_request.decided': (data, ctx) => changeRequestEmail(data.decision, data, ctx),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
@@ -512,6 +514,19 @@ function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** SCP-3: a change request that waits for the recipient, or what was decided on theirs. Never its title, its cost or a reason; an outside person's link is their own page. */
+function changeRequestEmail(kind: 'waiting' | 'accepted' | 'refused' | 'postponed', data: { projectKey: string; requestId: string; requestKey: string; actorName: string | null }, ctx: RenderContext): EmailBody {
+  const params = { requestKey: data.requestKey, projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.change_request.someone`)) }
+  const subject: Msg = { key: `${P}.specs.change_request.${kind}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.change_request.${kind === 'waiting' && ctx.guest ? 'waiting_guest' : kind}.body`, params }],
+    action: { label: { key: `${P}.specs.change_request.action` }, href: ctx.guest ? `${guestPath(ctx)}/changes/${enc(data.requestId)}` : `${orgPath(ctx)}/specs/${enc(data.projectKey)}/changes/${enc(data.requestKey)}` },
     reason: reason(ctx),
   }
 }
