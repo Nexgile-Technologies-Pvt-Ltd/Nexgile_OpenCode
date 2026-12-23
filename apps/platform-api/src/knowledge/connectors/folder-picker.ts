@@ -1,7 +1,7 @@
 /**
  * Choosing where a person browses down through folders: a library or a folder in SharePoint (SRC-3.2, #899), with SRC-14 a
- * list or the pages of a site, and with SRC-12 (#915) a shared drive or a folder in Google Drive. The calls are the
- * connector's (sharepoint.ts, google-drive.ts): what it finds closed is written on the connection's page.
+ * list or the pages of a site, and with SRC-12 (#915) a shared drive or a folder in Google Drive, or a page or a database
+ * in Notion. The calls are the connector's (sharepoint.ts, google-drive.ts, notion.ts): what it finds closed is written on the connection's page.
  *
  * - `placeProblem` says what an error of the connector means for a person who waits: a door that is closed is about the
  *   place, and everything else about the connection.
@@ -36,6 +36,8 @@ export interface FolderPlaces {
   places: FolderPlace[]
   /** Where the list goes on; null at its end. */
   next: string | null
+  /** There may be others that the list cannot name; a person finds them by their name. */
+  more?: boolean
 }
 
 /** What a source of a chosen place keeps (`knowledge_sources`). */
@@ -52,7 +54,9 @@ export interface ChosenPlace {
 /** A connector whose places are browsed. */
 export interface FolderPlacesConnector {
   /** What there is to choose through a connection: its sites or drives, or with `within` what is in one place. */
-  places(connection: ConnectorConnection, within: string | null, page: string | null, opts: CallOptions): Promise<FolderPlaces>
+  places(connection: ConnectorConnection, within: string | null, page: string | null, opts: CallOptions, words?: string): Promise<FolderPlaces>
+  /** Whether `places` finds them by `words` of their name. */
+  readonly searches?: boolean
   /** The chosen place, read once more: `not_found` when it is not one of the connection's, `unauthorized` when we may not read it. */
   choose(connection: ConnectorConnection, id: string, opts: CallOptions): Promise<ChosenPlace>
 }
@@ -97,11 +101,12 @@ async function placeProblem({ connections, at }: PickerCalls, err: unknown): Pro
 export function folderPicker(calls: PickerCalls, connector: FolderPlacesConnector): SourcePicker {
   const { at, signal } = calls
   return {
-    async places({ kind, in: within, cursor }) {
+    async places({ kind, in: within, q, cursor }) {
       if (kind !== 'place') throw otherKind('query.kind')
-      const { places, next } = await connector.places(at, within ?? null, cursor ?? null, { signal }).catch((err: unknown) => placeProblem(calls, err))
+      if (q && !connector.searches) throw otherKind('query.q')
+      const { places, next, more } = await connector.places(at, within ?? null, cursor ?? null, { signal }, q).catch((err: unknown) => placeProblem(calls, err))
       if (next !== null && next.length > KNOWLEDGE_PLACE_LIMITS.cursorChars) throw new ConnectionProblem('unreachable', 'The document system gave no usable answer.')
-      return { places: places.filter((p) => p.id.length <= KNOWLEDGE_PLACE_LIMITS.idChars).map(placeJson), nextCursor: next }
+      return { places: places.filter((p) => p.id.length <= KNOWLEDGE_PLACE_LIMITS.idChars).map(placeJson), nextCursor: next, ...(more ? { more } : {}) }
     },
 
     async choose(choice) {
