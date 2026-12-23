@@ -659,6 +659,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.quality.list` (GET /api/v1/orgs/:orgId/quality-entries) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.put` (PUT /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
 | `specs.quality.reset` (DELETE /api/v1/orgs/:orgId/quality-entries/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-5 |
+| `specs.recovery.areas` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.continue` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/continue) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.mergeAreas` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/merge) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.pause` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/pause) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.setBudget` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/budget) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.splitArea` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId/split) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
+| `specs.recovery.updateArea` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/areas/:areaId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-7 |
 | `specs.rehearsals.create` (POST /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.list` (GET /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
@@ -1300,6 +1312,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Rehearsals and runs of a switch-over | plan | 50 | — | 422 `limit_reached` (`details.limit`: `cutover_runs`) | RPL-5 |
 | Entries in the log of a run | run | 2,000 | — | 422 `limit_reached` (`details.limit` is `cutover_entries`); going back and ending the run stay possible | RPL-5 |
 | Length of a step of a switch-over, and of its window | plan | 7 days and 31 days | — | 400 `validation_failed` | RPL-5 |
+| Long recovery runs that have not ended | project | 1 | — | 409 `conflict` (`details.reason`: `recovery_active`) | RPO-7 |
+| Areas of a long recovery run | run | 2,000 | — | the files of any more are left out of the plan; dividing one more: 422 `limit_reached` (`details.limit`: `recovery_areas`) | RPO-7 |
+| Files of an area | area | 20 to 300 (100) | — | 400 `validation_failed`; putting two together: 409 `conflict` | RPO-7 |
+| What a long recovery run may cost | run | 1 to 10,000 US dollars | — | 400 `validation_failed` | RPO-7 |
 | Transition steps of a parity plan | plan | 30 | — | 422 `limit_reached` (`details.limit`: `transition_steps`) | RPL-3 |
 | Kinds of record of the transition steps | plan | 100 | — | 422 `limit_reached` (`details.limit`: `transition_records`) | RPL-3 |
 | Features one transition step names | step | 5,000 | — | 422 `limit_reached` (`details.limit`: `transition_features_per_step`) | RPL-3 |

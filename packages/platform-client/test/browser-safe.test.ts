@@ -680,6 +680,12 @@
  * of a source with from when on it is asked about, another source in the place of one, the two fields of `search_knowledge`), which
  * the Knowledge page, the Sources tab, Sources to check and the agents' tools read, adds 1,296 bytes minified and 346 gzip (703,338
  * and 163,932 on Linux with it). The budget is now 688 KB minified and 161 KB gzip (686 and 160 before).
+ *
+ * RPO-7.1 (2026-12-23): long recovery runs (the twelve `specs.recovery` routes with their runs, areas, estimate and
+ * bodies, `RECOVERY_LIMITS`, the states, the reasons and refusals, the audit entry's changes and the kill switch's
+ * key), which the page of a run will read, add 6,506 bytes minified and 1,589 gzip (703,359 and 163,939 on Linux before
+ * them, with TRC-3; 709,865 and 165,528 with them). The budget is now 696 KB minified and 162 KB gzip (688 and 161
+ * before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -695,7 +701,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 688 * 1024, gzipBytes: 161 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 696 * 1024, gzipBytes: 162 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

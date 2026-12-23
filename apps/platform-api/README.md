@@ -1358,6 +1358,10 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /spec-projects/:projectId/new-code/:folderId/put-back` | `specs.newCode.putBack` (the new list) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/new-code/:folderId/link` `{ documentId }` | `specs.newCode.link` (a link at the end of a system design document: `linked`, or `suggested` for who may only suggest and in an approved document; 409 `conflict` with `details.reason` `nothing_new` or `not_linkable`; `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /spec-projects/:projectId/new-code/settings` `{ weekly, alert }` | `specs.newCode.settings` (the two notices) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`) | `specs.project.view` |
+| `GET /spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; an `error` and the folders alone when it cannot be read; `no-store`; 30 a minute per person) | `specs.project.view` |
+| `PUT /spec-projects/:projectId/repositories/:repositoryId/code-areas` `{ folders, previous }` | `specs.codeAreas.set` (RPO-6: the whole list, at most 50; `previous` is the list as it was read: 409 `conflict` with `details.reason` `changed` when another one was saved meanwhile, `folder_not_found`, `never_counted` (with `details.folder`) or `repository_removed`; audited; kill switch `specs.code_areas`) | `specs.repositories.manage` |
 | `GET /documents/:documentId/mentions` | `specs.designDocs.mentions` (DOC-4: the document's mentions with what each names now: an item's title and status, a document's title, whether a heading link's heading is there) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mentions?kind=&ref=` | `specs.designDocs.mentionedIn` (DOC-4: the documents that mention a work item, knowledge file, feedback item or theme, as backlinks) | `specs.document.read` |
 | `GET /spec-projects/:projectId/mention-targets?q=&kind=` | `specs.designDocs.mentionTargets` (DOC-4: what `@` offers: at most 8 documents, work items, knowledge files, feedback items and themes each; with `kind=component`, what `#` offers (DOC-3); 120 a minute per person) | `specs.document.read` |
@@ -3335,6 +3339,25 @@ not fit the state is a 409 with one of `CUTOVER_REFUSALS`. When a run ends, trig
 record of a real run is written as a locked `system_design` document in the same transaction. Each entry is a project event
 (`specs.cutover.entered`), which is how the open pages learn of it. At most 20 plans a project, 200 steps and 50 runs a plan,
 2,000 entries a run (422 `limit_reached`). Kill switch `specs.cutover`.
+
+**Long recovery runs (RPO-7, #978; migration `0251_recovery_runs.sql`; guide
+[docs/specs/recovery-runs.md](../../docs/specs/recovery-runs.md)).** `src/specs/recovery/`: `plan.ts` (pure: the areas of a list of
+files), `estimate.ts` (pure: the range of the cost), `service.ts` (the run, its states and the changes of its areas), `jobs.ts`
+(what reads the Git hosts), `store.ts` (the rows).
+
+| Route below `…/spec-projects/:projectId/recovery-runs` | Who | |
+| --- | --- | --- |
+| `GET`, `GET /:runId`, `GET /:runId/areas` | `specs.document.read` | Runs, one run, its areas (200 an answer); also while the kill switch is off |
+| `POST` | `specs.document.edit` | Plans a run (201); with `budgetUsd` also `specs.project.manage`. 409 `recovery_active` with the run that has not ended |
+| `PUT /:runId/budget` | `specs.project.manage` | What the run may cost; not less than what is spent |
+| `POST /:runId/start`, `/pause`, `/continue`, `/stop` | `specs.document.edit` | Its states; start and continue need a budget with something left, an area that waits and an agent that can work |
+| `PATCH /:runId/areas/:areaId`, `POST …/split`, `POST …/merge` | `specs.document.edit` | An area that has not started |
+
+Creating a run queues `specs.recovery.plan`, which reads each connected repository as the code coverage does and writes the
+plan while the run is still `planning`; a list that is still being read makes it wait (60 tries), and a run is never left without
+an answer: after the last try it fails. When a run ends, `specs.recovery.compare` counts how many files of each finished area
+changed since. A unique index keeps one run a project that has not ended; every change holds the run's row, and an area has a version.
+Each change is a project event (`specs.recovery_run.changed`). Kill switch `specs.recovery_runs`.
 
 ### New repositories from a template
 

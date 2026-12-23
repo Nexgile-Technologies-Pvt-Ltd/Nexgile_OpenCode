@@ -581,6 +581,16 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   by its path, and links to a line. The code pages that were chosen are kept.
 - **Command and back on**: `kill specs.code_files`, then `set specs.code_files --enabled true`. A runner hears the switch
   with its heartbeat and goes through its code index again, one repository at a time.
+### specs.recovery_runs
+
+- **When**: long recovery runs (RPO-7) misbehave: a plan is wrong or fills the job queue, areas cost more than they should, or
+  a run does not stop.
+- **What stops**: nobody plans, starts, changes, pauses or stops a run or says what it may cost (403 `feature_disabled`), and a run
+  whose areas are still being listed ends as failed, with the reason `paused`.
+- **What stays**: runs, their plans and what they made can be read. In the chat the agent goes on recovering a project area by
+  area with the person.
+- **Command and back on**: `kill specs.recovery_runs`, then `set specs.recovery_runs --enabled true`. Guide:
+  [../specs/recovery-runs.md](../specs/recovery-runs.md).
 
 ### specs.gitlab_code
 

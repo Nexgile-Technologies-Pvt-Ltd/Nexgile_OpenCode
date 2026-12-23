@@ -181,6 +181,8 @@ describe('bun run db:migrate', () => {
       'quality_entries',
       'quota_notices',
       'rate_limit_windows',
+      'recovery_areas',
+      'recovery_runs',
       'repositories',
       'repository_creations',
       'repository_templates',

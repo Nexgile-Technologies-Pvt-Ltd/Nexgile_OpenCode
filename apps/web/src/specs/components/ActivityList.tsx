@@ -59,6 +59,7 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.cutover.run_started': 'specs.project.activity.cutoverRunStarted',
   'specs.cutover.entered': 'specs.project.activity.cutoverEntered',
   'specs.cutover.run_ended': 'specs.project.activity.cutoverRunEnded',
+  'specs.recovery_run.changed': 'specs.project.activity.recoveryRunChanged',
   // DBR-1.2: a database's definitions as code (the entry names no database)
   'specs.code_import.version_added': 'specs.project.activity.databaseImported',
   'specs.code_import.deleted': 'specs.project.activity.databaseImportDeleted',

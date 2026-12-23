@@ -70,6 +70,7 @@ import {
   OAUTH_RESOURCE_PATHS,
   OAUTH_SCOPES,
   ORG_ROLES,
+  RECOVERY_CHANGES,
   RELEASE_KINDS,
   PAST_VERSION_ORIGINS,
   TRACKER_GROUPINGS,
@@ -1418,6 +1419,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ project_id: Uuid, run_id: Uuid, kind: z.enum(CUTOVER_RUN_KINDS), outcome: z.enum(CUTOVER_OUTCOMES), entries: Count, late_minutes: z.number().int().optional() }),
     description: 'A run of a switch-over ended: every step was over, everything was taken back, or somebody stopped it. From then on its record cannot be changed. `late_minutes`: behind the plan; less than none: ahead of it.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', run_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'real', outcome: 'done', entries: 96, late_minutes: 18 },
+  },
+  'specs.recovery_run.changed': {
+    targetType: 'recovery_run',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(RECOVERY_CHANGES), areas: Count.optional(), files: Count.optional(), budget_usd: z.number().min(0).optional() }),
+    description: 'A long recovery run was planned, started, paused, continued or ended, what it may cost was set, or an area of its plan was changed, by the person of the entry or by the service. `areas` and `files`: those the change was about. The entry holds no path, no name and no reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'started', areas: 40, budget_usd: 60 },
   },
   'specs.parity.exported': {
     targetType: 'parity_plan',

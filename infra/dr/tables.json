@@ -435,6 +435,12 @@
     "optional": true,
     "counts": false
   },
+  "recovery_areas": {
+    "optional": true
+  },
+  "recovery_runs": {
+    "optional": true
+  },
   "repositories": {
     "optional": true
   },

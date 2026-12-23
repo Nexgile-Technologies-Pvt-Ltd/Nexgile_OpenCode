@@ -52,6 +52,7 @@ import type {
   SPECS_PARITY_ROUTES,
   SPECS_TRANSITION_ROUTES,
   SPECS_CUTOVER_ROUTES,
+  SPECS_RECOVERY_ROUTES,
   SPECS_REPOSITORY_TEMPLATE_ROUTES,
   SPECS_TERM_ROUTES,
   SPECS_QUALITY_ROUTES,
@@ -120,6 +121,7 @@ import { templateHandlers } from './templates.ts'
 import { parityHandlers } from './parity/routes.ts'
 import { transitionHandlers } from './parity/transition/routes.ts'
 import { cutoverHandlers } from './cutover/routes.ts'
+import { recoveryHandlers } from './recovery/routes.ts'
 import { repositoryTemplateHandlers } from './repository-templates.ts'
 import { termHandlers } from './terms.ts'
 import { qualityHandlers } from './quality.ts'
@@ -173,6 +175,7 @@ export function specsHandlers(
     typeof SPECS_PARITY_ROUTES &
     typeof SPECS_TRANSITION_ROUTES &
     typeof SPECS_CUTOVER_ROUTES &
+    typeof SPECS_RECOVERY_ROUTES &
     typeof SPECS_TERM_ROUTES &
     typeof SPECS_QUALITY_ROUTES &
     typeof SPECS_DEMAND_ROUTES &
@@ -239,6 +242,7 @@ export function specsHandlers(
     ...parityHandlers(deps),
     ...transitionHandlers(deps),
     ...cutoverHandlers(deps),
+    ...recoveryHandlers(deps),
     ...termHandlers(deps),
     ...qualityHandlers(deps),
     ...demandHandlers(deps),

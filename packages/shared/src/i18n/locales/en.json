@@ -15458,6 +15458,7 @@
   "specs.project.activity.projectDocMoved": "{{actor}} moved {{document}}",
   "specs.project.activity.projectDocRenamed": "{{actor}} renamed {{document}}",
   "specs.project.activity.projectUpdated": "{{actor}} changed the project's settings",
+  "specs.project.activity.recoveryRunChanged": "{{actor}} changed a long recovery run",
   "specs.project.activity.rehearsalAdded": "{{actor}} entered a rehearsal of {{spec}}",
   "specs.project.activity.rehearsalDeleted": "{{actor}} deleted a rehearsal of {{spec}}",
   "specs.project.activity.repositoryAreasChanged": "{{actor}} changed which of a repository's folders are indexed first",

@@ -140,6 +140,7 @@ export const FLAG_KEYS = [
   'specs.code_rules',
   'specs.code_areas',
   'specs.code_files',
+  'specs.recovery_runs',
   'specs.gitlab_code',
   'specs.gitlab_pushes',
   'specs.hosted_model',

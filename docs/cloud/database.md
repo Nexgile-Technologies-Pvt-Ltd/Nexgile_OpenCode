@@ -1072,6 +1072,10 @@ The base tables:
   ones, which answer as before: what sets a file aside, and which files are found. Expand only.
 - `0250_withdrawn_files_indexes.sql` adds three indexes, `concurrently`: the withdrawn files of an organisation, those whose people
   were not told yet, and who marked one.
+- `0251_recovery_runs.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds `recovery_runs` (a long
+  recovery run of a project: its state, what it may cost and did cost, what the plan found in each repository; one that has
+  not ended for each project) and `recovery_areas` (the folders and files of each area in the run's order, with the work on
+  it), on the tenant convention. Rows go with their project; an area outlives the connection of its repository. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -97,10 +97,10 @@ type CoverageFile = Pick<TreeFile, 'size' | 'type' | 'link'>
 const NO_EXCLUSIONS: CoverageExclusions = { folders: [], files: new Set() }
 
 /** Whether an entry of the tree is a file of the repository: no submodule and no symbolic link. */
-const isFile = (file: CoverageFile): boolean => file.type === 'blob' && !file.link
+export const isFile = (file: CoverageFile): boolean => file.type === 'blob' && !file.link
 
 /** Why a file of the repository is not counted, with what tells it apart; null when it is counted. */
-function leftOutOf(path: string, file: CoverageFile, excluded: CoverageExclusions): { reason: CoverageLeftOutReason; label: string | null } | null {
+export function leftOutOf(path: string, file: CoverageFile, excluded: CoverageExclusions): { reason: CoverageLeftOutReason; label: string | null } | null {
   if (excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`))) return { reason: 'project_document', label: null }
   if (excluded.code) {
     const { verdict, label } = excluded.code(path, file.size)
@@ -293,7 +293,7 @@ export interface ProjectLinks {
 }
 
 /** The project's connected repositories, the first connected first (the one a document's links point into by default), imported databases last. */
-export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ProjectRepository[]> {
+export async function projectRepositories(tx: OrgTx, projectId: string, limit: number = CODE_COVERAGE_LIMITS.repositories): Promise<ProjectRepository[]> {
   const rows = await tx.named('specs.design_docs.coverage.repositories')<Omit<ProjectRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
@@ -302,7 +302,7 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     order by (r.provider = 'import'), c.created_at, c.id
-    limit ${CODE_COVERAGE_LIMITS.repositories}`
+    limit ${limit}`
   return rows.map((r) => ({ ...r, ...ownerAndName(r.fullName) }))
 }
 
@@ -310,9 +310,9 @@ export async function projectRepositories(tx: OrgTx, projectId: string): Promise
  * The project's connected repositories, the code links of its live documents with the connection each points into,
  * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`).
  */
-export async function readProject(tx: OrgTx, projectId: string): Promise<ProjectLinks> {
+export async function readProject(tx: OrgTx, projectId: string, limit?: number): Promise<ProjectLinks> {
   // one query at a time on the transaction (Bun's SQL could hang on queries sent together)
-  const repositories = await projectRepositories(tx, projectId)
+  const repositories = await projectRepositories(tx, projectId, limit)
   if (repositories.length === 0) return { repositories, links: [], exportPaths: [] }
   const first = repositories[0]!.id
   const links = await tx.named('specs.design_docs.coverage.links')<CoverageLink & { repositoryId: string | null }>`

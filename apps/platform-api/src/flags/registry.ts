@@ -1522,6 +1522,17 @@ export const FLAGS = [
     enforcedIn: 'specs/design-docs/code-rules.ts (coverage and drift lists) and apps/cloud-runner/src/code-index.ts (the code index, from the heartbeat)',
   },
   {
+    key: 'specs.recovery_runs',
+    description:
+      'Long recovery runs (RPO-7): while off, runs, their plans and what they made answer enabled: false and can be read, nobody plans, starts, changes, pauses or stops a run or says what it may cost (403 feature_disabled), and a run whose areas are still being listed ends as failed. The chat goes on recovering a project area by area with the person.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.recovery.create', 'specs.recovery.setBudget', 'specs.recovery.start', 'specs.recovery.pause', 'specs.recovery.continue', 'specs.recovery.stop', 'specs.recovery.updateArea', 'specs.recovery.splitArea', 'specs.recovery.mergeAreas'] },
+    enforcedIn: 'the route gates above, specs/recovery/routes.ts (the answers say that nothing may be changed) and specs/recovery/jobs.ts (the plan)',
+  },
+  {
     key: 'specs.gitlab_code',
     description:
       'Reading the files of GitLab repositories (RPO-2.1): while off, the code links that point into them are not checked and keep their last status, the path picker has no files of them, the code coverage says that it is paused for them, and the job that reads their lists of files (specs.trees.read) does nothing. Export, import, drift checks and workspaces of GitLab repositories, and everything about GitHub repositories, go on.',
