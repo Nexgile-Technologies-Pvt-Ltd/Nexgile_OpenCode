@@ -521,7 +521,7 @@ test('personal data is handled by the rules of the organisation, and secrets are
   const file = 'input,expected\nI am at e.lindqvist@web-post.net,yes\nPlain,yes\nMy key is ghp_abcdefghijklmnopqrstuvwxyz0123456789,yes\n'
   const rule = (email: string) => w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/settings/personal-data`, { policy: { person_name: 'ask', email, phone: 'ask', address: 'ask', birth_date: 'ask', iban: 'ask', card: 'ask', national_id: 'ask', ip_address: 'allow' } })
   const look = () => bring(projectId, file, { check: 'true' })
-  expect(await look()).toMatchObject({ cases: 3, personal: 1, hidden: 1 })
+  expect(await look()).toMatchObject({ cases: 3, personal: 1, personalRows: [2], hidden: 1 })
   try {
     expect((await rule('refuse')).status).toBeLessThan(300)
     expect(await look()).toMatchObject({ cases: 2, personal: 0, problems: [{ row: 2, problem: 'personal_data', column: 'input' }] })

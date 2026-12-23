@@ -87,6 +87,7 @@ export async function importTestSet(tx: OrgTx, env: TestsEnv, actor: TestsActor,
     problemCount: read.problems.length,
     hidden: read.hidden,
     personal: read.personal,
+    personalRows: read.personalRows,
     ignored: read.ignored.map((column) => Array.from(column).slice(0, 200).join('')),
     first: cases.slice(0, L.shownCases).map((c, i) => ({ position: i + 1, ...c })),
   }

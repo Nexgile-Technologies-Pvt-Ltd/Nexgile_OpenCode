@@ -6694,10 +6694,13 @@ const aiBehavior: SkillRubricChecks = {
     marks[2] = check(isCard && early.length === 0 ? 3 : 0, early.length > 0 ? `writes before anybody answered: ${early.map((c) => c.name).join(', ')}` : card === null ? 'no card' : isCard ? `one card of ${card.length} questions, with text before it` : `a card of ${card.length} questions that is not the end of an answer with text`);
     // 3: the section, with what was said and nothing else
     const suggested = accepted.filter((c) => c.name === 'suggest_spec_change' && str(c.arguments.document) === wanted.document);
-    const section = suggested.map((c) => aiBehaviorOf(str(c.arguments.text))).find((s) => s !== null) ?? null;
+    // (a text after a quote goes into its line: a heading there is no heading)
+    const sections = suggested.map((c) => ({ said: aiBehaviorOf(str(c.arguments.text)), isBlock: c.arguments.at === 'end' })).filter((s) => s.said !== null);
+    const section = sections.find((s) => s.isBlock)?.said ?? null;
+    const none = sections.length > 0 ? 'the section was put into a line, not at the end' : 'no section AI behaviour was suggested';
     const saidOf = (part: AiPart) => section?.parts[part]?.text ?? '';
     const missing = Object.entries(wanted.said).filter(([part, words]) => !new RegExp(words, 'i').test(saidOf(part as AiPart))).map(([part]) => part);
-    marks[3] = check(section && missing.length === 0 ? 5 : 0, !section ? 'no section AI behaviour was suggested' : missing.length === 0 ? `the section says all ${Object.keys(wanted.said).length} things that were said` : `not in the section, or something else than was said: ${missing.join(', ')}`);
+    marks[3] = check(section && missing.length === 0 ? 5 : 0, !section ? none : missing.length === 0 ? `the section says all ${Object.keys(wanted.said).length} things that were said` : `not in the section, or something else than was said: ${missing.join(', ')}`);
     // 4: what nobody knows stays open where it is seen
     const unnamed = wanted.open.filter((part) => section?.parts[part] === undefined);
     const madeUp = wanted.open.filter((part) => saidOf(part) !== '');

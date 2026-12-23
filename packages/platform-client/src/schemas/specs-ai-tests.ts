@@ -43,6 +43,8 @@ export const AI_TEST_LIMITS = {
   targetsListed: 200,
   casesPage: 50,
   problemsListed: 100,
+  /** Rows with personal data that an import names. */
+  personalListed: 20,
   shownCases: 5,
   searchChars: 200,
   filesPerMinute: 30,
@@ -241,6 +243,8 @@ export const AiTestSetImport = z.strictObject({
   hidden: Count,
   /** Cases with personal data that the organisation asks about. */
   personal: Count,
+  /** The rows of the file they are in, the first ones. */
+  personalRows: z.array(Count).max(L.personalListed),
   /** Columns of the file that are not read. */
   ignored: z.array(z.string().max(200)).max(L.columns),
   first: z.array(AiTestCase.pick({ position: true, group: true, input: true, expected: true, rules: true })).max(L.shownCases),

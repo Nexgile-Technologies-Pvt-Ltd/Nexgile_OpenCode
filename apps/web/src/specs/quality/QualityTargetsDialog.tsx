@@ -54,6 +54,8 @@ export interface QualityFormProps {
   issues: readonly QualityAnswerIssue[]
   calledMissing: boolean
   openTopics: ReadonlySet<QualityTopic>
+  /** The topic the person came for: it is the first one, and is named while no kind of system is chosen. */
+  first?: QualityTopic | null
   /** DSI-7: the project's test sets, offered for a target about the answers of an AI. */
   testSets?: readonly Pick<AiTestSetSummary, 'name'>[]
   onDraft(next: QualityDraft): void
@@ -197,11 +199,15 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, te
 }
 
 /** The dialog's fields, without its reads and its button (unit tests render it with `react-dom/server`). */
-export function QualityForm({ quality, language, draft, says, issues, calledMissing, openTopics, testSets = [], onDraft, onTopic }: QualityFormProps) {
+export function QualityForm({ quality, language, draft, says, issues, calledMissing, openTopics, first = null, testSets = [], onDraft, onTopic }: QualityFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const called = calledOf(draft, language)
-  const { groups, leftOut } = useMemo(() => (draft.system ? topicsFor(quality.entries, draft.system, language) : { groups: [], leftOut: 0 }), [draft.system, language, quality.entries])
+  const { groups, leftOut } = useMemo(() => {
+    if (!draft.system) return { groups: [], leftOut: 0 }
+    const found = topicsFor(quality.entries, draft.system, language)
+    return { ...found, groups: [...found.groups.filter((g) => g.topic === first), ...found.groups.filter((g) => g.topic !== first)] }
+  }, [draft.system, first, language, quality.entries])
   return (
     <>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -231,6 +237,7 @@ export function QualityForm({ quality, language, draft, says, issues, calledMiss
           </div>
         )}
       </div>
+      {!draft.system && first && <p className="text-label-sm" data-quality-first="">{t('specs.quality.systemFirst', { topic: t(TOPIC_KEYS[first]) })}</p>}
       {draft.system && groups.length === 0 && <p className="text-label-sm" data-quality-none="">{t('specs.quality.noQuestions')}</p>}
       {groups.map((group) => {
         const chosen = group.entries.filter((e) => draft.entries[e.id]).length
@@ -431,6 +438,7 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
             issues={out?.issues ?? []}
             calledMissing={calledMissing}
             openTopics={openTopics}
+            first={topic}
             testSets={testSets ?? []}
             onDraft={onDraft}
             onTopic={(name, open) => setOpenTopics((now) => {

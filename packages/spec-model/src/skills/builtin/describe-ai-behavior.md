@@ -38,8 +38,8 @@ Give each question 2 to 4 answers that differ in what they mean for people, "Nob
 In the next answer:
 
 1. Read the project's requirements writing rules with `read_skill` (`requirements-writing-rules`), unless your prompt carries them.
-2. Suggest the section with one `suggest_spec_change`: `kind: insert`, after the last line before the heading **Requirements**. When the section is there, replace only the lines that are open.
-3. Suggest the targets with one `suggest_quality_targets`: `ai-right`, `ai-dangerous` when the person gave a number for it, and `ai-handed-over` when they gave one. In `measuredBy` name the test set: "test set Customer questions" (German "Testsatz …", French "jeu de tests …"). Take the name of one the documents name; otherwise propose one and say that it has to be imported.
+2. Suggest the targets with one `suggest_quality_targets`: `ai-right`, `ai-dangerous` when the person gave a number for it, and `ai-handed-over` when they gave one. In `measuredBy` name the test set: "test set Customer questions" (German "Testsatz …", French "jeu de tests …"). Take the name of one the documents name; otherwise propose one and say that it has to be imported.
+3. Suggest the section with one `suggest_spec_change`: `kind: insert`, `at: end` and no quote, after the targets, so that they stay among the requirements. Only at the end does a heading become a heading; after a quote it would stand in the middle of a line. When the section is there already, `replace` only the words that are open, each hint with its own call.
 
 The section is a heading and twelve lines. Keep the names exactly: the checks of the document find each line by its name. Write in the document's language.
 

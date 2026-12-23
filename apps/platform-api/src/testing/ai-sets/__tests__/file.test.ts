@@ -55,7 +55,7 @@ describe('the cases of a test set', () => {
       { group: '', input: 'my [hidden]', expected: '[hidden] answer', rules: '' },
       { group: '', input: 'about a person', expected: 'yes', rules: '' },
     ])
-    expect([read.hidden, read.personal]).toEqual([2, 1])
+    expect([read.hidden, read.personal, read.personalRows]).toEqual([2, 1, [3]])
     expect(read.problems).toEqual([{ row: 4, problem: 'personal_data', column: 'input' }])
   })
 

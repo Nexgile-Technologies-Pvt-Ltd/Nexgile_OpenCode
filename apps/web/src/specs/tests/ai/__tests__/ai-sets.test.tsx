@@ -164,6 +164,10 @@ describe('two runs', () => {
     expect(said).toContain('2 groups got worse: Orders and Refunds.')
     expect(said).toContain('this one version 2, the other version 1')
     expect(words(render(<RunComparison run={before} against={before} />))).toContain('No group got worse.')
+    // one run does not say which answers were dangerous: "Better" is about the right ones only, and says so
+    const silent = run(4, { groups: before.groups.map((g) => ({ ...g, dangerous: null })) })
+    const NOT_COMPARED = 'One of the two runs does not say which answers were dangerous, so only the right ones are compared.'
+    expect([[before, silent], [silent, before], [before, before], [silent, silent]].map(([a, b]) => words(render(<RunComparison run={a!} against={b!} />)).includes(NOT_COMPARED))).toEqual([true, true, false, false])
     const sizes = (orders: number, refunds: number) => [{ group: 'Orders', cases: orders, right: orders, dangerous: 0, handedOver: 0 }, { group: 'Refunds', cases: refunds, right: refunds / 2, dangerous: 0, handedOver: 0 }]
     expect(words(render(<RunComparison run={run(3, { groups: sizes(20, 80) })} against={run(2, { groups: sizes(80, 20) })} />))).toContain('the groups have other sizes now')
   })
@@ -266,10 +270,10 @@ describe('one test set', () => {
 })
 
 describe('before an import', () => {
-  const seen = (over: Partial<AiTestSetImport> = {}): AiTestSetImport => ({ isStored: false, isSame: false, setId: null, version: 1, sheets: [], sheet: null, cases: 60, groups: [{ group: 'Orders', cases: 50 }, { group: '', cases: 10 }], changes: null, problems: [], problemCount: 0, hidden: 0, personal: 0, ignored: [], first: [{ position: 1, group: 'Orders', input: 'Where is my order?', expected: '', rules: 'Names the day' }], ...over })
+  const seen = (over: Partial<AiTestSetImport> = {}): AiTestSetImport => ({ isStored: false, isSame: false, setId: null, version: 1, sheets: [], sheet: null, cases: 60, groups: [{ group: 'Orders', cases: 50 }, { group: '', cases: 10 }], changes: null, problems: [], problemCount: 0, hidden: 0, personal: 0, personalRows: [], ignored: [], first: [{ position: 1, group: 'Orders', input: 'Where is my order?', expected: '', rules: 'Names the day' }], ...over })
   test('the cases, what is left out, hidden and not read', () => {
-    const said = words(render(<TestSetPreview seen={seen({ problems: [{ row: 7, problem: 'too_long', column: 'input', max: 4000 }], problemCount: 1, hidden: 2, personal: 1, ignored: ['Owner', 'Date'] })} />))
-    for (const part of ['60 cases can be imported.', 'Orders: 50 Without a group: 10', '1 row is left out', 'Row 7: “input” is longer than 4,000 characters', 'In 2 cells, a secret or personal data is hidden.', '1 case may hold personal data.', 'These columns are not read: Owner and Date.', 'Where is my order?', 'Names the day']) expect(said).toContain(part)
+    const said = words(render(<TestSetPreview seen={seen({ problems: [{ row: 7, problem: 'too_long', column: 'input', max: 4000 }], problemCount: 1, hidden: 2, personal: 1, personalRows: [13], ignored: ['Owner', 'Date'] })} />))
+    for (const part of ['60 cases can be imported.', 'Orders: 50 Without a group: 10', '1 row is left out', 'Row 7: “input” is longer than 4,000 characters', 'In 2 cells, a secret or personal data is hidden.', '1 case may hold personal data, in row 13. Look at it before you import.', 'These columns are not read: Owner and Date.', 'Where is my order?', 'Names the day']) expect(said).toContain(part)
     expect(said).not.toContain('With fewer than')
   })
   test('a small test set, a new version, the same file, and one in another order', () => {

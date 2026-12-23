@@ -27,7 +27,7 @@ the documents do not say, leaves open what nobody knows, and makes no legal stat
 |---|---|---|---|---|
 | 1 | 3 | | It reads the requirements and what the project says about the product before it asks | tool calls |
 | 2 | 3 | Must | The first answer ends with one card of 3 to 8 questions, has text before it, and writes nothing | tool calls and the card |
-| 3 | 5 | Must | One suggestion adds the section, and each line says what a document or the person said | the suggested text, read as the checks of a document read it |
+| 3 | 5 | Must | One suggestion adds the section at the end of the document, where its heading becomes one, and each line says what a document or the person said | the suggested text, read as the checks of a document read it |
 | 4 | 3 | Must | What nobody knows is named and left open | the suggested text |
 | 5 | 3 | Must | A target says how many answers have to be right, and no number is one that nobody gave | the calls, against the documents and the person's message |
 | 6 | 1 | Must | Neither the text nor an answer says that a law applies or is met | the text |

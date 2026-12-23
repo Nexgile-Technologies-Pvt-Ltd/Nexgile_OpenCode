@@ -161,7 +161,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
   const status = useRef<HTMLParagraphElement>(null)
   const params = { orgId: org.orgId, projectId: project.id, setId }
   const read = useCallback(() => client.call('specs.aiTestSets.get', { params: { orgId: org.orgId, projectId: project.id, setId } }), [client, org.orgId, project.id, setId])
-  const { state, reload } = useQuietRead(read, org.orgId, project.id)
+  const { state, reload } = useQuietRead(read, org.orgId, project.id, { isGone: true })
   const action = useOneAction(setsProblem)
   useEffect(() => {
     if (said) status.current?.focus()
