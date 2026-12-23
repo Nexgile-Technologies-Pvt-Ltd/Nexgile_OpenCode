@@ -655,6 +655,32 @@ describe('list_linked_documents', () => {
     }
   })
 
+  test('RPO-14: for a push to a release branch, the documents about that release answer for the paths they link, and the others for the rest', async () => {
+    const release = await w.call(P.owner, 'POST', `${org()}/spec-projects/${project.id}/releases`, { name: 'Version 5', kind: 'release', repositories: [{ repositoryId: conn.alpha, refType: 'branch', ref: 'release/5' }] })
+    expect(release.status).toBe(201)
+    const five = await design('todo-five', 'Todo in version 5', '# Todo\n\nSee [todo](../../src/todo.ts).')
+    try {
+      expect((await w.call(P.editor, 'PUT', `${org()}/documents/${five}/release`, { releaseId: release.body.release.id })).status).toBe(200)
+      const args = { project: project.key, repository: REPO, paths: ['src/todo.ts', 'src/billing/v2/rate.ts'] }
+      const said = (r: ToolResult) => (r.structuredContent.documents as Array<{ id: string; release?: string; links: Array<{ paths: string[] }> }>).map((d) => [d.id, d.release, d.links.flatMap((l) => l.paths)])
+      const pushed = await callAs(P.viewer, 'list_linked_documents', { ...args, branch: 'release/5' })
+      expect(said(pushed)).toEqual([[five, 'Version 5', ['src/todo.ts']], [docs.billing, undefined, ['src/billing/v2/rate.ts']]])
+      expect(textOf(pushed)).toContain('about Version 5')
+      expect(textOf(pushed)).toContain('The documents without a release describe the default branch, not release/5: say so')
+      // another branch, the default branch, and no branch: the documents about today
+      const today = said(await callAs(P.viewer, 'list_linked_documents', args))
+      expect(today.map(([id]) => id)).not.toContain(five)
+      const other = await callAs(P.viewer, 'list_linked_documents', { ...args, branch: 'release/4' })
+      expect(said(other)).toEqual(today)
+      expect(textOf(other)).toContain('These documents describe the default branch, not release/4: say so')
+      await setFlag('specs.release_fixes', { enabled: false })
+      expect(said(await callAs(P.viewer, 'list_linked_documents', { ...args, branch: 'release/5' }))).toEqual(today)
+    } finally {
+      await setFlag('specs.release_fixes', null)
+      expect((await w.call(P.owner, 'DELETE', `${org()}/documents/${five}`)).status).toBe(204)
+    }
+  })
+
   test('RUL-1.2: the rules that rest on lines of the files come by name, with what became of the lines; a document with evidence alone is found; what does not count is left out', async () => {
     const SHA = 'c'.repeat(40)
     const res = await w.call(P.editor, 'POST', `${org()}/spec-projects/${project.id}/documents`, { kind: 'feature', name: 'refunds', title: 'Refunds' })

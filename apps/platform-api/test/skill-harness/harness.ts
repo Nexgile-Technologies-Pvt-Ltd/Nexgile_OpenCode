@@ -3296,6 +3296,7 @@ export function fixtureLinks(documents: readonly FixtureDocument[]): CoveringLin
         lineFrom: lines ? Number(lines[1]) : null,
         lineTo: lines?.[2] ? Number(lines[2]) : null,
         status: 'unchecked',
+        releaseId: null,
       })
     }
   }

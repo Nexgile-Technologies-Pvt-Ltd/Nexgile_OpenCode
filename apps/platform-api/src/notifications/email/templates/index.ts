@@ -480,6 +480,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     }
   },
   'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
+  'specs.release_fixes.missing': (data, ctx) => releaseFixesEmail(data.projectKey, data.fixes, ctx),
   'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
   'specs.project_request.changed': (data, ctx) => projectRequestEmail(data.kind, data, null, ctx),
@@ -843,6 +844,19 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
     heading: subject,
     paragraphs: [{ key: `${P}.specs.urgent_fix.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.urgent_fix.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/urgent-fixes/${enc(data.fixId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** RPO-14: how many fixes of release branches the default branch does not have, with the way to the list on the Releases page. */
+function releaseFixesEmail(projectKey: string, count: number, ctx: RenderContext): EmailBody {
+  const params = { projectKey, count }
+  const subject: Msg = { key: `${P}.specs.release_fixes.missing.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.release_fixes.missing.body`, params }],
+    action: { label: { key: `${P}.specs.release_fixes.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/releases#release-fixes` },
     reason: reason(ctx),
   }
 }

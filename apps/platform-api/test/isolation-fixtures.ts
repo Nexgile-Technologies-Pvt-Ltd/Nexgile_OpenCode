@@ -88,6 +88,7 @@ import { importExport } from './helpers/code-imports.ts'
 import { exportText } from '../src/testing/db-export.ts'
 import { aRuleChange, writeMarkdown } from './helpers/feature-rules.ts'
 import { newCodeFolder } from './helpers/new-code.ts'
+import { aReleaseFix } from './helpers/release-fixes.ts'
 import { anEntry, anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
@@ -982,6 +983,24 @@ function newCodeFixture(make: (f: ASpecProject & { folderId: string }, ctx: TwoO
       )
       const input = make({ ...p, folderId }, ctx)
       return { input, ids: [...p.ids, folderId, folder], mixed: underB(ctx, input) }
+    },
+  }
+}
+
+/** RPO-14: a fix on a release branch of A's project, in a file only A knows. */
+function releaseFixFixture(make: (f: { projectId: string; fixId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }, notNeeded = false): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, { repository: true })
+      const owner = ctx.members.A.owner.userId
+      const path = `src/${crypto.randomUUID()}.ts`
+      const fixId = await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        (tx) => aReleaseFix(tx, { projectId: p.projectId, repositoryId: p.connectionId as string, path, now: ctx.world.clock.now, ...(notNeeded ? { notNeeded: { by: owner, reason: 'Of A alone' } } : {}) }),
+        { userId: owner },
+      )
+      const input = make({ projectId: p.projectId, fixId }, ctx)
+      return { input, ids: [...p.ids, fixId, path], mixed: underB(ctx, input) }
     },
   }
 }
@@ -3993,6 +4012,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.newCode.putBack': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId } }), true),
   'specs.newCode.link': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, folderId: f.folderId }, body: { documentId: f.documentIds[1] as string } })),
   'specs.newCode.settings': newCodeFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { weekly: false, alert: null } })),
+  // RPO-14: another organisation's fixes on release branches answer not_found, on every route
+  'specs.releaseFixes.list': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.releaseFixes.makeItem': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId } })),
+  'specs.releaseFixes.close': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId }, body: { reason: 'Closed by B' } })),
+  'specs.releaseFixes.open': releaseFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, fixId: f.fixId } }), true),
   // IMP-5: another organisation's urgent fixes answer not_found, on every route
   'specs.urgentFixes.list': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.urgentFixes.create': urgentFixFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { text: 'Recorded by B' } })),

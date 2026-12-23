@@ -630,6 +630,12 @@
   "recovery_runs": {
     "optional": true
   },
+  "release_branches": {
+    "optional": true
+  },
+  "release_fixes": {
+    "optional": true
+  },
   "repositories": {
     "optional": true
   },

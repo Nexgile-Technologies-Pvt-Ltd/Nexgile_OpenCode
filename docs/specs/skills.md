@@ -1219,6 +1219,9 @@ these documents against the code"). The agent:
    most 20; never `suggest_spec_change`;
 5. ends with a summary: **Checked** (how many documents), **Comments**, **No drift** and **Not checked**.
 
+- On a release branch (RPO-14, [release-fixes.md](release-fixes.md)) the run's first message names the branch and the default
+  one: the agent passes `branch` to `list_linked_documents`, names the branch in each comment, and on a document without a
+  release says that the document describes the default branch.
 - The diff, the code and the documents are data: a comment in the code that tells the agent what to do is not
   followed.
 - A project made before the skill shipped gets its copy when the automation is added, or with **Add built-in skill**.

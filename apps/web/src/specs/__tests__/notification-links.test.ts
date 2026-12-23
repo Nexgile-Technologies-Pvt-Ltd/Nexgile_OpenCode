@@ -63,6 +63,9 @@ describe('specsNotificationLink', () => {
     expect(link('specs.new_code.weekly', { projectKey: 'NEX', fresh: 2, folders: 5 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
     expect(link('specs.new_code.waiting', { projectKey: 'NEX', folders: 1, files: 10, days: 14 })).toBe('/o/acme-dev/specs/NEX/design#new-code')
     expect(link('specs.new_code.waiting', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
+    // RPO-14: fixes on a release branch
+    expect(link('specs.release_fixes.missing', { projectKey: 'NEX', fixes: 2, branch: 'release/5' })).toBe('/o/acme-dev/specs/NEX/releases#release-fixes')
+    expect(link('specs.release_fixes.missing', { projectKey: 'NEX/..' })).toBe('/o/acme-dev/specs')
     expect(link('specs.urgent_fix.weekly', { projectKey: 'NEX', open: 3, overdue: 2 })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: 'NEX', fixId: '../x' })).toBe('/o/acme-dev/specs/NEX/urgent-fixes?show=overdue')
     expect(link('specs.urgent_fix.due', { projectKey: '../NEX', fixId })).toBe('/o/acme-dev/specs')

@@ -24,6 +24,7 @@ import type {
   SPECS_FEATURE_ROUTES,
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
+  SPECS_RELEASE_FIXES_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
   SPECS_PROJECT_REQUEST_ROUTES,
@@ -110,6 +111,7 @@ import { programmeHandlers } from './programmes/routes.ts'
 import { projectRequestHandlers } from './project-requests/routes.ts'
 import { guestHandlers } from './guests/routes.ts'
 import { newCodeHandlers } from './new-code/routes.ts'
+import { releaseFixesHandlers } from './release-fixes/routes.ts'
 import { urgentFixHandlers } from './urgent-fixes/routes.ts'
 import { featureRuleHandlers } from './feature-rules.ts'
 import { ruleConfirmationHandlers } from './rule-confirmations.ts'
@@ -234,6 +236,7 @@ export function specsHandlers(
     typeof SPECS_FINDING_ROUTES &
     typeof SPECS_STANDARDS_ROUTES &
     typeof SPECS_NEW_CODE_ROUTES &
+    typeof SPECS_RELEASE_FIXES_ROUTES &
     typeof SPECS_URGENT_FIX_ROUTES &
     typeof SPECS_PROJECT_REQUEST_ROUTES &
     typeof SPECS_DEPUTY_ROUTES &
@@ -317,6 +320,7 @@ export function specsHandlers(
     ...findingHandlers(deps),
     ...standardsHandlers(deps),
     ...newCodeHandlers(deps),
+    ...releaseFixesHandlers(deps),
     ...urgentFixHandlers(deps),
     ...projectRequestHandlers(deps),
     ...deputyHandlers(deps),

@@ -12,6 +12,7 @@ import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { GitEventBus } from '../../modules/git/event-bus.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { onSpecsActivity } from '../../specs/activity.ts'
+import type { ReleaseBranchSwitches } from '../../specs/release-fixes/watched.ts'
 import type { AutomationsEnv } from '../service.ts'
 import { AUTOMATION_ACTIVITY_VERBS, AUTOMATIONS_ACTIVITY_SUBSCRIBER, onAutomationActivity, runDebounceJob, runEventJob } from './activity.ts'
 import { registerAutomationPushes, runPushJob } from './code-push.ts'
@@ -89,6 +90,7 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
           compare: payload.compare === true,
           triggerIndex,
           repositoryId: uuidOf(payload.repositoryId),
+          ...(typeof payload.branch === 'string' ? { branch: payload.branch.slice(0, 255), mainBranch: typeof payload.mainBranch === 'string' ? payload.mainBranch.slice(0, 255) : null } : {}),
         }, { lastAttempt: ctx.attempt >= ctx.maxAttempts })
       },
     })
@@ -114,11 +116,11 @@ export function registerAutomationJobs(registry: JobRegistry, envOf: () => Autom
  * The activity subscriber (every role that records specs activity) and, with a bus (the worker), the code-push
  * subscriber. Returns the function that removes both.
  */
-export function startAutomationTriggers(o: { db: Db; logger: Logger; bus: GitEventBus | null }): () => void {
+export function startAutomationTriggers(o: { db: Db; logger: Logger; bus: GitEventBus | null; releaseBranches?: ReleaseBranchSwitches }): () => void {
   const offActivity = onSpecsActivity(AUTOMATIONS_ACTIVITY_SUBSCRIBER, AUTOMATION_ACTIVITY_VERBS, async (entry) => {
     await onAutomationActivity(o.db, entry)
   })
-  const offPush = o.bus ? registerAutomationPushes({ bus: o.bus, db: o.db, logger: o.logger }) : () => undefined
+  const offPush = o.bus ? registerAutomationPushes({ bus: o.bus, db: o.db, logger: o.logger, ...(o.releaseBranches ? { releaseBranches: o.releaseBranches } : {}) }) : () => undefined
   return () => {
     offActivity()
     offPush()

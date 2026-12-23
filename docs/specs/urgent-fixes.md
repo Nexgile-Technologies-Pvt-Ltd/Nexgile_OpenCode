@@ -5,7 +5,8 @@ writes the spec down afterwards: it says who owes it until when, the agent draft
 reminders follow until it is done.
 
 This page is for people who use the app, for project Admins and Owners, and for developers. An urgent fix changes
-nothing about how code is deployed.
+nothing about how code is deployed. Whether a fix made on a release branch is also on the main branch is in
+[Fixes on release branches](release-fixes.md).
 
 ## Recording one
 

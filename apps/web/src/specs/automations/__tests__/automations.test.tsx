@@ -124,7 +124,7 @@ const PERMISSIONS: AutomationEffectivePermissions = {
   allowedSourceSlugs: ['github-main'],
 }
 
-const tr = (key: string) => en(key)
+const tr = (key: string, values?: Record<string, string | number>) => en(key, values)
 const words = (w: { key: string; values?: Record<string, unknown> } | null) => (w ? en(w.key, w.values) : null)
 
 // ── words ───────────────────────────────────────────────────────────────────
@@ -147,6 +147,13 @@ describe('a trigger and an action in words', () => {
     expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: true }, 'en', tr, () => 'acme/api'))).toBe('A push to the default branch of acme/api that changes a linked file')
     expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: ['main'], linkedFilesOnly: true }, 'en', tr, () => 'acme/api'))).toBe('A push to main in acme/api that changes a linked file')
     expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [], linkedFilesOnly: false }, 'en', tr, () => 'acme/api'))).toBe('A push to the default branch of acme/api')
+    // RPO-14: release branches as well, those of the releases and those a pattern matches
+    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: [], releaseBranches: { ofReleases: true, patterns: ['hotfix/*'] } }, 'en', tr, () => 'acme/api'))).toBe(
+      "A push to the default branch of acme/api, and the same on release branches: those the project's releases name, hotfix/*",
+    )
+    expect(words(triggerWords({ type: 'code_push', repositoryId: REPO, branches: ['main'], linkedFilesOnly: true, releaseBranches: { ofReleases: false, patterns: ['release/*'] } }, 'en', tr, () => 'acme/api'))).toBe(
+      'A push to main in acme/api that changes a linked file, and the same on release branches: release/*',
+    )
     expect(words(triggerWords({ type: 'document_created', kinds: ['requirements', 'design'] }, 'en', tr))).toBe('A document is created: Requirements, Design')
     expect(words(triggerWords({ type: 'document_created' }, 'en', tr))).toBe('A document is created')
     expect(words(triggerWords({ type: 'document_edited', quietMinutes: 10 }, 'en', tr))).toBe('A document is edited, 10 quiet minutes later')
@@ -352,6 +359,25 @@ describe('the draft and the body it sends', () => {
     expect(draftOf(null, ANN, 'UTC').linkedFilesOnly).toBe(false)
   })
 
+  test('RPO-14: the release branches of a push survive an edit, are left out when off, and need the releases or a pattern', () => {
+    const base = { ...draftOf(null, ANN, 'UTC'), name: 'Drift', triggerType: 'code_push' as const, repositoryId: REPO }
+    expect([base.releaseBranches, base.ofReleases, base.releasePatterns]).toEqual([false, true, ''])
+    const trigger = (over: Partial<AutomationDraft>) => {
+      const r = bodyOf({ ...base, ...over })
+      return r.ok ? r.body.trigger : r.fields
+    }
+    expect(trigger({})).toEqual({ type: 'code_push', repositoryId: REPO, branches: [] })
+    expect(trigger({ releaseBranches: true })).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], releaseBranches: { ofReleases: true, patterns: [] } })
+    expect(trigger({ releaseBranches: true, ofReleases: false, releasePatterns: ' release/* \n\nhotfix/*' })).toEqual({ type: 'code_push', repositoryId: REPO, branches: [], releaseBranches: { ofReleases: false, patterns: ['release/*', 'hotfix/*'] } })
+    // neither: named under the patterns; the patterns of a box that is off are not sent
+    expect(trigger({ releaseBranches: true, ofReleases: false })).toEqual(['releasePatterns'])
+    expect(trigger({ releaseBranches: false, releasePatterns: 'release/*' })).toEqual({ type: 'code_push', repositoryId: REPO, branches: [] })
+    expect(fieldOfPath(['trigger', 'releaseBranches', 'patterns', 0])).toBe('releasePatterns')
+    const saved = { trigger: { type: 'code_push', repositoryId: REPO, branches: [], releaseBranches: { ofReleases: false, patterns: ['release/*', 'hotfix/*'] } } } as unknown as Parameters<typeof draftOf>[0]
+    const opened = draftOf(saved, ANN, 'UTC')
+    expect([opened.releaseBranches, opened.ofReleases, opened.releasePatterns]).toEqual([true, false, 'release/*\nhotfix/*'])
+  })
+
   test('a once trigger needs a time; a push needs a repository; a status trigger a target status', () => {
     const base = { ...draftOf(null, ANN, 'UTC'), name: 'x' }
     expect(bodyOf({ ...base, triggerType: 'once', runAt: '' })).toEqual({ ok: false, fields: ['runAt'] })
@@ -394,6 +420,7 @@ describe("a run's words", () => {
     expect(fired({ type: 'manual' })).toBe('Run now, by a deleted account')
     expect(fired({ type: 'schedule', dueAt: T0 })).toStartWith('Its schedule, due ')
     expect(fired({ type: 'code_push', deliveryId: 'd1', commit: '0123456789abcdef0123' })).toBe('A push, commit 0123456789ab')
+    expect(fired({ type: 'code_push', deliveryId: 'd1', commit: '0123456789abcdef0123', branch: 'release/5', mainBranch: 'main' })).toBe('A push to release/5, commit 0123456789ab')
     expect(fired({ type: 'work_item_status', statusFrom: 'ready', statusTo: 'in_progress' })).toBe(`A work item moved from ${en(WORK_ITEM_STATUS_KEYS.ready)} to ${en(WORK_ITEM_STATUS_KEYS.in_progress)}`)
     expect(fired({ type: 'work_item_status', statusTo: SCRIPT })).toBe(en('specs.automations.triggerType.workItemStatus'))
     expect(fired({ type: 'feedback_created', activityId: 'a1' })).toBe('Feedback arrives')
@@ -604,6 +631,38 @@ describe('the editor form', () => {
       }
     },
   )
+
+  test('RPO-14: a code push offers the release branches with those the releases of its repository name; not with the switch off, unless the automation has them', () => {
+    const draft = { ...draftOf(null, ANN, 'UTC'), triggerType: 'code_push' as const, repositoryId: REPO }
+    const releases = [
+      { repositoryId: PROJECT, gitRepositoryId: REPO, branch: 'release/5', releases: ['Version 5'], gone: false, watched: true },
+      { repositoryId: PROJECT, gitRepositoryId: REPO, branch: 'release/4', releases: ['Version 4'], gone: true, watched: true },
+      { repositoryId: PROJECT, gitRepositoryId: SPEC, branch: 'release/other', releases: ['Version 5'], gone: false, watched: false },
+    ]
+    const offered = form({ draft, releaseBranches: releases })
+    expect(offered).toContain('data-automation-field="releaseBranches"')
+    expect(offered).not.toContain('data-automation-field="releasePatterns"')
+    const on = form({ draft: { ...draft, releaseBranches: true }, releaseBranches: releases, fields: ['releasePatterns'] })
+    expect(ids(on, /data-automation-release-branch="([^"]+)"/g)).toEqual(['release/5', 'release/4'])
+    expect(textOf(on)).toContain('release/5 (Version 5)')
+    expect(textOf(on)).toContain('release/4 (Version 4; the branch was deleted)')
+    expect(textOf(on)).toContain('Check Other release branches.')
+    expect(on).not.toContain('data-automation-release-host')
+    // no release names a branch yet; hosts that only tell of every push through a webhook say so
+    expect(textOf(form({ draft: { ...draft, releaseBranches: true }, releaseBranches: [] }))).toContain('No release names a branch of this repository yet.')
+    for (const provider of ['gitlab', 'azure_devops'] as const) {
+      expect(form({ draft: { ...draft, releaseBranches: true }, releaseBranches: [], repositories: [{ id: REPO, fullName: 'acme/api', provider }] })).toContain('data-automation-release-host')
+    }
+    // the kill switch
+    expect(form({ draft })).not.toContain('data-automation-field="releaseBranches"')
+    expect(form({ draft: { ...draft, releaseBranches: true } })).toContain('data-automation-field="releasePatterns"')
+    // a second trigger's fields carry its number
+    const second = form({ draft: { ...draft, moreTriggers: [{ ...draft, releaseBranches: true }] }, releaseBranches: releases })
+    expect(second).toContain('data-automation-field="triggers.1.releasePatterns"')
+    // every box and field has a label
+    const labelled = new Set(ids(on, /<label[^>]*for="([^"]+)"/g))
+    for (const id of ids(on, /<(?:input|select|textarea)[^>]*\sid="([^"]+)"/g)) expect([id, labelled.has(id)]).toEqual([id, true])
+  })
 
   test('a problem is tied to its field with aria-describedby', () => {
     const html = form({ fields: ['cron'] })

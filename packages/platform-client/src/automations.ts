@@ -196,6 +196,20 @@ export const BranchGlob = z
   .regex(/^[A-Za-z0-9._\-/*?]+$/, 'is not a branch name or glob')
   .refine((s) => !s.startsWith('/') && !s.includes('..') && !s.startsWith('refs/'), { message: 'names a branch without refs/heads/' })
 
+/**
+ * RPO-14: the release branches a code push trigger watches beside its own ones, never the repository's default branch.
+ * A run for one names the branch, and the project's list of fixes says whether the default branch has the change too.
+ */
+export const ReleaseBranchesWatched = z
+  .strictObject({
+    /** The branches that the project's releases name in the repository, whichever these are at the time of the push. */
+    ofReleases: z.boolean(),
+    /** Globs matched against the pushed branch (`release/*`). */
+    patterns: z.array(BranchGlob).max(AUTOMATION_LIMITS.branches),
+  })
+  .refine((v) => v.ofReleases || v.patterns.length > 0, { message: 'names the branches of the releases, a pattern, or both' })
+export type ReleaseBranchesWatched = z.infer<typeof ReleaseBranchesWatched>
+
 const DocumentKinds = z.array(z.enum(AUTOMATION_DOCUMENT_KINDS)).min(1).max(AUTOMATION_DOCUMENT_KINDS.length)
 
 /** How long after the last edit an edit trigger runs (a document's, a test case's). */
@@ -215,6 +229,8 @@ export const AutomationTrigger = z.discriminatedUnion('type', [
      * cost). A push whose changed files GitHub does not list in full runs the action. Absent means false.
      */
     linkedFilesOnly: z.boolean().optional(),
+    /** RPO-14: release branches that are checked as well. */
+    releaseBranches: ReleaseBranchesWatched.optional(),
   }),
   z.strictObject({ type: z.literal('document_created'), kinds: DocumentKinds.optional() }),
   z.strictObject({

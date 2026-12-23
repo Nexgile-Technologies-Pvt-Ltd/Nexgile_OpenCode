@@ -300,6 +300,7 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   impact: 'specs',
   // Specs product: RPO epic (new code that no document links, RPO-8).
   newCode: 'specs',
+  releaseFixes: 'specs',
   // Specs product: CIX epic (what the code index and the code coverage leave out).
   leftOut: 'specs',
   // CIX-5: the folders of a repository that are not its own code (project settings, the Design page's note).

@@ -61,7 +61,7 @@ export function fakeGitlabGet(path: string, options: { token?: string; base?: st
  * SYNC-6: `method` `path` on the fake with a JSON `body`, as a person's script would call GitLab (opening a branch and a
  * merge request); an error names the method, the path and the status only.
  */
-export function fakeGitlabRequest(method: 'GET' | 'POST' | 'PUT', path: string, options: { token?: string; base?: string; files?: FakeGitLabFiles; timeoutMs?: number; body?: unknown } = {}): Promise<FakeGitLabAnswer> {
+export function fakeGitlabRequest(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, options: { token?: string; base?: string; files?: FakeGitLabFiles; timeoutMs?: number; body?: unknown } = {}): Promise<FakeGitLabAnswer> {
   const files = options.files ?? fakeGitlabFiles()
   const url = new URL(path, `${options.base ?? stack.fakeGitlab}/`)
   return new Promise<FakeGitLabAnswer>((resolve, reject) => {

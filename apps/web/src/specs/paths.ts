@@ -713,6 +713,10 @@ export function designPath(orgSlug: string, key: string): string {
 export const NEW_CODE_ANCHOR = 'new-code'
 export const newCodePath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}#${NEW_CODE_ANCHOR}`
 
+/** RPO-14: the fixes on release branches, on the Releases page. */
+export const RELEASE_FIXES_ANCHOR = 'release-fixes'
+export const releaseFixesPath = (orgSlug: string, key: string): string => `${releasesPath(orgSlug, key)}#${RELEASE_FIXES_ANCHOR}`
+
 /** A system design document of the project (SPC-09). */
 export function designDocPath(orgSlug: string, key: string, name: string): string {
   return `${projectPath(orgSlug, key)}/design/${enc(name)}`

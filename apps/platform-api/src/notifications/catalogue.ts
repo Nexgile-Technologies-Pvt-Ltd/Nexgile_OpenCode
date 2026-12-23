@@ -1023,6 +1023,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // RPO-14: fixes of release branches that the default branch does not have after a day (counts only, never a branch or a
+  // commit): to the project's Owners and Admins.
+  'specs.release_fixes.missing': {
+    category: 'specs',
+    owner: 'RPO-14',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), fixes: z.number().int().min(1) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // SGN-5: another project asks the recipient's for something by a date, or changed, withdrew or no longer needs it: to
   // the person the project names for requests, else to its Owners and Admins.
   'specs.project_request.received': {

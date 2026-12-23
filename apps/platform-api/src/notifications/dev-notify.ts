@@ -189,6 +189,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fresh: 2, folders: 5 }
     case 'specs.new_code.waiting':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', folders: 1, files: 10, days: 14 }
+    case 'specs.release_fixes.missing':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixes: 2 }
     case 'specs.programme.joined':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', programmeId: crypto.randomUUID(), programme: 'Demo programme' }
     case 'specs.programme.week_sent':

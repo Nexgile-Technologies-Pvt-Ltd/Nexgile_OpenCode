@@ -841,6 +841,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.rehearsals.create` (POST /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.delete` (DELETE /api/v1/orgs/:orgId/specs/:specId/rehearsals/:rehearsalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
 | `specs.rehearsals.list` (GET /api/v1/orgs/:orgId/specs/:specId/rehearsals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPL-2 |
+| `specs.releaseFixes.close` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/release-fixes/:fixId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-14 |
+| `specs.releaseFixes.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/release-fixes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-14 |
+| `specs.releaseFixes.makeItem` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/release-fixes/:fixId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-14 |
+| `specs.releaseFixes.open` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/release-fixes/:fixId/open) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RPO-14 |
 | `specs.releases.check` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/releases/check) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.compare` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/compare) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.releases.compareDocument` (GET /api/v1/orgs/:orgId/spec-releases/:releaseId/compare/:documentId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1629,6 +1633,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Folders of new code kept | repository of a project | 500 | — | the ones with the most files stay | RPO-8 |
 | Files named; files kept | folder of new code | 50; 1,000 | — | the first by path; the rest are counted | RPO-8 |
 | Why a folder was left out | folder of new code | 500 characters | — | 400 `validation_failed` | RPO-8 |
+| Fixes on release branches that the default branch does not have; closed ones listed | project | 200; 20 | — | more fixes are not taken in, and 409 `conflict` when one is opened again; the last closed ones are listed | RPO-14 |
+| Changes of one push to a release branch that are looked at one by one | push | 20 | — | the older ones are one change together; a branch that comes with more is looked at from its next push on | RPO-14 |
+| Files of one change that are compared with the default branch | change | 60 | — | the rest cannot be told, and the fix says so | RPO-14 |
+| Why the default branch does not need a fix | fix | 500 characters | — | 400 `validation_failed` | RPO-14 |
+| Closed fixes, and release branches that are gone, kept | project | 180 days | — | deleted at the next push to a release branch; a fix that a person closed stays | RPO-14 |
 | Design categories | project | 50 | — | 422 `limit_reached` (`details.limit`: `design_categories_per_project`) | DOC-3 |
 | Component, model and integration blocks the registry holds | document | 200 | — | later blocks show as cards but are not in the registry | DOC-3 |
 | The text inside one component, model or integration block | block | 20,000 characters | — | the card shows an error and the block is left out of the registry (its text is kept) | DOC-3 |

@@ -2046,6 +2046,13 @@ const ListLinkedDocumentsInput = z.strictObject({
     .max(SPECS_MCP_LIMITS.linkingPaths)
     .optional()
     .describe('Changed file paths from the repository root (from get_push_changes), 1 to 500; without them, every document of the project that has code links'),
+  branch: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine(oneLine, { message: 'must not contain control characters' })
+    .optional()
+    .describe('The release branch the paths were changed on, such as release/5: files that documents of its releases link answer with those, all others with the documents of the default branch'),
 })
 
 const GetDocumentChangesInput = z.strictObject({
@@ -4388,6 +4395,8 @@ const ListLinkedDocumentsOutput = z.strictObject({
         kind: SpecDocumentKindSchema,
         title: z.string().max(400),
         spec: SpecRefOut.nullable(),
+        /** RPO-14, with `branch`: the release the document describes; absent for one about the default branch's code. */
+        release: z.string().max(200).optional(),
         url: Url,
         links: z
           .array(

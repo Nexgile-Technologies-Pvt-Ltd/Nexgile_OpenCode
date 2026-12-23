@@ -1195,6 +1195,20 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.new_code`, then `set specs.new_code --enabled true`. The next push to a repository
   brings in what came meanwhile. Per organisation with a rule. Guide: [../specs/new-code.md](../specs/new-code.md).
 
+### specs.release_fixes
+
+- **When**: release branches (RPO-14) misbehave: pushes to them start too many runs, the list names changes that the default
+  branch has, or the Git hosts are read too much.
+- **What people see**: a push to a release branch starts no automation and nothing is compared. **Fixes on release branches**
+  is gone from the Releases page, **Also check release branches** from the form of an automation that does not have it, the
+  routes that change the list answer 403 `feature_disabled`, and nobody is told. **Keeps working**: pushes to the default
+  branch and to the branches that an automation names itself, releases and their code; the settings, the fixes that were found
+  and their work items are kept.
+- **Command and back on**: `kill specs.release_fixes`, then `set specs.release_fixes --enabled true`. The next push to a watched
+  branch brings in what came meanwhile on a branch that was looked at before; the next push to a default branch closes what it
+  has by then. Per organisation with a rule. `specs.code_releases` off: only the patterns name release branches. Guide:
+  [../specs/release-fixes.md](../specs/release-fixes.md).
+
 ### specs.urgent_fixes
 
 - **When**: urgent fixes (IMP-5) misbehave: a label records too many or the wrong ones, the drafts are wrong or cost too

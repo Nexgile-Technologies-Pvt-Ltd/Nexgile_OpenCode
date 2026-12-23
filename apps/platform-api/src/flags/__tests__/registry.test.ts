@@ -121,6 +121,9 @@ describe('the registry', () => {
       'specs.newCode.putBack': 'specs.new_code',
       'specs.newCode.link': 'specs.new_code',
       'specs.newCode.settings': 'specs.new_code',
+      'specs.releaseFixes.makeItem': 'specs.release_fixes',
+      'specs.releaseFixes.close': 'specs.release_fixes',
+      'specs.releaseFixes.open': 'specs.release_fixes',
       // IMP-5: urgent fixes
       'specs.urgentFixes.list': 'specs.urgent_fixes',
       'specs.urgentFixes.create': 'specs.urgent_fixes',

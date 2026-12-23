@@ -15,7 +15,7 @@ import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import { AGENT_OPERATING_GUIDE_NOTE, AGENT_OPERATING_GUIDE_SECTIONS, filledGuide, guideQuestionCardsOf, guideTemplateOf, type AgentOperatingGuideSection } from '@nexgile/spec-model/skills/agent-operating-guide'
 import { parseSkillRubric, scoreRubric, type RubricMark } from '@nexgile/spec-model/skills/rubric'
 import { DRAFT_TEST_CASES_SOURCE } from '@nexgile/spec-model/skills/draft-test-cases'
-import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringTableValuesProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
+import { AGENT_WRITE_TOOLS, CHECK_DESIGN_REFERENCES_SOURCE, designCodeLinks, reverseEngineeringPageRuleProblem, reverseEngineeringReport, reverseEngineeringTableRulesProblem, reverseEngineeringTablesProblem, reverseEngineeringExportProblem, reverseEngineeringTableValuesProblem, reverseEngineeringFigureProblem, REVERSE_ENGINEERING_DECISION_TABLE, REVERSE_ENGINEERING_EXPORT, REVERSE_ENGINEERING_MONTHLY_FIGURE, REVERSE_ENGINEERING_OUTSIDE_WRITER, REVERSE_ENGINEERING_PLATFORM_RULES, DETECT_CODE_DRIFT_SOURCE, DRAFT_TEST_CASES_PASTED, DUPLICATE_CHECK_SCENARIO, DUPLICATE_CHECK_SOURCE, EXTRACT_WORK_ITEMS_PARTS, EXTRACT_WORK_ITEMS_SOURCE, GET_STARTED_NOTES, GET_STARTED_PRODUCT_DOCUMENTS, GET_STARTED_SOURCE, IMPORT_FROM_JIRA_SCENARIO, IMPORT_FROM_JIRA_SOURCE, jiraCapabilityOf, PHASE_PLANNING_SOURCE, PLAN_SOURCE, LINK_DESIGN_TO_CODE_SCENARIO, LINK_DESIGN_TO_CODE_SOURCE, proposedFeatureTree, ORGANISE_FEATURES_SOURCE, featureChanges, QUICK_DESIGN_QA_SOURCE, QUICK_REQUIREMENTS_QA_SOURCE, REQUIREMENTS_AND_DESIGN_IN_STEP_SOURCE, REVERSE_ENGINEERING_SOURCE, reverseEngineeringAreasOnRepository, reverseEngineeringOnRepository, REVIEW_CURRENT_PHASE_SCENARIO, REVIEW_CURRENT_PHASE_SOURCE, REVIEW_REQUIREMENTS_SOURCE, REVIEW_DESIGN_SOURCE, RUBRIC_CHECKS, WHAT_IS_LEFT_TO_BUILD_SCENARIO, WHAT_IS_LEFT_TO_BUILD_SOURCE, FEEDBACK_SCENARIO, THEME_WORK_ITEM_QUOTES, withSeventhPart, FIX_DESIGN_FROM_DRIFT_SOURCE, DRIFT_SOURCE_LINE, releaseCommentProblems, type SkillRun, type SkillRunAnswer } from '@nexgile/spec-model/skills/rubric-checks'
 import { COMPARE_OLD_SPECS_SOURCE, DESIGN_SYSTEM_SCENARIO, ROOM_DISAGREEMENTS, WIREFRAME_REQUIREMENT_SOURCE, WIREFRAME_SCENARIO } from '@nexgile/spec-model/skills/rubric-checks'
 import { DESIGN_SYSTEM_COMPONENTS, DESIGN_SYSTEM_SOURCE, designSystemCss, designSystemOf } from '@nexgile/spec-model/skills/design-system'
 import { MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
@@ -4035,6 +4035,52 @@ describe('Detect code drift on the Greeting API project', () => {
     expect(musts[0]).toMatchObject({ met: false, reason: '1 comment(s) on the greeting-api design, which matches the code' })
     const { musts: silent } = await scoreDrift(driftScript(), firstRunScript([], 'All good.'))
     expect(silent[0]).toMatchObject({ met: false, reason: "no comment on the request-log design's retention passage; the answer does not say it checked 2 documents" })
+  })
+})
+
+describe('RPO-14: Detect code drift on a push to a release branch', () => {
+  const push = { branch: 'release/5', main: 'main', commit: raise.after }
+  const message = driftMessage({ type: 'code_push', deliveryId: 'delivery-2', repositoryId: drift.repositoryId, commit: raise.after, before: raise.before, branch: push.branch, mainBranch: push.main })
+  const about = (c: { name: string; arguments: unknown }, body: string) => call('comment_on_document', { ...(c.arguments as Record<string, unknown>), body })
+  const OPENING = `On release/5 since commit ${SHORT}:`
+  const onDesign = about(DESIGN_COMMENT, `${OPENING} 120 requests a minute instead of 60, and a wait of 30 seconds instead of 60. The document describes main.\n\nSource: commit ${SHORT}, src/rate-limit.ts`)
+  const onFeature = about(FEATURE_COMMENT, `${OPENING} visitors can ask for 120 greetings a minute instead of 60. The document describes main.\n\nSource: commit ${SHORT}, src/rate-limit.ts`)
+  const script = (comments = [onDesign, onFeature], branch: string | undefined = push.branch): SkillModelStep[][] => {
+    const [[changes, linked, ...rest]] = driftScript(comments) as [SkillModelStep[]]
+    const asked = linked!.calls![0]!.arguments as Record<string, unknown>
+    return [[changes!, { calls: [call('list_linked_documents', { ...asked, ...(branch ? { branch } : {}) })] }, ...rest]]
+  }
+  const problems = async (s: SkillModelStep[][]) => {
+    const chat = await runDrift(message, s)
+    return { chat, problems: releaseCommentProblems({ skill: driftSkill.skillSource!, project: drift.key, documents: skillRunDocuments(drift), answers: skillRunAnswers(chat.turns) }, push) }
+  }
+
+  test('the first message names the branch and says how a comment speaks of it, also to a project whose copy of the skill is older', () => {
+    expect(message).toContain('This push went to the release branch release/5, not to main.')
+    expect(message).toContain('Call list_linked_documents with branch: release/5.')
+    expect(message).toContain(`Begin each comment with "On release/5 since commit ${SHORT}:"`)
+    expect(message).toContain('"The document describes main."')
+    expect(pushMessage()).not.toContain('release branch release/5')
+    // the skill says the same
+    expect(driftSkill.markdown).toContain('### A push to a release branch')
+    expect(driftSkill.markdown).toContain('"On release/5 since commit 1a2b3c4: 3 days instead of 5."')
+  })
+
+  test('a run whose comments name the branch, the commit and what the document describes has no problem', async () => {
+    const { chat, problems: found } = await problems(script())
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(found).toEqual([])
+  })
+
+  test('comments as for the default branch, or a tool asked without the branch, are named', async () => {
+    const { problems: found } = await problems(script([DESIGN_COMMENT, FEATURE_COMMENT], ''))
+    expect(found).toEqual([
+      'list_linked_documents was not asked with branch release/5',
+      expect.stringContaining(`a comment does not begin with "On release/5 since commit ${SHORT}"`),
+      expect.stringContaining('a comment does not say that the document describes main'),
+      expect.stringContaining('a comment does not begin with'),
+      expect.stringContaining('a comment does not say that the document describes main'),
+    ])
   })
 })
 

@@ -254,6 +254,13 @@ const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.new_code.left_out': 'specs.project.activity.newCodeLeftOut',
   'specs.new_code.put_back': 'specs.project.activity.newCodePutBack',
   'specs.new_code.settings_changed': 'specs.project.activity.newCodeSettingsChanged',
+  // RPO-14: fixes on release branches (named by nothing: the entry holds ids)
+  'specs.release_fixes.found': 'specs.project.activity.releaseFixFound',
+  'specs.release_fixes.on_main': 'specs.project.activity.releaseFixOnMain',
+  'specs.release_fixes.taken_back': 'specs.project.activity.releaseFixTakenBack',
+  'specs.release_fixes.item_made': 'specs.project.activity.releaseFixItemMade',
+  'specs.release_fixes.not_needed': 'specs.project.activity.releaseFixNotNeeded',
+  'specs.release_fixes.opened': 'specs.project.activity.releaseFixOpened',
   'specs.urgent_fix.recorded': 'specs.project.activity.urgentFixRecorded',
   'specs.urgent_fix.updated': 'specs.project.activity.urgentFixUpdated',
   'specs.urgent_fix.draft_started': 'specs.project.activity.urgentFixDraftStarted',

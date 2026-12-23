@@ -59,7 +59,7 @@ import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
-import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
+import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
@@ -497,6 +497,23 @@ export class GitLabHostClient implements GitHostClient {
     // no commits between them: `head` is `base` or before it
     const status = c.same ? 'identical' : c.commits === 0 ? 'behind' : (await this.mergeBase(base, head)) === base ? 'ahead' : 'diverged'
     return { status, files, truncated: c.cut, totalCommits: c.commits }
+  }
+
+  async parentsOf(_repo: RepoRef, commitSha: string): Promise<string[] | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('parentsOf takes a commit id')
+    const c = await this.call<{ parent_ids?: unknown }>({ op: 'commits.get', path: `/repository/commits/${commitSha}` }, 'null')
+    return Array.isArray(c?.parent_ids) ? commitIds(c.parent_ids) : null
+  }
+
+  async mergeBaseOf(_repo: RepoRef, a: string, b: string): Promise<string | null> {
+    if (!SHA.test(a) || !SHA.test(b)) throw new TypeError('mergeBaseOf takes two commit ids')
+    try {
+      return await this.mergeBase(a, b)
+    } catch (err) {
+      // GitLab answers 400 for a commit that is not there
+      if (err instanceof GitLabHostRequestError && err.status === 400) return null
+      throw err
+    }
   }
 
   async lastChangeOf(_repo: RepoRef, ref: string, path: string): Promise<Date | null> {

@@ -1335,6 +1335,25 @@ to the default branch and that no document links, by folder. People read about i
 
 Tests: `src/specs/new-code/__tests__/` (the folders and moves; pushes of both hosts, a forced push, the first push of a
 branch, the routes and the notices), `apps/web/e2e/specs/specs-new-code.e2e.ts`.
+
+**Fixes on release branches (RPO-14, `src/specs/release-fixes/`, migration `0307_release_fixes.sql`).** Changes that were made on
+a release branch and that the default branch does not have. People read about it in
+[docs/specs/release-fixes.md](../../docs/specs/release-fixes.md); its routes are in the table of the documents below.
+
+- **Which branches.** `watched.ts`: those that a code push trigger with `releaseBranches` watches, by the project's releases or by
+  a pattern; the automations' own runs for them start in `src/automations/triggers/code-push.ts`.
+- **The look.** `pushes.ts` queues one `specs.release_fixes.look` job for each project a pushed repository is connected to; a push
+  to the default branch queues `specs.release_fixes.recheck` where fixes are open. `look.ts` walks the branch's own commits since
+  the last look, `answers.ts` reads the files, and `change.ts` (pure) says whether a change is there, by its lines and not by its
+  commit. Only hashes of the lines are stored. A host that fails is asked again, 12 times; a comparison that it cannot make is
+  left out from the 4th time.
+- **Reading and answering.** `view.ts` (the list), `work-item.ts` (the item's text), `routes.ts`.
+- **The notice.** `specs.release_fixes.tell`: once a day at most for a project, a day after a fix was found.
+- **Off.** The kill switch `specs.release_fixes`; looks also stop with `specs.repo_sync`.
+
+Tests: `src/specs/release-fixes/__tests__/` (changes compared; pushes to three branches of both hosts, the routes, the notice),
+`src/automations/__tests__/triggers.integration.ts`, `apps/web/e2e/specs/specs-release-fixes.e2e.ts`.
+
 **Programmes (SGN-4, `src/specs/programmes/`, migrations `0245_programmes.sql` and `0262_programme_releases.sql`).** Several projects that build one thing,
 with documents of their own. People read about it in [docs/specs/programmes.md](../../docs/specs/programmes.md).
 
@@ -1581,6 +1600,10 @@ all under `/api/v1/orgs/:orgId`):
 | `POST /spec-projects/:projectId/new-code/:folderId/put-back` | `specs.newCode.putBack` (the new list) | `specs.document.edit` |
 | `POST /spec-projects/:projectId/new-code/:folderId/link` `{ documentId }` | `specs.newCode.link` (a link at the end of a system design document: `linked`, or `suggested` for who may only suggest and in an approved document; 409 `conflict` with `details.reason` `nothing_new` or `not_linkable`; `Idempotency-Key`) | `specs.document.suggest` |
 | `PUT /spec-projects/:projectId/new-code/settings` `{ weekly, alert }` | `specs.newCode.settings` (the two notices) | `specs.project.manage` |
+| `GET /spec-projects/:projectId/release-fixes` | `specs.releaseFixes.list` (RPO-14: the changes on release branches that the default branch does not have, the last 20 closed ones, the branches that releases name, and whether an automation watches any; `state` `off` or `ready`) | `specs.project.view` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/work-item` | `specs.releaseFixes.makeItem` (the new list; one item for a fix, however often it is asked; audited `specs.release_fixes.item_made`) | `specs.workItem.write` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/close` `{ reason }` | `specs.releaseFixes.close` (not needed on the default branch; of two people at once the first reason stays; audited without the reason) | `specs.workItem.write` |
+| `POST /spec-projects/:projectId/release-fixes/:fixId/open` | `specs.releaseFixes.open` (a fix that was said not to be needed is listed again; 409 `conflict` for one that a push closed) | `specs.workItem.write` |
 | `GET /spec-projects/:projectId/code-uses?repository=&symbol=&match=&column=&steps=&tests=&kind=&offset=` | `specs.codeUses.get` (DBR-4: what uses a table, a column or a routine of a connected repository, from the code graph on the project agent's machine: names, files and lines, 200 at a time; or `asleep`, `starting`, `not_fetched`, `building`, `no_graph`, `unavailable`; never wakes the machine; 403 `forbidden` with `repository_not_read` where the person cannot open the repository on its host and the organisation asks for that; `no-store`; 30 a minute per person; kill switch `cloud.code_graph`) | `specs.project.view` |
 | `POST /spec-projects/:projectId/code-uses/start` | `specs.codeUses.start` (202: starts the machine of the project's agent, as a message to the agent does, and gives it repositories that were connected since; 409 `no_repository`, `no_project_owner`; 6 a minute per person, `Idempotency-Key`) | `specs.project.view` |
 | `GET /spec-projects/:projectId/repositories/:repositoryId/code-areas` | `specs.codeAreas.get` (RPO-6: the folders of a repository that the code index takes first, each with its files and how many are indexed; how much of the repository is indexed; the folders it could put first; an `error` and the folders alone when it cannot be read; `no-store`; 30 a minute per person) | `specs.project.view` |

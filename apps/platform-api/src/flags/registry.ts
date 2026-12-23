@@ -1062,6 +1062,17 @@ export const FLAGS = [
     enforcedIn: 'also specs/new-code/ (the pushes, the look, the list and the notices), per organisation',
   },
   {
+    key: 'specs.release_fixes',
+    description:
+      "Release branches (RPO-14): an automation that starts on pushes can watch release branches as well, and a change that is on one of them and not on the default branch is listed on the Releases page. While off, a push to a release branch starts no automation through that setting and nothing is compared, the list is gone from the Releases page (its routes answer 403 feature_disabled) and nobody is told; the settings, the fixes that were found and their work items stay.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.releaseFixes.makeItem', 'specs.releaseFixes.close', 'specs.releaseFixes.open'] },
+    enforcedIn: 'also automations/triggers/code-push.ts and specs/release-fixes/ (the pushes, the looks, the list and the notice), per organisation',
+  },
+  {
     key: 'specs.urgent_fixes',
     description:
       "Urgent fixes (IMP-5): code that goes live before its spec, with the spec owed by a date. While off, every route of urgent fixes answers 403 feature_disabled, the label of a pull request records none, its drift check runs like any other, no draft is started (one that runs ends without suggestions), and nobody is reminded. The recorded fixes stay, and a pull request merged meanwhile is read again when it is back on.",

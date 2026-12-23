@@ -1758,6 +1758,42 @@ export const AUDIT_ACTIONS = {
     description: "A project's notices about new code without a document were changed (RPO-8): which, whether the weekly summary is sent, and after how many files and days a folder is worth a notice (none when null).",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['alert'], weekly: true, alert_files: 10, alert_days: 14 },
   },
+  'specs.release_fixes.found': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A push to a release branch made a change that the default branch does not have: it is on the list (RPO-14). Never the branch, the commit or a path.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.release_fixes.on_main': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A push brought a fix of a release branch to the default branch: it left the list (RPO-14).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.release_fixes.taken_back': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A push took a fix back on its release branch: it left the list (RPO-14).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.release_fixes.item_made': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid, work_item_id: Uuid }),
+    description: 'A work item was made of a fix that is on a release branch and not on the default branch (RPO-14). Never the branch, the commit or a path.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91', work_item_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'specs.release_fixes.not_needed': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A person said that the default branch does not need a fix of a release branch (RPO-14). Never the reason.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.release_fixes.opened': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, fix_id: Uuid }),
+    description: 'A fix of a release branch that was closed as not needed is open again (RPO-14).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fix_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
   // IMP-1: what a spec touches (specs/impact/)
   'specs.impact.asked': {
     targetType: 'spec_impact_report',

@@ -18,9 +18,15 @@
  * specs/rule-evidence/touched.ts; never the code itself), so that nobody has to find them. A document with evidence and
  * no link that covers the files is listed too, after the others. None while `specs.rule_evidence` is off. At most 100
  * rules per document (`ruleCount` counts them all) and 10 places in the code per rule.
+ *
+ * RPO-14: with `branch`, a release branch that was pushed to, the documents that describe a release of that branch answer
+ * for the paths they link or have rules on (`release` names it), and the documents about the project as it is today answer
+ * for the other paths only. Another branch, or while `specs.release_fixes` or `specs.code_releases` is off: these alone.
  */
 import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { allCodeLinks, linkCovers, linksCovering, normaliseRepoPath, type CoveringLink } from '../../specs/design-docs/linking.ts'
+import { releaseBranchSwitches } from '../../specs/release-fixes/index.ts'
+import { branchesOfReleases } from '../../specs/release-fixes/watched.ts'
 import { evidenceTouching, type TouchedEvidence } from '../../specs/rule-evidence/touched.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
@@ -41,7 +47,7 @@ interface LinkOut {
 type DocumentOut = SpecsMcpToolOutput<'list_linked_documents'>['documents'][number]
 type RuleOut = DocumentOut['rules'][number]
 /** What says which document a link or a piece of evidence is of. */
-type InDocument = Pick<CoveringLink, 'documentId' | 'kind' | 'title' | 'specSlug' | 'specTitle'>
+type InDocument = Pick<CoveringLink, 'documentId' | 'kind' | 'title' | 'specSlug' | 'specTitle' | 'releaseId'>
 
 /** What makes two links one entry: written differently to the same place (`../../src/a.ts` and `/src/a.ts`), in one repository. */
 const entryKey = (l: CoveringLink) => `${l.repository?.toLowerCase() ?? ''}//${l.target}#${l.lineFrom ?? ''}-${l.lineTo ?? ''}`
@@ -140,6 +146,28 @@ export function groupRules(evidence: readonly TouchedEvidence[]): Map<string, { 
   return new Map([...docs].map(([id, d]) => [id, { of: d.of, rules: [...d.rules.values()].slice(0, SPECS_MCP_LIMITS.linkingRulesPerDocument), ruleCount: d.rules.size }]))
 }
 
+/**
+ * RPO-14: of the documents of a release branch's releases and those of the default branch, which answer for which path: a
+ * path that one of the former speaks of is theirs, any other the latter's. Pure.
+ */
+export function ofReleaseFirst(links: readonly CoveringLink[], evidence: readonly TouchedEvidence[], paths: readonly string[]): { release: Part; today: Part } {
+  const given = normalised(paths)
+  const restsOn = (e: TouchedEvidence, p: string) => e.path === p || e.nowPath === p
+  const own = { links: links.filter((l) => l.releaseId !== null), evidence: evidence.filter((e) => e.releaseId !== null) }
+  const theirs = new Set(given.filter((p) => own.links.some((l) => linkCovers(l.target, p) !== null) || own.evidence.some((e) => restsOn(e, p))))
+  const rest = given.filter((p) => !theirs.has(p))
+  return {
+    release: { ...own, paths: [...theirs] },
+    today: { links: links.filter((l) => l.releaseId === null), evidence: evidence.filter((e) => e.releaseId === null && rest.some((p) => restsOn(e, p))), paths: rest },
+  }
+}
+
+interface Part {
+  links: CoveringLink[]
+  evidence: TouchedEvidence[]
+  paths: string[]
+}
+
 /** What the answer's text says of a document's rules: their ids, and which of them a push changed. */
 function rulesLine(d: DocumentOut): string {
   if (d.rules.length === 0) return ''
@@ -167,24 +195,38 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
       repository = { id: repo.id, fullName: repo.fullName, connectionId: repo.connectionId }
     }
     const repositoryId = repository?.connectionId ?? null
+    const releases = new Map<string, string>()
+    const on = releaseBranchSwitches(deps.app)
+    if (input.branch !== undefined && input.paths !== undefined && on.watched(found.org.id) && on.releases(found.org.id)) {
+      const branches = await branchesOfReleases(tx, project.id, repository ? new Set([repository.id]) : undefined)
+      for (const b of branches) if (b.branch === input.branch) for (const r of b.releases) releases.set(r.id, r.name)
+    }
+    const releaseIds = [...releases.keys()]
     const links =
       input.paths === undefined
         ? await allCodeLinks(tx, { projectId: project.id, repositoryId, limit: ALL_LINKS_READ })
-        : await linksCovering(tx, { projectId: project.id, repositoryId, paths: input.paths })
+        : await linksCovering(tx, { projectId: project.id, repositoryId, paths: input.paths, releaseIds })
     const evidence =
       input.paths !== undefined && deps.app.flags.isEnabled('specs.rule_evidence', { orgId: found.org.id, userId: ctx.principal.userId })
-        ? await evidenceTouching(tx, { projectId: project.id, repositoryId, paths: normalised(input.paths) })
+        ? await evidenceTouching(tx, { projectId: project.id, repositoryId, paths: normalised(input.paths), releaseIds })
         : []
     // documents the person may read (every project role reads the project's documents; a check per document keeps it so)
     const readable = new Set<string>()
     for (const id of new Set([...links, ...evidence].map((l) => l.documentId))) {
       if (await canSee(deps, tx, ctx.actor, 'document.read', { projectId: project.id, documentId: id })) readable.add(id)
     }
-    return { repository, links: links.filter((l) => readable.has(l.documentId)), evidence: evidence.filter((e) => readable.has(e.documentId)) }
+    return { repository, releases, links: links.filter((l) => readable.has(l.documentId)), evidence: evidence.filter((e) => readable.has(e.documentId)) }
   })
-  const grouped = input.paths === undefined ? { ...groupAll(out.links), unlinkedPaths: [] } : groupCovering(out.links, input.paths)
+  let grouped: ReturnType<typeof groupCovering>
+  if (input.paths === undefined) grouped = { ...groupAll(out.links), unlinkedPaths: [] }
+  else {
+    const { release, today } = ofReleaseFirst(out.links, out.evidence, input.paths)
+    const [first, then] = [groupCovering(release.links, release.paths), groupCovering(today.links, today.paths)]
+    grouped = { documents: [...first.documents, ...then.documents], unlinkedPaths: [...first.unlinkedPaths, ...then.unlinkedPaths], truncated: first.truncated || then.truncated }
+    out.evidence = [...release.evidence, ...today.evidence]
+  }
   const byRule = groupRules(out.evidence)
-  const linked = new Set(out.links.map((l) => l.documentId))
+  const linked = new Set(grouped.documents.map((d) => d.link.documentId))
   const byRuleOnly = [...byRule].flatMap(([id, { of }]) => (linked.has(id) ? [] : [{ link: of, links: [] as LinkOut[] }]))
   const all = [...grouped.documents, ...byRuleOnly]
   const documents = all.slice(0, SPECS_MCP_LIMITS.linkingDocuments).map(({ link, links }: { link: InDocument; links: LinkOut[] }): DocumentOut => ({
@@ -192,6 +234,7 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
     kind: link.kind,
     title: link.title,
     spec: link.specSlug ? { slug: link.specSlug, title: link.specTitle ?? link.specSlug } : null,
+    ...(link.releaseId && out.releases.has(link.releaseId) ? { release: cut(out.releases.get(link.releaseId)!, 200) } : {}),
     url: documentUrl(deps, found.org.slug, project.key, link.specSlug, link.kind),
     links,
     rules: byRule.get(link.documentId)?.rules ?? [],
@@ -207,8 +250,10 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
     unlinkedPaths,
     truncated: grouped.truncated || all.length > documents.length,
   }
-  const lines = documents.map((d) => `- ${d.kind} "${d.title.length > 80 ? `${d.title.slice(0, 79)}…` : d.title}"${d.spec ? ` of ${d.spec.slug}` : ''} (${d.id}): ${d.links.map((l) => `${l.repository ? `${l.repository}//` : ''}${l.target}${l.match === 'folder' ? '/' : ''}`).join(', ')}${rulesLine(d)}`)
+  const lines = documents.map((d) => `- ${d.kind} "${d.title.length > 80 ? `${d.title.slice(0, 79)}…` : d.title}"${d.spec ? ` of ${d.spec.slug}` : ''} (${d.id})${d.release ? ` about ${d.release}` : ''}: ${d.links.map((l) => `${l.repository ? `${l.repository}//` : ''}${l.target}${l.match === 'folder' ? '/' : ''}`).join(', ')}${rulesLine(d)}`)
   const unlinked = unlinkedPaths.length
+  // RPO-14: which code the documents describe, for the words of a comment
+  const about = input.branch !== undefined && documents.some((d) => !d.release) ? `\n\n${documents.some((d) => d.release) ? 'The documents without a release' : 'These documents'} describe the default branch, not ${input.branch}: say so in a comment on one.` : ''
   const count = `${documents.length}${result.truncated ? '+' : ''} document${documents.length === 1 ? '' : 's'} of ${project.key}`
   const text =
     input.paths === undefined
@@ -217,6 +262,6 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
         : `${count} ${documents.length === 1 ? 'has' : 'have'} code links:\n${lines.join('\n')}`
       : documents.length === 0
         ? `No document of ${project.key} links ${input.paths.length === 1 ? 'this file' : 'these files'}.`
-        : `${count} link these files:\n${lines.join('\n')}${unlinked > 0 ? `\n\n${unlinked} of the paths no document links (unlinkedPaths).` : ''}`
+        : `${count} link these files:\n${lines.join('\n')}${unlinked > 0 ? `\n\n${unlinked} of the paths no document links (unlinkedPaths).` : ''}${about}`
   return { result, text }
 })

@@ -112,6 +112,7 @@ export const FLAG_KEYS = [
   'specs.rule_decisions',
   'specs.oddities',
   'specs.new_code',
+  'specs.release_fixes',
   'specs.urgent_fixes',
   'specs.project_requests',
   'specs.handover',

@@ -251,6 +251,8 @@ describe('bun run db:migrate', () => {
       'recovery_documents',
       'recovery_jobs',
       'recovery_runs',
+      'release_branches',
+      'release_fixes',
       'repositories',
       'repository_creations',
       'repository_templates',

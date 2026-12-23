@@ -71,6 +71,7 @@ import {
   KNOWLEDGE_SYNC_ASK_MINUTES,
   KNOWLEDGE_SYNC_MINUTES,
   NEW_CODE_LIMITS,
+  RELEASE_FIX_LIMITS,
   SECRET_VALUE_MAX_BYTES,
   SPECS_SHARE_LIMITS,
   CHANGE_REQUEST_LIMITS,
@@ -193,6 +194,9 @@ import { BURST_FACTOR, USER_MESSAGES_PER_SECOND } from '../../apps/platform-api/
 import { OAUTH_FAILED_AUTH_PER_IP_PER_MINUTE } from '../../apps/platform-api/src/modules/oauth/auth.ts'
 import { MAX_LIVE_GRANTS } from '../../apps/platform-api/src/modules/oauth/store.ts'
 import { FILES_KEPT, FOLDERS_KEPT } from '../../apps/platform-api/src/specs/new-code/folders.ts'
+import { FILES_READ } from '../../apps/platform-api/src/specs/release-fixes/answers.ts'
+import { COMMITS } from '../../apps/platform-api/src/specs/release-fixes/look.ts'
+import { KEPT_DAYS } from '../../apps/platform-api/src/specs/release-fixes/store.ts'
 import { JOB_SOURCE_PROMPT_CHARS } from '../../apps/platform-api/src/specs/agent-jobs/sources.ts'
 import { CODE_TTL_SECONDS as OAUTH_CODE_TTL_SECONDS, REQUEST_TTL_SECONDS as OAUTH_REQUEST_TTL_SECONDS } from '../../apps/platform-api/src/modules/oauth/tokens.ts'
 import { CONNECTING_QUEUE_MAX, UPSTREAM_QUEUE_MAX_BYTES } from '../../apps/platform-api/src/modules/gateway/connection.ts'
@@ -331,6 +335,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.codeAreas.*', 'RPO-6'],
   ['specs.codePage.*', 'CIX-9'],
   ['specs.newCode.*', 'RPO-8'],
+  ['specs.releaseFixes.*', 'RPO-14'],
   ['specs.agentJobs.*', 'SAG-01'],
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
@@ -1149,6 +1154,11 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Folders of new code kept', key: 'repository of a project', limit: num(FOLDERS_KEPT), window: '—', over: 'the ones with the most files stay', owner: 'RPO-8' },
       { what: 'Files named; files kept', key: 'folder of new code', limit: `${num(NEW_CODE_LIMITS.files)}; ${num(FILES_KEPT)}`, window: '—', over: 'the first by path; the rest are counted', owner: 'RPO-8' },
       { what: 'Why a folder was left out', key: 'folder of new code', limit: `${num(NEW_CODE_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'RPO-8' },
+      { what: 'Fixes on release branches that the default branch does not have; closed ones listed', key: 'project', limit: `${num(RELEASE_FIX_LIMITS.open)}; ${num(RELEASE_FIX_LIMITS.closed)}`, window: '—', over: 'more fixes are not taken in, and 409 `conflict` when one is opened again; the last closed ones are listed', owner: 'RPO-14' },
+      { what: 'Changes of one push to a release branch that are looked at one by one', key: 'push', limit: num(COMMITS), window: '—', over: 'the older ones are one change together; a branch that comes with more is looked at from its next push on', owner: 'RPO-14' },
+      { what: 'Files of one change that are compared with the default branch', key: 'change', limit: num(FILES_READ), window: '—', over: 'the rest cannot be told, and the fix says so', owner: 'RPO-14' },
+      { what: 'Why the default branch does not need a fix', key: 'fix', limit: `${num(RELEASE_FIX_LIMITS.reasonChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'RPO-14' },
+      { what: 'Closed fixes, and release branches that are gone, kept', key: 'project', limit: `${num(KEPT_DAYS)} days`, window: '—', over: 'deleted at the next push to a release branch; a fix that a person closed stays', owner: 'RPO-14' },
       { what: 'Design categories', key: 'project', limit: num(DESIGN_REGISTRY_LIMITS.categoriesPerProject), window: '—', over: reached('design_categories_per_project'), owner: 'DOC-3' },
       { what: 'Component, model and integration blocks the registry holds', key: 'document', limit: num(DESIGN_BLOCK_LIMITS.blocksPerDocument), window: '—', over: 'later blocks show as cards but are not in the registry', owner: 'DOC-3' },
       { what: 'The text inside one component, model or integration block', key: 'block', limit: `${num(DESIGN_BLOCK_LIMITS.sourceChars)} characters`, window: '—', over: 'the card shows an error and the block is left out of the registry (its text is kept)', owner: 'DOC-3' },

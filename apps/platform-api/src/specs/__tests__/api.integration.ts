@@ -897,6 +897,11 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.newCode.putBack': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/put-back`) },
   'specs.newCode.link': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/new-code/${crypto.randomUUID()}/link`, { documentId: crypto.randomUUID() }) },
   'specs.newCode.settings': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/new-code/settings`, { weekly: false, alert: { files: 10, days: 14 } }) },
+  // RPO-14: fixes on release branches (a scene has none, so a change of one answers 404 to whoever may make it)
+  'specs.releaseFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/release-fixes`) },
+  'specs.releaseFixes.makeItem': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/work-item`) },
+  'specs.releaseFixes.close': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/close`, { reason: 'Only version 5 has it' }) },
+  'specs.releaseFixes.open': { action: 'workItem.write', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/release-fixes/${crypto.randomUUID()}/open`) },
   // IMP-5: urgent fixes: everyone who may view the project reads and exports them, whoever may edit work items records, changes and closes them
   'specs.urgentFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/urgent-fixes`) },
   'specs.urgentFixes.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/urgent-fixes`, { text: 'Payments no longer fail' }) },

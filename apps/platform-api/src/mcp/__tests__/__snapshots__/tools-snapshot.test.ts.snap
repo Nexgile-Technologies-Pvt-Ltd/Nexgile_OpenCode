@@ -16605,6 +16605,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "branch": {
+          "description": "The release branch the paths were changed on, such as release/5: files that documents of its releases link answer with those, all others with the documents of the default branch",
+          "maxLength": 255,
+          "type": "string",
+        },
         "organisation": {
           "description": "Its slug (whoami); without it, all of yours",
           "type": "string",
@@ -16753,6 +16758,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 },
                 "maxItems": 50,
                 "type": "array",
+              },
+              "release": {
+                "maxLength": 200,
+                "type": "string",
               },
               "ruleCount": {
                 "maximum": 9007199254740991,

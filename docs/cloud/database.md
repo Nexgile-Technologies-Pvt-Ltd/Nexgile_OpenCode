@@ -1296,6 +1296,10 @@ The base tables:
   convention for questions to a person who knows the work. `expert_interviews`: the questions for one person, one open in a project
   (a partial unique index). `expert_questions`: each question with its answer, or who knows it. `expert_statements`: what the agent
   made of an answer, whether the person confirmed it, and what became of it. Expand only.
+- `0307_release_fixes.sql` (RPO-14, [../specs/release-fixes.md](../specs/release-fixes.md)) adds `release_branches`, the release branches of a
+  connected repository that are watched with the commit of the last look, and `release_fixes`, the changes on them that the default branch does not
+  have: one row for each change of a repository (`change_key`), with hashes of the changed lines and never the code. Both are on the tenant
+  convention and have `area_limit`: a person with a part of the project sees none of them. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
