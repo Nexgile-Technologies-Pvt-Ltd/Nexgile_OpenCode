@@ -124,7 +124,7 @@ export async function requestFile(tx: OrgTx, env: Pick<DocumentFilesEnv, 'check'
   const wanted: DocumentFileRequest = { ...request, include }
   if (isParity(wanted)) wanted.oldRules = (await parityScope(tx, env, userId, projectId, wanted.of)).viewer.old
   else if (isCutover(wanted)) await cutoverScope(tx, env, userId, projectId, wanted.of)
-  else await resolveScope(tx, env.check, userId, projectId, wanted.of, translator())
+  else await resolveScope(tx, env.check, userId, projectId, wanted, translator())
   const at = new Date(env.now())
   // one at a time for each person, so the count holds
   await tx.named('specs.document_files.person')`select pg_advisory_xact_lock(hashtextextended(${`specs.document_files:${tx.orgId}:${userId}`}, 0))`
@@ -173,7 +173,8 @@ let making = 0
 /** What a failure means for the person; null for one that may pass when it is tried again. */
 function failureOf(err: unknown): DocumentFileFailure | null {
   if (err instanceof MakerFailed) return err.reason === 'failed' ? null : err.reason
-  if (err instanceof ApiError) return err.code === 'not_found' || err.code === 'forbidden' ? 'gone' : err.code === 'limit_reached' || err.code === 'payload_too_large' ? 'too_large' : null
+  // `validation_failed`: the variant was taken away meanwhile (SCP-10)
+  if (err instanceof ApiError) return err.code === 'not_found' || err.code === 'forbidden' || err.code === 'validation_failed' ? 'gone' : err.code === 'limit_reached' || err.code === 'payload_too_large' ? 'too_large' : null
   return null
 }
 
