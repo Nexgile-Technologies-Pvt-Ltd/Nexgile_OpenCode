@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { KnowledgeFile, KnowledgeStateBody, KnowledgeStateMark } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { badgeOf, markOf, reasonOf, STATE_CHOICES } from './state-model'
+import { useFocusWhenFree } from './useRowForm'
 
 export function StateBadge({ mark }: { mark: KnowledgeStateMark }) {
   const { t } = useTranslation()
@@ -50,6 +51,7 @@ export function FileState({ file, busy, onSet, findFiles }: FileStateProps) {
     // the row may say nothing any more, after "undo"
     ;(said.current?.textContent ? said.current : change.current)?.focus()
   }, [answered])
+  const focusChange = useFocusWhenFree(busy, () => change.current)
   const id = useId()
   const state = file.documentState
   // "Replaced by" another file has its own line
@@ -59,7 +61,7 @@ export function FileState({ file, busy, onSet, findFiles }: FileStateProps) {
 
   const close = () => {
     setOpen(false)
-    setTimeout(() => change.current?.focus(), 0)
+    focusChange()
   }
   const save = async (body: KnowledgeStateBody, done: () => void) => {
     if (!onSet || busy) return

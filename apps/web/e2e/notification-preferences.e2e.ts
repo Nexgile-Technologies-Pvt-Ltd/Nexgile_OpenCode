@@ -13,13 +13,14 @@
  * - Dark theme: both account tabs (and the create token dialog), the inbox with the bell open and the unsubscribe
  *   page pass axe (colour contrast included).
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { Workspace } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
 import { devNotify, freshOwner, localStack, mailTo, NEEDS_LOCAL_STACK, waitForMail } from './support/notifications.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
+import { holds } from './support/waits.ts'
 import { asOwner, deleteWorkspaces } from './support/workspace.ts'
 
 test.use({ orgOwner: freshOwner('prefs') })
@@ -47,6 +48,26 @@ async function chooseScope(page: Page, name: string) {
   await scope(page).click()
   await page.getByRole('menuitemradio', { name, exact: true }).click()
   await expect(scope(page)).toHaveText(name)
+}
+
+/**
+ * A styled dropdown (`shell/select.css`) opened by key stays open when a scroll from before it opened is told late, and
+ * closes when the page is scrolled under it. Where the browser draws its own list (Firefox), there is nothing to check.
+ */
+async function dropdownAndScroll(page: Page, select: Locator) {
+  const open = () => select.evaluate(el => el.contains(document.activeElement) && el !== document.activeElement)
+  if (!(await page.evaluate(() => CSS.supports('selector(select:open)') && CSS.supports('appearance: base-select')))) return
+  const chosen = await select.inputValue()
+  await select.focus()
+  await page.keyboard.press('Space')
+  await expect.poll(open, { message: 'the list opened by Space' }).toBe(true)
+  await page.evaluate(() => document.dispatchEvent(new Event('scroll')))
+  await holds(open, true, 300, 'the open list after a late scroll')
+  await page.locator('main').evaluate(el => el.scrollBy(0, 40))
+  await expect.poll(open, { message: 'the list after the page moved' }).toBe(false)
+  await expect(select).toBeFocused()
+  await expect(select).toHaveValue(chosen)
+  await page.locator('main').evaluate(el => el.scrollTo(0, 0))
 }
 
 async function preferences(page: Page) {
@@ -162,8 +183,8 @@ test('with the keyboard only, and at 390 px: tabs by arrow keys, a switch by Spa
   // The tabs: arrow keys move between them
   await page.getByRole('tab', { name: en('web.account.tabs.notifications') }).focus()
   await page.keyboard.press('ArrowRight')
-  await expect(page).toHaveURL(/\/account\/api-tokens$/)
-  await expect(page.getByRole('tab', { name: en('web.account.tabs.apiTokens') })).toBeFocused()
+  await expect(page).toHaveURL(/\/account\/deputies$/)
+  await expect(page.getByRole('tab', { name: en('web.account.tabs.deputies') })).toBeFocused()
   await page.keyboard.press('ArrowLeft')
   await expect(page).toHaveURL(/\/account\/notifications$/)
   await expect(page.getByRole('tab', { name: en('web.account.tabs.notifications') })).toBeFocused()
@@ -177,7 +198,9 @@ test('with the keyboard only, and at 390 px: tabs by arrow keys, a switch by Spa
   await expect(emailSwitch).toHaveAttribute('aria-checked', 'true')
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(page.locator('[data-account-tab-select]')).toBeVisible()
+  const tabs = page.locator('[data-account-tab-select]')
+  await expect(tabs).toBeVisible()
+  await dropdownAndScroll(page, tabs)
   await scope(page).click()
   await expect(scope(page)).toHaveAttribute('aria-expanded', 'true')
   await page.mouse.move(365, 650)

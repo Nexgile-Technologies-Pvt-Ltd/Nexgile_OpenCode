@@ -119,6 +119,9 @@ export default defineConfig(({ command }): UserConfig => ({
     // web:serve; browsers reach it at http://localhost:5180 all the same
     host: process.env.NEXGILE_WEB_HOST || undefined,
     strictPort: true,
+    // Compiled while the server starts, with everything they import: the Specs area is more than a thousand modules, and
+    // the first page of a fresh server otherwise shows only "Loading…" for longer than a test waits
+    warmup: { clientFiles: ['./main.tsx', './specs/routes.tsx'] },
     proxy: {
       ...viteProxyEntries(process.env.NEXGILE_WEB_PLATFORM_URL ?? 'http://127.0.0.1:4100'),
       ...(command === 'serve' ? devRunnerProxyEntry(process.env.NEXGILE_WEB_DEV_RUNNER_URL ?? 'ws://127.0.0.1:9100') : {}),

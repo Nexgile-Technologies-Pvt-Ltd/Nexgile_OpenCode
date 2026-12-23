@@ -300,7 +300,7 @@ describe("LNG-3: the language of a project's documents", () => {
 
     expect((await put(P.admin)).status).toBe(200)
     expect((await w.call(P.viewer, 'GET', standard(projectId))).body).toEqual(GERMAN)
-    const data = { project_id: projectId, changed: ['language'], requirement_ids: 'numbered', terminology: false, behaviour_rules: false, language: 'de' }
+    const data = { project_id: projectId, changed: ['language'], requirement_ids: 'numbered', terminology: false, behaviour_rules: false, source_required: false, language: 'de' }
     expect(await activity(projectId)).toEqual([{ actor: P.admin.userId, data }])
     const audit = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.writing_standard.updated' and details->>'project_id' = ${projectId}`) as Array<{ details: Record<string, unknown> }>
     expect(audit.map((row) => row.details)).toEqual([data])

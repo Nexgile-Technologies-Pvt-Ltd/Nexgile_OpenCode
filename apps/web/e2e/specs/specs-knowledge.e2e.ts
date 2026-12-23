@@ -44,6 +44,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { signedInRequestContext } from '../support/people.ts'
+import { platformClient } from '../support/platform.ts'
 import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
 import { pdfFile, type PdfPage } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
@@ -521,8 +523,11 @@ test('SRC-1: documents a script pushed show their source and open their original
   const project = await createProject(team, { name: 'Pushed', key: 'PSH' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
 
-  // the script: a token, no session
-  const { token } = await clientOf(team).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'Nightly push', scopes: ['knowledge:write'], expiresInDays: 30 } })
+  // the script: a token, no session. Making one needs a sign-in within 15 minutes, and the run's cached one can be older (#820)
+  const owner = await signedInRequestContext(team.owner.email)
+  const { token } = await platformClient(owner.request)
+    .call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'Nightly push', scopes: ['knowledge:write'], expiresInDays: 30 } })
+    .finally(() => owner.request.dispose())
   const api = async (method: string, path: string, body?: unknown) => {
     const res = await fetch(`${stack.web}/api/v1/orgs/${team.orgId}${path}`, {
       method,

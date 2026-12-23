@@ -30,40 +30,8 @@ import { productPath } from '../paths'
 import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { specsProblem } from '../specs-errors'
 import './product-document.css'
-// SPC-04: Suggesting works in these documents as in a spec's (front matter aside)
-import '../suggestions'
-// the Front matter tab
-import './index'
-// SPC-08: the Checks tab and Insert EARS criterion
-import '../checks'
-import '../quality'
-import '../standards'
-// SPC-17: Insert image
-import '../editor/attachments'
-// EDT-4: Insert table
-import '../editor/tables'
-// SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab on the steering documents (after the
-// Checks tab, as on a spec's page)
-import '../agent'
-// TRC-1.3: the Sources tab and Add source
-import '../sources'
-import '../demands'
-// SPC-06: the History tab
-import '../versions'
-// SPC-13: Download in the document toolbar
-import '../repo'
-// SGN-3: Download as Word or PDF in the document toolbar
-import '../doc-files'
-// EDT-7: Share in the document toolbar
-import '../shares'
-// SPC-09: the Links, Linked from and Design level tabs, and Link to code
-import '../design-docs'
-// SSK-1: the Skill tab (description and category) of a skill
-import '../skills'
-// DOC-1: the Changes tab of a feature (the specs that change it)
-import '../features'
-// IMP-3: the Rules tab of a feature document
-import '../feature-rules'
+// every tab, button and bar of a document
+import '../editor/document-parts'
 
 export const PROJECT_DOC_KIND_KEYS: Record<ProjectDocumentSummary['kind'], string> = {
   product: 'specs.productDocs.kind.product',

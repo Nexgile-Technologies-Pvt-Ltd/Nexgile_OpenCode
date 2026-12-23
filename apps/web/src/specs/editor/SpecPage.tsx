@@ -62,37 +62,8 @@ import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
-// SPC-04: Suggesting
-import '../suggestions'
-// SPC-08: the Checks tab and Insert EARS criterion
-import '../checks'
-import '../quality'
-import '../standards'
-// SPC-17: Insert image
-import './attachments'
-// EDT-4: Insert table
-import './tables'
-// SAG-01: Draft with agent, Refine with agent, Ask agent and the Agent tab
-import '../agent'
-// SPC-05: Comments
-import '../comments'
-// SPC-07: the Approvals tab
-import '../approvals'
-// TRC-1.3: the Sources tab and Add source
-import '../sources'
-import '../demands'
-// SPC-06: the History tab
-import '../versions'
-// SPC-13: Download in the document toolbar
-import '../repo'
-// SGN-3: Download as Word or PDF in the document toolbar
-import '../doc-files'
-// EDT-7: Share in the document toolbar
-import '../shares'
-// SPC-09: the Links, Linked from and Design level tabs, and Link to code
-import '../design-docs'
-// IMP-3: the Rule changes tab of requirements and bugfix documents
-import '../feature-rules'
+// every tab, button and bar of a document
+import './document-parts'
 
 /** The spec's documents in its flow's order (a document of no phase, last). */
 export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind[] {
