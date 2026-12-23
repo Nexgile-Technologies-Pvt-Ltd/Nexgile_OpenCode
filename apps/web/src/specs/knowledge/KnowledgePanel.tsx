@@ -32,6 +32,9 @@
  *   (FilePassword.tsx);
  * - DRD-5: while text recognition reads a file's scanned pages its notes are read again (KnowledgePreview.tsx shows the
  *   pages beside their text);
+ * - DRD-14: recorded meetings, while they are on: a person says that everyone in it agreed before one is uploaded
+ *   (RecordingsAgreedDialog.tsx), its row says how far it is written down and who said so (FileRecording.tsx), and people who
+ *   may change files name its speakers (SpeakersDialog.tsx).
  * - DRD-8: a file with pictures that its text does not hold has a button that opens them (FilePictures.tsx).
  * - DSI-6: a file with personal data says what was found and what became of it (PersonalDataLine.tsx); people who may
  *   change files decide in a dialog (PersonalDataDialog.tsx), see how many files wait for a decision and list only those,
@@ -51,7 +54,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, isKnowledgeRecordingType, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName, formatList } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -67,6 +70,7 @@ import { useProjectEvents } from '../hooks/useSpecsProject'
 import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
 import { AttachedFiles } from './AttachedFiles'
 import { FileReadersLine } from './FileReaders'
+import { FileRecording } from './FileRecording'
 import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
 import { FilePassword } from './FilePassword'
@@ -92,7 +96,10 @@ import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
 import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
-import { KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
+import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, speakersProblem } from './recordings-model'
+import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
+import { SpeakersDialog } from './SpeakersDialog'
+import { checkPick, KnowledgePickError, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
 
 export type KnowledgeClient = Pick<PlatformClient, 'call'>
 
@@ -105,10 +112,10 @@ export const PICK_KEYS: Record<KnowledgePickReason, string> = {
   imageSize: 'specs.knowledge.pick.imageSize',
 }
 
-export function StatusBadge({ file }: { file: Pick<KnowledgeFile, 'status' | 'contentType'> & Partial<Pick<KnowledgeFile, 'reading'>> }) {
+export function StatusBadge({ file }: { file: Pick<KnowledgeFile, 'status' | 'contentType'> & Partial<Pick<KnowledgeFile, 'reading' | 'recording'>> }) {
   const { t } = useTranslation()
   const words = statusWords(file.status)
-  const reading = readingWords(file)
+  const reading = recordingStatus(file) ?? readingWords(file)
   return (
     <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs tabular-nums ${TONES[words.tone]}`} data-knowledge-status={file.status}>
       {reading ? t(reading.key, reading.values) : t(words.key)}
@@ -179,6 +186,9 @@ export interface FileRowProps {
   onDecide?(): void
   /** DRD-13: reads a locked file with its password; answers why it was not taken, or null. */
   onPassword?(password: string): Promise<string | null>
+  /** DRD-14: opens the names of the speakers of a meeting that was written down, and deletes its recording. */
+  onNameSpeakers?(): void
+  onDeleteRecording?(): void
   /** DRD-8: opens the pictures in the file; without it a file with pictures has no button. */
   onPictures?(): void
   /** DRD-11: the files attached to it, and the way to one of them or to the email it was attached to. */
@@ -312,6 +322,18 @@ export function FileRow(p: FileRowProps) {
         <p className="text-label-sm text-destructive" data-knowledge-reason="">
           {t(reason.key, reason.values)}
         </p>
+      )}
+      {p.file.recording && (
+        <FileRecording
+          orgId={p.orgId}
+          file={p.file}
+          canManage={p.canManage}
+          busy={p.busy}
+          locale={p.locale}
+          person={p.person ?? (() => t('specs.knowledge.someone'))}
+          {...(p.onNameSpeakers ? { onName: p.onNameSpeakers } : {})}
+          {...(p.onDeleteRecording ? { onDelete: p.onDeleteRecording } : {})}
+        />
       )}
       {p.canManage && p.onPassword && knowledgePasswordAsked(p.file) && <FilePassword file={p.file} busy={p.busy} onSend={p.onPassword} />}
       <PersonalDataLine file={p.file} canManage={p.canManage} locale={p.locale} busy={p.busy} {...(p.onDecide ? { onDecide: p.onDecide } : {})} />
@@ -459,7 +481,7 @@ export function FileRow(p: FileRowProps) {
                       {t('specs.knowledge.versions.download')}
                     </a>
                   ) : (
-                    <span className="text-foreground/60">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : 'specs.knowledge.versions.notStored')}</span>
+                    <span className="text-foreground/60">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : isKnowledgeRecordingType(v.contentType) ? 'specs.knowledge.recordings.notWritten' : 'specs.knowledge.versions.notStored')}</span>
                   )}
                   {p.onCompareVersion && v.comparable && v.version !== p.file.currentVersion && (
                     <button
@@ -635,6 +657,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const [deciding, setDeciding] = useState<KnowledgeFile | null>(null)
   // DRD-8: the file whose pictures are open
   const [looking, setLooking] = useState<KnowledgeFile | null>(null)
+  // DRD-14: the picked files that wait for the word that everyone agreed, and the meeting whose speakers are named
+  const [agreeing, setAgreeing] = useState<PickedFile[] | null>(null)
+  const [namingSpeakers, setNamingSpeakers] = useState<KnowledgeFile | null>(null)
   // REG-2: the groups of near-copies are open, with the two files to compare when a row's question asked for that
   const [copiesOpen, setCopiesOpen] = useState<{ comparing: { from: KnowledgeCopy; to: KnowledgeCopy } | null } | null>(null)
   const [undecided, setUndecided] = useState<{ count: number; more: boolean }>({ count: 0, more: false })
@@ -771,9 +796,12 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const files = list.status === 'ready' ? list.files : []
   filesRef.current = files
   const working = stillWorking(files)
+  // DRD-14: a meeting takes long: while nothing else is on its way, the list is read again less often
+  const onlyMeetings = working && files.every((f) => !stillWorking([f]) || isBeingWrittenDown(f))
   // REG-2: read again when a file came, went, was read again or stopped counting
   const { data: copies, reload: reloadCopies, decide: decideCopies } = useCopies(client, orgId, projectId, !part)
   const statesOn = useFlag(KNOWLEDGE_STATES_FLAG, orgId)
+  const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, orgId)
   const eraseOn = useFlag('specs.knowledge_removals', orgId) && canErase
   const withdrawalsOn = useFlag(KNOWLEDGE_WITHDRAWALS_FLAG, orgId)
   const validityOn = useFlag(KNOWLEDGE_VALIDITY_FLAG, orgId)
@@ -831,9 +859,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
         if (done.length > 0) setAnnouncement(done.map(readOut).join(' '))
         if (done.some((f) => f.personalData)) void loadUndecided()
       })
-    }, KNOWLEDGE_POLL_MS)
+    }, onlyMeetings ? KNOWLEDGE_SCANS_POLL_MS : KNOWLEDGE_POLL_MS)
     return () => clearInterval(timer)
-  }, [working, rereadFiles, t, loadUndecided])
+  }, [working, onlyMeetings, rereadFiles, t, loadUndecided])
 
   // Files whose scanned pages are being read: their notes follow, and the last one is read out
   const reading = files.some(stillReading)
@@ -862,27 +890,50 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     }
   }
 
-  async function upload(picked: PickedFile[]) {
+  /** The same file can be picked again. */
+  function forgetPick() {
+    if (picker.current) picker.current.value = ''
+  }
+
+  function refusedPick(error: KnowledgePickError, picked: readonly PickedFile[]) {
+    const name = picked[error.index]?.name ?? ''
+    const key = error.reason === 'type' && recordingsOn ? 'specs.knowledge.recordings.errors.type' : PICK_KEYS[error.reason]
+    setActionProblem({ key, values: { name, max: KNOWLEDGE_FILES_PER_REQUEST, size: sizeWords(KNOWLEDGE_IMAGE_MAX_BYTES, locale) } })
+  }
+
+  /** DRD-14: a pick with a recording waits until the person said that everyone in it agreed. */
+  function pick(picked: PickedFile[]) {
+    if (picked.length === 0 || progress) return
+    if (!recordingsOn || !picked.some((f) => recordingTypeOf(f))) return void upload(picked)
+    setActionProblem(null)
+    try {
+      checkPick(picked, { recordings: true })
+      setAgreeing(picked)
+    } catch (error) {
+      if (!(error instanceof KnowledgePickError)) throw error
+      refusedPick(error, picked)
+      setAnnouncement(t('specs.knowledge.announce.uploadFailed'))
+      forgetPick()
+    }
+  }
+
+  async function upload(picked: PickedFile[], recordingsAgreed = false) {
     if (picked.length === 0 || progress) return
     setActionProblem(null)
     setAnnouncement(t('specs.knowledge.announce.uploading', { count: picked.length }))
     try {
-      const added = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked, { onProgress: setProgress, folderId })
+      const added = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked, { onProgress: setProgress, folderId, recordingsAgreed })
       // a new version of a file of another folder keeps its folder: only the files of the folder shown join the list
       setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, added.filter((f) => folderId === null || f.folderId === folderId)) } : l))
       if (folderId !== null) void loadFolders()
       setAnnouncement(t('specs.knowledge.announce.uploaded', { count: added.length }))
     } catch (error) {
-      if (error instanceof KnowledgePickError) {
-        const name = picked[error.index]?.name ?? ''
-        setActionProblem({ key: PICK_KEYS[error.reason], values: { name, max: KNOWLEDGE_FILES_PER_REQUEST, size: sizeWords(KNOWLEDGE_IMAGE_MAX_BYTES, locale) } })
-      } else {
-        setActionProblem(knowledgeProblem(error))
-      }
+      if (error instanceof KnowledgePickError) refusedPick(error, picked)
+      else setActionProblem(recordingUploadProblem(error, picked, locale))
       setAnnouncement(t('specs.knowledge.announce.uploadFailed'))
     } finally {
       setProgress(null)
-      if (picked.length > 0 && picker.current) picker.current.value = ''
+      forgetPick()
     }
   }
 
@@ -890,7 +941,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     event.preventDefault()
     setDragging(false)
     if (!canManage) return
-    void upload([...event.dataTransfer.files])
+    pick([...event.dataTransfer.files])
   }
 
   async function toggleVersions(file: KnowledgeFile) {
@@ -1156,6 +1207,22 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     } finally {
       setBusyFile(null)
     }
+  }
+
+  /** DRD-14: the recording goes, and its text stays. */
+  async function deleteRecording(file: KnowledgeFile) {
+    if (busyFile) return
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      await client.call('specs.knowledge.recording.delete', { params: { orgId, fileId: file.id } })
+      setAnnouncement(t('specs.knowledge.recordings.announce.deleted', { name: file.name }))
+    } catch (error) {
+      setActionProblem(speakersProblem(error))
+    } finally {
+      setBusyFile(null)
+    }
+    await rereadFiles([file])
   }
 
   async function remove(file: KnowledgeFile) {
@@ -1495,7 +1562,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
           >
             {orgSettings && <UploadCloud aria-hidden="true" className="size-7 text-accent" strokeWidth={1.5} />}
             <p className={orgSettings ? 'text-label font-medium' : 'text-label-sm'} id={`${id}-drop-hint`}>{t('specs.knowledge.add.drop', { max: KNOWLEDGE_FILES_PER_REQUEST })}</p>
-            <p className={orgSettings ? 'text-balance text-label-sm leading-relaxed text-secondary' : 'text-label-sm text-foreground/70'}>{t('specs.knowledge.add.types')}</p>
+            <p className={orgSettings ? 'text-balance text-label-sm leading-relaxed text-secondary' : 'text-label-sm text-foreground/70'}>{t('specs.knowledge.add.types')}{recordingsOn && ` ${t('specs.knowledge.recordings.add')}`}</p>
             {shownFolder && (
               <p className="break-words text-label-sm font-medium" data-knowledge-adding-to="">
                 {t('specs.knowledge.folders.addingTo', { folder: folderPath(folders ?? [], shownFolder.id).join(' / ') })}
@@ -1505,11 +1572,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
               ref={picker}
               type="file"
               multiple
-              accept={KNOWLEDGE_ACCEPT}
+              accept={recordingsOn ? `${KNOWLEDGE_ACCEPT},${RECORDINGS_ACCEPT}` : KNOWLEDGE_ACCEPT}
               className="sr-only"
               tabIndex={-1}
               aria-hidden="true"
-              onChange={(e) => void upload([...(e.target.files ?? [])])}
+              onChange={(e) => pick([...(e.target.files ?? [])])}
               data-knowledge-file-input=""
             />
             <div className={orgSettings ? 'mt-2 flex flex-wrap justify-center gap-2 max-sm:w-full max-sm:[&>button]:w-full' : 'flex flex-wrap gap-2'}>
@@ -1708,6 +1775,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                     {...(validityOn ? { onDays: (body: KnowledgeValidityBody) => sayDays(file, body) } : {})}
                     {...(withdrawalsOn ? { onWithdraw: (body: KnowledgeMarkWithdrawnBody) => sayWithdrawn(file, body) } : {})}
                     onPassword={(password) => unlock(file, password)}
+                    onNameSpeakers={() => setNamingSpeakers(file)}
+                    onDeleteRecording={() => void deleteRecording(file)}
                     onDecide={() => setDeciding(file)}
                     {...(orgSlug ? { onPictures: () => setLooking(file) } : {})}
                     onDiscardVersion={(version) => void discardVersion(file, version)}
@@ -1725,6 +1794,36 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
           </div>
         </section>
       </div>
+      {agreeing && (
+        <RecordingsAgreedDialog
+          orgId={orgId}
+          picked={agreeing}
+          client={client}
+          onAgreed={() => {
+            const picked = agreeing
+            setAgreeing(null)
+            void upload(picked, true)
+          }}
+          onClose={() => {
+            setAgreeing(null)
+            forgetPick()
+          }}
+        />
+      )}
+      {namingSpeakers && (
+        <SpeakersDialog
+          orgId={orgId}
+          file={namingSpeakers}
+          client={client}
+          people={[...new Set(names.values())]}
+          onNamed={(file) => {
+            setNamingSpeakers(null)
+            setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [file]) } : l))
+            setAnnouncement(t('specs.knowledge.recordings.announce.named', { name: file.name }))
+          }}
+          onClose={() => setNamingSpeakers(null)}
+        />
+      )}
       {looking && orgSlug && (
         <FilePicturesDialog
           orgId={orgId}

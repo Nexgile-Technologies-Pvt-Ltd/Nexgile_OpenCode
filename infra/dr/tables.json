@@ -351,6 +351,13 @@
   "knowledge_reader_lists": {
     "optional": true
   },
+  "knowledge_recording_parts": {
+    "optional": true,
+    "counts": false
+  },
+  "knowledge_recordings": {
+    "optional": true
+  },
   "knowledge_removal_places": {
     "optional": true
   },

@@ -42,3 +42,18 @@ The container image of the platform API holds the model
 "granite-embedding-311m-multilingual-r2" (https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2),
 made by IBM and licensed under the Apache License, Version 2.0. It turns the passages of Knowledge into vectors for the
 search by meaning. Its files are used unchanged.
+
+---
+
+The container image "knowledge-extract" holds the models that write recorded meetings down:
+
+- "parakeet-tdt-0.6b-v3" (https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), made by NVIDIA and licensed under CC-BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/), in the 8-bit ONNX form of
+  https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8. It gives the words.
+- "speaker-diarization segmentation-3.0" of pyannote.audio (https://huggingface.co/pyannote/segmentation-3.0), MIT,
+  Copyright (c) 2022 CNRS, in the ONNX form of https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0.
+  It says who speaks when.
+- Two models of WeSpeaker (https://github.com/wenet-e2e/wespeaker), "CAM++" and "ResNet34", trained on VoxCeleb and licensed
+  under CC-BY 4.0, as ONNX files. They tell voices apart.
+
+Their files are used unchanged from those pages.

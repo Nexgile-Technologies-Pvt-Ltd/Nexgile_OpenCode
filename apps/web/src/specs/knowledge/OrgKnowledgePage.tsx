@@ -8,22 +8,26 @@
  * for Owners and Admins the way to connect one (SRC-4.2).
  * SRC-19: under the files, for Owners and Admins, the files that were removed (RemovedFiles.tsx).
  * DRD-9: under the files, whether a file with a secret is refused (RefuseSecretFilesPanel.tsx).
+ * DRD-14: whether a recorded meeting is kept beside its text, while recordings are on (KeepRecordingsPanel.tsx).
  * DSI-6: under that, what the organisation does with personal data that is found (PersonalDataPanel.tsx).
  */
 import { useEffect, useState } from 'react'
-import { FileX2, KeyRound, ShieldAlert } from 'lucide-react'
+import { FileX2, KeyRound, Mic, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows } from '@nexgile/platform-client'
 import { PersonalDataPanel } from '../../settings/PersonalDataPanel'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
 import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
 import { standardsPath } from '../paths'
 import { canManageKnowledge } from './model'
+import { KeepRecordingsPanel } from './KeepRecordingsPanel'
 import { KnowledgePanel } from './KnowledgePanel'
 import { KnowledgeSources } from './KnowledgeSources'
+import { KNOWLEDGE_RECORDINGS_FLAG } from './recordings-model'
 import { RefuseSecretFilesPanel } from './RefuseSecretFilesPanel'
 import { canEraseKnowledge, REMOVED_ANCHOR } from './removal-model'
 import { RemovedFiles } from './RemovedFiles'
@@ -44,6 +48,7 @@ export default function OrgKnowledgePage() {
   const org = useCurrentOrg()
   const canConnect = useCanConnectPlaces(org)
   const canErase = canEraseKnowledge(org.role)
+  const recordingsOn = useFlag(KNOWLEDGE_RECORDINGS_FLAG, org.orgId)
   const [removedRound, setRemovedRound] = useState(0)
   useEffect(() => {
     if (canErase && window.location.hash === `#${REMOVED_ANCHOR}`) showRemoved()
@@ -65,6 +70,11 @@ export default function OrgKnowledgePage() {
       <SettingsCard icon={KeyRound} id="settings-knowledge-secret-files" title={t('specs.knowledge.secretFiles.title')}>
         <RefuseSecretFilesPanel canEdit={roleAllows(org.role, 'org.update')} />
       </SettingsCard>
+      {recordingsOn && (
+        <SettingsCard icon={Mic} id="settings-knowledge-recordings" title={t('specs.knowledge.recordings.keep.title')}>
+          <KeepRecordingsPanel canEdit={roleAllows(org.role, 'org.update')} />
+        </SettingsCard>
+      )}
       <SettingsCard icon={ShieldAlert} id="settings-knowledge-personal-data" title={t('specs.personalData.policy.title')}>
         <PersonalDataPanel key={org.orgId} canEdit={roleAllows(org.role, 'org.update')} />
       </SettingsCard>

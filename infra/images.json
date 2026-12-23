@@ -1,5 +1,5 @@
 {
-  "$comment": "The images CI builds, checks (infra/tests/image-rules.test.ts), scans and makes an SBOM of (cloud-ci.yml, OPS-03). Budgets are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured on 2026-11-29 plus 10 percent, and since LNG-1.2 394 MB more for the model of Knowledge's search by meaning (347 MB) and the runtime it needs; OPS-03 proposed 400 MB, which needs the runtime dependencies that @nexgile/shared brings in trimmed. cloud-runner: RUN-02's record in infra/runner/image-size.json and its 10 percent budget. backup: OPS-06's dump job and drill check, 911 MB measured on 2026-12-10 plus 10 percent. knowledge-extract: the platform-api image with LibreOffice for old Office files (DRD-11), 1,782 MB measured on 2026-12-22 plus 10 percent. Later issues add theirs.",
+  "$comment": "The images CI builds, checks (infra/tests/image-rules.test.ts), scans and makes an SBOM of (cloud-ci.yml, OPS-03). Budgets are uncompressed sizes (the sum of the layers). platform-api: 740 MB measured on 2026-11-29 plus 10 percent, and since LNG-1.2 394 MB more for the model of Knowledge's search by meaning (347 MB) and the runtime it needs; OPS-03 proposed 400 MB, which needs the runtime dependencies that @nexgile/shared brings in trimmed. cloud-runner: RUN-02's record in infra/runner/image-size.json and its 10 percent budget. backup: OPS-06's dump job and drill check, 911 MB measured on 2026-12-10 plus 10 percent. knowledge-extract: the platform-api image with LibreOffice for old Office files (DRD-11) and, since DRD-14, the speech models that write recordings down (733 MB) with their runtime, 2,579 MB measured on 2026-12-23 plus 10 percent. Later issues add theirs.",
   "images": [
     {
       "name": "platform-api",
@@ -11,10 +11,10 @@
     {
       "name": "knowledge-extract",
       "dockerfile": "infra/Dockerfile.api",
-      "buildArgs": { "OFFICE": "libreoffice" },
+      "buildArgs": { "OFFICE": "libreoffice", "SPEECH": "parakeet" },
       "imageEnv": "NEXGILE_IMAGE_EXTRACT",
       "defaultImage": "nexgile/knowledge-extract:dev",
-      "maxBytes": 1960000000
+      "maxBytes": 2837000000
     },
     {
       "name": "cloud-runner",

@@ -162,6 +162,8 @@ describe('bun run db:migrate', () => {
       'knowledge_principals',
       'knowledge_reader_lists',
       'knowledge_reads',
+      'knowledge_recording_parts',
+      'knowledge_recordings',
       'knowledge_removal_places',
       'knowledge_removals',
       'knowledge_similar_files',

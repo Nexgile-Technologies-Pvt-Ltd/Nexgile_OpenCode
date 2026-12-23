@@ -170,6 +170,18 @@ export const FIXTURE_TYPES: Array<{ file: string; type: string; expect: string[]
     not: ['Type your task here', 'Green', 'Tickets', 'CDATA'],
     notes: [['struck_text', 1], { code: 'macros', count: 2, places: ['jira', 'include'] }],
   },
+  // DRD-14: transcripts of meetings
+  {
+    file: 'teams.vtt',
+    type: 'text/vtt',
+    expect: [
+      '## 00:00:04 Marta Lindqvist\n\nGood morning. Two points today, the parcels that come back, and the new depot.',
+      "## 00:12:31 Marta Lindqvist, Tomás O'Brien\n\n**Marta Lindqvist** (00:12:31): How long may a customer keep a hired scaffold?\n\n**Tomás O'Brien** (00:12:35): Six weeks. After that the deposit pays for it.",
+      '## 10:03:20 Marta Lindqvist',
+    ],
+    not: ['5b0c9a52', '-->', 'WEBVTT'],
+  },
+  { file: 'zoom.srt', type: 'application/x-subrip', expect: ['## 00:00:01 Wen Li\n\nThe depot in Leiden opens at six. Nobody is there before.', '## 00:03:10 Ivo Kranz\n\nThen the van waits at the gate.'], not: ['-->'] },
   { file: 'notes.md', type: 'text/markdown', expect: ['# Meeting notes', '## Open questions'] },
 ]
 

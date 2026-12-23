@@ -228,7 +228,8 @@ jobs:
           - image: platform-api
             dockerfile: infra/Dockerfile.api
             tag: nexgile/platform-api:ci
-          # DRD-11: the same image with LibreOffice, for the service that reads old Office files
+          # The same image with LibreOffice, for the service that reads old Office files (DRD-11), and with the speech
+          # models that write recordings down (DRD-14)
           - image: knowledge-extract
             dockerfile: infra/Dockerfile.api
             tag: nexgile/knowledge-extract:ci

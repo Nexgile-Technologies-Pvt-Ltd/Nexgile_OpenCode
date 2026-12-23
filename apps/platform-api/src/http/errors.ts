@@ -125,6 +125,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   file_is_proof: 'This file proves what was taken over into the history of a document, so it is not deleted. Remove those entries first.',
   secret_in_description: 'The description looks like it holds a credential, so it was not saved. Remove it and save again.',
   secret_in_page: 'The text looks like it holds a credential, so it was not saved. Remove it and save again.',
+  recording_not_agreed: 'Say that everyone in the recording agreed to be recorded and that it is written down (recordingAgreed), then upload it.',
   personal_data_found: 'The text holds personal data: hide it, or say why it is kept (details.found has the kinds).',
   personal_data_refused: 'The text or file holds personal data this organisation does not store: see details.found.',
   personal_data_reason: 'Say why the personal data that stays is kept.',

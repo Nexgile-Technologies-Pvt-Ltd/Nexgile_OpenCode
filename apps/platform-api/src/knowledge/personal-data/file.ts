@@ -2,7 +2,7 @@
  * The personal data of one file (DSI-6.2), in the converter's process (ingest-worker.ts): what the finder says of its
  * bytes, and the same file with the chosen values hidden.
  *
- * - Texts (CSV, Markdown, plain text) as the converter reads them (convert/encoding.ts), written back in their own
+ * - Texts (CSV, Markdown, plain text, and the transcripts of DRD-14, line by line) as the converter reads them (convert/encoding.ts), written back in their own
  *   encoding, so that everything beside the hidden values keeps its bytes. One in an encoding this cannot write (two bytes
  *   a character), or with broken bytes, is stored as UTF-8 with its mark.
  * - HTML, Word, PowerPoint and Excel in their own markup (markup.ts, workbook.ts), with every part of the zip file a
@@ -12,6 +12,7 @@
  *   `HideError` (`cannot_hide`), as for an Office file with a part that is not XML and may hold data (an old embedded
  *   object).
  */
+import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { FindingList, findPersonalData, maskPersonalData, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
 import { decodeEncoded, withLineFeeds } from '../convert/encoding.ts'
 import { Hidden, HTML, hideInMarkup, hideLoose, scanMarkup, SLIDE, WORD, type HideChoice, type MarkupProfile } from './markup.ts'
@@ -22,9 +23,11 @@ const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const TEXT_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv'])
+/** Texts whose values are looked for and hidden in the text of the file, whether or not that is what people read of it. */
+const WRITTEN_TYPES: ReadonlySet<string> = new Set([...TEXT_TYPES, ...KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES])
 
 /** Types whose values can be hidden. */
-export const HIDEABLE_TYPES: ReadonlySet<string> = new Set([...TEXT_TYPES, 'text/html', DOCX, PPTX, XLSX])
+export const HIDEABLE_TYPES: ReadonlySet<string> = new Set([...WRITTEN_TYPES, 'text/html', DOCX, PPTX, XLSX])
 
 export class HideError extends Error {
   constructor(readonly reason: 'cannot_hide') {
@@ -166,7 +169,7 @@ function hideOffice(bytes: Uint8Array, contentType: string, choice: HideChoice, 
 
 /** The findings of a file's own bytes, or null for a type that is read through its converted text only (a PDF, a drawing). */
 export function scanFile(bytes: Uint8Array, contentType: string): PersonalDataFinding[] | null {
-  if (TEXT_TYPES.has(contentType)) return findPersonalData(decodeFile(bytes, contentType).text, { format: contentType === 'text/csv' ? 'csv' : 'text' })
+  if (WRITTEN_TYPES.has(contentType)) return findPersonalData(decodeFile(bytes, contentType).text, { format: contentType === 'text/csv' ? 'csv' : 'text' })
   const findings = new FindingList()
   if (contentType === 'text/html') scanMarkup(decodeFile(bytes, contentType).text, HTML, findings)
   else if (contentType === DOCX || contentType === PPTX || contentType === XLSX) scanOffice(bytes, contentType, findings)
@@ -183,7 +186,7 @@ export function withConverted(own: readonly PersonalDataFinding[] | null, conver
 
 /** The file with the chosen values hidden, and how many of each kind. */
 export function hideInFile(bytes: Uint8Array, contentType: string, choice: { kinds: readonly PersonalDataKind[]; leaveOut: readonly string[] }): { bytes: Uint8Array; hidden: Partial<Record<PersonalDataKind, number>> } {
-  if (TEXT_TYPES.has(contentType)) {
+  if (WRITTEN_TYPES.has(contentType)) {
     const { text, encode } = decodeFile(bytes, contentType)
     const out = maskPersonalData(text, { format: contentType === 'text/csv' ? 'csv' : 'text', kinds: choice.kinds, leaveOut: choice.leaveOut })
     return { bytes: encode(out.text), hidden: out.hidden }

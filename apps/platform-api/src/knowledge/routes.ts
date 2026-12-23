@@ -76,6 +76,7 @@ import { validityHandlers } from './validity/routes.ts'
 import { withdrawalHandlers } from './withdrawals/routes.ts'
 import { knowledgeText } from './passages/read.ts'
 import { pageHandlers } from './page-routes.ts'
+import { recordingHandlers } from './recordings/routes.ts'
 import { pictureHandlers } from './pictures/routes.ts'
 import { hasRestrictedReaders } from './readers/store.ts'
 import { knowledgeRetrieverOf } from './retrieve.ts'
@@ -157,6 +158,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       deps.metrics.specsLimitReached.inc({ limit })
       ctx.log.info('Knowledge limit reached', { event: 'specs.limit_reached', limit })
     },
+    // DRD-14
+    recordings: { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge_recordings', { orgId }), isReady: () => deps.knowledgeTranscriber.isReady() },
   })
   const retriever = knowledgeRetrieverOf(deps, 'rest')
   const checkSpecs = specsCheckOf(deps)
@@ -423,6 +426,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
     },
     ...pictureHandlers(deps),
     ...pageHandlers(deps),
+    ...recordingHandlers(deps, { context, actor: knowledgeActor }),
     ...copyHandlers(deps),
     ...stateHandlers(deps),
     ...withdrawalHandlers(deps),

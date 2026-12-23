@@ -79,10 +79,12 @@ describe('the Dockerfile of each image', () => {
     expect(sourceCopyProblems(`FROM x AS a\nCOPY packages/db/src packages/db/src\nFROM y\n`, 'packages/db')).toContain('packages/db loads packages/db, but the final stage does not copy packages/db/src')
   })
 
-  test('DRD-11: the build arguments of an image are arguments of its Dockerfile; only the extract image has LibreOffice', () => {
+  test('DRD-11, DRD-14: the build arguments of an image are arguments of its Dockerfile; only the extract image has LibreOffice and the speech models', () => {
     for (const image of images) for (const name of Object.keys(image.buildArgs ?? {})) expect(readFileSync(join(ROOT, image.dockerfile), 'utf8')).toMatch(new RegExp(`^ARG ${name}=`, 'm'))
-    expect(images.filter((i) => i.buildArgs?.OFFICE).map((i) => i.name)).toEqual(['knowledge-extract'])
-    expect(readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')).toContain('ARG OFFICE=none\n')
+    for (const name of ['OFFICE', 'SPEECH']) {
+      expect(images.filter((i) => i.buildArgs?.[name]).map((i) => i.name)).toEqual(['knowledge-extract'])
+      expect(readFileSync(join(ROOT, 'infra/Dockerfile.api'), 'utf8')).toContain(`ARG ${name}=none\n`)
+    }
   })
 
   test('both images use the same Bun base image digest (one Dependabot update moves both)', () => {
@@ -133,7 +135,7 @@ describe('the Dockerfile rules on fixtures', () => {
     const before = api.replace('COPY packages/agent-resources/package.json packages/agent-resources/\n', '')
     expect(dockerfileProblems(before, manifests)).toEqual(['packages/agent-resources/package.json exists but the deps stage does not copy it'])
     const unpinned = api.replaceAll(/(oven\/bun:[0-9.]+-slim)@sha256:[0-9a-f]{64}/g, '$1')
-    expect(dockerfileProblems(unpinned, manifests).filter((p) => p.includes('not pinned by digest'))).toHaveLength(3)
+    expect(dockerfileProblems(unpinned, manifests).filter((p) => p.includes('not pinned by digest'))).toHaveLength(4)
     expect(dockerfileProblems(api.replace('USER 1000:1000', 'USER bun'), manifests)[0]).toContain('USER bun is not a numeric uid')
     expect(dockerfileProblems(api.replace('USER 1000:1000', 'USER 0'), manifests)[0]).toContain('USER 0 is root')
   })

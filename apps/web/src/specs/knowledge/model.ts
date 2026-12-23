@@ -112,6 +112,13 @@ export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'fa
       return { key: 'specs.knowledge.errors.wrongPassword' }
     case 'rights_protected':
       return { key: 'specs.knowledge.errors.rightsProtected' }
+    // DRD-14: a recording without a transcript
+    case 'no_speech':
+      return { key: 'specs.knowledge.recordings.reason.noSpeech' }
+    case 'too_long':
+      return { key: 'specs.knowledge.recordings.reason.tooLong' }
+    case 'recording_deleted':
+      return { key: 'specs.knowledge.recordings.reason.deleted' }
     default:
       return { key: 'specs.knowledge.errors.failedConvert' }
   }
@@ -125,10 +132,10 @@ export function isLocked(file: Pick<KnowledgeFile, 'status' | 'failedReason'>): 
 /**
  * Whether converting the file's stored bytes again can change anything: it failed and is not locked, or (DRD-9) it was refused
  * for a secret, which is hidden once the organisation no longer refuses such files. An image stays refused for a secret, and
- * the text of a note is changed in the editor.
+ * the text of a note is changed in the editor. DRD-14: a recording that was deleted has no bytes any more.
  */
 export function canRetry(file: Pick<KnowledgeFile, 'status' | 'failedReason' | 'refused' | 'contentType' | 'documentId'>): boolean {
-  if (file.status === 'failed') return !isLocked(file)
+  if (file.status === 'failed') return !isLocked(file) && file.failedReason !== 'recording_deleted'
   return file.status === 'refused' && file.refused?.rule !== 'personal_data' && file.documentId === null && !isKnowledgeImageType(file.contentType)
 }
 

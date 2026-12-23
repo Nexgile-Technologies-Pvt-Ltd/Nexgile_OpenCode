@@ -37,6 +37,8 @@ const GOES = [
   'knowledge_chunk_vectors',
   'knowledge_parts',
   'knowledge_pages',
+  'knowledge_recordings',
+  'knowledge_recording_parts',
   'knowledge_picture_descriptions',
   // what answers of the agent cite of it
   'knowledge_passages',
@@ -170,6 +172,8 @@ describe('a file whose words stand everywhere', () => {
     await sql`insert into knowledge_passages (id, org_id, file_id, version, heading_path, quote, key) values (gen_random_uuid(), ${org}, ${file}, 2, ${`{"The ${MARK} deal"}`}::text[], ${SENTENCE}, ${KEY})`
     await sql`insert into knowledge_chapters (org_id, file_id, reading, part_from, part_to, about) values (${org}, ${file}, 1, 0, 1, ${`About the ${MARK} deal.`})`
     await sql`insert into knowledge_parts (org_id, file_id, version, part, total, markdown, facts) values (${org}, ${file}, 2, 9, 9, ${SENTENCE}, '{}') on conflict do nothing`
+    await sql`insert into knowledge_recordings (org_id, file_id, version, content_type, size_bytes) values (${org}, ${file}, 2, 'audio/mpeg', 10)`
+    await sql`insert into knowledge_recording_parts (org_id, file_id, version, part, from_seconds, to_seconds, lines) values (${org}, ${file}, 2, 1, 0, 300, ${{ lines: [{ start: 1, end: 9, voice: 0, text: SENTENCE }] }}::jsonb -> 'lines')`
     await sql`insert into knowledge_picture_descriptions (org_id, file_id, picture_key, state, by_agent, description) values (${org}, ${file}, ${'b'.repeat(32)}, 'confirmed', true, ${SENTENCE})`
     await sql`insert into knowledge_chunk_vectors (chunk_id, org_id, model, embedding) select id, org_id, 'made-up', '{0.5}' from knowledge_chunks where file_id = ${file} limit 1`
     await sql`insert into knowledge_fingerprints (file_id, org_id, version, hashes, bands) values (${file}, ${org}, 2, array_fill(1, array[128]), array_fill(1, array[64])) on conflict do nothing`

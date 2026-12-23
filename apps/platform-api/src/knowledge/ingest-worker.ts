@@ -24,8 +24,8 @@
  * and removes TMPDIR afterwards.
  *
  * The bytes of a text type are decoded by `convert/encoding.ts`; plain text and Markdown are then read as they are, a
- * CSV file by `convert/csv.ts`, and a web page or a Confluence page by `convert/html.ts`, which drops scripts and styles
- * and loads nothing. A PDF is read by `convert/pdf.ts`, a Word file by `convert/docx.ts`, a PowerPoint file by
+ * CSV file by `convert/csv.ts`, a transcript of a meeting by `convert/transcript.ts` (DRD-14), and a web page or a Confluence
+ * page by `convert/html.ts`, which drops scripts and styles and loads nothing. A PDF is read by `convert/pdf.ts`, a Word file by `convert/docx.ts`, a PowerPoint file by
  * `convert/pptx.ts`, a drawing by `convert/vsdx.ts` or `convert/drawio.ts`, and an Excel file by `convert/xlsx.ts`; it
  * and `csv.ts` cut their text to the number of characters. An old Office file becomes one of these first
  * (`convert/old-office.ts`), and a saved email is read by `convert/message.ts`. The Markdown is data for search and prompts, never rendered as
@@ -34,7 +34,7 @@
 import type { KnowledgeReadingNote } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { coveredExamples, findPersonalData, scanPersonalData, type PersonalDataFinding } from '@nexgile/shared/personal-data'
 import { packFiles } from './attached-files.ts'
-import { isMessageType, isOldOfficeType } from './convert/file-types.ts'
+import { isMessageType, isOldOfficeType, isTranscriptType } from './convert/file-types.ts'
 import type { Converted } from './convert/pictures.ts'
 import { cutText } from './convert/text-parts.ts'
 import { FileLocked } from './convert/locked.ts'
@@ -79,7 +79,7 @@ async function read(bytes: Uint8Array, contentType: string, maxChars: number): P
   if (contentType === VSDX) return (await import('./convert/vsdx.ts')).convertVsdx(bytes)
   if (contentType === DRAWIO) return (await import('./convert/drawio.ts')).convertDrawio((await import('./convert/encoding.ts')).decodeText(bytes, { isPage: false }).text)
   if (isMessageType(contentType)) return (await import('./convert/message.ts')).convertMessage(bytes, contentType)
-  if (contentType.startsWith('text/') && isKnowledgeContentType(contentType)) return readText(bytes, contentType, maxChars)
+  if ((contentType.startsWith('text/') || isTranscriptType(contentType)) && isKnowledgeContentType(contentType)) return readText(bytes, contentType, maxChars)
   throw new Error('unsupported content type')
 }
 
@@ -105,7 +105,7 @@ async function textOf(bytes: Uint8Array, contentType: string, maxChars: number):
 
 /** The file as a type the converter reads itself: an Office file with a password without it (DRD-13), an old one as one of today's (DRD-11). */
 async function readable(file: Uint8Array, contentType: string, password: string | null): Promise<{ bytes: Uint8Array; contentType: string }> {
-  if (isPlainText(contentType) || isMessageType(contentType)) return { bytes: file, contentType }
+  if (isPlainText(contentType) || isMessageType(contentType) || isTranscriptType(contentType)) return { bytes: file, contentType }
   const bytes = (await import('./convert/office-lock.ts')).openOffice(file, password)
   return isOldOfficeType(contentType) ? (await import('./convert/old-office.ts')).modernFile(bytes, contentType) : { bytes, contentType }
 }
@@ -116,12 +116,13 @@ async function examplesOf(bytes: Uint8Array, contentType: string, maxChars: numb
   return coveredExamples(text, scanPersonalData(text, { format: contentType === 'text/csv' ? 'csv' : 'text' }))
 }
 
-/** A web page, a CSV file, or text as it is. The note says when the encoding is a guess. */
+/** A web page, a CSV file, a transcript, or text as it is. The note says when the encoding is a guess. */
 async function readText(bytes: Uint8Array, contentType: string, maxChars: number): Promise<{ markdown: string; notes: KnowledgeReadingNote[] }> {
   const { text, guessed } = (await import('./convert/encoding.ts')).decodeText(bytes, { isPage: contentType === 'text/html' })
   const encoding: KnowledgeReadingNote[] = guessed ? [{ code: 'encoding_guessed', count: 1, places: [guessed] }] : []
   if (contentType === 'text/html') return withNotes(encoding, (await import('./convert/html.ts')).convertHtml(text))
   if (contentType === 'text/csv') return withNotes(encoding, (await import('./convert/csv.ts')).convertCsv(text, { maxChars }))
+  if (isTranscriptType(contentType)) return { markdown: (await import('./convert/transcript.ts')).convertTranscript(text, contentType), notes: encoding }
   return { markdown: text, notes: encoding }
 }
 

@@ -201,7 +201,7 @@ describe('old Office files and saved emails (DRD-11)', () => {
   test('without LibreOffice the service says so and answers 415 for an old file; the client knows, and asks once a minute at most', async () => {
     const without: KnowledgeExtractor = { ...local, reads: async (type) => type !== DOC }
     await serving(without, async (client, at) => {
-      expect(await (await fetch(`${at}/healthz`)).json()).toEqual({ ok: true, oldOffice: false })
+      expect(await (await fetch(`${at}/healthz`)).json()).toEqual({ ok: true, oldOffice: false, recordings: false })
       const res = await fetch(`${at}/v1/extract`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': DOC }, body: doc() })
       expect(res.status).toBe(415)
       expect([await client.reads(DOC), await client.reads('application/pdf'), await client.reads(EMAIL)]).toEqual([false, true, true])

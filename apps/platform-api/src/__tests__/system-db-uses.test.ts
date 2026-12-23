@@ -59,6 +59,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'knowledge.source_changed',
       'knowledge.states',
       'knowledge.sync',
+      'knowledge.transcribe_due',
       'knowledge.validity',
       'launch.status',
       'legal.subprocessor_list',
