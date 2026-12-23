@@ -9,17 +9,15 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { TrackerMappingView, TrackerNumbers } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { z } from 'zod'
 import { jiraText } from '../../../test/fakes/fake-jira.ts'
-import { BASE, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import type { Person } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
-import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { ensureInternalAgentClient } from '../../modules/oauth/internal-agent.ts'
 import { updateWorkItem } from '../../specs/work-items/service.ts'
-import { A, add, app, apps, call, capture, clear, closed, closeWorld, cloud, connect, connections, drain, one, openWorld, P, project, rateLimitStore, w } from './trackers-world.ts'
+import { A, add, app, apps, call, capture, clear, closed, closeWorld, cloud, connect, connections, drain, one, openWorld, P, project, rateLimitStore, refusal, textOf, turnOf, w, type Turn } from './trackers-world.ts'
 
 setDefaultTimeout(60_000)
 beforeAll(async () => {
@@ -33,45 +31,6 @@ beforeEach(async () => {
 })
 
 type Listed = z.output<(typeof SPECS_MCP_TOOLS)['list_tracker_items']['output']>
-interface ToolResult {
-  isError?: boolean
-  structuredContent?: Record<string, unknown>
-  content: Array<{ type: string; text?: string }>
-}
-interface Turn {
-  chatId: string
-  messageId: string
-  call(name: string, args?: Record<string, unknown>): Promise<ToolResult>
-  tools(): Promise<string[]>
-}
-
-/** An answer of the agent for `who`, with the token of its turn; the writing rules count as read. */
-async function turnOf(who: Person, o: { projectId?: string; scopes?: string[]; via?: WorldApp } = {}): Promise<Turn> {
-  const [projectId, chatId, messageId] = [o.projectId ?? project, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
-  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
-  await w.t.admin`
-    update spec_agent_chat_messages set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
-      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null) where id = ${messageId}`
-  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId, scopes: o.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
-  const as = async <T>(fn: (c: Client) => Promise<T>): Promise<T> => {
-    const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => (o.via ?? app).fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
-    try {
-      return await fn(client)
-    } finally {
-      await client.close()
-    }
-  }
-  return {
-    chatId,
-    messageId,
-    call: (name, args = {}) => as(async (c) => (await c.callTool({ name, arguments: args })) as ToolResult),
-    tools: () => as(async (c) => (await c.listTools()).tools.map((t) => t.name)),
-  }
-}
-const textOf = (r: ToolResult) => r.content.map((c) => c.text ?? '').join('\n')
-const refusal = (r: ToolResult) => (r.isError ? [(r.structuredContent as { code: string }).code, (r.structuredContent as { message: string }).message] : null)
 async function list(turn: Turn, args: Record<string, unknown> = {}): Promise<Listed & { said: string }> {
   const r = await turn.call('list_tracker_items', { project: 'SHO', ...args })
   if (r.isError) throw new Error(`list_tracker_items refused: ${textOf(r)}`)

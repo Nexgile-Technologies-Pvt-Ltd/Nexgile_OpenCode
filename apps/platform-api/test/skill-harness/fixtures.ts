@@ -81,6 +81,8 @@ export interface FixtureNote {
   documentId: string
   /** BRN-7: the knowledge folder it is in (`knowledge/<folder>/<name>.md`, one level), or null at the top (KB-2). */
   folder?: string | null
+  /** TRC-4: from which and until which day it holds, as a person said (a test sets it). */
+  validity?: { from: string | null; to: string | null }
 }
 
 /**

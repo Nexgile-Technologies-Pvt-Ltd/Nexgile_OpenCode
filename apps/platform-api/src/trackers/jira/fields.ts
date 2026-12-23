@@ -7,7 +7,7 @@
  * once who that is here (JSY-2.1): a name says it for nobody.
  */
 import { TRACKER_LIMITS, type TrackerCategory, type TrackerChange, type TrackerFieldKind, type TrackerLevel, type TrackerLink } from '@nexgile/platform-client'
-import type { ReadTicket, TrackerShape } from '../client.ts'
+import type { ReadComment, ReadFile, ReadTicket, TrackerShape } from '../client.ts'
 import { adfToMarkdown, renderedToMarkdown } from './adf.ts'
 
 export type Json = Record<string, unknown>
@@ -107,6 +107,9 @@ export function shapeOf(answers: { types: unknown; statuses: unknown; perType: u
 /** The fields every ticket is asked for; the picked own ones come besides. */
 export const TICKET_FIELDS = ['summary', 'description', 'issuetype', 'status', 'resolution', 'priority', 'parent', 'issuelinks', 'labels', 'components', 'versions', 'fixVersions', 'reporter', 'assignee', 'created', 'updated', 'resolutiondate', 'duedate'] as const
 
+/** JSY-3: the comments, of which a search of Cloud gives some, and the attached files. */
+export const COMMENT_FIELDS = ['comment', 'attachment'] as const
+
 const markdownOf = (product: Product, raw: unknown, rendered: unknown): string => (product === 'cloud' || typeof rendered !== 'string' ? adfToMarkdown(raw) : renderedToMarkdown(rendered))
 
 /** An own field's value as words or a number; null when it is empty or holds nothing a person reads. */
@@ -142,8 +145,69 @@ function historyOf(changelog: unknown): TrackerChange[] {
   return changes.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, TRACKER_LIMITS.history)
 }
 
-/** A ticket of a search; null when it is none (no id, no key). `picked`: the own fields that are copied. */
-export function ticketOf(product: Product, issue: Json, picked: readonly string[], { epicField, sprintField }: Pick<TrackerShape, 'epicField' | 'sprintField'>): ReadTicket | null {
+/** The names of the ticket's files in a text: pictures and files have theirs as `alt` in Cloud, and stand as `!name!` and `[^name]` in Data Center. */
+function filesNamedIn(body: unknown): string[] {
+  const names = new Set<string>()
+  const add = (name: unknown) => {
+    const line = lineOf(name)
+    if (line && names.size < 100) names.add(line)
+  }
+  if (typeof body === 'string') for (const m of body.matchAll(/!([^!|\n]{1,255})(?:\|[^!\n]{0,255})?!|\[(?:[^\]|\n]{1,255}\|)?\^([^\]|\n]{1,255})[^\]\n]{0,255}\]/g)) add(m[1] ?? m[2])
+  const walk = (node: unknown, depth: number): void => {
+    if (!isObject(node) || depth > 60) return
+    if ((node.type === 'media' || node.type === 'mediaInline') && isObject(node.attrs)) add(node.attrs.alt)
+    for (const child of Array.isArray(node.content) ? node.content : []) walk(child, depth + 1)
+  }
+  walk(body, 0)
+  return [...names]
+}
+
+/** A note for the team of a service desk, which its customers do not see: Cloud says so of the comment, Data Center in its properties. */
+const isNote = (raw: Json): boolean =>
+  raw.jsdPublic === false ||
+  listOf(raw.properties).some(({ key, value }) => isObject(value) && (((key === 'sd.public.comment' || key === 'sd.comment.property') && String(value.internal) === 'true') || (key === 'sd.allow.public.comment' && (String(value.allow) === 'false' || String(value.internal) === 'true'))))
+
+/** `shown`: Data Center's own HTML of it. A comment without an id or a day is none. */
+function commentOf(product: Product, raw: Json, shown: unknown): Omit<ReadComment, 'number'> | null {
+  const [externalId, createdAt] = [numberIdOf(raw.id), momentOf(raw.created)]
+  if (!externalId || !createdAt) return null
+  return {
+    externalId,
+    author: nameOf(raw.author),
+    app: isObject(raw.author) && raw.author.accountType === 'app',
+    limited: (raw.visibility !== undefined && raw.visibility !== null) || isNote(raw),
+    body: cut(markdownOf(product, raw.body, shown), TRACKER_LIMITS.commentChars),
+    files: filesNamedIn(raw.body),
+    createdAt,
+    changedAt: momentOf(raw.updated) ?? createdAt,
+  }
+}
+
+/** The comments of a list in Jira's answer, the newest that are kept, numbered from the first of `total`. */
+export function commentsOf(product: Product, list: unknown, rendered: unknown, total: unknown): NonNullable<ReadTicket['comments']> {
+  const shown = new Map(listOf(isObject(rendered) ? rendered.comments : null).map((c) => [String(c.id), c.body]))
+  const byId = new Map(listOf(list).flatMap((c) => {
+    const read = commentOf(product, c, c.renderedBody ?? shown.get(String(c.id)))
+    return read ? [[read.externalId, read]] : []
+  }))
+  const all = [...byId.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (BigInt(a.externalId) < BigInt(b.externalId) ? -1 : 1))
+  const read = all.slice(-TRACKER_LIMITS.comments)
+  const count = Math.max(all.length, typeof total === 'number' && Number.isInteger(total) ? Math.min(total, 1_000_000) : 0)
+  return { total: count, read: read.map((c, i) => ({ ...c, number: count - read.length + i + 1 })) }
+}
+
+function filesOf(value: unknown): ReadFile[] {
+  return listOf(value)
+    .flatMap((f): ReadFile[] => {
+      const [externalId, name, createdAt] = [numberIdOf(f.id), lineOf(f.filename), momentOf(f.created)]
+      return externalId && name && createdAt ? [{ externalId, name, type: lineOf(f.mimeType) ?? 'application/octet-stream', size: typeof f.size === 'number' && Number.isSafeInteger(f.size) && f.size >= 0 ? f.size : 0, by: nameOf(f.author), createdAt }] : []
+    })
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (BigInt(a.externalId) < BigInt(b.externalId) ? 1 : -1))
+    .slice(0, TRACKER_LIMITS.files)
+}
+
+/** A ticket of a search; null when it is none (no id, no key). `picked`: the own fields that are copied; `comments`: they were asked for. */
+export function ticketOf(product: Product, issue: Json, picked: readonly string[], { epicField, sprintField, comments }: Pick<TrackerShape, 'epicField' | 'sprintField'> & { comments: boolean }): ReadTicket | null {
   const externalId = numberIdOf(issue.id)
   const key = lineOf(issue.key)
   if (!externalId || !key) return null
@@ -182,5 +246,7 @@ export function ticketOf(product: Product, issue: Json, picked: readonly string[
       return value === null ? [] : [[id, value]]
     })),
     history: historyOf(issue.changelog),
+    comments: comments ? commentsOf(product, isObject(f.comment) ? f.comment.comments : null, rendered.comment, isObject(f.comment) ? f.comment.total : null) : null,
+    files: comments ? filesOf(f.attachment) : null,
   }
 }

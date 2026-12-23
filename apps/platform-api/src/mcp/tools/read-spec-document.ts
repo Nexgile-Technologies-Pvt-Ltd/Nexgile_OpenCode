@@ -28,7 +28,6 @@ import { tableValuesNote, tableValuesText } from '../../specs/config-tables/agen
 import { framesNote, framesNoteText } from '../../specs/frames/agent.ts'
 import { RULE_CERTAINTY_FLAG } from '../../specs/rule-certainty.ts'
 import { releasesActionsOn } from '../../specs/releases/authz.ts'
-import { readerOf } from '../../specs/requirement-sources.ts'
 import { changedSourcesNote, changedSourcesText } from '../../specs/source-changes/note.ts'
 import { configChangesShown, frameChangesShown } from '../../specs/source-changes/switch.ts'
 import { coverageOn, withoutSourceNote, withoutSourceText } from '../../specs/source-coverage.ts'
@@ -178,8 +177,8 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     const on = (flag: Parameters<typeof deps.app.flags.isEnabled>[0]) => row !== null && !input.offset && deps.app.flags.isEnabled(flag, { orgId: found.org.id, userId: ctx.principal.userId })
     const at = new Date(deps.app.now())
     const relied = on(RULE_CERTAINTY_FLAG)
-    // TRC-2: with the person's own rights on each file
-    const changed = row && !input.offset ? await changedSourcesNote(tx, readerOf(ctx.principal), { id: row.id, projectId: found.hit.projectId }) : null
+    // TRC-2: with the person's own rights on each file, as search_knowledge has it: no token of an agent names knowledge files
+    const changed = row && !input.offset ? await changedSourcesNote(tx, { userId: ctx.principal.userId }, { id: row.id, projectId: found.hit.projectId }) : null
     return {
       doc: row,
       states: row && on(FEATURE_RULES_FLAG) ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, at, { certainty: relied }) : null,

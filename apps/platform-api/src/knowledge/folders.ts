@@ -12,6 +12,9 @@
  *   `details.folders`). Its folders and files are moved or deleted first.
  * - Every change takes the organisation's knowledge lock (`lockKnowledge`), as uploads, notes and filing a file do, so
  *   a folder is never deleted while a file goes into it, and the limits and names hold under concurrent changes.
+ * - SRC-6: a folder that a sync made has the name it has at the source. It is shown to who may read a file in it or below it,
+ *   and to nobody else (readers/folders.ts); one that a person made is shown to everyone. Making a folder where a hidden one has
+ *   that name shows that one. What is counted is what the person may read, and a folder is empty only when it is for everyone.
  * - A change of a project's folder is SPC-01's activity event (`recordSpecsEvent`, audit row included), so the
  *   project's open Knowledge pages refresh at once; an organisation folder's goes to PLT-10's audit only. Neither
  *   records a name.
@@ -22,6 +25,7 @@ import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { ApiError } from '../http/errors.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
 import { changeActor, changeAuditActor, lockKnowledge, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
+import { hiddenFolders } from './readers/folders.ts'
 
 interface FolderRow {
   id: string
@@ -130,7 +134,16 @@ function treeOrder(rows: FolderRow[]): FolderRow[] {
 
 /** Every folder of a project's knowledge (or of the organisation's own, with null), parents first, each level by name. */
 export async function listFolders(tx: OrgTx, projectId: string | null): Promise<KnowledgeFolder[]> {
-  return treeOrder(await placeFolders(tx, projectId)).map(folderJson)
+  return treeOrder(await shownFolders(tx, await placeFolders(tx, projectId), projectId)).map(folderJson)
+}
+
+/** SRC-6: these folders of one place without the ones that are hidden from the transaction's reader. */
+async function shownFolders(tx: OrgTx, rows: FolderRow[], projectId: string | null): Promise<FolderRow[]> {
+  const hidden = await hiddenFolders(tx, projectId)
+  if (hidden.size === 0) return rows
+  const inside = new Map<string, number>()
+  for (const [id, parentId] of hidden) if (parentId !== null) inside.set(parentId, (inside.get(parentId) ?? 0) + 1)
+  return rows.filter((r) => !hidden.has(r.id)).map((r) => ({ ...r, folderCount: Number(r.folderCount) - (inside.get(r.id) ?? 0) }))
 }
 
 /** One folder of the organisation (with what it holds), or null. */
@@ -138,7 +151,7 @@ export async function findFolder(tx: OrgTx, folderId: string): Promise<Knowledge
   const rows = await tx.named('knowledge.folders.get')<{ projectId: string | null }>`
     select project_id as "projectId" from knowledge_folders where id = ${folderId} and org_id = ${tx.orgId}`
   if (!rows[0]) return null
-  const [row] = await placeFolders(tx, rows[0].projectId, folderId)
+  const [row] = await shownFolders(tx, await placeFolders(tx, rows[0].projectId, folderId), rows[0].projectId)
   return row ? folderJson(row) : null
 }
 
@@ -149,7 +162,7 @@ async function requireFolder(tx: OrgTx, folderId: string, opts: { lock?: boolean
     : await tx.named('knowledge.folders.get')<{ projectId: string | null }>`
         select project_id as "projectId" from knowledge_folders where id = ${folderId} and org_id = ${tx.orgId}`
   if (!rows[0]) throw new ApiError('not_found')
-  const [row] = await placeFolders(tx, rows[0].projectId, folderId)
+  const [row] = await shownFolders(tx, await placeFolders(tx, rows[0].projectId, folderId), rows[0].projectId)
   if (!row) throw new ApiError('not_found')
   return row
 }
@@ -205,6 +218,8 @@ function mapUnique(err: unknown): never {
 /** A new folder in the place, at the top or under `parentId` (a folder of the same place). */
 export async function createFolder(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, projectId: string | null, body: { name: string; parentId?: string | null | undefined }): Promise<KnowledgeFolder> {
   await lockKnowledge(tx)
+  const shown = actor.userId === null ? null : await showFolder(tx, actor.userId, projectId, body)
+  if (shown) return shown
   const tree = await placeTree(tx, projectId)
   if (tree.size >= KNOWLEDGE_FOLDERS_PER_PLACE) {
     ctx.onLimit?.('knowledge_folders')
@@ -222,6 +237,17 @@ export async function createFolder(tx: OrgTx, ctx: KnowledgeContext, actor: Sour
     values (${id}, ${tx.orgId}, ${projectId}::uuid, ${parentId}::uuid, ${body.name}, ${actor.userId})`.catch(mapUnique)
   await recordFolder(tx, ctx, actor, 'specs.knowledge.folder_created', id, projectId, { project_id: projectId, parent_id: parentId })
   return folderJson(await requireFolder(tx, id))
+}
+
+/** SRC-6: a person makes a folder that is there and hidden from them: from now on it is a person's, which everyone sees. */
+async function showFolder(tx: OrgTx, userId: string, projectId: string | null, body: { name: string; parentId?: string | null | undefined }): Promise<KnowledgeFolder | null> {
+  const hidden = await hiddenFolders(tx, projectId)
+  if (hidden.size === 0) return null
+  const [there] = await tx.named('knowledge.folders.show')<{ id: string }>`
+    update knowledge_folders set name = ${body.name}, created_by = ${userId}, created_at = now(), updated_at = now()
+    where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and parent_id is not distinct from ${body.parentId ?? null}::uuid
+      and lower(name) = lower(${body.name}) and id = any(${`{${[...hidden.keys()].join(',')}}`}::uuid[]) returning id`
+  return there ? folderJson(await requireFolder(tx, there.id)) : null
 }
 
 /** 404 for a parent that is not a folder of the place, 409 `tree_invalid` for a cycle or more than five levels. */
@@ -271,6 +297,9 @@ export async function deleteFolder(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   if (folder.fileCount > 0 || folder.folderCount > 0) {
     throw new ApiError('folder_not_empty', 'This folder holds files or folders: move or delete them first.', { details: { files: Number(folder.fileCount), folders: Number(folder.folderCount) } })
   }
+  // SRC-6: there may be files or folders in it that this person is not told of
+  const inside = await tx.readFilesAs('platform', () => requireFolder(tx, folderId))
+  if (inside.fileCount > 0 || inside.folderCount > 0) throw new ApiError('folder_not_empty', 'This folder holds files that not everyone may see: it cannot be deleted.', { details: { files: 0, folders: 0 } })
   // a deleted file still naming it is let go by the foreign key (`on delete set null`)
   await tx.named('knowledge.folders.delete')`delete from knowledge_folders where id = ${folderId} and org_id = ${tx.orgId}`
   await recordFolder(tx, ctx, actor, 'specs.knowledge.folder_deleted', folderId, folder.projectId, { project_id: folder.projectId })

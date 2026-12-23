@@ -84,11 +84,12 @@ Do this part instead of parts 1 to 4 when the person asks for requirements that 
 2. Call `list_demands` with `requirement: none`: the demands nothing answers yet and nothing is proposed for. When the project has no list, or none of its demands is accepted, say so and stop.
 3. For each demand of the page, look for the requirement that does what it asks for. Then call `propose_demand_links` once for the page:
    - The place is the criterion (`1.2`), the requirement (`3`, `REQ-PAY-003`) or the heading of a feature document. Prefer the criterion.
+   - For a whole requirement or a heading, add the `quote`: the sentence under it that answers the demand, copied word for word. The person sees it beside the demand.
    - The reason says in one sentence why it answers the demand, in the language of the demand. When it covers only a part, say which part is missing.
    - Compare what counts: numbers, periods, roles, languages. "24 months" is not answered by "12 months": propose that link only with the difference in its reason.
    - A demand that several requirements answer together gets a link to each.
    - Leave out a demand when nothing fits. A gap a person sees is worth more than a link that is nearly right.
-4. When a place is refused, take one from the places the tool answers, or leave the link out.
+4. When a place is refused, take one from the places the tool answers, or leave the link out. When a quote is refused, copy the sentence again from the document you read.
 5. Go on with `nextCursor` until there is none. Write no text between the pages.
 
 End with how many demands have a proposed requirement and how many have none, name up to ten of those with their numbers, and say that every link waits on the page **Demands** until a person accepts it. Do not write requirements for the gaps unless the person asks for that next.

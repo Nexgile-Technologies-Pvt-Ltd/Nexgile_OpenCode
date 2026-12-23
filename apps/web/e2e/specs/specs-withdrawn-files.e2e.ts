@@ -169,7 +169,7 @@ test('the requirements that rest on it are asked about: still right, another sou
   await set({ reason: 'archived' })
   await openShown(page, team, path, entries(page).first())
   await expect(entries(page)).toHaveCount(3)
-  await expect(page.locator('[data-check-counts]')).toContainText('3 sources changed or were withdrawn.')
+  await expect(page.locator('[data-check-counts]')).toContainText('3 sources changed, were withdrawn, or end.')
   const question = `The source was withdrawn on ${today()}. Does this still hold?`
   for (const [criterion, quote] of [['1.1', PERIOD], ['1.2', GIFT], ['1.3', PAID]] as const) {
     await expect(entry(page, criterion).locator('[data-source-withdrawn="to_check"]')).toContainText(question)

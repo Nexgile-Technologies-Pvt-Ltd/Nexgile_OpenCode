@@ -50,10 +50,10 @@ const PER_LIST = 25
 const WORDS = 200
 
 /** The Ready files whose name holds `query`, the project's before the organisation's. One list that fails leaves the other; both failing is a failure. `accept`: only these files. */
-export async function fileChoices(client: SourcesClient, at: { orgId: string; projectId: string }, query: string, t: Translate, accept: (file: KnowledgeFile) => boolean = () => true): Promise<Choices<FileChoice>> {
+export async function fileChoices(client: SourcesClient, at: { orgId: string; projectId: string | null }, query: string, t: Translate, accept: (file: KnowledgeFile) => boolean = () => true): Promise<Choices<FileChoice>> {
   const q = query.trim() ? { query: query.trim().slice(0, 200) } : {}
   const lists = await Promise.allSettled([
-    client.call('specs.knowledge.project.list', { params: { orgId: at.orgId, projectId: at.projectId }, query: { limit: PER_LIST, ...q } }),
+    ...(at.projectId === null ? [] : [client.call('specs.knowledge.project.list', { params: { orgId: at.orgId, projectId: at.projectId }, query: { limit: PER_LIST, ...q } })]),
     client.call('specs.knowledge.org.list', { params: { orgId: at.orgId }, query: { limit: PER_LIST, ...q } }),
   ])
   const read = lists.flatMap((l) => (l.status === 'fulfilled' ? [l.value] : []))

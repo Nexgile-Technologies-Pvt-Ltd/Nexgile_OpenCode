@@ -11,6 +11,8 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { deleteFile, lockKnowledge } from '../files.ts'
 import { SOURCE_REMOVE_JOB } from '../queue.ts'
+import { dropEmptyFolders } from '../readers/folders.ts'
+import { hasRestrictedReaders } from '../readers/store.ts'
 
 const FILES_PER_TRANSACTION = 50
 const RUN_MS = 60_000
@@ -42,7 +44,7 @@ async function attachedTo(tx: OrgTx, fileIds: readonly string[]): Promise<string
 /** Deletes up to `FILES_PER_TRANSACTION` files; `left` false once the source itself is gone. */
 async function removeSome(tx: OrgTx, sourceId: string): Promise<{ files: number; left: boolean }> {
   await lockKnowledge(tx)
-  const [source] = await tx.named('knowledge.connections.removing')`select 1 from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} and state = 'removing' for update`
+  const [source] = await tx.named('knowledge.connections.removing')<{ projectId: string | null }>`select project_id as "projectId" from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} and state = 'removing' for update`
   if (!source) return { files: 0, left: false }
   const files = await tx.named('knowledge.connections.remove_files')<{ id: string }>`
     select id from knowledge_files where org_id = ${tx.orgId} and source_id = ${sourceId} and status <> 'deleted' order by id limit ${FILES_PER_TRANSACTION}`
@@ -53,7 +55,9 @@ async function removeSome(tx: OrgTx, sourceId: string): Promise<{ files: number;
   }
   for (const file of files) await deleteFile(tx, file.id)
   if (files.length === FILES_PER_TRANSACTION) return { files: files.length, left: true }
+  const restricted = await hasRestrictedReaders(tx, sourceId)
   await tx.named('knowledge.connections.remove_source')`delete from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId}`
+  if (restricted) await dropEmptyFolders(tx, source.projectId)
   return { files: files.length, left: false }
 }
 
@@ -73,7 +77,7 @@ export function createSourceRemovalHandler(options: { runMs?: number } = {}) {
           if (removed.left && over) await enqueueSourceRemoval(tx, sourceId, (step as number) + 1)
           return removed
         },
-        { name: 'knowledge.source_remove' },
+        { name: 'knowledge.source_remove', files: 'platform' },
       )
       files += some.files
       if (!some.left || over) {

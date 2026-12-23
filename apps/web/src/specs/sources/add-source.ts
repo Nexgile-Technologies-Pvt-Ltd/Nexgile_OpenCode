@@ -2,11 +2,11 @@
  * The values of **Add source** (TRC-1.3) and what they become: the place, the kind and what that kind needs. What is
  * wrong is said under its own field, before anything is sent.
  */
-import { figmaPlaceOf, REQUIREMENT_SOURCE_LIMITS, RequirementSourceTarget, type CreateRequirementSourceBody, type OpenPointSideBody } from '@nexgile/platform-client'
+import { figmaPlaceOf, REQUIREMENT_SOURCE_LIMITS, RequirementSourceTarget, ticketPlaceOf, type CreateRequirementSourceBody, type OpenPointSideBody } from '@nexgile/platform-client'
 import type { Choice, FileChoice, QuoteChoice, RowChoice } from './choices'
 
 /** What a person can name; a file of a chat is the agent's to name. */
-export const ADD_KINDS = ['knowledge', 'web', 'frame', 'config_row', 'work_item', 'comment', 'statement'] as const
+export const ADD_KINDS = ['knowledge', 'web', 'frame', 'config_row', 'work_item', 'comment', 'statement', 'ticket'] as const
 export type AddKind = (typeof ADD_KINDS)[number]
 /** What a form can ask for: a side of an open point (REG-1) can also be a document of the project. */
 export type TargetKind = AddKind | 'document'
@@ -29,14 +29,17 @@ export interface AddValues {
   table: Choice | null
   row: RowChoice | null
   column: string
+  /** The key of a ticket in Jira, or the address of a comment of it, and its words (JSY-3). */
+  ticket: string
+  ticketQuote: string
   item: Choice | null
   comment: Choice | null
   statement: string
 }
 
-export const emptyValues = (place: string | null, kind: TargetKind): AddValues => ({ place: place ?? '', kind, file: null, quote: null, document: null, url: '', title: '', webQuote: '', link: '', table: null, row: null, column: '', item: null, comment: null, statement: '' })
+export const emptyValues = (place: string | null, kind: TargetKind): AddValues => ({ place: place ?? '', kind, file: null, quote: null, document: null, url: '', title: '', webQuote: '', link: '', table: null, row: null, column: '', ticket: '', ticketQuote: '', item: null, comment: null, statement: '' })
 
-export type AddField = 'place' | 'file' | 'document' | 'quote' | 'url' | 'title' | 'webQuote' | 'link' | 'table' | 'row' | 'column' | 'item' | 'comment' | 'statement'
+export type AddField = 'place' | 'file' | 'document' | 'quote' | 'url' | 'title' | 'webQuote' | 'link' | 'table' | 'row' | 'column' | 'ticket' | 'ticketQuote' | 'item' | 'comment' | 'statement'
 export type AddFaults = Partial<Record<AddField, { key: string; values?: Record<string, number> }>>
 
 const L = REQUIREMENT_SOURCE_LIMITS
@@ -86,6 +89,10 @@ export function checkTarget(values: AddValues): AddFaults {
       else if (!values.row) put('row', { key: 'specs.sources.add.rowMissing' })
       else if (!values.column) put('column', { key: 'specs.sources.add.columnMissing' })
       break
+    case 'ticket':
+      if (!ticketPlaceOf(values.ticket)) put('ticket', { key: 'specs.sources.add.ticketInvalid' })
+      put('ticketQuote', values.ticketQuote.trim() ? tooLong(values.ticketQuote, L.quoteChars) : { key: 'specs.sources.add.ticketQuoteMissing' })
+      break
     case 'work_item':
       if (!values.item) put('item', { key: 'specs.sources.add.itemMissing' })
       break
@@ -120,6 +127,8 @@ export function targetOf(values: AddValues): OpenPointSideBody['target'] {
       throw new Error('a frame in Figma is no side of an open point')
     case 'config_row':
       throw new Error('a cell of a configuration table is no side of an open point')
+    case 'ticket':
+      return { kind: 'ticket', ...ticketPlaceOf(values.ticket)!, quote: values.ticketQuote.trim() }
     case 'work_item':
       return { kind: 'work_item', workItemId: values.item!.id }
     case 'comment':

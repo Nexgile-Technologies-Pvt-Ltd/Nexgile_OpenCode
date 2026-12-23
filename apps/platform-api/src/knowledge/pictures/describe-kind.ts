@@ -147,7 +147,7 @@ export const describeDrawingsKind: AgentJobKind = {
         }
         return { proposed, again: false }
       },
-      { name: 'knowledge.describe.proposals' },
+      { name: 'knowledge.describe.proposals', files: 'platform' },
     )
     const asked = Object.keys(keys).length
     const answer = { suggestionCount: made.proposed, skippedCount: asked - made.proposed }

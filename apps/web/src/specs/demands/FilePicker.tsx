@@ -12,7 +12,8 @@ export interface ChosenFile {
   name: string
 }
 
-export function FilePicker({ client, orgId, projectId, files, busy, fault, onFiles }: { client: DemandsClient; orgId: string; projectId: string; files: readonly ChosenFile[]; busy: boolean; fault: string | null; onFiles(files: ChosenFile[]): void }) {
+/** `projectId` null: only the organisation's own files (SCP-7). */
+export function FilePicker({ client, orgId, projectId, files, busy, fault, onFiles }: { client: DemandsClient; orgId: string; projectId: string | null; files: readonly ChosenFile[]; busy: boolean; fault: string | null; onFiles(files: ChosenFile[]): void }) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const load = useMemo(() => (q: string) => fileChoices(client, { orgId, projectId }, q, t), [client, orgId, projectId, t])

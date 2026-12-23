@@ -5,16 +5,23 @@
  * What a ticket becomes, the numbers and the words of the answer are the platform's own (`mapping.ts`, `groupsOf`,
  * `trackerItemsAnswer`). Only what the database does there is done here: which group a ticket is in, which tickets a work
  * item links, and the pages. `trackers/__tests__/import.integration.ts` tests those against the real tables.
+ *
+ * JSY-3 (#1092): `read_tracker_item` too, with the platform's own rules about which comments are read (`asideOf`) and its answer
+ * (`trackerItemAnswer`), and the words of a ticket or a comment that a source names.
  */
 import { SPECS_MCP_LIMITS, type SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import type { QuotePassage } from '@nexgile/spec-model'
 import type { TrackerMapping } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
 import { groupsPage, trackerItemsAnswer, type CopiedProject } from '../../src/mcp/tools/list-tracker-items.ts'
+import { trackerItemAnswer } from '../../src/mcp/tools/read-tracker-item.ts'
+import { asideOf, commentRuleOf } from '../../src/trackers/comments.ts'
+import { passagesOf, ticketPassages } from '../../src/trackers/quotes.ts'
 import { groupsOf, ticketKeyOf, type GroupTicket } from '../../src/trackers/groups.ts'
 import { outcomeOf, resolveMapping, typeOf } from '../../src/trackers/mapping.ts'
 import type { SkillFixture } from './fixtures.ts'
-import type { FixtureTicket, FixtureTracker } from './fixture-tracker.ts'
+import type { FixtureFile, FixtureTicket, FixtureTracker } from './fixture-tracker.ts'
 
 /** The work item of each ticket that has one, by the ticket's key: the first that links it and is not canceled. */
 export function linkedWorkItems(tracker: FixtureTracker, items: ReadonlyArray<{ key: string; status: string; link?: { url: string } }>): Map<string, string> {
@@ -70,9 +77,72 @@ export function copiedTicketsAnswer(
   return answer({
     group,
     page: {
-      tickets: page.map(({ ticket: t, facts, outcome }): GroupTicket => ({ key: t.key, title: t.title, type: facts.type, status: facts.status, resolution: t.resolution, parentKey: t.parent, body: t.text, leftOut: t.leftOut ?? null, labels: t.labels, components: t.components, fields: t.fields ?? {}, changedOn: new Date(`${t.changed}T12:00:00Z`), outcome, workItem: linked.get(t.key) ?? null })),
+      tickets: page.map(({ ticket: t, facts, outcome }): GroupTicket => ({ comments: t.comments?.length ?? 0, key: t.key, title: t.title, type: facts.type, status: facts.status, resolution: t.resolution, parentKey: t.parent, body: t.text, leftOut: t.leftOut ?? null, labels: t.labels, components: t.components, fields: t.fields ?? {}, changedOn: new Date(`${t.changed}T12:00:00Z`), outcome, workItem: linked.get(t.key) ?? null })),
       total: shown.length,
       next: rest.length > page.length ? String(page.at(-1)!.ticket.id) : null,
     },
   })
+}
+
+const ticketOf = (fixture: SkillFixture, key: string) => fixture.tracker?.tickets.find((t) => t.key === key.trim().toUpperCase())
+
+/** The comments and files of a ticket that are in the copy, and the numbers of the comments that are not. */
+function keptOf(ticket: FixtureTicket) {
+  const read = (ticket.comments ?? []).map((c, i) => ({ externalId: String(c.id), number: i + 1, author: c.by, app: c.app ?? false, limited: c.limited ?? false, body: c.text, files: [], createdAt: new Date(c.at), changedAt: new Date(c.at) }))
+  const files = (ticket.files ?? []).map((f) => ({ externalId: String(f.id), name: f.name, type: f.type, size: f.size, by: f.by, createdAt: new Date(f.at) }))
+  return asideOf({ comments: { total: read.length, read }, files }, commentRuleOf({}), (text) => ({ text }))!
+}
+
+/** `brought`: the knowledge file each attached file became, by the file's id. */
+export function copiedTicketAnswer(
+  fixture: SkillFixture,
+  kept: TrackerMapping | null,
+  items: Parameters<typeof copiedTicketsAnswer>[2],
+  input: z.output<(typeof SPECS_MCP_TOOLS)['read_tracker_item']['input']>,
+  brought: ReadonlyMap<string, string>,
+): ReturnType<typeof trackerItemAnswer>['result'] {
+  const { tracker } = fixture
+  if (!tracker) throw new McpToolFailure('not_found', `No Jira project is copied into ${fixture.key}.`)
+  // the ticket as the list has it, whole
+  const listed = copiedTicketsAnswer(fixture, kept, items, { project: input.project, ...(input.tracker === undefined ? {} : { tracker: input.tracker }), ticket: input.ticket })
+  const [said, ticket] = [listed.tickets[0]!, ticketOf(fixture, input.ticket)!]
+  const aside = keptOf(ticket)
+  const before = Number(input.cursor ?? Number.POSITIVE_INFINITY)
+  const resolutions = [...new Set(tracker.tickets.flatMap((t) => (t.resolution ? [t.resolution] : [])))]
+  const { fields } = resolveMapping({ types: tracker.types, statuses: tracker.statuses, resolutions, copied: tracker.fields }, kept)
+  return trackerItemAnswer({
+    project: listed.project,
+    tracker: { id: tracker.id, key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address, kind: 'jira_cloud' },
+    fields,
+    ticket: {
+      key: said.key, title: said.title, type: said.type, status: said.status, resolution: said.resolution, parentKey: said.parent, body: ticket.text, leftOut: said.hidden, labels: said.labels, components: said.components, fields: ticket.fields ?? {}, comments: aside.comments_total, changedOn: new Date(said.changedAt),
+      outcome: said.propose ? { is: 'propose', type: said.propose.type, startIn: said.propose.status } : said.is === 'left_out' ? { is: 'left_out', why: said.why! } : { is: said.is as 'done' },
+      workItem: said.workItem,
+    },
+    reading: 'open',
+    complete: true,
+    aside: { total: aside.comments_total, leftOut: aside.comments_out, files: aside.files.map((f) => ({ ...f, knowledge: brought.has(f.id) ? { fileId: brought.get(f.id)!, status: 'ready' as const } : null })) },
+    comments: aside.comments
+      .filter((c) => c.number < before)
+      .toReversed()
+      .slice(0, SPECS_MCP_LIMITS.trackerComments + 1)
+      .map((c) => ({ number: c.number, externalId: c.external_id, author: c.author, body: c.body, limited: c.limited, createdOn: new Date(c.created_on), changedOn: new Date(c.changed_on) })),
+    first: input.cursor === undefined,
+    url: listed.url,
+  }).result
+}
+
+/** What a ticket says itself, or its comment of this number; undefined when that is not in the copy. */
+export function copiedWords(fixture: SkillFixture, key: string, comment: number | undefined): { name: string; day: string | null; passages: QuotePassage[] } | undefined {
+  const ticket = ticketOf(fixture, key)
+  if (!ticket) return undefined
+  if (comment === undefined) return { name: ticket.key, day: null, passages: ticketPassages({ title: ticket.title, body: ticket.text, fields: ticket.fields ?? {} }) }
+  const said = keptOf(ticket).comments.find((c) => c.number === comment)
+  return said && { name: `${ticket.key} #${comment}`, day: said.created_on.slice(0, 10), passages: passagesOf(said.body) }
+}
+
+/** An attached file that the copy names, or undefined. */
+export function copiedFile(fixture: SkillFixture, key: string, id: string): FixtureFile | undefined {
+  const ticket = ticketOf(fixture, key)
+  return ticket && keptOf(ticket).files.some((f) => f.id === id) ? ticket.files!.find((f) => String(f.id) === id) : undefined
 }

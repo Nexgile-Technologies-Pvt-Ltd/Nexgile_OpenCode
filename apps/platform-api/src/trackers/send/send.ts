@@ -33,6 +33,7 @@ import { keyOf } from '../../specs/work-items/records.ts'
 import { recordPutRight, recordTicketChange, type WorkItemsContext } from '../../specs/work-items/service.ts'
 import type { TrackerClient } from '../client.ts'
 import { TrackerError } from '../errors.ts'
+import { commentRuleOf } from '../comments.ts'
 import { rowOf, storeTickets } from '../items.ts'
 import { jiraClient, RECONCILED } from '../jira/client.ts'
 import { jiraWriter, type TicketWriter } from '../jira/writer.ts'
@@ -94,15 +95,15 @@ export async function openWriter(deps: ConnectionDeps, orgId: string, connection
   return jiraWriter(await openConnectionWith(deps, orgId, connectionId, given, signal))
 }
 
-export const ticketQuery = (tracker: TrackerRow) => ({ project: tracker.externalId, fields: tracker.config.fields ?? [], epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null })
+export const ticketQuery = (tracker: TrackerRow) => ({ project: tracker.externalId, fields: tracker.config.fields ?? [], epicField: tracker.shape.epicField ?? null, sprintField: tracker.shape.sprintField ?? null, comments: false })
 
-/** Reads tickets again and stores them; what else changed in them is applied to their items by the job that does it. */
+/** Reads tickets again and stores them; what else changed in them is applied to their items by the job that does it. Their comments stay as they are until the next run. */
 export async function readAgain(db: SendContext['db'], orgId: string, tracker: TrackerRow, client: Pick<TrackerClient, 'some'>, ids: readonly string[], policy: PersonalDataPolicy | null, now: () => Date): Promise<Set<string>> {
   const tickets = await client.some(ids, ticketQuery(tracker))
   await db.withOrg(
     orgId,
     async (tx) => {
-      const { added, changed } = await storeTickets(tx, tracker.id, tickets.map((t) => rowOf(t, policy)), now())
+      const { added, changed } = await storeTickets(tx, tracker.id, tickets.map((t) => rowOf(t, policy, commentRuleOf(tracker.config))), now())
       if (added + changed > 0) await applySoon(tx, tracker.id)
     },
     { name: 'trackers.read_again' },

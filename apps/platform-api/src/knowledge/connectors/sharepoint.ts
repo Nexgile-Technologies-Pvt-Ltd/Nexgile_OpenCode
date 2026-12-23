@@ -21,6 +21,7 @@
  *
  * Everything an answer says is a value from outside: checked for its type here, cleaned by the sync. Nothing here logs.
  */
+import type { KnowledgeValidityColumns } from '@nexgile/platform-client'
 import { knowledgeTypeOfName } from '@nexgile/platform-client/schemas/specs-knowledge'
 import type { StoredPlace } from '../connections/kinds.ts'
 import { lookAgain, type ConnectionDeps } from '../connections/service.ts'
@@ -40,6 +41,7 @@ import { GRAPH, PAGE_TIMEOUT_MS, part, wentWhere, type GraphCalls } from './grap
 import { chosenList, countLists, LIST, listReader, listSettingsOf, type Holds } from './sharepoint-lists.ts'
 import { countPages, pagesReader, pagesSettingsOf } from './sharepoint-pages.ts'
 import { sharePointVersions } from './versions.ts'
+import { dayOfColumn, type SourceDays } from '../validity/source-days.ts'
 
 export const SHAREPOINT = 'sharepoint'
 const PAGE_SIZE = 200
@@ -48,7 +50,8 @@ const CHILD_PAGES = 5
 const LISTED = 'id,name,size,webUrl,eTag,file,folder,package,remoteItem,root,deleted,parentReference,publication,lastModifiedDateTime,lastModifiedBy'
 const READ = 'id,name,size,eTag,file,publication,lastModifiedDateTime,lastModifiedBy,@microsoft.graph.downloadUrl'
 /** REG-3: the approval state is a column of the library's list. Graph's guide names no such field: what refuses it is asked without. */
-const WITH_APPROVAL = '&$expand=listItem($expand=fields($select=_ModerationStatus))'
+const APPROVAL_FIELD = '_ModerationStatus'
+const withFields = (fields: readonly string[]) => `&$expand=listItem($expand=fields($select=${fields.join(',')}))`
 /**
  * SharePoint's own numbers for it (SPModerationStatusType). A file in a library where nobody approves anything has the same
  * number as an approved one, so the word says both, and means nothing until an Admin says what it does.
@@ -94,6 +97,14 @@ export function approvalOf(item: Json, published: Published): { stateWords?: str
   return { stateWords: [published.state === 'earlier' ? APPROVAL_STATES[0] : state] }
 }
 
+/** TRC-4: what the columns an Admin named say of the file. Nothing when none are named, or when the answer has no columns at all. */
+export function daysOf(item: Json, columns: KnowledgeValidityColumns | null): { validity?: SourceDays } {
+  const { fields } = recordOf(item.listItem)
+  if (!columns || typeof fields !== 'object' || fields === null) return {}
+  const said = recordOf(fields)
+  return { validity: { from: columns.from ? dayOfColumn(said[columns.from]) : null, to: columns.to ? dayOfColumn(said[columns.to]) : null } }
+}
+
 const changedBy = (item: Json): string | null => textOf(recordOf(recordOf(item.lastModifiedBy).user).displayName) ?? textOf(recordOf(recordOf(item.lastModifiedBy).application).displayName)
 
 function versionOf(item: Json, published: Published): string | null {
@@ -103,7 +114,7 @@ function versionOf(item: Json, published: Published): string | null {
 }
 
 /** The lines of one item of a library's list: none for one that says nothing we know. */
-export function linesOf(item: Json): SourceChange[] {
+export function linesOf(item: Json, columns: KnowledgeValidityColumns | null = null): SourceChange[] {
   const externalId = textOf(item.id)
   if (!externalId) return []
   if (item.deleted !== undefined) return [{ externalId, gone: true }]
@@ -122,6 +133,7 @@ export function linesOf(item: Json): SourceChange[] {
     modifiedAt: momentOf(item.lastModifiedDateTime),
     modifiedBy: changedBy(item),
     ...approvalOf(item, published),
+    ...daysOf(item, columns),
     contentType: item.package === undefined ? (knowledgeTypeOfName(name) ?? textOf(recordOf(item.file).mimeType) ?? 'application/octet-stream') : ONENOTE,
     // the size is the draft's, and so may be larger or smaller than what is read
     sizeBytes: published.state === 'current' ? size : null,
@@ -233,14 +245,22 @@ class NotUnderstood extends ConnectorError {
 /** The calls of one job, or of one request of a person, through a connection: what a 403, a 404 and a 410 are about. */
 class Library implements GraphCalls {
   private looking: Promise<StoredPlace[] | null> | null = null
-  /** Whether Graph answers with approval states; it is not asked for them again by the same job once it refused. */
-  private hasApproval = true
+  /**
+   * The columns to ask for: with the ones an Admin named, then the approval state alone, then none. What Graph refused is not
+   * asked for again by the same job.
+   */
+  private readonly asks: string[]
 
   constructor(
     private readonly deps: ConnectionDeps,
     private readonly connection: ConnectorConnection,
     private readonly reader: ConnectionReader,
-  ) {}
+    /** TRC-4. */
+    readonly columns: KnowledgeValidityColumns | null = null,
+  ) {
+    const named = [columns?.from, columns?.to].filter((c) => typeof c === 'string')
+    this.asks = [...(named.length > 0 ? [withFields([APPROVAL_FIELD, ...named]), withFields(named)] : []), withFields([APPROVAL_FIELD]), '']
+  }
 
   static async open(deps: ConnectionDeps, connection: ConnectorConnection): Promise<Library> {
     return new Library(deps, connection, await openConnectionReader(deps, connection, SHAREPOINT))
@@ -266,17 +286,16 @@ class Library implements GraphCalls {
     }
   }
 
-  /** `get` with the approval state of each file, where Graph gives it. */
-  async getWithApproval(address: string, about: { siteId: string; one?: boolean }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
-    if (this.hasApproval) {
+  /** `get` with the approval state of each file and the columns with its days, as far as Graph gives them. */
+  async getWithFields(address: string, about: { siteId: string; one?: boolean }, signal: AbortSignal, timeoutMs?: number): Promise<Json> {
+    for (;;) {
       try {
-        return await this.get(address + WITH_APPROVAL, about, signal, timeoutMs)
+        return await this.get(address + this.asks[0]!, about, signal, timeoutMs)
       } catch (err) {
-        if (!(err instanceof NotUnderstood)) throw err
-        this.hasApproval = false
+        if (!(err instanceof NotUnderstood) || this.asks.length === 1) throw err
+        this.asks.shift()
       }
     }
-    return this.get(address, about, signal, timeoutMs)
   }
 
   async download(address: string, about: { siteId: string }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
@@ -323,7 +342,7 @@ export class SharePointConnector implements KnowledgeConnector {
     const connection = await openSourceConnection(this.deps, source, SHAREPOINT)
     const [place, list, pages] = [placeOf(connection.settings), listSettingsOf(connection.settings), pagesSettingsOf(connection.settings)]
     const siteId = (place ?? list ?? pages)?.siteId
-    const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection)
+    const library = new Library(this.deps, { orgId: source.orgId, connectionId: connection.connectionId }, connection, connection.validityColumns)
     // Whoever takes a site from the connection ends the reading of it, whatever the app may still open
     if (!siteId || !library.site(siteId)) throw new ConnectorError('unauthorized')
     if (list) return listReader(library, list)
@@ -338,13 +357,13 @@ export class SharePointConnector implements KnowledgeConnector {
       async changes(marker, { signal }) {
         if (marker !== null && !marker.startsWith(`${GRAPH}/`)) throw new ConnectorError('marker_expired')
         // the address it gives for the next page and for later changes asks for the same
-        const page = marker === null ? await library.getWithApproval(`${drive}/root/delta?$select=${LISTED}&$top=${PAGE_SIZE}`, { siteId }, signal, PAGE_TIMEOUT_MS) : await library.get(marker, { siteId }, signal, PAGE_TIMEOUT_MS)
+        const page = marker === null ? await library.getWithFields(`${drive}/root/delta?$select=${LISTED}&$top=${PAGE_SIZE}`, { siteId }, signal, PAGE_TIMEOUT_MS) : await library.get(marker, { siteId }, signal, PAGE_TIMEOUT_MS)
         const more = textOf(page['@odata.nextLink'])
         const next = more ?? textOf(page['@odata.deltaLink'])
         if (!next?.startsWith(`${GRAPH}/`)) throw new ConnectorError('unavailable')
         if (!worked) await library.works(siteId)
         worked = true
-        const items = listOf(page.value).flatMap(linesOf)
+        const items = listOf(page.value).flatMap((item) => linesOf(item, library.columns))
         // The list has the top folder in it; that it does is not promised
         if (marker === null) items.unshift({ externalId: rootId, folder: true, name: '-', parentId: null })
         return { items, marker: next, more: more !== null }
@@ -352,21 +371,21 @@ export class SharePointConnector implements KnowledgeConnector {
 
       async read(item, { signal }): Promise<SourceFile> {
         const address = `${itemAt(item.externalId)}?$select=${READ}`
-        // a library whose list says nothing of approval has nothing to say of one file either
-        const found = await (item.stateWords ? library.getWithApproval(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
+        // a library whose list says nothing of approval and days has nothing to say of one file either
+        const found = await (item.stateWords || item.validity ? library.getWithFields(address, { siteId, one: true }, signal) : library.get(address, { siteId, one: true }, signal))
         if (found.file === undefined) throw new ConnectorError('unsupported_type')
         const published = publishedOf(found)
         const version = versionOf(found, published)
         if (published.state === 'never') throw new ConnectorError('not_published')
         if (published.state === 'current') {
           const body = await library.download(textOf(found['@microsoft.graph.downloadUrl']) ?? `${itemAt(item.externalId)}/content`, { siteId }, signal)
-          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published) }
+          return { body, version, modifiedAt: momentOf(found.lastModifiedDateTime), modifiedBy: changedBy(found), ...approvalOf(found, published), ...daysOf(found, library.columns) }
         }
         const versions = await sharePointVersions((address) => library.get(address, { siteId, one: true }, signal), driveId, item.externalId)
         const last = versions.find((v) => v.label === published.version)
         // A library that keeps few versions may have let the published one go
         if (!last) throw new ConnectorError('not_published')
-        return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, modifiedBy: last.by, ...approvalOf(found, published) }
+        return { body: await library.download(`${itemAt(item.externalId)}/versions/${part(last.label)}/content`, { siteId }, signal), version, modifiedAt: last.madeAt, modifiedBy: last.by, ...approvalOf(found, published), ...daysOf(found, library.columns) }
       },
 
       whyGone: ({ externalId }, { signal }) => wentWhere(library, `${itemAt(externalId)}?$select=id`, siteId, signal, 'out_of_scope'),

@@ -2,7 +2,7 @@
  * TRC-8: what a search says of each file beyond the passages it shows: how many more match, and in which sections. An agent
  * that reads two passages of a manual learns here that the rule goes on in ten other chapters.
  *
- * The same words are looked for in the same way (migration 0256 asks what the search itself asks), in the files of the hits
+ * The same words are looked for in the same way (`knowledge_file_matches` asks what the search itself asks), in the files of the hits
  * only. A section is what stands under the innermost headings of a match; of one that is long, or of a text without headings,
  * it is the parts around the match. What a search finds by its meaning alone is not counted: only its nearest passages are known.
  */

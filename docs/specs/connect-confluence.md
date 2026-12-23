@@ -105,9 +105,10 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
   copy of it goes at once, and it is never copied again.
 - Backups hold what was deleted for 35 days more.
 
-**Who can read the copies:** everybody who may read the project they were copied to, or everybody in the organisation at
-Nexgile when they were copied to its shared knowledge. Who may open a page in Confluence is not taken over. So choose only
-spaces whose pages all of these people may read, and keep the account out of restricted pages.
+**Who can read the copies:** your colleague says it for each space or page they connect. Either the same people as in
+Confluence, or people whom they name, or everybody who may read the project they were copied to. The last one has to be
+confirmed and is written to the audit log. Keep the account
+out of restricted pages that nobody needs here.
 
 **When a page is archived, deleted or closed to the account,** the copy stays, and is marked with the day and the reason. For that Nexgile
 asks for the status of the page by its number, with the same rights.

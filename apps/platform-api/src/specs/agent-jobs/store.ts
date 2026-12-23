@@ -2,7 +2,7 @@
  * The `agent_jobs` rows of SAG-01 (migration 0044): reading, listing and the answer of every agent job route. Every
  * query runs in a transaction of the job's organisation (`withOrg`; the table has row-level security).
  */
-import type { OrgTx } from '@nexgile/db'
+import type { FileReader, OrgTx } from '@nexgile/db'
 import type { AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
 import { jobSourceViews } from './sources.ts'
 
@@ -130,6 +130,9 @@ export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): 
   const last = jobs[jobs.length - 1]
   return { jobs, next: rows.length > q.limit && last ? encodeJobCursor(last) : null }
 }
+
+/** SRC-6: whose files a job sees: those of the person who asked for it. */
+export const readerOfJob = (job: Pick<AgentJobRow, 'requestedBy'>): FileReader => (job.requestedBy ? { userId: job.requestedBy } : 'nobody')
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 

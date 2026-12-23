@@ -10,7 +10,7 @@
 import type { WorkItemPriority, WorkItemTicket, WorkItemTicketField, WorkItemTicketProblem } from '@nexgile/platform-client'
 import { lineOf } from '../jira/fields.ts'
 import type { Refused, TicketEdit, TicketWriter } from '../jira/writer.ts'
-import { priorityThere, type MeaningsThere, type Plan } from './rules.ts'
+import { priorityThere, PUT_RIGHT, type MeaningsThere, type Plan } from './rules.ts'
 
 export interface Delivered {
   /** The fields that Jira took. */
@@ -31,7 +31,7 @@ export function putRightComment(plan: Pick<Plan, 'steps'>, took: ReadonlySet<Wor
   if (back.length === 0) return null
   const said = (value: string | null) => (value === null ? 'empty' : `“${asWords(value)}”`)
   const lines = back.map((s) => (s.field === 'purpose' ? `- ${FIELD_WORDS.purpose}: the text of the work item is here again.` : `- ${FIELD_WORDS[s.field]}: it was ${said(s.from)} here and is ${said(s.to)} again.`))
-  return `Nexgile sets these fields of the ticket, so a change that was made here was put right:\n\n${lines.join('\n')}\n\nChange them in the work item [${item.key}](${item.url}).`
+  return `${PUT_RIGHT}, so a change that was made here was put right:\n\n${lines.join('\n')}\n\nChange them in the work item [${item.key}](${item.url}).`
 }
 
 export async function deliver(writer: TicketWriter, ticket: { id: string; closed: boolean }, plan: Plan, item: { key: string; url: string }, mean: Pick<MeaningsThere, 'priority' | 'dropped'>, may: () => Promise<boolean>): Promise<Delivered> {

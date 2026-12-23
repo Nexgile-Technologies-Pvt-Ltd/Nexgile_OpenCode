@@ -160,7 +160,7 @@ const signIns = () => server.seen.filter((r) => r.host === 'login.microsoftonlin
 /** A source that reads through the connection, as SRC-3 will make one, with `files` files of `versions` versions. */
 async function sourceOf(connectionId: string, files = 0, versions = 1): Promise<{ id: string; files: string[]; objects: string[] }> {
   const id = Bun.randomUUIDv7()
-  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id, change_marker) values (${id}, ${A}, ${project}, 'sharepoint', ${`Library ${++n}`}, ${connectionId}, ${Buffer.from('marker')})`
+  await w.t.admin`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id, change_marker, readers_rule) values (${id}, ${A}, ${project}, 'sharepoint', ${`Library ${++n}`}, ${connectionId}, ${Buffer.from('marker')}, 'everyone')`
   const out: string[] = []
   const objects: string[] = []
   for (let i = 0; i < files; i++) {

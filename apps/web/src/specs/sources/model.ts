@@ -2,7 +2,7 @@
  * What the spec page works out about the sources of requirements (TRC-1.3, docs/specs/sources.md): where each source
  * stands in the text as it is on the screen, the groups the panel lists, and the words for places, kinds and refusals.
  */
-import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem } from '@nexgile/platform-client'
+import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -117,6 +117,7 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   comment: 'specs.sources.kind.comment',
   frame: 'specs.sources.kind.frame',
   config_row: 'specs.sources.kind.configRow',
+  ticket: 'specs.sources.kind.ticket',
   statement: 'specs.sources.kind.statement',
   code: 'specs.sources.kind.code',
   open_point: 'specs.sources.kind.openPoint',
@@ -135,6 +136,19 @@ export const CODE_STATE_KEYS: Record<CodeSourceState, string | null> = {
   gone: 'specs.sources.code.gone',
 }
 
+/** JSY-3: `SHOP-14`, or `SHOP-14, comment 3`, of the name a source or a side has (`SHOP-14 #3`). */
+export function ticketName(name: string, t: (key: string, values?: Record<string, unknown>) => string): string {
+  const m = /^(.+) #(\d{1,9})$/.exec(name)
+  return m ? t('specs.sources.ticket.comment', { ticket: m[1], number: Number(m[2]) }) : name
+}
+
+/** What became of the words of a ticket or a comment since they were named; nothing while they are there. */
+export function ticketStateKey({ comment, state }: Pick<RequirementSourceTicket, 'comment' | 'state'>): string | null {
+  if (state === 'changed') return comment === null ? 'specs.sources.ticket.changed' : 'specs.sources.ticket.commentChanged'
+  if (state === 'gone') return comment === null ? 'specs.sources.ticket.gone' : 'specs.sources.ticket.commentGone'
+  return null
+}
+
 /** RUL-2: why the agent concluded a rule stands with the sources of its place and is none: it is listed, not counted. */
 export const isSource = (source: Pick<RequirementSource, 'kind'>): boolean => source.kind !== 'conclusion'
 
@@ -146,16 +160,30 @@ export function assumptionOf(source: Pick<RequirementSource, 'point'>): 'open' |
 }
 export const ASSUMPTION_KEYS = { open: 'specs.sources.assumption.open', wrong: 'specs.sources.assumption.wrong' } as const
 
-/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame; DBR-2: of a cell), was withdrawn (TRC-3), or was an assumption that turned out wrong (REG-4). */
+/** Whether a source has to be looked at: what it rested on is not there any more, is not what it was (TRC-2: of a file too; DSI-5: of a frame; DBR-2: of a cell), was withdrawn (TRC-3), ends soon or is over (TRC-4), or was an assumption that turned out wrong (REG-4). */
 export const toCheck = (source: RequirementSource): boolean =>
-  source.change !== null || source.withdrawn?.toCheck === true || [source.frame?.state, source.configRow?.state].some((state) => state === 'changed' || state === 'gone') || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
+  source.change !== null || source.withdrawn?.toCheck === true || source.validity?.asks != null || [source.frame?.state, source.configRow?.state].some((state) => state === 'changed' || state === 'gone') || (source.code !== null && (source.code.state === 'changed' || source.code.state === 'gone' || source.code.state === 'wrong')) || assumptionOf(source) === 'wrong'
 
 /** Since when a source has to be looked at, as "Still right" sends it; null when there is nothing new to take over. */
-export function changedAtOf({ code, change, frame, configRow, withdrawn }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'configRow' | 'withdrawn'>): string | null {
+export function changedAtOf({ code, change, frame, configRow, withdrawn, validity }: Pick<RequirementSource, 'change' | 'code' | 'frame' | 'configRow' | 'withdrawn' | 'validity'>): string | null {
   const changed = code ?? frame ?? configRow ?? change
   if (changed) return changed.now ? changed.changedAt : null
-  // the same words, in a file that does not count any more
-  return withdrawn?.at ?? null
+  // the same words, that end soon or ended (TRC-4), or in a file that does not count any more
+  return (withdrawn?.toCheck ? withdrawn.at : null) ?? validity?.asks?.since ?? withdrawn?.at ?? null
+}
+
+/** What is asked of a source in a knowledge file, in the server's order: its words changed, its file was withdrawn, or what it says ends (TRC-4). */
+export type Asked = 'change' | 'withdrawn' | 'validity'
+export const askedOf = ({ change, withdrawn, validity }: Pick<RequirementSource, 'change' | 'withdrawn' | 'validity'>): Asked =>
+  change ? 'change' : withdrawn?.toCheck ? 'withdrawn' : validity?.asks ? 'validity' : withdrawn ? 'withdrawn' : 'change'
+
+/** What stands for an entry in a file a person may not open. */
+export const HIDDEN_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.hidden', withdrawn: 'specs.sourcesToCheck.hiddenWithdrawn', validity: 'specs.sourcesToCheck.hiddenEnds' }
+
+/** TRC-4: the day from which all of these sources hold, while one of them does not yet; else null. */
+export function startsOn(sources: ReadonlyArray<Pick<RequirementSource, 'validity'>>): string | null {
+  const days = sources.flatMap(({ validity: v }) => (v?.holds === 'not_yet' && v.from !== null ? [v.from] : []))
+  return days.reduce<string | null>((last, day) => (last === null || day > last ? day : last), null)
 }
 
 /** A passage in pieces, those that the other one does not have marked. The space before a marked piece is not marked. */
@@ -249,6 +277,8 @@ export const SOURCE_PROBLEM_KEYS: Record<RequirementSourceProblem, string> = {
   config_row_not_found: 'specs.sources.errors.rowNotFound',
   config_column_not_found: 'specs.sources.errors.columnNotFound',
   config_value_differs: 'specs.sources.errors.valueDiffers',
+  ticket_not_found: 'specs.sources.errors.ticketNotFound',
+  ticket_words_not_found: 'specs.sources.errors.ticketWordsNotFound',
 }
 
 /** Why "Still right" was refused, by the reason of the conflict. */

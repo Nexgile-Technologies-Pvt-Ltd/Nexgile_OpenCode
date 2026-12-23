@@ -467,14 +467,14 @@ export function feedbackThemePath(ctx: RenderContext, data: { projectKey: string
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/feedback/themes/${enc(data.themeKey)}`
 }
 
-/** TRC-2: a file that requirements of the project quote has other words now, or was withdrawn (TRC-3). Never which file, or a word of it. */
+/** TRC-2: a file that requirements of the project quote has other words now, was withdrawn (TRC-3), or ends soon or is over (TRC-4). Never which file, or a word of it. */
 function sourceChangedEmail(data: NotificationPayload<'specs.source.changed'>, ctx: RenderContext): EmailBody {
   const params = { projectKey: data.projectKey, count: data.count }
   const subject: Msg = { key: `${P}.specs.source.changed.subject`, params }
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: data.withdrawn ? `${P}.specs.source.changed.withdrawnBody` : `${P}.specs.source.changed.body`, params }],
+    paragraphs: [{ key: data.withdrawn ? `${P}.specs.source.changed.withdrawnBody` : data.period ? `${P}.specs.source.changed.${data.period}Body` : `${P}.specs.source.changed.body`, params }],
     action: { label: { key: `${P}.specs.source.changed.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/sources-to-check` },
     reason: reason(ctx),
   }
@@ -531,7 +531,7 @@ function controlsWentBackEmail(data: NotificationPayload<'specs.controls.went_ba
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.controls.went_back.body`, params }],
-    action: { label: { key: `${P}.specs.controls.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/demands?list=${enc(data.listId)}` },
+    action: { label: { key: `${P}.specs.controls.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/demands?list=${enc(data.listId)}&view=gaps` },
     reason: reason(ctx),
   }
 }

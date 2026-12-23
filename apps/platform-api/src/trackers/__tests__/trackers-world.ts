@@ -4,15 +4,18 @@
  * time whose clock a test moves.
  */
 import { expect } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { Db } from '@nexgile/db'
 import { TrackerChoices, TrackerList, TrackerMappingResult, TrackerResult, TrackerSyncResult, type TrackerDetail } from '@nexgile/platform-client'
 import { createFakeJira, type FakeJira, type JiraPerson } from '../../../test/fakes/fake-jira.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
-import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { FAKE_DOCUMENT_HOSTS } from '../../knowledge/connections/development.ts'
 import type { ConnectionDeps } from '../../knowledge/connections/service.ts'
+import { issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
@@ -43,7 +46,7 @@ let limits: MemoryRateLimitStore
 export const rateLimitStore: RateLimitStore = { hit: (...a) => limits.hit(...a), peek: (...a) => limits.peek(...a) }
 export const apps: WorldApp[] = []
 /** What the jobs' switch says. */
-export const jobs = { on: true }
+export const jobs = { on: true, comments: true }
 
 const registry = new MetricsRegistry()
 const counter = (name: string, label: string) => registry.counter(name, name, [label])
@@ -104,6 +107,7 @@ export async function clear(): Promise<void> {
   server.forget()
   freshJiras()
   jobs.on = true
+  jobs.comments = true
 }
 
 // ── the API ──────────────────────────────────────────────────────────────────
@@ -167,7 +171,7 @@ export interface RunOptions extends ReadOptions {
   attempt?: number
   maxAttempts?: number
 }
-export const readDeps = (): TrackerReadDeps => ({ connections, enabled: () => jobs.on, metrics })
+export const readDeps = (): TrackerReadDeps => ({ connections, enabled: () => jobs.on, comments: () => jobs.comments, metrics })
 
 /** Runs one job as the worker does: `done` when the handler returns, one more attempt when it throws. */
 export async function runJob(job: Job, o: RunOptions = {}): Promise<TurnOutcome | Error> {
@@ -223,3 +227,45 @@ export interface ItemRow {
   state: string
 }
 export const items = async (trackerId: string) => (await w.t.admin`select key, title, body, type, status, category, parent_key, left_out, facts, fields, history, state from tracker_items where tracker_id = ${trackerId} order by external_id`) as ItemRow[]
+
+// ── the agent ────────────────────────────────────────────────────────────────
+
+export interface ToolResult {
+  isError?: boolean
+  structuredContent?: Record<string, unknown>
+  content: Array<{ type: string; text?: string }>
+}
+export interface Turn {
+  chatId: string
+  messageId: string
+  call(name: string, args?: Record<string, unknown>): Promise<ToolResult>
+  tools(): Promise<string[]>
+}
+
+/** An answer of the agent for `who`, with the token of its turn; the writing rules count as read. */
+export async function turnOf(who: Person, o: { projectId?: string; scopes?: string[]; via?: WorldApp } = {}): Promise<Turn> {
+  const [projectId, chatId, messageId] = [o.projectId ?? project, Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
+  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+  await w.t.admin`
+    update spec_agent_chat_messages set skill_reads = (select coalesce(jsonb_object_agg(d.id, d.revision), '{}'::jsonb) from spec_documents d
+      where d.project_id = ${projectId} and d.kind = 'skill' and d.deleted_at is null) where id = ${messageId}`
+  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId, scopes: o.scopes ?? ['specs:read', 'specs:write'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
+  const as = async <T>(fn: (c: Client) => Promise<T>): Promise<T> => {
+    const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => (o.via ?? app).fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
+    try {
+      return await fn(client)
+    } finally {
+      await client.close()
+    }
+  }
+  return {
+    chatId,
+    messageId,
+    call: (name, args = {}) => as(async (c) => (await c.callTool({ name, arguments: args })) as ToolResult),
+    tools: () => as(async (c) => (await c.listTools()).tools.map((t) => t.name)),
+  }
+}
+export const textOf = (r: ToolResult) => r.content.map((c) => c.text ?? '').join('\n')
+export const refusal = (r: ToolResult) => (r.isError ? [(r.structuredContent as { code: string }).code, (r.structuredContent as { message: string }).message] : null)

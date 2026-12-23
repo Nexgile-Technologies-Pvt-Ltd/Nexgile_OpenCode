@@ -9,6 +9,8 @@
  * People who may choose what a connection copies (`canConnect`, SRC-4.2) see the section also when there is no source yet:
  * **Connect a place** opens `ChoosePlaceDialog`, and a source that was only counted is a row of its own until it starts.
  *
+ * SRC-6: the same people say in `ReadersDialog` who can read the files of a source.
+ *
  * Each source is a `KnowledgeSourceRow`; the server decides every request, and its refusal is worded with `sourceProblem`.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -24,6 +26,7 @@ import { ChoosePlaceDialog } from './ChoosePlaceDialog'
 import { KnowledgePreviewRow } from './KnowledgePreviewRow'
 import { KnowledgeSourceRow, type NotCopiedState } from './KnowledgeSourceRow'
 import type { KnowledgeScope } from './model'
+import { ReadersDialog } from './ReadersDialog'
 import { deleteAfterKey } from './removal-model'
 import { RemoveSourceDialog } from './RemoveSourceDialog'
 import { connectedSources, everyWords, isPreview, newsOf, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, waitingUntil, type ConnectedSource } from './sources-model'
@@ -41,6 +44,8 @@ export interface KnowledgeSourcesProps {
   client: Pick<PlatformClient, 'call'>
   /** Shows only these sources (a connection's own page); all of the place without it. */
   only?(source: KnowledgeSource): boolean
+  /** SRC-6: other people read the files of a source now, so a list of files next to this one is not what it was. */
+  onReadersChanged?(): void
 }
 
 /** What is open or on its way in one source's row. */
@@ -51,9 +56,9 @@ interface RowState {
   notCopied?: NotCopiedState | null
 }
 
-type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource } | { kind: 'remove'; source: ConnectedSource }
+type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource } | { kind: 'remove' | 'readers'; source: ConnectedSource }
 
-export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, orgSlug = '', client, only }: KnowledgeSourcesProps) {
+export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, orgSlug = '', client, only, onReadersChanged }: KnowledgeSourcesProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { orgId, projectId } = scope
@@ -328,9 +333,12 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
                 onMoreNotCopied={() => void moreNotCopied(source)}
                 onReadNotCopied={() => readNotCopied(source)}
                 onRetry={() => void retry(source)}
+                orgId={orgId}
+                client={client}
                 onRemove={() => setDialog({ kind: 'remove', source })}
                 onChange={() => setDialog({ kind: 'choose', change: source })}
                 onReview={() => setDialog({ kind: 'choose', review: source.id })}
+                onReaders={() => setDialog({ kind: 'readers', source })}
               />
             )
           })}
@@ -356,6 +364,22 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
             setDialog(null)
             setAnnouncement(t('specs.knowledge.choose.kept', { source: name }))
             void refresh()
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'readers' && (
+        <ReadersDialog
+          source={dialog.source}
+          orgId={orgId}
+          client={client}
+          onSaved={(after) => {
+            setDialog(null)
+            turn.current += 1
+            seen.current = seen.current.map((s) => (s.id === after.id ? (after as ConnectedSource) : s))
+            setSources((all) => (all ?? []).map((s) => (s.id === after.id ? (after as ConnectedSource) : s)))
+            setAnnouncement(t('specs.knowledge.readers.dialog.saved', { source: after.name }))
+            onReadersChanged?.()
           }}
           onClose={() => setDialog(null)}
         />

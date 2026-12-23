@@ -20,6 +20,8 @@ The service is the "Releases" section of [`apps/platform-api/README.md`](../../a
   - test cases: number, title, status, the criteria they check, and the last result with when it was recorded;
   - which spec changes which feature;
   - the sources of the requirements ([sources.md](sources.md)) that counted then, each at its place;
+  - for a whole project, the [controls of its regulations](controls.md#the-export-for-an-auditor) with their states, the requirements
+    and tests behind them and their proofs;
   - open points: today the comment threads that are open on a held document. The questions and assumptions of REG-1
     will be counted here too when a project has them.
 - **Name**, unique in the project whatever its case, **kind** (a *baseline*, a state everybody agreed on, or a
@@ -81,6 +83,9 @@ froze it and when.
   with dashes. Pressing it says so, and offers the page as it is now where there is one, in a new tab. A link to another
   site opens there.
 - Images, prototypes and videos show as they were, also those of a document that was deleted since.
+
+- **Controls** is there when the project had a regulation: how many controls were in each state, and each list
+  [as a file for an auditor](controls.md#the-export-for-an-auditor).
 
 An address can be shared: it opens the same release, document and heading for everyone who may read the project.
 
@@ -195,8 +200,9 @@ limits: [limits.md](../cloud/limits.md).
 | `GET …/spec-releases/:releaseId/compare?to=current` | what changed until now, or until another frozen release (`to`: its id) |
 | `GET …/spec-releases/:releaseId/compare/:documentId?to=current` | the same for one document's text |
 | `GET …/spec-releases/:releaseId/export.zip` | the download (signed in only) |
+| `GET …/spec-releases/:releaseId/control-lists/:listId/export?format=docx` | the controls of one list for an auditor, or as `csv` (signed in only) |
 
-The last six answer 409 `release_not_frozen` for a planned release.
+The last seven answer 409 `release_not_frozen` for a planned release.
 
 The kill switch is `specs.releases` ([kill switches](../runbooks/kill-switches.md#specsreleases)); while it is off, what
 releases hold stays held.

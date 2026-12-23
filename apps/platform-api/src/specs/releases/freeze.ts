@@ -19,6 +19,7 @@
  *    the open points. A statement sees
  *    one state of the database, the documents cannot change under it, and its time is `frozen_at`. When a document
  *    joined the scope between the last round and this statement, it writes nothing and step 1 starts again.
+ *    Of the whole project, the controls of its regulations with what proves them follow (SCP-7, `controls/frozen.ts`).
  * 5. The project's policy is asked with the numbers of that statement (409 `release_blocked`), and the release becomes
  *    `frozen`.
  *
@@ -33,6 +34,8 @@ import type { Logger } from '../../observability/logger.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { afterEveryVersion, writeDocumentVersion, type DocumentVersionKind } from '../collab/versions.ts'
+import { dayOf } from '../controls/chain.ts'
+import { recordControls } from '../controls/frozen.ts'
 import { activeSourcesOf } from '../source-rows.ts'
 import { rootsOf } from '../repo-sync/archive.ts'
 import { waitForFreeze, type SpecsChangeActor } from '../store.ts'
@@ -44,6 +47,8 @@ export interface FreezeEnv extends ReleasesEnv {
   logger: Logger
   /** SPECS_MAX_DOCUMENT_BYTES. */
   maxDocumentBytes: number
+  /** SCP-7: the controls of a regulation are on (`specs.controls`), so a release of the whole project holds them. */
+  controlsOn?: (orgId: string, userId: string | null) => boolean
   onVersionWritten?: (kind: DocumentVersionKind) => void
   /** Tests: called inside the transaction, before each round and before the last statement. */
   onStep?: (step: 'round' | 'record' | 'end') => Promise<void>
@@ -269,6 +274,8 @@ export async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeAc
       insert into spec_release_records (org_id, release_id, section, part, entries)
       values (${tx.orgId}, ${release.id}, 'specs', ${part}, (${{ v: specs.slice(part * RECORD_PART, (part + 1) * RECORD_PART) }}::jsonb) -> 'v')`
   }
+  // read right after the one statement, so that something recorded in between may be in them; the documents are locked
+  if (release.scope.type === 'project' && env.controlsOn?.(tx.orgId, actor.userId)) await recordControls(tx, release, dayOf(new Date(env.now())))
   const counts: ReleaseCounts = { documents: out.documents, specs: specs.length, features: out.features, approvals: out.approvals, workItems: out.workItems, testCases: out.testCases, ...warnings }
   const roots = await rootsOf(tx, release.projectId)
   await tx.named('specs.releases.freeze.done')`

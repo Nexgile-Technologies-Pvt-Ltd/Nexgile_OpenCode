@@ -9,16 +9,16 @@
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
-import type { Tracker, TrackerDetail, TrackerRun } from '@nexgile/platform-client'
+import { TRACKER_COMMENT_LEFT_OUT, type Tracker, type TrackerDetail, type TrackerRun } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
 import type { SpecsProblem } from '../specs-errors'
-import { CATEGORY_KEYS, didWords, failure, PHASE_HINTS, PHASE_WORDS, phaseOf, progressOf, projectHref, waitKey } from './model'
+import { CATEGORY_KEYS, COMMENT_OUT_KEYS, COMMENT_READING_KEYS, didWords, failure, PHASE_HINTS, PHASE_WORDS, phaseOf, progressOf, projectHref, waitKey } from './model'
 
-export type TrackerAction = 'read' | 'fields' | 'pause' | 'resume' | 'remove'
+export type TrackerAction = 'read' | 'fields' | 'comments' | 'pause' | 'resume' | 'remove'
 
 export interface TrackerCardProps {
   tracker: Tracker
@@ -36,6 +36,8 @@ export interface TrackerCardProps {
   syncHref: string
   /** JSY-1.2: **Import with the agent**, for whom it is. */
   importButton?: ReactNode
+  /** `specs.tracker_comments` (JSY-3). */
+  commentsOn?: boolean
   onAction(action: TrackerAction): void
   onToggleDetail(): void
 }
@@ -120,6 +122,7 @@ export function TrackerCard(p: TrackerCardProps) {
           <>
             {tracker.state === 'active' && button('read', t(p.running === 'read' ? 'specs.trackers.starting' : 'specs.trackers.readNow'), open)}
             {tracker.state !== 'disconnected' && button('fields', t('specs.trackers.fields.button'))}
+            {tracker.state !== 'disconnected' && p.commentsOn && button('comments', t('specs.trackers.comments.button'))}
             {(tracker.state === 'active' || tracker.state === 'connection_paused') && button('pause', t('specs.trackers.pause'))}
             {tracker.state === 'paused' && button('resume', t('specs.trackers.resume'))}
             {button('remove', t(tracker.state === 'disconnected' ? 'specs.trackers.deleteCopy' : 'specs.trackers.remove'), false, true)}
@@ -193,6 +196,7 @@ function Detail({ detail, locale, now }: { detail: TrackerDetail; locale: string
         <h4 className="font-medium">{t('specs.trackers.detail.fields')}</h4>
         <p className="wrap-anywhere" data-tracker-fields={detail.fields.length}>{detail.fields.length > 0 ? formatList(detail.fields.map((field) => field.name), { locale }) : t('specs.trackers.detail.noFields')}</p>
       </div>
+      <Comments comments={detail.comments} locale={locale} />
       <div className="flex min-w-0 flex-col gap-1.5 text-label-sm">
         <h4 className="font-medium">{t('specs.trackers.detail.runs')}</h4>
         {detail.runs.length === 0 ? <p>{t('specs.trackers.detail.notYet')}</p> : (
@@ -208,6 +212,32 @@ function Detail({ detail, locale, now }: { detail: TrackerDetail; locale: string
         )}
       </div>
     </>
+  )
+}
+
+/** JSY-3: how many comments and attached files the copy has, and how many comments are not read, with the reason. */
+function Comments({ comments, locale }: { comments: TrackerDetail['comments']; locale: string }) {
+  const { t } = useTranslation()
+  const count = (n: number) => ({ count: n, number: formatNumber(n, { locale }) })
+  const out = TRACKER_COMMENT_LEFT_OUT.filter((why) => comments.leftOut[why] > 0)
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-tracker-comments={comments.enabled ? comments.read : 'off'}>
+      <h4 className="font-medium">{t('specs.trackers.comments.title')}</h4>
+      {!comments.enabled ? <p>{t('specs.trackers.comments.off')}</p> : (
+        <>
+          <p>{t(COMMENT_READING_KEYS[comments.read].name)}</p>
+          {comments.read !== 'none' && <p data-tracker-comments-kept={comments.kept}>{t('specs.trackers.comments.kept', count(comments.kept))} {t('specs.trackers.comments.files', count(comments.files))}</p>}
+          {comments.read !== 'none' && out.length > 0 && (
+            <>
+              <p>{t('specs.trackers.comments.notRead')}</p>
+              <ul className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">
+                {out.map((why) => <li key={why} data-tracker-comments-out={why}>{t(COMMENT_OUT_KEYS[why], count(comments.leftOut[why]))}</li>)}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 

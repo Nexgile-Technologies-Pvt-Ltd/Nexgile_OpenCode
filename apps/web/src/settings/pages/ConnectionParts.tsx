@@ -8,7 +8,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, ExternalLink, TriangleAlert } from 'lucide-react'
 import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
-import { formatNumber } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
@@ -21,7 +21,7 @@ const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-[28rem]
 
 // ── a connection ─────────────────────────────────────────────────────────────
 
-export type CardAction = 'check' | 'edit' | 'states' | 'credential' | 'pause' | 'resume' | 'remove'
+export type CardAction = 'check' | 'edit' | 'states' | 'days' | 'credential' | 'pause' | 'resume' | 'remove'
 
 export interface ConnectionCardProps {
   connection: KnowledgeConnection
@@ -33,6 +33,8 @@ export interface ConnectionCardProps {
   enabled: boolean
   /** REG-3: what the system's own words for a document's state mean can be said; false while that is switched off, and for a tracker. */
   states: boolean
+  /** TRC-4: the columns with a file's days can be named; false while that is switched off, and for what has no columns. */
+  days: boolean
   onAction(action: CardAction): void
 }
 
@@ -43,7 +45,7 @@ const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> = {
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, enabled, states, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -75,6 +77,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
               : button('check', t('web.settings.connections.check'), t('web.settings.connections.checking'), !enabled)}
             {button('edit', t('web.settings.connections.edit'), t('web.settings.connections.edit'), !enabled)}
             {states && button('states', t('web.settings.connections.states.open'), t('web.settings.connections.states.open'), !enabled)}
+            {days && button('days', t('web.settings.connections.days.open'), t('web.settings.connections.days.open'), !enabled)}
             {button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
             {c.state !== 'paused' && button('pause', t('web.settings.connections.pause'), t('web.settings.connections.pausing'))}
             {button('remove', t('web.settings.connections.remove'), t('web.settings.connections.remove'), false, true)}
@@ -99,6 +102,12 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
           <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>
           <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>
         </dl>
+
+        {days && c.validityColumns && (
+          <p className="text-label-sm text-secondary" data-connection-days={c.validityColumns.files}>
+            {t(c.validityColumns.files > 0 ? 'web.settings.connections.days.files' : 'web.settings.connections.days.filesNone', { count: c.validityColumns.files, number: formatNumber(c.validityColumns.files, { locale }), columns: formatList([c.validityColumns.from, c.validityColumns.to].filter((name) => name !== null), { locale }) })}
+          </p>
+        )}
 
         <div className="flex flex-col gap-2">
           <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>

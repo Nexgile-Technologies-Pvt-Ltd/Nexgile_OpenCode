@@ -12,9 +12,10 @@ an answer in the document, not only in the note of an old suggestion.
   second `1.2~2`, the third `1.2~3`. Whoever adds a source says which one is meant (`1.2~1` for the first); the bare
   number is refused (`anchor_repeated`).
 - **What it names:** a knowledge file of the project or of the organisation, a file attached to a chat, a web page, a
-  work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a frame in Figma
+  work item, a comment, what a person said ("Decided by the head of support on 3 March 2026"), a ticket copied from Jira or a
+  comment of it ([jira.md](jira.md#comments-and-attached-files)), a frame in Figma
   ([figma-frames.md](figma-frames.md)), a row of a configuration table ([config-tables.md](config-tables.md)), or lines of
-  code of a connected repository ([rule-evidence.md](rule-evidence.md)). A place can also name an
+  code of a connected repository   ([rule-evidence.md](rule-evidence.md)). A place can also name an
   **open point** that concerns it ([open-points.md](open-points.md)), an assumption marked as one; once that is decided or
   confirmed, its decision stands there instead. An assumption that was wrong stays named until the text is changed. Only the point's own page puts it there and takes it away. With them stands why the agent **concluded** a rule of
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
@@ -46,7 +47,8 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   The text of a comment is read when the source is shown, so a deleted comment leaves none;
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document;
-- lines of code, a frame in Figma with its pictures, and an open point: a role on the project;
+- lines of code, a frame in Figma with its pictures, a ticket from Jira with its comments, and an open point: a role on the
+  project;
 - the reason of a change: a role on the project, and where the organisation lets agents read only what a person can open at
   the Git host, only who can open the repository.
 
@@ -76,6 +78,8 @@ Each source shows the file with its version, the headings and the quote, who nam
   ([figma-frames.md](figma-frames.md#when-a-frame-changes));
 - a later export of a configuration table has another value in the cell, or no such row: both values with the days of their
   exports ([config-tables.md](config-tables.md#when-the-values-change));
+- a ticket, or the comment, does not say the words any more, or is no longer in the copy. The source keeps the words, and its
+  link still leads to the comment in Jira;
 - the reader may not open it: "A source you cannot open", with its kind and its date only.
 
 The file's name opens the version it was read from with the quote marked, on its page in a PDF
@@ -96,6 +100,7 @@ it rests on:
 | A work item | by its key or title |
 | A comment of this document | by its words |
 | What somebody said or decided | one sentence: who decided what, and when |
+| A ticket in Jira | the ticket's key, or the address of a comment (**Copy link to comment** in Jira), and the words, which must stand in the copy ([jira.md](jira.md#comments-and-attached-files)). Offered where tickets are copied into the project |
 
 People who can only read or comment, and people the document is shared with, see the marks and the tab and add nothing.
 An approved document shows its sources and takes none: reopen it first. Removing a source asks once; versions saved until then still show it.
@@ -111,7 +116,8 @@ The agent says itself what its text rests on, with the sentence it copied from t
 
 - **In a chat, and for any program that may suggest** (`sources` of `suggest_spec_change`, and of `propose_document` for
   a new document; [mcp.md](mcp.md#suggest_spec_change)): up to 50 a call, each with the place, the file (a knowledge
-  file, or one attached to the person's chat), the heading and the quote. The server looks each quote up in the file
+  file, or one attached to the person's chat), the heading and the quote; or a copied ticket with the number of a comment and the
+  quote (JSY-3). The server looks each quote up in the file
   with the person's rights before it writes anything. One that is not there, a file the person may not open, a place
   that the text does not have, a number that the text has twice, or a place that the suggestion leaves as it was (the
   template's own `1.1`, when the agent's `1.1` is not a criterion) refuses the whole call with `source_refused`; the
@@ -232,6 +238,26 @@ the bar and the Approve dialog count it, and a policy that blocks on changed sou
 - After **No access to the original** nobody is asked or told for 7 days.
 - When the original is back, or somebody says that the file counts again, what is still open goes away by itself.
 
+### A source that ends
+
+A file, or the one passage a source quotes, can say from which and until which day it holds
+([knowledge.md](knowledge.md#when-a-rule-holds)). The Sources tab shows these days at each source.
+
+- **Before it begins:** the mark at the criterion says "from 1 Jul 2027", so that nobody takes the rule for one that holds today.
+- **30 days before the last day** the requirement is listed under **Sources to check**: "What the source says ends on
+  30 Jun 2027. Does this still hold until then?" **On the day after it** it is listed once more: "What the source says ended on
+  30 Jun 2027. Does this still hold?" Each of the two is asked once. Another last day is asked about anew.
+- **Still right** answers it, and the text and its source stay as they are. **Choose another source**, **Ask the agent for a change**,
+  **Reopen and change** and **Remove the source** do the same as for [a source that was withdrawn](#a-source-that-was-withdrawn).
+- The author of the spec and the people who may approve are told in the first hour of the day, once for each of the two, as
+  **Sources changed**. A policy that blocks on changed sources blocks on it too.
+- **Set the days of this passage** in the Sources tab gives the passage days of its own, for a file with several rules that begin on
+  different days. They count instead of the file's. When the quoted words name a day ("from 1 July 2027"), it is offered, and counts
+  once somebody takes it. **Use the file's days** goes back. This needs the right to confirm sources.
+- One entry asks one thing: the words that changed first, then the file that was withdrawn, then the end.
+
+The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
+
 ## Requirements without a source
 
 A requirement has a source when one stands on it or on any place inside it: one source on one criterion is enough. A source whose
@@ -266,7 +292,8 @@ The number is the same in all of these places: they ask the same rule. The kill 
 | `GET /api/v1/orgs/:orgId/documents/:documentId/sources` | `anchor`, `state` (`active` by default, `proposed`, `all`), `limit` up to 500, `cursor` |
 | `POST /api/v1/orgs/:orgId/documents/:documentId/sources` | `{ anchor, target, suggestionId?, replaces? }`; `replaces`: the source of the same place that goes with it (**Choose another source**); `Idempotency-Key`. A source that cannot be attached is 422 `source_refused` with `details.problem` |
 | `DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId` | 204, also for one already taken away |
-| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file, a frame, or code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at (`change.changedAt`, or `withdrawn.at` of a file whose words are the same). 409 `conflict` with `details.reason`: `changed_again`, `no_passage`, `no_lines` or `no_frame` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
+| `POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm` | **Still right**, for a passage of a file, a frame, or code that a push changed ([rule-evidence.md](rule-evidence.md#api)): `{ changedAt, note? }`, the date of the change that was looked at (`change.changedAt`; for a file whose words are the same `withdrawn.at`, or `validity.asks.since`). 409 `conflict` with `details.reason`: `changed_again`, `no_passage`, `no_lines` or `no_frame` (nothing stands in its place), `removed` with `by`. When somebody else was first, 200 with the source and their name in `confirmed` |
+| `PUT /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity` | the passage's own days: `{ validity: { from, to } }` with days (`YYYY-MM-DD`) or null, or `{ validity: null }` for the file's. Answers the source with `validity`: `from`, `to`, `holds` (`now`, `not_yet`, `ended`), `own`, `asks` (the question that is open) and `found` (what its words name) |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check` | the sources to check of the project: `document` (one document only), `limit` up to 50, `cursor`. `items` with the source, its document, `openers` and `allowed` (what the reader may do), and `counts` of the whole list |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source` | the requirements without a source: `document` (one document only), `limit` up to 100, `cursor`. `counts` (`requirements`, `withSource`) of the whole list, `required` (the project's switch), `documents` with the number of each, and `items` with `documentId`, `anchor` and `title` |
 | `GET /api/v1/orgs/:orgId/document-versions/:versionId/sources` | the sources of a version |
@@ -275,6 +302,7 @@ The number is the same in all of these places: they ask the same rule. The kill 
 A document holds 2,000 sources, one place 50 (422 `limit_reached`, `requirement_sources`). Adding, removing and confirming
 are in the activity and the audit log as `specs.source.added`, `specs.source.removed` and `specs.source.confirmed`: ids
 and the kind, never a name, a quote, a note or an address. A changed file is there once for each document, as `specs.source.changed`
-with the number of its places; files that were withdrawn as `specs.source.withdrawn`, and those that are back as
-`specs.source.returned`. The kill switch is `specs.requirement_sources`
+with the number of its places; files that were withdrawn as `specs.source.withdrawn`, those that are back as
+`specs.source.returned`, and what ends or ended as `specs.source.ending` and `specs.source.ended`. Days that a person said are in the
+audit log as `specs.source.dated`. The kill switch is `specs.requirement_sources`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrequirement_sources)).

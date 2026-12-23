@@ -24,7 +24,7 @@ export function KnowledgePreviewRow({ source, now, locale, busy, problem, onRevi
   const { t } = useTranslation()
   const phase = phaseOf(source, now)
   const status = phaseWords(phase)
-  const found = source.sync.run?.counts.listed ?? 0
+  const found = source.sync.run?.counts?.listed ?? 0
   const failed = phase === 'countFailed'
   return (
     <li className="flex min-w-0 flex-col gap-3 p-3 sm:p-4" data-knowledge-connected={source.id} data-knowledge-connected-phase={phase}>

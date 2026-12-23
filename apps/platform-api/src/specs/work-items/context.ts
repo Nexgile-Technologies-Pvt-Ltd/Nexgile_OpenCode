@@ -46,9 +46,10 @@ import { ApiError } from '../../http/errors.ts'
 import { knowledgeReadScopes, mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import type { KnowledgeContext } from '../../knowledge/files.ts'
 import { createLink, deleteLink, listLinks } from '../../knowledge/links.ts'
+import { restrictedFiles } from '../../knowledge/readers/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { briefSectionIds, registerBriefSection } from './brief.ts'
-import { liveContextCount, lockItemLinks } from './context-count.ts'
+import { countOfContext, liveContextCount, lockItemLinks } from './context-count.ts'
 import { readItem, type WorkItemRow } from './records.ts'
 import { uuidArray } from './rules.ts'
 import { recordContextChange, type WorkItemActor, type WorkItemsContext } from './service.ts'
@@ -216,8 +217,14 @@ export const contextLinkJson = ({ specsRoot: _root, ...link }: ContextLinkView):
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
+/** The history of a link to a file: everyone of the project reads it, so a file with readers of its own (SRC-6) is there without its name. */
+async function fileSummaryOf(tx: OrgTx, fileId: string, name: string): Promise<Record<string, unknown>> {
+  const kind = 'knowledge_file' as const
+  return (await restrictedFiles(tx, [fileId])).size > 0 ? { kind, restricted: true } : summaryOf({ kind, title: name, key: null, document: null, heading: null })
+}
+
 /** What the history keeps of a target: its kind and name (a document with its spec and heading; a key for feedback). */
-function summaryOf(link: ContextLinkView): Record<string, unknown> {
+function summaryOf(link: Pick<ContextLinkView, 'kind' | 'title' | 'key' | 'document' | 'heading'>): Record<string, unknown> {
   const doc = link.document
   const name = doc ? `${doc.specTitle ? `${doc.specTitle}: ` : ''}${link.title}${link.heading ? ` › ${link.heading.text}` : ''}` : link.title
   return { kind: link.kind, title: name.slice(0, 300), ...(link.key ? { key: link.key } : {}) }
@@ -277,7 +284,7 @@ export async function addContext(
   const reader = await contextReader(tx, actor.userId, row.projectId)
   const max = WORK_ITEM_LIMITS.contextLinksPerItem
   const overLimit = async () => {
-    if ((await liveContextCount(tx, row.id)) < max) return
+    if ((await countOfContext(tx, row.id)) < max) return
     c.onLimit?.('context_links_per_item')
     c.logger?.info('Work item limit reached', { event: 'specs.limit_reached', limit: 'context_links_per_item' })
     throw new ApiError('limit_reached', `The limit context_links_per_item (${max}) is reached.`, { details: { limit: 'context_links_per_item', max } })
@@ -294,7 +301,7 @@ export async function addContext(
     const { link } = await createLink(tx, k, actor, { type: 'work_item', id: row.id, projectId: row.projectId }, body.targetId)
     const view = { ...knowledgeJson(link), createdBy: before ? before.createdBy : actor.userId }
     if (before) return { link: contextLinkJson(view), created: false }
-    await recordContextChange(tx, c, actor, row, { verb: 'specs.work_item.context_linked', linkId: link.id, kind: 'knowledge_file', targetId: link.fileId, summary: summaryOf(view) }, new Date(c.now()))
+    await recordContextChange(tx, c, actor, row, { verb: 'specs.work_item.context_linked', linkId: link.id, kind: 'knowledge_file', targetId: link.fileId, summary: await fileSummaryOf(tx, link.fileId, link.name) }, new Date(c.now()))
     return { link: contextLinkJson(view), created: true }
   }
 
@@ -380,7 +387,7 @@ export async function removeContext(tx: OrgTx, c: WorkItemsContext, k: Pick<Know
   const file = rows[0]
   if (!file || !(await mayOnKnowledgeFile(tx, actor.userId, file.fileId, 'knowledge.read'))) throw new ApiError('not_found')
   await deleteLink(tx, k, actor, linkId, async () => {})
-  await recordContextChange(tx, c, actor, row, { verb: 'specs.work_item.context_unlinked', linkId, kind: 'knowledge_file', targetId: file.fileId, summary: { kind: 'knowledge_file', title: file.name.slice(0, 300) } }, at)
+  await recordContextChange(tx, c, actor, row, { verb: 'specs.work_item.context_unlinked', linkId, kind: 'knowledge_file', targetId: file.fileId, summary: await fileSummaryOf(tx, file.fileId, file.name) }, at)
 }
 
 // ---- the picker and the filter bar ----

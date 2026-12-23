@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, GUEST_ROLES, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, SOURCE_VALIDITY_STEPS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -111,8 +111,8 @@ export const KnowledgeSourcePayload = z.strictObject({
   projectId: Id.nullable(),
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/).nullable(),
 })
-/** TRC-2: a project, and how many of its requirements quote a file that changed, or that was withdrawn (TRC-3). Never the file's name or its words. */
-export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1), withdrawn: z.literal(true).optional() })
+/** TRC-2: a project, and how many of its requirements quote a file that changed, or that was withdrawn (TRC-3), or that ends soon or ended (TRC-4: `period`). Never the file's name or its words. */
+export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1), withdrawn: z.literal(true).optional(), period: z.enum(SOURCE_VALIDITY_STEPS).optional() })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
 export const ParityAskedPayload = z.strictObject({
   projectId: Id,
@@ -143,7 +143,7 @@ export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
-/** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId`. Never their words or the list's name. */
+/** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId&view=gaps`. Never their words or the list's name. */
 export const ControlsWentBackPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), listId: Id, count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
 /** REG-4: an assumption nobody confirmed; whose it is. */

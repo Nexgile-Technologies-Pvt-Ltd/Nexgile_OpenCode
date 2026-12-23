@@ -124,7 +124,7 @@ create policy backup_read on requirement_source_config_rows as permissive for se
 
 alter table requirement_sources drop constraint requirement_sources_kind_check;
 alter table requirement_sources add constraint requirement_sources_kind_check
-  check (kind in ('knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'open_point', 'conclusion', 'frame', 'change', 'config_row')) not valid;
+  check (kind in ('knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'open_point', 'conclusion', 'frame', 'change', 'ticket', 'config_row')) not valid;
 alter table requirement_sources validate constraint requirement_sources_kind_check;
 
 -- What two sources of the same cell have in common is kept as their `quote_sha256`, also of an empty cell.

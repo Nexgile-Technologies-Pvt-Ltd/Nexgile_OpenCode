@@ -11,6 +11,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.set   org.update (AGT-8)
  * GET    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.get org.read (DRD-8)
  * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
+ * GET    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.get         org.read (TRC-4)
+ * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
  * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
  * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
  * GET    /api/v1/orgs/:orgId/settings/personal-data         orgs.personalData.get     org.read (DSI-6)
@@ -127,6 +129,8 @@ export function orgHandlers(
   'orgs.specsWebSearch.set': HandlerDef<Routes['orgs.specsWebSearch.set']>
   'orgs.describePictures.get': HandlerDef<Routes['orgs.describePictures.get']>
   'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
+  'orgs.timeZone.get': HandlerDef<Routes['orgs.timeZone.get']>
+  'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
   'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
   'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
   'orgs.personalData.get': HandlerDef<Routes['orgs.personalData.get']>
@@ -290,6 +294,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setDescribePictures(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // TRC-4: the calendar that says which day it is
+    'orgs.timeZone.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { timeZone: await store.timeZone(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.timeZone.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { timeZone: await store.setTimeZone(orgScope(ctx).tx, actorOf(ctx), body.timeZone) }
       },
     },
 

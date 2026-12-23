@@ -323,6 +323,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   controls: 'specs',
   // Specs product: SCP-1 (the demands of a tender, a contract or a regulation).
   demands: 'specs',
+  // Specs product: SCP-12 (the topics a project's documents should speak of).
+  topics: 'specs',
   // Specs product: SCP-3 (the change requests of a project).
   changes: 'specs',
   // Specs product: DOC epic (living feature documents, DOC-1).
@@ -380,6 +382,11 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // SCP-7: the file for an auditor, by its columns and parts, and the last result of a test case.
+  'specs.controls.file.columns.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
+  'specs.controls.file.parts.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
+  'specs.controls.file.none.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
+  'specs.controls.result.*': 'apps/platform-api/src/specs/controls/auditor-export.ts',
   // SRC-3: the groups of types a person can leave out, by the group's id (`groupKey`).
   'specs.knowledge.places.types.*': 'apps/web/src/specs/knowledge/filters-model.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.

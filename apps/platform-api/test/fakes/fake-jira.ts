@@ -19,6 +19,11 @@
  *   a `workflow` each status leads to each other one. What a rule of the project refuses is an answer in Jira's words, by field
  *   (`refuse`), and more than 20 changes of one ticket in 2 seconds are asked to wait, as in Jira Cloud. `writes` has every
  *   change that came by a call, in order.
+ * - **Comments and attached files** (JSY-3): a search gives the comments of a ticket with it, in Cloud the latest 20 and how many there
+ *   are; all of them are at `/issue/{id}/comment`, a page at a time. One that is limited to a group or a role is given to an
+ *   account of that group only, with its `visibility`, and so are the files that came with it. A file's bytes are at
+ *   `/attachment/content/{id}` in Cloud, which leads to another host unless it is asked not to, and at
+ *   `/secure/attachment/{id}/{name}` in Data Center.
  * - **Search** knows `project`, `id`, `key`, `updated` and `issuetype` with `=`, `!=`, `<`, `<=`, `>`, `>=`, `in (…)`,
  *   joined by `and`, and one `order by`. A date is read in the time zone of the token's account, to the minute.
  *
@@ -46,6 +51,10 @@ export interface JiraPerson {
   admin: boolean
   /** Permissions that an editor has not. */
   without: string[]
+  /** Groups and roles of a project, by their names: a comment can be limited to one. */
+  groups: string[]
+  /** Cloud: an app and not a person. */
+  app: boolean
 }
 
 /** A text as Cloud holds it (Atlassian's document format) and as Data Center shows it. */
@@ -104,11 +113,41 @@ export interface ChangeTicket extends Partial<Omit<AddTicket, 'at'>> {
   silent?: boolean
 }
 
+export interface AddComment {
+  text: string | JiraText
+  by?: JiraPerson
+  at?: number
+  /** Only the people of this group, or of this role of the project, see it. */
+  group?: string
+  role?: string
+  /** Jira Service Management: a note for the team, which the customer does not see. */
+  internal?: boolean
+  /** Files that came with it. */
+  files?: AddFile[]
+}
+export interface AddFile {
+  name: string
+  type: string
+  bytes: Uint8Array
+  by?: JiraPerson
+  at?: number
+}
+interface Limit {
+  type: 'group' | 'role'
+  value: string
+}
 interface Comment {
   id: string
   by: JiraPerson
   at: number
+  changedAt: number
   text: JiraText
+  limit: Limit | null
+  internal: boolean
+}
+interface Attached extends Required<AddFile> {
+  id: string
+  limit: Limit | null
 }
 interface Ticket extends Required<Pick<AddTicket, 'title' | 'type' | 'status' | 'labels' | 'components' | 'fixVersions' | 'versions' | 'priority' | 'sprints'>> {
   id: number
@@ -126,11 +165,13 @@ interface Ticket extends Required<Pick<AddTicket, 'title' | 'type' | 'status' | 
   createdAt: number
   changedAt: number
   comments: Comment[]
+  files: Attached[]
   history: Array<{ id: string; at: number; by: JiraPerson; items: Array<{ field: string; fieldId?: string; from: string | null; fromString: string | null; to: string | null; toString: string | null }> }>
 }
 interface ProjectState extends JiraProject {
   readers: JiraPerson[] | null
   types: string[]
+  serviceDesk: boolean
   tickets: Map<number, Ticket>
   last: number
 }
@@ -221,15 +262,21 @@ export interface FakeJira extends SourceFake {
   readonly cloudId: string
   token(token: string, holder: JiraToken): void
   revoke(token: string): void
-  person(name: string, email: string, options?: { username?: string; editor?: boolean; admin?: boolean; timeZone?: string; without?: string[] }): JiraPerson
+  person(name: string, email: string, options?: { username?: string; editor?: boolean; admin?: boolean; timeZone?: string; without?: string[]; groups?: string[]; app?: boolean }): JiraPerson
   type(name: string, level?: -1 | 0 | 1): void
   status(name: string, category: JiraCategory): void
   field(field: JiraFieldDef): void
-  project(key: string, name: string, options?: { readers?: JiraPerson[] | null; types?: string[] }): JiraProject
+  project(key: string, name: string, options?: { readers?: JiraPerson[] | null; types?: string[]; serviceDesk?: boolean }): JiraProject
   /** Who may see the project; null: everyone with an account. */
   projectReaders(key: string, readers: JiraPerson[] | null): void
   change(key: string, change: ChangeTicket): void
   link(from: string, type: string, to: string): void
+  /** Answers the comment's id. */
+  comment(key: string, comment: AddComment): string
+  changeComment(key: string, id: string, text: string | JiraText): void
+  removeComment(key: string, id: string): void
+  /** Attaches a file; answers its id. */
+  attach(key: string, file: AddFile): string
   /** To another project, where it gets a new key; its id stays. */
   move(key: string, project: string): string
   remove(key: string): void
@@ -267,7 +314,7 @@ const system = (id: string, name: string, type: string, items?: string) => ({ id
 const SYSTEM_FIELDS = [
   system('summary', 'Summary', 'string'), system('description', 'Description', 'string'), system('issuetype', 'Issue Type', 'issuetype'), system('status', 'Status', 'status'), system('resolution', 'Resolution', 'resolution'),
   system('priority', 'Priority', 'priority'), system('labels', 'Labels', 'array', 'string'), system('components', 'Components', 'array', 'component'), system('fixVersions', 'Fix versions', 'array', 'version'), system('versions', 'Affects versions', 'array', 'version'),
-  system('issuelinks', 'Linked Issues', 'array', 'issuelinks'), system('reporter', 'Reporter', 'user'), system('assignee', 'Assignee', 'user'), system('created', 'Created', 'datetime'), system('updated', 'Updated', 'datetime'), system('resolutiondate', 'Resolved', 'datetime'), system('duedate', 'Due date', 'date'), system('project', 'Project', 'project'),
+  system('issuelinks', 'Linked Issues', 'array', 'issuelinks'), system('comment', 'Comment', 'comments-page'), system('attachment', 'Attachment', 'array', 'attachment'), system('reporter', 'Reporter', 'user'), system('assignee', 'Assignee', 'user'), system('created', 'Created', 'datetime'), system('updated', 'Updated', 'datetime'), system('resolutiondate', 'Resolved', 'datetime'), system('duedate', 'Due date', 'date'), system('project', 'Project', 'project'),
 ]
 
 /** Jira's time: `2026-01-09T02:02:12.000+0000`. */
@@ -350,7 +397,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   }
   const personOf = (name: string, email: string, o: NonNullable<Parameters<FakeJira['person']>[2]>): JiraPerson => ({
     accountId: `712020:${guidOf(`account:${email.toLowerCase()}`)}`, key: `JIRAUSER${10_000 + [...email].reduce((n, c) => n + c.charCodeAt(0), 0)}`, username: o.username ?? email.split('@')[0]!.toLowerCase(),
-    name, email, timeZone: o.timeZone ?? 'Etc/UTC', editor: o.editor ?? false, admin: o.admin ?? false, without: o.without ?? [],
+    name, email, timeZone: o.timeZone ?? 'Etc/UTC', editor: o.editor ?? false, admin: o.admin ?? false, without: o.without ?? [], groups: o.groups ?? [], app: o.app ?? false,
   })
   const author = person('Jira Author', 'jira-author@fabrikam.test')
   const type: FakeJira['type'] = (name, level = 0) => void (types.has(name) || types.set(name, { id: String(++lastSmallId), name, level }))
@@ -382,9 +429,9 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   const avatars = { '16x16': `${address}/a.png?size=16`, '24x24': `${address}/a.png?size=24`, '32x32': `${address}/a.png?size=32`, '48x48': `${address}/a.png?size=48` }
   const userOf = (p: JiraPerson) =>
     cloud
-      ? { self: self(`/user?accountId=${p.accountId}`), accountId: p.accountId, accountType: 'atlassian', active: true, avatarUrls: avatars, displayName: p.name, emailAddress: p.email, timeZone: p.timeZone }
+      ? { self: self(`/user?accountId=${p.accountId}`), accountId: p.accountId, accountType: p.app ? 'app' : 'atlassian', active: true, avatarUrls: avatars, displayName: p.name, emailAddress: p.email, timeZone: p.timeZone }
       : { self: self(`/user?username=${p.username}`), name: p.username, key: p.key, emailAddress: p.email, avatarUrls: avatars, displayName: p.name, active: true, timeZone: p.timeZone }
-  const projectOf = (p: ProjectState) => ({ self: self(`/project/${p.id}`), id: p.id, key: p.key, name: p.name, avatarUrls: avatars, ...(cloud ? { projectTypeKey: 'software', simplified: false, style: 'classic', isPrivate: false } : { archived: false }) })
+  const projectOf = (p: ProjectState) => ({ self: self(`/project/${p.id}`), id: p.id, key: p.key, name: p.name, avatarUrls: avatars, projectTypeKey: p.serviceDesk ? 'service_desk' : 'software', ...(cloud ? { simplified: false, style: 'classic', isPrivate: false } : { archived: false }) })
   const typeOf = (name: string) => {
     const t = types.get(name)!
     return { self: self(`/issuetype/${t.id}`), id: t.id, description: '', iconUrl: `${address}/t.svg`, name: t.name, subtask: t.level === -1, ...(cloud ? { hierarchyLevel: t.level } : {}) }
@@ -399,9 +446,28 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   const textOf = (t: Ticket) => (typeof t.text === 'function' ? t.text() : t.text)
 
   const HISTORIES_SHOWN = 40
+  /** Atlassian names the number for its new search (RFC-61); the order in it is not documented. */
+  const COMMENTS_SHOWN = 20
+  const shownTo = (limit: Limit | null, who: JiraPerson) => limit === null || who.groups.includes(limit.value)
+  /** Data Center says of a note for the team that it is one in its properties only. */
+  const commentOf = (t: Ticket, c: Comment, rendered: boolean, properties = false) => ({
+    self: self(`/issue/${t.id}/comment/${c.id}`), id: c.id, author: userOf(c.by), updateAuthor: userOf(c.by), body: cloud ? c.text.adf : wiki(c.text), created: stamp(c.at), updated: stamp(c.changedAt),
+    ...(rendered ? { renderedBody: c.text.html } : {}), ...(c.limit ? { visibility: { ...c.limit, ...(cloud ? { identifier: c.limit.value } : {}) } } : {}), ...(cloud ? { jsdPublic: !c.internal } : {}),
+    ...(properties ? { properties: c.internal ? [{ key: 'sd.public.comment', value: { internal: true } }] : [] } : {}),
+  })
+  const fileOf = (f: Attached) => ({
+    self: self(`/attachment/${f.id}`), id: f.id, filename: f.name, author: userOf(f.by), created: stamp(f.at), size: f.bytes.byteLength, mimeType: f.type,
+    content: cloud ? self(`/attachment/content/${f.id}`) : `${address}/secure/attachment/${f.id}/${encodeURIComponent(f.name)}`,
+  })
   const wiki = (text: JiraText | null) => (text ? (text.wiki ?? wordsOf(text.adf)) : null)
-  function fieldValue(t: Ticket, id: string): unknown {
+  function fieldValue(t: Ticket, id: string, who: JiraPerson): unknown {
     switch (id) {
+      case 'comment': {
+        const seen = t.comments.filter((c) => shownTo(c.limit, who))
+        const comments = (cloud ? seen.slice(-COMMENTS_SHOWN) : seen).map((c) => commentOf(t, c, false))
+        return { self: self(`/issue/${t.id}/comment`), comments, maxResults: cloud ? COMMENTS_SHOWN : comments.length, total: seen.length, startAt: 0 }
+      }
+      case 'attachment': return t.files.filter((f) => shownTo(f.limit, who)).map(fileOf)
       case 'summary': return t.title
       case 'description': return cloud ? (textOf(t)?.adf ?? null) : wiki(textOf(t))
       case 'issuetype': return typeOf(t.type)
@@ -441,13 +507,13 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
   }
   const known = (id: string) => id === 'parent' || SYSTEM_FIELDS.some((f) => f.id === id) || fields.has(id)
 
-  function issueOf(t: Ticket, wanted: readonly string[], expand: ReadonlySet<string>): Record<string, unknown> {
+  function issueOf(t: Ticket, wanted: readonly string[], expand: ReadonlySet<string>, who: JiraPerson): Record<string, unknown> {
     const ids = wanted.includes('*all') || wanted.includes('*navigable') ? [...SYSTEM_FIELDS.map((f) => f.id), 'parent', ...fields.keys()] : wanted.filter(known)
     const shown = Object.fromEntries(ids.flatMap((id) => {
-      const value = fieldValue(t, id)
+      const value = fieldValue(t, id, who)
       return value === undefined ? [] : [[id, value]]
     }))
-    const html = (id: string): string | null => (id === 'description' ? (textOf(t)?.html ?? null) : isText(t.fields[id]) ? (t.fields[id] as JiraText).html : null)
+    const html = (id: string): unknown => (id === 'comment' ? { comments: t.comments.filter((c) => shownTo(c.limit, who)).map((c) => ({ ...commentOf(t, c, false), body: c.text.html })) } : id === 'description' ? (textOf(t)?.html ?? null) : isText(t.fields[id]) ? (t.fields[id] as JiraText).html : null)
     const histories = t.history.toReversed()
     return {
       expand: 'renderedFields,names,schema,operations,editmeta,changelog',
@@ -526,7 +592,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     }
     const { page, next } = pageOf(found, start, size)
     const expand = new Set(listOf(body.expand))
-    const issues = wanted.length === 0 || (wanted.length === 1 && wanted[0] === 'id') ? page.map((t) => ({ id: String(t.id) })) : page.map((t) => issueOf(t, wanted, expand))
+    const issues = wanted.length === 0 || (wanted.length === 1 && wanted[0] === 'id') ? page.map((t) => ({ id: String(t.id) })) : page.map((t) => issueOf(t, wanted, expand, who))
     return { status: 200, body: { issues, isLast: next === null, ...(next === null ? {} : { nextPageToken: b64(`${pagesFrom}|${page.at(-1)!.id}|${guidOf(jql)}`) }) } }
   }
 
@@ -541,7 +607,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     if (startAt + maxResults > WINDOW) return errors(400, `The result window is too large: startAt + maxResults must be less than or equal to ${WINDOW}.`)
     const wanted = body.fields === undefined ? ['*navigable'] : listOf(body.fields)
     const expand = new Set(listOf(body.expand))
-    return { status: 200, body: { expand: 'schema,names', startAt, maxResults, total: found.length, maxResultWindow: WINDOW, warningMessages: [], issues: found.slice(startAt, startAt + maxResults).map((t) => issueOf(t, wanted, expand)) } }
+    return { status: 200, body: { expand: 'schema,names', startAt, maxResults, total: found.length, maxResultWindow: WINDOW, warningMessages: [], issues: found.slice(startAt, startAt + maxResults).map((t) => issueOf(t, wanted, expand, who)) } }
   }
 
   // ── routes ───────────────────────────────────────────────────────────────
@@ -652,6 +718,15 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const list = may(who, 'TRANSITION_ISSUES') ? waysFrom(t) : []
       return { status: 200, body: { expand: 'transitions', transitions: list.map((way) => ({ id: way.id, name: `To ${way.to}`, to: statusOf(way.to), ...(cloud ? { hasScreen: !!way.needs || !!way.resolution, isGlobal: way.from === undefined, isInitial: false, isConditional: false, isAvailable: true, looped: false } : {}), ...(wanted ? { fields: asksFor(way) } : {}) })) } }
     }
+    if (method === 'GET' && below === '/comment') {
+      const q = request.url.searchParams
+      const order = q.get('orderBy') ?? 'created'
+      if (!/^[+-]?created$/.test(order)) return errors(400, `The orderBy value '${order}' is not valid.`)
+      const seen = t.comments.filter((c) => shownTo(c.limit, who))
+      const [startAt, maxResults] = [countOf(q.get('startAt'), 0, Number.MAX_SAFE_INTEGER, 0), countOf(q.get('maxResults'), cloud ? 100 : 1_000, cloud ? 100 : 1_000)]
+      const [rendered, properties] = ['renderedBody', 'properties'].map((x) => listOf(q.get('expand')).includes(x))
+      return { status: 200, body: { startAt, maxResults, total: seen.length, comments: (order.startsWith('-') ? seen.toReversed() : seen).slice(startAt, startAt + maxResults).map((c) => commentOf(t, c, rendered!, properties)) } }
+    }
     if (method === 'GET') return errors(405, 'Not in the fake')
 
     const at = performance.now()
@@ -686,13 +761,21 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const text = textIn(bodyOf(request).body)
       if (!may(who, 'ADD_COMMENTS')) return errors(403, 'You do not have the permission to comment on this issue.')
       if (text === null || typeof text === 'string') return fieldErrors({ comment: text ?? 'Comment body can not be empty!' })
-      const comment = { id: String(++lastSmallId), by: who, at: now(), text }
+      const comment: Comment = { id: String(++lastSmallId), by: who, at: now(), changedAt: now(), text, limit: null, internal: false }
       t.comments.push(comment)
       t.changedAt = now()
       writes.push({ key: t.key, what: 'comment', said: wiki(text)!, by: who.name })
       return { status: 201, body: { self: self(`/issue/${t.id}/comment/${comment.id}`), id: comment.id, author: userOf(who), updateAuthor: userOf(who), body: cloud ? text.adf : text.wiki, created: stamp(comment.at), updated: stamp(comment.at), ...(cloud ? { jsdPublic: true } : {}) } }
     }
     return errors(405, 'Not in the fake')
+  }
+
+  function fileBytes(id: string, who: JiraPerson): SourceAnswer {
+    for (const t of tickets.values()) {
+      const file = sees(t.project, who) ? t.files.find((f) => f.id === id && shownTo(f.limit, who)) : undefined
+      if (file) return { status: 200, headers: { 'content-type': file.type, 'content-disposition': `attachment; filename="${file.name}"` }, body: file.bytes }
+    }
+    return errors(404, 'The attachment with the given ID does not exist.')
   }
 
   function answer(request: SourceRequest, path: string, who: JiraPerson, inScope: (scope: string) => boolean): SourceAnswer {
@@ -737,6 +820,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
         ].map((f) => (cloud ? f : (({ key: _key, ...rest }) => rest)(f))),
       }
     }
+    const bytes = cloud ? /^\/attachment\/content\/(\d+)$/.exec(path) : null
+    if (bytes) return q.get('redirect') === 'false' ? fileBytes(bytes[1]!, who) : { status: 303, headers: { location: `https://api.media.atlassian.com/file/${guidOf(bytes[1]!)}/binary` } }
     if (path === '/issueLinkType') return { status: 200, body: { issueLinkTypes: LINK_TYPES.map((t) => ({ ...t, self: self(`/issueLinkType/${t.id}`) })) } }
     if (path === '/mypermissions') return permissionsFor(request, who)
     if (path === '/search/jql' && cloud) return searchCloud(request, who)
@@ -781,7 +866,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
     for (const h of webhooks) {
       if (!h.enabled || !h.events.includes(webhookEvent) || !(h.project === null || h.project === t.project.key || h.project === t.project.id)) continue
       const body = JSON.stringify({
-        timestamp: now(), webhookEvent, issue_event_type_name: webhookEvent.replace('jira:', ''), user: userOf(by), issue: issueOf(t, ['*all'], new Set()),
+        timestamp: now(), webhookEvent, issue_event_type_name: webhookEvent.replace('jira:', ''), user: userOf(by), issue: issueOf(t, ['*all'], new Set(), by),
         ...(items.length > 0 ? { changelog: { id: String(++lastSmallId), items } } : {}),
       })
       waiting.push({
@@ -810,7 +895,8 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const below = pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : ''
       const ofWebhooks = below === HOOKS || below.startsWith(`${HOOKS}/`)
       const path = ofWebhooks ? below.slice(HOOKS.length) : new RegExp(`^/rest/api/(?:${api}|latest)(/.*)$`).exec(below)?.[1]
-      if (path === undefined) return errors(404, 'Not found')
+      const attached = cloud ? null : /^\/secure\/attachment\/(\d+)\/[^/]+$/.exec(below)
+      if (path === undefined && !attached) return errors(404, 'Not found')
 
       const header = request.headers.authorization ?? ''
       const bearer = /^Bearer (.+)$/i.exec(header)?.[1]
@@ -824,8 +910,9 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       if (cloud && (gateway !== (holder.scopes !== undefined) || (!gateway && !basic) || (basic && user.toLowerCase() !== holder.account.email.toLowerCase()))) return unauthorized()
       if (!cloud && !bearer) return unauthorized()
       // Not documented: the scope that a scoped token needs for webhooks
-      if (ofWebhooks) return !holder.scopes || holder.scopes.includes('manage:jira-configuration') ? answerWebhooks(request, path, holder.account) : outOfScope()
-      return answer(request, path, holder.account, (scope) => !holder.scopes || holder.scopes.includes(scope))
+      if (ofWebhooks) return !holder.scopes || holder.scopes.includes('manage:jira-configuration') ? answerWebhooks(request, path!, holder.account) : outOfScope()
+      if (attached) return fileBytes(attached[1]!, holder.account)
+      return answer(request, path!, holder.account, (scope) => !holder.scopes || holder.scopes.includes(scope))
     },
     failure(status) {
       const headers: Record<string, string> =
@@ -842,14 +929,14 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       const there = projects.get(key)
       if (there) return there
       const project: ProjectState = {
-        id: String(++lastSmallId), key, name, readers: o.readers ?? null, types: o.types ?? ['Epic', 'Story', 'Bug', 'Task', 'Sub-task'], tickets: new Map(), last: 0,
+        id: String(++lastSmallId), key, name, readers: o.readers ?? null, types: o.types ?? ['Epic', 'Story', 'Bug', 'Task', 'Sub-task'], serviceDesk: o.serviceDesk ?? false, tickets: new Map(), last: 0,
         addTicket(a) {
           const at = a.at ?? now()
           need(types.get(a.type ?? 'Story'), `type ${a.type}`)
           const done = need(statuses.get(a.status ?? 'To Do'), `status ${a.status}`).category === 'done'
           const t: Ticket = {
             id: ++lastId, key: `${key}-${++project.last}`, project, title: a.title, type: a.type ?? 'Story', status: a.status ?? 'To Do', text: a.text ?? null, parent: a.parent ? ticketOf(a.parent) : null, labels: a.labels ?? [], components: a.components ?? [], fixVersions: a.fixVersions ?? [], versions: a.versions ?? [],
-            priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, sprints: a.sprints ?? [], links: [], createdAt: at, changedAt: at, comments: [], history: [],
+            priority: a.priority ?? 'Medium', resolution: a.resolution ?? (done ? 'Done' : null), resolvedAt: done ? at : null, due: a.due ?? null, by: a.by ?? author, assignee: a.assignee ?? null, fields: a.fields ?? {}, sprints: a.sprints ?? [], links: [], createdAt: at, changedAt: at, comments: [], files: [], history: [],
           }
           project.tickets.set(t.id, t)
           tickets.set(t.id, t)
@@ -918,6 +1005,41 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       b.links.push({ id, type, to: a, outward: false })
       a.changedAt = b.changedAt = now()
     },
+    comment(key, c) {
+      const t = ticketOf(key)
+      const at = c.at ?? now()
+      const limit: Limit | null = c.group ? { type: 'group', value: c.group } : c.role ? { type: 'role', value: c.role } : null
+      const by = c.by ?? author
+      const id = String(++lastSmallId)
+      for (const f of c.files ?? []) t.files.push({ by, at, ...f, id: String(++lastSmallId), limit })
+      t.comments.push({ id, by, at, changedAt: at, text: typeof c.text === 'string' ? jiraText(...c.text.split('\n')) : c.text, limit, internal: c.internal ?? false })
+      t.changedAt = Math.max(t.changedAt, at)
+      tell('jira:issue_updated', t, by)
+      tell('comment_created', t, by)
+      return id
+    },
+    changeComment(key, id, text) {
+      const t = ticketOf(key)
+      const c = need(t.comments.find((x) => x.id === id), `comment ${id}`)
+      c.text = typeof text === 'string' ? jiraText(...text.split('\n')) : text
+      c.changedAt = t.changedAt = now()
+      tell('jira:issue_updated', t, c.by)
+      tell('comment_updated', t, c.by)
+    },
+    // Not documented: whether the ticket counts as changed then. Here it does not
+    removeComment(key, id) {
+      const t = ticketOf(key)
+      const c = need(t.comments.find((x) => x.id === id), `comment ${id}`)
+      t.comments = t.comments.filter((x) => x !== c)
+      tell('comment_deleted', t, c.by)
+    },
+    attach(key, f) {
+      const t = ticketOf(key)
+      const file: Attached = { by: author, at: now(), ...f, id: String(++lastSmallId), limit: null }
+      t.files.push(file)
+      t.changedAt = Math.max(t.changedAt, file.at)
+      return file.id
+    },
     move(key, to) {
       const t = ticketOf(key)
       const project = need(projects.get(to), `project ${to}`)
@@ -945,7 +1067,7 @@ export function createFakeJira(options: { product?: 'cloud' | 'datacenter'; addr
       pagesFrom++
     },
     keys: (project) => [...need(projects.get(project), `project ${project}`).tickets.values()].map((t) => t.key),
-    webhook: ({ url, secret = null, project = null }: { url: string; secret?: string | null; project?: string | null }) => addWebhook({ name: 'By hand', url, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted'], project, secret }),
+    webhook: ({ url, secret = null, project = null }: { url: string; secret?: string | null; project?: string | null }) => addWebhook({ name: 'By hand', url, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted', 'comment_created', 'comment_updated', 'comment_deleted'], project, secret }),
     webhooks,
     writes,
     see(key) {

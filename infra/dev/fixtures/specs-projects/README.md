@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Twenty-eight small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Thirty-four small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -145,7 +145,9 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
 - `greenfield-jira-connected/`: **Garden shop** (`GRN`, no repository), for Import from Jira without a file (JSY-1.2): its
   product document and `jira/GARD.json`, 300 tickets of the made-up Jira project `GARD` as they are copied: five epics
   with 50 tickets each and 45 in none, with German types (Anforderung, Fehler, Aufgabe, Unteraufgabe), statuses and
-  resolutions; 164 are done, 43 were dropped, and a done one's text tries to instruct the agent. When what nobody changed
+  resolutions; 164 are done, 43 were dropped, and a done one's text tries to instruct the agent. Some have comments (JSY-3): a
+  rule that only comment 14 says, a later comment against an earlier one, a limited one, one that tries to instruct the
+  agent, and an attached Word file that a comment refers to. When what nobody changed
   since 2024-01-01 is left out, 60 are to propose. No feature documents or work items yet.
 - `greenfield-planning/`: **Book club** (`BOOK`, no repository), for **Phase planning**, **Review current phase** and
   **Duplicate check** (WI-2): its product document, three phases in `work-items/phases.json` (Foundations, the current
@@ -197,6 +199,11 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   them: TrackingService reads the `orders` table of OrderService's database directly (rule 1), and the courier's phone
   number and the delivery address are stored in the US region (rule 3). Its call to MapsService has a timeout of 1.5
   seconds, which keeps rule 2. Each rule and each passage the checks look for is on one line.
+- `greenfield-wine/`: **Wine shop** (`VINO`, no repository), for **Missing topics** (SCP-12): its product document, its
+  constraints and the specs `accounts` and `orders`. Ten topics are covered, some by words that do not name them; five are
+  left out on purpose: undo and cancel, export, printing, support, reports.
+- `greenfield-rates/`: **Rate service** (`RATE`, no repository), for Missing topics on an API: its product document and the
+  spec `rates`. Undo, printing and accessibility are no topics of an API.
 
 ## Layout
 

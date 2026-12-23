@@ -123,6 +123,8 @@ export const DEMAND_LIMITS = {
   readSections: 200,
   linksPerDemand: 20,
   linkReasonChars: 500,
+  /** The sentence of a requirement that led to a proposed link. */
+  quoteChars: 1_000,
   /** Requirements a search answers. */
   foundRequirements: 50,
   /** A demand's words where a requirement shows it. */
@@ -236,10 +238,10 @@ export const DemandList = z.strictObject({
     linked: Count,
     proposed: Count,
   }),
-  /** What the last comparison of two versions said; null for a first version. `ready`: every section was read, and it was compared. */
   /** SCP-7: where the official text of a public law is, and the date of the version that is meant. */
   sourceUrl: z.string().max(2_048).nullable(),
   sourceOn: Day.nullable(),
+  /** What the last comparison of two versions said; null for a first version. `ready`: every section was read, and it was compared. */
   comparison: z
     .strictObject({ ready: z.boolean(), same: Count, changed: Count, renumbered: Count, added: Count, dropped: Count })
     .nullable(),
@@ -340,6 +342,12 @@ export const DemandRequirement = z.strictObject({
   status: z.enum(['proposed', 'accepted']),
   /** Why the agent thinks so. */
   reason: z.string().max(L.linkReasonChars),
+  /**
+   * SCP-7: for a place that is more than a sentence (a requirement with its criteria, a section of a feature document),
+   * the sentence of it that led the agent to the demand, as the document had it then. Null for a criterion or a rule,
+   * whose `text` is that sentence, and for a requirement a person linked.
+   */
+  quote: z.string().max(L.quoteChars).nullable(),
   source: z.enum(['agent', 'person']),
   /** The document has no such place at the moment, or is deleted. */
   isGone: z.boolean(),

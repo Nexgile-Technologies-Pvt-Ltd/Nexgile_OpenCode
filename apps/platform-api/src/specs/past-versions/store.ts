@@ -194,10 +194,13 @@ interface PastVersionRow extends PastVersionFacts {
   takenOverAt: Date | null
 }
 
+/** SRC-6: the name of the proof, and the words it is quoted with, are for who may read that file; the entry is for everyone. */
+const PROOF_SHOWN = (tx: OrgTx) => tx.fragment`(p.proof_file_id is null or exists (select 1 from knowledge_files k where k.org_id = p.org_id and k.id = p.proof_file_id))`
+
 const columns = (tx: OrgTx) => tx.fragment`
   p.id, p.document_id as "documentId", p.state, p.origin, p.version_label as version, p.dated_on::text as "datedOn", p.dated_at as "datedAt", p.author, p.approved_by as "approvedBy",
-  p.approved_on::text as "approvedOn", p.meaning, p.quote, p.source_name as "sourceName", p.names_left_out as "namesLeftOut", p.proof_file_id as "fileId", p.proof_file_version as "fileVersion",
-  p.proof_file_name as "fileName", p.proof_sha256 as sha256, p.proof_url as url, p.proof_removed_at as "removedAt", p.taken_over_by as "takenOverBy", u.display_name as "takenOverByName", p.taken_over_at as "takenOverAt"`
+  p.approved_on::text as "approvedOn", p.meaning, case when ${PROOF_SHOWN(tx)} then p.quote end as quote, p.source_name as "sourceName", p.names_left_out as "namesLeftOut", p.proof_file_id as "fileId", p.proof_file_version as "fileVersion",
+  case when ${PROOF_SHOWN(tx)} then p.proof_file_name end as "fileName", p.proof_sha256 as sha256, p.proof_url as url, p.proof_removed_at as "removedAt", p.taken_over_by as "takenOverBy", u.display_name as "takenOverByName", p.taken_over_at as "takenOverAt"`
 
 const pastVersionJson = ({ fileId, fileVersion, fileName, sha256, removedAt, url, datedAt, takenOverAt, ...row }: PastVersionRow): PastVersion => ({
   ...row,

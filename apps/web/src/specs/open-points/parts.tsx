@@ -71,7 +71,7 @@ export function DueText({ point, now }: { point: Pick<OpenPoint, 'state' | 'dueO
 /** Where a side's source opens; null for what has no page here, and for one the reader may not open. */
 function sideHref(side: OpenPointSide, at: Place): { href: string; external: boolean } | null {
   if (!side.readable) return null
-  if (side.kind === 'web' && side.url) return { href: side.url, external: true }
+  if ((side.kind === 'web' || side.kind === 'ticket') && side.url) return { href: side.url, external: true }
   if (side.kind === 'document' && side.document) {
     const href = documentPath({ documentId: side.document.id, kind: side.document.kind as never, name: side.document.name, specSlug: side.document.specSlug }, at)
     return href ? { href, external: false } : null

@@ -10,17 +10,22 @@
  * a folder of SharePoint (SRC-3.2): while its files are counted, or the numbers wait for an answer, the row says so and
  * nothing is synced. Everyone else reads the same words without the buttons. Names come from the source: they are shown as text, never as HTML.
  *
+ * SRC-6: the row says who can read the files of the source, and to somebody who can read none of them why. People who
+ * manage connections change it, and see how many files nobody can read and which.
+ *
  * Presentation only: `KnowledgeSources.tsx` reads and changes. A connection's own page can show the row too.
  */
 import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { KnowledgeNotCopied, KnowledgeSyncRun } from '@nexgile/platform-client'
+import type { KnowledgeNotCopied, KnowledgeSyncRun, PlatformClient } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
+import { ClosedFiles } from './ClosedFiles'
 import { OriginalLink } from './FileSource'
 import { TONES } from './model'
+import { rowReaders, standKey, systemOf } from './readers-model'
 import { deleteAfterKey } from './removal-model'
 import { SourceDeletion } from './SourceDeletion'
 import { connectionKey, copiedOf, didWords, everyChoices, everyWords, isCounting, isLetGo, notCopiedKey, openRun, phaseOf, phaseWords, runErrorKey, waitingUntil, whenWords, type ConnectedSource } from './sources-model'
@@ -33,10 +38,12 @@ export interface KnowledgeSourceRowProps {
   locale: string
   canManage: boolean
   canDecide: boolean
-  /** May choose what a connection copies here. */
+  /** May choose what a connection copies here, say who reads it, and see which files nobody reads. */
   canConnect: boolean
   /** SRC-19: files that are gone at a source can be deleted here (`specs.knowledge_removals`). */
   canDelete?: boolean
+  orgId: string
+  client: Pick<PlatformClient, 'call'>
   /** A change of this source is on its way. */
   busy: boolean
   /** Why the last change of this source failed. */
@@ -62,6 +69,7 @@ export interface KnowledgeSourceRowProps {
   onChange(): void
   /** Opens the numbers of the count. */
   onReview(): void
+  onReaders(): void
 }
 
 export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
@@ -80,8 +88,16 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
   // SRC-2: without its connection it is never synced again, so there is nothing to set, start or try
   const canSync = p.canManage && !isLetGo(source)
   const canRemove = p.canDecide && source.state !== 'removing'
+  const { readers } = source
+  const canSetReaders = p.canConnect && readers !== null && source.state !== 'removing'
+  /** SRC-6: whoever may read only some of the files is not told how many there are; whoever manages connections is. */
+  const files = readers?.all?.files ?? source.fileCount
+  const readBy = rowReaders(source)
+  const none = readers && standKey(readers.you, canSetReaders)
+  const system = systemOf(source.kind) ?? source.name
+  const copied = open?.counts ?? null
   const counts = isCounting(source)
-  const listed = sync.run?.counts.listed ?? 0
+  const listed = sync.run?.counts?.listed ?? null
 
   return (
     <li className="flex min-w-0 flex-col gap-3 p-3 sm:p-4" data-knowledge-connected={source.id} data-knowledge-connected-phase={phase}>
@@ -97,7 +113,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           </div>
           <p className="break-words text-label-sm text-foreground/70" data-knowledge-connected-times="">
             {[
-              t('specs.knowledge.sources.files', { count: source.fileCount, number: number(source.fileCount) }),
+              t('specs.knowledge.sources.files', { count: files, number: number(files) }),
               ...(source.withdrawnCount > 0 ? [t('specs.knowledge.sources.gone', { count: source.withdrawnCount, number: number(source.withdrawnCount) })] : []),
               sync.syncedAt ? t('specs.knowledge.sources.syncedAt', { when: when(sync.syncedAt) }) : t('specs.knowledge.sources.neverSynced'),
               ...(open || counts || source.state !== 'active' || !sync.nextAt ? [] : [Date.parse(sync.nextAt) > now ? t('specs.knowledge.sources.nextAt', { when: when(sync.nextAt) }) : t('specs.knowledge.sources.nextSoon')]),
@@ -158,22 +174,53 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           {t(connection)}
         </p>
       )}
+      {readers && readBy && (
+        <div className="flex min-w-0 flex-col gap-1.5 text-label-sm" data-knowledge-readers={readers.rule}>
+          <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 break-words">{t(readBy.key, { system, count: readBy.count ?? 0, number: number(readBy.count ?? 0) })}</span>
+            {canSetReaders && (
+              <button
+                type="button"
+                className="inline-flex min-h-6 items-center rounded font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                aria-haspopup="dialog"
+                aria-label={t('specs.knowledge.readers.row.changeOf', { source: source.name })}
+                onClick={p.onReaders}
+                disabled={p.busy}
+                data-knowledge-readers-change=""
+              >
+                {t('specs.knowledge.readers.row.change')}
+              </button>
+            )}
+          </p>
+          {none && (
+            <p className="break-words rounded-md border border-border bg-foreground/[0.03] px-3 py-2" data-knowledge-readers-you={readers.you}>
+              {t(none, { system })}
+            </p>
+          )}
+          {p.canConnect && readers.all && <ClosedFiles source={source} orgId={p.orgId} count={readers.all.closed} client={p.client} />}
+        </div>
+      )}
       {counts && !wait && (
         <p className="break-words text-label-sm" data-knowledge-connected-count={phase}>
-          {phase === 'changeCounted'
-            ? t(p.canConnect ? 'specs.knowledge.sources.counted' : 'specs.knowledge.sources.countedOther', { count: listed, number: number(listed) })
-            : `${t('specs.knowledge.choose.foundSoFar', { count: listed, number: number(listed) })}. ${t('specs.knowledge.sources.countingStays')}`}
+          {/* SRC-6: the number is null for somebody who may read only some of the files */}
+          {listed === null
+            ? t('specs.knowledge.sources.countingStays')
+            : phase === 'changeCounted'
+              ? t(p.canConnect ? 'specs.knowledge.sources.counted' : 'specs.knowledge.sources.countedOther', { count: listed, number: number(listed) })
+              : `${t('specs.knowledge.choose.foundSoFar', { count: listed, number: number(listed) })}. ${t('specs.knowledge.sources.countingStays')}`}
         </p>
       )}
       {open && !counts && !wait && (
         <div className="flex flex-col gap-1" data-knowledge-connected-progress="">
           <span className="text-label-sm">
-            {open.state === 'listing'
-              ? t('specs.knowledge.sources.listing', { count: open.counts.listed, number: number(open.counts.listed) })
-              : t('specs.knowledge.sources.copying', { done: number(copiedOf(open)), count: open.counts.listed, number: number(open.counts.listed) })}
+            {!copied
+              ? t('specs.knowledge.sources.working')
+              : open.state === 'listing'
+                ? t('specs.knowledge.sources.listing', { count: copied.listed, number: number(copied.listed) })
+                : t('specs.knowledge.sources.copying', { done: number(copiedOf(copied)), count: copied.listed, number: number(copied.listed) })}
           </span>
-          {open.state !== 'listing' && open.counts.listed > 0 && (
-            <progress className="h-2 w-full" max={open.counts.listed} value={copiedOf(open)} aria-label={t('specs.knowledge.sources.progressOf', { source: source.name })} />
+          {copied && open.state !== 'listing' && copied.listed > 0 && (
+            <progress className="h-2 w-full" max={copied.listed} value={copiedOf(copied)} aria-label={t('specs.knowledge.sources.progressOf', { source: source.name })} />
           )}
         </div>
       )}
@@ -193,7 +240,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
 
       {sync.withdrawal && <Question {...p} id={id} />}
 
-      {sync.notCopied > 0 && !isLetGo(source) && (
+      {sync.notCopied !== null && sync.notCopied > 0 && !isLetGo(source) && (
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-label-sm">
             <span data-knowledge-not-copied-count={sync.notCopied}>{t('specs.knowledge.sources.notCopied', { count: sync.notCopied, number: number(sync.notCopied) })}</span>
@@ -262,7 +309,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
 function LastRun({ run, locale }: { run: KnowledgeSyncRun; locale: string }) {
   const { t } = useTranslation()
   const did = didWords(run)
-  if (!did && run.state === 'stopped') return null
+  if (!run.counts || (!did && run.state === 'stopped')) return null
   return (
     <p className="break-words text-label-sm text-foreground/70" data-knowledge-connected-did="">
       {did ? t('specs.knowledge.sources.did.last', { what: formatList(did.map((d) => t(d.key, { count: d.count, number: formatNumber(d.count, { locale }) })), { locale }) }) : t('specs.knowledge.sources.did.nothing')}

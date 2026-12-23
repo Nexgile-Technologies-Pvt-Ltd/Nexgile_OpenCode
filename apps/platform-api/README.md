@@ -2103,7 +2103,8 @@ the same as a chat that is not there, to project members, admins and other organ
   chats count) and the organisation's daily agent cost shared with agent jobs (402 `quota_exceeded`,
   `specs.agent.daily_cost`; a streaming answer reserves `SPECS_AGENT_CHAT_MAX_COST_USD`). BRN-1.1
   (`workflow-caps.ts`): a turn that runs a workflow skill (the chosen skill, else the last one chosen in the chat, has
-  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list` or `builtin/parity`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
+  `skill_source` `builtin/get-started`, `builtin/reverse-engineering`, `builtin/demand-list`, `builtin/parity` or
+  `builtin/missing-topics`) has `SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`
   and `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS` instead (the cap it reserves, the runner's cap, its wall time, its
   watchdog and its token), for a person who may suggest, with `specs.agent_chat_skills` and `specs.agent_workflows`
   on, and only when the day's agent cost has room for it (else the turn's own; the log line `turn_started` says which
@@ -3022,7 +3023,7 @@ nothing that restores, compares or approves can find one. Forced row-level secur
   (`knowledge/connectors/connector.ts`); `knowledge/connectors/versions.ts` reads the lists of Microsoft Graph
   (`driveItem` versions) and Confluence Cloud (REST v2). The source is asked between two transactions, never inside one.
 - **What reads the entries.** `takenOverUntil(tx, documentIds, until)`: a release's export (`releases/export.ts`), and
-  the auditor's export once it is there (SCP-7). When a document that a release holds is purged, its entries move to the
+  the auditor's export (SCP-7, `controls/auditor-export.ts`). When a document that a release holds is purged, its entries move to the
   kept document (`releases/hold.ts`).
 - **Activity and audit.** `specs.past_version.taken_over` (origin, how many, whether names were left out) and
   `specs.past_version.removed`, through `recordSpecsEvent`; the project event `document.past_versions_changed`. Never a
@@ -3367,7 +3368,7 @@ of a project come from `demand_list_heads`. Tests: `contract-scope.integration.t
 
 ### Controls of a regulation
 
-`src/specs/controls/` (SCP-7, #1057; migration `0263_controls.sql`; guide [docs/specs/controls.md](../../docs/specs/controls.md)):
+`src/specs/controls/` (SCP-7, #1057, #1058; migrations `0263_controls.sql`, `0276_control_matrix.sql`; guide [docs/specs/controls.md](../../docs/specs/controls.md)):
 the state of each demand of a list of the kind `regulation`, worked out when it is asked and stored nowhere as the truth.
 Routes `SPECS_CONTROL_ROUTES`; kill switch `specs.controls`.
 
@@ -3380,6 +3381,11 @@ Routes `SPECS_CONTROL_ROUTES`; kill switch `specs.controls`.
   `requireOwnList`**, which refuses a project that only uses it.
 - `follow.ts` is the job `specs.controls.follow` (every 15 minutes): what a control was last seen in (`control_states`), and one
   notice `specs.controls.went_back` for a person and a list.
+- `frozen.ts` records the lists and their controls when a whole project is frozen (`spec_release_records`); `auditor-export.ts` makes
+  the Word file and the CSV from that record alone, so the same release always gives the same bytes: the Word file has the time of the
+  freeze as its own (`DocFileHead.madeAt`). **What the files need must be recorded at the freeze**, never read when they are made.
+- `demands/links.ts` `sentenceOf` looks up the sentence an agent quotes for a whole requirement or a section, and refuses one that does
+  not stand there.
 
 ### Change requests
 
@@ -3815,6 +3821,28 @@ The targets of a document are only in its text (`@nexgile/spec-model/quality-tar
 copy to keep in step. The MCP tools are `src/mcp/tools/{list-quality-questions,suggest-quality-targets}.ts`; both write
 and read through `@nexgile/spec-editor/quality-section`, as the app does.
 
+## Missing topics
+
+`src/specs/topics/` (SCP-12, #1063; migration `0275_missing_topics.sql`): which topics a project's documents speak of
+([docs/specs/missing-topics.md](../../docs/specs/missing-topics.md)). The product's topics are
+`@nexgile/spec-model/topic-catalogue`; the tables hold what the agent found and people said of a project's
+(`project_topics`, `project_topic_checks`) and the topics an organisation added (`organization_topics`).
+
+| Route | Right | Notes |
+|---|---|---|
+| `GET /api/v1/orgs/:orgId/spec-projects/:projectId/topics` | `specs.document.read` | Where the words of a covered topic stand is worked out at each read |
+| `PUT …/topics` | `specs.document.edit` | The kinds of system; the agent keeps to them |
+| `PUT` and `DELETE …/topics/:topic/excluded` | `specs.document.edit` | Not relevant and why (409 `stale_revision` when somebody gave another reason first); back again |
+| `PUT …/topics/:topic/point` | `specs.document.edit` | 400 `validation_failed` for a number that is no open point of the project |
+| `GET /api/v1/orgs/:orgId/spec-topics` | member | `enabled` is the kill switch `specs.missing_topics` |
+| `POST …/spec-topics`, `PUT` and `DELETE …/:topicId` | `org.update` | 422 `limit_reached` past 50; 409 `stale_revision` |
+
+- **The agent finds, the server checks** (`judge.ts`, without a database, so the skill harness runs the same code):
+  `list_topics` gives it each topic with the passages that have its words, and `record_topics` refuses a covered topic whose
+  words are not in the document, one that a person took out, and one that is none of the project's kind.
+- **Events**: `specs.topics.checked` (counts), `specs.topics.systems_set`, `specs.topic.{excluded,included,point_set}`, all sent
+  as `topics.changed`; an organisation's own topics are in the audit log only (`specs.own_topic.*`).
+
 ## Terms
 
 `src/specs/terms.ts` (DSI-4, #1098): one word for one thing, a list for each project and one for the organisation, which
@@ -4012,6 +4040,17 @@ anyone else gets 404, signed out 401.
   withdrawn or came back, all files of an organisation in one notification; which sources wait for a person is derived in
   `rows.ts` and stored nowhere. `specs.sources.create` with `replaces` puts another source in the place of one. Kill switch:
   `specs.knowledge_withdrawals`.
+- **Files that hold for a time** (`validity/`, TRC-4, migrations `0271_knowledge_validity.sql` and `0272_knowledge_validity_indexes.sql`).
+  `store.ts` is the one place that says which days count (a person's word, `PUT …/knowledge/:fileId/validity`, `knowledge.manage`; else the
+  source's columns, `source-days.ts`) and which day it is (`todaySql`: the clock of `createDeps` in the organisation's time zone,
+  `orgs.timeZone.get|set`; else UTC). `find.ts` finds the days that a file's first page or a quoted passage names; they are a proposal
+  and count for nothing until a person takes them; the job `knowledge.validity_read` reads the files from before. `KnowledgeRetriever.search`
+  puts files that are over or do not hold yet after those that hold today. The period travels to agents in the file's origin
+  line (`knowledgeOriginLine` of `@nexgile/spec-model`), with one rule in their prompt. A passage has its own days on `requirement_sources`
+  (`specs.sources.validity.set`). What is asked near and after the end is derived in `../specs/source-changes/validity.ts` and `rows.ts`
+  and stored nowhere, only the answer (`valid_seen_*`); the hourly job `knowledge.validity` (`ending.ts`) tells of each end once before
+  and once after it (`valid_told_*`). A SharePoint connection names its columns with `PUT …/knowledge-connections/:connectionId/validity`. Kill
+  switch: `specs.knowledge_validity`.
 - **Lines that look like a secret** (`hide-secrets.ts`, DRD-9): `maskSecretLines` (`@nexgile/shared/artifacts/secret-check`) puts
   `[line hidden: looks like a secret]` in the place of each line one of the secret rules matches, and of a private key from its
   first line to its last, before anything is stored. Ingest, `knowledge.recognise` (each page), `knowledge.reconvert` and
@@ -4365,6 +4404,24 @@ anyone else gets 404, signed out 401.
     hosts to the made-up document systems (`development.ts`,
     [local-stack.md](../../docs/cloud/local-stack.md)). Tests: `connections/connections.test.ts`,
     `__tests__/knowledge-connections.integration.ts`, and `apps/web/e2e/knowledge-connections.e2e.ts` in the browser.
+- **Who reads a copied file** (SRC-6, `readers/`, migrations `0269_knowledge_readers.sql` and `0270_knowledge_readers_index.sql`,
+  [ADR 0026](../../docs/adr/0026-who-may-read-a-copied-file.md)). The database checks it
+  ([Who reads a copied file](../../docs/cloud/database.md#who-reads-a-copied-file)); this module says who the readers are.
+  - *The rule of a source* (`rules.ts`; `knowledge_sources.readers_rule`): `source` (the default), `people` (1 to 500 members,
+    checked), `everyone` (needs `confirmed: true`). A script's source has none and is open. A change writes every file of the
+    source in one transaction and one audit row, `specs.knowledge.source_readers_set`, with the rule and a number.
+  - *A file* (`store.ts`; `knowledge_files.access_state`): `open`, `mirrored` with a list, or `unknown` with a reason
+    (`not_read_yet`, `source_gone`), which nobody reads. `accessOfNew` gives a new copy its state, `closeMirrored` closes the
+    files of rule `source` when their connection goes. `readerList` finds or makes the list with the same readers; a list is never
+    changed, and `dropUnusedLists` deletes one no file has.
+  - *Folders* (`folders.ts`): one that a source made is hidden from who can read nothing in or below it.
+  - *Stored objects* (`objects.ts`): the export of an organisation leaves out the bytes and the names of files that the person who
+    asked may not open, and says how many.
+  - *Routes*: `specs.knowledgeConnections.readers.{get,set}` and `.closedFiles`, for Owners and Admins, session only;
+    `readers` at a source and at a file.
+  - Tests: `__tests__/knowledge-access.integration.ts` asks every knowledge route, every tool and every other place as people who
+    may not read the file. **A new route or tool fails it until it has an entry.** `__tests__/knowledge-readers.integration.ts` has the
+    rules, groups and folders, and `scripts/__tests__/knowledge-file-readers.test.ts` lists the code that sees every file.
 - **Sync of a connected source** (SRC-5, `sync.ts`, migrations `0170_knowledge_sync.sql`,
   `0171_knowledge_sync_indexes.sql`, `0192_knowledge_sync_waits.sql`, `0193_knowledge_sync_waits_index.sql` and
   `0208_knowledge_source_folders.sql`). The engine that keeps the files of a source of a connector's kind up to date.
@@ -4627,6 +4684,20 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   category and the type's level first and by words of a few languages second, and `outcomeOf` puts each ticket into exactly one
   of the numbers. A row of `tracker_mappings` is a project's own mapping (`tracker_id`), or a set of the organisation (`name`).
   Ids and names are both kept, so a set fits another Jira. What is not decided yet is answered as a proposal (`decided: false`).
+- **Comments and files** (JSY-3, #1092, `comments.ts`, `files.ts`, `quotes.ts`, migration `0273_tracker_comments.sql`):
+  - A page of tickets brings the comments with it (`jira/client.ts`): Cloud's search gives the newest 20 and how many there are, so
+    the others are asked for at `/issue/{id}/comment`, 100 at a time, up to 500. In a service project of Data Center every ticket's
+    own list is asked, because only `expand=properties` says which comment is an internal note.
+  - `asideOf` decides what is kept (`config.readComments`: `none`, `open`, `all`; `config.bots`). One that is not kept is not
+    stored: `tracker_items.comments_out` has its number and why. A comment keeps its row for as long as it is there, because a
+    source names the row (`requirement_sources.ref_id`), and is found by its address after that.
+  - `comments_read` says whether every ticket was read with its comments; while it is false the next run is a full look. That is
+    how they come after an update, after the switch was off, and after somebody changed what is read.
+  - `files.ts` fetches one attached file through the connection and gives it to Knowledge as an upload of the person who asked
+    (`tracker_files` keeps which file it became, so it is there once). In the cloud the bytes come from another host of
+    Atlassian: the request asks Jira not to redirect (`redirect=false`).
+  - `quotes.ts` looks up the words of a source or a side (kind `ticket`) in the copy, and says at each read what became of them.
+  - For agents: `read_tracker_item` and `read_ticket_file`. Kill switch `specs.tracker_comments`.
 - **Groups** (`groups.ts`): the tickets by epic (sub-tasks go with their ticket's epic) or by component. The database counts
   tickets that are alike and `outcomeOf` sorts the counts, so 40,000 tickets are counted without being read here. A ticket is
   *imported* when a work item of the project, not Canceled, links its address, with its key of now or an earlier one.
@@ -4652,7 +4723,7 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
     ids every hour.
   - *The message*: `POST /api/v1/webhooks/jira/:hookId` (`webhook.ts`) finds the project by the address, checks the HMAC of the
     raw body (`X-Hub-Signature: sha256=…`) with the secret, and notes the ticket's id in `tracker_hints`. Nothing else of the
-    message is used. `trackers.hear` (`hear.ts`, one at a time for a project) reads these tickets, with `reconcileIssues` in the
+    message is used; a message about a comment counts as one about its ticket. `trackers.hear` (`hear.ts`, one at a time for a project) reads these tickets, with `reconcileIssues` in the
     cloud, because its search is behind. An older answer never replaces a newer ticket.
   - *A pair* (`tracker_links`) is a work item and the ticket that its link names. `trackers.apply` (`apply.ts`) takes the pairs
     whose ticket has another digest than the one applied last (`seen`) and sets the fields, one transaction a pair, with the
@@ -4753,7 +4824,7 @@ requirement. Nexgile only reads in Figma, but for the webhook that it makes ther
 
 ## Configuration tables
 
-DBR-2 (#1009): `src/specs/config-tables`, migration `0269_config_tables.sql`. A cell of a small table that a person exported from
+DBR-2 (#1009): `src/specs/config-tables`, migration `0277_config_tables.sql`. A cell of a small table that a person exported from
 a database can be the source of a requirement. Nexgile never opens a database. For people:
 [docs/specs/config-tables.md](../../docs/specs/config-tables.md).
 

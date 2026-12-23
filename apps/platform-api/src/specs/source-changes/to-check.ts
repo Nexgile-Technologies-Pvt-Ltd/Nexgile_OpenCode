@@ -102,7 +102,9 @@ function allowedFor(source: SourceToCheck['source'], actions: ReadonlySet<Source
   const hasNow = source.code ? source.code.state === 'changed' && source.code.now !== null : source.frame ? source.frame.now !== null : source.configRow ? source.configRow.now !== null : source.change?.now != null
   // TRC-3: the same words, in a file that does not count any more
   const isWithdrawn = !source.change && source.withdrawn !== null
-  return [...actions].filter((a) => (a === 'confirm' ? hasNow || isWithdrawn : a !== 'replace' || source.withdrawn !== null))
+  // TRC-4: the same words, that hold no more soon, or already
+  const ends = !source.change && source.validity?.asks != null
+  return [...actions].filter((a) => (a === 'confirm' ? hasNow || isWithdrawn || ends : a !== 'replace' || source.withdrawn !== null || source.validity?.asks != null))
 }
 
 export interface SourcesToCheckInput {

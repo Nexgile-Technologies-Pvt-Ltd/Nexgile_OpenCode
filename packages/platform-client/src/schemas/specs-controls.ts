@@ -127,20 +127,30 @@ export const Control = z.strictObject({
   proofs: z.array(ControlProof).max(L.proofsPerControl),
 })
 
-const Counts = z.strictObject({ covered_proved: Count, covered_no_proof: Count, proof_too_old: Count, not_covered: Count, not_relevant: Count })
+export const ControlCounts = z.strictObject({ covered_proved: Count, covered_no_proof: Count, proof_too_old: Count, not_covered: Count, not_relevant: Count })
+
+/** The reasons a control that has to be proved is not: what the gaps of a list are sorted by. */
+export const CONTROL_GAP_REASONS = ['test_failed', 'control_changed', 'proof_ended', 'not_tested', 'requirement_gone', 'no_requirement'] as const
+export type ControlGapReason = (typeof CONTROL_GAP_REASONS)[number]
+const Gaps = z.strictObject({ test_failed: Count, control_changed: Count, proof_ended: Count, not_tested: Count, requirement_gone: Count, no_requirement: Count })
 
 export const ControlPage = z.strictObject({
   /** False while the switch `specs.controls` is off: nothing can be changed. */
   enabled: z.boolean(),
   /** All controls of the list by their state, whatever the filter. */
-  counts: Counts,
+  counts: ControlCounts,
+  /** How many controls have a gap for each reason; one can have several. */
+  gaps: Gaps,
   items: z.array(Control).max(L.page),
   /** How many the filter finds. */
   total: Count,
   nextCursor: z.string().max(200).nullable(),
 })
 
+/** `gaps`: the controls that are relevant and not proved. */
+export const CONTROL_VIEWS = ['all', 'gaps'] as const
 export const ControlQuery = z.strictObject({
+  view: z.enum(CONTROL_VIEWS).default('all'),
   state: z.enum(CONTROL_STATES).optional(),
   reason: z.enum(CONTROL_REASONS).optional(),
   demandId: Id.optional(),
@@ -199,7 +209,7 @@ export const OrgControl = z.strictObject({
   projects: z.array(z.strictObject({ projectId: Id, state: z.enum(CONTROL_STATES), reasons: z.array(z.enum(CONTROL_REASONS)).max(CONTROL_REASONS.length) })).max(L.projectsPerList),
 })
 export const OrgControlPage = z.strictObject({
-  counts: Counts,
+  counts: ControlCounts,
   /** The projects that use the list and that the caller may open. */
   projects: z.array(UsingProject).max(L.projectsPerList),
   /** Projects that count for the state and that the caller cannot open. */
@@ -213,7 +223,8 @@ export type ControlTest = z.infer<typeof ControlTest>
 export type ControlRequirement = z.infer<typeof ControlRequirement>
 export type ControlProof = z.infer<typeof ControlProof>
 export type Control = z.infer<typeof Control>
-export type ControlCounts = z.infer<typeof Counts>
+export type ControlCounts = z.infer<typeof ControlCounts>
+export type ControlGaps = z.infer<typeof Gaps>
 export type ControlPage = z.infer<typeof ControlPage>
 export type ControlQuery = z.infer<typeof ControlQuery>
 export type CreateControlProofBody = z.infer<typeof CreateControlProofBody>

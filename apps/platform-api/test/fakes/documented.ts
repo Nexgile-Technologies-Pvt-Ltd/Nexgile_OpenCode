@@ -307,7 +307,7 @@ const jiraFieldMetaDc = { ...jiraFieldMeta, fieldId: 'priority', schema: { type:
 
 export const JIRA_DATA_CENTER_ANSWERS = {
   myself: { name: "the token's account", source: `${JIRA_DC}/api-group-myself/`, example: { ...jiraPersonDc, locale: 'en_US', groups: { size: 1, items: [] }, applicationRoles: { size: 1, items: [] } } },
-  projects: { name: 'the projects', source: `${JIRA_DC}/api-group-project/`, example: [{ self: 'https://…', id: '10000', key: 'SHOP', name: 'Shop', avatarUrls: jiraAvatars, archived: false }] },
+  projects: { name: 'the projects', source: `${JIRA_DC}/api-group-project/`, also: { projectTypeKey: `${JIRA_DC}/api-group-project/` }, example: [{ self: 'https://…', id: '10000', key: 'SHOP', name: 'Shop', avatarUrls: jiraAvatars, archived: false }] },
   statuses: { name: "a project's types, with the statuses of each", source: `${JIRA_DC}/api-group-project/`, example: [{ self: 'https://…', id: '1', name: 'Bug', subtask: false, statuses: [jiraStatus] }] },
   fields: { name: 'the fields', source: `${JIRA_DC}/api-group-field/`, also: { 'schema.items': `${JIRA_DC}/api-group-field/`, 'schema.custom': `${JIRA_DC}/api-group-field/`, 'schema.customId': `${JIRA_DC}/api-group-field/`, 'schema.system': `${JIRA_DC}/api-group-field/` }, example: [{ id: 'summary', name: 'Summary', custom: false, orderable: true, navigable: true, searchable: true, clauseNames: ['summary'], schema: { type: 'string' } }] },
   permissions: { name: 'what the account may do', source: `${JIRA_DC}/api-group-mypermissions/`, also: { 'permissions.EDIT_ISSUES.key': `${JIRA_DC}/api-group-mypermissions/` }, example: { permissions: { EDIT_ISSUES: { id: '12', name: 'Edit Issues', type: 'PROJECT', description: '', havePermission: true } } } },

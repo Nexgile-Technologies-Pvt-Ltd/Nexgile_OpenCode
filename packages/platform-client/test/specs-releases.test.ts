@@ -60,7 +60,7 @@ test('reads take a token with specs:read, everything else and the zip a signed-i
   const routes = Object.values(SPECS_RELEASES_ROUTES) as Array<{ id: string; method: string; auth: string; scopes?: readonly string[]; idempotency?: unknown; path: string }>
   for (const r of routes) {
     expect(r.path.startsWith('/api/v1/orgs/:orgId/')).toBe(true)
-    expect([r.id, r.auth, r.scopes ?? null]).toEqual(r.method === 'GET' && r.id !== 'specs.releases.export' ? [r.id, 'session_or_token', ['specs:read']] : [r.id, 'session', null])
+    expect([r.id, r.auth, r.scopes ?? null]).toEqual(r.method === 'GET' && !r.id.startsWith('specs.releases.export') ? [r.id, 'session_or_token', ['specs:read']] : [r.id, 'session', null])
   }
   expect(routes.filter((r) => r.idempotency === 'supported').map((r) => r.id)).toEqual(['specs.releases.create', 'specs.releases.freeze'])
   expect(RELEASE_ROLES['releases.delete']).toEqual(['owner'])

@@ -23,6 +23,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import type { AddField, AddValues } from '../sources/add-source'
 import { SourceTarget } from '../sources/SourceTarget'
+import { useTicketsCopied } from '../sources/useTicketsCopied'
 import { Submitter } from '../submission'
 import { ADDED_KINDS, ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, emptySide, isSound, KIND_CHOICE_KEYS, pointAboutRule, pointBody, pointProblem, SIDE_KINDS, sideLimits, today, type PointFaults, type PointProblem, type PointRights, type PointValues, type SideFaults, type SideValues } from './model'
 import { RuleWords } from './RuleOfPoint'
@@ -68,7 +69,8 @@ export function SideForm({ client, at, projectId, side, n, faults, refused, onCh
   const id = useId()
   const area = useRef<HTMLFieldSetElement>(null)
   const knowledgeOn = useFlag('specs.knowledge', at.orgId)
-  const kinds = SIDE_KINDS.filter((k) => k !== 'knowledge' || knowledgeOn)
+  const tickets = useTicketsCopied(client, at.orgId, projectId)
+  const kinds = SIDE_KINDS.filter((k) => (k !== 'knowledge' || knowledgeOn) && (k !== 'ticket' || tickets))
   // the newest values, for a change that comes from an answer read meanwhile
   const latest = useRef(side)
   latest.current = side
@@ -105,16 +107,18 @@ export interface AddPointDialogProps {
   /** The kind the list is filtered by. */
   kind?: OpenPointKind | null
   aboutRule?: AboutRule | null
+  /** SCP-12: what the form starts with, for a question that another page asks. */
+  start?: Partial<Pick<PointValues, 'title' | 'note'>>
   onClose(): void
   onAdded(point: OpenPoint): void
 }
 
 const NONE: PointFaults = { sides: {} }
 
-export function AddPointDialog({ client, at, projectId, members, specs, me, rights, specId = null, kind = null, aboutRule = null, onClose, onAdded }: AddPointDialogProps) {
+export function AddPointDialog({ client, at, projectId, members, specs, me, rights, specId = null, kind = null, aboutRule = null, start, onClose, onAdded }: AddPointDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<PointValues>(() => (aboutRule ? pointAboutRule(aboutRule.id, t('specs.openPoints.rule.addTitle', { rule: aboutRule.ref ?? aboutRule.text })) : emptyPoint(specId ?? '', kind === 'assumption' ? kind : 'contradiction')))
+  const [values, setValues] = useState<PointValues>(() => (aboutRule ? pointAboutRule(aboutRule.id, t('specs.openPoints.rule.addTitle', { rule: aboutRule.ref ?? aboutRule.text })) : { ...emptyPoint(specId ?? '', kind === 'assumption' ? kind : 'contradiction'), ...start }))
   const rulesOn = useFlag('specs.rule_decisions', at.orgId)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)

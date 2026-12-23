@@ -71,7 +71,7 @@ export async function removeKnowledgeObjects(
         async (tx) => {
           for (const id of ids) await deps.objects.delete(tx, orgId, id)
         },
-        { name: 'knowledge.rollback.delete' },
+        { name: 'knowledge.rollback.delete', files: 'platform' },
       )
       for (const id of ids) {
         try {

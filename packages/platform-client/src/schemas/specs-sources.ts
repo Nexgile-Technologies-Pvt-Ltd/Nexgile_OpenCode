@@ -5,6 +5,7 @@
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources             specs.sources.create    specs.document.edit, or specs.document.suggest for one of the person's own pending suggestion (201; Idempotency-Key)
  * DELETE /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId   specs.sources.remove    the same
  * POST   /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/confirm   specs.sources.confirm   specs.document.edit, or who could edit the document were it not approved
+ * PUT    /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity  specs.sources.validity.set   the same as confirm
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/sources-to-check      specs.sources.toCheck   specs.project.view, with a role on the project
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/requirements-without-source   specs.sources.without   the same
  * GET    /api/v1/orgs/:orgId/documents/:documentId/code-files          specs.sources.codeFiles specs.document.read, with a role on the project
@@ -31,6 +32,8 @@
  * TRC-3: a source in a file that was withdrawn (`withdrawn`) is one to check too, until a person says that the place still
  * holds, names another source instead (`replaces`), or the file comes back.
  *
+ * JSY-3: a source of the kind `ticket` names words of a ticket that is copied from the organisation's Jira, or of a comment of it
+ * by its number; the address leads to that comment. `ticket` says who wrote it, and whether the copy still says so.
  * DBR-2: a source of the kind `config_row` names a cell of a configuration table (`schemas/specs-config-tables.ts`): the
  * value and the day of its export (`configRow`). An import with another value there, or without the row, makes it one to check.
  *
@@ -42,6 +45,7 @@ import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { CodeCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeValidityBody, SourceValidity } from './knowledge-validity.ts'
 import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { CONFIG_TABLE_LIMITS, RequirementSourceConfigRow } from './specs-config-tables.ts'
 import { FIGMA_LIMITS, RequirementSourceFrame } from './specs-figma.ts'
@@ -51,11 +55,11 @@ import { SUGGESTION_SOURCES, SuggestionSourceRef } from './specs-suggestions.ts'
 
 /**
  * What a person or an agent can name as a source: a knowledge file, a web page, a file attached to a chat, a work item, a
- * comment, what a person said, lines of code, a frame in Figma, or a cell of a configuration table (`config_row`).
- * `conclusion` (RUL-2) is named by agents only: why one concluded a rule that no line of code says, in one sentence
- * (`quote`).
+ * comment here, what a person said, lines of code, a frame in Figma, a ticket in Jira, or a cell of a
+ * configuration table (`config_row`). `conclusion` (RUL-2) is named by agents only: why one concluded a rule
+ * that no line of code says, in one sentence (`quote`).
  */
-export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame', 'config_row'] as const
+export const NAMED_SOURCE_KINDS = ['knowledge', 'web', 'attachment', 'work_item', 'comment', 'statement', 'code', 'conclusion', 'frame', 'ticket', 'config_row'] as const
 export type NamedSourceKind = (typeof NAMED_SOURCE_KINDS)[number]
 /**
  * What a source can be. `open_point`: a point of the project that is not decided yet and concerns the place (REG-1);
@@ -170,6 +174,11 @@ export const REQUIREMENT_SOURCE_PROBLEMS = [
   /** The same, and Figma does not answer now, so nobody knows whether it is. */
   'frame_not_read',
   'frame_too_large',
+  // JSY-3, words of a ticket copied from Jira
+  /** No ticket of this key is copied into the project, or its copy has no such comment (or this person may not read them). */
+  'ticket_not_found',
+  /** The ticket, or the comment, does not say these words, as of the last reading. */
+  'ticket_words_not_found',
   // DBR-2, configuration tables
   /** The project has no such table (or not only one of that name). */
   'config_table_not_found',
@@ -212,6 +221,46 @@ export const CommitSha = z
   .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/, 'must be a whole commit id (40 characters)')
 const CodeWord = (max: number) => z.string().trim().min(1).max(max).refine((value) => !/\p{Cc}/u.test(value), 'must be one line')
 
+/** The key of a ticket, `SHOP-14`, in any case. */
+export const TicketKey = z.string().trim().min(1).max(255).regex(/^[\p{L}][\p{L}\p{N}_]*-\d{1,18}$/u, 'must be the key of a ticket, such as SHOP-14')
+export const CommentNumber = z.number().int().min(1).max(1_000_000)
+/** What Jira numbers a comment by, in the address that "Copy link to comment" gives. */
+export const TicketCommentId = z.string().regex(/^\d{1,18}$/)
+
+/**
+ * The ticket and the comment that somebody typed or pasted: `SHOP-14`, `SHOP-14 #3`, or an address in Jira such as
+ * `https://acme.atlassian.net/browse/SHOP-14?focusedCommentId=10042`; null for anything else.
+ */
+export function ticketPlaceOf(typed: string): { ticket: string; comment?: number; commentId?: string } | null {
+  const text = typed.trim()
+  const plain = /^(\S+?)(?:\s*#(\d{1,6}))?$/.exec(text)
+  const named = plain ? TicketKey.safeParse(plain[1]) : null
+  if (plain && named?.success) {
+    const comment = plain[2] === undefined ? undefined : CommentNumber.safeParse(Number(plain[2]))
+    return comment && !comment.success ? null : { ticket: named.data, ...(comment ? { comment: comment.data } : {}) }
+  }
+  if (!/^https?:\/\//i.test(text) || !URL.canParse(text)) return null
+  const url = new URL(text)
+  const key = TicketKey.safeParse(url.pathname.split('/').filter(Boolean).at(-1) ?? '')
+  const asked = url.searchParams.get('selectedIssue') ? TicketKey.safeParse(url.searchParams.get('selectedIssue')) : key
+  if (!asked.success) return null
+  const commentId = TicketCommentId.safeParse(url.searchParams.get('focusedCommentId') ?? url.searchParams.get('focusedId') ?? '')
+  return { ticket: asked.data, ...(commentId.success ? { commentId: commentId.data } : {}) }
+}
+
+/** JSY-3: whose words a source of the kind `ticket` quotes, and what became of them in Jira, as of the last reading. */
+export const RequirementSourceTicket = z.strictObject({
+  key: z.string().max(L.labelChars),
+  /** The comment's number on the day it was named; null: the ticket's own text. */
+  comment: z.number().int().min(1).nullable(),
+  author: z.string().max(255).nullable(),
+  /** When the comment was written. */
+  at: Timestamp.nullable(),
+  /** `changed`: it does not say these words any more; `gone`: it is not in the copy any more; null: nobody looks at the moment. */
+  state: z.enum(['here', 'changed', 'gone']).nullable(),
+})
+export type RequirementSourceTicket = z.infer<typeof RequirementSourceTicket>
+
 /** What a new source names, all but lines of code and frames: also what a side of an open point can name (REG-1). */
 export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -227,6 +276,11 @@ export const WordsTarget = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('web'), url: SourceUrl, title: z.string().trim().max(L.labelChars).optional(), quote: Quote.optional() }),
   z.strictObject({ kind: z.literal('work_item'), workItemId: Id }),
   z.strictObject({ kind: z.literal('comment'), commentId: Id }),
+  /**
+   * `ticket`: its key, such as SHOP-14; `comment`: the number of a comment of it, or `commentId`, the number in its address in Jira
+   * (`focusedCommentId`); without both, the words are the ticket's own.
+   */
+  z.strictObject({ kind: z.literal('ticket'), ticket: TicketKey, comment: CommentNumber.optional(), commentId: TicketCommentId.optional(), quote: Quote }),
   z.strictObject({ kind: z.literal('statement'), statement: z.string().trim().min(3).max(L.quoteChars) }),
 ])
 /** What a new source names. The server checks that the person may open it, and that the words are in it. */
@@ -398,9 +452,16 @@ export const RequirementSource = z.strictObject({
    * and for another kind.
    */
   withdrawn: KnowledgeWithdrawnMark.extend({ note: z.string().max(KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS).nullable(), toCheck: z.boolean() }).nullable(),
+  /**
+   * TRC-4: from which and until which day the passage holds: its own days, or its file's. Absent while nobody says any and its
+   * words name none, and for another kind. Of one the reader may not open only whether people are asked about it (`asks`).
+   */
+  validity: SourceValidity.optional(),
   confirmed: RequirementSourceConfirmed.nullable(),
   /** REG-4: of an open point: which one, and whether it is an assumption that nobody confirmed or that was wrong. Absent for another kind. */
   point: z.strictObject({ number: z.number().int().min(1), kind: z.enum(OPEN_POINT_KINDS), state: z.enum(OPEN_POINT_STATES) }).optional(),
+  /** JSY-3: of a source of the kind `ticket`. Absent for another kind. */
+  ticket: RequirementSourceTicket.optional(),
   createdBy: Id.nullable(),
   createdByName: z.string().max(200).nullable(),
   source: z.enum(SUGGESTION_SOURCES).nullable(),
@@ -429,7 +490,8 @@ export type VersionRequirementSources = z.infer<typeof VersionRequirementSources
 
 /** RUL-1.2, TRC-2, DSI-5, DBR-2: "still right": the lines, the passage, the frame or the value of now take the place of the old ones. */
 export const ConfirmRequirementSourceBody = z.strictObject({
-  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `frame.changedAt`, `configRow.changedAt`): when it changed again since, it is refused. */
+  /** The change the person looked at (`code.changedAt`, `change.changedAt`, else `withdrawn.at`, `validity.asks.since`, `frame.changedAt`,
+   * `configRow.changedAt`): when it changed again since, it is refused. */
   changedAt: Timestamp,
   /** Why it is still right, for who reads it later. */
   note: z.string().trim().min(1).max(L.confirmNoteChars).optional(),
@@ -571,6 +633,16 @@ export const SPECS_SOURCES_ROUTES = {
     params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.sources.validity.set': defineRoute({
+    id: 'specs.sources.validity.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/validity',
+    params: z.strictObject({ orgId: Id, documentId: Id, sourceId: Id }),
+    body: KnowledgeValidityBody,
+    response: RequirementSource,
     auth: 'session',
     scope: 'org',
   }),

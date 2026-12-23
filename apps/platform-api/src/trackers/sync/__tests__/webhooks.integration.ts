@@ -69,6 +69,26 @@ describe('messages', () => {
     expect((await read(mine[1]!)).ticket).toMatchObject({ there: false, sets: [] })
   })
 
+  test('JSY-3: a comment is here as soon as Jira tells it, a changed one too, and a deleted one is gone, also where the ticket does not count as changed', async () => {
+    const { id, keys } = await told()
+    const said = async () => (await w.t.admin<Array<{ body: string }>>`select body from tracker_comments where tracker_id = ${id} order by number`).map((c) => c.body)
+    const hear = async () => {
+      const messages = cloud.messages()
+      expect(messages.length).toBeGreaterThan(0)
+      for (const m of messages) expect((await bring(m)).status).toBe(202)
+      // however many messages a comment makes, one job reads the ticket
+      expect(await hearJobs()).toHaveLength(1)
+      await settleAll()
+      return said()
+    }
+    const comment = cloud.comment(keys[0]!, { text: 'Refunds need an approval.' })
+    expect(await hear()).toEqual(['Refunds need an approval.'])
+    cloud.changeComment(keys[0]!, comment, 'Refunds over €500 need an approval.')
+    expect(await hear()).toEqual(['Refunds over €500 need an approval.'])
+    cloud.removeComment(keys[0]!, comment)
+    expect(await hear()).toEqual([])
+  })
+
   test('a wrong secret, a wrong or missing signature, another body, another webhook: 401, nothing is read, and the page says so', async () => {
     const { id, keys, mine, hook } = await told()
     const other = await add(await connect(), cloud.project('ELSE', 'Else').id)
@@ -362,7 +382,7 @@ describe('the webhook', () => {
     const { id, ticket, mine } = await administered()
     const made = TrackerWebhookMade.parse((await make(id, 'nexgile')).body)
     expect(made.secret).toBeNull()
-    expect(cloud.webhooks).toEqual([{ id: expect.any(String), name: 'Nexgile', url: made.sync.webhook!.url!, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted'], project: cloud.project('SHOP', '').id, secret: expect.stringMatching(/^[\w-]{43}$/), enabled: true }])
+    expect(cloud.webhooks).toEqual([{ id: expect.any(String), name: 'Nexgile', url: made.sync.webhook!.url!, events: ['jira:issue_created', 'jira:issue_updated', 'jira:issue_deleted', 'comment_created', 'comment_updated', 'comment_deleted'], project: cloud.project('SHOP', '').id, secret: expect.stringMatching(/^[\w-]{43}$/), enabled: true }])
     cloud.change(ticket, { title: 'Told' })
     for (const m of cloud.messages()) expect((await bring(m)).status).toBe(202)
     await settleAll()

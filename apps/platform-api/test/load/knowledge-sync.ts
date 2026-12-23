@@ -210,7 +210,7 @@ async function run(): Promise<number> {
     await admin`insert into users (id, primary_email) values (${userId}, 'load@acme.test')`
     await admin`insert into organizations (id, slug, name) values (${orgId}, 'sync-load', 'Sync load')`
     await admin`insert into memberships (org_id, user_id, role) values (${orgId}, ${userId}, 'owner')`
-    await admin`insert into knowledge_sources (id, org_id, project_id, kind, name) values (${sourceId}, ${orgId}, null, ${KIND}, 'Load')`
+    await admin`insert into knowledge_sources (id, org_id, project_id, kind, name, readers_rule) values (${sourceId}, ${orgId}, null, ${KIND}, 'Load', 'everyone')`
     const size = async () => Number((await admin`select pg_database_size(current_database())::float8 as size`)[0].size)
     const empty = await size()
     const begin = (full: boolean) => t.db.withOrg(orgId, (tx) => startSync(tx, sourceId, { now: new Date(), full }))

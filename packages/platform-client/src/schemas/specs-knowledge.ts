@@ -31,6 +31,7 @@
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/copies                      specs.knowledge.copies.decide       knowledge.read, and knowledge.manage on each file that changes (which of them counts, or both; 204)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/state                       specs.knowledge.state.set           knowledge.manage (draft, valid or replaced, or takes that back; REG-3)
  * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/withdrawal                  specs.knowledge.withdrawal.set      knowledge.manage (marks a file without a source as withdrawn, or takes that back; TRC-3)
+ * PUT    /api/v1/orgs/:orgId/knowledge/:fileId/validity                    specs.knowledge.validity.set        knowledge.manage (from which and until which day it holds, or takes that back; TRC-4)
  * PATCH  /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.update              knowledge.manage (where it is and where it goes)
  * DELETE /api/v1/orgs/:orgId/knowledge/:fileId                             specs.knowledge.delete              knowledge.manage (204)
  * POST   /api/v1/orgs/:orgId/knowledge/:fileId/retry                       specs.knowledge.retry               knowledge.manage (a failed file; 202)
@@ -99,6 +100,7 @@ import { defineRoute } from '../define.ts'
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_PLACES_MAX, PersonalDataCount, PersonalDataFinding, PersonalDataKindSchema, PersonalDataPolicy, PersonalDataReason } from './personal-data.ts'
 import { BIDI_CONTROLS, BIDI_CONTROLS_MESSAGE, Id, Page, PageQuery, Timestamp } from './common.ts'
 import { KNOWLEDGE_DOCUMENT_STATES, KnowledgeDocumentState, KnowledgeStateMark } from './knowledge-states.ts'
+import { KnowledgeFileValidity, KnowledgeValidityBody, KnowledgeValidityMark } from './knowledge-validity.ts'
 import { KnowledgeText, KnowledgeTextQuery } from './knowledge-text.ts'
 import { KnowledgeFileWithdrawn, KnowledgeMarkWithdrawnBody, KnowledgeWithdrawnMark } from './knowledge-withdrawals.ts'
 import { ObjectCompleted } from './objects.ts'
@@ -609,6 +611,8 @@ export const KnowledgeFile = z.strictObject({
   documentState: KnowledgeDocumentState,
   /** TRC-3: since when and why it no longer counts as what holds now; null: it counts. */
   withdrawn: KnowledgeFileWithdrawn.nullable(),
+  /** TRC-4: from which and until which day it holds. Absent while nobody says so, and its text names no days either. */
+  validity: KnowledgeFileValidity.optional(),
 })
 export type KnowledgeFile = z.infer<typeof KnowledgeFile>
 
@@ -632,8 +636,9 @@ export const KnowledgeSyncRun = z.strictObject({
   /** Why it failed or stopped, such as `unauthorized`. */
   errorCode: z.string().max(60).nullable(),
   /** Originals listed, and what became of them; `updated`: only the name, folder or address changed, or it is back. */
-  counts: z.strictObject({ listed: SyncCount, added: SyncCount, changed: SyncCount, updated: SyncCount, unchanged: SyncCount, withdrawn: SyncCount, leftOut: SyncCount, failed: SyncCount }),
-  bytes: SyncCount,
+  counts: z.strictObject({ listed: SyncCount, added: SyncCount, changed: SyncCount, updated: SyncCount, unchanged: SyncCount, withdrawn: SyncCount, leftOut: SyncCount, failed: SyncCount }).nullable(),
+  /** SRC-6: this and `counts` are null for who may not know of every file of the source. */
+  bytes: SyncCount.nullable(),
 })
 export type KnowledgeSyncRun = z.infer<typeof KnowledgeSyncRun>
 
@@ -664,6 +669,50 @@ export const KnowledgeNotCopied = z.strictObject({
 })
 export type KnowledgeNotCopied = z.infer<typeof KnowledgeNotCopied>
 
+/**
+ * SRC-6: who may read the files of a source that a connection keeps, besides having a role where they are.
+ * `source`: the people who may open the file there; `people`: the ones an Admin chose; `everyone`: who may read the place.
+ */
+export const KNOWLEDGE_READERS_RULES = ['source', 'people', 'everyone'] as const
+export type KnowledgeReadersRule = (typeof KNOWLEDGE_READERS_RULES)[number]
+/** People one can choose for a source. */
+export const KNOWLEDGE_READERS_MAX_PEOPLE = 500
+
+/** The rule an Admin sets. `everyone` opens files that are not open at the source, so it says that a person confirmed it. */
+export const KnowledgeReadersBody = z.discriminatedUnion('rule', [
+  z.strictObject({ rule: z.literal('source') }),
+  z.strictObject({ rule: z.literal('people'), people: z.array(Id).min(1).max(KNOWLEDGE_READERS_MAX_PEOPLE) }),
+  z.strictObject({ rule: z.literal('everyone'), confirmed: z.literal(true) }),
+])
+export type KnowledgeReadersBody = z.infer<typeof KnowledgeReadersBody>
+
+/**
+ * SRC-6: how the person who asks stands to a source. `known`: they are one of its readers, or everyone is, and see the files
+ * they may open; `not_chosen`: an Admin chose others; `no_match`: nobody at the source has their address;
+ * `address_not_verified`: theirs is not verified, so it is compared with none; `not_read_yet`: the permissions there are not
+ * read yet.
+ */
+export const KNOWLEDGE_READER_STANDS = ['known', 'not_chosen', 'no_match', 'address_not_verified', 'not_read_yet'] as const
+export type KnowledgeReaderStand = (typeof KNOWLEDGE_READER_STANDS)[number]
+
+export const KnowledgeSourceReaders = z.strictObject({
+  rule: z.enum(KNOWLEDGE_READERS_RULES),
+  /** How many people an Admin chose; null for another rule. */
+  people: z.number().int().min(0).nullable(),
+  you: z.enum(KNOWLEDGE_READER_STANDS),
+  /** For who may manage connections: every file of the source, and those that nobody may read; null for anyone else. */
+  all: z.strictObject({ files: SyncCount, closed: SyncCount }).nullable(),
+})
+export type KnowledgeSourceReaders = z.infer<typeof KnowledgeSourceReaders>
+
+/** SRC-6: who may read one file, for its page; null for a file that everyone of its place reads because a person or a script added it. */
+export const KnowledgeFileReaders = z.strictObject({
+  rule: z.enum(KNOWLEDGE_READERS_RULES),
+  /** People of the organisation who may; null for `everyone`. Who of them has no role where the file is, does not see it here. */
+  people: z.number().int().min(0).nullable(),
+})
+export type KnowledgeFileReaders = z.infer<typeof KnowledgeFileReaders>
+
 /** SRC-5: the sync of a source a connection keeps. */
 export const KnowledgeSync = z.strictObject({
   everyMinutes: z.number().int().min(KNOWLEDGE_SYNC_MINUTES.min).max(KNOWLEDGE_SYNC_MINUTES.max),
@@ -675,9 +724,9 @@ export const KnowledgeSync = z.strictObject({
   waitUntil: Timestamp.nullable(),
   /** Runs in a row that failed; 0 after one that ended well. */
   failedRuns: SyncCount,
-  /** Originals that failed or were left out (`specs.knowledge.sources.notCopied` lists them). */
-  notCopied: SyncCount,
-  /** A run would have marked too many files as withdrawn at once, so it asks an Admin first; null when nothing is asked. */
+  /** Originals that failed or were left out (`specs.knowledge.sources.notCopied` lists them); SRC-6: null for who may not know of them. */
+  notCopied: SyncCount.nullable(),
+  /** A run would have marked too many files as withdrawn at once, so it asks an Admin first; null when nothing is asked, and for who may not know of every file. */
   withdrawal: KnowledgeWithdrawal.nullable(),
   /** The run that is open, or the last one; null before the first. */
   run: KnowledgeSyncRun.nullable(),
@@ -691,7 +740,7 @@ export const KnowledgeSource = z.strictObject({
   kind: SourceWord,
   name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS),
   state: SourceWord,
-  /** Its files, and how many of them the last full run did not name. */
+  /** Its files that the person who asks may read, and how many of them the last full run did not name. */
   fileCount: z.number().int().min(0),
   withdrawnCount: z.number().int().min(0),
   lastFullRunAt: Timestamp.nullable(),
@@ -703,6 +752,8 @@ export const KnowledgeSource = z.strictObject({
   deleteAfterDays: z.number().int().min(0).max(KNOWLEDGE_DELETE_AFTER_DAYS_MAX).nullable(),
   /** SRC-14: something of it can be left out (`KnowledgeSourceFilters`): it is a library or a folder in SharePoint. */
   filterable: z.boolean(),
+  /** SRC-6: who may read its files; null for a script's source, whose files everyone of the place reads. */
+  readers: KnowledgeSourceReaders.nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -767,6 +818,8 @@ export const KnowledgeFileDetail = z.strictObject({
   file: KnowledgeFile,
   /** DRD-11: the files that were attached to it, when it is a saved email. */
   attachments: z.array(KnowledgeFileRef).max(200),
+  /** SRC-6 */
+  readers: KnowledgeFileReaders.nullable(),
   /** Newest first. */
   versions: z.array(KnowledgeVersion).max(1000),
 })
@@ -955,6 +1008,8 @@ export const KnowledgeHit = z.strictObject({
   documentState: KnowledgeStateMark.optional(),
   /** TRC-3: absent for a file that counts. Such hits come after those that count. */
   withdrawn: KnowledgeWithdrawnMark.optional(),
+  /** TRC-4: the days its file holds from and until; absent for a file without any. */
+  validity: KnowledgeValidityMark.optional(),
   ...KnowledgeOriginFields,
 })
 export type KnowledgeHit = z.infer<typeof KnowledgeHit>
@@ -1557,6 +1612,16 @@ export const SPECS_KNOWLEDGE_ROUTES = {
     path: '/api/v1/orgs/:orgId/knowledge/:fileId/withdrawal',
     params: FileParams,
     body: KnowledgeMarkWithdrawnBody,
+    response: KnowledgeFileResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.knowledge.validity.set': defineRoute({
+    id: 'specs.knowledge.validity.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/knowledge/:fileId/validity',
+    params: FileParams,
+    body: KnowledgeValidityBody,
     response: KnowledgeFileResult,
     auth: 'session',
     scope: 'org',

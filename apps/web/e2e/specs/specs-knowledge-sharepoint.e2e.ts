@@ -74,6 +74,12 @@ const total = (page: Page) => dialog(page).locator('[data-counted-total]')
 const nameOf = (site: string) => `${site} - Documents`
 const filesOf = async (team: SpecsTeam, projectId: string) => (await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId } })).items
 
+/** SRC-6: everyone in the project reads the copies. The rules of the people at the source are in specs-knowledge-readers.e2e.ts. */
+async function forEveryone(page: Page) {
+  await dialog(page).locator('[data-choice="readers:everyone"]').check()
+  await dialog(page).locator('[data-readers-sure]').check()
+}
+
 async function fits320(page: Page) {
   const before = page.viewportSize()!
   await page.setViewportSize({ width: 320, height: 720 })
@@ -208,7 +214,8 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
     // Archive with the folder in it, the PNG, the HEIC, the empty file, and the draft
     expect(await left()).toEqual({ filter_folder: 2, filter_type: 1, unsupported_type: 1, empty_file: 1, not_published: 1 })
     await expect(dialog(page).locator('[data-choose-status]')).toContainText('8 files')
-    await expect(dialog(page).locator('[data-counted-readers]')).toHaveText(c('readersProject', { system: 'SharePoint' }))
+    await expect(dialog(page).locator('[data-choice="readers:source"]')).toBeChecked()
+    await expect(dialog(page)).toContainText('SharePoint')
     expect(await filesOf(team, project.id)).toEqual([])
     await fits320(page)
   })
@@ -235,6 +242,7 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
     await enter(page, '[data-knowledge-review]')
     await expect(total(page)).toContainText('4 left out')
     await dialog(page).locator('[data-choose-name]').fill('Rules of the shop')
+    await forEveryone(page)
     await enter(page, '[data-choose-start]')
     await expect(dialog(page)).toHaveCount(0)
     await expect(mine.locator('[data-knowledge-connected-name]')).toBeFocused()
@@ -272,6 +280,7 @@ test('what is copied is changed only after its numbers were confirmed', async ({
   await openShown(page, team, knowledge(team, project.key), add(page))
   await countLibrary(page, sp.open.name)
   await expect(total(page)).toHaveText(/^3 files, /, { timeout: JOBS_MS })
+  await forEveryone(page)
   await dialog(page).locator('[data-choose-start]').click()
   const mine = row(page, nameOf(sp.open.name))
   await expect(mine).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: JOBS_MS })
@@ -285,6 +294,8 @@ test('what is copied is changed only after its numbers were confirmed', async ({
     await dialog(page).locator('[data-choose-count]').click()
     await expect(dialog(page).locator('[data-counted-gone="1"]')).toBeVisible({ timeout: JOBS_MS })
     await expect(dialog(page).locator('[data-choose-name]')).toHaveCount(0)
+    // who reads the copies was said when it started, and is changed in its row
+    await expect(dialog(page).locator('[data-choice^="readers:"]')).toHaveCount(0)
   }
   await leaveOutOld()
   await fits320(page)
@@ -393,6 +404,7 @@ test('a list and the pages of a site are chosen as a whole, copied, found, and f
     await expect(dialog(page).locator('[data-choose-filters]')).toHaveCount(0)
     expect(await filesOf(team, project.id)).toEqual([])
     await fits320(page)
+    await forEveryone(page)
     await enter(page, '[data-choose-start]')
     await expect(listRow).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: JOBS_MS })
     // of a library what is left out can be changed later; here there is nothing to change
@@ -428,6 +440,7 @@ test('a list and the pages of a site are chosen as a whole, copied, found, and f
     await expect(total(page)).toHaveText('2 files, 1 left out', { timeout: JOBS_MS })
     await expect(dialog(page).locator('[data-left-out="not_published"]')).toHaveText('1 that was never published')
     await fits320(page)
+    await forEveryone(page)
     await enter(page, '[data-choose-start]')
     await expect(pagesRow).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: JOBS_MS })
     await expect(async () => {

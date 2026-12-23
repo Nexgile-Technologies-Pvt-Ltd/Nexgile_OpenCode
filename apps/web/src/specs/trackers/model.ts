@@ -3,7 +3,7 @@
  * what a Jira project that is copied here is doing now, why a reading waits or failed, and the sentence of a failed call.
  * The server decides every request.
  */
-import { TRACKER_LIMITS, type Tracker, type TrackerCategory, type TrackerFieldKind, type TrackerRun } from '@nexgile/platform-client'
+import { TRACKER_LIMITS, type Tracker, type TrackerCategory, type TrackerCommentLeftOut, type TrackerCommentReading, type TrackerFieldKind, type TrackerRun } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import { originalHref, type StatusTone } from '../knowledge/model'
@@ -41,6 +41,37 @@ export const PHASE_HINTS: Readonly<Partial<Record<TrackerPhase, string>>> = {
   paused: 'specs.trackers.hint.paused',
   connection_paused: 'specs.trackers.hint.connectionPaused',
   disconnected: 'specs.trackers.hint.disconnected',
+}
+
+/** JSY-3: which comments are read with the tickets. */
+export const COMMENT_READING_KEYS: Readonly<Record<TrackerCommentReading, { name: string; help: string }>> = {
+  none: { name: 'specs.trackers.comments.none', help: 'specs.trackers.comments.noneHelp' },
+  open: { name: 'specs.trackers.comments.open', help: 'specs.trackers.comments.openHelp' },
+  all: { name: 'specs.trackers.comments.all', help: 'specs.trackers.comments.allHelp' },
+}
+/** Why comments are not in the copy, with how many there are. */
+export const COMMENT_OUT_KEYS: Readonly<Record<TrackerCommentLeftOut, string>> = {
+  limited: 'specs.trackers.comments.outLimited',
+  bot: 'specs.trackers.comments.outBot',
+  status: 'specs.trackers.comments.outStatus',
+  secret: 'specs.trackers.comments.outSecret',
+  personal_data: 'specs.trackers.comments.outPersonalData',
+  older: 'specs.trackers.comments.outOlder',
+}
+
+/** The names of a list with one on each line: without empty lines and repeated ones (upper and lower case are the same). */
+export function namesIn(text: string): string[] {
+  const names = new Map<string, string>()
+  for (const line of text.split('\n')) {
+    const name = line.replace(/\s+/g, ' ').trim()
+    if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
+  }
+  return [...names.values()]
+}
+/** Why a list of names cannot be saved; null when it can. */
+export function namesProblem(names: readonly string[]): { key: string; values: Record<string, number> } | null {
+  if (names.length > TRACKER_LIMITS.bots) return { key: 'specs.trackers.comments.tooManyNames', values: { max: TRACKER_LIMITS.bots } }
+  return names.some((name) => name.length > 255) ? { key: 'specs.sources.add.tooLong', values: { max: 255 } } : null
 }
 
 export const isWorking = (tracker: Pick<Tracker, 'state' | 'run'>): boolean => phaseOf(tracker) === 'reading' || phaseOf(tracker) === 'first'

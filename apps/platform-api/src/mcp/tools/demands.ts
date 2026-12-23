@@ -10,8 +10,8 @@
  *   contract also what each clause delivers and how far that is. "Is it in the contract?" is answered with a clause and
  *   its number, or with "no clause found" and the words that were looked for; what the source still holds unread is said
  *   beside it. A contract for named people alone is not there for anybody else: only that there is one is said.
- * - `propose_demand_links` names a requirement of the project's documents for a demand, with a reason. It waits for a
- *   person too, and changes no answer.
+ * - `propose_demand_links` names a requirement of the project's documents for a demand, with a reason and the sentence that
+ *   led to it, which the server looks up in the document. It waits for a person too, and changes no answer.
  *
  * All only from an Ask the agent answer (chat-only), in the chat's project. Reading takes what the person may read, the
  * file included. Proposing takes the token's `specs.document.suggest` and a person whose role may edit the project's
@@ -344,6 +344,8 @@ const LINK_WHY: Readonly<Record<SpecsMcpDemandLinkWhy, string>> = {
   document_not_found: 'the project has no such document with requirements: name a requirements document, a bug report or a feature document',
   place_not_found: 'the document has no such place',
   place_repeated: 'the document gives this number to several places: name it with ~1, ~2 as the places below',
+  quote_missing: 'it names a whole requirement or a heading: quote the sentence under it that answers the demand, or name the criterion',
+  quote_not_found: 'its quote does not stand under this place: copy the sentence word for word',
   full: 'the demand has 20 requirements already',
   declined: 'a person declined this requirement for this demand before',
 }
@@ -368,7 +370,7 @@ export const proposeDemandLinksTool = defineSpecsTool('propose_demand_links', as
     await requireEditor(deps, tx, ctx, place.projectId)
     const list = await findList(tx, place.projectId, input.list)
     if (!list) throw new McpToolFailure('not_found', `The list ${input.list} was not found in this chat's project.`)
-    const named = input.links.map((l) => ({ demandId: l.demand, documentId: l.document, anchor: l.place, reason: l.reason }))
+    const named = input.links.map((l) => ({ demandId: l.demand, documentId: l.document, anchor: l.place, reason: l.reason, quote: l.quote }))
     const results = await proposeRequirements(tx, serviceOf(deps), changeActorOf(ctx), list, named)
     const missed = named.filter((_, i) => results[i]!.problem === 'place_not_found' || results[i]!.problem === 'place_repeated').map((l) => l.documentId)
     const places = missed.length > 0 ? await requirementPlaces(tx, place.projectId, missed) : new Map<string, string[]>()

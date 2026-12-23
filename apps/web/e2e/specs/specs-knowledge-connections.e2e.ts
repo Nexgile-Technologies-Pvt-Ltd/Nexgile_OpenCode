@@ -4,7 +4,7 @@
  *
  * - Nothing is offered while the feature is off for the organisation. Then an Admin finds a space among others by its name,
  *   sees what would be copied by type and what is left out and why, closes the dialog, opens it again, gives the source a
- *   name and starts it; nothing was copied before. A Viewer of the project sees no count, and later finds the text of a
+ *   name, says that everyone reads it and starts it; nothing was copied before. A Viewer of the project sees no count, and later finds the text of a
  *   page and of an attached file by searching. The source is removed again with its copies.
  * - A page by its address with everything below it, and a label; the same space a second time; a space that nobody may
  *   choose says why, and one that is closed between choosing and counting is refused under its field.
@@ -101,7 +101,8 @@ test('an Admin connects a space: the numbers first, then the copies, which the p
   await expect(numbers.locator('[data-counted="pages"]')).toContainText('14')
   await expect(numbers.locator('[data-counted="CSV"]')).toContainText('1')
   await expect(numbers.locator('[data-left-out="unsupported_type"]')).toContainText("1 file of a type that can't be read")
-  await expect(numbers.locator('[data-counted-readers]')).toHaveText(words('choose.readersProject', { system: 'Confluence' }))
+  await expect(admin.locator('[data-choice="readers:source"]')).toBeChecked()
+  await admin.locator('[data-choice="readers:everyone"]').check()
   await expectNoSeriousViolations(admin)
   expect(await files(team, project.id)).toEqual([])
 
@@ -120,6 +121,9 @@ test('an Admin connects a space: the numbers first, then the copies, which the p
   await expect(admin.locator('[data-choose-name]')).toBeFocused()
   await expect(dialog(admin).locator('[data-error-summary]')).toContainText(words('choose.nameRequired'))
   await admin.locator('[data-choose-name]').fill('Rules of the shop')
+  // who reads the copies (./specs-knowledge-readers.e2e.ts has the other answers)
+  await admin.locator('[data-choice="readers:everyone"]').check()
+  await admin.locator('[data-readers-sure]').check()
   await admin.locator('[data-choose-start]').click()
   await expect(dialog(admin)).toHaveCount(0)
   const mine = row(admin, 'Rules of the shop')
@@ -190,7 +194,8 @@ test('a page with what is below it, a label, the same space again, and places th
   await countFiles(page)
   await counted(page)
   await expect(page.locator('[data-counted="pages"]')).toContainText('2')
-  await expect(page.locator('[data-counted-readers]')).toHaveText(words('choose.readersOrg', { system: 'Confluence' }))
+  await expect(page.locator('[data-choice="readers:source"]')).toBeChecked()
+  await expect(dialog(page).getByText(words('readers.everyoneOrg'))).toBeVisible()
 
   // Something else: the count goes, the fields are as they were
   await page.locator('[data-choose-back]').click()

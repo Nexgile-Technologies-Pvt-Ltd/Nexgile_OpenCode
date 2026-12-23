@@ -148,6 +148,14 @@ export const frame = (over: Partial<typeof FRAME> = {}, source_: Partial<Require
 /** A source of the kind `config_row`. */
 export const cell = (over: Partial<typeof CELL> = {}, source_: Partial<RequirementSource> = {}) =>
   source({ kind: 'config_row', name: 'T_LIMITS (ERP): NEW · DE, LIMIT_VALUE', refId: CELL.tableId, configRow: { ...CELL, ...over }, fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: null, quote: '5000', fileState: null, documentState: null, ...source_ })
+/** A comment of a ticket as the service returns it (JSY-3). */
+export const TICKET: NonNullable<RequirementSource['ticket']> = { key: 'SHOP-14', comment: 14, author: 'Lena Lead', at: '2026-12-02T10:00:00.000Z', state: 'here' }
+
+/** A source of the kind `ticket`. */
+export const ticket = (over: Partial<typeof TICKET> = {}, source_: Partial<RequirementSource> = {}) => {
+  const words = { ...TICKET, ...over }
+  return source({ kind: 'ticket', name: words.comment === null ? words.key : `${words.key} #${words.comment}`, url: 'https://fabrikam.atlassian.net/browse/SHOP-14?focusedCommentId=10203', ticket: words, quote: 'Refunds over €500 need an approval.', fileId: null, fileVersion: null, fileCurrentVersion: null, headingPath: null, fileState: null, ...source_ })
+}
 
 /** A source whose file the reader may not open, as the service sends it. */
 export const hidden = (over: Partial<RequirementSource> = {}) =>

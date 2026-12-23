@@ -1,6 +1,6 @@
 /**
- * What a source would copy (SRC-4.2, #902; SRC-3.2, #899): the files by type, the ones that are left out by reason, what is
- * not found at all, and who will be able to read the copies. Nothing is copied yet. In SharePoint, which says the size of
+ * What a source would copy (SRC-4.2, #902; SRC-3.2, #899): the files by type, the ones that are left out by reason and what
+ * is not found at all. Nothing is copied yet; who will read the copies is asked beside it (ReadersChoice). In SharePoint, which says the size of
  * every file, the total comes first: "4,000 files, 3.1 GB, 120 left out".
  */
 import { useTranslation } from 'react-i18next'
@@ -92,9 +92,6 @@ export function CountedFiles({ preview, locale, deleteAfter = null }: { preview:
       {preview.gone > 0 && <p data-counted-gone={preview.gone}>{t(deleteAfter === null ? 'specs.knowledge.places.count.gone' : 'specs.knowledge.removal.countGone', { count: preview.gone, number: number(preview.gone) })}{deleteAfter !== null && ` ${t(deleteAfterKey(deleteAfter, 'line'), { count: deleteAfter })}`}</p>}
       {!inSharePoint && <p className="text-foreground/70">{t('specs.knowledge.choose.notFound')}</p>}
       {!preview.first && <p>{t('specs.knowledge.choose.beforeChange')}</p>}
-      <p className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2" data-counted-readers="">
-        {t(preview.projectId === null ? 'specs.knowledge.choose.readersOrg' : 'specs.knowledge.choose.readersProject', { system: t(systemKey(preview.choice)) })}
-      </p>
     </div>
   )
 }

@@ -8,6 +8,7 @@
  * is kept of it: any other error counts as `unavailable`, and its message is dropped.
  */
 import type { Db } from '@nexgile/db'
+import type { SourceDays } from '../validity/source-days.ts'
 
 /** An original at the source, as a listing names it. */
 export interface SourceItem {
@@ -41,6 +42,11 @@ export interface SourceItem {
    * there; empty: it has none (any more). Absent: the source does not say, and the file keeps what it has.
    */
   stateWords?: readonly string[]
+  /**
+   * TRC-4: the first and the last day it holds, `YYYY-MM-DD`, where the source has columns for them that somebody named;
+   * null: it has no such day (any more). Absent: the source does not say, and the file keeps what it has.
+   */
+  validity?: SourceDays
   /** The connector knows from the listing that it must not be copied: it is left out with this reason. */
   leftOut?: ItemErrorCode
 }
@@ -80,6 +86,8 @@ export interface SourceFile {
   modifiedBy?: string | null
   /** As `SourceItem.stateWords`. */
   stateWords?: readonly string[]
+  /** As `SourceItem.validity`. */
+  validity?: SourceDays
   contentType?: string
 }
 

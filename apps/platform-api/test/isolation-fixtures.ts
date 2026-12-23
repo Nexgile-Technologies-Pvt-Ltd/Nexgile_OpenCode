@@ -1105,27 +1105,33 @@ function demandFixture(make: (at: DemandIds, p: Awaited<ReturnType<typeof aSpecP
 
 type ControlIds = Record<'listId' | 'demandId' | 'proofId', string>
 /** SCP-7: a list of controls of A with one control, in A's project or (`isOrganisations`) in A's knowledge project and used by A's project, and a proof of the project. */
+async function aControl(ctx: TwoOrgContext, projectId: string, isOrganisations: boolean): Promise<ControlIds> {
+  const [listId, demandId, proofId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
+  await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const owner = isOrganisations ? (await ensureOrgKnowledgeProject(tx)).id : projectId
+      await tx.named('test.control_list')`insert into demand_lists (id, org_id, project_id, name, kind) values (${listId}, ${tx.orgId}, ${owner}, 'A secret policy', 'regulation')`
+      if (isOrganisations) await tx.named('test.control_use')`insert into demand_list_projects (org_id, list_id, project_id) values (${tx.orgId}, ${listId}, ${projectId})`
+      await tx.named('test.control')`
+        insert into demands (id, org_id, list_id, edition, position, title, body, text_key, kind, status, source)
+        values (${demandId}, ${tx.orgId}, ${listId}, 1, 0, 'A secret title', 'A secret control', ${'b'.repeat(64)}, 'must', 'listed', 'person')`
+      await tx.named('test.control_proof')`
+        insert into control_proofs (id, org_id, project_id, demand_id, kind, title, url, good_until) values (${proofId}, ${tx.orgId}, ${projectId}, ${demandId}, 'link', 'A secret proof', 'https://proof.example.com/a', '2099-01-01')`
+    },
+    { userId: ctx.members.A.owner.userId },
+  )
+  return { listId, demandId, proofId }
+}
+const CONTROL_WORDS = ['A secret policy', 'A secret title', 'A secret control', 'A secret proof']
+
 function controlFixture(isOrganisations: boolean, make: (at: ControlIds, p: Awaited<ReturnType<typeof aSpecProject>>, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const p = await aSpecProject(ctx)
-      const [listId, demandId, proofId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
-      await ctx.world.t.db.withOrg(
-        ctx.orgA.id,
-        async (tx) => {
-          const owner = isOrganisations ? (await ensureOrgKnowledgeProject(tx)).id : p.projectId
-          await tx.named('test.control_list')`insert into demand_lists (id, org_id, project_id, name, kind) values (${listId}, ${tx.orgId}, ${owner}, 'A secret policy', 'regulation')`
-          if (isOrganisations) await tx.named('test.control_use')`insert into demand_list_projects (org_id, list_id, project_id) values (${tx.orgId}, ${listId}, ${p.projectId})`
-          await tx.named('test.control')`
-            insert into demands (id, org_id, list_id, edition, position, title, body, text_key, kind, status, source)
-            values (${demandId}, ${tx.orgId}, ${listId}, 1, 0, 'A secret title', 'A secret control', ${'b'.repeat(64)}, 'must', 'listed', 'person')`
-          await tx.named('test.control_proof')`
-            insert into control_proofs (id, org_id, project_id, demand_id, kind, title, url, good_until) values (${proofId}, ${tx.orgId}, ${p.projectId}, ${demandId}, 'link', 'A secret proof', 'https://proof.example.com/a', '2099-01-01')`
-        },
-        { userId: ctx.members.A.owner.userId },
-      )
-      const input = make({ listId, demandId, proofId }, p, ctx)
-      return { input, ids: [...p.ids, listId, demandId, proofId, 'A secret policy', 'A secret title', 'A secret control', 'A secret proof'], ...(Object.keys(input.params).length > 1 ? { mixed: underB(ctx, input) } : {}) }
+      const at = await aControl(ctx, p.projectId, isOrganisations)
+      const input = make(at, p, ctx)
+      return { input, ids: [...p.ids, ...Object.values(at), ...CONTROL_WORDS], ...(Object.keys(input.params).length > 1 ? { mixed: underB(ctx, input) } : {}) }
     },
   }
 }
@@ -1143,6 +1149,30 @@ function qualityFixture(make: (entryId: string, ctx: TwoOrgContext) => { params:
       )
       const input = make(id, ctx)
       return { input, ids: [id, 'A secret target'], ...(input.params.entryId ? { mixed: underB(ctx, input) } : {}) }
+    },
+  }
+}
+
+const TOPIC_OF_B = { name: 'Written by B', question: 'Written by B?', examples: ['One.', 'Two.'], systems: ['web_shop'], words: ['written'] }
+
+/** SCP-12: a topic of A's own, and what A's project says of it. */
+function topicFixture(make: (at: { topicId: string; projectId: string }, ctx: TwoOrgContext) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const topicId = crypto.randomUUID()
+      const content = { ...TOPIC_OF_B, name: 'A secret topic' }
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('test.own_topic')`insert into organization_topics (id, org_id, content) values (${topicId}, ${tx.orgId}, ${content}::jsonb)`
+          await tx.named('test.topic_check')`insert into project_topic_checks (org_id, project_id, systems, checked_at) values (${tx.orgId}, ${p.projectId}, '{web_shop}', now())`
+          await tx.named('test.project_topic')`insert into project_topics (org_id, project_id, topic, finding, note, checked_at) values (${tx.orgId}, ${p.projectId}, ${topicId}, 'missing', 'A secret note', now())`
+        },
+        { userId: ctx.members.A.owner.userId },
+      )
+      const input = make({ topicId, projectId: p.projectId }, ctx)
+      return { input, ids: [topicId, p.projectId, 'A secret topic', 'A secret note'], ...(input.params.topicId || input.params.projectId ? { mixed: underB(ctx, input) } : {}) }
     },
   }
 }
@@ -1552,15 +1582,16 @@ function testRunFixture(
   }
 }
 
-/** SCP-4: a frozen baseline and a planned release of A's project (its spec's documents, its test case and its work item in the record). */
-async function aRelease(ctx: TwoOrgContext): Promise<{ projectId: string; releaseId: string; plannedId: string; documentId: string; ids: string[] }> {
+/** SCP-4: a frozen baseline and a planned release of A's project (its spec's documents, its test case, its work item and its list of controls in the record). */
+async function aRelease(ctx: TwoOrgContext): Promise<{ projectId: string; releaseId: string; plannedId: string; documentId: string; listId: string; ids: string[] }> {
   const c = await aTestCase(ctx)
+  const control = await aControl(ctx, c.projectId, false)
   const actor = { userId: ctx.members.A.owner.userId, source: 'person' as const }
   const env = freezeEnv(ctx.world.deps)
   const frozen = await createFrozenRelease(env, actor, ctx.orgA.id, c.projectId, { name: `A secret baseline ${++n}`, kind: 'baseline', note: 'A secret release note' })
   const planned = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) => createRelease(tx, env, actor, c.projectId, { name: `A secret plan ${++n}`, kind: 'release' }, { freezing: false }), { userId: actor.userId })
   const [held] = (await ctx.world.t.admin`select document_id as id from spec_release_documents where release_id = ${frozen.id} order by document_id limit 1`) as Array<{ id: string }>
-  return { projectId: c.projectId, releaseId: frozen.id, plannedId: planned.id, documentId: held!.id, ids: [...c.ids, frozen.id, planned.id, 'A secret baseline', 'A secret plan', 'A secret release note'] }
+  return { projectId: c.projectId, releaseId: frozen.id, plannedId: planned.id, documentId: held!.id, listId: control.listId, ids: [...c.ids, frozen.id, planned.id, control.listId, control.demandId, 'A secret baseline', 'A secret plan', 'A secret release note', ...CONTROL_WORDS] }
 }
 
 /** A fixture of a route that names A's release or its project. */
@@ -2310,7 +2341,7 @@ function knowledgeSourceFixture(make: (s: { projectId: string; sourceId: string;
   return {
     setup: async (ctx) => {
       const s = await aKnowledgeSource(ctx)
-      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory', withdrawal_id = id, withdrawal_asked_at = now() where id = ${s.sourceId}`
+      if (connected) await ctx.world.t.admin`update knowledge_sources set kind = 'memory', readers_rule = 'everyone', withdrawal_id = id, withdrawal_asked_at = now() where id = ${s.sourceId}`
       return { input: make(s, A(ctx)), ids: s.ids, mixed: make(s, B(ctx)) }
     },
   }
@@ -2673,6 +2704,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // AGT-8: A's web search setting, read or turned off by B's members: 404 before anything is read
   'orgs.specsWebSearch.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.specsWebSearch.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
+  // TRC-4: A's time zone
+  'orgs.timeZone.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.timeZone.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { timeZone: 'Asia/Tokyo' } }, ids: [] }) },
   'orgs.describePictures.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.describePictures.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: true } }, ids: [] }) },
   'orgs.refuseSecretFiles.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
@@ -3379,6 +3413,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sources.list': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, query: { state: 'all' } })),
   'specs.sources.create': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId }, body: { anchor: '#a-secret-place', target: { kind: 'statement', statement: 'Decided by B' } } })),
   'specs.sources.remove': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id } })),
+  'specs.sources.validity.set': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { validity: { from: null, to: '2027-06-30' } } })),
   'specs.sources.confirm': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { changedAt: '2026-12-22T00:00:00.000Z' } })),
   'specs.sources.toCheck': changedSourceFixture,
   // TRC-7: the requirements of A's project that have no source
@@ -3627,6 +3662,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.quality.create': qualityFixture((_id, ctx) => ({ params: { orgId: A(ctx) }, body: { entry: QUALITY_ENTRY_OF_B } })),
   'specs.quality.put': qualityFixture((id, ctx) => ({ params: { orgId: A(ctx), entryId: id }, body: { revision: 1, hidden: true, entry: QUALITY_ENTRY_OF_B } })),
   'specs.quality.reset': qualityFixture((id, ctx) => ({ params: { orgId: A(ctx), entryId: id } })),
+  // SCP-12: A's own topics (B's caller is not A's member), and what A's project says of the topics (B gets 404 for it)
+  'specs.ownTopics.list': topicFixture((_at, ctx) => ({ params: { orgId: A(ctx) } })),
+  'specs.ownTopics.create': topicFixture((_at, ctx) => ({ params: { orgId: A(ctx) }, body: { topic: TOPIC_OF_B } })),
+  'specs.ownTopics.put': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), topicId: at.topicId }, body: { topic: TOPIC_OF_B, revision: 1 } })),
+  'specs.ownTopics.delete': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), topicId: at.topicId } })),
+  'specs.topics.get': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId } })),
+  'specs.topics.setSystems': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId }, body: { systems: ['api'] } })),
+  'specs.topics.exclude': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' }, body: { reason: 'Written by B' } })),
+  'specs.topics.include': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' } })),
+  'specs.topics.setPoint': topicFixture((at, ctx) => ({ params: { orgId: A(ctx), projectId: at.projectId, topic: 'printing' }, body: { point: 1 } })),
   // SCP-1: A's list of demands, its sections and its demands
   'specs.demandLists.list': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.demandLists.create': demandFixture((_at, p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Written by B', kind: 'tender', fileIds: [crypto.randomUUID()] } })),
@@ -3870,6 +3915,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.versions.compare': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId, version: '1' } })),
   'specs.knowledge.copies.decide': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { decision: 'counts' } })),
   'specs.knowledge.state.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { state: 'draft' } })),
+  'specs.knowledge.validity.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { validity: { from: null, to: '2027-06-30' } } })),
   'specs.knowledge.withdrawal.set': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { withdrawn: { reason: 'archived' } } })),
   'specs.knowledge.retry': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
   'specs.knowledge.unlock': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId }, body: { version: 1, password: 'tried-by-b' } })),
@@ -3915,7 +3961,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledgeConnections.discard': countedSourceFixture(),
   'specs.knowledgeConnections.preview': countedSourceFixture(),
   'specs.knowledgeConnections.start': countedSourceFixture({ body: {} }),
+  // SRC-6: who reads what A's source copies, and the names of the files nobody reads
+  'specs.knowledgeConnections.readers.get': countedSourceFixture(),
+  'specs.knowledgeConnections.readers.set': countedSourceFixture({ body: { rule: 'everyone', confirmed: true } }),
+  'specs.knowledgeConnections.closedFiles': countedSourceFixture(),
   'specs.knowledgeConnections.states.get': documentConnectionFixture(),
+  'specs.knowledgeConnections.validity.set': documentConnectionFixture({ body: { columns: { from: 'ValidFrom', to: null } } }),
   'specs.knowledgeConnections.states.set': documentConnectionFixture({ body: { words: [{ word: 'Pending', meaning: 'valid' }] } }),
   // SRC-19: A's file, which a member of B wants gone, and the report of what A removed
   'specs.knowledgeRemovals.preview': knowledgeFixture((f, orgId) => ({ params: { orgId, fileId: f.fileId } })),
@@ -4009,6 +4060,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.releases.states': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId }, query: { section: 'workItems' } })),
   'specs.releases.compare': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId }, query: { to: 'current' } })),
   'specs.releases.compareDocument': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId, documentId: r.documentId }, query: { to: 'current' } })),
+  'specs.releases.exportControls': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId, listId: r.listId }, query: { format: 'csv' } })),
   'specs.releases.export': releaseFixture((r, ctx) => ({ params: { orgId: A(ctx), releaseId: r.releaseId } })),
   // TST-3: A's runs, executions and results; B's members get 404, nothing of A (no name, environment, step or comment), and nothing is made, changed, ended or exported
   'specs.testCases.executions': testRunFixture((r, ctx) => ({ params: { orgId: A(ctx), caseId: r.caseId } })),

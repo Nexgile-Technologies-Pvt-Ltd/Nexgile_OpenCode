@@ -150,7 +150,9 @@ describe('suggestions per page', () => {
     const demands: ChatSkill = { ...skill(43, 'demand-list', 'Demand list', 'requirements'), source: 'builtin/demand-list' }
     // RPL-1: Parity works on two projects, not on a document
     const parity: ChatSkill = { ...skill(44, 'parity', 'Parity', 'requirements'), source: 'builtin/parity' }
-    expect(suggestedSkills([demands, parity, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
+    // SCP-12: Missing topics has its button on the page Topics
+    const topics: ChatSkill = { ...skill(45, 'missing-topics', 'Missing topics', 'requirements'), source: 'builtin/missing-topics' }
+    expect(suggestedSkills([demands, topics, parity, quality, review], ['requirements']).map((s) => s.name)).toEqual(['review-requirements'])
     expect(flatSkills(filterSkills([quality, review], 'quality')).map((s) => s.name)).toEqual(['quality-targets'])
   })
 

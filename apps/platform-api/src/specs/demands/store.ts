@@ -378,7 +378,7 @@ async function requirementsFor(tx: OrgTx, projectId: string, demandIds: readonly
   if (demandIds.length === 0) return out
   const rows = await tx.named('specs.demands.requirements')<LinkJsonRow>`
     select r.id, r.demand_id as "demandId", r.document_id as "documentId", t.kind as "documentKind", coalesce(s.title, t.title) as title, s.slug as "specSlug", t.name as "documentName",
-      r.anchor, r.anchor_text as text, r.status, r.reason, r.source, r.anchor_gone_at is not null as "isGone"
+      r.anchor, r.anchor_text as text, r.status, r.reason, r.quote, r.source, r.anchor_gone_at is not null as "isGone"
     from demand_requirements r
     join spec_documents t on t.org_id = r.org_id and t.id = r.document_id
     left join specs s on s.org_id = t.org_id and s.id = t.spec_id

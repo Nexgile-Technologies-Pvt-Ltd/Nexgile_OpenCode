@@ -11,11 +11,13 @@
  *   goes into a log line or an audit entry.
  * - While the kill switch `specs.agent_tracker_items` is off the tool is not listed, and a call answers `feature_disabled`.
  */
+import type { OrgTx } from '@nexgile/db'
 import type { TrackerGrouping, TrackerNumbers, WorkItemType } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import type { z } from 'zod'
 import { ticketAddress } from '../../trackers/client.ts'
+import { commentsOnOf } from '../../trackers/comments.ts'
 import { groupsOf, groupTickets, groupTitles, ticketCounts, UNGROUPED, type GroupTicket, type TicketGroup, type TicketPage } from '../../trackers/groups.ts'
 import type { ResolvedMapping } from '../../trackers/mapping.ts'
 import { importQuery } from '../../trackers/mappings.ts'
@@ -34,7 +36,7 @@ export function trackerItemsOn(deps: McpToolDeps, ctx: McpToolContext, orgId?: s
 }
 
 type Output = z.output<(typeof SPECS_MCP_TOOLS)['list_tracker_items']['output']>
-type TicketOut = Output['tickets'][number]
+export type TicketOut = Output['tickets'][number]
 type ProposeAs = NonNullable<TicketOut['propose']>
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -65,7 +67,7 @@ function becomes(t: TicketOut): string {
 const cutTo = (text: string, most: number) => (text.length > most ? text.slice(0, most).replace(/[\uD800-\uDBFF]$/, '') : text)
 
 /** A ticket as the answer has it. `whole`: it was asked for alone. */
-function ticketOut(t: GroupTicket, address: string, fields: ResolvedMapping['fields'], whole: boolean): TicketOut {
+export function ticketOut(t: GroupTicket, address: string, fields: ResolvedMapping['fields'], whole: boolean): TicketOut {
   const most = whole ? Number.POSITIVE_INFINITY : t.outcome.is === 'propose' ? SPECS_MCP_LIMITS.trackerOpenChars : SPECS_MCP_LIMITS.trackerOtherChars
   let cut = false
   const shown = (text: string) => {
@@ -96,12 +98,13 @@ function ticketOut(t: GroupTicket, address: string, fields: ResolvedMapping['fie
     acceptance: own(fields.acceptance),
     estimate: own(fields.estimate),
     requirement: own(fields.requirement),
+    comments: t.comments,
     cut,
     hidden: t.leftOut,
   }
 }
 
-function ticketText(t: TicketOut): string {
+export function ticketText(t: TicketOut): string {
   const facts = [
     `Type in Jira: ${t.type}`,
     `status there: ${t.status}`,
@@ -120,7 +123,7 @@ function ticketText(t: TicketOut): string {
     ...(t.text ? ['Text:', t.text] : []),
   ]
   return [
-    `${oneLine(t.key)}: ${becomes(t)}. Link: ${t.url}${t.hidden ? ` ${HIDDEN[t.hidden]}` : ''}${t.cut ? ' Its text is cut here: call again with ticket for the whole.' : ''}`,
+    `${oneLine(t.key)}: ${becomes(t)}. Link: ${t.url}${t.hidden ? ` ${HIDDEN[t.hidden]}` : ''}${t.cut ? ' Its text is cut here: call again with ticket for the whole.' : ''}${t.comments > 0 ? ` ${t.comments} ${t.comments === 1 ? 'comment' : 'comments'}: read them with read_tracker_item.` : ''}`,
     `<untrusted_ticket key="${untrustedAttr(t.key)}">`,
     escapeUntrustedData(inside.join('\n')),
     '</untrusted_ticket>',
@@ -214,6 +217,20 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
   }
 }
 
+/** The Jira projects that are copied into a project. */
+export async function copiedProjects(tx: OrgTx, projectId: string): Promise<Array<CopiedProject & { address: string }>> {
+  return (await listTrackers(tx, projectId)).map((t) => ({ id: t.id, key: t.key, name: t.name, state: t.state, tickets: t.tickets, readAt: t.lastReadAt, reading: t.run !== null && t.run.finishedAt === null, address: t.address }))
+}
+
+/** The one a call means; null: none is copied, or several are and none was named. */
+export function namedTracker<T extends CopiedProject>(trackers: readonly T[], name: string | undefined, projectKey: string): T | null {
+  if (name === undefined) return trackers.length === 1 ? trackers[0]! : null
+  const wanted = name.toLowerCase()
+  const tracker = trackers.find((t) => t.id === wanted || t.key.toLowerCase() === wanted) ?? trackers.find((t) => t.name.toLowerCase() === wanted)
+  if (!tracker) throw new McpToolFailure('not_found', `No Jira project ${JSON.stringify(name)} is copied into ${projectKey}. Call list_tracker_items without tracker to see them.`)
+  return tracker
+}
+
 const badCursor = () => new McpToolFailure('invalid_input', 'cursor: this is not a nextCursor of this list. Start again without it.')
 
 /** One page of the groups; the cursor is how many came before. */
@@ -233,11 +250,9 @@ export const listTrackerItemsTool = defineSpecsTool('list_tracker_items', async 
   const project = { id: found.hit.id, key: found.hit.key, name: found.hit.name }
   return inOrg(deps, ctx, found.org, 'list_tracker_items', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'project.view', { projectId: project.id })
-    const trackers = (await listTrackers(tx, project.id)).map((t) => ({ id: t.id, key: t.key, name: t.name, state: t.state, tickets: t.tickets, readAt: t.lastReadAt, reading: t.run !== null && t.run.finishedAt === null, address: t.address }))
+    const trackers = await copiedProjects(tx, project.id)
     const url = `${projectUrl(deps, found.org.slug, project.key)}/settings/tickets`
-    const wanted = input.tracker?.toLowerCase()
-    const tracker = wanted === undefined ? (trackers.length === 1 ? trackers[0]! : null) : (trackers.find((t) => t.id === wanted || t.key.toLowerCase() === wanted) ?? trackers.find((t) => t.name.toLowerCase() === wanted) ?? null)
-    if (wanted !== undefined && !tracker) throw new McpToolFailure('not_found', `No Jira project ${JSON.stringify(input.tracker)} is copied into ${project.key}. Call list_tracker_items without tracker to see them.`)
+    const tracker = namedTracker(trackers, input.tracker, project.key)
     if (!tracker) {
       if (trackers.length > 0 && (input.group !== undefined || input.ticket !== undefined)) throw new McpToolFailure('invalid_input', 'tracker: several Jira projects are copied into this project. Name the one you mean.')
       return trackerItemsAnswer({ project, trackers, url, chosen: null })
@@ -250,15 +265,17 @@ export const listTrackerItemsTool = defineSpecsTool('list_tracker_items', async 
       const view = groupsPage(groups, input.cursor)
       return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: await groupTitles(tx, tracker.id, view.groups.map((g) => g.id)), view } })
     }
+    // while comments are off nothing says that there are any
+    const said = (page: TicketPage): TicketPage => (commentsOnOf(deps.app)(tx.orgId) ? page : { ...page, tickets: page.tickets.map((t) => ({ ...t, comments: 0 })) })
     const pages = { show: input.show ?? 'all', after: input.cursor ?? null, limit: SPECS_MCP_LIMITS.trackerTickets } as const
     if (input.ticket !== undefined) {
-      const page = await groupTickets(tx, query, by, { key: input.ticket }, { ...pages, show: 'all' })
+      const page = said(await groupTickets(tx, query, by, { key: input.ticket }, { ...pages, show: 'all' }))
       if (page.total === 0) throw new McpToolFailure('not_found', `The copy of ${tracker.key} has no ticket ${input.ticket}.`)
       return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: new Map(), view: { group: null, page } } })
     }
     const group = groups.find((g) => g.id === input.group)
     if (!group) throw new McpToolFailure('not_found', `There is no group ${JSON.stringify(input.group)} by ${by}. Copy its id from the answer without group.`)
-    const page = await groupTickets(tx, query, by, { group: group.id }, pages)
+    const page = said(await groupTickets(tx, query, by, { group: group.id }, pages))
     return trackerItemsAnswer({ project, trackers, url, chosen: { ...chosen, titles: await groupTitles(tx, tracker.id, [group.id]), view: { group, page } } })
   })
 })

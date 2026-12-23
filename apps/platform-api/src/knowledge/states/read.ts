@@ -113,7 +113,7 @@ export async function runStates(ctx: Pick<JobContext, 'db' | 'signal' | 'log'>, 
       continue
     }
     try {
-      await ctx.db.withOrg(next.orgId, (tx) => readState(tx, next.fileId), { name: 'knowledge.states.read' })
+      await ctx.db.withOrg(next.orgId, (tx) => readState(tx, next.fileId), { name: 'knowledge.states.read', files: 'platform' })
       read++
     } catch (err) {
       leaveOut.files.push(next.fileId)

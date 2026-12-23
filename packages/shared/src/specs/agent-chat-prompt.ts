@@ -37,7 +37,7 @@
  */
 import type { Submodule } from '../codebase-index/git-pointers.ts';
 import { submodulesText } from '../codebase-index/submodule-text.ts';
-import { escapeUntrustedData, knowledgeOriginLine, knowledgeStateLine, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
+import { escapeUntrustedData, KNOWLEDGE_VALIDITY_RULES, knowledgeOriginLine, knowledgeStateLine, LONG_KNOWLEDGE_FILE_RULES, translatedFormsGuide, untrustedAttr, type SpecAgentFileState, type SpecAgentKnowledgeOrigin } from '@nexgile/spec-model';
 import { EARS_LANGUAGES, writtenLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
 
@@ -634,10 +634,12 @@ export interface AgentChatPromptInput {
   /** `orgSlug`: the tools name an organisation by its slug, never its id. */
   project: { name: string; key: string; orgId: string; orgSlug: string; projectId: string };
   /**
-   * KB-4: today's date (`YYYY-MM-DD`, UTC), so that the agent dates what it writes (a decision log's entries, meeting
+   * KB-4: today's date (`YYYY-MM-DD`; TRC-4: in the organisation's time zone, else UTC), so that the agent dates what it writes (a decision log's entries, meeting
    * notes) and reads "since the last release" against a known day. Absent: not stated.
    */
   today?: string;
+  /** TRC-4: the time zone `today` is a day of; absent: UTC. */
+  timeZone?: string;
   /** AGT-1: what the person is looking at (the question's context, else the chat's); first in the prompt. */
   context?: AgentChatPromptContext | null;
   /** The document the chat was started on: always in the prompt with its text (`context` of kind `document` when `context` is absent). */
@@ -676,6 +678,8 @@ export interface AgentChatPromptInput {
   knowledgeAvailable: boolean;
   /** TRC-8: `read_knowledge_outline` is there, and the search names the sections of further hits. */
   outlineAvailable?: boolean;
+  /** TRC-4: the knowledge tools say from which and until which day a file holds. */
+  validityAvailable?: boolean;
   /**
    * AGT-2: the turn's token may write (`specs.agent_writes`): the agent suggests changes, comments and proposes with its
    * tools, always for a person to accept. Only with `toolsAvailable`.
@@ -731,6 +735,11 @@ export interface AgentChatPromptInput {
    * source asks for (`propose_demands`) and the requirements that answer it (`propose_demand_links`).
    */
   demandsAvailable?: boolean;
+  /**
+   * SCP-12: the check for missing topics is on (`specs.missing_topics`): with `writesAvailable` the agent goes through what
+   * a product of this kind must say something about (`list_topics`) and records what is missing (`record_topics`).
+   */
+  topicsAvailable?: boolean;
   /**
    * RPL-1: the project has a parity plan (and `specs.parity` is on): the agent reads the numbers with `list_parity`, and
    * with `writesAvailable` goes through the old system by folder (`read_parity_folder`) and proposes what stands for each
@@ -952,7 +961,11 @@ export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
 export const AGENT_CHAT_DEMANDS_READ_LINE =
   "- read_demand_section: the next section nobody read of a list of demands (what a tender, a contract or a regulation asks for), with the places in it that look like a demand. Use it when the person asks for the demands of such a file. A person makes the list on the project's page Demands; when there is none, tell them so.\n- list_demands: the demands of a list that count, with the requirements that answer each. Use it when the person asks what a tender still lacks, or which requirements answer it. Asked whether something is in the contract, by when or how it is accepted, call it with kind: contract and the words, and other words for the same thing when it finds none. Answer with the clause's own words and its number, or say \"no clause found\" and which words you looked for. That is all you can say: whether the contract covers it or what a clause means in law is for a person.";
 export const AGENT_CHAT_DEMANDS_TOOL_LINE =
-  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.\n- propose_demand_links: for demands of list_demands, the requirement of the project that answers each, with its document, its place and your reason. Name only what you read in that document. Each link waits on the page Demands, and says nothing about whether the demand is met: a person answers it.';
+  '- propose_demands: what a section of that source asks for, each demand by its place or in its exact words. Go through the sections one after another, and call it for each, with an empty list for a section that asks for nothing. Each demand waits on the page Demands until a person accepts it.\n- propose_demand_links: for demands of list_demands, the requirement of the project that answers each, with its document, its place, your reason, and for a whole requirement or a heading the sentence that says it. Name only what you read in that document. Each link waits on the page Demands, and says nothing about whether the demand is met: a person answers it.';
+
+/** SCP-12: the line of the instructions on topics that no document speaks of, while `specs.missing_topics` is on. */
+export const AGENT_CHAT_TOPICS_TOOL_LINE =
+  '- list_topics and record_topics: when the person asks what is missing altogether, not what is written badly: the topics a product of this kind must say something about, each with the passages that have its words. Read whether a passage answers the question of its topic, search with other words before you call one missing, and record all of them: covered with the words that decide it, partly, missing, or not relevant with why. Then name the missing ones first, with the question of each. Never ask again about a topic that a person called not relevant, and never fill a missing one with a rule of your own.';
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
@@ -1196,7 +1209,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     `You are the Specs agent of Nexgile, answering a member of the team about the project "${oneLine(project.name)}" (key ${oneLine(project.key)}, organisation id ${project.orgId}, project id ${project.projectId}).`,
     'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0 ? ' and the code of its repositories' : '') + '.',
     'Be brief and exact. Say when the project does not say something; never guess an answer and present it as the project\'s.',
-    ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (UTC).`] : []),
+    ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (${input.timeZone ? oneLine(input.timeZone) : 'UTC'}).`] : []),
     '',
     '## What you can read',
     '',
@@ -1208,6 +1221,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       // passed the id was told it is in no such organisation (list_work_items, list_spec_documents: not_found).
       `- Where a tool asks for them, pass organisation "${oneLine(project.orgSlug)}" (the organisation's slug; the tools do not take its id) and project "${oneLine(project.key)}".`,
     );
+    if (input.knowledgeAvailable && input.validityAvailable === true) lines.push(`- ${KNOWLEDGE_VALIDITY_RULES}`);
     if (input.knowledgeAvailable && input.outlineAvailable === true) lines.push(`- ${LONG_KNOWLEDGE_FILE_RULES} In your answer, name the chapters of such a file that you did not read.`);
     if (input.attachmentsAvailable) lines.push('- read_chat_attachment: a file the person attached to a question of this chat, by its id: its text page by page, or an image to look at.');
     if (input.termsAvailable === true) lines.push(AGENT_CHAT_TERMS_READ_LINE);
@@ -1280,6 +1294,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),
       ...(input.termsAvailable === true ? [AGENT_CHAT_TERMS_TOOL_LINE] : []),
       ...(input.demandsAvailable === true ? [AGENT_CHAT_DEMANDS_TOOL_LINE] : []),
+      ...(input.topicsAvailable === true ? [AGENT_CHAT_TOPICS_TOOL_LINE] : []),
       ...(input.parityAvailable === true ? [AGENT_CHAT_PARITY_TOOL_LINE] : []),
       ...(input.runDifferencesAvailable === true ? [AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE] : []),
       ...(input.cutoverAvailable === true ? [AGENT_CHAT_CUTOVER_TOOL_LINE] : []),

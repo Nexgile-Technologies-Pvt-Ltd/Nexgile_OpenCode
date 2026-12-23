@@ -756,10 +756,32 @@
  * be chosen again add 150 bytes minified and 9 gzip (758,959 and 176,848 on Linux before them, with RPL-6; 759,109
  * and 176,857 with them), within the 743 KB minified and 174 KB gzip.
  *
- * DBR-2 (2026-12-23): configuration tables (schemas/specs-config-tables.ts: the routes, the limits, what a file holds and
- * leaves out, the rows, the candidates), the source of the kind `config_row` and the switch `specs.config_tables`, which the
- * web app reads, add 6,798 bytes minified and 1,711 gzip (759,109 and 176,857 on Linux before them, with SRC-14; 765,907
- * and 178,568 with them), past 743 KB by 5,075 bytes. The budget is now 749 KB minified and 175 KB gzip.
+ * SRC-6.2 (2026-12-23): who may read the files of a source (three `specs.knowledgeConnections.readers` routes with the
+ * three rules, the people who were chosen and the files that nobody reads, and what a source and a file say of their
+ * readers) add 1,763 bytes minified and 416 gzip (759,109 and 176,857 on Linux before them; 760,872 and 177,273 with them).
+ * The budget is now 744 KB minified and 174 KB gzip (743 and 174 before).
+ *
+ * TRC-4 (2026-12-23): the days a knowledge file and a quoted passage hold from and until, with the four routes that say and read
+ * them and the organisation's time zone, which the Knowledge page, the Sources tab and the settings read, adds 2,817 bytes
+ * minified and 585 gzip (763,731 and 177,855 on Linux with it). The budget is now 747 KB minified and 174 KB gzip (744 and 174 before).
+ *
+ * JSY-3 (2026-12-23): comments and attached files of the tickets copied from Jira (which comments are read and why
+ * others are not, the kind of source that names a ticket or a comment of it, and the reader of its key and address) add
+ * 2,159 bytes minified and 598 gzip (763,731 and 177,855 on Linux before them, with TRC-4; 765,890 and 178,453 with
+ * them), past 747 KB by 962 bytes and past 174 KB gzip by 277. The budget is now 749 KB minified and 175 KB gzip.
+ *
+ * SCP-12 (2026-12-23): the topics that are missing altogether in a project's documents: the nine routes of a project's
+ * topics and of the organisation's own, and the tools `list_topics` and `record_topics` with the words an agent may
+ * read, add 4,545 bytes minified and 1,039 gzip (765,890 and 178,453 on Linux before them, with JSY-3; 770,435 and
+ * 179,492 with them). The budget is now 753 KB minified and 176 KB gzip (749 and 175 before).
+ * SCP-7.2 (2026-12-23): the gaps of a regulation, the sentence of a proposed link, the controls of a frozen release and
+ * their export add 1,105 bytes minified and 271 gzip (770,435 and 179,492 on Linux before them, with SCP-12; 771,540 and
+ * 179,763 with them), past 753 KB by 468 bytes. The budget is now 754 KB minified; the 176 KB gzip stay.
+ *
+ * DBR-2 (2026-12-23): configuration tables (schemas/specs-config-tables.ts: the routes, the limits, what a file holds
+ * and leaves out, the rows, the candidates), the source of the kind `config_row` and the switch `specs.config_tables`,
+ * which the web app reads, add 6,798 bytes minified and 1,711 gzip (771,542 and 179,976 on Linux before them, with
+ * SCP-7.2; 778,340 and 181,687 with them). The budget is now 761 KB minified and 178 KB gzip (754 and 176 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -775,7 +797,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 749 * 1024, gzipBytes: 175 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 761 * 1024, gzipBytes: 178 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

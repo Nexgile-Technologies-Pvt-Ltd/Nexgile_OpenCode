@@ -86,6 +86,7 @@ export const sourceKindWord = (kind: RequirementSourceKind, t: Translate): strin
     frame: t('specs.docFiles.file.sourceKind.frame'),
     change: t('specs.docFiles.file.sourceKind.change'),
     config_row: t('specs.docFiles.file.sourceKind.configRow'),
+    ticket: t('specs.docFiles.file.sourceKind.ticket'),
   })[kind]
 
 /** Word spells and hyphenates by region, so a language needs one. */

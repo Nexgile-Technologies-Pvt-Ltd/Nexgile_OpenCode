@@ -314,17 +314,20 @@ describe('requirements that answer the demands', () => {
         { demand: demands[1], document, place: '7.1', reason: 'No such place.' },
         { demand: Bun.randomUUIDv7(), document, place: '1.1', reason: 'No such demand.' },
         { demand: demands[0], document: Bun.randomUUIDv7(), place: '1.1', reason: 'No such document.' },
+        { demand: demands[0], document, place: '1', reason: 'The whole requirement.' },
+        { demand: demands[0], document, place: '1', reason: 'An invented sentence.', quote: 'The system keeps orders for ever.' },
       ]
       const said = await call(c, 'propose_demand_links', { list: listId, links })
       expect(said.structuredContent).toEqual({
         proposed: 2,
         exists: 0,
-        refused: [{ link: 3, why: 'place_not_found' }, { link: 4, why: 'demand_not_found' }, { link: 5, why: 'document_not_found' }],
+        refused: [{ link: 3, why: 'place_not_found' }, { link: 4, why: 'demand_not_found' }, { link: 5, why: 'document_not_found' }, { link: 6, why: 'quote_missing' }, { link: 7, why: 'quote_not_found' }],
         places: [{ document, places: ['1', '1.1', '1.2'] }],
         waiting: 2,
         url: all.structuredContent.url,
       })
       expect(textOf(said)).toContain('<untrusted_places>1, 1.1, 1.2</untrusted_places>')
+      expect(textOf(said)).toContain('copy the sentence word for word')
       expect((await call(c, 'propose_demand_links', { list: listId, links: links.slice(0, 1) })).structuredContent).toMatchObject({ proposed: 0, exists: 1 })
       // what waits is not asked for again, and the words of a document cannot close the tag
       expect((await call(c, 'list_demands', { list: listId, requirement: 'none' })).structuredContent.demands).toEqual([])

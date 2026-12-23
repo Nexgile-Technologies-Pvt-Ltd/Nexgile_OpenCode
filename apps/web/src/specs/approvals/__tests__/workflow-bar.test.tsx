@@ -305,11 +305,11 @@ describe('the Approve dialog', () => {
     expect(bar(approvals())).not.toContain('data-step-changed-sources')
     const dialog = (blocks: boolean | null, changed = 3) =>
       textOf(render(<ApproveSummary step={{ ...step, changedSources: changed }} policy={{ required: 1, blockOnPendingSuggestions: true, blockOnOpenComments: false, ...(blocks === null ? {} : { blockOnChangedSources: blocks }) }} revision={7} />))
-    expect(dialog(true)).toContain('3 sources changed or were withdrawn, and nobody has looked at them since. Decide these before approving.')
+    expect(dialog(true)).toContain('3 sources changed, were withdrawn, or end, and nobody has looked at them since. Decide these before approving.')
     expect(dialog(true)).not.toContain('Your approval completes this phase')
     // off, or a spec from before the setting: said, and nothing blocks
     for (const off of [false, null]) {
-      expect(dialog(off, 1)).toContain('1 source changed or was withdrawn, and nobody has looked at it since.')
+      expect(dialog(off, 1)).toContain('1 source changed, was withdrawn, or ends, and nobody has looked at it since.')
       expect(dialog(off, 1)).not.toContain('Decide these before approving.')
       expect(dialog(off, 1)).toContain('Your approval completes this phase')
     }

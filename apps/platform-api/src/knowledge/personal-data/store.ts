@@ -17,7 +17,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import { isKnowledgeImageType } from '../limits.ts'
 import { forgetCopies } from '../copies/compare-job.ts'
-import { forgetState } from '../states/read.ts'
+import { forgetOwnWords } from '../own-words.ts'
 import { PASSAGE_MAX_CHARS } from '../../specs/source-changes/passages.ts'
 import { forgetText, keepText } from '../version-texts.ts'
 import { forgetPages } from '../page-store.ts'
@@ -91,7 +91,7 @@ export async function refuseVersion(tx: OrgTx, objects: Pick<ObjectsService, 'de
   await forgetText(tx, at)
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${at.fileId} and org_id = ${tx.orgId}`
   await forgetCopies(tx, at.fileId)
-  await forgetState(tx, at.fileId)
+  await forgetOwnWords(tx, at.fileId)
   await forgetPages(tx, at)
   await tx.named('knowledge.personal_data.refused')`
     update knowledge_files set status = 'refused', refused_reason = ${`${PERSONAL_DATA_RULE}:0`}, failed_reason = null, updated_at = now()

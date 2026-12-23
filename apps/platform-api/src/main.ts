@@ -166,6 +166,7 @@ import { registerSourceRemovalJob } from './knowledge/connections/removal.ts'
 import { registerRemoveGoneJobs } from './knowledge/removal/gone.ts'
 import { registerRemovalJob } from './knowledge/removal/job.ts'
 import { registerTrackerJobs, TRACKERS_FLAG } from './trackers/read.ts'
+import { commentsOnOf } from './trackers/comments.ts'
 import { registerTrackerRemovalJob } from './trackers/removal.ts'
 import { registerTrackerResolver } from './trackers/routes.ts'
 import { registerTrackerSendingJobs } from './trackers/send/jobs.ts'
@@ -183,7 +184,9 @@ import { registerSyncJobs } from './knowledge/sync.ts'
 import { startSyncLateGauge } from './knowledge/sync-health.ts'
 import { registerCompareJob } from './knowledge/copies/compare-job.ts'
 import { registerStatesJob } from './knowledge/states/read.ts'
+import { registerReadDaysJob } from './knowledge/validity/read.ts'
 import { FIGMA_FRAMES_FLAG, registerFigmaJobs } from './specs/frames/read.ts'
+import { registerValidityJob } from './specs/source-changes/ending.ts'
 import { registerSourceChangesJob } from './specs/source-changes/job.ts'
 import { createSpecsNotifier } from './notifications/producers.ts'
 import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
@@ -774,7 +777,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRemovalJob(registry, { objects: deps.objects })
     // JSY-1.1: tickets are read from the organisation's Jira page by page, and those of a removed project deleted
     const trackerMetrics = { tickets: metrics.trackerTickets, waits: metrics.trackerWaits, runs: metrics.trackerRuns }
-    registerTrackerJobs(registry, { connections: deps.knowledgeConnections, enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }), metrics: trackerMetrics })
+    const trackerComments = commentsOnOf(deps)
+    registerTrackerJobs(registry, { connections: deps.knowledgeConnections, enabled: (orgId) => deps.flags.isEnabled(TRACKERS_FLAG, { orgId }), comments: trackerComments, metrics: trackerMetrics })
     registerTrackerRemovalJob(registry)
     // JSY-2.1: what a ticket says is applied to its work item, the tickets that a webhook named are read, and the webhooks looked after
     registerTrackerSyncJobs(registry, {
@@ -782,6 +786,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       auditSink: deps.auditSink,
       publicUrl: config.publicUrl,
       enabled: (orgId) => syncEnabled(deps, orgId),
+      comments: trackerComments,
       onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
       metrics: trackerMetrics,
       syncMetrics: { changes: metrics.trackerChanges, checks: metrics.trackerWebhookChecks },
@@ -816,10 +821,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // REG-2: files whose texts say nearly the same, every 15 seconds
     registerCompareJob(registry)
     registerStatesJob(registry)
-    registerSourceChangesJob(registry, {
-      events: { audit: deps.auditSink, onActivityJob: (subscriber) => metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
+    // TRC-4: the days a text names for itself, every minute; and who is told of what ends, every hour
+    registerReadDaysJob(registry)
+    const tellOfSources = {
+      events: { audit: deps.auditSink, onActivityJob: (subscriber: string) => metrics.specsActivityJobsEnqueued.inc({ subscriber }) },
       notifier: createSpecsNotifier(deps.notifier),
-    })
+    }
+    registerSourceChangesJob(registry, tellOfSources)
+    registerValidityJob(registry, tellOfSources)
     // KB-3: a note written in the editor is checked and indexed from its document
     registerDocumentIndexJob(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.knowledge', { orgId }), auditSink: deps.auditSink })
     if (extractUnisolated(config.knowledge, config.env)) {

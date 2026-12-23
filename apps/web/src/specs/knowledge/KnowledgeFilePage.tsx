@@ -29,6 +29,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { knowledgeFilePath, knowledgePath, knowledgePlaceOf } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { FileSource } from './FileSource'
+import { ValidityBadge } from './FileValidity'
 import { WithdrawnBadge, WithdrawnReason } from './FileWithdrawn'
 import { KnowledgePreview, type KnowledgePreviewClient } from './KnowledgePreview'
 import { KnowledgeTextView } from './KnowledgeText'
@@ -138,6 +139,7 @@ function FileText({ detail, text, read, projectKey, passageId, asked, client }: 
             {t('specs.knowledge.versions.download')}
           </a>
         )}
+        {file.validity && <ValidityBadge mark={file.validity} />}
         {file.withdrawn && (
           <>
             <WithdrawnBadge mark={file.withdrawn} />

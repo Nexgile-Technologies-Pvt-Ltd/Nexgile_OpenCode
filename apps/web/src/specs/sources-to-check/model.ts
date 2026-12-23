@@ -1,12 +1,12 @@
 /**
- * TRC-2, TRC-3: the page "Sources to check" as data: the words of the counts, what a person may do with an entry (the server's
+ * TRC-2, TRC-3, TRC-4: the page "Sources to check" as data: the words of the counts, what a person may do with an entry (the server's
  * `allowed`, less what the organisation's switches take away), and what a finished action says.
  */
 import type { RequirementSource, SourceCheckAction, SourcesToCheck, SourceToCheck } from '@nexgile/platform-client'
 import type { ChatPlace } from '../agent/chat/answer'
 import { documentPath } from '../agent/chat/answer-changes'
 import { placeHref } from '../paths'
-import { placeName, placeOfSource } from '../sources/model'
+import { askedOf, placeName, placeOfSource, type Asked } from '../sources/model'
 
 export interface Words {
   key: string
@@ -22,13 +22,18 @@ export function countWords(counts: SourcesToCheck['counts']): Words[] {
   ]
 }
 
-/** Whether what is asked of it is only that its file was withdrawn: the words are the same. */
-export const isWithdrawn = ({ source }: Pick<SourceToCheck, 'source'>): boolean => source.change === null && source.withdrawn !== null
+/** Whether the words are the same, and what is asked is about their file (TRC-3) or their last day (TRC-4). */
+const isUnchanged = ({ source }: Pick<SourceToCheck, 'source'>): boolean => askedOf(source) !== 'change'
+
+/** What the agent is asked for. */
+export const REQUEST_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.request', withdrawn: 'specs.sourcesToCheck.requestWithdrawn', validity: 'specs.sourcesToCheck.requestEnds' }
+/** What "Still right" says before it is said. */
+export const CONFIRM_KEYS: Record<Asked, string> = { change: 'specs.sourcesToCheck.confirm.text', withdrawn: 'specs.sourcesToCheck.confirm.textWithdrawn', validity: 'specs.sourcesToCheck.confirm.textEnds' }
 
 /** The page's actions, in the order of its buttons. Taking a source away is offered where nothing stands in its place. */
 export function actionsOf(item: SourceToCheck, agent: boolean): SourceCheckAction[] {
   const { code, frame, configRow, change } = item.source
-  const gone = code ? code.now === null : (frame ?? configRow ?? change)?.state === 'gone' || isWithdrawn(item)
+  const gone = code ? code.now === null : (frame ?? configRow ?? change)?.state === 'gone' || isUnchanged(item)
   return (['confirm', 'replace', 'suggest', 'reopen', 'remove'] as const).filter((action) => item.allowed.includes(action) && (action !== 'suggest' || agent) && (action !== 'remove' || gone))
 }
 
@@ -45,10 +50,10 @@ export function placeOfItem({ source, document }: SourceToCheck, at: ChatPlace, 
 }
 
 /** What "Still right" came to: said by this person, or by somebody who was first (the answer has who). */
-export function confirmedWords(answer: Pick<RequirementSource, 'confirmed'>, me: string, place: string, withdrawn = false): Words {
+export function confirmedWords(answer: Pick<RequirementSource, 'confirmed'>, me: string, place: string, asked: Asked = 'change'): Words {
   const first = answer.confirmed
   if (first && first.by !== me) return { key: first.byName ? 'specs.sourcesToCheck.done.confirmedBy' : 'specs.sourcesToCheck.done.confirmedMeanwhile', values: { place, name: first.byName ?? '' } }
-  return { key: withdrawn ? 'specs.sourcesToCheck.done.stillHolds' : 'specs.sourcesToCheck.done.confirmed', values: { place } }
+  return { key: asked === 'change' ? 'specs.sourcesToCheck.done.confirmed' : 'specs.sourcesToCheck.done.stillHolds', values: { place } }
 }
 
 /** An entry left the list: the counts of the whole list without it. */

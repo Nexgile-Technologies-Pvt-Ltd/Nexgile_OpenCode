@@ -160,7 +160,7 @@ export const SCANS: readonly Scan[] = [
       select d.id::text as id, d.list_id::text as object, l.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(d.title, d.body, d.deliverable, d.acceptance,
         (select jsonb_agg(p.title) from control_proofs p where p.org_id = d.org_id and p.demand_id = d.id),
         (select jsonb_agg(jsonb_build_array(a.answer, a.reason, a.note, a.note_detail, a.accepted_proof)) from demand_answers a where a.org_id = d.org_id and a.demand_id = d.id),
-        (select jsonb_agg(jsonb_build_array(r.anchor_text, r.reason)) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id)) as text, to_jsonb(d.previous_body) as old
+        (select jsonb_agg(jsonb_build_array(r.anchor_text, r.reason, r.quote)) from demand_requirements r where r.org_id = d.org_id and r.demand_id = d.id)) as text, to_jsonb(d.previous_body) as old
       from demands d join demand_lists l on l.id = d.list_id and l.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.id > ${after}::uuid order by d.id limit ${limit}`,
   },
@@ -195,10 +195,11 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'ticket',
-    tables: ['tracker_items'],
-    rows: 100,
+    tables: ['tracker_items', 'tracker_comments'],
+    rows: 20,
     read: (tx, after, limit) => tx.named('knowledge.places.tickets')<ScanRow>`
-      select i.id::text as id, i.id::text as object, t.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(i.title, i.body, i.fields, i.facts) as text, i.history as old
+      select i.id::text as id, i.id::text as object, t.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(i.title, i.body, i.fields, i.facts, i.files,
+        (select jsonb_agg(c.body) from tracker_comments c where c.org_id = i.org_id and c.item_id = i.id)) as text, i.history as old
       from tracker_items i join tracker_projects t on t.id = i.tracker_id and t.org_id = i.org_id
       where i.org_id = ${tx.orgId} and i.id > ${after}::uuid order by i.id limit ${limit}`,
   },
@@ -270,7 +271,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -281,8 +282,17 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(a.reason) from recovery_areas a where a.org_id = p.org_id and a.project_id = p.id and a.reason is not null),
         (select jsonb_agg(jsonb_build_array(e.name, e.note, (select jsonb_agg(x.listed) from programme_release_projects x where x.org_id = e.org_id and x.release_id = e.id)))
           from programme_releases e where e.org_id = p.org_id and e.programme_id = p.id),
-        (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id)) as text
+        (select jsonb_agg(k.markdown) from programme_weeks k where k.org_id = p.org_id and k.programme_id = p.id),
+        (select jsonb_agg(jsonb_build_array(t.note, t.places, t.excluded_reason)) from project_topics t where t.org_id = p.org_id and t.project_id = p.id)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
+  },
+  {
+    kind: 'topic',
+    tables: ['organization_topics'],
+    rows: 200,
+    read: (tx, after, limit) => tx.named('knowledge.places.topics')<ScanRow>`
+      select t.id::text as id, t.id::text as object, null::uuid as "projectId", null::uuid as "documentId", t.content as text
+      from organization_topics t where t.org_id = ${tx.orgId} and t.id > ${after}::uuid order by t.id limit ${limit}`,
   },
   {
     kind: 'skill',
@@ -389,7 +399,7 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
   for (const scan of SCANS) {
     for (let after = FIRST; ; ) {
       await pause()
-      const rows = await db.withOrg(orgId, (tx) => scan.read(tx, after, scan.rows), { name: 'knowledge.removal.places' })
+      const rows = await db.withOrg(orgId, (tx) => scan.read(tx, after, scan.rows), { name: 'knowledge.removal.places', files: 'platform' })
       for (const row of rows) {
         const at = { kind: scan.kind, objectId: row.object, projectId: row.projectId, documentId: row.documentId }
         look({ ...at, current: true }, row.text)
@@ -400,7 +410,7 @@ export async function findPlaces(db: Pick<Db, 'withOrg'>, orgId: string, files: 
       after = rows[rows.length - 1]!.id
     }
   }
-  const questions = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.quality')<{ id: string; content: unknown }>`select entry_id as id, content from quality_entries where org_id = ${orgId}`, { name: 'knowledge.removal.places' })
+  const questions = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.quality')<{ id: string; content: unknown }>`select entry_id as id, content from quality_entries where org_id = ${orgId}`, { name: 'knowledge.removal.places', files: 'platform' })
   for (const q of questions) look({ kind: 'quality_question', objectId: q.id, projectId: null, documentId: null, current: true }, q.content)
   await lookAtCopies(db, orgId, files, shared, found, pause)
   return found.map((f) => ({ places: [...f.places.values()], more: f.more }))
@@ -417,7 +427,7 @@ async function lookAtVersions(db: Pick<Db, 'withOrg'>, orgId: string, document: 
         select v.id::text as id, v.created_at::text as at, v.markdown from spec_document_versions v
         where v.org_id = ${orgId} and v.document_id = ${document.id}::uuid and (${at}::text is null or (v.created_at, v.id) < (${at}::text::timestamptz, ${before?.id ?? FIRST}::uuid))
         order by v.created_at desc, v.id desc limit ${VERSIONS_PAGE}`,
-      { name: 'knowledge.removal.places' },
+      { name: 'knowledge.removal.places', files: 'platform' },
     )
     for (const row of rows) look(row.markdown)
     if (rows.length < VERSIONS_PAGE) return
@@ -433,11 +443,11 @@ async function lookAtCopies(db: Pick<Db, 'withOrg'>, orgId: string, files: reado
       select distinct f.id, f.project_id as "projectId" from knowledge_similar_files s
         join knowledge_files f on f.org_id = s.org_id and f.id in (s.file_id, s.other_id) and f.status <> 'deleted'
       where s.org_id = ${orgId} and (s.file_id = any(${`{${files.join(',')}}`}::uuid[]) or s.other_id = any(${`{${files.join(',')}}`}::uuid[])) order by f.id`,
-    { name: 'knowledge.removal.places' },
+    { name: 'knowledge.removal.places', files: 'platform' },
   )
   for (const copy of copies) {
     await pause()
-    const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.copy')<{ text: string }>`select text from knowledge_chunks where org_id = ${orgId} and file_id = ${copy.id} order by ordinal`, { name: 'knowledge.removal.places' })
+    const rows = await db.withOrg(orgId, (tx) => tx.named('knowledge.places.copy')<{ text: string }>`select text from knowledge_chunks where org_id = ${orgId} and file_id = ${copy.id} order by ordinal`, { name: 'knowledge.removal.places', files: 'platform' })
     for (const [file, runs] of shared.find(rows.map((r) => r.text))) found[file]!.add({ kind: 'knowledge_file', objectId: copy.id, projectId: copy.projectId, documentId: null, current: true }, runs)
   }
 }

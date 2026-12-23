@@ -13,6 +13,7 @@
  * - `read_better`: the bytes are the same, only the text was read again.
  * - What is new is told in the transaction of the last page (tell.ts).
  * - Files of an organisation whose kill switch is off keep waiting.
+ * - SRC-6: it compares every file, also one that few people read; `requirement_source_files` has the readers of its files.
  *
  * TRC-3: after them the files that were withdrawn, or came back (withdrawn.ts).
  */
@@ -125,7 +126,7 @@ class Before {
         const before = version !== texts.fileVersion ? await versionPassages(tx, { fileId, version }) : isOwn ? null : ((await knowledgeFilePassages(tx, fileId))?.passages ?? null)
         return { change: new TextChange(before && new IndexedText(before), texts.now.text), readBetter: isOwn && (await sameBytes(tx, fileId, version, texts.fileVersion)) }
       },
-      { name: 'knowledge.source_changes.before' },
+      { name: 'knowledge.source_changes.before', files: 'platform' },
     )
   }
 }
@@ -196,22 +197,22 @@ async function store(tx: OrgTx, env: TellEnv, fileId: string, texts: Texts, resu
 /** Compares what requirements quote from one file with its text of today; null when there was nothing to do, or it changed meanwhile. */
 export async function compareSources(db: Database, orgId: string, fileId: string, env: TellEnv = {}): Promise<Compared | null> {
   // what this file counts instead of is looked at after it, each file in its own turn
-  await db.withOrg(orgId, (tx) => replacedDue(tx, fileId), { name: 'knowledge.source_changes.replaced' })
-  const texts = await db.withOrg(orgId, (tx) => readTexts(tx, fileId), { name: 'knowledge.source_changes.texts' })
+  await db.withOrg(orgId, (tx) => replacedDue(tx, fileId), { name: 'knowledge.source_changes.replaced', files: 'platform' })
+  const texts = await db.withOrg(orgId, (tx) => readTexts(tx, fileId), { name: 'knowledge.source_changes.texts', files: 'platform' })
   if (texts === null) return null
   const out: Compared = { same: 0, changed: 0, gone: 0 }
   if (texts === 'no_text') return out
   const before = new Before(db, orgId, fileId, texts)
   let after = '00000000-0000-0000-0000-000000000000'
   for (;;) {
-    const sources = await db.withOrg(orgId, (tx) => readSources(tx, fileId, after), { name: 'knowledge.source_changes.sources' })
+    const sources = await db.withOrg(orgId, (tx) => readSources(tx, fileId, after), { name: 'knowledge.source_changes.sources', files: 'platform' })
     const results: Result[] = []
     for (const source of sources) {
       const { change, readBetter } = await before.of(source.version)
       results.push(compare(source, change, texts.now.fileId === fileId, readBetter))
     }
     const isLast = sources.length < PAGE
-    if (!(await db.withOrg(orgId, (tx) => store(tx, env, fileId, texts, results, isLast), { name: 'knowledge.source_changes.store' }))) return null
+    if (!(await db.withOrg(orgId, (tx) => store(tx, env, fileId, texts, results, isLast), { name: 'knowledge.source_changes.store', files: 'platform' }))) return null
     for (const r of results) out[r.state]++
     if (isLast) return out
     after = sources.at(-1)!.id

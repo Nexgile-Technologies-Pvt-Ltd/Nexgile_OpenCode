@@ -1146,7 +1146,41 @@ The base tables:
   `parity_run_rules`: the expected differences. `parity_run_groups`: a kind of difference and what a person decided on it.
   `parity_run_sums`: how many differences of a run are under a rule or in a group, for good. `parity_plans.quiet_goal` is how many runs in a
   row without a new difference are enough.
-- `0269_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
+- `0269_knowledge_readers.sql` (SRC-6, [ADR 0026](../adr/0026-who-may-read-a-copied-file.md)) lets the database check who may
+  read a file that was copied from a document system ([Who reads a copied file](#who-reads-a-copied-file)). On the tenant
+  convention: `knowledge_principals` (people and groups of a source), `knowledge_principal_members` (who is in a group),
+  `knowledge_reader_lists` and `knowledge_list_readers` (one set of readers, which every file with the same readers names).
+  `knowledge_sources.readers_rule` is what an Admin chose; `knowledge_files.access_state`, `readers_id` and `access_reason` are
+  what holds for a file. It adds the restrictive policy `source_readers` to the tables with a file's name or text, and the
+  same check to the search functions, which run as their owner; those that only a service of the version before asks call the others now. The files of connected sources that are there already are
+  closed until an Admin says who reads them. `0270_knowledge_readers_index.sql` (no transaction) builds two indexes: on
+  `readers_id`, and one that alone answers which files of a place a person may read, which every search asks. Expand only.
+- `0271_knowledge_validity.sql` (TRC-4, [../specs/knowledge.md](../specs/knowledge.md#when-a-rule-holds)) adds to `knowledge_files`
+  from which and until which day a file holds: what counts, what a person said and who, what its source says, and what its own
+  words name with the version of the reading. `requirement_sources` gets the same for one passage, and for which end a person
+  answered or people were told. `knowledge_connections` gets the names of the columns a SharePoint library keeps the days in. The checks
+  and foreign keys are added `not valid` and then validated. `0272_knowledge_validity_indexes.sql` builds five indexes concurrently.
+  Expand only.
+- `0273_tracker_comments.sql` (JSY-3, [../specs/jira.md](../specs/jira.md#comments-and-attached-files)) adds two tables on the
+  tenant convention: `tracker_comments` (a comment of a copied ticket as it was last read, known by Jira's own id, with its number)
+  and `tracker_files` (which knowledge file an attached file became). `tracker_items` gets `comments_total`, `comments_out` (the
+  numbers of the comments that are not here, by why), `files` (what Jira says of the attached files) and `aside_digest`;
+  `tracker_projects.comments_read` and `tracker_runs.comments` say whether comments were read. `requirement_sources.kind` and
+  `open_point_sides.kind` may be `ticket`; the checks are added `not valid` and then validated. Rows go with their ticket, project
+  and organisation. Expand only.
+- `0274_knowledge_search_once.sql` (SRC-6) makes `knowledge_search_languages()` and `knowledge_file_matches()` again as `0269` has
+  them, but for one thing: which files of limited lists are hidden is asked once for a statement instead of once for each file
+  that was found (with 50,000 files and somebody who may read few of them, a search took 1 s, now 0.2 s). Expand only.
+- `0275_missing_topics.sql` (SCP-12, [../specs/missing-topics.md](../specs/missing-topics.md)) adds three tables on the tenant
+  convention. `organization_topics`: the topics an organisation added to the product's list. `project_topic_checks`: which kinds
+  of system a project is, who chose them, and when its topics were last checked. `project_topics`: how one topic stands in a
+  project: what the agent found with the words that prove it (a document's id and the quote, never its place, which is worked
+  out when it is read), a person's reason why it does not matter there, and the open point made of it. They go with their
+  project or organisation, people and points are set to null. Expand only.
+- `0276_control_matrix.sql` (SCP-7.2, [../specs/controls.md](../specs/controls.md)) adds `demand_requirements.quote`, the sentence
+  that led the agent to a demand (null for a criterion, a rule and what a person linked), and lets `spec_release_records` hold the
+  sections `controlLists` and `controls`: the controls of a regulation as they stood at the freeze. Expand only.
+- `0277_config_tables.sql` (DBR-2, [../specs/config-tables.md](../specs/config-tables.md)) adds four tables on the tenant
   convention for tables of a customer's system that people import as evidence. `config_tables`: the table, and which
   columns tell its rows apart; one name of one system is one table of a project. `config_table_versions`: each import,
   and which rows it changed. `config_table_rows`: the rows of the newest import, found again by a digest of their key.
@@ -1166,6 +1200,23 @@ from zero and fails when:
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
 - a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
 - `organizations` loses its policy on `id`.
+
+## Who reads a copied file
+
+A file that was copied from a document system is read only by who may open it there (SRC-6). The database checks it, so a new
+query, route or tool cannot forget it:
+
+- A transaction has a reader, the setting `app.file_reader`: the person of `withOrg(orgId, fn, { userId })`, or what `files`
+  says: `{ userId }`, `'nobody'` (a service token, a guest) or `'platform'` (every file). `tx.readFilesAs(reader, fn)` changes it
+  for one call. Without any of them only the files that everyone of the place may read are there. A job that has to see every
+  file and does not say `files: 'platform'` therefore does nothing with a copied one: say it, add the file of the code to the
+  list in `scripts/__tests__/knowledge-file-readers.test.ts`, and let no name, word or number of a file out.
+- The policy `source_readers` is restrictive, so it only takes rows away. It is on `knowledge_files` and on each table with a
+  file's words. **A new table that names a knowledge file needs it too**, or a line in `WITHOUT` of
+  `knowledge/__tests__/knowledge-readers.integration.ts` that says who hides what of it is not for everyone.
+- An `update` or `delete` by a reader who may not see the row changes no row and is no error.
+- `knowledge_readable()` gives the lists the reader is in. A `security definer` function runs without the policy, so one that
+  reads files asks it itself, as `knowledge_search` does.
 
 ## Writing queries
 

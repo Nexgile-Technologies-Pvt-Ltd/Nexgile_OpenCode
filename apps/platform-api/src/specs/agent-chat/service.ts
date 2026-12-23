@@ -887,7 +887,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   // RPO-5.1: with the repositories an earlier question opened and this answer read too
   const codeRead = message.codeRead ? JSON.stringify(await finalCodeRead(tx, message.id, message.codeRead, input.commits)) : null
   // TRC-8: the chapters it read of each long file, and those it did not
-  const knowledgeRead = outlinesOn(tx.orgId) ? await readsOf(tx, { messageId: message.id }) : []
+  const knowledgeRead = outlinesOn(tx.orgId) ? await tx.readFilesAs({ userId: chat.userId }, () => readsOf(tx, { messageId: message.id })) : []
   await forgetReader(tx, { messageId: message.id })
   const at = new Date(env.now())
   const u = input.usage

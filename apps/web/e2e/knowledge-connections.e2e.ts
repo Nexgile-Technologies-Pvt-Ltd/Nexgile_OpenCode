@@ -266,7 +266,7 @@ async function filesThrough(connectionId: string, projectId: string, orgId: stri
     const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })
     await sql.begin(async (tx) => {
       await tx\`select set_config('app.current_org_id', \${v.orgId}, true)\`
-      await tx\`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id) values (\${v.source}, \${v.orgId}, \${v.projectId}, 'sharepoint', 'Documents', \${v.connectionId})\`
+      await tx\`insert into knowledge_sources (id, org_id, project_id, kind, name, connection_id, readers_rule) values (\${v.source}, \${v.orgId}, \${v.projectId}, 'sharepoint', 'Documents', \${v.connectionId}, 'everyone')\`
       for (let i = 1; i <= v.count; i++) {
         const file = crypto.randomUUID()
         const object = crypto.randomUUID()

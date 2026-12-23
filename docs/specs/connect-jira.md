@@ -82,10 +82,11 @@ administrator.
    **Create a WebHook**.
 2. Enter a name such as `Nexgile Specs`, the **URL**, and the **Secret**.
 3. Under the events for issues, enter the **JQL** filter that your colleague sent, such as `project = "SHOP"`, and choose
-   **created**, **updated** and **deleted**. Choose no other events, and leave **Exclude body** off.
+   **created**, **updated** and **deleted**. Do the same under the events for comments, when your colleague wants comments to
+   be read (as it is at the start). Choose no other events, and leave **Exclude body** off.
 4. Save it. Change a ticket: your colleague's page then says that a message came.
 
-Jira sends the ticket with each message. Nexgile takes only its number from it, and then reads the ticket with the account as
+Jira sends the ticket, or the comment, with each message. Nexgile takes only the ticket's number from it, and then reads the ticket with the account as
 always. A message whose signature is not made with the secret is refused. When your Jira Data Center has no field for a
 secret, its webhooks cannot be used: Atlassian describes the field from version 11 on. To stop it, delete the webhook in Jira.
 
@@ -151,12 +152,18 @@ When a connection is made, and each time somebody presses **Check now**, Nexgile
 - **The address, and the names and keys of the chosen projects**, until the connection is removed.
 - **Copies of the tickets of the projects that your colleagues choose**: the title, the description, the type, the status,
   the priority, labels, components, versions, dates, links to other tickets, the names of the person who reported it and of
-  the one it is assigned to, the changes of its status, and the fields of your own that your colleagues pick. Comments,
-  attached files and logged work are not copied. The copies stay until somebody deletes them or removes the connection with
-  its copies.
+  the one it is assigned to, the changes of its status, and the fields of your own that your colleagues pick. Logged work
+  is not copied.
+- **Comments of these tickets**: the text, the name of who wrote it and the dates. Comments that Jira shows only to a group, a
+  role or a service team are **not copied**, unless an administrator of your colleague's organisation in Nexgile turns that on;
+  the page there says then that everybody in the project reads them. Nexgile keeps how many there are. To be sure, give the
+  account no part in those groups: what it cannot see, nobody can turn on. Your colleagues can also turn all comments off.
+- **Attached files**: the name, the type, the size, who attached it and when. The file itself is fetched only when one of your
+  colleagues, or the agent for them, needs it, and is then one of their knowledge files.
+- The copies stay until somebody deletes them or removes the connection with its copies.
 - Backups hold what was deleted for 35 days more.
 
-A ticket in whose text something looks like a password or a key is copied without its text.
+A ticket in whose text something looks like a password or a key is copied without its text, and such a comment is not copied.
 
 **Who can read the copies:** everybody who may read the Nexgile project they were copied to. Who may open a ticket in Jira is
 not taken over, and neither are its security levels. So choose only projects whose tickets all of these people may read,

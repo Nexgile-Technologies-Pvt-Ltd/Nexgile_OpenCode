@@ -6,6 +6,9 @@
  * `csvCell`, so none can start a formula, whatever the source or an answer begins with. A file's name is there only for
  * who may open it. The Excel file is read with the person's own right to open it, in the version the list was made from.
  * Nothing is stored; each export is an audit entry.
+ *
+ * SCP-7: for a regulation the CSV has the title of each control and the state Nexgile worked out, in the project that asks.
+ * What an auditor gets is another file, made from a frozen release (`../controls/auditor-export.ts`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { DEMAND_LIMITS, DEMAND_WORKBOOK_MEDIA_TYPE, type ClauseDelivery, type Demand, type DemandState, type DemandWorkbook, type FillDemandWorkbookBody } from '@nexgile/platform-client'
@@ -16,6 +19,8 @@ import { versionObject } from '../../knowledge/files.ts'
 import { readAll } from '../../knowledge/ingest.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
+import { loadControls } from '../controls/chain.ts'
+import { findOrgKnowledgeProject } from '../org-knowledge-project.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { englishWords, type Words } from '../work-items/export-csv.ts'
 import { requirementName } from './links.ts'
@@ -26,7 +31,9 @@ import { describeWorkbook, fillWorkbook } from './workbook.ts'
 export const DEMAND_EXPORT_COLUMNS = ['number', 'demand', 'kind', 'state', 'answer', 'reason', 'requirements', 'owner', 'due', 'chapter', 'file', 'row'] as const
 /** After them for a contract (SCP-2). */
 export const CLAUSE_EXPORT_COLUMNS = ['deliverable', 'delivery', 'accepted', 'proof', 'acceptance', 'penalty'] as const
-type ExportColumn = (typeof DEMAND_EXPORT_COLUMNS)[number] | (typeof CLAUSE_EXPORT_COLUMNS)[number]
+type ExportColumn = (typeof DEMAND_EXPORT_COLUMNS)[number] | (typeof CLAUSE_EXPORT_COLUMNS)[number] | 'title'
+/** The words of a control's state, by its demand (SCP-7). */
+export type ControlWords = (demand: Demand) => string | null
 
 export const DEMAND_STATE_KEYS: Readonly<Record<DemandState, string>> = {
   open: 'specs.demands.state.open',
@@ -50,6 +57,8 @@ export function demandExportValue(column: ExportColumn, d: Demand, files: Readon
   switch (column) {
     case 'number':
       return d.number
+    case 'title':
+      return d.title
     case 'demand':
       return d.text
     case 'kind':
@@ -88,10 +97,12 @@ export function demandExportValue(column: ExportColumn, d: Demand, files: Readon
   }
 }
 
-export function demandsCsv(demands: readonly Demand[], files: ReadonlyMap<string, { name: string }>, isContract = false, words: Words = englishWords): string {
-  const columns = [...DEMAND_EXPORT_COLUMNS, ...(isContract ? CLAUSE_EXPORT_COLUMNS : [])]
+/** `controlWords`: the demands are the controls of a regulation. */
+export function demandsCsv(demands: readonly Demand[], files: ReadonlyMap<string, { name: string }>, { isContract = false, controlWords = null, words = englishWords }: { isContract?: boolean; controlWords?: ControlWords | null; words?: Words } = {}): string {
+  const [number, ...rest] = DEMAND_EXPORT_COLUMNS
+  const columns: ExportColumn[] = [number, ...(controlWords ? ['title' as const] : []), ...rest, ...(isContract ? CLAUSE_EXPORT_COLUMNS : [])]
   const header = columns.map((c) => csvCell(words(`specs.demands.export.columns.${c}`)))
-  const rows = demands.map((d) => columns.map((c) => csvCell(demandExportValue(c, d, files, words))))
+  const rows = demands.map((d) => columns.map((c) => csvCell(c === 'state' && controlWords ? controlWords(d) : demandExportValue(c, d, files, words))))
   return `\uFEFF${[header, ...rows].map((cells) => cells.join(',')).join('\r\n')}\r\n`
 }
 
@@ -107,13 +118,27 @@ async function recordExport(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChang
   })
 }
 
-/** Every listed demand of a list as CSV, in the order of the source. */
-export async function exportCsv(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor, projectId: string, listId: string): Promise<{ csv: string; fileName: string }> {
+/**
+ * What the state column says for the controls of a list in a project. The organisation's own answer to its list (the
+ * project is the one its knowledge files have) says only whether a control is relevant: it has no requirements there.
+ */
+async function wordsOfControls(tx: OrgTx, list: ListRow, projectId: string, today: string, words: Words = englishWords): Promise<ControlWords> {
+  if ((await findOrgKnowledgeProject(tx))?.id === projectId) return (d) => (d.kind === 'information' ? null : words(d.state === 'not_a_demand' ? 'specs.controls.answer.notRelevant' : 'specs.controls.answer.relevant'))
+  const controls = (await loadControls(tx, { listId: list.id, projectIds: [projectId] }, today)).get(projectId)!
+  return (d) => {
+    const control = controls.get(d.id)
+    return control ? words(`specs.controls.state.${control.state}`) : null
+  }
+}
+
+/** Every listed demand of a list as CSV, in the order of the source. `controlsDay`: today, while the states of controls are worked out. */
+export async function exportCsv(tx: OrgTx, ctx: SpecsEventContext, actor: SpecsChangeActor, projectId: string, listId: string, controlsDay: string | null): Promise<{ csv: string; fileName: string }> {
   const list = await requireList(tx, projectId, listId)
   const demands = await allDemands(tx, list)
   const files = await readableKnowledgeFiles(tx, actor.userId, demands.flatMap((d) => d.fileId ?? []))
   await recordExport(tx, ctx, actor, list, 'csv', demands.length)
-  return { csv: demandsCsv(demands, files, list.kind === 'contract'), fileName: `${list.name}.csv` }
+  const controlWords = list.kind === 'regulation' && controlsDay !== null ? await wordsOfControls(tx, list, projectId, controlsDay) : null
+  return { csv: demandsCsv(demands, files, { isContract: list.kind === 'contract', controlWords }), fileName: `${list.name}.csv` }
 }
 
 export interface WorkbookEnv {

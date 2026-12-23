@@ -9,6 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { ReleaseApproval, ReleaseContents, ReleaseDocument, ReleaseDocumentText, ReleaseOpenPoint, ReleaseSpec, ReleaseStates, ReleaseStateSection, ReleaseTestCase, ReleaseWorkItem } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { recordedListJson, recordedLists } from '../controls/frozen.ts'
 import { CONTRACTS_FOLDER, projectDocumentPath, specFilePath, type SpecDocumentKind } from '../repo-sync/layout.ts'
 import { readRelease, type ReleaseRow } from './store.ts'
 
@@ -137,6 +138,7 @@ export async function releaseContents(tx: OrgTx, release: FrozenRow): Promise<Om
     specs: await recordedAll<ReleaseSpec>(tx, release.id, 'specs'),
     approvals: (await heldApprovals(tx, release.id)).map(approvalJson),
     featureLinks: await recordedAll<{ specId: string; documentId: string }>(tx, release.id, 'featureLinks'),
+    controlLists: (await recordedLists(tx, release.id)).map(recordedListJson),
   }
 }
 

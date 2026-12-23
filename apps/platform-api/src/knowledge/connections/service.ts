@@ -39,6 +39,7 @@ import {
   type KnowledgeConnectionProblem,
   type KnowledgeConnectionStates,
   type KnowledgeConnectionStatesBody,
+  type KnowledgeConnectionValidityBody,
   type KnowledgeConnectionUpdateBody,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
@@ -49,6 +50,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { letTrackersGo, pauseTrackersOf, resumeTrackersOf } from '../../trackers/of-connection.ts'
 import { countFilesOf, filesDueOf, letFilesGo } from '../../specs/frames/of-connection.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
+import { closeMirrored } from '../readers/store.ts'
 import { recordSource } from '../sources.ts'
 import { connectionStates, mapConnectionWords } from '../states/store.ts'
 import { dropWithdrawals } from '../sync-withdrawal.ts'
@@ -73,6 +75,7 @@ import {
   storeCredential,
   storeSettings,
   storeState,
+  storeValidityColumns,
   type ConnectionRow,
 } from './store.ts'
 
@@ -106,6 +109,7 @@ type Verb =
   | 'specs.knowledge.connection_updated'
   | 'specs.knowledge.connection_checked'
   | 'specs.knowledge.connection_states_mapped'
+  | 'specs.knowledge.connection_validity_set'
   | 'specs.knowledge.connection_credential_changed'
   | 'specs.knowledge.connection_paused'
   | 'specs.knowledge.connection_resumed'
@@ -367,15 +371,31 @@ export async function updateConnection(deps: ConnectionDeps, caller: ConnectionC
 /** REG-3: what the words of the documents there for their state mean here. */
 export async function getConnectionStates(tx: OrgTx, id: string): Promise<KnowledgeConnectionStates> {
   await requireConnection(tx, id)
-  return connectionStates(tx, id)
+  return tx.readFilesAs('platform', () => connectionStates(tx, id))
 }
 
 export async function setConnectionStates(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, body: KnowledgeConnectionStatesBody): Promise<KnowledgeConnectionStates> {
   await lockKnowledge(tx)
   const { kind } = await requireConnection(tx, id, { lock: true })
-  const { changed, words, files } = await mapConnectionWords(tx, id, body)
+  // SRC-6: the words count for every file of the connection, whoever may read it
+  const { changed, words, files } = await tx.readFilesAs('platform', () => mapConnectionWords(tx, id, body))
   if (changed) await record(deps, caller, 'specs.knowledge.connection_states_mapped', id, { kind, words, files }, tx)
-  return connectionStates(tx, id)
+  return tx.readFilesAs('platform', () => connectionStates(tx, id))
+}
+
+/**
+ * TRC-4: the columns of SharePoint's libraries with the days a file holds from and until. Each source is listed again from the
+ * start, because a listing only names what changed. Without columns the days they gave go at once.
+ */
+export async function setConnectionValidity(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, { columns }: KnowledgeConnectionValidityBody): Promise<KnowledgeConnection> {
+  await lockKnowledge(tx)
+  const row = await requireConnection(tx, id, { lock: true })
+  if (row.kind !== 'sharepoint') throw new ApiError('conflict', 'Only the libraries of SharePoint have such columns.', { details: { reason: 'kind_not_supported' } })
+  const at = new Date(deps.now())
+  if (await storeValidityColumns(tx, id, columns, at)) {
+    await record(deps, caller, 'specs.knowledge.connection_validity_set', id, { kind: row.kind, from: Boolean(columns?.from), to: Boolean(columns?.to) }, tx)
+  }
+  return connectionJson(await requireConnection(tx, id), deps.now())
 }
 
 /**
@@ -500,6 +520,8 @@ export async function letSourcesGo(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   await tx.named('knowledge.connections.forget_folders')`delete from knowledge_source_folders where org_id = ${tx.orgId} and source_id = any(${list}::uuid[])`
   await stopOpenRuns(tx, ids, now)
   await dropWithdrawals(tx, ids)
+  // SRC-6: nobody can say any more who may open the originals
+  if (copies === 'keep') await closeMirrored(tx, ids)
   for (const source of sources) {
     await recordSource(tx, ctx, actor, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files })
     if (copies === 'delete') await enqueueSourceRemoval(tx, source.id, 1)

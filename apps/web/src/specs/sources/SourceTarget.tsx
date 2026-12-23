@@ -178,7 +178,7 @@ export function TargetFields({ values, kinds, faults, lists, webQuoteNeeded = fa
   const { t } = useTranslation()
   const id = useId()
   const fault = (field: AddField): string | null => (faults[field] ? t(faults[field].key, faults[field].values) : null)
-  const field = (name: 'url' | 'title' | 'webQuote' | 'link' | 'statement', label: string, hint: string | null, control: (props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string; 'data-add-field': string }) => ReactNode) => {
+  const field = (name: 'url' | 'title' | 'webQuote' | 'link' | 'ticket' | 'ticketQuote' | 'statement', label: string, hint: string | null, control: (props: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string; 'data-add-field': string }) => ReactNode) => {
     const error = fault(name)
     const said = [error ? `${id}-${name}-error` : '', hint ? `${id}-${name}-hint` : ''].filter(Boolean).join(' ')
     return (
@@ -229,6 +229,16 @@ export function TargetFields({ values, kinds, faults, lists, webQuoteNeeded = fa
         field('link', t('specs.sources.add.link'), t('specs.sources.add.linkHint'), (props) => (
           <input {...props} type="url" inputMode="url" autoComplete="off" spellCheck={false} value={values.link} onChange={(event) => change({ link: event.target.value })} className={FIELD} />
         ))}
+      {values.kind === 'ticket' && (
+        <>
+          {field('ticket', t('specs.sources.add.ticket'), t('specs.sources.add.ticketHint'), (props) => (
+            <input {...props} dir="auto" autoComplete="off" spellCheck={false} value={values.ticket} onChange={(event) => change({ ticket: event.target.value })} className={FIELD} />
+          ))}
+          {field('ticketQuote', t('specs.sources.add.ticketQuote'), t('specs.sources.add.ticketQuoteHint'), (props) => (
+            <textarea {...props} rows={3} dir="auto" value={values.ticketQuote} onChange={(event) => change({ ticketQuote: event.target.value })} className={`${FIELD} py-1.5`} />
+          ))}
+        </>
+      )}
       {values.kind === 'statement' &&
         field('statement', t('specs.sources.add.statement'), t('specs.sources.add.statementHint'), (props) => (
           <textarea {...props} rows={3} dir="auto" value={values.statement} onChange={(event) => change({ statement: event.target.value })} className={`${FIELD} py-1.5`} />

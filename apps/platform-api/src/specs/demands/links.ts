@@ -19,7 +19,7 @@ import {
   type FoundRequirement,
   type FoundRequirementList,
 } from '@nexgile/platform-client'
-import { exactAnchorId, isAmbiguousAnchor, kindOfAnchorId, resolveSourceAnchor, sourceAnchorsOf, writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
+import { exactAnchorId, findQuote, isAmbiguousAnchor, kindOfAnchorId, resolveSourceAnchor, sourceAnchorsOf, writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { loadControls } from '../controls/chain.ts'
@@ -83,8 +83,34 @@ export async function searchRequirements(tx: OrgTx, projectId: string, q: string
   return { items, isMore: documents.length > SEARCHED_DOCUMENTS }
 }
 
+/** Whether the words of a place are one sentence: a criterion's or a rule's are, a requirement's or a heading's are its title. */
+const isSentence = (a: SourceAnchor, kind: RequirementKind): boolean => a.kind === 'criterion' || (a.kind === 'requirement' && kind === 'feature')
+
+const levelOf = (line: string | undefined): number => /^ {0,3}(#{1,6})(?=\s|$)/.exec(line ?? '')?.[1]!.length ?? 0
+
+/** What stands at a place: a requirement with its criteria, or a heading with everything under it. */
+function wordsUnder(markdown: string, places: readonly SourceAnchor[], a: SourceAnchor): string {
+  const lines = markdown.split('\n')
+  if (a.kind !== 'heading') return lines.slice(a.line - 1, a.endLine).join('\n')
+  const level = levelOf(lines[a.line - 1])
+  const next = places.find((p) => p.kind === 'heading' && p.line > a.line && levelOf(lines[p.line - 1]) <= level)
+  return lines.slice(a.line - 1, next ? next.line - 1 : undefined).join('\n')
+}
+
+/**
+ * The sentence that led the agent to a place, in the document's own words, so that an invented one is never shown: null
+ * where the place is a sentence itself.
+ */
+export function sentenceOf(markdown: string, kind: RequirementKind, place: SourceAnchor, quote: string | undefined): { quote: string | null } | { problem: 'quote_missing' | 'quote_not_found' } {
+  if (isSentence(place, kind)) return { quote: null }
+  if (quote === undefined) return { problem: 'quote_missing' }
+  const found = findQuote([{ headingPath: [], text: wordsUnder(markdown, sourceAnchorsOf(markdown, kind), place) }], quote)
+  // words of Markdown between the marks may make the passage a little longer than the quote
+  return typeof found === 'string' || found.exact.length > DEMAND_LIMITS.quoteChars ? { problem: 'quote_not_found' } : { quote: found.exact }
+}
+
 /** Why a proposed requirement is not taken. */
-export const LINK_PROBLEMS = ['demand_not_found', 'document_not_found', 'place_not_found', 'place_repeated', 'full'] as const
+export const LINK_PROBLEMS = ['demand_not_found', 'document_not_found', 'place_not_found', 'place_repeated', 'quote_missing', 'quote_not_found', 'full'] as const
 export type LinkProblem = (typeof LINK_PROBLEMS)[number]
 export interface NamedLink {
   demandId: string
@@ -92,6 +118,8 @@ export interface NamedLink {
   /** The place as its author names it (`resolveSourceAnchor`). */
   anchor: string
   reason: string
+  /** The agent's: the sentence of the place that led to it (`sentenceOf`). */
+  quote?: string | undefined
 }
 export interface LinkResult {
   /** `exists`: it is linked or proposed already. `declined`: a person said no before. */
@@ -114,6 +142,7 @@ interface StoredLink {
 async function linkAll(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, list: ListRow, named: readonly NamedLink[], by: 'agent' | 'person'): Promise<LinkResult[]> {
   const documents = await tx.named('specs.demands.link_documents')<RequirementDocument>`
     ${documentsOf(tx, list.projectId, tx.fragment`and d.id = any(${uuids(named.map((l) => l.documentId))}::uuid[])`)} order by d.id for no key update of d`
+  const documentOf = new Map(documents.map((d) => [d.id, d]))
   const places = new Map(documents.map((d) => [d.id, requirementsOf(d.markdown, d.kind)]))
   const demands = new Set((await lockDemands(tx, list, named.map((l) => l.demandId))).filter((d) => d.status === 'listed' || d.status === 'found').map((d) => d.id))
   const links = await tx.named('specs.demands.links_of')<StoredLink>`
@@ -121,9 +150,9 @@ async function linkAll(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, li
     where org_id = ${tx.orgId} and project_id = ${list.projectId} and demand_id = any(${uuids(demands)}::uuid[]) and anchor_gone_at is null`
   const at = new Date(ctx.now())
   const status = by === 'person' ? 'accepted' : 'proposed'
-  const added: Array<{ id: string; demand: string; document: string; anchor: string; text: string; reason: string }> = []
+  const added: Array<{ id: string; demand: string; document: string; anchor: string; text: string; reason: string; quote: string | null }> = []
   const taken: string[] = []
-  const results = named.map(({ demandId, documentId, anchor, reason }): LinkResult => {
+  const results = named.map(({ demandId, documentId, anchor, reason, quote }): LinkResult => {
     const refused = (problem: LinkProblem): LinkResult => ({ result: 'refused', problem })
     if (!demands.has(demandId)) return refused('demand_not_found')
     const of = places.get(documentId)
@@ -134,6 +163,9 @@ async function linkAll(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, li
     const own = links.filter((l) => l.demandId === demandId)
     const same = own.find((l) => l.documentId === documentId && l.anchor === place.id)
     if (same && (same.status === 'accepted' || by === 'agent')) return { result: same.status === 'declined' ? 'declined' : 'exists', problem: null }
+    const { markdown, kind } = documentOf.get(documentId)!
+    const sentence = by === 'person' ? { quote: null } : sentenceOf(markdown, kind, place, quote)
+    if ('problem' in sentence) return refused(sentence.problem)
     if (same?.status !== 'proposed' && own.filter((l) => l.status !== 'declined').length >= DEMAND_LIMITS.linksPerDemand) return refused('full')
     if (same) {
       same.status = status
@@ -141,16 +173,16 @@ async function linkAll(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, li
     } else {
       const id = Bun.randomUUIDv7()
       links.push({ id, demandId, documentId, anchor: place.id, status })
-      added.push({ id, demand: demandId, document: documentId, anchor: place.id, text: place.text, reason })
+      added.push({ id, demand: demandId, document: documentId, anchor: place.id, text: place.text, reason, quote: sentence.quote })
     }
     return { result: 'added', problem: null }
   })
   const decided = by === 'person' ? at : null
   if (added.length > 0) {
     await tx.named('specs.demands.insert_links')`
-      insert into demand_requirements (id, org_id, project_id, demand_id, document_id, anchor, anchor_text, status, reason, source, created_by, decided_by, decided_at, created_at)
-      select r.id, ${tx.orgId}, ${list.projectId}, r.demand, r.document, r.anchor, r.text, ${status}, r.reason, ${by}, ${actor.userId}, ${decided && actor.userId}::uuid, ${decided}::timestamptz, ${at}
-      from jsonb_to_recordset((${{ v: added }}::jsonb) -> 'v') as r(id uuid, demand uuid, document uuid, anchor text, text text, reason text)`
+      insert into demand_requirements (id, org_id, project_id, demand_id, document_id, anchor, anchor_text, status, reason, quote, source, created_by, decided_by, decided_at, created_at)
+      select r.id, ${tx.orgId}, ${list.projectId}, r.demand, r.document, r.anchor, r.text, ${status}, r.reason, r.quote, ${by}, ${actor.userId}, ${decided && actor.userId}::uuid, ${decided}::timestamptz, ${at}
+      from jsonb_to_recordset((${{ v: added }}::jsonb) -> 'v') as r(id uuid, demand uuid, document uuid, anchor text, text text, reason text, quote text)`
   }
   if (taken.length > 0) await setStatus(tx, actor, taken, 'accepted', at)
   return results

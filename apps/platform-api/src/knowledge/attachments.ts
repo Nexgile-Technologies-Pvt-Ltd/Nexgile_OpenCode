@@ -110,7 +110,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
     const { orgId } = ctx
     const { fileId, version } = payload
     if (!orgId || typeof fileId !== 'string' || typeof version !== 'number') throw new TypeError(`${ATTACHMENTS_JOB}: payload needs fileId and version`)
-    const email = await ctx.db.withOrg(orgId, (tx) => readyEmail(tx, fileId, version), { name: 'knowledge.attachments.load' })
+    const email = await ctx.db.withOrg(orgId, (tx) => readyEmail(tx, fileId, version), { name: 'knowledge.attachments.load', files: 'platform' })
     if (!email || !d.enabled(orgId) || (await d.refuses(orgId, email.contentType))) return 'skipped'
     const release = await places.take()
     let files: AttachedFile[]
@@ -131,7 +131,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
         run[result] += 1
         if (result === 'leftOut') leftOut.push(file.name)
       }
-      if (leftOut.length > 0) await ctx.db.withOrg(orgId, (tx) => nameLeftOut(tx, fileId, email.version, leftOut), { name: 'knowledge.attachments.left_out' })
+      if (leftOut.length > 0) await ctx.db.withOrg(orgId, (tx) => nameLeftOut(tx, fileId, email.version, leftOut), { name: 'knowledge.attachments.left_out', files: 'platform' })
     } catch (err) {
       if (err instanceof EmailChanged) return 'skipped'
       throw err
@@ -142,7 +142,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
     async function store(from: Email, file: AttachedFile): Promise<keyof AttachmentsRun> {
       const sha256 = createHash('sha256').update(file.bytes).digest('hex')
       const sizeBytes = file.bytes.byteLength
-      if (await ctx.db.withOrg(orgId!, (tx) => hasBytes(tx, fileId as string, sha256), { name: 'knowledge.attachments.same' })) return 'same'
+      if (await ctx.db.withOrg(orgId!, (tx) => hasBytes(tx, fileId as string, sha256), { name: 'knowledge.attachments.same', files: 'platform' })) return 'same'
       if (sizeBytes > d.config.fileMaxBytes) return 'leftOut'
       const ref = await d.objects.beginServerUpload({ orgId: orgId!, class: 'knowledge', contentType: file.contentType })
       const wanted = attachedName(from.name, file.name)
@@ -150,7 +150,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
       try {
         await d.objects.putServerPart(ref, 1, file.bytes, sizeBytes)
         await d.objects.finishServerUpload(
-          { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: file.contentType, createdBy: from.uploadedBy, ownerRef: ownerRefOf(ref.objectId) },
+          { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: file.contentType, createdBy: from.uploadedBy, ownerRef: ownerRefOf(ref.objectId), files: 'platform' },
           async (tx, object) => {
             await lockKnowledge(tx)
             const now = await readyEmail(tx, fileId as string, version as number)
@@ -162,7 +162,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
             checkLimits(kctx, await usageOf(tx, now.projectId), { newFiles: existing ? 0 : 1, addBytes: sizeBytes })
             const actor: SourceActor = { userId: now.uploadedBy }
             const name = existing ? existing.name : await freeName(tx, now.projectId, wanted, null)
-            const next = await nextVersion(tx, actor, now.projectId, name, 'file', existing, null, now.folderId)
+            const next = await nextVersion(tx, actor, now.projectId, name, 'file', existing, null, now.folderId, { attachedTo: fileId as string })
             await tx.named('knowledge.attachments.owner')`update objects set owner_ref = ${ownerRefOf(next.fileId)} where id = ${object.id} and org_id = ${tx.orgId}`
             await insertVersion(tx, actor, { fileId: next.fileId, version: next.version, objectId: object.id, contentType: file.contentType, sizeBytes, sha256, uploadedBy: now.uploadedBy, ask: now.ask })
             // the server wrote the bytes, so the file goes straight to the ingest job

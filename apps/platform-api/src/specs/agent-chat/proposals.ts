@@ -30,6 +30,7 @@ import { ApiError } from '../../http/errors.ts'
 import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
 import { updateFolder } from '../../knowledge/folders.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
+import { isFolderShown } from '../../knowledge/readers/folders.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor, type SpecsCheck, type SpecsTarget } from '../authz.ts'
 import { deleteComment, type CommentsEnv } from '../comments.ts'
@@ -60,7 +61,7 @@ export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extend
  * named. The quote is a file's own words, so it stays on the server (`shownProposals`): the person may lose the right to
  * read that file. It is checked again as the person when they press Create. REG-4: an assumption is kept by its key.
  */
-export type ProposalSource = ProposalPlace & ({ fileId: string; section?: string; quote: string } | { point: string } | { code: ProposalCode } | { concluded: string })
+export type ProposalSource = ProposalPlace & ({ fileId: string; section?: string; quote: string } | { ticket: string; comment?: number; quote: string } | { point: string } | { code: ProposalCode } | { concluded: string })
 
 interface ProposalPlace {
   anchor: string
@@ -204,7 +205,7 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
       if (!UUID.test(ref.id)) return null
       const rows = await tx.named('specs.agent_chat.target_knowledge_folder')<{ id: string; name: string }>`
         select id, name from knowledge_folders where org_id = ${tx.orgId} and id = ${ref.id} and project_id = ${projectId}`
-      return rows[0] ? { type: 'knowledge_folder', id: rows[0].id, label: cutLabel(rows[0].name) } : null
+      return rows[0] && (await isFolderShown(tx, rows[0].id, projectId)) ? { type: 'knowledge_folder', id: rows[0].id, label: cutLabel(rows[0].name) } : null
     }
   }
 }
@@ -273,8 +274,9 @@ export async function assigneeNamed(tx: OrgTx, projectId: string, who: string): 
 
 /** Whether a live knowledge file or note of the project has `name`. */
 export async function knowledgeNameTaken(tx: OrgTx, projectId: string, name: string): Promise<boolean> {
-  const rows = await tx.named('specs.agent_chat.note_name')`
-    select 1 from knowledge_files where org_id = ${tx.orgId} and project_id = ${projectId}::uuid and name = ${name} and status <> 'deleted'`
+  // a name is taken by any file, also by one this person may not read: making the note would be refused then
+  const rows = await tx.readFilesAs('platform', () => tx.named('specs.agent_chat.note_name')`
+    select 1 from knowledge_files where org_id = ${tx.orgId} and project_id = ${projectId}::uuid and name = ${name} and status <> 'deleted'`)
   return rows.length > 0
 }
 
@@ -401,7 +403,7 @@ export async function createProposedNote(s: ProposalServices, db: Parameters<typ
 export async function proposalSources(tx: OrgTx, userId: string, projectId: string, proposal: DocumentProposal): Promise<{ sources: SourceOfText[]; left: number }> {
   const named = proposal.sources ?? []
   if (named.length === 0) return { sources: [], left: 0 }
-  const files: NamedSource[] = named.flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
+  const files: NamedSource[] = named.flatMap((s): NamedSource[] => ('code' in s || 'concluded' in s ? [] : 'point' in s ? [{ anchor: s.anchor, point: s.point }] : 'ticket' in s ? [{ anchor: s.anchor, ticket: s.ticket, comment: s.comment, quote: s.quote }] : [{ anchor: s.anchor, fileId: s.fileId, quote: s.quote, ...(s.section ? { section: s.section } : {}) }]))
   const { checked } = await checkNamedSources(tx, { userId }, projectId, files)
   const connected = named.some((s) => 'code' in s) ? new Set((await codeRepositories(tx, projectId)).map((r) => r.id)) : new Set<string>()
   let file = 0

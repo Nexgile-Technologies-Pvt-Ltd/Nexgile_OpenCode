@@ -8,6 +8,8 @@
  *   security definer function (first migration 0072's `knowledge_search`), which reads only rows whose `org_id` is that transaction's
  *   `app.org_id`, the org_isolation policy's own condition, so the GIN index can serve `@@` (under row-level security
  *   it cannot: `@@` is not leakproof).
+ * - SRC-6: a passage of a file copied from a document system is found by the people who may open it there and nobody else:
+ *   the functions ask `knowledge_readable()` for the viewer, whoever `tx` is for.
  * - PostgreSQL full-text search, ranked by `ts_rank_cd`, at most 2 hits per file, linked files (`preferFileIds`) first.
  * - SRC-3.2: where a person may read more than 10,000 passages, at most 10,000 of the matches are ranked: those with the
  *   rarest words and those nearest to the start of their files (migration 0230_knowledge_search_many says which).
@@ -28,6 +30,8 @@
  * - REG-2: files that another one replaces (copies/store.ts) come after all the others for a person, each with the file
  *   that counts. An agent gets the files that count alone (`searchCounting`), and how many others would have been there.
  * - TRC-3: so do withdrawn files, before the replaced ones, each with since when and why; an agent gets them when it asks.
+ * - TRC-4: of the files that count, those that hold today come before those that hold no more or not yet, each with its days
+ *   (`validity`): both can be what was asked for.
  * - Each snippet is at most `maxChars / limit` characters, of a table the rows that were asked for (`snippet.ts`), and
  *   passes `redactSecretsInText` before it leaves, a second guard after the ingest's secret check.
  */
@@ -37,7 +41,7 @@ import type { KnowledgeFileRef, KnowledgeHit, KnowledgeMatch } from '@nexgile/pl
 import type { AppDeps } from '../http/deps.ts'
 import { textArray } from '../modules/oauth/clients.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
-import { knowledgeReadScopes, type KnowledgeCaller } from './authz.ts'
+import { knowledgeReadScopes, readerOfCaller, type KnowledgeCaller } from './authz.ts'
 import { breakTags, unbreakTags } from './chunker.ts'
 import { moreHits, type MatchesAsked, type MoreHits } from './outline/more-hits.ts'
 import { outlinesOn } from './outline/switch.ts'
@@ -50,6 +54,7 @@ import { hasReplaced, replacementsOf } from './copies/store.ts'
 import { asksForMeaning, codesOf, createQuestionReader, holdsCode, LEAST_SIMILARITY, mergeHits, NEAREST, type QuestionReader } from './meaning.ts'
 import { originFields, originsOf } from './origins.ts'
 import { stateMarksOf } from './states/read.ts'
+import { validityMarksOf } from './validity/store.ts'
 import { hasWithdrawn, withdrawnOf } from './withdrawals/store.ts'
 import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-search/store.ts'
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
@@ -157,7 +162,7 @@ interface AskInput {
 /** The hits by words, those of preferred files first, then the best of each file by rank. */
 async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, aside, standing }: AskInput, limit: number): Promise<HitRow[]> {
   if (!questions) return []
-  // A function (migration 0249_withdrawn_files, after SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
+  // A function (migration 0274_knowledge_search_once, after SRC-6's 0269, SCP-2's 0257, TRC-3's 0249, SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
   // this transaction's organisation (app.org_id), and the scopes say which files.
   return tx.named('knowledge.search')<HitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score
@@ -256,6 +261,10 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
       leftOut.withdrawn = include.includes('withdrawn') ? 0 : fileIds.filter((id) => withdrawn.has(id) && !replaced.has(id)).length
       if (replaced.size > 0 || withdrawn.size > 0) rows = await read('counts', limit)
     }
+    // what holds today first; nothing is left out for its days
+    const validity = await validityMarksOf(tx, rows.map((r) => r.fileId))
+    const holds = (r: HitRow) => (validity.get(r.fileId)?.holds ?? 'now') === 'now'
+    if (validity.size > 0) rows = [...rows.filter(holds), ...rows.filter((r) => !holds(r))]
     for (const kind of aside) {
       if (!include.includes(kind) || rows.length >= limit) continue
       const more = await read(kind, limit - rows.length)
@@ -299,25 +308,28 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
   }
 
   return {
-    async search(tx, input) {
-      const { hits, rows } = await timed(tx, input, SET_ASIDE)
-      const passages = passagesOn(tx.orgId) ? await hitPassages(tx, rows) : []
-      return hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit))
-    },
-    async searchCounting(tx, input) {
-      const { hits, leftOut, rows, asked } = await timed(tx, input, input.include ?? [])
-      if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut }
-      const passages = await hitPassages(tx, rows)
-      const more = await moreHits(tx, asked, rows.map((r, i) => ({ fileId: r.fileId, passage: passages[i] })))
-      const first = new Set<string>()
-      return {
-        hits: hits.map((hit) => {
-          const beyond = first.has(hit.fileId) ? undefined : more.get(hit.fileId)
-          first.add(hit.fileId)
-          return beyond ? { ...hit, moreHits: beyond } : hit
-        }),
-        leftOut,
-      }
-    },
+    // SRC-6: whoever asks, a search reads as its viewer
+    search: (tx, input) =>
+      tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
+        const { hits, rows } = await timed(tx, input, SET_ASIDE)
+        const passages = passagesOn(tx.orgId) ? await hitPassages(tx, rows) : []
+        return hits.map((hit, i) => (passages[i] ? { ...hit, passage: passages[i] } : hit))
+      }),
+    searchCounting: (tx, input) =>
+      tx.readFilesAs(readerOfCaller(input.viewerId), async () => {
+        const { hits, leftOut, rows, asked } = await timed(tx, input, input.include ?? [])
+        if (!input.more || !asked || hits.length === 0 || !outlinesOn(tx.orgId)) return { hits, leftOut }
+        const passages = await hitPassages(tx, rows)
+        const more = await moreHits(tx, asked, rows.map((r, i) => ({ fileId: r.fileId, passage: passages[i] })))
+        const first = new Set<string>()
+        return {
+          hits: hits.map((hit) => {
+            const beyond = first.has(hit.fileId) ? undefined : more.get(hit.fileId)
+            first.add(hit.fileId)
+            return beyond ? { ...hit, moreHits: beyond } : hit
+          }),
+          leftOut,
+        }
+      }),
   }
 }

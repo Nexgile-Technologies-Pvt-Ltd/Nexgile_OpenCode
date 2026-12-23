@@ -25,6 +25,31 @@ export interface FixtureTicket {
   /** The copied own fields, by their id. */
   fields?: Record<string, string | number>
   leftOut?: 'secret' | 'personal_data'
+  /** JSY-3: its comments, the oldest first. */
+  comments?: FixtureComment[]
+  files?: FixtureFile[]
+}
+
+export interface FixtureComment {
+  id: number
+  by: string
+  at: string
+  text: string
+  /** An app wrote it. */
+  app?: boolean
+  /** Only a group sees it in Jira. */
+  limited?: boolean
+}
+
+/** A file attached to a ticket. `text`: what Knowledge makes of it. */
+export interface FixtureFile {
+  id: number
+  name: string
+  type: string
+  size: number
+  by: string
+  at: string
+  text: string
 }
 
 export interface FixtureTracker {

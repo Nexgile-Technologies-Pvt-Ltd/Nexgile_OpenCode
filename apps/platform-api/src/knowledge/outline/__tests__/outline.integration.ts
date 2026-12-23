@@ -16,7 +16,7 @@ import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
-import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
+import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -308,9 +308,16 @@ describe('what an answer read', () => {
     const chat = await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/agent-chats/${chatId}`)
     expect([chat.status, chat.body.messages.at(-1).knowledgeRead]).toEqual([200, expected])
 
+    // a copy that only the asker may open: the same, and nothing of what was read stays (SRC-6)
+    await readByOnly(w.t.admin, { orgId: A, projectId: project, fileId: id, people: [P.editor.userId] })
+    const mine = await inTurn(P.editor, (call) => call('read_knowledge_file', { fileId: id, section: 'Chapter 2: Desk 2' }))
+    await finishTurn(agentChatEnvOf(app.deps), { orgId: A, messageId: mine.messageId, status: 'done', text: 'Two euros.' })
+    expect(await kept(mine.messageId)).toEqual({ r: [expect.objectContaining({ name: 'Handbook.md', read: 1 })], open: 0 })
+    for (const tool of ['read_knowledge_outline', 'read_knowledge_file']) expect(codeOf((await inTurn(P.owner, (call) => call(tool, { fileId: id }))).out)).toBe('not_found')
+
     // what is refused leaves no heading behind
     await inA((tx) => refuseForSecret(tx, undefined, { fileId: id, version: 1 }, { rule: 'aws-access-key', line: 3 }, 'test'))
-    expect((await kept(messageId)).r).toBeNull()
+    expect([(await kept(messageId)).r, (await kept(mine.messageId)).r]).toEqual([null, null])
   })
 
   test('a file that was read whole is not named; a page counts by what it holds; an answer that ended notes nothing', async () => {
@@ -395,6 +402,18 @@ describe('sentences for the chapters', () => {
     reply = () => answer([{ chapter: 2, about: 'The second desk.' }])
     await dispatch()
     expect((await w.t.admin`select about from knowledge_chapters where file_id = ${id}`) as unknown[]).toEqual([{ about: 'The second desk.' }])
+  })
+
+  test('of a copy that not everyone may open: for who may, by a job of theirs, and to nobody else', async () => {
+    const id = await add('Closed.md', manual([]))
+    await readByOnly(w.t.admin, { orgId: A, projectId: project, fileId: id, people: [P.viewer.userId] })
+    reply = () => answer([{ chapter: 1, about: 'About chapter one.' }])
+    expect(codeOf((await outline(id, P.owner)).out)).toBe('not_found')
+    await outline(id)
+    await dispatch()
+    expect(await jobsOf(id)).toEqual([expect.objectContaining({ status: 'succeeded', by: P.viewer.userId, result: expect.objectContaining({ counts: { chapters: 30, more: 0, described: 1, skipped: 29 } }) })])
+    expect((await outline(id)).out.structuredContent.entries.filter((e: object) => 'about' in e)).toHaveLength(1)
+    expect((await w.call(P.owner, 'GET', `/api/v1/orgs/${A}/knowledge/${id}/text`)).status).toBe(404)
   })
 
   test('not for a shorter file, nor while it is switched off; an answer without a list fails and is not asked for again that day', async () => {

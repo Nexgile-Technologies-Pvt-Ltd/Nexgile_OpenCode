@@ -1179,6 +1179,17 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 - **Command and back on**: `kill specs.knowledge_withdrawals`, then `set specs.knowledge_withdrawals --enabled true`. Everything that was withdrawn
   meanwhile counts as withdrawn at once, and the people concerned are told then. Runbook: [specs-knowledge.md](specs-knowledge.md#withdrawn-files).
 
+### specs.knowledge_validity
+
+- **When**: the days from and until which knowledge holds (TRC-4) misbehave: files are said to be over that are not, the search puts what holds
+  today at the end, or people are told of an end by mistake.
+- **What people see**: no days on files, sources and search hits, for people and agents; nobody can set them (403 `feature_disabled`), and
+  **Columns with dates** is gone from the connections; nobody is asked or told whether what ends still holds, and none of it blocks an
+  approval. The time zone of the organisation can still be chosen. **Keeps working**: the files, their search and the syncs,
+  which go on storing the days of the columns.
+- **Command and back on**: `kill specs.knowledge_validity`, then `set specs.knowledge_validity --enabled true`. Everything counts again at once, and people
+  are told of what ends or ended within the hour. Runbook: [specs-knowledge.md](specs-knowledge.md#files-that-hold-for-a-time).
+
 ### specs.knowledge_passages
 
 - **When**: the text of knowledge files or the addresses of passages (TRC-6) misbehave: a wrong sentence is marked, the page of a
@@ -1595,10 +1606,11 @@ for everyone who reads the project, whoever may open the original: do not turn i
   give, working the states out loads the database, people get many notices about controls that went back, or somebody sees a
   project or a proof they may not open (then also tell the security contact).
 - **What stops**: nobody adds, renews or deletes a proof or uploads its file, says that a changed control still holds, makes or
-  deletes a list of the organisation, or begins or stops using one (403 `feature_disabled`). The job
+  deletes a list of the organisation, or begins or stops using one (403 `feature_disabled`). A release that is frozen meanwhile holds no controls, for good. The job
   `specs.controls.follow` looks at no list, so nobody is told. The list of demands works as for a tender: "met" and the other
   states can be typed again.
-- **What stays**: every list, state, requirement and proof can be read. A state that was typed meanwhile does not count once
+- **What stays**: every list, state, requirement and proof can be read, and the controls of a release that was frozen before,
+  with their files for an auditor. A state that was typed meanwhile does not count once
   the switch is back. The first look after that tells about everything that went back meanwhile, one notice for a person and a
   list. While `specs.demands` is off, this is off too.
 - **Command and back on**: `kill specs.controls` (or `set specs.controls --deny-org <slug>` for one organisation), then
@@ -1772,11 +1784,27 @@ for everyone who reads the project, whoever may open the original: do not turn i
   right, with a comment on the ticket: say so to the organisation when it was off for long. Runbook:
   [specs-trackers.md](specs-trackers.md#changes-that-are-not-sent). Guide: [../specs/jira.md](../specs/jira.md#changes-that-go-to-jira).
 
+### specs.tracker_comments
+
+- **When**: comments or attached files of tickets copied from Jira (JSY-3) are read that should not be, or reading them is too
+  much for somebody's Jira or for the database.
+- **What stops**: from the next page on, no run asks Jira for comments. Those that were read are not shown to anybody: the tool
+  `read_tracker_item` is not listed and answers `feature_disabled`, and so does `read_ticket_file`. No ticket or comment can be
+  named as a new source.
+- **What people see**: the card of a Jira project has no **Comments**, and **Details** says that comments are not read at the
+  moment. **Add source** has no **A ticket in Jira**. Sources that name one keep their words and their link, without a word on what
+  became of them.
+- **What stays**: the tickets with their texts, `list_tracker_items` and the import, and files that are in Knowledge already.
+  Comments that were read before stay in the database. To delete them for one project: **Comments**, **No comments**, while the
+  switch is on.
+- **Command and back on**: `kill specs.tracker_comments`, then `set specs.tracker_comments --enabled true`. The next run of each
+  project then reads every ticket again with its comments. Guide: [../specs/jira.md](../specs/jira.md#comments-and-attached-files).
+
 ### specs.agent_tracker_items
 
 - **When**: importing tickets with the agent (JSY-1) misbehaves: the Specs tool `list_tracker_items` loads the database
   (it counts every ticket of a Jira project in each call), or lists tickets or numbers that are wrong.
-- **What people see**: no client lists `list_tracker_items`; a call answers `feature_disabled`, which tells the agent to
+- **What people see**: no client lists `list_tracker_items`, `read_tracker_item` or `read_ticket_file`; a call of the first answers `feature_disabled`, which tells the agent to
   import from an attached export instead. **Project settings > Jira tickets** has no **Import with the agent**.
 - **What stays**: reading tickets from Jira (`specs.trackers`), the copied tickets, what they become
   (**What the tickets become**), work items that were imported, and the import from a file.
@@ -1795,6 +1823,19 @@ for everyone who reads the project, whoever may open the original: do not turn i
   acceptance criteria with a note), their test cases, and suggestions already made. No entry is deleted.
 - **Command and back on**: `kill specs.quality_targets`, then `set specs.quality_targets --enabled true`. An open
   document reads it again within 30 seconds of the next change. Guide: [../specs/quality-targets.md](../specs/quality-targets.md).
+
+### specs.missing_topics
+
+- **When**: the check for missing topics (SCP-12) misbehaves: the page **Topics** of a project fails or is slow, the agent
+  records findings that make no sense, or the Approve dialog names topics that nobody checked.
+- **What people see**: no project has the tab **Topics**, and its address answers that topics are turned off for now, above
+  what was found before. The organisation's page **Topics to check** still shows its own topics; adding, changing and
+  deleting one answers 403 `feature_disabled`, as does every change on the page of a project. The Approve dialog of
+  requirements says nothing about topics. The MCP tools `list_topics` and `record_topics` are not listed and answer
+  `feature_disabled`, so the built-in skill **Missing topics** gives its table in the chat instead. **Keeps working**:
+  everything else, open points and suggestions made from a missing topic too. Findings, reasons and own topics are kept.
+- **Command and back on**: `kill specs.missing_topics`, then `set specs.missing_topics --enabled true`. An open page reads
+  it again within 30 seconds of the next change. Guide: [../specs/missing-topics.md](../specs/missing-topics.md).
 
 ### specs.hosted_model
 

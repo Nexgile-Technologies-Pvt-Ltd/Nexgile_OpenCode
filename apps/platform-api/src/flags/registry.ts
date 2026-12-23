@@ -619,6 +619,17 @@ export const FLAGS = [
     enforcedIn: 'the route gate, and knowledge/passages/switch.ts (passagesOn: what an answer of the agent cites asks it), per organisation; the web app links to the files as before',
   },
   {
+    key: 'specs.knowledge_validity',
+    description:
+      "The days from which and until which a knowledge file or a quoted passage holds (TRC-4): while off, nobody can say them (403 feature_disabled), no text and no column of a source is read for them, they are shown nowhere and not told to the agent, the search is in the order it had before, and nobody is asked about a rule that ends. What was said stays, and counts again once it is on; what ended meanwhile is asked about then.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.knowledge.validity.set', 'specs.sources.validity.set', 'specs.knowledgeConnections.validity.set'] },
+    enforcedIn: 'the route gate, and knowledge/validity/switch.ts (validityOn: the ingest, the lists, the search, the agents\' tools and prompts, the sources to check and the jobs knowledge.validity and knowledge.validity_read ask it), per organisation',
+  },
+  {
     key: 'specs.knowledge_withdrawals',
     description:
       "Withdrawn knowledge files (TRC-3): while off, a file whose original was archived, deleted or closed is searched and shown like before, for people and agents, with no date or reason; nobody can mark an uploaded file as withdrawn (403 feature_disabled), and nobody is asked whether what rests on such a file still holds. What was withdrawn stays so, and counts as withdrawn again once it is on.",
@@ -760,6 +771,16 @@ export const FLAGS = [
     created: '2026-12-23',
     gates: { routes: ['specs.trackerSending.start', 'specs.trackerSending.retry', 'specs.workItems.makeTicket', 'specs.workItems.retryTicket'] },
     enforcedIn: 'the four route gates above, trackers/send/routes.ts (each of them, and the projects offered for a new ticket) and trackers/send/send.ts (each job, and each call that changes a ticket, per organisation)',
+  },
+  {
+    key: 'specs.tracker_comments',
+    description:
+      'Comments and attached files of the tickets copied from Jira (JSY-3): while off, no run asks for them, those that were read are not shown to anybody, read_tracker_item gives a ticket without them, read_ticket_file brings no file into Knowledge, and no ticket or comment can be named as a source. Sources that name one keep their words and their link. Once on again, the next run reads every ticket.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    enforcedIn: 'trackers/read.ts and trackers/sync/hear.ts (each page of tickets), trackers/service.ts (the numbers of the settings), mcp/tools/read-tracker-item.ts, mcp/tools/read-ticket-file.ts and specs/requirement-sources.ts (a new source), per organisation',
   },
   {
     key: 'specs.agent_tracker_items',
@@ -1355,6 +1376,17 @@ export const FLAGS = [
     enforcedIn: 'specs/quality.ts (`qualityOn`, which the checks and the agent tools read)',
   },
   {
+    key: 'specs.missing_topics',
+    description:
+      "Missing topics (SCP-12): while off, the page Topics of a project and the organisation's list of topics are not offered and nothing on them can be changed (403 feature_disabled; reading answers enabled: false), the Approve dialog names no missing topic, and the agent is not offered list_topics and record_topics. What was found and what people called not relevant stays.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-23',
+    gates: { routes: ['specs.ownTopics.create', 'specs.ownTopics.put', 'specs.ownTopics.delete', 'specs.topics.setSystems', 'specs.topics.exclude', 'specs.topics.include', 'specs.topics.setPoint'] },
+    enforcedIn: 'specs/topics/routes.ts (`topicsOn`, which the agent tools read)',
+  },
+  {
     key: 'specs.past_versions',
     description:
       "The history a document had before Nexgile (JSY-5): while off, nobody takes an earlier version or approval over (403 feature_disabled): not by hand, from a file, a table or a connected source, and a job that waits to read a file ends feature_disabled. What was taken over stays readable, also in an export, and can still be removed.",
@@ -1413,7 +1445,7 @@ export const FLAGS = [
     gates: {
       routes: ['specs.controls.check', 'specs.controlProofs.create', 'specs.controlProofs.update', 'specs.controlProofs.delete', 'specs.controlLists.use', 'specs.controlLists.leave', 'specs.controlLists.create', 'specs.controlLists.delete'],
     },
-    enforcedIn: 'also specs/demands/answers.ts (which states a person may set), specs/attachments.ts (the file of a proof) and specs/controls/follow.ts (the job, by organisation)',
+    enforcedIn: 'also specs/demands/answers.ts (which states a person may set), specs/attachments.ts (the file of a proof), specs/releases/freeze.ts (a release frozen meanwhile holds no controls) and specs/controls/follow.ts (the job, by organisation)',
   },
   {
     key: 'specs.integration_sheets',
@@ -1535,6 +1567,7 @@ export const FLAGS = [
         'specs.releases.compare',
         'specs.releases.compareDocument',
         'specs.releases.export',
+        'specs.releases.exportControls',
       ],
     },
   },

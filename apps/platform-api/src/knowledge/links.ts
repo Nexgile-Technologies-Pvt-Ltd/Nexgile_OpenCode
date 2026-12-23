@@ -20,7 +20,7 @@ import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_LINKS_PER_TARGET, WORK_ITEM_LIMITS, type KnowledgeLink, type KnowledgeLinkTargetType, type WorkItem } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import { briefSectionIds, registerBriefSection } from '../specs/work-items/brief.ts'
-import { liveContextCount } from '../specs/work-items/context-count.ts'
+import { countOfContext } from '../specs/work-items/context-count.ts'
 import { knowledgeReadScopes, mayOnKnowledgeFile } from './authz.ts'
 import type { KnowledgeActor, KnowledgeContext } from './files.ts'
 
@@ -132,16 +132,17 @@ export async function createLink(
     const row = await readLink(tx, existing[0].id)
     if (row) return { link: linkJson(row), created: false }
   }
+  // SRC-6: a link to a file that this person may not read takes a place too
   const count = (
-    await tx.named('knowledge.links.count')<{ n: number }>`
-      select count(*)::int as n from knowledge_links where org_id = ${tx.orgId} and target_type = ${target.type} and target_id = ${target.id}`
+    await tx.readFilesAs('platform', () => tx.named('knowledge.links.count')<{ n: number }>`
+      select count(*)::int as n from knowledge_links where org_id = ${tx.orgId} and target_type = ${target.type} and target_id = ${target.id}`)
   )[0]!.n
   if (count >= KNOWLEDGE_LINKS_PER_TARGET) {
     ctx.onLimit?.('knowledge_links')
     throw new ApiError('limit_reached', `The limit knowledge_links (${KNOWLEDGE_LINKS_PER_TARGET}) is reached.`, { details: { limit: 'knowledge_links', max: KNOWLEDGE_LINKS_PER_TARGET } })
   }
   // WI-3: a work item's files count in its Context, 50 links together (the lock above is the Context's too)
-  if (target.type === 'work_item' && (await liveContextCount(tx, target.id)) >= WORK_ITEM_LIMITS.contextLinksPerItem) {
+  if (target.type === 'work_item' && (await countOfContext(tx, target.id)) >= WORK_ITEM_LIMITS.contextLinksPerItem) {
     ctx.onLimit?.('context_links_per_item')
     const max = WORK_ITEM_LIMITS.contextLinksPerItem
     throw new ApiError('limit_reached', `The limit context_links_per_item (${max}) is reached.`, { details: { limit: 'context_links_per_item', max } })

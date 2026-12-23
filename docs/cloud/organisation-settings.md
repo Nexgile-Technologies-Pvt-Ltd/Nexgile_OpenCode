@@ -35,6 +35,9 @@ this" for what you can no longer do. An address of a page your role cannot see s
 - **Name** (1 to 80 characters) and **URL name**, the `<organisation>` part of every address. Links with the old URL
   name stop working when you change it, and the old URL name stays reserved for 30 days. The page moves to the new
   address when you save.
+- **Time zone** (owners and admins change it, everyone reads it): when a day begins for the rules in Knowledge that hold from or
+  until a day ([knowledge.md](../specs/knowledge.md#when-a-rule-holds)). Without one, a day begins at midnight UTC. The panel offers
+  the time zone of your browser.
 - **Transfer ownership** (owners): pick a member. They become an owner and you become an admin.
 - **Leave organisation** (everyone). The last owner cannot leave: transfer ownership first.
 - **Delete organisation** (owners): type its URL name to confirm. Deleting needs a recent sign-in. If you signed in a

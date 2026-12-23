@@ -4,7 +4,7 @@
  *
  * An agent only proposes: the point is a row in state `proposed`, written by the person it works for through their agent,
  * and nothing here assigns, decides or dismisses one. Every side is words of a knowledge file, of a file attached to the
- * chat or of a document of the project, looked for in it with that person's rights (`checkSides`); one that is not there
+ * chat, of a ticket copied from Jira or a comment of it (JSY-3), or of a document of the project, looked for in it with that person's rights (`checkSides`); one that is not there
  * refuses the point (`SidesRefused`, which side and why). An assumption (REG-4) has no sides: it says what the agent goes
  * on with, and is there already when one of the project asks the same question. RUL-4: a rule of a feature that looks
  * wrong is named by its id or its words (`rule`), with one to five sides that say otherwise; it is there already while its
@@ -29,6 +29,9 @@ const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('
 export interface NamedSide {
   fileId?: string | undefined
   documentId?: string | undefined
+  /** JSY-3: a ticket copied from Jira, and the number of a comment of it. */
+  ticket?: string | undefined
+  comment?: number | undefined
   section?: string | undefined
   quote: string
   /** The day the source gives for it. */
@@ -72,6 +75,10 @@ async function sideBodies(tx: OrgTx, reader: SourceReader, projectId: string, si
   const out: OpenPointSideBody[] = []
   const refused: Array<{ index: number; problem: 'not_found' }> = []
   for (const [index, side] of sides.entries()) {
+    if (side.ticket !== undefined) {
+      out.push({ target: { kind: 'ticket', ticket: side.ticket, ...(side.comment === undefined ? {} : { comment: side.comment }), quote: side.quote }, ...(side.date ? { datedOn: side.date } : {}) })
+      continue
+    }
     const id = (side.fileId ?? side.documentId ?? '').trim().toLowerCase()
     if (!UUID.test(id)) {
       refused.push({ index, problem: 'not_found' })

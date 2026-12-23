@@ -92,6 +92,8 @@ export interface DocFileHead {
   language: string
   words: DocFileWords
   appendices: DocFileAppendix[]
+  /** ISO. A file about something frozen says that it was made then, and is the same file each time (Word only); else it is made now. */
+  madeAt?: string
 }
 
 /** A document of the file: what the contents and the properties need, and the name of the file its `DocFileDocument` is in. */

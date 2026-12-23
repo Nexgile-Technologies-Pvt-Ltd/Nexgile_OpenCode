@@ -77,6 +77,8 @@
  * `propose_terms` (rows of the list in state `proposed`, which nothing uses until a person agrees), chat-only.
  * SCP-5 adds the read tool `list_quality_questions` (the questions that turn "fast" into a number, for every client) and
  * the chat's `suggest_quality_targets` (the person's answers as suggestions in a document), chat-only.
+ * SCP-12 adds the chat's `list_topics` (what a product of its kind must say something about) and `record_topics` (which of
+ * it the documents say, with the words that prove it, and what is missing), chat-only. No tool takes a topic out.
  * SCP-9 adds the read tool `list_repository_templates` (coding agents have it too): the agent proposes a template and a
  * name, and a person creates the repository. No tool of any client creates one.
  * RPL-1 adds the read tool `list_parity` (coding agents have it too): what an old system did and what people decided about it,
@@ -94,6 +96,8 @@
  * DSI-5 adds the read tool `read_frames` (coding agents have it too): what the frames beside a document's places show.
  * DBR-2 adds the read tool `read_config_tables` (coding agents have it too): the values a system reads its limits and rates from.
  * JSY-1 adds the read tool `list_tracker_items` (coding agents have it too): the tickets copied from Jira, for an import.
+ * JSY-3 adds the read tool `read_tracker_item` (one of them with its comments; coding agents have it too) and the write tool
+ * `read_ticket_file`: a file attached to a ticket becomes a knowledge file, as the person could upload it.
  * RPO-5.1 adds `open_repository` (a connected repository the agent does not keep checked out), the chat's client's alone
  * (`agentOnly`) and only for a turn: it changes nothing of the project, so it is a read, and an automation's run has it too.
  * RPO-5.2 adds `search_code_all` (words in the code of all of the project's repositories), for the same callers.
@@ -107,7 +111,7 @@ import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client
 /** SAG-09's first-party client for the Ask the agent chat (seeded by migration 0073). */
 export const SPECS_AGENT_CLIENT_ID = INTERNAL_AGENT_CLIENT_ID
 
-/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1, RPO-5.1, DSI-5, DBR-2), GRN-2's Questions card and GRN-1.1's workflow progress. */
+/** The Ask the agent chat's read tools (SAG-09, SAG-02, SAG-05, SPC-14, KB-1, AGT-2, TST-1, BRN-2, AGT-4.2, SYNC-1.1, AGT-3.1, AGT-6, AGT-8, KB-4, SYNC-3, UX-3, DSI-4, SCP-5, SCP-9, RPL-1, JSY-1, JSY-3, RPO-5.1, DSI-5, DBR-2), GRN-2's Questions card and GRN-1.1's workflow progress. */
 export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze([
   'whoami',
   'list_projects',
@@ -130,9 +134,11 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_skill',
   'list_terms',
   'list_quality_questions',
+  'list_topics',
   'list_parity',
   'list_live_features',
   'list_tracker_items',
+  'read_tracker_item',
   'read_parity_folder',
   'list_repository_templates',
   'read_demand_section',
@@ -186,11 +192,13 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'propose_open_point',
   'propose_terms',
   'suggest_quality_targets',
+  'record_topics',
   'propose_demands',
   'propose_demand_links',
   'propose_parity',
   'propose_difference_reasons',
   'propose_cutover',
+  'read_ticket_file',
   'set_workflow_state',
   'file_bug',
   'write_programme_week',

@@ -8,7 +8,7 @@
  * What a person may do comes with each entry (the server decides again when they do it):
  *
  * - **Still right**, with a note if they like: the words of today become the source, those of a withdrawn file stay it;
- * - **Choose another source** for the place of one that was withdrawn;
+ * - **Choose another source** for the place of one that was withdrawn, or that ends (TRC-4);
  * - **Ask the agent for a change** opens the agent drawer on a new chat with the request filled in; nothing is sent;
  * - **Reopen and change** for an approved phase: the reopen dialog of the spec page, then the document at the place;
  * - **Remove the source** where nothing stands in its place any more, or its file was withdrawn.
@@ -46,13 +46,16 @@ import { ConfigCellView } from '../sources/ConfigCellView'
 import { FrameView, useFrameWaits } from '../sources/FrameView'
 import { ADD_KINDS } from '../sources/add-source'
 import { AddSourceDialog } from '../sources/AddSourceDialog'
-import { changedAtOf, placeOfSource, SOURCE_KIND_KEYS, sourceProblem } from '../sources/model'
+import { ValidityBadge } from '../knowledge/FileValidity'
+import { badgeWords } from '../knowledge/validity-model'
+import { askedOf, changedAtOf, HIDDEN_KEYS, placeOfSource, SOURCE_KIND_KEYS, sourceProblem, type Asked } from '../sources/model'
 import { PassageChange } from '../sources/PassageChange'
 import { passageHref } from '../sources/SourceList'
+import { SourceEnds } from '../sources/SourceValidity'
 import { SourceWithdrawn } from '../sources/SourceWithdrawn'
 import type { SpecsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { actionsOf, confirmedWords, countWords, isWithdrawn, placeOfItem, without, type Words } from './model'
+import { actionsOf, CONFIRM_KEYS, confirmedWords, countWords, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 
@@ -89,7 +92,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
   const where = placeOfItem(item, at, t)
   const title = `${where.document}, ${where.place}`
   const changedAt = source.change?.changedAt ?? source.code?.changedAt ?? source.frame?.changedAt ?? source.configRow?.changedAt
-  const { withdrawn } = source
+  const { withdrawn, validity } = source
   const passage = passageHref(source, useShellPath())
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-check-source={source.id} data-check-approved={document.approved} data-check-readable={source.readable}>
@@ -117,8 +120,14 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
             )}
           </p>
           {withdrawn && <SourceWithdrawn withdrawn={withdrawn} />}
+          {validity && (
+            <>
+              {badgeWords(validity) && <p><ValidityBadge mark={validity} /></p>}
+              <SourceEnds validity={validity} />
+            </>
+          )}
           {source.change ? <PassageChange change={source.change} version={source.fileVersion} /> : source.code ? <CodeLines code={source.code} onStillRight={null} busy={false} /> : null}
-          {withdrawn && source.quote && !source.change?.was && (
+          {(withdrawn || validity?.asks) && source.quote && !source.change?.was && (
             <blockquote className="max-h-60 min-w-0 overflow-auto rounded-sm border-l-2 border-border bg-foreground/5 px-2 py-1 whitespace-pre-wrap wrap-anywhere" dir="auto" data-check-quote="">
               {source.quote}
             </blockquote>
@@ -128,7 +137,7 @@ export function SourceRow({ item, at, agent, busy, onAction }: SourceRowProps) {
         </div>
       ) : (
         <p data-check-hidden="">
-          {t(isWithdrawn(item) ? 'specs.sourcesToCheck.hiddenWithdrawn' : 'specs.sourcesToCheck.hidden')} {item.openers.length > 0 ? t('specs.sourcesToCheck.openers', { count: item.openers.length, names: item.openers.join(', ') }) : t('specs.sourcesToCheck.noOpeners')}
+          {t(HIDDEN_KEYS[askedOf(source)])} {item.openers.length > 0 ? t('specs.sourcesToCheck.openers', { count: item.openers.length, names: item.openers.join(', ') }) : t('specs.sourcesToCheck.noOpeners')}
         </p>
       )}
       <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-foreground/70">
@@ -182,7 +191,7 @@ export function CheckSection({ list, ...row }: { list: CheckList; onMore(): void
 }
 
 /** "Still right", with the note a person may add. */
-export function StillRightDialog({ title, withdrawn = false, busy, problem, onClose, onConfirm, Frame = SettingsDialog }: { title: string; withdrawn?: boolean; busy: boolean; problem: SpecsProblem | null; onClose(): void; onConfirm(note: string): void; Frame?: typeof SettingsDialog }) {
+export function StillRightDialog({ title, asked = 'change', busy, problem, onClose, onConfirm, Frame = SettingsDialog }: { title: string; asked?: Asked; busy: boolean; problem: SpecsProblem | null; onClose(): void; onConfirm(note: string): void; Frame?: typeof SettingsDialog }) {
   const { t } = useTranslation()
   const id = useId()
   const [note, setNote] = useState('')
@@ -195,7 +204,7 @@ export function StillRightDialog({ title, withdrawn = false, busy, problem, onCl
       description={
         <>
           <p className="wrap-anywhere">{title}</p>
-          <p>{t(withdrawn ? 'specs.sourcesToCheck.confirm.textWithdrawn' : 'specs.sourcesToCheck.confirm.text')}</p>
+          <p>{t(CONFIRM_KEYS[asked])}</p>
         </>
       }
       busy={busy}
@@ -331,7 +340,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       const answer = await client.call('specs.sources.confirm', { params: { orgId: org.orgId, documentId: item.document.id, sourceId: item.source.id }, body: { changedAt, ...(note ? { note } : {}) } })
       close()
       drop(item.source.id)
-      say(confirmedWords(answer, me, placeOfItem(item, at, t).place, isWithdrawn(item)))
+      say(confirmedWords(answer, me, placeOfItem(item, at, t).place, askedOf(item.source)))
     } catch (error) {
       const refused = sourceProblem(error)
       // somebody took the source away: the entry is gone, and the page says who did it
@@ -376,7 +385,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       const { document: name, place } = placeOfItem(item, at, t)
       const ref = { kind: 'document' as const, id: item.document.id }
       const label = documentLabel({ title: item.document.title, specTitle: item.document.specTitle })
-      void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t(isWithdrawn(item) ? 'specs.sourcesToCheck.requestWithdrawn' : 'specs.sourcesToCheck.request', { place, document: name }), source: null, reference: { key: referenceKey(ref), ref, kind: 'document', label }, from })
+      void openChatWithSkill({ orgId: org.orgId, projectId: project.id, request: t(REQUEST_KEYS[askedOf(item.source)], { place, document: name }), source: null, reference: { key: referenceKey(ref), ref, kind: 'document', label }, from })
     }
   }
 
@@ -399,7 +408,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
         {!open && <SpecsProblemNotice problem={problem} />}
         <CheckSection list={list} at={at} agent={chat && writes} busy={busy} onAction={act} onMore={() => void more()} onRetry={() => void read(false)} />
       </section>
-      {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} withdrawn={isWithdrawn(open.item)} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
+      {open?.action === 'confirm' && <StillRightDialog title={`${title!.document}, ${title!.place}`} asked={askedOf(open.item.source)} busy={busy} problem={problem} onClose={close} onConfirm={(note) => void confirm(open.item, note)} />}
       {open?.action === 'replace' && (
         <AddSourceDialog
           client={client}

@@ -17,12 +17,13 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FolderOpen, Gauge, Library, ListTodo, Plug, Scale, Plus } from 'lucide-react'
+import { ClipboardCheck, FolderOpen, Gauge, Library, ListChecks, ListTodo, Plug, Scale, Plus } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { formatDate } from '../../settings/format'
 import { nameProps } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -31,7 +32,7 @@ import { KeyBadge, RoleBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from
 import { sortProjects, useArchivedProjects, useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { clearHomeNotice, peekHomeNotice } from '../home-notice'
-import { connectAgentPath, myWorkPath, newProjectPath, orgQualityPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
+import { connectAgentPath, myWorkPath, newProjectPath, orgControlsPath, orgQualityPath, orgTopicsPath, projectPath, skillsLibraryPath, standardsPath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { ProgrammesBlock } from '../programmes/ProgrammesBlock'
@@ -125,6 +126,8 @@ export interface SpecsHomeViewProps {
   programmes?: ReactNode
   /** EDT-7's "Shared with me", under the projects. */
   shared?: ReactNode
+  /** SCP-7: the organisation's lists of controls are turned on. */
+  controlsOn?: boolean
 }
 
 function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; orgSlug: string; now: number }) {
@@ -158,7 +161,7 @@ function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; o
 }
 
 /** The page without its data hooks (unit tests render it with `react-dom/server`). */
-export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared }: SpecsHomeViewProps) {
+export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRetry, archived, notice = null, noticeRef, search, programmes, shared, controlsOn = false }: SpecsHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const projects = sortProjects(snapshot.items)
@@ -200,6 +203,16 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
                 <Gauge aria-hidden="true" className={SHORTCUT_ICON} />
                 {t('specs.quality.entries.title')}
               </ShellLink>
+              <ShellLink href={orgTopicsPath(orgSlug)} className={SHORTCUT} data-org-topics-link="">
+                <ListChecks aria-hidden="true" className={SHORTCUT_ICON} />
+                {t('specs.topics.own.title')}
+              </ShellLink>
+              {controlsOn && (
+                <ShellLink href={orgControlsPath(orgSlug)} className={SHORTCUT} data-org-controls-link="">
+                  <ClipboardCheck aria-hidden="true" className={SHORTCUT_ICON} />
+                  {t('specs.controls.org.title')}
+                </ShellLink>
+              )}
               {mayCreate && projects.length > 0 && newButton}
             </div>
           </div>
@@ -250,6 +263,7 @@ export default function SpecsHomePage({ client }: { client?: SpecsClient }) {
 function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: string; orgSlug: string; orgName: string; mayCreate: boolean; client?: SpecsClient }) {
   const { t } = useTranslation()
   const { snapshot, store } = useSpecsProjects(orgId, client)
+  const controlsOn = useFlag('specs.controls', orgId)
   const archived = useArchivedProjects(orgId, client)
   const [notice, setNotice] = useState<string | null>(() => peekHomeNotice(orgId))
   const [restoringId, setRestoringId] = useState<string | null>(null)
@@ -317,6 +331,7 @@ function SpecsHome({ orgId, orgSlug, orgName, mayCreate, client }: { orgId: stri
       noticeRef={noticeRef}
       search={<SpecsSearchBar embedded {...(client ? { client } : {})} />}
       programmes={<ProgrammesBlock orgId={orgId} orgSlug={orgSlug} mayCreate={mayCreate} {...(client ? { client } : {})} />}
+      controlsOn={controlsOn}
       shared={<SharedWithMe orgId={orgId} orgSlug={orgSlug} {...(client ? { client } : {})} />}
     />
   )
